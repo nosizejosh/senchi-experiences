@@ -4,7 +4,10 @@ import { booking } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
+import { TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
+import { termsVersionNow } from '../../../utils/bookingWords'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../../../shared/utils/termsFeesRules'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { normaliseGiftCode, SPEND_MESSAGE } from '../../../../shared/utils/codes'
 import { checkBookingToken } from '../../../utils/bookingLink'
@@ -43,9 +46,13 @@ export default defineEventHandler(async (event) => {
   // Counted only with the booking's own link, so someone who knows a booking code can't use up its guest's tries
   if (!allowRequest(`gift-try-day:${code}`, g.triesPerDayPerBooking, 86_400_000)) throw tooMany()
   const agreeing = !b.termsAcceptedAt
+  // The terms' version under today's settings: a number they quote changed since the page opened is new words (#657)
+  const termsVersion = agreeing ? await termsVersionNow() : null
+  // An assistant's booking (D85) is agreed here, later: the launch terms the person reads now are the ones it keeps (#659)
+  const agreedLaunchTerms = agreeing ? launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES)) : null
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
-    if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== BOOKING_TERMS_VERSION) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })
+    if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== termsVersion) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })
     if (getHeader(event, 'origin') !== geoSite(event).origin || getHeader(event, 'sec-fetch-site') === 'cross-site') {
       throw createError({ statusCode: 403, statusMessage: 'The booking terms are agreed on the booking page.', data: { needsTerms: true } })
     }
@@ -57,8 +64,8 @@ export default defineEventHandler(async (event) => {
     const paid = await payWithGiftCard(code, giftCode, { payer: parsed.data.payer })
     // Recorded once the card paid, so a refused try never shows terms agreed
     if (agreeing) {
-      const set = await getAdminDB().update(booking).set({ termsAcceptedAt: new Date(), termsVersion: BOOKING_TERMS_VERSION }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
-      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: paid.reference, version: BOOKING_TERMS_VERSION }) })
+      const set = await getAdminDB().update(booking).set({ termsAcceptedAt: new Date(), termsVersion, launchTerms: agreedLaunchTerms }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
+      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: paid.reference, version: termsVersion }) })
     }
     return paid
   }

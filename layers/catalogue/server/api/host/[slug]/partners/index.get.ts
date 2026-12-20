@@ -1,6 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
 /** GET /api/host/:slug/partners — the host's partners with their agreement status (#28) and checks running out (#136) */
 export default defineEventHandler(async (event) => {
@@ -28,10 +30,11 @@ export default defineEventHandler(async (event) => {
   // Licences and checks that ran out or run out within 30 days (#136, D167)
   const kept = await keptChecks(org.id, rows.map(r => r.partnerId))
   const today = ghanaToday()
+  const { checkWarnDays } = await rulesNow(REMINDER_RULES)
   return {
     canEdit,
     partners: rows.map((r) => {
-      const statuses = [...latestByKind(kept.get(r.partnerId) ?? []).values()].map(d => checkStatus(d, today))
+      const statuses = [...latestByKind(kept.get(r.partnerId) ?? []).values()].map(d => checkStatus(d, today, checkWarnDays))
       return { ...r, checksExpired: statuses.filter(s => s === 'expired').length, checksExpiring: statuses.filter(s => s === 'expiring').length }
     })
   }

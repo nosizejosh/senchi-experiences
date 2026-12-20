@@ -29,9 +29,13 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     pages: [
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
+      { label: 'Bookings', icon: 'i-lucide-calendar-clock', path: 'bookings' },
       { label: 'Groups and split payment', icon: 'i-lucide-users-round', path: 'split-payment' },
       { label: 'Gift cards and codes', icon: 'i-lucide-gift', path: 'gift-cards' },
       { label: 'Taxes', icon: 'i-lucide-percent', path: 'taxes' },
+      { label: 'Weather', icon: 'i-lucide-cloud-rain', path: 'weather' },
+      { label: 'Reminders', icon: 'i-lucide-bell', path: 'reminders' },
+      { label: 'Planner', icon: 'i-lucide-calendar-clock', path: 'planner' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },

@@ -94,7 +94,8 @@ function anthropic(o: ProviderOptions): ModelCall {
       model: req.model,
       max_tokens: req.maxOutputTokens,
       system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
-      tools,
+      // No tools (Ask Help, #666): leave the list out, as an empty one is refused
+      ...(tools.length ? { tools } : {}),
       messages
     }, req.signal)
     const content = Array.isArray(json.content) ? json.content as Array<Record<string, unknown>> : []
@@ -123,7 +124,7 @@ function openai(o: ProviderOptions): ModelCall {
       model: req.model,
       max_completion_tokens: req.maxOutputTokens,
       messages,
-      tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+      ...(req.tools.length ? { tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {})
     }, req.signal)
     const choice = (Array.isArray(json.choices) ? json.choices[0] : null) as { message?: { content?: string | null, tool_calls?: Array<{ id: string, function: { name: string, arguments: string } }> } } | null
     const usage = (json.usage ?? {}) as { prompt_tokens?: number, completion_tokens?: number, prompt_tokens_details?: { cached_tokens?: number } }
@@ -157,7 +158,7 @@ function gemini(o: ProviderOptions): ModelCall {
     const json = await postJson(`${base}/v1beta/models/${encodeURIComponent(req.model)}:generateContent`, { 'x-goog-api-key': o.apiKey }, {
       systemInstruction: { parts: [{ text: req.system }] },
       contents,
-      tools: [{ functionDeclarations: req.tools.map(t => ({ name: t.name, description: t.description, parameters: geminiSchema(t.parameters) })) }],
+      ...(req.tools.length ? { tools: [{ functionDeclarations: req.tools.map(t => ({ name: t.name, description: t.description, parameters: geminiSchema(t.parameters) })) }] } : {}),
       generationConfig: { maxOutputTokens: req.maxOutputTokens }
     }, req.signal)
     const cand = (Array.isArray(json.candidates) ? json.candidates[0] : null) as { content?: { parts?: Array<{ text?: string, functionCall?: { name: string, args?: Record<string, unknown> } }> } } | null

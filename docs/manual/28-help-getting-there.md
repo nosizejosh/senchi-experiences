@@ -37,7 +37,7 @@ Times are in Ghana time (GMT); each partner confirms theirs.
 
 In words, not on a map: on the day your booking page says what your driver has told me, such as "on the way, about 40 minutes" or "outside", with the time they said it.
 
-Nobody tracks drivers. If I haven't heard from your driver 15 minutes after the pick-up time, the page says so and gives you their business number to call.
+Nobody tracks drivers. If I haven't heard from your driver soon after the pick-up time (15 minutes, unless 82Brands sets otherwise), the page says so and gives you their business number to call.
 
 ## Can my family follow our trip?
 

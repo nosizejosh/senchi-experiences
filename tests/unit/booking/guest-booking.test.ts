@@ -1,6 +1,6 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
-import { contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
+import { checkingPayment, contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
 import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
@@ -82,5 +82,21 @@ describe('guestPayAmount: Pay asks for what checkout charges (#600)', () => {
     expect(guestPayAmount({ status: 'quoted', depositPesewas: null, totalPesewas: 100_000, netPesewas: 0 })).toBe(100_000)
     expect(guestPayAmount({ status: 'confirmed', depositPesewas: 30_000, totalPesewas: 100_000, netPesewas: 30_000 })).toBe(70_000)
     expect(guestPayAmount({ status: 'balance_due', depositPesewas: 30_000, totalPesewas: null, netPesewas: 30_000 })).toBe(null)
+  })
+})
+
+describe('checkingPayment: only the booker\'s own open attempt hides Pay (#624)', () => {
+  const mine = { status: 'initialized', byBooker: true }
+  const esis = { status: 'initialized', byBooker: false }
+  it('another payer\'s open checkout does not make the organiser wait', () => {
+    expect(checkingPayment({ status: 'awaiting_payment', payments: [esis] })).toBe(false)
+  })
+  it('the booker\'s own open attempt does', () => {
+    expect(checkingPayment({ status: 'awaiting_payment', payments: [mine] })).toBe(true)
+    expect(checkingPayment({ status: 'quoted', payments: [esis, mine] })).toBe(true)
+  })
+  it('settled or abandoned attempts, and bookings past the first payment, never do', () => {
+    expect(checkingPayment({ status: 'awaiting_payment', payments: [{ status: 'abandoned', byBooker: true }, { status: 'success', byBooker: true }] })).toBe(false)
+    expect(checkingPayment({ status: 'balance_due', payments: [mine] })).toBe(false)
   })
 })

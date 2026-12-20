@@ -4,14 +4,14 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { inviteExpiry } from '../../../../shared/utils/memories'
-import { hashInviteToken, newInviteToken, requireAlbum } from '../../../utils/memoryData'
+import { albumRules, hashInviteToken, newInviteToken, requireAlbum } from '../../../utils/memoryData'
 
 /**
  * POST /api/memories/:code/invite — an organiser invites a surprise's guest of
  * honour into the album (#588, D258), from the trip's first day while the
  * album is open. The guest of honour isn't a member of the plan (D180), so
  * this is their only way in. Answers { path, expiresAt, forName }: the link
- * `/m/<token>` works once, on the phone that taps Open the album, for 7 days
+ * `/m/<token>` works once, on the phone that taps Open the album, for the album's invite days (7 by default, #662)
  * (never past the album's end). A new invite ends the album's unused ones,
  * so only the latest link works. 403 for a member who isn't an organiser,
  * 409 when the plan isn't a surprise. Audited with ids; the token is never
@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const forName = a.group.surprise?.forName
   if (!forName) throw createError({ statusCode: 409, statusMessage: 'This trip isn\'t a surprise, so everyone on it opens the album from the group\'s page.' })
   const token = newInviteToken()
-  const expiresAt = inviteExpiry(new Date(), a.state.keptUntil)
+  // The album's own invite days (#662, D276; 7 by default)
+  const expiresAt = inviteExpiry(new Date(), a.state.keptUntil, (await albumRules(a.group)).inviteDays)
   const db = getAdminDB()
   const id = await db.transaction(async (tx) => {
     // Only the latest link works: earlier ones nobody has used end now

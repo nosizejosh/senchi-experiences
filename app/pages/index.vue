@@ -38,9 +38,11 @@ type Choice = 'escaping' | 'celebrating'
 
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
-const [{ data: themes }, { data: experiences }] = await Promise.all([
+const [{ data: themes }, { data: experiences }, plannerRules] = await Promise.all([
   useFetch<ThemeTile[]>('/api/themes', { default: () => [], key: 'themes-list' }),
-  useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] })
+  useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] }),
+  // Travel estimates are System → Planner's (#661, D275)
+  usePlannerRules()
 ])
 
 /* The two doors (#196): /?start=stays opens the Stays door; everything else is Experiences */
@@ -76,7 +78,7 @@ function nearChosen(f: NearFrom | null) {
 const nearYou = computed(() => {
   // An airport pick-up comes with a plan, not as a place to go (#540), like the /near pages
   const list = experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer')
-  return from.value ? byTravel(list, from.value) : list.map(e => ({ ...e, minutes: null as number | null }))
+  return from.value ? byTravel(list, from.value, plannerRules.value.road) : list.map(e => ({ ...e, minutes: null as number | null }))
 })
 const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 
@@ -152,8 +154,8 @@ const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} h` : `
 
 useThemeSkin(null)
 useSeoMeta({
-  title: () => door.value === 'stays' ? `${appName}: stays by the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
-  description: 'Day trips, weekends and stays at Senchi on the Volta in Ghana. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
+  title: () => door.value === 'stays' ? `${appName}: stays near the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
+  description: 'Day trips, weekends and stays at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
   ogTitle: `${appName}: escaping or celebrating?`,
   ogType: 'website'
 })

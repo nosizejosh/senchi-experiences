@@ -7,6 +7,8 @@ import { changeOffers } from '../../../utils/weatherChanges'
 import { bookingView } from '../../../utils/bookingView'
 import { checkBookingToken } from '../../../utils/bookingLink'
 import { queueVerify } from '../../../utils/paymentJobs'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '../../../../shared/utils/reminderRules'
 
 /**
  * GET /api/bookings/:code?token=… — public with the booking's signed token
@@ -49,5 +51,6 @@ export default defineEventHandler(async (event) => {
       // A stop that can't be priced just offers nothing more; the forecast and same-day moves still show
     }
   }
-  return { ...view, weatherOffers }
+  // Remind me on this phone says when reminders go: System → Reminders' days (#660, D274)
+  return { ...view, weatherOffers, reminderDays: (await rulesNow(REMINDER_RULES)).pushDaysAhead }
 })

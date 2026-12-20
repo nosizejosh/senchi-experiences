@@ -58,6 +58,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
+**Business rules are settings with sensible defaults (D267, #650).** An amount, percentage, time window, limit or choice the business could want different is a setting (today's value as the default, bounds on the server, two-step sign-in, a reason, audited, applied forward), never a number in code; fixed guarantees that keep money, data or the law safe stay code (D193). List each in `docs/code/55-business-rules.md`.
+
 **One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
 
 ## Platform, tenants and partners (D24) — read before any schema work
@@ -159,6 +161,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_GROUP_JOIN_CODE` | Shared trip plans: an SMS code to start or join (D161); default `true`, `false` turns it off |
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
+| `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 
 Full list: `.env.example`.

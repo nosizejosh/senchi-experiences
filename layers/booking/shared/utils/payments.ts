@@ -13,12 +13,16 @@ export interface PaymentRow {
   payerId: string
   amountPesewas: number
   status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
+  /** Owed back in full and left for a person to refund (D268): counts as nothing until it is refunded */
+  refundHeldAt?: Date | string | null
 }
 
 export interface RefundRow {
   paymentId: string
   amountPesewas: number
   status: 'pending' | 'processed' | 'failed' | string
+  /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); `late_payment` and `overpaid` matter to `nextCharge` (#655) */
+  reason?: string
 }
 
 /**
@@ -40,12 +44,16 @@ export function parseReference(ref: string): { code: string, payer: number, atte
   return { code: m[1]!, payer, attempt: Number(m[3]) }
 }
 
-/** What a payment still has after its refunds: processed ones are gone, pending ones are spoken for */
+/**
+ * What a payment still has after its refunds: processed ones are gone,
+ * pending ones are spoken for. A payment held for a person to refund (D268)
+ * has nothing: it isn't the booking's, and only its own refund may take it.
+ */
 export function paymentNet(p: PaymentRow, refunds: RefundRow[]) {
   const mine = refunds.filter(r => r.paymentId === p.id)
   const refunded = mine.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0)
   const pending = mine.filter(r => r.status === 'pending').reduce((n, r) => n + r.amountPesewas, 0)
-  const paid = p.status === 'success' ? p.amountPesewas : 0
+  const paid = p.status === 'success' && !p.refundHeldAt ? p.amountPesewas : 0
   return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - refunded - pending) }
 }
 
@@ -69,15 +77,23 @@ export interface PayerShare {
  * (or the whole total when the deposit is the total), then the balance. A
  * payer with a share: what's left of their share. Nothing when it's paid.
  * Pass the booking's status: a confirmed booking is asked only for its balance.
- * Refunds don't reopen a charge: a refunded booking isn't paid again.
+ * Refunds don't reopen a charge: a refunded booking isn't paid again. One exception (#655): a payment that never belonged to the
+ * booking, refunded in full as `late_payment` (a weather change's payment that bought nothing, D261, D71) or `overpaid` (a
+ * second payment for what was already paid), counts as nothing,
+ * as one still held for a person to refund does (D268), so it never lowers what the guest is asked for. Pass the booking's refunds for it.
  */
+/** Refund reasons for money that never belonged to the booking (D279) */
+const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
+
 export function nextCharge(
   b: { totalPesewas: number | null, depositPesewas: number | null, status: string },
   payer: PayerShare,
-  payments: PaymentRow[]
+  payments: PaymentRow[],
+  refunds: RefundRow[] = []
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
   if (b.totalPesewas == null || b.depositPesewas == null) return null
-  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
+  const sentBack = (p: PaymentRow) => refunds.filter(r => r.paymentId === p.id && NEVER_OWNED.has(r.reason) && (r.status === 'processed' || r.status === 'pending')).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
+  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && !p.refundHeldAt && !sentBack(p) && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
   if (payer.sharePesewas != null) {
     const left = payer.sharePesewas - paidBy(p => p.payerId === payer.id)
     return left > 0 ? { amountPesewas: left, purpose: 'share' } : null

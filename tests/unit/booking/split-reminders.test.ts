@@ -88,3 +88,23 @@ describe('splitReminderMessage', () => {
     expect(byWhen(new Date('2027-01-02T09:05:00Z'))).toBe('09:05 Sat 2 Jan')
   })
 })
+
+describe('System → Reminders sets the split timings (#660, D274)', () => {
+  const t = { splitLastHours: 6, splitLastAfterStartMinutes: 15, splitNudgeGapHours: 1 }
+  it('the last reminder goes earlier, and sooner after the first', () => {
+    const started = new Date(NOW.getTime() - 20 * 60_000)
+    expect(roundDue(collecting(6), kwame, new Set(['start']), started, NOW)).toBeNull()
+    expect(roundDue(collecting(6), kwame, new Set(['start']), started, NOW, t)).toBe('last')
+    expect(roundDue(collecting(7), kwame, new Set(['start']), started, NOW, t)).toBeNull()
+  })
+  it('an organiser may remind again after the set gap', () => {
+    expect(nudgeAllowed(new Date(NOW.getTime() - 61 * 60_000), NOW, t)).toEqual({ ok: true })
+    expect(nudgeAllowed(new Date(NOW.getTime() - 61 * 60_000), NOW)).toMatchObject({ ok: false })
+  })
+  it('the last reminder says the hours it was sent with', () => {
+    const m = splitReminderMessage({ round: 'last', appName: 'Senchi', firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: new Date(NOW.getTime() + 6 * 3_600_000), balanceDueDate: null, link: 'https://x/g/abc', lastHours: 6 })
+    expect(m.subject).toBe('6 hours left to pay your share for SNCH-001')
+    expect(m.sms).toContain('6 hours left: your share')
+    expect(splitReminderMessage({ round: 'last', appName: 'Senchi', firstName: null, organiserName: null, code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: NOW, balanceDueDate: null, link: 'x', lastHours: 1 }).subject).toBe('1 hour left to pay your share for SNCH-001')
+  })
+})

@@ -45,8 +45,8 @@ function addToCalendar() {
 useSeoMeta({
   title: () => `${title.value}, ${longDay(trip.value.date)} · ${appName}`,
   ogTitle: () => `${title.value}, ${longDay(trip.value.date)}`,
-  description: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} by the Volta.`,
-  ogDescription: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} by the Volta.`,
+  description: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} at Senchi.`,
+  ogDescription: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} at Senchi.`,
   ogImage: () => trip.value.cover?.src,
   robots: 'noindex, nofollow'
 })
@@ -87,7 +87,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </ul>
       </template>
       <p class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
-      <NuxtLink :to="`/${trip.theme}`" class="own mt-6">Plan your own day by the Volta</NuxtLink>
+      <NuxtLink :to="`/${trip.theme}`" class="own mt-6">Plan your own day at Senchi</NuxtLink>
     </div>
   </div>
 </template>

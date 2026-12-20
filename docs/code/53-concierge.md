@@ -6,15 +6,15 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 
 | File | What it does |
 | --- | --- |
-| `layers/concierge/shared/utils/concierge.ts` | Imports nothing, so the model test runs it as it is. `CONCIERGE_PROVIDERS` (name, country, default model), `CONCIERGE_LIMITS`, `CONCIERGE_FIXED` (the English-only and limit lines), `scrubContact()` (phone numbers of 9+ digits, emails, `SNCH-` and `SNX-` codes), `cedisText()`, `CONCIERGE_TOOLS`, `conciergeSystemPrompt()`, `planContextLine()`, the settings (`CONCIERGE_DEFAULTS`, bounds, diff), `costMicroUsd()`, `microUsdToPesewas()`, `capState()` |
-| `layers/concierge/server/utils/conciergeModels.ts` | Imports nothing. `modelCall()` for Anthropic (Messages API, instructions and tools marked for its cache), OpenAI (Chat Completions) and Gemini (generateContent, a smaller schema), over `fetch`; `ModelError` (status and a short reason, never the request); `runTurn()`: the model answers or calls tools, each run by `exec`, up to 6 calls |
+| `layers/concierge/shared/utils/concierge.ts` | Imports nothing, so the model test runs it as it is. `CONCIERGE_PROVIDERS` (name, country, default model), `CONCIERGE_LIMITS` (the limits as built: System → Concierge's defaults, `conciergeRules.ts` `CONCIERGE_LIMIT_RULES`, #665, D277, which `conciergeTurn()` reads; `messagesPerMinute` fixed, `keepDays` with #664), `conciergeTools(days)` (the tools with the availability look's days), `CONCIERGE_FIXED` (the English-only and limit lines), `scrubContact()` (phone numbers of 9+ digits, emails, `SNCH-` and `SNX-` codes), `cedisText()`, `CONCIERGE_TOOLS`, `conciergeSystemPrompt()`, `planContextLine()`, the settings (`CONCIERGE_DEFAULTS`, bounds, diff), `costMicroUsd()`, `microUsdToPesewas()`, `capState()` |
+| `layers/concierge/server/utils/conciergeModels.ts` | Imports nothing. `modelCall()` for Anthropic (Messages API, instructions and tools marked for its cache), OpenAI (Chat Completions) and Gemini (generateContent, a smaller schema), over `fetch`; `ModelError` (status and a short reason, never the request); an empty tool list is left out of the request (Ask Help sends none, #666); `runTurn()`: the model answers or calls tools, each run by `exec`, up to the set calls (6 by default) |
 | `layers/concierge/server/utils/conciergeTools.ts` | `runConciergeTool()`: each tool through `v1Read.ts` and `planDay()`; answers as short JSON with GH₵ written out (`quoteForModel()`); `change_plan` and `plan_link` record the effect for the planner; a refusal becomes `{ refused }` for the model to pass on |
 | `layers/concierge/server/utils/conciergeEnv.ts` | `conciergeEnv()`: the switch, key, provider, model, stand-in base (unit-tested) |
 | `layers/concierge/server/utils/conciergeService.ts` | The settings (`getConciergeSettings`, `saveConciergeSettings`, history), `monthSpend()`, `conciergeOn()` (switch, key, cap; 30 seconds), `conciergeTurn()` (below), the 80% and 100% emails, `deleteOldConversations()` |
 | `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, provider: { name, country } }`, nothing else |
 | `layers/concierge/server/api/concierge/chat.post.ts` | `POST /api/concierge/chat`: one message (below) |
 | `layers/concierge/server/api/admin/concierge/` | `GET` (sys-admins: status, settings, history, the month, the last 30 days' conversations without words), `PUT` (two-step sign-in, a reason, the version read), `GET :id` (one conversation, audited) |
-| `layers/concierge/server/plugins/conciergeRetention.ts` | The daily clear-out at 04:41 Accra time |
+| `layers/concierge/server/plugins/conciergeRetention.ts` | The daily clear-out at 04:41 Accra time: conversations, and Ask Help's questions (#666, D269), each on its own |
 | `layers/concierge/app/composables/useConcierge.ts` | The planner's side: the status when the talk box is used (`wake()`), the browser's id, the conversation for this occasion in this tab, the first-use line, `ask()` |
 | `layers/concierge/app/pages/admin/[tenant_slug]/system/concierge.vue` | System → Concierge |
 | `layers/catalogue/app/pages/plan/[theme]/index.vue` | The talk bar: `applyChange()` and the chat start send what they can't do to `askConcierge()`; the reply area shows "You asked", the reply, Undo and the concierge's buttons; **New** on a stop it added |
@@ -23,10 +23,10 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 ## One message (`conciergeTurn`)
 
 1. Off (no switch or key): `{ ended: 'off' }`. 10 a minute from one address, else 429. Over the month's cap: `{ ended: 'limit', reply }` (the fixed line).
-2. The occasion must be bookable. An existing conversation needs its token (only its hash is stored; wrong is 404), and the message is counted in the same `UPDATE … WHERE turns < 20` that checks the limit; a new one needs the address under 30 today and, under an advisory lock on the browser's hash, this browser under 5 today, and returns its token once.
+2. The occasion must be bookable. An existing conversation needs its token (only its hash is stored; wrong is 404), and the message is counted in the same `UPDATE … WHERE turns < <the set messages>` (20 by default) that checks the limit; a new one needs the address under the set number (30 by default) today and, under an advisory lock on the browser's hash, this browser under the set number today (5 by default), and returns its token once.
 3. The words go through `scrubContact()`. The plan on screen (slugs, date, group, nights) is priced by `planDay()` for the plan line; the browser never sends an amount.
 4. History: earlier guest words and replies only (the last 12); tool answers are asked for again. The new message is the plan line plus the words.
-5. `runTurn()` with the tools, a 20-second limit and 6 calls. A provider error, a timeout or no answer: `{ ended: 'error' }`, counted as a fallback (with the tokens of the calls already made, from `TurnError`), and the planner replies as always.
+5. `runTurn()` with the tools, the set seconds and calls (20 and 6 by default, System → Concierge, #665). A provider error, a timeout or no answer: `{ ended: 'error' }`, counted as a fallback (with the tokens of the calls already made, from `TurnError`), and the planner replies as always.
 6. The conversation and the month are updated in one go each (words, tokens, cost at the settings' rates, the outcome); the 80% and 100% emails are claimed by stamping the month first, so each goes once.
 7. The answer: `reply`, and `plan` (with the engine's names), `link`, `person`, `removed`, `conversation`, `turnsLeft` as they apply.
 
@@ -43,6 +43,10 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 - `scripts/concierge-check.mjs` (smoke, guest group): a stand-in Anthropic API on port 4013 and the server with the concierge on: the engine's total in the reply, the plan change, no phone, email or code reaching the model or the stored conversation, a wrong token, ask a person, a provider failure, the counters, 20 messages, 5 a day, 10 a minute, the cap and its email stamp, System → Concierge signed out, two-step sign-in to change, an audited read.
 - The smoke test runs with the concierge on (no model listening except during its check), so axe, Lighthouse and the flow checks see the planner as guests will.
 - `scripts/concierge-model-test.mjs`: the blind model test (D252, `docs/concierge/model-test.md`), not part of CI.
+
+## Ask Help (#666, D269)
+
+Help's "Ask how to do something" uses this provider, key, model, stand-in and adapters (`modelCall()`), the token rates in these settings, and `scrubContact()`; its own switch (`NUXT_HELP_ASK_ENABLED`), cap and settings; its card sits under this page's. See `docs/code/36-in-app-manual.md` › Ask Help.
 
 ## Not yet
 

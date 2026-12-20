@@ -5,6 +5,8 @@
  * server (D39, D69, D72). docs/code/34-bookings.md, "Guest screens".
  */
 import { isEmail, normalisePhone } from '../../../themes/shared/utils/contact'
+import { answerWindowWords, PARTNER_ANSWER_DEFAULTS } from './partnerAnswerRules'
+import { formatDate } from '../../../catalogue/shared/utils/intlFormat'
 
 export type Tone = 'good' | 'wait' | 'warn' | 'done'
 export interface StatusWords { headline: string, line: string, tone: Tone }
@@ -18,7 +20,7 @@ export function statusWords(status: string, o: { paidAny?: boolean, balancePesew
     case 'awaiting_partner': return { headline: 'Paid. The partner is confirming', line: 'If they can\'t take you, you get every pesewa back.', tone: 'wait' }
     case 'confirmed': return { headline: 'You\'re booked', line: o.balancePesewas ? 'Your places are yours. Pay the rest by the date below.' : 'Your places are yours.', tone: 'good' }
     case 'balance_due': return { headline: 'Time to pay the rest', line: 'Pay the balance by the date below to keep your booking.', tone: 'warn' }
-    case 'paid': return { headline: 'You\'re booked and paid', line: 'Everything is paid. See you by the Volta.', tone: 'good' }
+    case 'paid': return { headline: 'You\'re booked and paid', line: 'Everything is paid. See you at Senchi.', tone: 'good' }
     case 'completed': return { headline: 'Hope you loved it', line: 'Thank you for coming.', tone: 'done' }
     case 'cancelled': return { headline: 'Cancelled', line: o.paidAny ? 'Any refund due goes back the way you paid.' : 'Nothing was paid.', tone: 'done' }
     case 'refunded': return { headline: 'Refunded', line: 'Your money has gone back the way you paid.', tone: 'done' }
@@ -44,6 +46,15 @@ export function guestPayAmount(v: { status: string, totalPesewas: number | null,
   if (v.splitDuePesewas != null) return v.splitDuePesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
+}
+
+/**
+ * "Checking your payment…" (#624): the page waits, and hides Pay, while an attempt of the viewer's is open at Paystack.
+ * Only the booker's own attempts count, so on a split booking another payer's open checkout doesn't hide the organiser's Pay.
+ * A view without the mark (an older one the phone kept) counts every attempt, as before.
+ */
+export function checkingPayment(v: { status: string, payments: Array<{ status: string, byBooker?: boolean }> }): boolean {
+  return FIRST_PAYMENT.has(v.status) && v.payments.some(p => p.status === 'initialized' && p.byBooker !== false)
 }
 
 /** Statuses the page keeps checking: money or a partner may still move it */
@@ -92,6 +103,18 @@ export function countdownWords(tripDate: string, today: string): string | null {
   return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`
 }
 
+/**
+ * "Sat 26 Dec, 14:30": when a partner must answer (#658), in Accra time
+ * (GMT). The day through formatDate's own path and the time by hand, so a
+ * guest page never loads Intl's time formatting and the server and the phone
+ * say the same (#243).
+ */
+export function dueWords(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
+
 export interface NextUp { title: string, line: string | null, action: 'pay' | 'directions' | 'plan-again' | 'plan-another' | null }
 
 /**
@@ -117,6 +140,10 @@ export function nextUp(o: {
   paidAny?: boolean
   /** A split booking whose booker owes nothing now while others still do (#600): no Pay, and no "Pay GH₵0" */
   splitPaid?: boolean
+  /** In words: when the last partner asked must answer, from the stops' stored deadlines (#658) */
+  partnerBy?: string | null
+  /** The usual window in words, when no deadline is known yet */
+  partnerWindow?: string
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
   if (o.splitPaid) {
@@ -135,7 +162,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: 'Within 4 hours between 7am and 8pm, otherwise by 10am the next day. If they can\'t take you, you get every pesewa back.', action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':

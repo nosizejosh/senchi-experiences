@@ -18,7 +18,7 @@ Companies that book team days get two things: **a rate card**, the prices agreed
 - **Address** and **TIN** (P0012345678 or C0012345678), for the invoice.
 - **Billing email**: who you send invoices to. It's for staff only and never printed on an invoice.
 - **Notes for staff**: the HR contact, their purchase-order rules.
-- **Team allowance per person** (optional): what the company pays for each person on a team trip. When you link a team trip that has no budget yet, its budget becomes this; the organisers can change it for that trip.
+- **Team allowance per person** (optional): what the company pays for each person on a team trip, from GH₵1 to GH₵1,000,000 (the field's hint says the bounds in force, System → Bookings). When you link a team trip that has no budget yet, its budget becomes this; the organisers can change it for that trip.
 
 Open a company to change its details or mark it **inactive**: an inactive company keeps its bookings and invoices but can't be named on a new booking.
 
@@ -26,7 +26,7 @@ Open a company to change its details or mark it **inactive**: an inactive compan
 
 A rate card holds a price for each product the company agreed, per the product's own unit (a person, a group, a car or a night), with prices **including taxes**, like every price.
 
-- **Add a card**: the first and last day (a year at most: from 1 January, to 31 December), a note of what was agreed and with whom, then a price for each product.
+- **Add a card**: the first and last day (a year at most: from 1 January, to 31 December; 82Brands can set a shorter longest in System → Bookings), a note of what was agreed and with whom, then a price for each product.
 - **One card at a time:** a card can't overlap the company's other cards. Agree next year's prices as a new card starting the day after.
 - **Lowest:** under each product's price is the least it can be sold for without losing money once the partner, Paystack's fee and today's taxes are paid. A price below it, even by pesewas, isn't saved, and the message says the lowest for each. A partner's product with no rate in the catalogue yet shows no lowest: enter its rate to get one.
 - Draft products can be on a card (a team day's stops are often priced only by quote); unpublished ones can't.
@@ -74,7 +74,7 @@ Team bookings made before 19 December 2026 with a typed company name stay as the
 
 Some companies pay only against an invoice, after the trip, by bank transfer. **Credit** lets them. 82Brands carries the risk (partners are paid before the company pays), so only a **sys-admin with two-step sign-in** grants it and records the money.
 
-- **Set terms** (sys-admins, the company's **Credit** card): the **net days** after the trip's last day (1 to 60) and a **credit limit**, the most the company may owe at once. The card then shows what it owes now and the credit left. **No credit** takes the terms off; bookings already on credit keep theirs. Agree the terms with Finance first.
+- **Set terms** (sys-admins, the company's **Credit** card): the **net days** after the trip's last day (1 to 60 by default) and a **credit limit** (GH₵1 to GH₵1,000,000 by default; both bounds are System → Bookings', and the fields' hints say the ones in force), the most the company may owe at once. The card then shows what it owes now and the credit left. **No credit** takes the terms off; bookings already on credit keep theirs. Agree the terms with Finance first.
 - **Confirm on credit** (owners and admins, with two-step sign-in): on a quote (or a booking waiting for payment) named for the company, with nothing paid, not split, once its **invoice is issued**. The Company card shows the terms and the credit left; tap **Confirm on credit**, tick that the company has agreed, and confirm. The places are taken, the booking is **Booked**, and the whole amount is due by the trip's last day plus the net days. If something stops it, the card says why: no invoice yet, more than the credit left, the company has a booking overdue, someone paid already.
 - **The invoice** then says "On credit: due in full by <day>", and its pay link asks for everything left.
 - **Record a bank transfer** (sys-admins, only once you've seen it in 82Brands' account): on the booking's Company card, the amount, the day it reached the account and the bank's reference, and tick that you've seen it. It can't be more than is left. When transfers and card payments together make the total, the booking is paid.

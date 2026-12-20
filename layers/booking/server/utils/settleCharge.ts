@@ -1,5 +1,5 @@
 import { promoUses } from '../../../catalogue/server/utils/planQuote'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -11,12 +11,14 @@ import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
 import { refundPayment, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
-import { changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { changeLatePayment, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -97,8 +99,10 @@ async function processOnce(eventId: string): Promise<string> {
  */
 export async function settleCharge(reference: string, verified: VerifyTransactionResult): Promise<string> {
   const db = getAdminDB()
-  const [p] = await db.select({ id: payment.id }).from(payment).where(eq(payment.reference, reference)).limit(1)
+  const [p] = await db.select({ id: payment.id, host: booking.organizationId }).from(payment).leftJoin(booking, eq(booking.id, payment.bookingId)).where(eq(payment.reference, reference)).limit(1)
   if (!p) return 'not ours'
+  // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
+  const answerWindow = p.host ? await rulesNow(PARTNER_ANSWER_RULES, p.host) : undefined
 
   const result = await db.transaction(async (tx) => {
     // Booking first, then payment: the same order everywhere that locks both
@@ -122,7 +126,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 
     // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
     if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
-    return await advanceAfterPayment(tx, b)
+    return await advanceAfterPayment(tx, b, answerWindow)
   })
 
   if ('audit' in result && result.audit) {
@@ -161,6 +165,13 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
   if (pay.weatherChangeId) {
     if (!await changePaymentRefund(db, pay)) return null
+    // System → Weather may leave it for the host's owners and admins to refund (D268): raised once, nothing sent here
+    if (await changeLatePayment(db, { weatherChangeId: pay.weatherChangeId, paidAt: pay.paidAt }) === 'raise') {
+      // Held: it counts as nothing on the booking (paymentNet) until a person refunds it
+      await db.update(payment).set({ refundHeldAt: new Date() }).where(and(eq(payment.id, pay.id), isNull(payment.refundHeldAt)))
+      await raiseAttention({ kind: 'refund_not_started', key: `change_late:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change after its deadline, or a change already paid. System → Weather leaves it for the host\'s owners and admins to refund on the booking\'s page.' })
+      return null
+    }
     await refundPayment(pay.id, { reason: 'late_payment' })
     await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', weatherChange: true }) })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
@@ -182,7 +193,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
   await refundPayment(pay.id, { reason, ...(partial ? { amountPesewas: partial } : {}) })
   await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
-  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its 15 minutes ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
+  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
   return { reason }
 }
@@ -239,7 +250,7 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * its deposit in (a gift card paid part of it), nothing moves: its holds
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
-export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<AdvanceResult> {
+export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const money = bookingMoney(payments, refunds)
@@ -281,9 +292,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
   }
   if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
-  // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window
+  // The partner's clock starts when the money is in (D8, D80): their answer is due by the host's window (#658; stored, so the ask keeps it)
   if (outcome.status === 'awaiting_partner') {
-    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date()) })
+    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date(), answerWindow ?? await rulesNow(PARTNER_ANSWER_RULES, b.organizationId)) })
       .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
   }
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }

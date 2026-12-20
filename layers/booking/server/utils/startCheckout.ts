@@ -15,8 +15,8 @@ import { transfersPesewas } from './transfers'
  * share), the amount the booking page's Pay shows; otherwise `nextCharge()`.
  * Null when there is nothing to pay.
  */
-export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3]) {
-  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof nextCharge>[3] = []) {
+  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds)
   const now = await splitDueNow(tx, b, payer.number, payments)
   return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
 }
@@ -68,15 +68,15 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (payer.status !== 'due') throw new BookingError(409, 'This share is settled: there is nothing for you to pay.')
     if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     // A booking on credit (#583, D254): everything left, net of refunds, after Paystack and the bank transfers a sys-admin recorded
     let credit: { amountPesewas: number, purpose: 'balance' } | null = null
     if (b!.onCreditAt) {
-      const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
       const left = (b!.totalPesewas ?? 0) - bookingMoney(payments, refunds).netPesewas - await transfersPesewas(tx, b!.id)
       if (left <= 0) throw new BookingError(409, 'There is nothing to pay on this booking.')
       credit = { amountPesewas: left, purpose: 'balance' }
     }
-    const charge = credit ?? await chargeNow(tx, b!, payer, payments)
+    const charge = credit ?? await chargeNow(tx, b!, payer, payments, refunds)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
     const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl

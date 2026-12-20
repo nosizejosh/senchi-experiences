@@ -25,6 +25,12 @@ export type Audience = typeof AUDIENCES[number]
 export const STAFF_AUDIENCES: Audience[] = ['tester', 'host', 'partner', 'sys-admin']
 
 export interface ManualHeading { id: string, text: string, level: number, description: string, audience?: Audience[] | null }
+/**
+ * A searchable part of a page (#666): its intro (anchor null) or one `##` or
+ * `###` section, to the next heading of those levels, as plain text. Search
+ * and Ask Help read these, never the HTML.
+ */
+export interface ManualBlock { anchor: string | null, heading: string, level: number, audience: Audience[] | null, text: string }
 export interface ManualPage {
   slug: string
   file: string
@@ -36,12 +42,18 @@ export interface ManualPage {
   headings: ManualHeading[]
   /** Parts of the page; a part with an audience is only for those readers (and sys-admins) */
   sections: Array<{ audience: Audience[] | null, html: string }>
+  /** The page as searchable parts, each with who may see it (#666) */
+  blocks: ManualBlock[]
   /** The whole page, for sys-admins. Manual links are `href="manual:<slug>#<anchor>"`, resolved per reader by `htmlFor()` */
   html: string
 }
 
 /** `12-test-lab.md` → `test-lab` */
 export const manualSlug = (file: string) => file.replace(/^.*\//, '').replace(/\.md$/, '').replace(/^\d+-/, '')
+
+/** Block ends become line breaks, so sentences and list items stay apart in the text */
+export const textOf = (html: string) => plain(html.replace(/<\/(p|li|h\d|tr|pre|blockquote|div)>|<br\s*\/?>/g, '\n').replace(/<\/t[dh]>/g, ' · '))
+  .replace(/[ \t]+/g, ' ').replace(/ ?\n[\s·]*/g, '\n').trim()
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').trim()
 
@@ -144,6 +156,7 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
     }
   })
   const allHeadings: ManualHeading[] = []
+  const blocks: ManualBlock[] = []
   const sections = splitByReaders(body).map(({ audience, md }) => {
     headings = []
     const html = marked.parse(md, { async: false }) as string
@@ -153,19 +166,29 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
       headings[i]!.description = p ? plain(p[1]!).slice(0, 200) : ''
     })
     allHeadings.push(...headings.map(h => ({ ...h, audience })))
+    // Search reads each section's whole text, not only its first line (#666)
+    for (const part of html.split(/(?=<h[23] id=")/)) {
+      const h = part.match(/^<h([23]) id="([^"]*)">([\s\S]*?)<\/h[23]>/)
+      const text = textOf(h ? part.slice(h[0].length) : part)
+      if (h) blocks.push({ anchor: h[2]!, heading: plain(h[3]!), level: Number(h[1]), audience, text })
+      else if (text) blocks.push({ anchor: null, heading: '', level: 1, audience, text })
+    }
     return { audience, html }
   })
   const first = (sections.find(s => !s.audience)?.html ?? '').split(/<h[23] id="/)[0]!.match(/<p>([\s\S]*?)<\/p>/)
   const number = file.match(/(?:^|\/)(\d+)-/)
+  const title = data.title ?? (h1.replace(/^\d+\s+/, '') || manualSlug(file))
+  for (const b of blocks) if (!b.anchor) b.heading = title
   return {
     slug: manualSlug(file),
     file,
-    title: data.title ?? (h1.replace(/^\d+\s+/, '') || manualSlug(file)),
+    title,
     order: data.order ?? (number ? Number(number[1]) : 999),
     audience: data.audience,
     description: first ? plain(first[1]!).slice(0, 240) : '',
     headings: allHeadings,
     sections,
+    blocks,
     html: sections.map(s => s.html).join('')
   }
 }
@@ -175,7 +198,7 @@ export function canRead(page: Pick<ManualPage, 'audience'>, readers: Set<Audienc
   return readers.has('sys-admin') || page.audience.some(a => readers.has(a))
 }
 
-const sees = (audience: Audience[] | null | undefined, readers: Set<Audience>) => !audience || readers.has('sys-admin') || audience.some(a => readers.has(a))
+export const sees = (audience: Audience[] | null | undefined, readers: Set<Audience>) => !audience || readers.has('sys-admin') || audience.some(a => readers.has(a))
 
 /** The sections a reader sees in search and "On this page" */
 export function headingsFor(page: ManualPage, readers: Set<Audience>) {

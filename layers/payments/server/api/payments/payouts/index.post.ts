@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { usePayoutService } from '../../../utils/payouts'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PAYSTACK_RULES } from '../../../../../booking/shared/utils/termsFeesRules'
 
 /**
  * POST /api/payments/payouts — sys-admin with two-step sign-in only (D61).
@@ -18,8 +20,8 @@ const bodySchema = z.object({
   network: z.string().min(2).max(20),
   country: z.string().length(2).default('GH'),
   currency: z.string().length(3).default('GHS'),
-  /** Pesewas, positive integer. Capped at GH₵20,000 per payout as a safety limit. */
-  amountPesewas: z.number().int().positive().max(2_000_000),
+  /** Pesewas, positive integer; at most System → Payments' transfer cap (#659, D12), checked below */
+  amountPesewas: z.number().int().positive(),
   reason: z.string().min(1).max(100),
   /** Our payout id or booking line id, used to build the provider reference. */
   seed: z.string().min(1).max(40)
@@ -34,6 +36,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readValidatedBody(event, bodySchema.parse)
+  // D12's safety limit for one transfer, System → Payments (#659)
+  const cap = (await rulesNow(PAYSTACK_RULES)).transferCapPesewas
+  if (body.amountPesewas > cap) throw createError({ statusCode: 400, statusMessage: `At most ${cap / 100} cedis in one payout (System → Payments)` })
   const country = body.country.toUpperCase()
 
   const { recipientCode } = await payouts.createRecipient({

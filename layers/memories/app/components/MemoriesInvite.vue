@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * Invite the guest of honour (#588, D258): an organiser of a surprise makes
- * a link that opens the album once, on the phone that taps it, for 7 days.
+ * a link that opens the album once, on the phone that taps it, for the
+ * album's invite days (7 by default, #662).
  * Making another ends the one before if nobody used it. Share opens the
  * phone's own share sheet; Copy puts the link on the clipboard. Loaded only
  * when opened.
  */
 import { albumError, useMemoriesApi } from '../composables/useMemories'
 
-const props = defineProps<{ code: string, name: string, inAlbum: boolean }>()
+const props = defineProps<{ code: string, name: string, inAlbum: boolean, /** The album's own (#662) */ days: number }>()
 const emit = defineEmits<{ close: [] }>()
 const api = useMemoriesApi(props.code)
 const dlg = ref<HTMLDialogElement | null>(null)
@@ -57,7 +58,7 @@ async function copy() {
   <dialog ref="dlg" class="m-sheet" aria-labelledby="m-invite-h" @close="emit('close')" @click.self="dlg?.close()">
     <div class="p-5">
       <h2 id="m-invite-h" class="font-heading text-xl font-extrabold" tabindex="-1" autofocus>Invite {{ name }} to the album</h2>
-      <p class="mt-1.5 text-sm">{{ name }} isn't in the group's plan, so they can't open Memories from it. Send them a link: it opens the album once, on the phone they tap it on, and works for 7 days. They can add, heart and save, and remove only their own.</p>
+      <p class="mt-1.5 text-sm">{{ name }} isn't in the group's plan, so they can't open Memories from it. Send them a link: it opens the album once, on the phone they tap it on, and works for {{ days === 1 ? 'a day' : `${days} days` }}. They can add, heart and save, and remove only their own.</p>
       <p v-if="inAlbum" class="note mt-2">{{ name }} has already opened the album. A new link is for another phone of theirs.</p>
       <template v-if="link">
         <p class="link mt-4" aria-label="The invite link">{{ link }}</p>

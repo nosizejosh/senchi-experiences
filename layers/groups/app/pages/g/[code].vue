@@ -24,6 +24,8 @@ if (!GROUP_CODE.test(code)) throw createError({ statusCode: 404, statusMessage: 
 const { data, error } = await useFetch<GroupView>(`/api/groups/${code}`, { key: `group-${code}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })
 const view = ref<GroupView>(data.value)
+/* A surprise's own minutes (kept when made), else System's for a new one (#662, D276) */
+const opensBefore = computed(() => view.value.surprise?.openBefore ?? view.value.surpriseOpensBefore)
 useThemeSkin(computed(() => view.value.tokens ? { slug: view.value.theme, tokens: view.value.tokens as ThemeTokens } : null))
 
 const api = useGroupApi(code)
@@ -141,8 +143,8 @@ const albumOpen = computed(() => !view.value.locked && !!view.value.date && new 
 useSeoMeta({
   title: () => `${title.value}, planned together · ${appName}`,
   ogTitle: () => `${title.value}: plan it together`,
-  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
-  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
+  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
+  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
@@ -192,7 +194,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- Surprise mode (D180) -->
       <div v-if="view.surprise" class="surprise mt-4">
         <p class="font-extrabold">A surprise for {{ view.surprise.forName }}</p>
-        <p class="mt-0.5 text-sm">Don't send this page to {{ view.surprise.forName }}. {{ view.surprise.forName }} gets a link of their own{{ view.surprise.reveal === 'each' ? ', and each stop opens 30 minutes before it starts' : '' }}.</p>
+        <p class="mt-0.5 text-sm">Don't send this page to {{ view.surprise.forName }}. {{ view.surprise.forName }} gets a link of their own{{ view.surprise.reveal === 'each' ? `, and each stop opens ${opensBefore === 0 ? 'as it starts' : `${opensBefore} minutes before it starts`}` : '' }}.</p>
         <button v-if="me?.organiser" type="button" class="chip mt-2" @click="surpriseOpen = true">{{ view.surprise.link ? `${view.surprise.forName}'s link and settings` : 'Settings' }}</button>
       </div>
       <button v-else-if="me?.organiser" type="button" class="chip mt-4" @click="surpriseOpen = true">Make it a surprise</button>

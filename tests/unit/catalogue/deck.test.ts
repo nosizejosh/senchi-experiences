@@ -3,7 +3,7 @@
  * how decisions are kept, and the planner address they become.
  */
 import { describe, expect, it } from 'vitest'
-import { buildDeck, cleanDeckState, confirmWords, decide, DECK_MAX, durationWords, planLink, undecide, undecided, type DeckBundleStop, type DeckOption } from '../../../layers/catalogue/shared/utils/deck'
+import { buildDeck, cleanDeckState, confirmWords, decide, durationWords, planLink, undecide, undecided, type DeckBundleStop, type DeckOption } from '../../../layers/catalogue/shared/utils/deck'
 
 const bundle: DeckBundleStop[] = [
   { product: 'transfer-accra-return', label: 'Return transfer from Accra', booking: 'instant', kind: 'transfer', partnerName: null, guestPricePesewas: null, priceBasis: null, durationMinutes: null, photo: null },
@@ -43,7 +43,9 @@ describe('buildDeck', () => {
   })
   it('holds at most ten cards', () => {
     const many = Array.from({ length: 20 }, (_, i) => opt(`x-${i}`, 'experience'))
-    expect(buildDeck({ bundle, options: many })).toHaveLength(DECK_MAX)
+    expect(buildDeck({ bundle, options: many })).toHaveLength(10)
+    // System → Planner's deck size (#661)
+    expect(buildDeck({ bundle, options: many, max: 5 })).toHaveLength(5)
   })
 })
 

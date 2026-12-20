@@ -116,7 +116,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### B7. Romantic weekend planner, Sat 12 Dec · 3 min · guest
 **Steps:** Romantic weekend planner, Sat 12 Dec.
 
-**Expected:** Who is fixed at 2 (both buttons grey). Day: 07:00 transfer · drive · **10:00** Cruise on the Volta · **15:00** "3.5 hours free" · **18:30** Riverside dinner **GH₵1,174** (2 × GH₵587) · **20:00** Two nights with breakfast, Price to confirm · **20:00** The night by the Volta. No drive home.
+**Expected:** Who is fixed at 2 (both buttons grey). Day: 07:00 transfer · drive · **10:00** Cruise on the Volta · **15:00** "3.5 hours free" · **18:30** Riverside dinner **GH₵1,174** (2 × GH₵587) · **20:00** Two nights with breakfast, Price to confirm · **20:00** The night. No drive home.
 
 ### B8. Team day out planner, Sat 12 Dec · 3 min · guest
 **Steps:** Team day out planner, Sat 12 Dec.
@@ -131,12 +131,12 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### B10. Funeral weekend planner · 3 min · guest
 **Steps:** Funeral weekend planner.
 
-**Expected:** **09:00** Transport to and from the venue · **14:00** Rooms for the family, with early breakfast · **14:00** The night by the Volta. No Accra pick-up or drive. Bar: "GH₵0 so far", "0 of 2 stops priced".
+**Expected:** **09:00** Transport to and from the venue · **14:00** Rooms for the family, with early breakfast · **14:00** The night. No Accra pick-up or drive. Bar: "GH₵0 so far", "0 of 2 stops priced".
 
 ### B11. Business trip planner · 2 min · guest
 **Steps:** Business trip planner.
 
-**Expected:** 07:00 Return transfer from Accra · drive · **14:00** Midweek nights with breakfast · The night by the Volta. (Its day starts on a Tuesday, #167.)
+**Expected:** 07:00 Return transfer from Accra · drive · **14:00** Midweek nights with breakfast · The night. (Its day starts on a Tuesday, #167.)
 
 ### B12. Anniversary or birthday planner · 2 min · guest
 **Steps:** Anniversary or birthday planner.
@@ -616,17 +616,17 @@ Run these once all three are merged and deployed. B7 and B10 change: trips now s
 ### I4. Romantic weekend, Sat 12 Dec · 4 min · guest
 **Steps:** Romantic weekend, Sat 12 Dec.
 
-**Expected:** The pass says "Your trip" with When, Who and **Nights 2**. Day: 07:00 transfer · drive · **10:00** Cruise on the Volta · **15:00** "3.5 hours free" · **18:30** Riverside dinner **GH₵1,174** · **20:00** Two nights with breakfast · **20:00** "2 nights by the Volta", Sat 12 Dec to Mon 14 Dec · **Mon 14 Dec, the day you leave** · **11:00** Check out and drive back to Accra · **12:30** Home in Accra.
+**Expected:** The pass says "Your trip" with When, Who and **Nights 2**. Day: 07:00 transfer · drive · **10:00** Cruise on the Volta · **15:00** "3.5 hours free" · **18:30** Riverside dinner **GH₵1,174** · **20:00** Two nights with breakfast · **20:00** "2 nights", Sat 12 Dec to Mon 14 Dec · **Mon 14 Dec, the day you leave** · **11:00** Check out and drive back to Accra · **12:30** Home in Accra.
 
 ### I5. Tap Nights + once, then − twice · 3 min · guest
 **Steps:** Tap Nights **+** once, then **−** twice.
 
-**Expected:** 3 nights runs to Tue 15 Dec ("Tue 15 Dec, the day you leave"); 1 night reads "The night by the Volta" and leaves Sun 13 Dec. Nights stop at 1 and 14.
+**Expected:** 3 nights runs to Tue 15 Dec ("Tue 15 Dec, the day you leave"); 1 night reads "The night" and leaves Sun 13 Dec. Nights stop at 1 and 14.
 
 ### I6. Funeral weekend, Sat 12 Dec · 3 min · guest
 **Steps:** Funeral weekend, Sat 12 Dec.
 
-**Expected:** Nights 2; 09:00 Transport to and from the venue · 14:00 Rooms for the family · "2 nights by the Volta" · Mon 14 Dec, the day you leave · **11:00 Check out** (no drive: it isn't a transfer from Accra).
+**Expected:** Nights 2; 09:00 Transport to and from the venue · 14:00 Rooms for the family · "2 nights" · Mon 14 Dec, the day you leave · **11:00 Check out** (no drive: it isn't a transfer from Accra).
 
 ### I7. Occasion pages · 2 min · guest
 **Steps:** Occasion pages.
@@ -1123,7 +1123,7 @@ After #204 (test lodges) and the day-by-day pull request are merged and live. Th
 ### Q3. Tap Make it a trip · 4 min · guest
 **Steps:** Tap **Make it a trip**.
 
-**Expected:** "Here's your trip: hilltop chalet for four, plus island cruise on the Volta, riverside dinner and celebratory riverside lunch. Shape it however you like." The day: Riverside dinner **18:30**, Hilltop chalet for four **20:00**, The night by the Volta; **Sat 12 Dec**: cruise **10:00**, Another night by the Volta; **Sun 13 Dec, the day you leave**: Check out **11:00**, Celebratory riverside lunch **12:00**, The end of your trip **13:30**. Total **GH₵6,220 for 2** (1,174 + 3,286 + 704 + 1,056).
+**Expected:** "Here's your trip: hilltop chalet for four, plus island cruise on the Volta, riverside dinner and celebratory riverside lunch. Shape it however you like." The day: Riverside dinner **18:30**, Hilltop chalet for four **20:00**, The night; **Sat 12 Dec**: cruise **10:00**, Another night; **Sun 13 Dec, the day you leave**: Check out **11:00**, Celebratory riverside lunch **12:00**, The end of your trip **13:30**. Total **GH₵6,220 for 2** (1,174 + 3,286 + 704 + 1,056).
 
 ### Q4. Tap the cruise · 3 min · guest
 **Steps:** Tap the cruise.
@@ -1155,12 +1155,12 @@ After #204 (test lodges) and the day-by-day pull request are merged and live. Th
 ### Q9. Open the Romantic weekend planner, When Sat 12 Dec (2 nights) · 4 min · guest
 **Steps:** Open the Romantic weekend planner, When **Sat 12 Dec** (2 nights).
 
-**Expected:** Transfer 07:00, cruise 10:00, 3.5 hours free, dinner 18:30, the stay 20:00, The night by the Volta; **Sun 13 Dec**: **9 hours free**, Another night by the Volta; **Mon 14 Dec, the day you leave**: Check out and drive back to Accra 11:00, Home in Accra 12:30. (Before this change the two nights showed as one row.)
+**Expected:** Transfer 07:00, cruise 10:00, 3.5 hours free, dinner 18:30, the stay 20:00, The night; **Sun 13 Dec**: **9 hours free**, Another night; **Mon 14 Dec, the day you leave**: Check out and drive back to Accra 11:00, Home in Accra 12:30. (Before this change the two nights showed as one row.)
 
 ### Q10. Stays door, 1 night, keep nothing, Make it a trip · 2 min · guest
 **Steps:** Stays door, 1 night, keep nothing, Make it a trip.
 
-**Expected:** The short form: the stay, The night by the Volta, then the day you leave with Check out at 11:00 (no free day).
+**Expected:** The short form: the stay, The night, then the day you leave with Check out at 11:00 (no free day).
 
 ## R. Where you sleep: stays that fit the trip (#207, PR #211)
 
@@ -2003,3 +2003,67 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 **Steps:** On the riverside room, look at "Keys your other stays use".
 
 **Expected:** Nothing listed: `senchi-retreat` belongs to Senchi Retreat's own flats, a different supplier. Typing it anyway and saving is accepted, but the planner never puts the room together with the flats.
+
+## AM. System → Planner: the day's rules as settings (#661, D275)
+
+Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island cruise of 5 hours, the riverside lunch with no length of its own). Saving needs two-step sign-in. Put every setting back at the end (AM9): every other section expects the defaults.
+
+### AM1. The page and its defaults · 3 min · sysadmin
+**Steps:** In the platform organisation, open **System → Planner**.
+
+**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas and first days** (10 cards; Tuesday, Friday, Friday, Saturday). Times are lists in quarter hours. Each card says "Nothing changed".
+
+### AM2. The drive and the pick-up follow the settings · 5 min · guest
+**Steps:**
+1. As a sys-admin set **Accra to Senchi by road** to 120 and **A transfer from Accra picks up at** to 06:30 (reason "AM2").
+2. Within a minute, open `/plan/lake-day-out` in a private window.
+
+**Expected:** the day reads: pick-up **06:30**, "About 120 minutes on the Akosombo road", the island cruise **09:00** to 14:00, the riverside lunch **14:30** to 15:45, free time, "Drive back to Accra" at **17:00**, **Home in Accra 19:00** (with the defaults: 07:00, 90 minutes, home 18:30).
+
+### AM3. Lunch follows its hours · 4 min · guest
+**Steps:**
+1. Set **Lunch is served from** to 14:00 (reason "AM3").
+2. Open `/plan/lake-day-out` again, tap the riverside lunch and **Change time**.
+
+**Expected:** the times offered run from **14:00** to 15:30 (with the default, from 12:00). Pick 14:00: it turns red, "Starts before island cruise on the Volta ends at 14:00"; the lunch stays at 14:30 where it was suggested.
+
+### AM4. The deck's size · 3 min · guest
+**Steps:**
+1. Set **Cards in the keep-or-skip deck** to 5 (reason "AM4").
+2. Open `/plan/lake-day-out/ideas`.
+
+**Expected:** the deck has at most **5** cards (the list view counts them).
+
+### AM5. An occasion's first day · 3 min · guest
+**Steps:**
+1. Set **A business trip starts on** to Thursday (reason "AM5").
+2. Open `/plan/business-trip` in a private window (no plan saved on the phone).
+
+**Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday".
+
+### AM6. Arrivals and bags a pick-up takes · 6 min · guest
+**Steps:**
+1. Set **Arrivals one pick-up takes** to 2 and **Big bags one arrival can bring** to 5 (reason "AM6").
+2. Plan Diaspora homecoming with its airport pick-up for 4 (the airport pick-ups section's set-up), add a second arrival, then try a third; on one arrival press **+** on big bags past 5.
+
+**Expected:** the third arrival is refused: "That's 2 arrivals, the most one pick-up takes. Use Ask a person at the top for more."; big bags stop at **5**.
+
+### AM7. Travel estimates on the near-you page · 4 min · guest
+**Steps:**
+1. Open `/near/accra` and note the time to Dodi's island cruise.
+2. Set **Average speed on the way** to 30 km/h (reason "AM7") and reload after a minute.
+
+**Expected:** the times are longer (about twice the driving part, plus the same 10 minutes to get going), and the "Under 1 hour" to "Worth a night" groups move with them.
+
+### AM8. A booking keeps the day it was made with · 10 min · guest
+**Steps:**
+1. Put back what AM2 to AM7 changed (as AM9). With the defaults, book a Lake day-out for 2 and pay (booking-payment test plan), and open its trip card from the booking page (**Share the day**).
+2. As a sys-admin set **Accra to Senchi by road** to 150 (reason "AM8").
+3. Reload the trip card, and open a new Lake day-out plan.
+
+**Expected:** the booked trip's card still says pick-up 07:00 and home 18:30; the new plan says "About 150 minutes on the Akosombo road" and home at 19:30.
+
+### AM9. Put them back · 2 min · sysadmin
+**Steps:** Set every setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
+
+**Expected:** each card says "Nothing changed" at the defaults, and History lists every change with its reason.

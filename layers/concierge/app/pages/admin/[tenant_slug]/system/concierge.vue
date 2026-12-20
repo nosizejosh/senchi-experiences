@@ -3,7 +3,8 @@
  * System → Concierge (#61, D251): whether the AI concierge is on for guests
  * and why not, this month's spend against the cap, the cap and the rates it is
  * counted at (two-step sign-in and a reason to change), and the conversations
- * kept for 30 days. Sys-admins only (server middleware refuses everyone else,
+ * kept for 30 days; then Ask Help's own switch, cap, settings and questions
+ * (#666, D269, `AdminAskHelpCard`). Sys-admins only (server middleware refuses everyone else,
  * D27; the API checks again). Reading a conversation is audited.
  */
 import type { ConciergeSettings } from '../../../../../shared/utils/concierge'
@@ -113,7 +114,7 @@ async function read(id: string) {
         <UCard>
           <p class="text-xs font-semibold text-muted">Fell back to the planner</p>
           <p class="text-2xl font-bold">{{ data.month.fallbacks }}</p>
-          <p class="text-xs text-muted">The provider failed or took over 20 seconds</p>
+          <p class="text-xs text-muted">The provider failed or took longer than the limit below</p>
         </UCard>
       </div>
 
@@ -138,6 +139,9 @@ async function read(id: string) {
         </ul>
       </section>
 
+      <!-- The limits on one guest and one answer, beside the cap they protect (#665, D277) -->
+      <AdminRuleSettings group="concierge_limits" />
+
       <section class="space-y-2" aria-labelledby="concierge-recent">
         <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Last 30 days</h2>
         <p class="text-sm text-muted">Kept 30 days from the last message, with phone numbers, emails and codes already taken out, then deleted. Reading one is recorded in the audit log.</p>
@@ -161,6 +165,9 @@ async function read(id: string) {
         </div>
       </section>
     </template>
+
+    <!-- Ask Help in the manual (#666, D269): the same provider and rates, its own cap -->
+    <AdminAskHelpCard />
 
     <UModal :open="reviewing" title="Save the concierge settings?" description="They apply from the next guest message." @update:open="v => reviewing = v">
       <template #body>

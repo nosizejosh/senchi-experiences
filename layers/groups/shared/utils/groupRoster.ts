@@ -17,8 +17,9 @@
  */
 import type { GroupPlanShape } from './groupPlan'
 
-/** The most people a plan can name, as the quote engine's group size */
-export const ROSTER_MAX = 200
+/** The most guests the quote engine prices a day for (`planRequest`): a group never grows past it. System's list limit (#662) only stops adding */
+export const GUESTS_MAX = 200
+
 /** A person's note: what the organisers should know, short */
 export const ROSTER_NOTE_MAX = 200
 
@@ -39,7 +40,7 @@ export function cleanNote(raw: unknown): string | null | false {
  * takes the place away, never below the names left or 1.
  */
 export function sizeAfter(guests: number, before: number, after: number): number {
-  if (after >= before) return Math.min(ROSTER_MAX, Math.max(guests, after))
+  if (after >= before) return Math.min(GUESTS_MAX, Math.max(guests, after))
   return Math.max(1, after, guests - (before - after))
 }
 

@@ -1,6 +1,6 @@
 /** The trip hub (#114): the countdown, Next up, calendar events */
 import { describe, expect, it } from 'vitest'
-import { countdownWords, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
+import { countdownWords, dueWords, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
 import { tripEvents } from '../../../layers/booking/shared/utils/tripCard'
 
 const T = '2027-03-01'
@@ -26,6 +26,11 @@ describe('nextUp', () => {
     expect(nextUp({ ...base, status: 'quoted', payNow: 'GH₵5,000', dueWords: 'Mon 8 Mar' }).title).toBe('Pay GH₵5,000 by Mon 8 Mar to book it')
     expect(nextUp({ ...base, status: 'requested' })).toMatchObject({ title: 'Your host is pricing it', action: null })
     expect(nextUp({ ...base, status: 'awaiting_partner' }).title).toBe('The partner is confirming')
+    // #658: the stop's own deadline when there is one, else the usual window
+    expect(dueWords('2026-12-26T14:30:00.000Z')).toBe('Sat 26 Dec, 14:30')
+    expect(dueWords('2027-01-04T07:05:00Z')).toBe('Mon 4 Jan, 07:05')
+    expect(nextUp({ ...base, status: 'awaiting_partner', partnerBy: 'Sat 26 Dec, 14:30' }).line).toBe('By Sat 26 Dec, 14:30. If they can\'t take you, you get every pesewa back.')
+    expect(nextUp({ ...base, status: 'awaiting_partner', partnerWindow: 'within 2 hours between 7am and 8pm, otherwise by 10am the next day' }).line).toBe('Usually within 2 hours between 7am and 8pm, otherwise by 10am the next day. If they can\'t take you, you get every pesewa back.')
   })
   it('asks for the rest, then says where to meet', () => {
     expect(nextUp({ ...base, status: 'confirmed', left: 'GH₵3,381', total: 'GH₵4,830', dueWords: 'Sat 6 Mar', meet })).toEqual({ title: 'Pay the rest by Sat 6 Mar', line: 'GH₵3,381 left of GH₵4,830.', action: 'pay' })

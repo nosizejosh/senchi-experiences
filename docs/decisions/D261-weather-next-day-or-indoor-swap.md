@@ -26,4 +26,4 @@
   - **Who is told:** every supplier hears the outcome (applied or ended); on a swap, the partner whose stop goes too. A partner with no login is told through the host's owners and admins, as D229 does for asks. The host's owners and admins are emailed when money owed back waits to be sent (D104: nothing waits silently).
   - **When offered:** the choices don't depend on D181's same-day move: they show after a same-day move is declined, and on stops the host runs itself (the host says yes). Staff's Change the date (D145) waits while a change is asked or held. Swaps leave out stops already on the booking.
   - **A later cancellation** keeps what a swapped-out stop kept on the day of the swap (it's on its partner's payout list), and money a change owes back can't be sent once the booking has ended (the cancellation decided it).
-
+  - **Settings (#651, D268):** the late payment, groups paying in shares, the 24 and 2 hours, what a swap gives back, the three swaps and the one next-day move are now System → Weather settings, defaulting to the above; a change keeps the ones it was asked under.

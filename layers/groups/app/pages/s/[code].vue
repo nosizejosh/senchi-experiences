@@ -3,7 +3,7 @@
  * The guest of honour's link, /s/<code> (#134, D180; canvas "Surprise mode
  * (#134)", the mix chosen 16 Dec). Before the day: the organisers' teaser,
  * what to wear and a countdown to the pick-up, if they let those show. From
- * the first day: each stop sealed with its clue until it opens (30 minutes
+ * the first day: each stop sealed with its clue until it opens (the surprise's own minutes, 30 by default
  * before it starts, or at the reveal time), then what, when and where. The
  * server decides what is open on every look, so the page never holds a
  * sealed stop; it looks again every minute while it's on screen. No names,

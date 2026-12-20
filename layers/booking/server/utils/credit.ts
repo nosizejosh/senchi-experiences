@@ -4,10 +4,13 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney } from '../../shared/utils/payments'
 import { partnerDeadline } from '../../shared/utils/partner'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
 import { creditDueOn, creditLeft, creditProblems, creditRefusal, transferRefusal, type CreditTerms } from '../../shared/utils/credit'
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { transfersPesewas } from './transfers'
+import { COMPANY_RULES } from '../../shared/utils/companyRules'
 
 /**
  * Credit terms (#583, D254): 82Brands grants a company credit; staff confirm
@@ -77,7 +80,8 @@ export async function creditOf(accountId: string) {
 /** Sets or takes off a company's credit terms (a sys-admin with two-step sign-in; the route checks). Bookings already on credit keep theirs */
 export async function setCreditTerms(orgId: string, accountId: string, terms: CreditTerms | null, by: string) {
   if (terms) {
-    const problems = creditProblems(terms)
+    // System → Bookings' bounds now (#663): terms already granted keep theirs
+    const problems = creditProblems(terms, await rulesNow(COMPANY_RULES))
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   }
   const [done] = await getAdminDB().update(corporateAccount).set({ creditDays: terms?.days ?? null, creditLimitPesewas: terms?.limitPesewas ?? null })
@@ -97,6 +101,8 @@ export async function setCreditTerms(orgId: string, accountId: string, terms: Cr
  */
 export async function confirmOnCredit(orgId: string, code: string, expectPesewas: number, by: string) {
   const db = getAdminDB()
+  // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
+  const answerWindow = await rulesNow(PARTNER_ANSWER_RULES, orgId)
   const out = await db.transaction(async (tx) => {
     const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
     if (!found) throw new CorporateError(404, 'Booking not found')
@@ -118,8 +124,8 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} in ('held', 'quoted')`)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
     const partner = lines.some(l => l.status === 'requested')
-    // The partner's clock starts now, as when money comes in (D8, D80)
-    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    // The partner's clock starts now, as when money comes in (D8, D80), on the host's window (#658)
+    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at, answerWindow) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
     const dueOn = creditDueOn(b!.onDate, b!.nights, terms!.days)
     const status = partner ? 'awaiting_partner' as const : 'confirmed' as const
     // The due day is the balance's day, so Today, the late alerts and the booking page show it

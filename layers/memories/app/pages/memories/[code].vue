@@ -271,10 +271,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </div>
     </div>
 
-    <LazyMemoriesAddSheet v-if="adding && view" :code="code" :people="view.people" :left="view.me.left" @changed="added" @close="adding = false; added()" />
+    <LazyMemoriesAddSheet v-if="adding && view" :code="code" :people="view.people" :left="view.me.left" :limits="view.limits" @changed="added" @close="adding = false; added()" />
     <LazyMemoriesViewer v-if="open && view" :id="open" :view="view" :order="order.includes(open) ? order : [open]" @changed="refresh(true)" @go="(id: string) => open = id" @close="open = null" />
     <LazyMemoriesRemind v-if="reminding" :code="code" @close="reminding = false" />
-    <LazyMemoriesInvite v-if="inviting && view?.honour" :code="code" :name="view.honour.name" :in-album="view.honour.inAlbum" @close="inviting = false; refresh(true)" />
+    <LazyMemoriesInvite v-if="inviting && view?.honour" :code="code" :name="view.honour.name" :in-album="view.honour.inAlbum" :days="view.limits.inviteDays" @close="inviting = false; refresh(true)" />
   </div>
 </template>
 

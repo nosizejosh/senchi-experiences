@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { lateAlertMessage, lateAlerts, sortUntold } from '../../../layers/booking/shared/utils/lateAlerts'
 import { todayLists, type TodayBooking } from '../../../layers/booking/shared/utils/staff'
 
+/** Today's defaults (System → Bookings, #657) */
+const RULES = { quoteLateHours: 24, balanceAheadDays: 7 }
+
 const now = new Date('2026-12-15T10:00:00Z')
 const b = (o: Partial<TodayBooking>): TodayBooking => ({
   id: 'x', code: 'SNCH-AAAAAA', status: 'requested', themeName: 'Team day out', onDate: '2027-01-20', guests: 12,
@@ -16,7 +19,7 @@ describe('Today items that turn red are told once (#397, D129)', () => {
     b({ code: 'SNCH-QUOTE1', status: 'quoted', totalPesewas: 600000, quoteValidUntil: '2026-12-15' }),
     b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, netPesewas: 42240, balanceDueDate: '2026-12-14', onDate: '2026-12-21' }),
     b({ code: 'SNCH-PARTNR', status: 'awaiting_partner', themeName: 'Lake day-out', guests: 2, totalPesewas: 82200, netPesewas: 82200, lines: [{ label: 'Island cruise', asked: true, status: 'requested', partnerDueAt: '2026-12-15T09:30:00Z' }] })
-  ], now)
+  ], now, RULES)
 
   it('raises only the red items, each keyed by what went late and when; a partner\'s answer is left to the partner sweep\'s own email', () => {
     expect(today.partners.filter(i => i.late).map(i => i.code)).toEqual(['SNCH-PARTNR'])
@@ -41,7 +44,7 @@ describe('Today items that turn red are told once (#397, D129)', () => {
   })
 
   it('a balance given a new due date is a new alert; the same date is the same one', () => {
-    const moved = todayLists([b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, netPesewas: 42240, balanceDueDate: '2026-12-12', onDate: '2026-12-21' })], now)
+    const moved = todayLists([b({ code: 'SNCH-BALDUE', status: 'balance_due', themeName: 'Romantic weekend', guests: 2, totalPesewas: 140800, netPesewas: 42240, balanceDueDate: '2026-12-12', onDate: '2026-12-21' })], now, RULES)
     expect(lateAlerts(moved).map(a => a.key)).toEqual(['balance:SNCH-BALDUE:2026-12-12'])
     expect(lateAlerts(today).map(a => a.key)).toContain('balance:SNCH-BALDUE:2026-12-14')
   })

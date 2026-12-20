@@ -90,7 +90,7 @@ export const themeBundleAlert = pgTable('theme_bundle_alert', {
   notifiedVia: text('notified_via'),
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   notifyError: text('notify_error'),
-  /** The one reminder, when it was still missing THEME_BUNDLE_AGAIN_DAYS after the first email */
+  /** The one reminder, when it was still missing System → Reminders' days (3 by default) after the first email */
   remindedAt: timestamp('reminded_at', { withTimezone: true }),
   /** Back on sale (or out of the bundle, or the theme no longer bookable) */
   clearedAt: timestamp('cleared_at', { withTimezone: true }),

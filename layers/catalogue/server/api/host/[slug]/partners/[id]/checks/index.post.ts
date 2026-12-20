@@ -2,6 +2,8 @@ import { and, eq } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { file, partnerCheck, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { z } from 'zod'
 import { noteProblem } from '~~/layers/booking/shared/utils/notes'
@@ -63,5 +65,5 @@ export default defineEventHandler(async (event) => {
   })
   // Guests see the new line on their next page load (#177)
   await clearPublicCaches()
-  return { ok: true, id: checkId, status: checkStatus(input.expiresOn, today) }
+  return { ok: true, id: checkId, status: checkStatus(input.expiresOn, today, (await rulesNow(REMINDER_RULES)).checkWarnDays) }
 })

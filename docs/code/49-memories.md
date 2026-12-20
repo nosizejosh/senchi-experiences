@@ -12,7 +12,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | Views, hearts, saves, marks **Not in our story**, removes | One photo | Remove: the adder or an organiser, after a confirmation; both stored copies go for good (D210) |
 | Saves everything | Save all | One zip of every item, until the album ends (D210) |
 | Asks for a note in a year | Remind me on this phone in a year | One push on the first anniversary (D211) |
-| A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for 7 days (D258) |
+| A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for the album's invite days (7 by default, #662, D276) (D258) |
 | The photographer's set | The wall's shelf **From your photographer** | On its own shelf above the wall; **Save the set**; **Show them in the main album** per person (#587) |
 | The story and a public link | — | Phase 2 (D211) |
 
@@ -56,7 +56,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | | No key | Another album's key | Member | Organiser |
 | --- | --- | --- | --- | --- |
 | Read the album, its photos and clips, Save everything | 401 | 404 | yes | yes |
-| Add (60 each, 300 an album), heart, mark Not in our story | 401 | 404 | yes | yes |
+| Add (the album's limits: 60 each, 300 an album by default), heart, mark Not in our story | 401 | 404 | yes | yes |
 | Put an item back in the story | 401 | 404 | the one who marked it | yes |
 | Remove an item | 401 | 404 | their own | anyone's (not the photographer's set) |
 | Show the photographer's set in the main album, Save the set | 401 | 404 | yes, for themselves | yes, for themselves |
@@ -68,11 +68,11 @@ A code that doesn't exist, an album not open yet or ended, and a member who left
 
 ## Keeping an item
 
-The phone redraws a photo at 2048 px on its long edge as JPEG (quality 0.86) with a 320 px copy (0.78): the pixels only, so the photo's hidden details, where it was taken included, never leave the phone. It reads the Exif date first to place the photo on the trip. A clip is sent as taken; the phone reads its length and draws its first frame as the small copy where it can. The server sniffs both by their bytes (`sniffMemoryType()`), refuses over 10 MB a photo, 40 MB or 30 seconds a clip (the clip's own header for MP4 and MOV, D242), strips hidden details again (`scrubMemory()`, D243: a photo's Exif, XMP, IPTC and comments; a clip's `udta` and `meta` boxes zeroed in place), and stores `memories/<group id>/<item id>.<ext>` and `….t.jpg` in the private bucket. On Railway the local folder stays refused (D165).
+The phone redraws a photo at 2048 px on its long edge as JPEG (quality 0.86) with a 320 px copy (0.78): the pixels only, so the photo's hidden details, where it was taken included, never leave the phone. It reads the Exif date first to place the photo on the trip. A clip is sent as taken; the phone reads its length and draws its first frame as the small copy where it can. The server sniffs both by their bytes (`sniffMemoryType()`), refuses over the album's sizes (by default 10 MB a photo, 40 MB or 30 seconds a clip) (the clip's own header for MP4 and MOV, D242), strips hidden details again (`scrubMemory()`, D243: a photo's Exif, XMP, IPTC and comments; a clip's `udta` and `meta` boxes zeroed in place), and stores `memories/<group id>/<item id>.<ext>` and `….t.jpg` in the private bucket. On Railway the local folder stays refused (D165).
 
 ## The photographer's set (#587)
 
-D208's second slice. A partner is the trip's photographer when it supplies a stop whose product has **Delivers photos to the group's album** (`product.delivers_photos`, set on the product's page) on a booking made from a shared plan (`booking.group_plan_id`) that is confirmed or later, the stop not declined or cancelled. From the trip's first day until the album ends, the partner's owners and admins add photos and clips from **Photos for the group** (made ready on their device as a guest's are, and checked and stripped on the server the same way). They are stored as the album's items with `shelf = 'partner'` and `supplier_organization_id`, under a keyless album member for the partner (`partner_organization_id`), up to 200 a trip, apart from the group's 300. The album shows them under **From your photographer** with the partner's name; **Save the set** is `GET …/all?shelf=partner`; **Show them in the main album** sets `show_partner_in_main` for that person. Nobody in the group removes them (`mayDestroy()`); the partner takes back its own (`DELETE …/photo-sets/:line/items/:id`, audited `memory_taken_back_by_photographer` with the user). The partner sees only its own items, never the group's photos, names, numbers or the plan's code; a sys-admin who isn't one of its people is refused. The 13-month job destroys them with the rest. Checked by `scripts/memories-partner-check.mjs` and `scripts/api-cross-tenant.mjs`.
+D208's second slice. A partner is the trip's photographer when it supplies a stop whose product has **Delivers photos to the group's album** (`product.delivers_photos`, set on the product's page) on a booking made from a shared plan (`booking.group_plan_id`) that is confirmed or later, the stop not declined or cancelled. From the trip's first day until the album ends, the partner's owners and admins add photos and clips from **Photos for the group** (made ready on their device as a guest's are, and checked and stripped on the server the same way). They are stored as the album's items with `shelf = 'partner'` and `supplier_organization_id`, under a keyless album member for the partner (`partner_organization_id`), up to the album's set limit (200 by default) a trip, apart from the group's (300). The album shows them under **From your photographer** with the partner's name; **Save the set** is `GET …/all?shelf=partner`; **Show them in the main album** sets `show_partner_in_main` for that person. Nobody in the group removes them (`mayDestroy()`); the partner takes back its own (`DELETE …/photo-sets/:line/items/:id`, audited `memory_taken_back_by_photographer` with the user). The partner sees only its own items, never the group's photos, names, numbers or the plan's code; a sys-admin who isn't one of its people is refused. The 13-month job destroys them with the rest. Checked by `scripts/memories-partner-check.mjs` and `scripts/api-cross-tenant.mjs`.
 
 ## The jobs
 
@@ -93,7 +93,11 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 
 ## Open for Josh
 
-- The clip limits (30 seconds, 40 MB) are a first guess to test with real phone clips.
+- The clip limits (30 seconds, 40 MB by default) were a first guess to test with real phone clips; they are settings now (#662, D276).
 - The 13 months is a proposal for the accountant and the Data Protection Commission registration (#107) to confirm, as D134's 24 months is.
 - Whether the album also serves a booking that was not planned as a group. Phase 1 covers group plans only.
 - On iPhone the Home Screen app keeps its own storage: a member opens the group's link there and joins again with the same number, and that phone gets its own key (D243).
+
+## Limits as settings (#662, D276)
+
+An album's limits are `rules.memories` (System → Groups and split payment): one person may add (60), an album holds (300), a photographer's set holds (200), a clip's length (30 seconds), a photo and a clip as sent (10 and 40 MB), the guest of honour's invite (7 days). `albumRules()` (`memoryData.ts`) gives an album's: the ones it kept with its first item (`group_plan.memory_rules`, migration 0081, written in the add's transaction under the album's lock, read again there so two first adds agree), else the defaults for an album that had items before, else System's now for an empty one (an album emptied of everything it had before follows System's again). `addItem()`, `checkItem()`, both add routes' size check before reading the body, the invite route and `albumView()` (`limits`) use it; the phone checks a clip with the album's `limits` before sending; refusals come from `limitWords()`.

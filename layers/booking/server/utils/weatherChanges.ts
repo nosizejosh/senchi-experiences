@@ -12,10 +12,12 @@
  * and admins with two-step sign-in (D104). Messages go through the outbox.
  */
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingLine, bookingPayer, hold, member, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeEvent, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText, sendSms } from '~~/server/utils/sms'
 import { safeSubject } from '~~/server/utils/outbox'
@@ -27,8 +29,9 @@ import { bookingMoney, nextAttempt, paymentNet, paymentReference, receiptEmail }
 import { splitRefund } from '../../shared/utils/cancel'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
+import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, droppedRefund, names, nextDayOf, pickSwaps, SWAP_KINDS, whenWords,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, whenWords,
   type ChangeKind, type ChangeSummary
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
@@ -114,12 +117,13 @@ async function loadStop(db: Db | Tx, bookingId: string, stop: { product: string,
 }
 
 /** Whether the stop can be changed now, in the guest's words (null: it can) */
-async function whyNot(db: Db | Tx, s: Loaded, now: Date): Promise<string | null> {
+async function whyNot(db: Db | Tx, s: Loaded, now: Date, rules: WeatherRules): Promise<string | null> {
   const open = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.lineId, s.l.id), inArray(weatherChange.status, [...CHANGE_OPEN]))).limit(1)
   return cantChange({
     status: s.b.status,
     holdLive: s.b.status === 'awaiting_payment' && !!s.b.holdExpiresAt && s.b.holdExpiresAt.getTime() > now.getTime(),
     split: !!s.b.split,
+    sharesOn: rules.shares === 'on',
     onDate: s.l.onDate,
     today: today(now),
     outdoors: s.outdoors,
@@ -143,12 +147,14 @@ async function stayOf(db: Db | Tx, b: BookingRow) {
  * there, with room at the stop's time that day, closest in price first.
  * Nothing is held or changed here.
  */
-export async function changeOffers(bookingId: string, stop: { product: string, day: number }, now = new Date()): Promise<ChangeOffers & { loaded: Loaded, priced: Map<string, { stop?: Priced, stay?: Priced, swap?: Priced, stayLineId?: string }> }> {
+export async function changeOffers(bookingId: string, stop: { product: string, day: number }, now = new Date()): Promise<ChangeOffers & { loaded: Loaded, rules: WeatherRules, priced: Map<string, { stop?: Priced, stay?: Priced, swap?: Priced, stayLineId?: string }> }> {
   const db = getAdminDB()
   const s = await loadStop(db, bookingId, stop)
   const priced = new Map<string, { stop?: Priced, stay?: Priced, swap?: Priced, stayLineId?: string }>()
-  const why = await whyNot(db, s, now)
-  if (why) return { why, nextDay: null, swaps: [], nextDayWhy: null, loaded: s, priced }
+  // System → Weather (D268): the rules of the moment; a change asked now keeps them
+  const rules = await rulesNow(WEATHER_RULES)
+  const why = await whyNot(db, s, now, rules)
+  if (why) return { why, nextDay: null, swaps: [], nextDayWhy: null, loaded: s, rules, priced }
   const { b, l } = s
   const time = hhmm(l.startTime)
   const quantity = await lineQuantity(db, l.id, l.units)
@@ -158,10 +164,17 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   // The next day
   let nextDay: NextDayOffer | null = null
   let nextDayWhy: string | null = null
-  const moved = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.lineId, l.id), eq(weatherChange.kind, 'next_day'), eq(weatherChange.status, 'applied'))).limit(1)
+  const [moved] = await db.select({ n: sql<number>`count(*)::int` }).from(weatherChange).where(and(eq(weatherChange.lineId, l.id), eq(weatherChange.kind, 'next_day'), eq(weatherChange.status, 'applied')))
+  const moves = moved?.n ?? 0
   const stay = await stayOf(db, b)
-  const nd = nextDayOf({ day: l.day, nights: b.nights, hasStay: !!stay, movedBefore: moved.length > 0 })
-  if (!nd) nextDayWhy = moved.length ? 'It has moved once already.' : 'A day trip can\'t move to the next day here. Ask us to change the date.'
+  const nd = nextDayOf({ day: l.day, nights: b.nights, hasStay: !!stay, moves, maxMoves: rules.nextDayMoves })
+  if (!nd) {
+    nextDayWhy = rules.nextDayMoves === 0
+      ? 'Moving to the next day isn\'t offered here. Ask us if you\'d like to change the date.'
+      : moves >= rules.nextDayMoves
+        ? (moves === 1 ? 'It has moved once already.' : `It has moved ${moves} times already.`)
+        : 'A day trip can\'t move to the next day here. Ask us to change the date.'
+  }
   else {
     const toDate = addDaysIso(l.onDate, 1)
     const departures = await departuresWithRoom(l.productId!, toDate, quantity, NO_LINE)
@@ -203,10 +216,13 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   // Swaps: the same host's published indoor stops of a kind a planner offers here, not already on the booking
   const swaps: SwapOffer[] = []
   const on = await db.select({ slug: bookingLine.productSlug }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
-  const candidates = await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
-    .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
-    .orderBy(asc(product.createdAt)).limit(60)
-  const refund = droppedRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 })
+  // Swaps off (System → Weather: none offered) skips the search
+  const candidates = rules.maxSwaps === 0
+    ? []
+    : await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
+        .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
+        .orderBy(asc(product.createdAt)).limit(60)
+  const refund = swapRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
   const seen = new Set(on.map(o => o.slug))
   const found: Array<{ slug: string, name: string, pricePesewas: number | null, room: boolean, supplierId: string, priced: Priced | null }> = []
   for (const c of candidates) {
@@ -217,14 +233,14 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     const p = await priceStop(b.themeSlug, c.slug, l.onDate, b.guests)
     found.push({ slug: c.slug, name: p?.label ?? c.name, pricePesewas: p?.amountPesewas ?? null, room: true, supplierId: c.supplierId, priced: p })
   }
-  const picked = pickSwaps(found, l.amountPesewas ?? 0)
+  const picked = pickSwaps(found, l.amountPesewas ?? 0, rules.maxSwaps)
   const sn = await orgNames(picked.map(p => p.supplierId))
   for (const p of picked) {
     const money = changeMoney({ totalBeforePesewas: total, addedPesewas: p.pricePesewas!, refundPesewas: refund, netPaidPesewas: paid })
     swaps.push({ product: p.slug, label: p.name, toTime: time, pricePesewas: p.pricePesewas!, refundPesewas: refund, differencePesewas: money.differencePesewas, supplier: sn.get(p.supplierId) ?? '' })
     priced.set(`swap:${p.slug}`, { swap: p.priced! })
   }
-  return { why: null, nextDay, nextDayWhy, swaps, loaded: s, priced }
+  return { why: null, nextDay, nextDayWhy, swaps, loaded: s, rules, priced }
 }
 
 /* ------------------------------------------------------------------ asking */
@@ -280,6 +296,8 @@ export async function askChange(bookingId: string, stop: { product: string, day:
   row.suppliers = roles.map(r => ({ organizationId: r.organizationId, role: r.role, name: n.get(r.organizationId) ?? '', answer: null, answeredAt: null, by: null }))
   row.events = [event('asked')]
   row.askedAt = now
+  // Forward only (D267, D268): the change keeps the rules it was asked under
+  row.rules = offers.rules
   const [made] = await getAdminDB().insert(weatherChange).values(row).onConflictDoNothing().returning({ id: weatherChange.id })
   if (!made) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
   await logAuditEvent({ category: 'booking', action: 'booking.weather_change_asked', targetType: 'booking', targetId: b.code, details: JSON.stringify({ kind: row.kind, product: l.productSlug, day: l.day, to: `${row.toDate} ${row.toTime}`, swap: row.swapProductSlug ?? undefined, extraNight: row.extraNight || undefined, differencePesewas: row.differencePesewas }) })
@@ -359,11 +377,13 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
     return 'ended' as const
   }
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
+  // The rules it was asked under (D268); a change asked before them has the defaults, which were the code's values
+  const rules = rulesAsMade(WEATHER_RULES, c.rules)
   const refund = c.kind === 'swap'
-    ? droppedRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 })
+    ? swapRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
     : c.refundPesewas
   const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
-  const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime)
+  const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime, rules)
   if (!until) return end('day_started')
   const needs = changeNeeds(c, b)
   // The stay's night takes as many places as the stay holds a night
@@ -525,16 +545,16 @@ export async function startChangeCheckout(code: string, changeId: string, callba
  */
 export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: string, weatherChangeId: string | null, paidAt: Date | null }): Promise<{ note: string, code: string }> {
   const [c] = await tx.select().from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId!)).for('update')
-  if (!c) return { note: 'weather change not found; refunding', code: b.code }
+  if (!c) return { note: 'weather change not found; not applied', code: b.code }
   const now = new Date()
   // Paid at Paystack by the deadline: still held, or ended unpaid by the minute job before the notice came in
   const paidInTime = !!c.holdUntil && (pay.paidAt ?? now).getTime() <= c.holdUntil.getTime()
   const open = paidInTime && (c.status === 'held' || (c.status === 'ended' && c.endedReason === 'unpaid'))
-  if (!open || !['confirmed', 'balance_due', 'paid'].includes(b.status)) return { note: `weather change ${c.status}; refunding`, code: b.code }
+  if (!open || !['confirmed', 'balance_due', 'paid'].includes(b.status)) return { note: `weather change ${c.status}; not applied`, code: b.code }
   const applied = await applyChange(tx, b, c, now, { paymentId: pay.id })
   if (!applied) {
     await tx.update(weatherChange).set({ status: 'ended', endedReason: 'full', endedAt: now, events: addEvent(event('ended')) }).where(eq(weatherChange.id, c.id))
-    return { note: 'weather change places gone; refunding', code: b.code }
+    return { note: 'weather change places gone; not applied', code: b.code }
   }
   return { note: 'weather change applied', code: b.code }
 }
@@ -545,6 +565,57 @@ export async function changePaymentRefund(db: Db | Tx, pay: { id: string, weathe
   const [c] = await db.select({ status: weatherChange.status, appliedPaymentId: weatherChange.appliedPaymentId }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
   // Only the payment that applied it is kept; any other (a second checkout paid too) goes back
   return c?.status !== 'applied' || c.appliedPaymentId !== pay.id
+}
+
+/**
+ * What happens to a payment for a change that must go back (D268, System →
+ * Weather, as the change was asked): `refund`, given back in full by itself
+ * (D71's late payment); or `raise`, held for the host's owners and admins to
+ * refund from the booking's page (`refundChangePayment()`), with Josh told.
+ * `raise` covers only what the setting names: a payment after the deadline,
+ * or a second one for a change already paid. One paid in time whose places
+ * went meanwhile is always refunded by itself: the guest did nothing late.
+ */
+export async function changeLatePayment(db: Db | Tx, pay: { weatherChangeId: string, paidAt: Date | null }): Promise<WeatherRules['latePayment']> {
+  const [c] = await db.select({ rules: weatherChange.rules, status: weatherChange.status, holdUntil: weatherChange.holdUntil }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
+  const late = !c?.holdUntil || (pay.paidAt ?? new Date()).getTime() > c.holdUntil.getTime()
+  if (c?.status !== 'applied' && !late) return 'refund'
+  return rulesAsMade(WEATHER_RULES, c?.rules).latePayment
+}
+
+/**
+ * The host's owners and admins refund a payment that paid for a change and
+ * bought nothing (D268, when System → Weather raised it rather than refunding
+ * by itself): in full, once, with two-step sign-in (the route). Only a
+ * successful payment of this booking for this change that the change didn't
+ * keep, with no refund yet.
+ */
+export async function refundChangePayment(code: string, changeId: string, paymentId: string, hostId: string, by: { userId: string }) {
+  const db = getAdminDB()
+  const [b] = await db.select({ id: booking.id }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, hostId))).limit(1)
+  if (!b) throw new BookingError(404, 'Booking not found')
+  const [pay] = await db.select().from(payment).where(and(eq(payment.id, paymentId), eq(payment.bookingId, b.id), eq(payment.weatherChangeId, changeId))).limit(1)
+  if (!pay || pay.status !== 'success') throw new BookingError(404, 'That payment isn\'t one for this change.')
+  // Claimed under the payment's row lock: only a held payment, once; the hold comes off as its refund row goes in, so it is never the booking's money in between
+  const prepared = await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from payment where id = ${pay.id}::uuid for update`)
+    const [held] = await tx.update(payment).set({ refundHeldAt: null }).where(and(eq(payment.id, pay.id), sql`${payment.refundHeldAt} is not null`)).returning({ id: payment.id })
+    if (!held) throw new BookingError(409, 'This payment isn\'t waiting to be refunded.')
+    return prepareRefund(tx, pay.id, { reason: 'late_payment', userId: by.userId })
+  })
+  await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: prepared.amount }) })
+  try {
+    await sendRefund(prepared, { reason: 'late_payment', userId: by.userId })
+  }
+  catch (err) {
+    // Paystack refused: its refund row is failed, so the payment is held again for another try
+    await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, pay.id))
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: code, reference: pay.reference, amountPesewas: prepared.amount, detail: `A payment for a weather change that bought nothing was to be refunded, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
+    throw new BookingError(502, 'Paystack refused the refund. It\'s still waiting here to try again.')
+  }
+  // Josh's notice of it is done with
+  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
+  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
 }
 
 /* ------------------------------------------------------------------ ending */
@@ -806,6 +877,20 @@ export async function tellRefundsToSend(): Promise<string[]> {
     await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.id}::uuid`)
     out.push(`${r.code}: refund due, email ${status}`)
   }
+  // A payment that bought nothing, left for the host to refund (System → Weather, D268): told once per payment
+  const late = (await db.execute(sql`
+    select p.id, p.amount_pesewas, c.id as change_id, c.organization_id, b.code, h.slug from payment p join weather_change c on c.id = p.weather_change_id join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
+    where p.status = 'success' and p.refund_held_at is not null and not (c.told ? ('late:' || p.id::text))
+    order by p.paid_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, change_id: string, organization_id: string, code: string, slug: string }>
+  for (const r of late) {
+    const key = `late:${r.id}`
+    const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending')) where id = ${r.change_id}::uuid and not (told ? ${key}) returning id`)).rows
+    if (!claimed) continue
+    const amount = `GH₵${(r.amount_pesewas / 100).toFixed(2)}`
+    const status = await emailOwners(r.organization_id, { subject: `Refund a payment of ${amount} (${r.code})`, text: [`A payment of ${amount} on booking ${r.code} paid for a weather change that had ended or was already paid, so it bought nothing.`, 'System → Weather leaves it for an owner or admin to refund in full from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', s.appName || 'Senchi Experiences'].join('\n') }, `change-late-${r.id}`, true)
+    await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.change_id}::uuid`)
+    out.push(`${r.code}: payment to refund, email ${status}`)
+  }
   return out
 }
 
@@ -864,7 +949,13 @@ export async function partnerChanges(partnerId: string) {
 export async function staffChanges(bookingId: string) {
   const rows = await getAdminDB().select().from(weatherChange).where(eq(weatherChange.bookingId, bookingId)).orderBy(desc(weatherChange.askedAt))
   const labels = new Map((await getAdminDB().select({ id: bookingLine.id, label: bookingLine.label }).from(bookingLine).where(eq(bookingLine.bookingId, bookingId))).map(l => [l.id, l.label]))
+  // Payments for a change that bought nothing and wait for a person to refund them (System → Weather, D268)
+  const [pays] = await Promise.all([
+    getAdminDB().select({ id: payment.id, reference: payment.reference, amountPesewas: payment.amountPesewas, status: payment.status, weatherChangeId: payment.weatherChangeId, refundHeldAt: payment.refundHeldAt }).from(payment).where(eq(payment.bookingId, bookingId))
+  ])
+  const toRefund = (c: ChangeRow) => pays.filter(p => p.weatherChangeId === c.id && p.status === 'success' && p.refundHeldAt).map(p => ({ id: p.id, reference: p.reference, amountPesewas: p.amountPesewas }))
   return rows.map(c => ({
+    paymentsToRefund: toRefund(c),
     id: c.id, kind: c.kind, status: c.status, endedReason: c.endedReason,
     words: changeWords(summaryOf(c, labels.get(c.lineId) ?? '')),
     differencePesewas: c.differencePesewas, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil?.toISOString() ?? null,

@@ -5,12 +5,14 @@
  * has, the money, and the deadline. Owners and admins record a supplier's yes
  * or no for a partner with no login, a stop or stay the host runs, or a
  * partner who answered by phone (D229); and send what a change owes back,
- * with two-step sign-in (D104).
+ * with two-step sign-in (D104). A payment for a change that bought nothing,
+ * left for a person by System → Weather (D268), is refunded here too.
  */
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 
 interface Supplier { organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }
-interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[] }
+interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[], paymentsToRefund?: LatePay[] }
+interface LatePay { id: string, reference: string, amountPesewas: number }
 
 const props = defineProps<{ slug: string, code: string, canEdit: boolean, changes: Change[] }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -18,6 +20,7 @@ const toast = useToast()
 
 const busy = ref('')
 const confirming = ref<Change | null>(null)
+const confirmingPay = ref<{ c: Change, p: LatePay } | null>(null)
 const role = (r: Supplier['role']) => r === 'stay' ? 'one more night' : r === 'swap' ? 'the swap' : 'the stop on the next day'
 const money = (c: Change) => c.differencePesewas > 0 ? `${staffCedis(c.differencePesewas)} more` : c.differencePesewas < 0 ? `${staffCedis(-c.differencePesewas)} less` : 'Same price'
 const STATUS: Record<string, string> = { asked: 'Waiting for answers', held: 'Held: the guest pays', applied: 'Done', declined: 'A supplier said no', ended: 'Ended' }
@@ -53,6 +56,21 @@ async function sendRefund(c: Change) {
     confirming.value = null
   }
 }
+async function refundPay(c: Change, p: LatePay) {
+  busy.value = `pay-${p.id}`
+  try {
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true, paymentId: p.id } })
+    toast.add({ title: `${staffCedis(p.amountPesewas)} refunded`, description: p.reference, color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not refunded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    confirmingPay.value = null
+  }
+}
 </script>
 
 <template>
@@ -84,8 +102,20 @@ async function sendRefund(c: Change) {
           <span>{{ c.refundSentAt ? `${staffCedis(c.backPesewas)} sent back ${when(c.refundSentAt)}` : `${staffCedis(c.backPesewas)} to send back to the guest, by the terms` }}</span>
           <UButton v-if="canEdit && !c.refundSentAt" size="sm" icon="i-lucide-undo-2" :label="`Send ${staffCedis(c.backPesewas)}`" :disabled="!!busy" @click="confirming = c" />
         </div>
+        <div v-for="p in c.paymentsToRefund ?? []" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 text-sm" data-late-payment>
+          <span class="text-warning">{{ staffCedis(p.amountPesewas) }} paid ({{ p.reference }}) bought nothing: refund it in full</span>
+          <UButton v-if="canEdit" size="sm" icon="i-lucide-undo-2" :label="`Refund ${staffCedis(p.amountPesewas)}`" :disabled="!!busy" @click="confirmingPay = { c, p }" />
+        </div>
       </li>
     </ul>
+    <UModal :open="!!confirmingPay" title="Refund this payment?" :description="confirmingPay ? `${staffCedis(confirmingPay.p.amountPesewas)} goes back to how the guest paid. It can't be undone. Needs two-step sign-in.` : ''" @update:open="v => { if (!v) confirmingPay = null }">
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" label="Not now" @click="confirmingPay = null" />
+          <UButton v-if="confirmingPay" color="error" :label="`Refund ${staffCedis(confirmingPay.p.amountPesewas)}`" :loading="busy === `pay-${confirmingPay.p.id}`" @click="refundPay(confirmingPay.c, confirmingPay.p)" />
+        </div>
+      </template>
+    </UModal>
     <UModal :open="!!confirming" title="Send the refund?" :description="confirming ? `${staffCedis(confirming.backPesewas)} goes back to how the guest paid. It can't be undone. Needs two-step sign-in.` : ''" @update:open="v => { if (!v) confirming = null }">
       <template #footer>
         <div class="flex w-full justify-end gap-2">

@@ -1,4 +1,5 @@
 import { ghanaDate, ghs } from './receipt'
+import { REMINDER_RULES, type ReminderRules } from './reminderRules'
 
 /**
  * Reminders to the people on a split booking who haven't paid (#102, D218).
@@ -12,22 +13,21 @@ import { ghanaDate, ghs } from './receipt'
  *   booked (payer 1, whose booking it is): their share (or deposit part)
  *   and the deadline.
  * - `last`: three hours before the deadline, to everyone with something due
- *   then, if their `start` went at least an hour before.
+ *   then, if their `start` went at least an hour before (both System →
+ *   Reminders, #660, D274).
  * - `balance7`, `balance1`: a split paid by deposit (D192), once it is
  *   confirmed: a week and a day before the balance date, to each payer with
  *   the rest of their share to pay. Within a day only `balance1` goes.
- * - `nudge:<n>`: an organiser's Remind, at most once every six hours per payer.
+ * - `nudge:<n>`: an organiser's Remind, at most once every six hours per payer
+ *   (System → Reminders).
  */
 
 export type AutoRound = 'start' | 'last' | 'balance7' | 'balance1'
 export type ReminderRound = AutoRound | `nudge:${number}`
 
-/** Hours before the deadline for the last reminder */
-export const LAST_HOURS = 3
-/** The least time between a payer's first reminder and the last one */
-export const LAST_AFTER_START_MINUTES = 60
-/** The least time between two of an organiser's reminders to one payer */
-export const NUDGE_GAP_HOURS = 6
+/** The timings System → Reminders sets (#660, D274): the last reminder's hours before the deadline and least time after the first, and the gap between an organiser's reminders */
+export type SplitTimings = Pick<ReminderRules, 'splitLastHours' | 'splitLastAfterStartMinutes' | 'splitNudgeGapHours'>
+const TIMINGS: SplitTimings = REMINDER_RULES.defaults
 /** The booking statuses whose shares are collected before a deadline: a held booking, or a quote (#534, D221) */
 export const COLLECTING = ['awaiting_payment', 'quoted']
 
@@ -56,15 +56,15 @@ export interface SplitReminderPayer {
  * The automatic round due for one payer now, or null. `sent` is the rounds
  * already started for them (any channel), `startAt` when their `start` went.
  */
-export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: ReadonlySet<string>, startAt: Date | null, now: Date): AutoRound | null {
+export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: ReadonlySet<string>, startAt: Date | null, now: Date, t: SplitTimings = TIMINGS): AutoRound | null {
   if (!b.split || p.status !== 'due' || p.nowPesewas <= 0) return null
   if (COLLECTING.includes(b.status)) {
     if (!b.deadline || b.deadline.getTime() <= now.getTime()) return null
     const left = b.deadline.getTime() - now.getTime()
     // The organiser who booked (payer 1) knows: their first reminder is the last one
     if (!p.isOrganiser && !sent.has('start')) return 'start'
-    const started = p.isOrganiser || (startAt != null && now.getTime() - startAt.getTime() >= LAST_AFTER_START_MINUTES * 60_000)
-    if (!sent.has('last') && left <= LAST_HOURS * HOUR && started) return 'last'
+    const started = p.isOrganiser || (startAt != null && now.getTime() - startAt.getTime() >= t.splitLastAfterStartMinutes * 60_000)
+    if (!sent.has('last') && left <= t.splitLastHours * HOUR && started) return 'last'
     return null
   }
   if (b.pays === 'deposit' && ['confirmed', 'balance_due'].includes(b.status) && b.balanceDueDate) {
@@ -77,9 +77,9 @@ export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: R
 }
 
 /** Whether an organiser may remind this payer now, given when the last reminder of theirs went; else when they can */
-export function nudgeAllowed(lastNudgeAt: Date | null, now: Date): { ok: true } | { ok: false, at: Date } {
+export function nudgeAllowed(lastNudgeAt: Date | null, now: Date, t: Pick<SplitTimings, 'splitNudgeGapHours'> = TIMINGS): { ok: true } | { ok: false, at: Date } {
   if (!lastNudgeAt) return { ok: true }
-  const at = new Date(lastNudgeAt.getTime() + NUDGE_GAP_HOURS * HOUR)
+  const at = new Date(lastNudgeAt.getTime() + t.splitNudgeGapHours * HOUR)
   return at.getTime() <= now.getTime() ? { ok: true } : { ok: false, at }
 }
 
@@ -108,6 +108,8 @@ export interface SplitReminderInput {
   quote?: boolean
   /** An organiser's reminder once a deposit split is confirmed: for the rest of the share, by the balance date */
   balance?: boolean
+  /** The last reminder's hours before the deadline, as System → Reminders had it when sent (default 3) */
+  lastHours?: number
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -141,7 +143,7 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
     after = r.quote ? 'If a share is missing then, the quote ends and everyone who paid is refunded.' : 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
   else if (r.round === 'last') {
-    lead = `${LAST_HOURS} hours left: ${what}, ${amount}, for ${trip} is due by ${by}.`
+    lead = `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left: ${what}, ${amount}, for ${trip} is due by ${by}.`
     after = r.quote ? 'If a share is missing then, the quote ends and everyone who paid is refunded.' : 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
   else if (r.round === 'balance7' || r.round === 'balance1') {
@@ -152,10 +154,11 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
   }
   const sms = `${r.appName.slice(0, 30)}: ${hi}${lead} ${after ? `${after} ` : ''}Pay: ${r.link}`
   const subject = r.round === 'last'
-    ? `${LAST_HOURS} hours left to pay ${what} for ${r.code}`
+    ? `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left to pay ${what} for ${r.code}`
     : balance ? `The rest of your share for ${r.code} is due by ${by}` : `Please pay ${what} for ${r.code}`
   const text = [`${r.firstName ? `Hi ${r.firstName.slice(0, 30)},` : 'Hello,'}`, '', cap(lead), ...(after ? ['', after] : []), '', `Pay on the group's page, by mobile money or card: ${r.link}`, '', r.appName].join('\n')
   return { subject, text, sms }
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const hoursWords = (n: number) => `${n} ${n === 1 ? 'hour' : 'hours'}`

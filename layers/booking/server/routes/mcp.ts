@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
       return !!session?.user && isSystemAdmin((session.user as { role?: string }).role)
     }
   }
-  const answer = await handleMcpMessage(senchiMcp(), body, getRequestHeaders(event), ctx)
+  const answer = await handleMcpMessage(await senchiMcp(), body, getRequestHeaders(event), ctx)
   if (answer.body === undefined) return sendNoContent(event, answer.status)
   setResponseStatus(event, answer.status)
   return answer.body

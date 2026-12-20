@@ -3,7 +3,8 @@
  * The in-app manual (#332, D91): pages from docs/manual, only those the
  * reader may open (GET /api/manual filters on the server, D92). Navigation on
  * the left, the page in the middle, its sections on the right, and search
- * over titles, sections and their first lines. Used under the back office
+ * over the whole text of every section the reader may see (GET
+ * /api/manual/search, #666), best first, with the sentence that matches. Used under the back office
  * (`/admin/<org>/help`) and the Test Lab (`/lab/help`).
  */
 interface Heading { id: string, text: string, level: number, description?: string }
@@ -28,16 +29,73 @@ const { data: page, error } = props.slug
 
 useHead({ title: () => page.value?.title ? `${page.value.title} · Help` : 'Help' })
 
+// Opened from a search result or a link on another page, the router's own scroll runs before this page has
+// drawn, so the section was never reached (#667): go to it once the page is on screen, and when the hash changes
+function toSection() {
+  let id = ''
+  try {
+    id = decodeURIComponent(route.hash.slice(1))
+  }
+  catch {
+    return
+  }
+  if (id) nextTick(() => document.getElementById(id)?.scrollIntoView())
+}
+onMounted(toSection)
+watch(() => route.hash, toSection)
+
 const pages = computed(() => list.value?.pages ?? [])
 const nav = computed(() => pages.value.map(p => ({ label: p.title, to: `${props.base}/${p.slug}`, active: p.slug === props.slug })))
 const toc = computed(() => (page.value?.headings ?? []).filter(h => h.level === 2).map(h => ({ label: h.text, to: `#${h.id}` })))
 
 const searchOpen = ref(false)
-const searchGroups = computed(() => [
-  { id: 'pages', label: 'Pages', items: pages.value.map(p => ({ label: p.title, description: p.description, to: `${props.base}/${p.slug}`, icon: 'i-lucide-book-open' })) },
-  { id: 'sections', label: 'Sections', items: pages.value.flatMap(p => p.headings.map(h => ({ label: h.text, suffix: p.title, description: h.description, to: `${props.base}/${p.slug}#${h.id}`, icon: 'i-lucide-hash' }))) }
-])
-const fuse = { fuseOptions: { keys: ['label', 'suffix', 'description'] } }
+// Search runs on the server over every section's text (#666): the manual is too big to send to the phone, and
+// sections for other readers must never reach it (D92). Empty, the box lists the pages
+interface SearchResult { slug: string, anchor: string | null, page: string, heading: string, sentence: string }
+const searchTerm = ref('')
+const results = ref<SearchResult[]>([])
+const searching = ref(false)
+let asked = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(searchTerm, (q) => {
+  clearTimeout(timer)
+  if (!q.trim()) {
+    // A search still on its way is dropped
+    asked++
+    results.value = []
+    searching.value = false
+    return
+  }
+  searching.value = true
+  timer = setTimeout(async () => {
+    const mine = ++asked
+    try {
+      const r = await $fetch<{ results: SearchResult[] }>('/api/manual/search', { query: { q } })
+      if (mine === asked) results.value = r.results
+    }
+    catch {
+      if (mine === asked) results.value = []
+    }
+    finally {
+      if (mine === asked) searching.value = false
+    }
+  }, 200)
+})
+onBeforeUnmount(() => clearTimeout(timer))
+const searchGroups = computed(() => searchTerm.value.trim()
+  ? [{
+      id: 'results',
+      label: searching.value && !results.value.length ? 'Searching…' : 'In the manual',
+      ignoreFilter: true,
+      items: results.value.map(r => ({
+        label: r.heading,
+        suffix: r.heading === r.page ? undefined : r.page,
+        description: r.sentence,
+        to: `${props.base}/${r.slug}${r.anchor ? `#${r.anchor}` : ''}`,
+        icon: r.anchor ? 'i-lucide-hash' : 'i-lucide-book-open'
+      }))
+    }]
+  : [{ id: 'pages', label: 'Pages', items: pages.value.map(p => ({ label: p.title, description: p.description, to: `${props.base}/${p.slug}`, icon: 'i-lucide-book-open' })) }])
 
 // Links between manual pages are plain <a> in the page's HTML: follow them without reloading the app
 function follow(e: MouseEvent) {
@@ -88,6 +146,8 @@ function follow(e: MouseEvent) {
     <template v-else>
       <UPageHeader title="Help" description="How each part of the app works, for what you do here. Press ? on any page to open its section." />
       <UPageBody>
+        <!-- Ask Help (#666, D269): only when the server says this reader may ask -->
+        <ManualAskHelp :base="base" @search="searchOpen = true" />
         <p v-if="!pages.length" class="text-muted">There are no manual pages for your account yet.</p>
         <UPageGrid v-else>
           <UPageCard v-for="p in pages" :key="p.slug" :title="p.title" :description="p.description" :to="`${base}/${p.slug}`" icon="i-lucide-book-open" />
@@ -101,9 +161,23 @@ function follow(e: MouseEvent) {
       </UPageAside>
     </template>
 
-    <UModal v-model:open="searchOpen" title="Search the manual" description="Pages and sections you can open">
+    <UModal v-model:open="searchOpen" title="Search the manual" description="Every section you can open, best match first">
       <template #content>
-        <UCommandPalette :groups="searchGroups" :fuse="fuse" placeholder="Search the manual…" close @update:open="searchOpen = $event" @update:model-value="searchOpen = false" />
+        <UCommandPalette
+          v-model:search-term="searchTerm"
+          :groups="searchGroups"
+          :loading="searching"
+          :ui="{ itemDescription: 'line-clamp-2 whitespace-normal text-muted' }"
+          ignore-filter
+          placeholder="Search the manual, or type how do I …"
+          close
+          @update:open="searchOpen = $event"
+          @update:model-value="searchOpen = false"
+        >
+          <template #empty>
+            <p class="px-4 py-6 text-center text-sm text-muted">{{ searching ? 'Searching…' : 'Nothing in the manual you can open has those words. Try fewer or other words.' }}</p>
+          </template>
+        </UCommandPalette>
       </template>
     </UModal>
   </UPage>

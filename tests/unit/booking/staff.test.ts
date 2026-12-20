@@ -5,6 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import { changePercent, defaultValidUntil, guestWhatsApp, previousRange, revenueBuckets, quotePrefill, safeDetails, staffCedis, staffSpan, todayLists, type TodayBooking } from '../../../layers/booking/shared/utils/staff'
 
+/** Today's defaults (System → Bookings, #657) */
+const RULES = { quoteLateHours: 24, balanceAheadDays: 7 }
+
 const NOW = new Date('2027-03-10T09:00:00Z')
 const base: TodayBooking = {
   code: 'SNCH-AAAAAA', status: 'confirmed', themeName: 'lake-day-out', onDate: '2027-03-20', guests: 2, contactName: 'Ama Mensah',
@@ -18,7 +21,7 @@ describe('Today (#45)', () => {
     const t = todayLists([
       make({ code: 'SNCH-PPPPP1', status: 'awaiting_partner', lines: [{ label: 'Dodi Island cruise', asked: true, status: 'requested', partnerDueAt: '2027-03-10T12:20:00Z' }, { label: 'Lunch', asked: false, status: 'accepted', partnerDueAt: null }] }),
       make({ code: 'SNCH-PPPPP2', status: 'awaiting_partner', lines: [{ label: 'Boat', asked: true, status: 'requested', partnerDueAt: '2027-03-10T08:30:00Z' }] })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.partners.map(i => [i.code, i.title, i.late])).toEqual([['SNCH-PPPPP2', 'Boat', true], ['SNCH-PPPPP1', 'Dodi Island cruise', false]])
     expect(t.partners[1]!.detail).toBe('Ama Mensah · 2 guests · 2027-03-20 · 3 h 20 min left')
     expect(t.partners[0]!.detail).toBe('Ama Mensah · 2 guests · 2027-03-20 · 30 min over: refunded in full when the sweep runs')
@@ -29,7 +32,7 @@ describe('Today (#45)', () => {
       make({ code: 'SNCH-RRRRR1', status: 'requested', totalPesewas: null, createdAt: '2027-03-09T10:00:00Z' }),
       make({ code: 'SNCH-RRRRR2', status: 'requested', totalPesewas: null, createdAt: '2027-03-09T08:00:00Z' }),
       make({ code: 'SNCH-RRRRR3', status: 'requested', totalPesewas: null, createdAt: '2027-03-10T08:59:40Z' })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.quoteRequests.map(i => [i.code, i.late, i.detail.split(' · ').pop()])).toEqual([['SNCH-RRRRR2', true, 'asked 25 h ago'], ['SNCH-RRRRR1', false, 'asked 23 h ago'], ['SNCH-RRRRR3', false, 'asked just now']])
   })
 
@@ -37,13 +40,13 @@ describe('Today (#45)', () => {
     const t = todayLists([
       make({ code: 'SNCH-QQQQQ1', status: 'quoted', quoteValidUntil: '2027-03-10', totalPesewas: 1_350_000 }),
       make({ code: 'SNCH-QQQQQ2', status: 'quoted', quoteValidUntil: '2027-03-15', totalPesewas: 500_000 })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.quotesOut.map(i => [i.code, i.title, i.late])).toEqual([['SNCH-QQQQQ1', 'lake-day-out · GH₵13,500.00', true], ['SNCH-QQQQQ2', 'lake-day-out · GH₵5,000.00', false]])
     expect(t.quotesOut[0]!.detail).toMatch(/last day to pay is today$/)
   })
 
   it('a quote past its last day, not yet let go by the sweep, says so', () => {
-    const t = todayLists([make({ code: 'SNCH-QQQQQ3', status: 'quoted', quoteValidUntil: '2027-03-09', totalPesewas: 500_000 })], NOW)
+    const t = todayLists([make({ code: 'SNCH-QQQQQ3', status: 'quoted', quoteValidUntil: '2027-03-09', totalPesewas: 500_000 })], NOW, RULES)
     expect(t.quotesOut.map(i => [i.late, i.detail.split(' · ').pop()])).toEqual([[true, 'past its last day (2027-03-09); it\'s being let go']])
   })
 
@@ -53,7 +56,7 @@ describe('Today (#45)', () => {
       make({ code: 'SNCH-BBBBB2', status: 'balance_due', balanceDueDate: '2027-03-09' }),
       make({ code: 'SNCH-BBBBB3', balanceDueDate: '2027-03-18' }),
       make({ code: 'SNCH-BBBBB4', netPesewas: 100_000 })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.balances.map(i => [i.code, i.title, i.late])).toEqual([['SNCH-BBBBB2', 'GH₵700.00 left', true], ['SNCH-BBBBB1', 'GH₵700.00 left', false]])
   })
 
@@ -64,7 +67,7 @@ describe('Today (#45)', () => {
       make({ code: 'SNCH-TTTTT1', status: 'paid', onDate: '2027-03-11', lines: [{ label: 'Cruise', asked: false, status: 'accepted', partnerDueAt: null }, { label: 'Boat', asked: false, status: 'cancelled', partnerDueAt: null }] }),
       make({ code: 'SNCH-TTTTT2', status: 'paid', onDate: '2027-03-10', balanceDueDate: null }),
       make({ code: 'SNCH-TTTTT3', status: 'cancelled', onDate: '2027-03-10' })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.holds.map(i => [i.code, i.detail.split(' · ').pop()])).toEqual([['SNCH-HHHHH1', 'places let go in 12 min']])
     expect(t.trips.map(i => [i.code, i.title])).toEqual([['SNCH-TTTTT2', 'Today · lake-day-out'], ['SNCH-TTTTT1', 'Tomorrow · lake-day-out']])
     expect(t.trips[1]!.detail).toBe('Ama Mensah · 2 guests · 2027-03-11 · Cruise')
@@ -74,7 +77,7 @@ describe('Today (#45)', () => {
     const t = todayLists([
       make({ code: 'SNCH-LLLLL1', status: 'requested', createdAt: '2027-03-01T00:00:00Z' }),
       make({ code: 'SNCH-LLLLL2', status: 'balance_due', balanceDueDate: '2027-03-01' })
-    ], NOW)
+    ], NOW, RULES)
     expect(t.late).toBe(2)
   })
 })

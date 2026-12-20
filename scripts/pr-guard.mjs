@@ -197,11 +197,11 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers)|transfers\/))/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers)|transfers\/))/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/, /^server\/(utils\/rule(Settings|Groups)\.ts|api\/admin\/rules\/)/, /^layers\/(shared\/shared\/utils\/ruleSettings|booking\/shared\/utils\/(weatherRules|catalogue\/shared\/utils\/plannerRules|manual\/shared\/utils\/askHelp(Rules)?|termsFeesRules|companyRules))\.ts$/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/pushReminders\.ts$/],
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/pushReminders\.ts$/, /^layers\/booking\/shared\/utils\/reminderRules\.ts$/],
     lines: /resendInstance|emails\.send\(|sendSms\(|sendPush\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
@@ -223,7 +223,8 @@ export const DOORS = [
   },
   {
     door: "Guests' words to an AI provider",
-    paths: [/^layers\/concierge\/(server|shared)\//]
+    // Ask Help (#666, D269) sends staff questions and manual sections through the same adapters: what it sends is the same door
+    paths: [/^layers\/concierge\/(server|shared)\//, /^layers\/manual\/server\/(utils\/askHelp|lib\/askHelpSections)/, /^layers\/manual\/shared\/utils\/askHelp\.ts$/, /^layers\/manual\/server\/api\/manual\/ask\./]
   },
   {
     door: "Sharing guests' photos publicly",

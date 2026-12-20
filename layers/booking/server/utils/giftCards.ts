@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, giftCard, giftCardEntry, payment } from '~~/server/database/schema'
+import { booking, bookingPayer, giftCard, giftCardEntry, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
@@ -261,7 +261,8 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
     if (!payer) throw new BookingError(404, 'Payer not found')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
     // As checkout charges (#600): on a split booking, this payer's share due now
-    const charge = await chargeNow(tx, b!, payer, payments)
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
+    const charge = await chargeNow(tx, b!, payer, payments, refunds)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
     const card = await lockCard(tx, { code: giftCode })

@@ -218,3 +218,120 @@ Retired by #484 (D158): plans are no longer Claude Docs, so **Test again** names
 **Steps:** As the sys-admin, look for links into the code in the 0.1.0 notes (`paystack-test-guide.md`).
 
 **Expected:** Shown as code-style words, not links.
+
+## F. Search reads the whole manual (#666)
+
+On the test site once #666's search pull request is merged, with the accounts from section 0. Search is in Help: **Search the manual** on the left, or **Search** on top on a phone. Results come as you type, about a fifth of a second after you stop.
+
+### F1. A host's question finds Cancelling · 3 min · backoffice
+**Steps:** As the host owner, open Help → **Search the manual**. Type `how do I refund a guest`.
+
+**Expected:** Under "In the manual", first **Cancelling**, with "Bookings: Home, finding a booking, quotes and cancelling" beside it and under it "The guest asked to cancel: the booking's own terms decide what's refunded, by how close the day is." Then Partner answers ("No cancels the whole booking and refunds the guest in full."), One line per guest and One booking. Nothing from Payments console. Pick Cancelling: the Bookings page opens at Cancelling.
+
+### F2. Words deep in a section are found · 2 min · backoffice
+**Steps:** As the host owner, search `cancelling two-step undone`.
+
+**Expected:** First **Cancelling**, with "Cancelling needs two-step sign-in." (words from the end of the section, not its first line). Then Weather changes.
+
+### F3. A tester's question finds Screenshots and recordings · 2 min · backoffice
+**Steps:** As the tester, open /lab → **?** → Search, and type `how do I add a screenshot to my report`.
+
+**Expected:** First **Screenshots and recordings** (Reporting a test, and a failure with evidence) with "Add up to 5 screenshots of the screen where it went wrong, and the one before if it helps." Then the page itself and Sending a report.
+
+### F4. A tester never finds staff pages · 2 min · backoffice
+**Steps:** As the tester, search `refund`, then `payments console`, then `audit log`.
+
+**Expected:** `refund` gives only Two-step sign-in (an authenticator app) with "Sys-admins must have it on before System → Payments will take a payment, refund or pay a partner." None of the three shows Payments console, Platform switches, Security, Audit log or Test Lab.
+
+### F5. A partner never finds a staff section · 2 min · backoffice
+**Steps:** As the partner owner, search `adding a host or partner`, then `how do I get paid`.
+
+**Expected:** The first shows Becoming a host (partner → full tenant), Join history, People and roles, Organisations and others, but never "Adding a host or partner (82Brands)". The second shows **Your money** first ("Your money shows what you're owed now, each payout once it's paid…").
+
+### F6. Half a word, nothing found, and the empty box · 2 min · sysadmin
+**Steps:** As the sys-admin, open Search. Look at the list before typing. Type `refu`. Then clear it and type `zzqx`.
+
+**Expected:** Empty: the pages. `refu`: first **3. Refund** (Payments console) with "Full refund: use Refund on the payment's row in card 5; nothing to type." `zzqx`: "Nothing in the manual you can open has those words. Try fewer or other words."
+
+### F7. Phone: search and go · 2 min · backoffice
+**Steps:** As the host owner on a phone, open Help, tap **Search**, type `add a product`, tap the first result.
+
+**Expected:** The results fit the screen with their sentences; the first is **Products** (Catalogue). Tapping it closes search and opens the Catalogue page at Products.
+
+## G. Ask Help (#666, D269)
+
+On the test site once #666's Ask Help pull request is merged and Ask Help is switched on there (Railway: `NUXT_HELP_ASK_ENABLED=true`, with the concierge's key). Accounts from section 0. The answers come from a real AI model, so their words vary; the tests check what each answer must have, not its wording.
+
+### G1. A tester sees the box, with the provider named · 2 min · backoffice
+**Steps:** As the tester, open `/lab/help` (Help's home).
+
+**Expected:** At the top, **Ask how to do something**, saying it answers from the manual only and that the question goes to Anthropic with those parts of the manual, and nothing else, kept 30 days. A box "How do I …" and **Ask**.
+
+### G2. An answer with its sections · 3 min · backoffice
+**Steps:** As the tester, ask `how do I add a screenshot to my report`.
+
+**Expected:** "You asked: …", then numbered steps with [1] (and perhaps [2]) after them; under **From the manual**, [1] Reporting a test, and a failure with evidence › Screenshots and recordings (or another Reporting a test section). The note "Written by AI from the parts above…". Tapping [1] opens that page at that section.
+
+### G3. Not covered · 2 min · backoffice
+**Steps:** As the tester, ask `how do I book a flight to London`.
+
+**Expected:** "The manual doesn't cover that yet." with **Search the manual** and **Feedback: tell us what's missing**. No steps. **Search the manual** opens search; **Feedback** opens /lab.
+
+### G4. A host isn't offered it at first · 1 min · backoffice
+**Steps:** As the host owner, open Help's home.
+
+**Expected:** No **Ask how to do something** box; Search the manual works as in section F.
+
+### G5. Switching it on for hosts · 4 min · sysadmin
+**Steps:** As the sys-admin (two-step sign-in on), System → Concierge, down to **Ask Help's settings**. Set **Offered to hosts** to **On**, **Review and save**, give a reason, **Save**. Wait 15 seconds; as the host owner, reload Help's home.
+
+**Expected:** The review lists "Offered to hosts: Off → On"; after saving, **History** shows your name, the reason and that change. The host owner now sees the box. Set hosts back to **Off** the same way afterwards.
+
+### G6. Questions kept, unanswered first · 3 min · sysadmin
+**Steps:** As the sys-admin, System → Concierge → Ask Help, after G2 and G3. Look at **Questions, last 30 days**; then turn off **Only those the manual didn't answer**. Then open System → Audit log.
+
+**Expected:** With the switch on: G3's question, "tester", **Not in the manual**. With it off: G2's too, **Answered**, with the sections used. The figures above count both. The audit log has **help.questions_read** for each time you opened the page.
+
+### G7. Contact details never go · 2 min · backoffice
+**Steps:** As the tester, ask `how do I report a failure, my number is 024 555 0101`. Then, as the sys-admin, look at that question in System → Concierge → Ask Help.
+
+**Expected:** The tester gets an answer or "not covered" as usual. The kept question reads "…my number is [number removed]".
+
+### G8. The cap stops it, and search stays · 3 min · sysadmin
+**Steps:** As the sys-admin, set **Monthly cap** in Ask Help's settings to `0` (Review and save, a reason). Wait 15 seconds; as the tester, reload Help's home and use Search. Then set the cap back to 100.
+
+**Expected:** With the cap at 0 the tester has no box, and search still finds sections. Back at 100, the box returns.
+
+### G9. Phone: asking and reading · 3 min · backoffice
+**Steps:** As the tester on a phone, open `/lab/help`, ask `how do I pick a round to test`, and tap the first section link.
+
+**Expected:** The box, the answer and **From the manual** fit the screen without sideways scrolling; the link opens that section.
+
+### G10. A tester can't reach staff pages by asking · 2 min · backoffice
+**Steps:** As the tester, ask `how do I refund a payment in the payments console`.
+
+**Expected:** "The manual doesn't cover that yet.", or steps whose sections are all tester pages (Signing in, Running a test round, Reporting a test, Your pay, Using Help). Never Payments console, Platform switches, Security or Audit log.
+
+## H. Ask Help's settings as a card (#670, D278)
+
+On the test site once #670 is merged. Ask Help's settings moved onto the same card as System's other settings; what they do hasn't changed. Accounts from section 0; the sys-admin has two-step sign-in on.
+
+### H1. The card shows the settings as they were · 3 min · sysadmin
+**Steps:** As the sys-admin, open System → Concierge and scroll to **Ask Help's settings**. Click **History**.
+
+**Expected:** Six settings: **Monthly cap** GH₵100 (default GH₵100 · GH₵0 to GH₵5,000), **Email the attention list at** 80% (10% to 99%), **Questions a person may ask a day** 20 (1 to 200), **Offered to testers** On, **Offered to hosts** Off, **Offered to partners** Off, unless someone changed them before: then the values they saved, and **History** lists those earlier changes with their names and reasons. Under the card: "Not offered to guests until the lawyer's answer on the AI provider covers it (D239)."
+
+### H2. Out of bounds is refused · 2 min · sysadmin
+**Steps:** In **Monthly cap**, type `6000` and click outside the box. Click **Review and save**, look at the list, then **Keep editing**, and put the box back to what it was.
+
+**Expected:** The box goes back to 5,000 by itself: it never holds more than GH₵5,000. The review lists "Monthly cap: GH₵100 → GH₵5,000". Nothing is saved; **History** has no new line. (The server also refuses a number over 5,000 sent another way; the Ask Help check proves it.)
+
+### H3. A new cap shows in the month's figures · 3 min · sysadmin
+**Steps:** Set **Monthly cap** to `150`, **Review and save**, a reason, **Save**. Look at **Spent this month** above the card. Then set it back to `100` the same way.
+
+**Expected:** The review lists "Monthly cap: GH₵100 → GH₵150". After saving, **Spent this month** reads "of GH₵150" without reloading the page. Back at 100 it reads "of GH₵100", and **History** has both changes.
+
+### H4. Phone: the card fits · 2 min · sysadmin
+**Steps:** As the sys-admin on a phone, open System → Concierge and scroll to **Ask Help's settings**.
+
+**Expected:** Each setting is one under another, readable without sideways scrolling; **Review and save** is reachable.

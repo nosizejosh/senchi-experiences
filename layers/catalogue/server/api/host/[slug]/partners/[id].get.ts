@@ -1,6 +1,8 @@
 import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
 /** GET /api/host/:slug/partners/:id — one partnership: terms, partner profile, products (#28), licences and checks (#136) */
 export default defineEventHandler(async (event) => {
@@ -16,6 +18,7 @@ export default defineEventHandler(async (event) => {
   const [profile] = await db.select().from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).limit(1)
   const products = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, netRatePesewas: product.netRatePesewas, guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate, requiredChecks: product.requiredChecks })
     .from(product).where(and(eq(product.organizationId, org.id), eq(product.partnershipId, deal.id))).orderBy(product.name)
+  const warn = await rulesNow(REMINDER_RULES)
 
   return {
     canEdit,
@@ -34,7 +37,7 @@ export default defineEventHandler(async (event) => {
     profile: profile ?? null,
     products,
     // Licences and checks this host keeps for the partner (#136, D166), archived ones too
-    checks: (await partnerCheckList(org.id, deal.partnerOrganizationId)).map(c => ({ ...c, status: c.archivedAt ? 'archived' : checkStatus(c.expiresOn, ghanaToday()) })),
+    checks: (await partnerCheckList(org.id, deal.partnerOrganizationId)).map(c => ({ ...c, status: c.archivedAt ? 'archived' : checkStatus(c.expiresOn, ghanaToday(), warn.checkWarnDays) })),
     checkKinds: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, needsFile: CHECK_KINDS[k].needsFile, line: CHECK_KINDS[k].line }))
   }
 })
