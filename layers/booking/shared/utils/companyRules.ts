@@ -1,0 +1,57 @@
+/**
+ * Companies and credit bounds as settings (#663, D267, D273): System →
+ * Bookings. They are the bounds of settings each record already has (a
+ * company's allowance, a team's budget, a rate card's dates, a company's
+ * credit terms), so a change applies to the next save of a record and never
+ * to one already granted. Each default is the code's number as built, and
+ * each is also the most the setting allows: the database's own checks on
+ * corporate_account and rate_card hold these numbers (a fixed guarantee), so
+ * the settings can tighten them but not pass them; raising them needs those
+ * checks widened first (a labelled migration, see D273).
+ */
+import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
+
+export interface CompanyRules {
+  [k: string]: number | string
+  /** A company's default allowance and a team's budget: from… (D253: the same bounds for both) */
+  teamMoneyMinPesewas: number
+  /** …to */
+  teamMoneyMaxPesewas: number
+  /** A rate card runs at most this many months (D223) */
+  cardMaxMonths: number
+  /** Credit's longest terms, in days after the trip (D254) */
+  creditDaysMax: number
+  /** A credit limit from… */
+  creditLimitMinPesewas: number
+  /** …to */
+  creditLimitMaxPesewas: number
+}
+
+/** As built: GH₵1 to GH₵1,000,000; a year; 60 days; GH₵1 to GH₵1,000,000 */
+export const COMPANY_DEFAULTS: CompanyRules = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000 }
+
+export const COMPANY_RULES: RuleGroup<CompanyRules> = {
+  key: 'companies',
+  title: 'Companies and credit',
+  intro: 'The bounds of what each company and team trip can be given: a company\'s allowance and a team\'s budget, how long a rate card runs, and credit\'s longest terms and limits. A change applies the next time a company, card or budget is saved; one already granted keeps what it has. Each can be set lower than it is today, not higher.',
+  fields: [
+    { key: 'teamMoneyMinPesewas', kind: 'number', label: 'A company\'s allowance or a team\'s budget from', unit: 'pesewas', min: 100, max: 100_000 },
+    { key: 'teamMoneyMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: 100_000_000 },
+    { key: 'cardMaxMonths', kind: 'number', label: 'A rate card runs at most', help: 'From its first day to the day before the same date this many months on.', unit: 'months', min: 1, max: 12 },
+    { key: 'creditDaysMax', kind: 'number', label: 'Credit\'s longest terms, after the trip', unit: 'days', min: 7, max: 60 },
+    { key: 'creditLimitMinPesewas', kind: 'number', label: 'A credit limit from', unit: 'pesewas', min: 100, max: 1_000_000 },
+    { key: 'creditLimitMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: 100_000_000 }
+  ],
+  defaults: COMPANY_DEFAULTS,
+  appliesTo: 'Companies, rate cards, credit terms and team budgets saved from now on follow them; those already saved keep theirs.',
+  cross: s => s.teamMoneyMinPesewas >= s.teamMoneyMaxPesewas
+    ? 'The allowance and budget\'s lowest must be below their highest.'
+    : s.creditLimitMinPesewas >= s.creditLimitMaxPesewas ? 'The credit limit\'s lowest must be below its highest.' : null
+}
+
+/** "GH₵1 to GH₵1,000,000": a pair of bounds as a refusal says them */
+export function amountRange(min: number, max: number): string {
+  const f = COMPANY_RULES.fields[0]!
+  return `${ruleValueWords(f, min)} to ${ruleValueWords(f, max)}`
+}

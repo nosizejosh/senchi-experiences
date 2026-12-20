@@ -8,12 +8,13 @@
  * guest's own, with its time; nothing is tracked. Asks again every 30
  * seconds while the page is open and showing. Guest page: no Nuxt UI.
  */
-import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type TripEvent } from '../../shared/utils/liveDay'
+import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type LiveTimings, type TripEvent } from '../../shared/utils/liveDay'
 import type { ArrivalWatch } from '../utils/arrivalWatch'
+import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 
 interface Stop extends LiveStop { lat: number | null, lng: number | null, phone: string | null }
 interface Share { on: boolean, path: string | null, endsAt: string | null, opened: number }
-type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean }
+type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean, timings?: LiveTimings }
 
 const props = defineProps<{ code: string, token: string, occasion: string, ask: string | null }>()
 
@@ -48,12 +49,15 @@ onBeforeUnmount(() => {
 const stops = computed(() => on.value?.stops ?? [])
 const events = computed(() => on.value?.events ?? [])
 const at = computed(() => new Date(now.value))
+/* System → Reminders' late, near and end (#660); a page served before the setting has none, so the defaults */
+const timings = computed(() => on.value?.timings)
+const near = computed(() => timings.value?.nearMetres ?? LIVE_DAY_RULES.defaults.nearMetres)
 const cur = computed(() => currentStop(stops.value, events.value, at.value) as Stop | null)
-const over = computed(() => dayOver(stops.value, events.value, at.value))
+const over = computed(() => dayOver(stops.value, events.value, at.value, timings.value))
 const words = computed(() => {
   if (!cur.value) return null
   if (over.value) return { title: 'Hope you loved it', line: 'That\'s the day. Thank you for coming.', step: null, late: false, updated: null }
-  return nowWords(cur.value, events.value, at.value)
+  return nowWords(cur.value, events.value, at.value, timings.value)
 })
 const then = computed(() => thenList(stops.value, cur.value, at.value).slice(0, 4))
 const STEPS = ['Booked', 'On the way', 'Here', 'Picked up']
@@ -114,7 +118,7 @@ async function allowWatch() {
     distance: (m) => { distance.value = m },
     near: () => { watching.value = false; checkIn('noticed', undefined, line) },
     refused: () => { watching.value = false; refused.value = true }
-  })
+  }, near.value)
 }
 /* The Now card moved to another stop: stop watching for the old one */
 watch(() => cur.value?.lineId, () => {
@@ -125,7 +129,7 @@ watch(() => cur.value?.lineId, () => {
   distance.value = null
 })
 function imHere() {
-  if (distance.value != null && distance.value > 300) confirmFar.value = true
+  if (distance.value != null && distance.value > near.value) confirmFar.value = true
   else checkIn('tap')
 }
 
@@ -189,7 +193,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
         <a v-if="words.late && ask" :href="ask" target="_blank" rel="noopener" class="btn-on">Ask a person on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
       </div>
 
-      <!-- Check-in (D206): a tap, or the phone noticing within 300 m; asked only when turned on -->
+      <!-- Check-in (D206): a tap, or the phone noticing within 300 m (System → Reminders); asked only when turned on -->
       <div v-if="canCheckIn" class="checkin mt-4">
         <button type="button" class="btn-main" :disabled="busy" @click="imHere">I'm here</button>
         <div v-if="confirmFar" class="far mt-3" role="alertdialog" aria-labelledby="far-h">

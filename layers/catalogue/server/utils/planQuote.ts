@@ -11,7 +11,10 @@ import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from
 import { ownTerms } from '../../shared/utils/cancellation'
 import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
-import { MAX_ARRIVALS, MAX_BAGS, childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
@@ -32,7 +35,8 @@ const arrivalBody = z.object({
   day: z.number().int().min(0).max(30).optional(),
   people: z.number().int().min(1).max(200),
   childSeats: z.number().int().min(0).max(200).default(0),
-  bags: z.number().int().min(0).max(MAX_BAGS).default(0)
+  // System → Planner's limit is checked in planDay; this is its highest bound
+  bags: z.number().int().min(0).max(100).default(0)
 })
 
 export const planRequest = z.object({
@@ -45,7 +49,7 @@ export const planRequest = z.object({
     z.string().regex(/^[a-z0-9-]{2,80}$/),
     z.object({ product: z.string().regex(/^[a-z0-9-]{2,80}$/), day: z.number().int().min(0).max(30).optional(), guests: z.number().int().min(1).max(200).optional(),
       // An airport pick-up's arrivals (#540, D262): one line and its own car or cars each
-      arrivals: z.array(arrivalBody).min(1).max(MAX_ARRIVALS).optional() })
+      arrivals: z.array(arrivalBody).min(1).max(20).optional() })
   ])).min(1).max(12)
     .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional(),
   /** An offer code as the guest typed it (#275, D100); one that doesn't apply prices the day without it */
@@ -110,14 +114,17 @@ export interface PlannedDay {
   arrivals: Map<string, Arrival[]>
   /** The company whose link priced this (#585, D256), or null; `carded`: a stop is on its card that day */
   company: (LinkedCompany & { carded: boolean }) | null
+  /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
+  hostPrices: boolean
 }
 
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
-  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  // System → Bookings (#657): how far ahead, and the group size the host prices
+  const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (input.date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+  if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices
   const linked = input.company ? await resolveLink(input.company) : null
@@ -225,8 +232,12 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
 
   // Airport pick-ups (#540, D262): arrivals only on a published pick-up, within the group, the trip and the partner's children's seats
   const arrivals = new Map<string, Arrival[]>()
+  const pickupRules = asked.some(x => x.arrivals) ? await rulesNow(PICKUP_RULES) : null
   for (const x of asked) {
     if (!x.arrivals) continue
+    // System → Planner's limits (#661, D275)
+    if (x.arrivals.length > pickupRules!.maxArrivals) throw createError({ statusCode: 400, statusMessage: `One pick-up takes at most ${pickupRules!.maxArrivals} arrivals. For more, use Ask a person at the top.` })
+    if (x.arrivals.some(a => a.bags > pickupRules!.maxBags)) throw createError({ statusCode: 400, statusMessage: `At most ${pickupRules!.maxBags} big bags on one arrival. For more, use Ask a person at the top.` })
     const p = bySlug.get(x.product)
     if (!p?.airportPickup || p.priceBasis !== 'car') throw createError({ statusCode: 400, statusMessage: 'Flights go only on an airport pick-up.' })
     if (x.arrivals.reduce((n, a) => n + a.people, 0) > input.guests) throw createError({ statusCode: 400, statusMessage: 'More people land than are in the group. Make the group bigger, or take someone off an arrival.' })
@@ -243,7 +254,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     const list = arrivals.get(s.product)
     if (list) {
       s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags }))
-      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar
+      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar ?? pickupRules!.bagsPerCar
     }
   }
 
@@ -265,7 +276,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   let quote = quoteDay(stops, terms)
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
-  const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
+  const hostPrices = startingStatus(quote, t.bookingMode, bookingNow.quoteAboveGuests) === 'requested'
   // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
   // a day the host prices keeps its own message, since spending more wouldn't help
   if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
@@ -309,6 +320,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     products,
     today,
     arrivals,
+    hostPrices,
     company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
     // Applied only when the code is good and the day is fully priced
     promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }

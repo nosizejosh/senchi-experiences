@@ -12,12 +12,21 @@
  */
 import { Marked } from 'marked'
 import { headingSlug } from '../../../shared/shared/utils/featureMap'
-import { LAUNCH_TERMS, termsLine } from '../../../catalogue/shared/utils/cancellation'
+import { LAUNCH_TERMS, termsLine, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 import { escapeHtml, manualSlug, parseFrontmatter, readersTag } from './manualDoc'
+
+/** The facts the placeholders read: settings (#659) the stores set before building, as built until then */
+let facts: { launchTerms: RefundTier[] } = { launchTerms: LAUNCH_TERMS }
+
+/** Sets the facts (the launch terms from System → Themes); answers their key, so each store knows when to build again */
+export function setHelpFacts(next: { launchTerms: RefundTier[] }): string {
+  facts = next
+  return JSON.stringify(next)
+}
 
 /** The placeholders help pages may use, and what they become */
 export const HELP_FACTS: Record<string, () => string> = {
-  'launch-terms': () => termsLine(LAUNCH_TERMS) ?? ''
+  'launch-terms': () => termsLine(facts.launchTerms) ?? ''
 }
 
 /** Fills `{{name}}` from HELP_FACTS; an unknown name is left as it is (a unit test fails on it) */

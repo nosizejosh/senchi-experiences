@@ -30,6 +30,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     tripDate: b!.onDate,
     today,
     policy: b!.policy?.refundTiers,
+    launchTerms: b!.launchTerms,
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
     totalPesewas: b!.totalPesewas,
     discountPesewas: b!.discountPesewas,

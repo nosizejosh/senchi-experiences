@@ -4,8 +4,9 @@ import { checkReminder, member, organization, partnerCheck, user } from '~~/serv
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
-import { DAY_CATCH_UP_DAYS, reminderMessage, remindersFor, type DueCheck } from '../../shared/utils/checkReminders'
-import { CHECK_WARN_DAYS } from '../../shared/utils/trust'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { reminderMessage, remindersFor, type CheckTimings, type DueCheck } from '../../shared/utils/checkReminders'
 import { checksDue } from './partnerChecks'
 
 export const CHECK_REMINDER_QUEUE = 'checks.remind'
@@ -31,7 +32,7 @@ export async function reminderRecipients(hostId: string): Promise<string[]> {
 
 /**
  * Each minute (D189, #518): for every host with a partner check running out
- * within 30 days, raise a row for each reminder it has earned today (once:
+ * within 30 days (System → Reminders, #660), raise a row for each reminder it has earned today (once:
  * the key is partner, kind, expiry day and stage), then email whatever has
  * not been told, in one message per host, through the outbox (D88). Nothing
  * about a guest and never the document or the note. Without an address or
@@ -42,10 +43,11 @@ export async function reminderRecipients(hostId: string): Promise<string[]> {
 export async function runCheckReminders(now = new Date()): Promise<{ hosts: number, raised: number, told: number, notSent: number }> {
   const db = getAdminDB()
   const today = ghanaToday(now)
+  const t = await rulesNow(REMINDER_RULES)
   // Hosts with any check that ends within the window (or just ended): everyone else costs nothing
   const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
   const hostIds = (await db.selectDistinct({ id: partnerCheck.organizationId }).from(partnerCheck)
-    .where(and(isNull(partnerCheck.archivedAt), sql`${partnerCheck.expiresOn} <= ${plus(CHECK_WARN_DAYS)}::date`, sql`${partnerCheck.expiresOn} >= ${plus(-DAY_CATCH_UP_DAYS)}::date`))).map(r => r.id)
+    .where(and(isNull(partnerCheck.archivedAt), sql`${partnerCheck.expiresOn} <= ${plus(t.checkWarnDays)}::date`, sql`${partnerCheck.expiresOn} >= ${plus(-t.checkCatchUpDays)}::date`))).map(r => r.id)
   const untoldHosts = (await db.selectDistinct({ id: checkReminder.organizationId }).from(checkReminder).where(isNull(checkReminder.notifiedAt))).map(r => r.id)
   const all = [...new Set([...hostIds, ...untoldHosts])]
   const hosts = all.length
@@ -59,14 +61,14 @@ export async function runCheckReminders(now = new Date()): Promise<{ hosts: numb
       const { items } = await checksDue(h.id, now)
       const due = new Map<string, DueCheck>()
       for (const i of items) due.set(i.partnerId + i.kind + i.expiresOn, { partnerId: i.partnerId, partnerName: i.partnerName, kind: i.kind, label: i.label, expiresOn: i.expiresOn, products: i.products, stopsAfter: i.stopsAfter })
-      const earned = [...due.values()].flatMap(c => remindersFor(c, today))
+      const earned = [...due.values()].flatMap(c => remindersFor(c, today, t))
       if (earned.length) {
         const rows = await db.insert(checkReminder).values(earned.map(r => ({
           organizationId: h.id, itemKey: r.key, stage: r.stage, partnerOrganizationId: r.check.partnerId, kind: r.check.kind, expiresOn: r.check.expiresOn
         }))).onConflictDoNothing({ target: [checkReminder.organizationId, checkReminder.itemKey] }).returning({ id: checkReminder.id })
         raised += rows.length
       }
-      const r = await tellHost(h, due, today, now)
+      const r = await tellHost(h, due, today, now, t)
       told += r.told
       notSent += r.notSent
     }
@@ -79,7 +81,7 @@ export async function runCheckReminders(now = new Date()): Promise<{ hosts: numb
 }
 
 /** Sends a host's untold reminders, for checks still out or running out, in one email */
-async function tellHost(h: { id: string, name: string, slug: string }, due: Map<string, DueCheck>, today: string, now: Date): Promise<{ told: number, notSent: number }> {
+async function tellHost(h: { id: string, name: string, slug: string }, due: Map<string, DueCheck>, today: string, now: Date, t: CheckTimings): Promise<{ told: number, notSent: number }> {
   const db = getAdminDB()
   const untold = await db.select().from(checkReminder)
     .where(and(eq(checkReminder.organizationId, h.id), isNull(checkReminder.notifiedAt)))
@@ -91,7 +93,8 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
   // Still current: the check is still on file with that last day and still earns that reminder today
   const current = untold.filter((u) => {
     const c = due.get(u.partnerOrganizationId + u.kind + u.expiresOn)
-    return c && remindersFor(c, today).some(r => r.stage === u.stage)
+    // With the same days the run raised it with (System → Reminders), or a longer window would mark its own rows stale
+    return c && remindersFor(c, today, t).some(r => r.stage === u.stage)
   })
   const stale = untold.filter(u => !current.includes(u)).map(u => u.id)
   await mark(stale, { notifiedVia: 'none', notifiedAt: now, notifyError: 'Renewed, archived or no longer due when it was due to be told' })
@@ -106,7 +109,7 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
     await mark(ids, { notifiedVia: 'none', notifiedAt: now, notifyError: 'No address to send from or to' })
     return { told: 0, notSent: stale.length + ids.length }
   }
-  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today)
+  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today, t.checkWarnDays)
   const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
   const res = await resendInstance.emails.send(
     { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },

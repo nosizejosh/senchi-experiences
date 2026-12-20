@@ -47,7 +47,58 @@ The full list with explanations is in `.env.example` in the repository.
 | Minutes a group booking is held while the organiser chooses how to pay | 15 | 15 to 120 |
 | Smallest share | GH₵1 | GH₵1 to GH₵1,000 |
 
-The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held for the time [System → Bookings](#bookings-and-holds) sets (15 minutes), as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+
+## Bookings and holds
+
+**System → Bookings** sets the numbers every booking runs on (#657, D270). The defaults are the numbers the site was built with. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A booking already made keeps the hold it was given; new bookings follow the new numbers within 15 seconds. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
+| Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
+| Groups larger than this ask for a quote | 10 | 2 to 100 |
+| How far ahead people can book | 548 days (18 months) | 30 to 730 days |
+| How far ahead departures are made | 120 days | 30 to 730 days |
+| How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |
+| A quote request shows as late after | 24 hours | 1 to 168 hours |
+| Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
+
+**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book. The group size and Today's two windows will be each host's own choice later (#674); for now this value is every host's.
+
+**Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
+
+**Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵1,000,000 |
+| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 12 months |
+| Credit's longest terms, after the trip | 60 days | 7 to 60 days |
+| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
+
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+
+## Launch terms, Paystack's fee and transfers
+
+Two more groups of numbers (#659, D272), each defaulting to how it was built, saved with two-step sign-in, a reason and a history like the others:
+
+- **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
+- **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
+
+### Shared plans and Memories
+
+Below the split payment's settings, **System → Groups and split payment** has two more cards (#662, D276), saved like the others (two-step sign-in, a reason, the version you opened, a history):
+
+| Card | Setting | Default | Range |
+| --- | --- | --- | --- |
+| Shared plans | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
+| | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
+| Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
+| | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |
+| | The guest of honour's invite works for | 7 days | 1 to 30 days |
+
+**An album keeps the limits it had when its first photo or clip came**, so raising or lowering them changes only albums that start after. Photos and clips cost storage until the album ends. A list already longer than a lowered limit keeps its names; only adding stops.
 
 ## Weather changes
 
@@ -64,6 +115,48 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | Times a stop can move to the next day | 1 | 0 (off) to 2 |
 
 **Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
+
+## Reminders and alerts
+
+**System → Reminders** sets when reminders and alerts go out, and what a guest's trip on the day counts as late, near and over (#660, D274). The defaults are how they were built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change applies from the next run (within 15 seconds): a reminder already sent stays sent, and nothing is kept on a booking. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Push reminders: days before the trip and a balance's day | 2 days | 1 to 7 days |
+| Push reminders go from, and until before (Ghana time) | 08:00 and 20:00 | from 06:00 to 10:00; until 18:00 to 22:00, on the hour |
+| A split payer's last reminder, before the deadline | 3 hours | 1 to 12 hours |
+| …at least this long after their first | 60 minutes | 15 to 180 minutes |
+| An organiser can remind one payer once in | 6 hours | 1 to 24 hours |
+| A partner's check counts as running out | 30 days | 7 to 90 days |
+| A check that ran out is still emailed up to | 3 days late | 1 to 7 days |
+| An occasion's missing bundle item is emailed again after | 3 days | 1 to 14 days |
+| A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
+| A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
+| The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |
+
+Guests see the new values where pages say them: the booking page's **Remind me on this phone**, the group page's line about reminders, and the reminders themselves. A partner's check counts as running out on Home, Partners and the product page with the same days as the email.
+
+## The planner
+
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in four cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+
+| Card | Setting | Default | Range |
+| --- | --- | --- | --- |
+| The planner's day | Accra to Senchi by road, each way | 90 minutes | 30 to 240 minutes |
+| | A transfer from Accra picks up at; drives back no earlier than; home after this is late | 07:00; 17:00; 21:00 | 05:00 to 10:00; 14:00 to 20:00; 19:00 to 23:00 |
+| | A day with no pick-up starts at; later days start at; a free day runs until | 09:00; 09:00; 18:00 | 07:00 to 11:00; 07:00 to 11:00; 15:00 to 21:00 |
+| | Check-in from; check-out | 14:00; 11:00 | 12:00 to 17:00; 09:00 to 13:00 |
+| | Lunch from, and its last start; dinner from | 12:00, 15:30; 18:30 | 11:00 to 14:00, 13:30 to 17:00; 17:00 to 20:30 |
+| | After a flight, a stop past this is in the night; a flight with no time yet at | 22:00; 12:00 | 20:00 to 23:45; 06:00 to 21:00 |
+| | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
+| | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
+| Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
+| Airport pick-ups | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
+| | Arrivals one pick-up takes; big bags one arrival can bring | 8; 40 | 1 to 20; 1 to 100 |
+| Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
+| | The day a plan starts on: business trip; romantic weekend; funeral weekend; every other occasion | Tuesday; Friday; Friday; Saturday | any day |
+
+Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 
 ## Setting up Google sign-in
 

@@ -45,10 +45,10 @@ const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:
  * The day's stops and drives as calendar events, from the planner's layout
  * (`layoutDay`): each stop at its time (an hour when it has no end; a
  * transfer's pick-up is 15 minutes), a stay
- * from check-in to check-out at 11:00 on the day you leave, and each drive
+ * from check-in to check-out on the day you leave (System → Planner's, 11:00 by default), and each drive
  * for its minutes. Free time, the night and "home" aren't events.
  */
-export function calendarEvents(items: LayoutItem[], firstDate: string, opts: { nights?: number, places?: Record<string, string | null | undefined> } = {}): CalendarEvent[] {
+export function calendarEvents(items: LayoutItem[], firstDate: string, opts: { nights?: number, places?: Record<string, string | null | undefined>, /** System → Planner's check-out, 'HH:MM' (#661) */ checkOut?: string } = {}): CalendarEvent[] {
   const out: CalendarEvent[] = []
   let day = 0
   for (const it of items) {
@@ -59,7 +59,7 @@ export function calendarEvents(items: LayoutItem[], firstDate: string, opts: { n
     const date = addDays(firstDate, it.type === 'stop' ? it.day : day)
     if (it.type === 'stop') {
       if (it.kind === 'stay_night') {
-        out.push({ date, start: it.start, end: '11:00', endDate: addDays(firstDate, Math.max(opts.nights ?? 1, 1)), title: it.label, location: opts.places?.[it.product] ?? null })
+        out.push({ date, start: it.start, end: opts.checkOut ?? '11:00', endDate: addDays(firstDate, Math.max(opts.nights ?? 1, 1)), title: it.label, location: opts.places?.[it.product] ?? null })
         continue
       }
       // A transfer is the pick-up; the drive that follows is its own event

@@ -58,12 +58,13 @@ Search runs on the server over every section's text, because the manual (about 3
 
 | Piece | Where |
 | --- | --- |
-| Settings (defaults, bounds, diff, who is offered it), the instructions, the message, reading the answer, the cap | `layers/manual/shared/utils/askHelp.ts` |
+| The settings as the code reads them (`ASK_HELP_DEFAULTS`, who is offered it), the instructions, the message, reading the answer, the cap | `layers/manual/shared/utils/askHelp.ts` |
+| The settings on D268's pattern (`ASK_HELP_RULES`: bounds, on/off choices; `askHelpSettingsOf()` turns them back into true/false), D278 | `layers/manual/shared/utils/askHelpRules.ts` |
 | The sections sent: Help's search over `readableBlocks()`, up to 5 and 12,000 characters | `layers/manual/server/lib/askHelpSections.ts` |
 | The switch (`askHelpEnv()`: its own switch, the concierge's key, provider, model and stand-in) | `layers/manual/server/utils/askHelpEnv.ts` |
-| Settings stored as platform setting `help.ask`, the month, the status, `askHelp()`, the emails, the 30-day clear-out | `layers/manual/server/utils/askHelpService.ts` |
+| Settings read as `rules.ask_help` (`getRules()`, kept 15 seconds; migration 0081 copied `help.ask` and its history there), the month, the status, `askHelp()`, the emails, the 30-day clear-out | `layers/manual/server/utils/askHelpService.ts` |
 | `GET /api/manual/ask` (`{ on, provider }`), `POST /api/manual/ask` (`{ question }`, the site's own Origin) | `layers/manual/server/api/manual/ask.*.ts` |
-| `GET` (audited) and `PUT` (two-step sign-in) `/api/admin/ask-help` | `layers/manual/server/api/admin/ask-help/` |
+| `GET /api/admin/ask-help` (audited): the switch, the month, the questions. The settings: `GET` and `PUT /api/admin/rules/ask_help` (two-step sign-in, a reason, the version read, D268) | `layers/manual/server/api/admin/ask-help/`, `server/api/admin/rules/` |
 | The box (`ManualAskHelp`, asked after the page loads; the answer as text with `[n]` links, never HTML) and System → Concierge's card (`AdminAskHelpCard`) | `layers/manual/app/components/` |
 | `help_question`, `help_spend` (RLS on, no policy) | `server/database/schema/askHelp.ts`, migration 0078 |
 

@@ -4,7 +4,9 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { pushAllowed, pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
 import { bookingMoney } from '../../shared/utils/payments'
-import { REMIND_DAYS_AHEAD, REMIND_HOURS, reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
+import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { bookingToken } from './bookingLink'
 import { transfersPesewas } from './transfers'
 
@@ -16,7 +18,8 @@ export const endedPhone = (why: 'gone' | 'off') => ({ endpoint: sql`'ended:' || 
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /**
- * Every hour in daylight (08:00–20:00 Ghana time), the push reminders due
+ * Every hour in daylight (08:00–20:00 Ghana time by default; System →
+ * Reminders, #660, D274), the push reminders due
  * today (#246, D149) go to each phone that asked for them on the booking
  * page. Each reminder is claimed once per booking, kind and date in
  * `push_reminder` (new, or failed), so a second run or server sends nothing.
@@ -27,13 +30,14 @@ const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`)
  * reminder; logs carry the booking code and kind only.
  */
 export async function runPushReminders (now = new Date()): Promise<{ due: number, sent: number, held: number, notSent: number } | { skipped: string }> {
-  const hour = now.getUTCHours()
-  if (hour < REMIND_HOURS.from || hour >= REMIND_HOURS.to) return { skipped: 'outside daylight hours' }
+  const rules = await rulesNow(REMINDER_RULES)
+  const minute = now.getUTCHours() * 60 + now.getUTCMinutes()
+  if (minute < rules.pushFrom || minute >= rules.pushUntil) return { skipped: 'outside daylight hours' }
   const db = getAdminDB()
   const today = now.toISOString().slice(0, 10)
-  const last = plusDays(today, REMIND_DAYS_AHEAD)
+  const last = plusDays(today, rules.pushDaysAhead)
 
-  // Only bookings with a phone still subscribed, and a trip or balance date in the next two days
+  // Only bookings with a phone still subscribed, and a trip or balance date in the next few days
   const rows = await db.select({
     id: booking.id, organizationId: booking.organizationId, code: booking.code, status: booking.status, onDate: booking.onDate,
     balanceDueDate: booking.balanceDueDate, totalPesewas: booking.totalPesewas, onCreditAt: booking.onCreditAt, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
@@ -60,7 +64,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
       const money = bookingMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
       // A booking on credit: bank transfers count as paid (#583, D254)
       const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0), themeName: b.themeName }
-      for (const r of remindersDue(rb, today)) {
+      for (const r of remindersDue(rb, today, rules.pushDaysAhead)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)
         if (outcome === 'sent') sent++

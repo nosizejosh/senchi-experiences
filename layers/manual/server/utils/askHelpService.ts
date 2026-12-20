@@ -1,8 +1,7 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
-import { helpQuestion, helpSpend, platformSetting, settingChange, tester, user as userTable, type HelpSource } from '~~/server/database/schema'
+import { and, eq, gte, lt, sql } from 'drizzle-orm'
+import { helpQuestion, helpSpend, tester, type HelpSource } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
@@ -11,9 +10,11 @@ import { modelCall, ModelError } from '../../../concierge/server/utils/concierge
 import { askHelpEnv } from './askHelpEnv'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
 import {
-  ASK_HELP_FIXED, ASK_HELP_LIMITS, askHelpCapState, askHelpGate, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
-  askHelpSystemPrompt, askHelpWithDefaults, readAskHelpAnswer, type AskHelpSettings
+  ASK_HELP_FIXED, ASK_HELP_LIMITS, askHelpCapState, askHelpGate, askHelpMessage, askHelpOffered,
+  askHelpSystemPrompt, readAskHelpAnswer, type AskHelpSettings
 } from '../../shared/utils/askHelp'
+import { ASK_HELP_RULES, askHelpSettingsOf } from '../../shared/utils/askHelpRules'
+import { getRules } from '~~/server/utils/ruleSettings'
 import { askHelpSections } from '../lib/askHelpSections'
 import { loadManual } from './manualStore'
 import type { Audience } from '../lib/manualDoc'
@@ -27,49 +28,10 @@ import type { Audience } from '../lib/manualDoc'
  * adapters (D250); its own cap. Never logs a question, an answer or the key.
  */
 
-export const ASK_HELP_KEY = 'help.ask'
-
-/* The settings, kept 15 seconds in each process and dropped on a save here (D267) */
-let cached: { at: number, value: { settings: AskHelpSettings, updatedAt: string | null } } | null = null
-export async function getAskHelpSettings(opts: { fresh?: boolean } = {}) {
-  if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
-  const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, ASK_HELP_KEY)).limit(1)
-  const stored = askHelpWithDefaults(row?.value)
-  // A stored value that fails the check is ignored whole: the defaults stand
-  const value = { settings: askHelpProblems(stored).length ? askHelpWithDefaults(null) : stored, updatedAt: row ? row.updatedAt.toISOString() : null }
-  cached = { at: Date.now(), value }
-  return structuredClone(value)
-}
-
-/** Saved as the tax and concierge settings are (D215, D251, D267): a reason, bounds, the version read, the history and the audit log */
-export async function saveAskHelpSettings(next: AskHelpSettings, opts: { userId: string, reason: string, basedOn: string | null }) {
-  const problems = askHelpProblems(next)
-  if (problems.length) throw createError({ statusCode: 422, statusMessage: problems.map(p => `${p.field}: ${p.message}`).join('; ') })
-  const reason = opts.reason.trim()
-  if (reason.length < 3 || reason.length > 300) throw createError({ statusCode: 400, statusMessage: 'Say why, in a few words (up to 300 characters).' })
-  const out = await getAdminDB().transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('platform_setting:help.ask'))`)
-    const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, ASK_HELP_KEY)).limit(1)
-    if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: 'Someone saved the Ask Help settings since you opened them. Open them again to see their change.' })
-    const before = askHelpWithDefaults(row?.value)
-    const changes = askHelpDiff(before, next)
-    if (!changes.length) throw createError({ statusCode: 400, statusMessage: 'Nothing changed.' })
-    const now = new Date()
-    if (row) await tx.update(platformSetting).set({ value: next, updatedBy: opts.userId, updatedAt: now }).where(eq(platformSetting.key, ASK_HELP_KEY))
-    else await tx.insert(platformSetting).values({ key: ASK_HELP_KEY, value: next, updatedBy: opts.userId, updatedAt: now })
-    await tx.insert(settingChange).values({ key: ASK_HELP_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
-    return { changes, updatedAt: now.toISOString() }
-  })
-  cached = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'help.ask_settings_changed', targetType: 'platform_setting', targetId: ASK_HELP_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
-  return out
-}
-
-export async function askHelpSettingsHistory(limit = 20) {
-  const rows = await getAdminDB().select({ id: settingChange.id, before: settingChange.before, after: settingChange.after, reason: settingChange.reason, createdAt: settingChange.createdAt, by: userTable.name })
-    .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
-    .where(eq(settingChange.key, ASK_HELP_KEY)).orderBy(desc(settingChange.createdAt)).limit(limit)
-  return rows.map(r => ({ id: r.id, at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, changes: askHelpDiff(askHelpWithDefaults(r.before), askHelpWithDefaults(r.after)) }))
+/* The settings: `rules.ask_help` on D268's pattern (D278), kept 15 seconds in each process; saved through /api/admin/rules/ask_help */
+export async function getAskHelpSettings(opts: { fresh?: boolean } = {}): Promise<{ settings: AskHelpSettings, updatedAt: string | null }> {
+  const { settings, updatedAt } = await getRules(ASK_HELP_RULES, opts)
+  return { settings: askHelpSettingsOf(settings), updatedAt }
 }
 
 /** This month's counters (a row of zeros before the first question) */

@@ -3,7 +3,8 @@ import { aiCaller } from '../../../catalogue/shared/utils/aiTraffic'
 import { countAi } from '../../../catalogue/server/utils/countAi'
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
-import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from './tools'
+import { MCP_SERVER_INFO, mcpInstructions, mcpTools, searchExperiences } from './tools'
+import { bookingWordsNow } from '../utils/bookingWords'
 import { mcpErrorLine, type McpServer } from './protocol'
 
 /** Who is calling, as the route knows it: never stored */
@@ -52,15 +53,17 @@ async function call(name: string, args: Record<string, unknown>, ctx: McpContext
   }
 }
 
-let tools: ReturnType<typeof mcpTools> | null = null
+let built: { key: string, tools: ReturnType<typeof mcpTools>, instructions: string } | null = null
 
-/** The server the route serves: its tools built once per process */
-export function senchiMcp(): McpServer<McpContext> {
-  tools ??= mcpTools()
+/** The server the route serves: its tools built once per process, again when System → Bookings changes a number they say (#657) */
+export async function senchiMcp(): Promise<McpServer<McpContext>> {
+  const w = await bookingWordsNow()
+  const key = JSON.stringify(w)
+  if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(w) }
   return {
     info: MCP_SERVER_INFO,
-    instructions: MCP_INSTRUCTIONS,
-    tools,
+    instructions: built.instructions,
+    tools: built.tools,
     call,
     // One a tool call, under the assistant its user agent names, like /api/v1's calls (#413, D113); the call doesn't wait for it
     onToolCall: (_name, ctx) => void countAi('mcp', aiCaller(ctx.userAgent)),

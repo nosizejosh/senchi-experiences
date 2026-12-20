@@ -35,6 +35,8 @@ const STATUS: Record<string, string> = {
 }
 const when = (iso: string) => formatDate(new Date(iso), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
 const mine = computed(() => b.value.payers.find(p => p.me) ?? null)
+/** "3 hours", "1 hour": System → Reminders' timings, sent with the page (#660) */
+const hours = (n: number) => n === 1 ? 'hour' : `${n} hours`
 /** Shares or a choice still open before a deadline: a held booking, or a quote (#534, D221) */
 const waiting = computed(() => (b.value.status === 'awaiting_payment' || b.value.status === 'quoted') && !!b.value.deadline && Date.parse(b.value.deadline) > Date.now())
 const quote = computed(() => b.value.status === 'quoted' && !b.value.split && !!b.value.quoteValidUntil && b.value.quoteValidUntil >= new Date().toISOString().slice(0, 10))
@@ -106,7 +108,7 @@ async function remind(payer: number | 'all', name?: string) {
   const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[] }>)
   if (!r) return
   note.value = payer === 'all'
-    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last 6 hours.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '')
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '')
     : `Reminder sent to ${name}.`
   emit('changed')
 }
@@ -157,7 +159,7 @@ async function pay() {
       <div v-if="organiser && collecting" class="mt-3 space-y-2">
         <button v-if="owing.length > 1" type="button" class="g-chip" :disabled="busy" @click="remind('all')">Remind everyone who hasn't paid</button>
         <label class="g-check"><input type="checkbox" :checked="b.showAmounts" :disabled="busy" @change="showAmounts(($event.target as HTMLInputElement).checked)"> Show everyone's amounts to the group</label>
-        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours.</p>
+        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing {{ b.reminders.lastHours }} {{ b.reminders.lastHours === 1 ? 'hour' : 'hours' }} before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every {{ hours(b.reminders.nudgeHours) }}.</p>
       </div>
       <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">

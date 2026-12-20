@@ -4,11 +4,14 @@ import { v7 as uuidv7 } from 'uuid'
 import { booking, bookingLine, organization, partnerProfile, product, tripContactView, tripEvent, tripShare } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
+import { layoutRulesOf } from '../../../catalogue/shared/utils/plannerRules'
 import { TRIP_STATUSES, lineForStop, linesToLayout, tripStops } from '../../shared/utils/tripCard'
 import {
   canUndo, contactWindowOpen, familyHeadline, firstName, isLiveDay, latest, shareEndsAt, shareState, statusLabel, tapProblem, tapsFor,
   type EventKind, type LiveStop, type PartnerKind, type TripEvent
 } from '../../shared/utils/liveDay'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
 
@@ -44,6 +47,8 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
+  // The day as the booking was made: its own System → Planner rules (#661, D275)
+  const [madeWith] = await db.select({ rules: booking.rules }).from(booking).where(eq(booking.id, b.id)).limit(1)
   const supplierIds = [...new Set(kept.map(l => l.supplierId).filter((x): x is string => !!x))]
   const orgs = supplierIds.length ? await db.select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, supplierIds)) : []
   const names = new Map(orgs.map(x => [x.id, x.name]))
@@ -57,7 +62,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
     const p = byId.get(l.productId ?? '')
     return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at } : null }
   }))
-  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []
   for (const s of stops) {
     const line = lineForStop(kept, s)
@@ -151,7 +156,7 @@ export async function familyView(token: string, o: { count: boolean }, now = new
   if (o.count) await db.update(tripShare).set({ opened: sql`${tripShare.opened} + 1` }).where(eq(tripShare.id, s.id))
   const stops = await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights, organizationId: b.organizationId })
   const events = await liveEvents(b.id)
-  const head = familyHeadline(name, stops, events, now)
+  const head = familyHeadline(name, stops, events, now, await rulesNow(LIVE_DAY_RULES))
   return {
     state: 'on' as const,
     name,
@@ -168,6 +173,12 @@ export async function familyView(token: string, o: { count: boolean }, now = new
 
 /* ---------- The guest's live day (D204, D206) ---------- */
 
+/** What the guest's page needs of System → Reminders' live-day rules */
+async function liveTimings() {
+  const r = await rulesNow(LIVE_DAY_RULES)
+  return { lateMinutes: r.lateMinutes, nearMetres: r.nearMetres, endHours: r.endHours }
+}
+
 /** What the trip hub needs on the day: the stops, every tap, the share; `live` false outside the day */
 export async function guestLive(b: Booked, now = new Date()) {
   if (!TRIP_STATUSES.has(b.status)) return { live: false as const }
@@ -181,7 +192,9 @@ export async function guestLive(b: Booked, now = new Date()) {
     stops,
     events: await liveEvents(b.id),
     share: await shareFor(b.id, now),
-    canShare: !surprise
+    canShare: !surprise,
+    /** Late, near and the day's end, as System → Reminders has them now (#660, D274) */
+    timings: await liveTimings()
   }
 }
 

@@ -39,7 +39,7 @@ export interface GroupPlanBody { theme: string, name?: string, date: string, gue
  * Surprise mode (#134, D180), set by the organisers. `forName` is the guest
  * of honour's first name; `tease` and `wear` are what their link says before
  * the day; `showDate` and `showPickup` say whether it gives the date and the
- * pick-up time. `reveal` is `each` (a stop opens 30 minutes before it starts)
+ * pick-up time. `reveal` is `each` (a stop opens `openBefore` minutes, 30 by default, before it starts)
  * or `all` (everything opens at `revealTime`, Ghana time on the first day).
  * `opened` lists stops an organiser opened early (`all` opens every one);
  * `clues` are the organisers' hints on sealed stops, by product slug.
@@ -54,6 +54,8 @@ export interface GroupSurprise {
   revealTime?: string
   opened: string[]
   clues: Record<string, string>
+  /** Minutes a stop opens before it starts (`each`), as System had them when the surprise was made (#662, D276); missing on one made before: 30 */
+  openBefore?: number
 }
 
 /** A company's budget for a team trip (#103, D219): per person, or for the whole team (divided by the group) */
@@ -87,6 +89,8 @@ export const groupPlan = pgTable('group_plan', {
   showAmounts: boolean('show_amounts').notNull().default(false),
   /** A team budget (#103, D219): the company pays up to an allowance per person; null when none */
   budget: jsonb('budget').$type<GroupBudget>(),
+  /** The album's limits as they were when its first photo or clip came (#662, D276); null until then, or for an album filled before, which reads as the defaults */
+  memoryRules: jsonb('memory_rules').$type<Record<string, number | string>>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [

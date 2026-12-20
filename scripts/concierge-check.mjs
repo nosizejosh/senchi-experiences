@@ -88,6 +88,8 @@ let productId = null
 let savedSettings
 let savedSpend
 const made = new Set()
+/** System → Concierge's limits as they were, put back (#665) */
+let limitsWas
 
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
@@ -111,8 +113,8 @@ try {
   check(r.status === 200 && r.text.includes('id="concierge"') && r.text.includes('Anthropic'), 'the privacy notice names the provider in use')
 
   console.log('== a message: the engine\'s price, contact details never sent')
-  r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device, plan: plan(), message: 'x'.repeat(501) }, '10.61.0.1')
-  check(r.status === 400, `a message over 500 characters is refused (got ${r.status})`)
+  r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device, plan: plan(), message: 'x'.repeat(2001) }, '10.61.0.1')
+  check(r.status === 400, `a message over 2,000 characters (the setting's top) is refused (got ${r.status})`)
   r = await chat({ message: `Please price it for three of us. Call me on ${PHONE} or ${EMAIL}, my booking SNCH-AB12CD` })
   const quote = await guest('POST', '/api/plan/quote', { theme: 'lake-day-out', date: inDays(32), guests: 3, stops: [STOP] }, '10.61.0.2')
   const total = quote.json?.totalPesewas
@@ -167,6 +169,28 @@ try {
   }
   check(sixth?.json?.ended === 'limit' && !sixth.json.conversation, `the 6th new conversation from one browser gets the fixed line (got ${sixth?.text.slice(0, 120)})`)
 
+  console.log('== the limits are System → Concierge\'s settings (#665, D277)')
+  limitsWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.concierge_limits'`)).rows[0]?.value ?? null
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.concierge_limits', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ ...(limitsWas ?? {}), turnsPerConversation: 5, conversationsPerDevice: 2 }])
+  // The server keeps a group of rules 15 seconds
+  await sleep(16_000)
+  await db.query(`UPDATE concierge_conversation SET turns = 4 WHERE id = $1`, [convo.id])
+  r = await chat({ conversation: convo, message: 'the fifth' }, '10.61.5.1')
+  check(r.status === 200 && r.json?.ended !== 'limit' && r.json?.turnsLeft === 0, `with 5 set, the 5th message goes to the model and none are left (got ${r.text.slice(0, 120)})`)
+  r = await chat({ conversation: convo, message: 'the sixth' }, '10.61.5.2')
+  check(r.json?.ended === 'limit' && /as far as I can chat/.test(r.json.reply ?? ''), `the 6th gets the fixed line (got ${r.text.slice(0, 120)})`)
+  const third = randomUUID()
+  let three = null
+  for (let i = 0; i < 3; i++) {
+    three = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device: third, plan: plan(), message: 'hello there' }, `10.61.6.${i + 1}`)
+    if (three.json?.conversation?.id) made.add(three.json.conversation.id)
+  }
+  check(three?.json?.ended === 'limit' && !three.json.conversation, `with 2 set, a browser's 3rd conversation of the day gets the fixed line (got ${three?.text.slice(0, 120)})`)
+  if (limitsWas === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.concierge_limits'`)
+  else await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.concierge_limits'`, [limitsWas])
+  limitsWas = undefined
+  await sleep(16_000)
+
   console.log('== 10 messages a minute from one address')
   let limited = null
   for (let i = 0; i < 11; i++) limited = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device: randomUUID(), plan: plan(), message: 'hi' }, '10.61.2.1')
@@ -212,6 +236,8 @@ catch (e) {
   check(false, `concierge check stopped: ${e.message}`)
 }
 finally {
+  if (limitsWas === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.concierge_limits'`).catch(() => {})
+  else if (limitsWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.concierge_limits'`, [limitsWas]).catch(() => {})
   if (made.size) await db.query(`DELETE FROM concierge_conversation WHERE id = ANY($1::uuid[])`, [[...made]])
   if (savedSettings) await db.query(`INSERT INTO platform_setting (key, value) VALUES ('concierge', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(savedSettings)])
   else await db.query(`DELETE FROM platform_setting WHERE key = 'concierge'`)

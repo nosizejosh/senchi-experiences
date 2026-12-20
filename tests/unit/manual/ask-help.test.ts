@@ -10,9 +10,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
 import { askHelpSections } from '../../../layers/manual/server/lib/askHelpSections'
 import {
-  ASK_HELP_DEFAULTS, ASK_HELP_LIMITS, NOT_COVERED, askHelpCapState, askHelpGate, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
-  askHelpSystemPrompt, askHelpWithDefaults, readAskHelpAnswer
+  ASK_HELP_DEFAULTS, ASK_HELP_LIMITS, NOT_COVERED, askHelpCapState, askHelpGate, askHelpMessage, askHelpOffered,
+  askHelpSystemPrompt, readAskHelpAnswer
 } from '../../../layers/manual/shared/utils/askHelp'
+import { ASK_HELP_RULES, askHelpSettingsOf } from '../../../layers/manual/shared/utils/askHelpRules'
+import { checkRules, rulesDiff, rulesFrom } from '../../../layers/shared/shared/utils/ruleSettings'
 import { modelCall } from '../../../layers/concierge/server/utils/conciergeModels'
 
 const root = join(__dirname, '../../..')
@@ -92,22 +94,29 @@ describe('reading the answer', () => {
   })
 })
 
-describe('the settings (D267, D269)', () => {
+describe('the settings (D267, D269, D278)', () => {
   it('defaults: GH₵100 a month, 80%, 20 a day, testers only', () => {
     expect(ASK_HELP_DEFAULTS).toEqual({ capCedis: 100, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: false, partners: false })
-    expect(askHelpProblems(ASK_HELP_DEFAULTS)).toEqual([])
+    expect(ASK_HELP_RULES.defaults).toEqual({ capCedis: 100, alertPercent: 80, perPersonPerDay: 20, testers: 'on', hosts: 'off', partners: 'off' })
+    expect(askHelpSettingsOf(ASK_HELP_RULES.defaults)).toEqual(ASK_HELP_DEFAULTS)
+    expect(checkRules(ASK_HELP_RULES, ASK_HELP_RULES.defaults)).toEqual({ settings: ASK_HELP_RULES.defaults })
   })
-  it('stored values over the defaults; the wrong kind falls back', () => {
-    expect(askHelpWithDefaults({ capCedis: 250, hosts: true, partners: 'yes', perPersonPerDay: '5' })).toEqual({ ...ASK_HELP_DEFAULTS, capCedis: 250, hosts: true })
-    expect(askHelpWithDefaults(null)).toEqual(ASK_HELP_DEFAULTS)
+  it('a value stored before the move reads as it was saved (the migration\'s on and off); a wrong one makes the defaults stand, whole', () => {
+    const stored = { capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: 'off', hosts: 'on', partners: 'off' }
+    expect(askHelpSettingsOf(rulesFrom(ASK_HELP_RULES, stored))).toEqual({ capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: false, hosts: true, partners: false })
+    expect(askHelpSettingsOf(rulesFrom(ASK_HELP_RULES, { capCedis: 250, hosts: true }))).toEqual(ASK_HELP_DEFAULTS)
+    expect(askHelpSettingsOf(rulesFrom(ASK_HELP_RULES, null))).toEqual(ASK_HELP_DEFAULTS)
   })
-  it('bounds', () => {
-    const bad = askHelpProblems({ capCedis: 5001, alertPercent: 9, perPersonPerDay: 0.5, testers: true, hosts: 1 as unknown as boolean, partners: false })
-    expect(bad.map(p => p.field)).toEqual(['capCedis', 'alertPercent', 'perPersonPerDay', 'hosts'])
-    expect(askHelpProblems({ ...ASK_HELP_DEFAULTS, capCedis: 0 })).toEqual([])
+  it('bounds: the cap 0 (off) to GH₵5,000, the email 10% to 99%, 1 to 200 questions a day, on or off', () => {
+    const d = ASK_HELP_RULES.defaults
+    expect(checkRules(ASK_HELP_RULES, { ...d, capCedis: 0 })).toHaveProperty('settings')
+    expect(checkRules(ASK_HELP_RULES, { ...d, capCedis: 5001 })).toEqual({ error: 'Monthly cap: a whole number from GH₵0 to GH₵5,000.' })
+    expect(checkRules(ASK_HELP_RULES, { ...d, alertPercent: 9 })).toHaveProperty('error')
+    expect(checkRules(ASK_HELP_RULES, { ...d, perPersonPerDay: 0.5 })).toHaveProperty('error')
+    expect(checkRules(ASK_HELP_RULES, { ...d, hosts: true })).toHaveProperty('error')
   })
   it('what changed, in words', () => {
-    expect(askHelpDiff(ASK_HELP_DEFAULTS, { ...ASK_HELP_DEFAULTS, capCedis: 150, hosts: true })).toEqual(['Ask Help monthly cap (GH₵): 100 → 150', 'Offered to hosts: off → on'])
+    expect(rulesDiff(ASK_HELP_RULES, ASK_HELP_RULES.defaults, { ...ASK_HELP_RULES.defaults, capCedis: 150, hosts: 'on' }).map(c => `${c.label}: ${c.before} → ${c.after}`)).toEqual(['Monthly cap: GH₵100 → GH₵150', 'Offered to hosts: Off → On'])
   })
   it('who is offered it: sys-admins always; others by the settings', () => {
     expect(askHelpOffered(['sys-admin'], { ...ASK_HELP_DEFAULTS, testers: false })).toBe(true)
