@@ -19,8 +19,10 @@ describe('the booking rules (#657)', () => {
     expect(BOOKING_RULES.defaults).toBe(D)
   })
   it('keep each number inside the bounds in docs/code/55', () => {
-    expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 9 })).toEqual({ error: 'Places held while the guest pays: a whole number from 10 minutes to 60 minutes.' })
-    expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 60 })).toHaveProperty('settings')
+    expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 9 })).toEqual({ error: 'Places held while the guest pays: a whole number from 10 minutes to 30 minutes.' })
+    // Never longer than a checkout link is reused (CHECKOUT_REUSE_MINUTES, a fixed guarantee): no second checkout for held places
+    expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 30 })).toHaveProperty('settings')
+    expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 31 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, holdsPerContact: 11 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, quoteAboveGuests: 1 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, horizonDays: 731 })).toHaveProperty('error')
@@ -36,11 +38,15 @@ describe('the booking rules (#657)', () => {
 })
 
 describe('how far ahead, in words and dates', () => {
-  it('says months from two months up, days below', () => {
+  it('says months from two months up, days below, never more than a day over the days', () => {
     expect(aheadWords(548)).toBe('18 months')
     expect(aheadWords(730)).toBe('24 months')
     expect(aheadWords(365)).toBe('12 months')
+    expect(aheadWords(59)).toBe('59 days')
     expect(aheadWords(60)).toBe('2 months')
+    expect(aheadWords(77)).toBe('2 months')
+    expect(aheadWords(90)).toBe('2 months')
+    expect(aheadWords(91)).toBe('3 months')
     expect(aheadWords(45)).toBe('45 days')
   })
   it('the last day that can be booked', () => {
@@ -76,7 +82,8 @@ describe('what agents read says the settings (#657)', () => {
     expect(text).toContain('more than 16 guests')
     expect(text).toContain('up to 12 months ahead')
     expect(text).toContain('closed dates in the next 60 days')
-    expect(text).not.toMatch(/15 minutes|more than 10 guests|18 months|next 90 days/)
+    expect(text).toContain('already has 2 bookings waiting to be paid')
+    expect(text).not.toMatch(/15 minutes|more than 10 guests|18 months|next 90 days|has 3 bookings/)
     expect(JSON.stringify(openApiSpec('https://x.test'))).toContain('holds its places for 15 minutes')
   })
   it('the MCP instructions and tools', () => {

@@ -11,7 +11,7 @@ import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
  * engine; never the partner's net rate). A sys-admin can preview a draft
  * with ?preview=1. Net rates, partnership terms and estimate notes are
  * never returned (D8, D24). Also when it runs (#179): the schedule's days and
- * start times, and closed dates in the next 90 days; places per departure
+ * start times, and closed dates in the next `listDays` (System → Bookings); places per departure
  * only when the partner switched `showPlaces` on. And who runs it (#194):
  * the day the host tried it and the partner's checks in date (trustFacts, #136): the
  * guest gets each check's own sentence and expiry, never the record, note or document.

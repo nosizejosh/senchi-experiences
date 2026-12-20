@@ -3,7 +3,7 @@
  *
  * A booking belongs to the host that sells it (D24): organization_id is the
  * host, each line names the organisation that supplies it. Holds keep slot
- * space for 15 minutes while the guest pays. Free space on a slot is
+ * space while the guest pays, for System → Bookings' `holdMinutes`. Free space on a slot is
  * capacity − booked − the quantity of its active, unexpired holds, worked
  * out inside the transaction that locks the slot (TRD Availability), so an
  * expired hold stops counting the moment it expires; the sweep job only

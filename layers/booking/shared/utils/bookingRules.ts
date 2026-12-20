@@ -37,7 +37,7 @@ export const BOOKING_RULES: RuleGroup<BookingRules> = {
   title: 'Bookings and holds',
   intro: 'How long places are held while a guest pays, who books straight away and who asks for a quote, and how far ahead people can book. A booking keeps the hold it was given; new bookings follow these. The booking terms, the Book screen and what AI assistants read say these numbers, and a new hold time is a new version of the terms.',
   fields: [
-    { key: 'holdMinutes', kind: 'number', label: 'Places held while the guest pays', help: 'Paystack\'s checkout must fit inside it. The booking terms quote it.', unit: 'minutes', min: 10, max: 60 },
+    { key: 'holdMinutes', kind: 'number', label: 'Places held while the guest pays', help: 'Paystack\'s checkout must fit inside it, and no longer than a checkout link is reused (30 minutes), so a guest is never sent a second one for the same places. The booking terms quote it.', unit: 'minutes', min: 10, max: 30 },
     { key: 'holdsPerContact', kind: 'number', label: 'Bookings waiting to be paid per phone or email, on one stop', help: 'Stops a buggy agent or a loop holding every place.', unit: 'count', min: 1, max: 10 },
     { key: 'quoteAboveGuests', kind: 'number', label: 'Groups larger than this ask for a quote', help: 'Nothing is held: the host prices it.', unit: 'count', min: 2, max: 100 },
     { key: 'horizonDays', kind: 'number', label: 'How far ahead people can book', help: 'Plans, quotes, availability and moving a booking\'s day.', unit: 'days', min: 30, max: 730 },
@@ -56,17 +56,17 @@ export const BOOKING_RULES: RuleGroup<BookingRules> = {
 /** The last day that can be booked or planned, YYYY-MM-DD (Ghana is UTC all year) */
 export const latestBookable = (r: Pick<BookingRules, 'horizonDays'>, now = new Date()) => new Date(now.getTime() + r.horizonDays * 86_400_000).toISOString().slice(0, 10)
 
-/** "18 months" for 548 days, "45 days" under two months: how far ahead, in words a guest reads */
+/** "18 months" for 548 days, "2 months" for 77, "45 days" under two months: how far ahead, in words a guest reads, rounded down */
 export function aheadWords(days: number): string {
-  if (days < 60) return `${days} days`
-  const months = Math.round(days / (365.25 / 12))
-  return `${months} months`
+  // Rounded down: at most a day short of the months it says (the 0.03 lets 365, 548 and 730 days read 12, 18 and 24 months)
+  const months = Math.floor(days / (365.25 / 12) + 0.03)
+  return months < 2 ? `${days} days` : `${months} months`
 }
 
 /** The numbers guests and agents read (public: no other setting goes out), with the terms version they make */
 export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, termsVersion: string }
 
-/** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133) */
+/** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133). A setting /terms starts quoting must be added here */
 const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>) => ({ holdMinutes: r.holdMinutes })
 
 /** The booking terms' version under these rules: the words' own version while they say today's defaults */

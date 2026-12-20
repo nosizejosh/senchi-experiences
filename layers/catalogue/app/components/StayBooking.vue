@@ -31,7 +31,8 @@ const TRIP_THEME = 'stay-by-the-volta'
 const today = new Date().toISOString().slice(0, 10)
 const tomorrow = addDays(today, 1)
 /** How far ahead stays can be booked (System → Bookings, #657) */
-const latest = addDays(today, useBookingWords().value.horizonDays)
+const horizonDays = useBookingWords().value.horizonDays
+const latest = addDays(today, horizonDays)
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const intIn = (v: unknown, lo: number, hi: number, d: number) => {
   const n = Number(v)
@@ -132,7 +133,7 @@ const bookLink = computed(() => ({
         </div>
       </div>
       <p id="range-l" class="mt-2 text-sm text-ds-ink-muted">{{ range }}</p>
-      <p v-if="!validDate" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to 18 months ahead.</p>
+      <p v-if="!validDate" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
 
       <div class="mt-4" aria-live="polite">
         <p v-if="!loaded" class="text-sm text-ds-ink-muted">Checking those nights…</p>
