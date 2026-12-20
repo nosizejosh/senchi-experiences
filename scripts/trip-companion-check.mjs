@@ -175,7 +175,7 @@ try {
   check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
 
-  console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D271)')
+  console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D274)')
   {
     const adminEmail = adminEmails.split(',')[0].trim()
     const had = (await db.query(`SELECT key FROM platform_setting WHERE key IN ('rules.live_day', 'rules.reminders')`)).rows.map(x => x.key)
@@ -212,7 +212,7 @@ try {
     }
     r = await live(); check(r.json?.timings?.lateMinutes === 15 && r.json.timings.nearMetres === 300, 'the live view is back on the defaults')
 
-    console.log('== System → Planner: the day\'s rules are settings, and a booking keeps its own (#661, D272)')
+    console.log('== System → Planner: the day\'s rules are settings, and a booking keeps its own (#661, D275)')
     const madeWith = (await db.query(`SELECT rules FROM booking WHERE code = $1`, [b.code])).rows[0]?.rules
     check(madeWith?.planner_day?.driveMinutes === 90 && madeWith?.near_you?.roadKmh === 60 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
     const day = (await admin('GET', '/api/admin/rules/planner_day')).json

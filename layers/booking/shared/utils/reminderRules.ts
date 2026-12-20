@@ -1,10 +1,10 @@
 /**
- * Reminders and alerts as settings (#660, D267, D271): System → Reminders.
+ * Reminders and alerts as settings (#660, D267, D274): System → Reminders.
  * The trip on the day's timings are beside them (`liveDayRules.ts`).
  * Each default is the value the code had, so nothing changes until a
  * sys-admin changes it. They time messages and alerts, not what anyone
  * agreed to, so each applies from the next run: a reminder already sent
- * stays sent, and nothing is snapshotted on a booking (D271).
+ * stays sent, and nothing is snapshotted on a booking (D274).
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 

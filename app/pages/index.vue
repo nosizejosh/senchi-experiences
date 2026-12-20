@@ -41,7 +41,7 @@ const appName = config.appName || 'Senchi Experiences'
 const [{ data: themes }, { data: experiences }, plannerRules] = await Promise.all([
   useFetch<ThemeTile[]>('/api/themes', { default: () => [], key: 'themes-list' }),
   useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] }),
-  // Travel estimates are System → Planner's (#661, D272)
+  // Travel estimates are System → Planner's (#661, D275)
   usePlannerRules()
 ])
 

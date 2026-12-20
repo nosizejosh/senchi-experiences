@@ -362,7 +362,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 
 **Expected:** the group page shows nothing of the plan ("A plan shared with you"). Joining is refused: "The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name." A member already in can still join again on another phone with their own number.
 
-## I. An album's limits as settings (#662, D273)
+## I. An album's limits as settings (#662, D276)
 
 An album keeps the limits it had when its first photo or clip came. For I2 to I5 make a **new** shared trip plan dated a few days ago (as 0.1), whose album has nothing in it yet. Saving needs two-step sign-in. Put every setting back at the end (I6).
 

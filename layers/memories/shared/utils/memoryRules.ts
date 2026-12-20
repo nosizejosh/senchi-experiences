@@ -1,5 +1,5 @@
 /**
- * An album's limits as settings (#662, D267, D273): System → Groups and
+ * An album's limits as settings (#662, D267, D276): System → Groups and
  * split payment. Server and System only; the album's page gets the numbers
  * from the album (`memoryLimits.ts`).
  */

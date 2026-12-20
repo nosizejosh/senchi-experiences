@@ -2004,7 +2004,7 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 
 **Expected:** Nothing listed: `senchi-retreat` belongs to Senchi Retreat's own flats, a different supplier. Typing it anyway and saving is accepted, but the planner never puts the room together with the flats.
 
-## AM. System → Planner: the day's rules as settings (#661, D272)
+## AM. System → Planner: the day's rules as settings (#661, D275)
 
 Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island cruise of 5 hours, the riverside lunch with no length of its own). Saving needs two-step sign-in. Put every setting back at the end (AM9): every other section expects the defaults.
 

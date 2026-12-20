@@ -40,7 +40,7 @@ export const CHECK_KINDS: Record<CheckKind, CheckKindInfo> = {
 
 export const isCheckKind = (k: string): k is CheckKind => (CHECK_KIND_KEYS as readonly string[]).includes(k)
 
-/** A check runs out "soon" this many days before its last day (D167): System → Reminders, 30 by default (#660, D271) */
+/** A check runs out "soon" this many days before its last day (D167): System → Reminders, 30 by default (#660, D274) */
 const WARN_DAYS = REMINDER_RULES.defaults.checkWarnDays
 
 export type CheckStatus = 'valid' | 'expiring' | 'expired' | 'missing'

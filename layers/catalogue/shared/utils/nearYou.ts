@@ -68,7 +68,7 @@ export function straightKm(a: { lat: number, lng: number }, b: { lat: number, ln
 /**
  * Estimated minutes by road; a place within a kilometre takes none. The road
  * is about 1.3 times the straight line at 60 km/h, plus 10 minutes to get
- * going (System → Planner, #661, D272: `road`, sent with each page).
+ * going (System → Planner, #661, D275: `road`, sent with each page).
  */
 export function travelMinutes(from: { lat: number, lng: number }, to: { lat: number, lng: number }, road: RoadRules = ROAD_DEFAULTS): number {
   const km = straightKm(from, to)

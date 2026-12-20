@@ -47,7 +47,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
-  // The day as the booking was made: its own System → Planner rules (#661, D272)
+  // The day as the booking was made: its own System → Planner rules (#661, D275)
   const [madeWith] = await db.select({ rules: booking.rules }).from(booking).where(eq(booking.id, b.id)).limit(1)
   const supplierIds = [...new Set(kept.map(l => l.supplierId).filter((x): x is string => !!x))]
   const orgs = supplierIds.length ? await db.select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, supplierIds)) : []
@@ -193,7 +193,7 @@ export async function guestLive(b: Booked, now = new Date()) {
     events: await liveEvents(b.id),
     share: await shareFor(b.id, now),
     canShare: !surprise,
-    /** Late, near and the day's end, as System → Reminders has them now (#660, D271) */
+    /** Late, near and the day's end, as System → Reminders has them now (#660, D274) */
     timings: await liveTimings()
   }
 }

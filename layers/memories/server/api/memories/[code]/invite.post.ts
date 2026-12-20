@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const forName = a.group.surprise?.forName
   if (!forName) throw createError({ statusCode: 409, statusMessage: 'This trip isn\'t a surprise, so everyone on it opens the album from the group\'s page.' })
   const token = newInviteToken()
-  // The album's own invite days (#662, D273; 7 by default)
+  // The album's own invite days (#662, D276; 7 by default)
   const expiresAt = inviteExpiry(new Date(), a.state.keptUntil, (await albumRules(a.group)).inviteDays)
   const db = getAdminDB()
   const id = await db.transaction(async (tx) => {

@@ -55,7 +55,7 @@ export async function albumGroupById(id: string): Promise<AlbumGroup | null> {
 }
 
 /**
- * The limits an album was made under (#662, D273): kept with its first photo
+ * The limits an album was made under (#662, D276): kept with its first photo
  * or clip (`group_plan.memory_rules`); an album filled before then reads as
  * the defaults (the code's values then); an empty one, System's now.
  */
@@ -202,7 +202,7 @@ export interface AlbumView {
   people: number
   faces: { id: string, face: string, name: string }[]
   me: { id: string, organiser: boolean, honour: boolean, added: number, left: number, showPartner: boolean }
-  /** What this album takes (#662, D273): the limits it was made under */
+  /** What this album takes (#662, D276): the limits it was made under */
   limits: AlbumLimits
   /** The photographer's set (#587): who and how many; its items are in `items` with shelf 'partner' */
   partner: { name: string, count: number } | null
