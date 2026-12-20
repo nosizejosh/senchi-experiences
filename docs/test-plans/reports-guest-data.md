@@ -97,7 +97,7 @@ As the sys-admin, in System → **Guests and data**.
 ### B9. A booking keeps its terms version · 3 min · sysadmin
 **Steps:** Find PH (with #439 released on staging). Look at G1's grey line. Then open the file from B6.
 
-**Expected:** The line ends "terms agreed \<the day you booked>, terms-2026-12-15-0ea526d5". In the file, G1 has "termsVersion": "terms-2026-12-15-0ea526d5" beside termsAgreedAt.
+**Expected:** The line ends "terms agreed \<the day you booked>, terms-2026-12-20-4a6668a8". In the file, G1 has "termsVersion": "terms-2026-12-20-4a6668a8" beside termsAgreedAt.
 
 ### B10. A sign-up keeps the sentence ticked and its version · 3 min · sysadmin
 **Steps:** Still on PH, look under the sign-up from 0.5, and at its entry in the file.

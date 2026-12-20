@@ -5,6 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
+import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -96,7 +97,7 @@ async function productSchedules(ids: string[]): Promise<Map<string, NonNullable<
   if (!ids.length) return out
   const db = getAdminDB()
   const today = new Date().toISOString().slice(0, 10)
-  const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  const until = new Date(Date.now() + (await rulesNow(BOOKING_RULES)).listDays * 86_400_000).toISOString().slice(0, 10)
   const [rules, closed] = await Promise.all([
     db.select({ productId: scheduleRule.productId, daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
       .from(scheduleRule).where(and(inArray(scheduleRule.productId, ids), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))

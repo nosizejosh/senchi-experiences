@@ -922,3 +922,104 @@ Run P5 and P6 first, the same day. Home's card **From AI assistants** sits under
 **Steps:** In PowerShell, signed out: `Invoke-WebRequest -Uri "<staging>/api/host/senchi/assistants?from=2026-12-01&to=2026-12-31"`
 
 **Expected:** Fails with 401
+
+## T. System → Bookings: holds, quotes and how far ahead as settings (#657, D270)
+
+Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put every setting back to its default at the end (T8): the other sections expect 15 minutes, 3 bookings, groups above 10 and 18 months.
+
+### T1. The page and its defaults · 3 min · sysadmin
+**Steps:**
+1. In the platform organisation, open **System → Bookings**.
+
+**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
+
+### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
+**Steps:**
+1. With two-step sign-in off, set **Places held while the guest pays** to 20, tap **Review and save**, write "Test" and tap **Save**.
+2. Turn two-step sign-in on and save again with "Testing T2".
+
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". The audit log has **rules.settings_changed** for rules.booking.
+
+### T3. Bounds, and nothing further ahead than people can book · 3 min · sysadmin
+**Steps:**
+1. Try to type 9 and 31 in **Places held** and 731 in **How far ahead people can book**.
+2. Set **How far ahead people can book** to 100 (departures still 120) and save with a reason.
+
+**Expected:** 1: each field stops at its bound (10, 30, 730). 2: "Not saved": "Departures can't be made further ahead than people can book." Nothing changes until departures are 100 or fewer.
+
+### T4. The new hold time in the terms and on a booking · 4 min · sysadmin
+**Steps:**
+1. With the hold at 20 minutes (T2), open `<staging>/terms`.
+2. In **System → Payments**, card 6, book Lake day-out · W1 · 2 guests.
+
+**Expected:** 1: "When you book, your places are held for 20 minutes while you pay". 2: awaiting\_payment, **Held until** 20 minutes from now. A booking made before T2 keeps its 15 minutes.
+
+### T5. The Book screen open across a change is asked to read the terms again · 5 min · sysadmin
+**Steps:**
+1. Plan a Lake day-out for 2 on W2 and open **Book**; fill in your name and phone but don't tap Book.
+2. In another tab set the hold to 25 minutes and save with a reason; wait 15 seconds.
+3. Back on the Book screen, tick the terms and tap **Book**.
+4. Reload, open Book again and book.
+
+**Expected:** 3: nothing is booked: "The booking terms changed since this page opened. Reload the page, read them and tick the box again." 4: the Book screen says "I hold your places for 25 minutes." and the booking is made, held 25 minutes.
+
+### T6. A group above the new size asks for a quote · 4 min · sysadmin
+**Steps:**
+1. Set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
+2. In card 6, book Lake day-out · W3 · 5 guests; then 4 guests.
+
+**Expected:** 5 guests: status requested, nothing held, **Quote it** shows. 4 guests: awaiting\_payment with its hold.
+
+### T7. How far ahead · 3 min · sysadmin
+**Steps:**
+1. Set **How far ahead departures are made** to 120 and **How far ahead people can book** to 365, and save; wait 15 seconds.
+2. Open the planner for Lake day-out and open the date picker; type a date 400 days ahead in the address (`?date=`).
+3. In card 6, book a date 400 days ahead.
+
+**Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
+
+### T8. Put the defaults back · 2 min · sysadmin
+**Steps:** In System → Bookings set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
+
+**Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
+
+## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
+
+Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put both groups back to their defaults at the end (U6): other sections expect 14/7 days, 1.95% and GH₵20,000.
+
+### U1. The two cards and their defaults · 3 min · sysadmin
+**Steps:**
+1. Open **System → Themes** and scroll to **Launch cancellation terms**.
+2. Open **System → Payments**: **Paystack fees and transfers** is under the test console's note.
+
+**Expected:** 1: **Cancelled this many days or more before** 14 days, **…gives back** 100%, **From this many days before** 7 days, **…gives back** 50% ("Closer than that, nothing back"), each with its default and range. 2: **Paystack's fee in Ghana** 195 (Default 1.95% · 0.00% to 5.00%); **The largest payout sent as one transfer** Default GH₵20,000 · GH₵100 to GH₵50,000.
+
+### U2. Launch terms can't beat partners' terms · 3 min · sysadmin
+**Steps:** Set **From this many days before** to 5 and save with a reason; then set it back to 7 and the first **…gives back** to 40, and save.
+
+**Expected:** "Not saved": "5 days before, these give back more than partners' default terms let us recover (D9)."; then "Cancelling later can't give back more than cancelling earlier."
+
+### U3. Stricter launch terms reach every page · 5 min · sysadmin
+**Steps:**
+1. Save 21 days 100%, 10 days 25%, else 0% with a reason; wait 15 seconds.
+2. Open `<staging>/terms`, an experience page with no terms of its own (the Lake day-out cruise) and `<staging>/help/can-i-get-my-money-back-if-i-cancel`.
+
+**Expected:** each says "cancel 21 or more days before for a full refund, 10 to 20 days before for 25% back, and no refund within 10 days." A Book screen opened before step 1 is asked to read the terms again.
+
+### U4. A booking keeps the launch terms it was made under · 6 min · sysadmin
+**Steps:** With a booking on an occasion with no terms of its own made before U3, and one made after, cancel each as the guest 12 days before the trip (card 6's cancel preview).
+
+**Expected:** the one made before gets half back; the one made after a quarter.
+
+### U5. A new fee reaches a product's price when it's saved · 5 min · sysadmin
+**Steps:**
+1. Set **Paystack's fee** to 300 and **the largest payout** to GH₵500 (50000 pesewas); save; wait 15 seconds.
+2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it.
+3. Open **Payouts** with a payout over GH₵500.
+
+**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next saved…". 2: the line reads "Paystack fee 3%"; the preview and, once saved, the guest price are GH₵356 (GH₵352 at 1.95%); a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
+
+### U6. Put the defaults back · 2 min · sysadmin
+**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; save the product in U5 again.
+
+**Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.

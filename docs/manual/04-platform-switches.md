@@ -47,7 +47,44 @@ The full list with explanations is in `.env.example` in the repository.
 | Minutes a group booking is held while the organiser chooses how to pay | 15 | 15 to 120 |
 | Smallest share | GH₵1 | GH₵1 to GH₵1,000 |
 
-The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held for the time [System → Bookings](#bookings-and-holds) sets (15 minutes), as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+
+## Bookings and holds
+
+**System → Bookings** sets the numbers every booking runs on (#657, D270). The defaults are the numbers the site was built with. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A booking already made keeps the hold it was given; new bookings follow the new numbers within 15 seconds. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
+| Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
+| Groups larger than this ask for a quote | 10 | 2 to 100 |
+| How far ahead people can book | 548 days (18 months) | 30 to 730 days |
+| How far ahead departures are made | 120 days | 30 to 730 days |
+| How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |
+| A quote request shows as late after | 24 hours | 1 to 168 hours |
+| Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
+
+**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book. The group size and Today's two windows will be each host's own choice later (#674); for now this value is every host's.
+
+**Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
+
+**Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵1,000,000 |
+| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 12 months |
+| Credit's longest terms, after the trip | 60 days | 7 to 60 days |
+| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
+
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+
+## Launch terms, Paystack's fee and transfers
+
+Two more groups of numbers (#659, D272), each defaulting to how it was built, saved with two-step sign-in, a reason and a history like the others:
+
+- **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
+- **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
 
 ### Shared plans and Memories
 

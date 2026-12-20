@@ -4,20 +4,18 @@
  */
 import type { Problem } from './corporate'
 import { cedis } from './receipt'
+import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
 
-export const CREDIT_DAYS_MAX = 60
-export const CREDIT_LIMIT_MIN = 100
-export const CREDIT_LIMIT_MAX = 100_000_000
 /** A bank's reference as it is written on a statement: letters, digits, spaces and / - . _ # */
 export const BANK_REF_RE = /^[A-Za-z0-9 /._#-]{3,40}$/
 
 export interface CreditTerms { days: number, limitPesewas: number }
 
-/** What's wrong with credit terms, in words; empty when they can be saved */
-export function creditProblems(t: CreditTerms): Problem[] {
+/** What's wrong with credit terms, in words; empty when they can be saved. The bounds are System → Bookings' (#663, D273) */
+export function creditProblems(t: CreditTerms, b: Pick<CompanyRules, 'creditDaysMax' | 'creditLimitMinPesewas' | 'creditLimitMaxPesewas'> = COMPANY_DEFAULTS): Problem[] {
   const out: Problem[] = []
-  if (!Number.isInteger(t.days) || t.days < 1 || t.days > CREDIT_DAYS_MAX) out.push({ field: 'days', message: `Net days from 1 to ${CREDIT_DAYS_MAX} after the trip` })
-  if (!Number.isInteger(t.limitPesewas) || t.limitPesewas < CREDIT_LIMIT_MIN || t.limitPesewas > CREDIT_LIMIT_MAX) out.push({ field: 'limitPesewas', message: 'A credit limit from 1 cedi to 1,000,000 cedis' })
+  if (!Number.isInteger(t.days) || t.days < 1 || t.days > b.creditDaysMax) out.push({ field: 'days', message: `Net days from 1 to ${b.creditDaysMax} after the trip` })
+  if (!Number.isInteger(t.limitPesewas) || t.limitPesewas < b.creditLimitMinPesewas || t.limitPesewas > b.creditLimitMaxPesewas) out.push({ field: 'limitPesewas', message: `A credit limit from ${amountRange(b.creditLimitMinPesewas, b.creditLimitMaxPesewas)}` })
   return out
 }
 

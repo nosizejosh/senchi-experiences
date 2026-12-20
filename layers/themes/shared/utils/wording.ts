@@ -27,9 +27,28 @@ export const AGREE_TERMS = 'I agree to the booking terms'
 export const OFFERS_CONSENT = 'Also send me occasional offers. (Optional)'
 
 /** Version of /terms with AGREE_TERMS and the words around the tick on the booking page (TermsAgree.vue) */
-export const BOOKING_TERMS_VERSION = 'terms-2026-12-15-0ea526d5'
+export const BOOKING_TERMS_VERSION = 'terms-2026-12-20-4a6668a8'
 
-/** Said when a page sends an older version than the server's (a release came in between) */
+/** FNV-1a, 8 hex characters: the same on the server and the phone, no crypto needed */
+function shortHash(text: string): string {
+  let h = 0x811C9DC5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0
+  return h.toString(16).padStart(8, '0')
+}
+
+/**
+ * The booking terms' version for the settings /terms quotes (#657, D267,
+ * D270): BOOKING_TERMS_VERSION while each says its default, else that
+ * version with the values' fingerprint, so a guest's agreement names the
+ * numbers they read. At most 34 characters (the routes take 40).
+ */
+export function termsVersionFor(quoted: Record<string, number | string>, defaults: Record<string, number | string>): string {
+  const keys = Object.keys(quoted).sort()
+  if (keys.every(k => quoted[k] === defaults[k])) return BOOKING_TERMS_VERSION
+  return `${BOOKING_TERMS_VERSION}-${shortHash(keys.map(k => `${k}=${quoted[k]}`).join(';'))}`
+}
+
+/** Said when a page sends an older version than the server's (a release came in between, or a setting the terms quote changed) */
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
 /** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */

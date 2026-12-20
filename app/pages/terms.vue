@@ -3,13 +3,25 @@
  * Booking terms (#54, D6, D7, D62). DRAFT: plain-words terms for guests,
  * naming the seller (configuration, D6) as the booking agent of licensed
  * local operators (D7). The final legal text, reviewed with the lawyer, is
- * #107; until then the page says it is a draft. The money terms here only
+ * #107; until then the page says it is a draft. The numbers that are
+ * settings (the hold, #657) are read from them; a change makes a new terms
+ * version (`bookingTermsVersion()`). The money terms here only
  * restate what the site already does (D57, D69, D71, D75); the terms of the
  * occasion a guest books are shown on the Book sheet and bind that booking.
  */
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
 const seller = useRuntimeConfig().public.sellerName as string
+/** How long places are held, from System → Bookings (#657): a new number is a new version of these terms */
+const bookingWords = useBookingWords()
+const holdMinutes = computed(() => bookingWords.value.holdMinutes)
+/** When partners answer, the platform's (#658): a host may set its own, and each booking page shows the time */
+const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
+/** The launch cancellation terms (#659, System → Themes), as a sentence that follows "For most:" */
+const launchWords = computed(() => {
+  const t = termsLine(bookingWords.value.launchTerms) ?? ''
+  return t.charAt(0).toLowerCase() + t.slice(1)
+})
 useSeoMeta({ title: 'Booking terms', description: `How booking works on this site: ${seller} books licensed local partners for you, what you pay and when, and cancelling.`, robots: 'noindex' })
 </script>
 
@@ -27,15 +39,15 @@ useSeoMeta({ title: 'Booking terms', description: `How booking works on this sit
 
     <h2 class="font-heading text-xl">Booking and paying</h2>
     <ul class="list-disc space-y-2 pl-5">
-      <li>When you book, your places are held for 15 minutes while you pay on Paystack, by mobile money or card. After that they go back on sale.</li>
+      <li>When you book, your places are held for {{ holdMinutes }} minutes while you pay on Paystack, by mobile money or card. After that they go back on sale.</li>
       <li>Some trips are paid in full when you book. Others take a deposit then, and the rest by a date before the trip; the Book screen and your booking page show both.</li>
-      <li>Some items are confirmed by the partner after you pay. The partner answers within 4 hours between 7am and 8pm, otherwise by 10am the next day. If they can't take you, you get every pesewa back.</li>
+      <li>Some items are confirmed by the partner after you pay. The partner answers by the time your booking page shows: usually {{ partnerWindow }}. If they can't take you, you get every pesewa back.</li>
       <li>If your payment arrives after your places were let go and they're no longer free, it is refunded in full.</li>
       <li>Some trips, like team days, are priced on request: nothing is paid until you agree the price.</li>
     </ul>
 
     <h2 class="font-heading text-xl">If you cancel</h2>
-    <p>Each occasion has its terms, shown when you book. For most: cancel 14 or more days before for a full refund, 7 to 13 days before for half, and no refund within 7 days. Some items have their own, shorter terms from their partner; the item says so, and the Book screen lists them. Refunds go back the way you paid.</p>
+    <p>Each occasion has its terms, shown when you book. For most: {{ launchWords }} Some items have their own, shorter terms from their partner; the item says so, and the Book screen lists them. Refunds go back the way you paid.</p>
 
     <h2 class="font-heading text-xl">If a partner cancels, or the weather does</h2>
     <p>If a partner cancels, or the weather stops an activity, you get a full refund or a free change of date for that part.</p>

@@ -222,7 +222,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     : await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
         .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
         .orderBy(asc(product.createdAt)).limit(60)
-  const refund = swapRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
+  const refund = swapRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
   const seen = new Set(on.map(o => o.slug))
   const found: Array<{ slug: string, name: string, pricePesewas: number | null, room: boolean, supplierId: string, priced: Priced | null }> = []
   for (const c of candidates) {
@@ -380,7 +380,7 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   // The rules it was asked under (D268); a change asked before them has the defaults, which were the code's values
   const rules = rulesAsMade(WEATHER_RULES, c.rules)
   const refund = c.kind === 'swap'
-    ? swapRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
+    ? swapRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
     : c.refundPesewas
   const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
   const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime, rules)

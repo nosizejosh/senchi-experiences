@@ -222,7 +222,7 @@ onMounted(() => {
         </div>
         <UTable :data="shownProducts" :columns="productColumns" class="border border-default rounded-lg" :empty="'No products yet'" />
         <p class="text-xs text-muted">
-          Guest price = partner rate plus markup, with Paystack's 1.95% built in, rounded up to the cedi. A product shows to guests only once it is published.
+          Guest price = partner rate plus markup, with Paystack's fee built in (System → Payments), rounded up to the cedi. A product shows to guests only once it is published.
         </p>
       </div>
 

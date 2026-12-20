@@ -6,6 +6,8 @@ import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from
 import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
 import { PUBLIC_SLUG } from './catalogue'
 import { loadGeoRecords } from './geoRecords'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * What the public API's reads answer (#118, D55), shared by the /api/v1
@@ -58,7 +60,6 @@ const availabilityQuery = z.object({
   nights: z.coerce.number().int().min(1).max(14).optional()
 })
 
-const DAY_MS = 86_400_000
 
 /**
  * Day by day for up to 14 days: whether one published product is open for a
@@ -73,9 +74,9 @@ export async function v1Availability(raw: unknown) {
 
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
-  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  const ahead = await rulesNow(BOOKING_RULES)
   if (q.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (q.date > latest) throw createError({ statusCode: 400, statusMessage: 'Availability opens up to 18 months ahead.' })
+  if (q.date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Availability opens up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   const db = getAdminDB()
   // The public pages show the oldest published product with a slug; answer for the same one
