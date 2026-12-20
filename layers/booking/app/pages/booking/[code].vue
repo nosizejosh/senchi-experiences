@@ -26,6 +26,8 @@ interface View {
   /** Weather changes and, for each stop that can still change, its priced choices (#590, D261) */
   weatherChanges?: GuestChange[]
   weatherOffers?: Record<string, GuestOffers>
+  /** Push reminders go this many days ahead (System → Reminders, #660) */
+  reminderDays: number
   status: string
   theme: string
   /** Booked from a surprise plan (#134, D180) */
@@ -440,7 +442,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
           <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan, in Ghana time (GMT); each partner confirms theirs.<template v-if="clockNote"> {{ clockNote }}</template></p>
-          <LazyPushReminders v-if="remindable" :code="v.code" :token="token" />
+          <LazyPushReminders v-if="remindable" :code="v.code" :token="token" :days="v.reminderDays" />
         </div>
       </section>
     </div>

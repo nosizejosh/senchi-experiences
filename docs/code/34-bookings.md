@@ -313,7 +313,7 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
 
 ## Check reminders (#518, D189)
 
-- `layers/catalogue/shared/utils/checkReminders.ts`: `remindersFor(check, today)` says which of `warn` (from 30 days before the last day) and `day` (the last day, to 3 days after) a check has earned; `reminderKey()` keys each by partner, kind, last day and stage; `reminderMessage()` builds the email from the partner, check, products and stops only.
+- `layers/catalogue/shared/utils/checkReminders.ts`: `remindersFor(check, today, timings)` says which of `warn` (from 30 days before the last day) and `day` (the last day, to 3 days after; both System → Reminders', #660, D274) a check has earned; `reminderKey()` keys each by partner, kind, last day and stage; `reminderMessage()` builds the email from the partner, check, products and stops only.
 - `layers/catalogue/server/utils/checkReminders.ts`: `runCheckReminders()` reads each host's due checks from `checksDue()` (Home's card), inserts reminders into `check_reminder` (unique per host and key; RLS: members read), then `tellHost()` marks stale untold ones `none` and sends the rest in one email through `resendInstance` to `NUXT_ATTENTION_EMAILS`, else the host's owners, else the super admins.
 - `layers/catalogue/server/plugins/checkReminders.ts`: queue `checks.remind` (singleton policy), every minute.
 - Checks: `tests/unit/catalogue/check-reminders.test.ts`; `scripts/check-reminder-check.mjs` in the smoke test; `scripts/rls-cross-tenant.mjs` (`check_reminder`).

@@ -55,7 +55,7 @@ There's nothing to approve in an app store, so a release reaches everyone as soo
 
 On their booking page (The day), a guest with a booked trip can tap **Remind me on this phone** (#246, D149). The phone asks to allow notifications only then, never before, and no one needs it to book or pay.
 
-- **What they get:** one notification two days before the trip (or the day before, if they turn it on later), and one about the balance, two days before its date (or later, up to the date itself), while money is left. Each is sent once; a trip or balance date that moves is reminded again. Sent between 08:00 and 20:00. Tapping one opens their booking.
+- **What they get:** one notification two days (System → Reminders) before the trip (or the day before, if they turn it on later), and one about the balance, two days before its date (or later, up to the date itself), while money is left. Each is sent once; a trip or balance date that moves is reminded again. Sent between 08:00 and 20:00. Tapping one opens their booking.
 - **Which phones:** Android phones and laptops in Chrome, Edge, Firefox or Samsung Internet; on iPhone (iOS 16.4 and later) only once the app is on the Home Screen. In a Safari tab the booking page says to add it first. Up to 6 phones per booking.
 - **Turn off reminders** stops them for that booking on that phone. Blocked notifications show how to allow them in the browser's settings.
 - **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, a booking's phones get pushes only when the booking's email or phone is on `NUXT_MESSAGES_ALLOWLIST`; the rest are held (D88).

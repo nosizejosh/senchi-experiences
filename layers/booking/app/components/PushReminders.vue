@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * Remind me on this phone (#246, D149): reminders as notifications, two days
+ * (System → Reminders, sent with the booking as `days`, #660)
  * before the trip and before the balance is due. Asked for only when tapped
  * (D37) and never needed to book or pay; WhatsApp and email stay the main
  * messages (D10). Shows only where the phone can do it: a browser with push,
@@ -10,7 +11,9 @@
  * server keeps this phone's push address for the booking until "Turn off",
  * the push service ending it, or the guest being forgotten.
  */
-const props = defineProps<{ code: string, token: string }>()
+const props = defineProps<{ code: string, token: string, days: number }>()
+/** "two days", "a day": how far ahead reminders go */
+const ahead = computed(() => props.days === 1 ? 'a day' : `${['', '', 'two', 'three', 'four', 'five', 'six', 'seven'][props.days] ?? props.days} days`)
 
 const key = String(useRuntimeConfig().public.pushKey || '')
 type State = 'hidden' | 'iphone' | 'off' | 'on' | 'blocked' | 'busy'
@@ -132,7 +135,7 @@ async function turnOn() {
     await $fetch(`/api/bookings/${props.code}/push`, { method: 'POST', body: { token: props.token, subscription: sub.toJSON() } })
     remember(true)
     state.value = 'on'
-    note.value = 'Reminders are on. I\'ll send one two days before your trip, and before any balance is due.'
+    note.value = `Reminders are on. I'll send one ${ahead.value} before your trip, and before any balance is due.`
   }
   catch (e: unknown) {
     state.value = 'off'
@@ -165,7 +168,7 @@ async function turnOff() {
     <p v-if="state === 'iphone'" class="reminders-line">On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn reminders on here.</p>
     <p v-else-if="state === 'blocked'" class="reminders-line">Notifications are blocked for this site. To get reminders, allow them in your browser's settings for this site.</p>
     <template v-else>
-      <p class="reminders-line">A nudge two days before your trip, and before any balance is due. You don't need it to book or pay.</p>
+      <p class="reminders-line">A nudge {{ ahead }} before your trip, and before any balance is due. You don't need it to book or pay.</p>
       <button v-if="state === 'on'" type="button" class="reminders-btn" @click="turnOff">Turn off reminders</button>
       <button v-else type="button" class="reminders-btn" :disabled="state === 'busy'" @click="turnOn">{{ state === 'busy' ? 'One moment…' : 'Remind me on this phone' }}</button>
     </template>

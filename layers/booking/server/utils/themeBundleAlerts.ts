@@ -5,6 +5,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { bookableThemesMissingProducts } from '../../../themes/server/utils/themeAdmin'
 import { bundleAlertMessage, dueGaps, planGaps, type OpenGap } from '../../../themes/shared/utils/themeBundleAlerts'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { attentionRecipients } from './attention'
 
 export const THEME_BUNDLE_QUEUE = 'themes.bundle-alerts'
@@ -32,7 +34,8 @@ export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: 
   }
   if (plan.clear.length) await db.update(themeBundleAlert).set({ clearedAt: now }).where(and(inArray(themeBundleAlert.id, plan.clear), isNull(themeBundleAlert.clearedAt)))
   const stillOpen = (await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt)).orderBy(themeBundleAlert.firstSeenAt)).map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
-  const { first, again } = dueGaps(stillOpen, now)
+  const { themeBundleAgainDays } = await rulesNow(REMINDER_RULES)
+  const { first, again } = dueGaps(stillOpen, now, themeBundleAgainDays)
   if (!first.length && !again.length) return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: 0 }
   if (retryAfter > now.getTime()) return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: 0 }
   const mark = async (gaps: OpenGap[], isFirst: boolean, via: 'email' | 'none' | null, error: string | null) => {
@@ -54,7 +57,7 @@ export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: 
   // The occasions by their names, as staff know them (D265)
   const slugs = [...new Set([...first, ...again].map(g => g.themeSlug))]
   const names = Object.fromEntries((await db.select({ slug: theme.slug, name: theme.name }).from(theme).where(inArray(theme.slug, slugs))).map(t => [t.slug, t.name]))
-  const msg = bundleAlertMessage(first, again, base, undefined, names)
+  const msg = bundleAlertMessage(first, again, base, undefined, names, themeBundleAgainDays)
   const idem = createHash('sha256').update([...first, ...again].map(g => g.id).sort().join(',') + (again.length ? 'again' : '')).digest('hex').slice(0, 32)
   const res = await resendInstance.emails.send(
     { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
