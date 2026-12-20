@@ -38,7 +38,7 @@
  *   time on that day.
  *
  * Every time and length above is a setting in System → Planner (#661, D267,
- * D272), passed as `opts.rules` (and the road's, `opts.road`; the airport's
+ * D275), passed as `opts.rules` (and the road's, `opts.road`; the airport's
  * wait, `opts.airportWait`); without them, the defaults, which are the values
  * named here. A booking lays out with the rules it was made under.
  */

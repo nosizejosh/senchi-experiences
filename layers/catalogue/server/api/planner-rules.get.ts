@@ -2,7 +2,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 
 /**
- * GET /api/planner-rules — public (#661, D272). The planner's rules as
+ * GET /api/planner-rules — public (#661, D275). The planner's rules as
  * System → Planner has them now: the day's times and lengths, travel
  * estimates, airport pick-ups' defaults and limits, the deck's size and each
  * occasion's first day. Platform settings, nothing about anyone; guest pages

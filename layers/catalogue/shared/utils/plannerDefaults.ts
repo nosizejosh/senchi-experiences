@@ -1,5 +1,5 @@
 /**
- * The planner's rules as settings (#661, D267, D272): the values the code
+ * The planner's rules as settings (#661, D267, D275): the values the code
  * was built with, which are each setting's default. Kept apart from the
  * groups' labels and bounds (`plannerRules.ts`, System → Planner) so guest
  * pages carry only numbers. The server sends the values now with each page

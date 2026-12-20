@@ -51,6 +51,6 @@ export default defineEventHandler(async (event) => {
       // A stop that can't be priced just offers nothing more; the forecast and same-day moves still show
     }
   }
-  // Remind me on this phone says when reminders go: System → Reminders' days (#660, D271)
+  // Remind me on this phone says when reminders go: System → Reminders' days (#660, D274)
   return { ...view, weatherOffers, reminderDays: (await rulesNow(REMINDER_RULES)).pushDaysAhead }
 })

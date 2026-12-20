@@ -250,7 +250,7 @@ describe('the family\'s page', () => {
   })
 })
 
-describe('System → Reminders sets late, near and the day\'s end (#660, D271)', () => {
+describe('System → Reminders sets late, near and the day\'s end (#660, D274)', () => {
   const t = { lateMinutes: 30, nearMetres: 1000, endHours: 1 }
   it('a pick-up is late after the set minutes', () => {
     expect(pickupLate(pickup, [], at('07:15'), t)).toBe(false)

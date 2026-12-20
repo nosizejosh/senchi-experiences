@@ -1,5 +1,5 @@
 /**
- * The trip on the day's timings as settings (#660, D267, D271): System →
+ * The trip on the day's timings as settings (#660, D267, D274): System →
  * Reminders, beside the reminders. Defaults are the values D204 to D206 were
  * built with. Kept apart from `reminderRules.ts` because the guest's Live day
  * card loads it; the server sends the values now with the live view, so a

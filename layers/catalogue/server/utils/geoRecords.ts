@@ -72,7 +72,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
   // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
   const schedules = await productSchedules(listed.map(p => p.id))
-  // System → Planner's when the product doesn't say (#661, D272); kept with these records, so a change shows when they are next made
+  // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
   for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()

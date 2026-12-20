@@ -231,7 +231,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   const pickupRules = asked.some(x => x.arrivals) ? await rulesNow(PICKUP_RULES) : null
   for (const x of asked) {
     if (!x.arrivals) continue
-    // System → Planner's limits (#661, D272)
+    // System → Planner's limits (#661, D275)
     if (x.arrivals.length > pickupRules!.maxArrivals) throw createError({ statusCode: 400, statusMessage: `One pick-up takes at most ${pickupRules!.maxArrivals} arrivals. For more, use Ask a person at the top.` })
     if (x.arrivals.some(a => a.bags > pickupRules!.maxBags)) throw createError({ statusCode: 400, statusMessage: `At most ${pickupRules!.maxBags} big bags on one arrival. For more, use Ask a person at the top.` })
     const p = bySlug.get(x.product)

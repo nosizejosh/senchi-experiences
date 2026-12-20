@@ -81,7 +81,7 @@ describe('the email', () => {
   })
 })
 
-describe('System → Reminders sets how early and how late (#660, D271)', () => {
+describe('System → Reminders sets how early and how late (#660, D274)', () => {
   const t = { checkWarnDays: 7, checkCatchUpDays: 1 }
   it('warns from the set days, and catches up only the set days late', () => {
     expect(remindersFor(check('2027-01-18'), TODAY, t).map(r => r.stage)).toEqual([]) // 8 days left

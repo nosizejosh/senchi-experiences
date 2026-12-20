@@ -279,7 +279,7 @@ describe('a transfer at its held departure (#566)', () => {
   })
 })
 
-describe('System → Planner sets the day (#661, D272)', () => {
+describe('System → Planner sets the day (#661, D275)', () => {
   const rules = { ...DAY_DEFAULTS, driveMinutes: 120, pickup: 360, returnNotBefore: 960, buffer: 30, lunchFrom: 780, mealMinutes: 60 }
   it('the pick-up, the drive, the buffer, lunch and the drive back follow the rules', () => {
     const d = layoutDay([transfer, cruise, lunch], { rules })

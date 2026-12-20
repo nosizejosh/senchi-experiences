@@ -19,7 +19,7 @@ const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`)
 
 /**
  * Every hour in daylight (08:00–20:00 Ghana time by default; System →
- * Reminders, #660, D271), the push reminders due
+ * Reminders, #660, D274), the push reminders due
  * today (#246, D149) go to each phone that asked for them on the booking
  * page. Each reminder is claimed once per booking, kind and date in
  * `push_reminder` (new, or failed), so a second run or server sends nothing.

@@ -27,7 +27,7 @@ describe('each occasion\'s default day (#167)', () => {
     const slugs = (JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string }>).map(t => t.slug)
     expect(NAMED.filter(s => !slugs.includes(s))).toEqual([])
   })
-  it('follows System → Planner (#661, D272)', () => {
+  it('follows System → Planner (#661, D275)', () => {
     // Wednesday 2 December 2026
     expect(defaultStartDate('business-trip', '2026-12-02', { ...DECK_DEFAULTS, businessTripStart: '4' })).toBe('2026-12-10') // Thursday
     expect(defaultStartDate('lake-day-out', '2026-12-02', { ...DECK_DEFAULTS, otherStart: '0' })).toBe('2026-12-06') // Sunday

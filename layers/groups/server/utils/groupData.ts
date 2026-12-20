@@ -339,7 +339,7 @@ export interface GroupView {
     paidCount: { paid: number, of: number }
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
-    /** When reminders go, as System → Reminders has them now (#660, D271): the last one's hours before the deadline, and how often an organiser may remind one payer */
+    /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
     reminders: { lastHours: number, nudgeHours: number }
   }) | null
   /**
@@ -398,7 +398,7 @@ export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<
     ...(s.at ? { at: s.at } : {}),
     ...(s.day ? { day: s.day } : {})
   }))
-  // Booked: the day as its booking was made (#661, D272); not booked yet: System → Planner's rules now
+  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
   const booked = groupId ? (await getAdminDB().execute(sql`select rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { rules: unknown } | undefined : undefined
   const opts = booked
     ? layoutRulesOf(booked.rules)

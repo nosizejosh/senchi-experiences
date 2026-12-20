@@ -240,7 +240,7 @@ On a phone with the app's worker running: open the site once with a signal, then
 
 **Expected:** The heading is read first, then the line, **Try again**, **Your plans** and **Pages I kept**, each card as one link naming the plan or page. Text is easy to read, the buttons are easy to tap, and nothing is cut off at either size.
 
-## F. System → Reminders: the timings as settings (#660, D271)
+## F. System → Reminders: the timings as settings (#660, D274)
 
 Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every setting back to its default at the end (F8): other sections expect them. Saving needs two-step sign-in on your account.
 
