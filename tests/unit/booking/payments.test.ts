@@ -125,7 +125,10 @@ describe('a change payment refunded by itself lowers nothing the guest is asked 
   it('a late payment whose refund failed still stands where it was, so the host sees it', () => {
     expect(nextCharge(b, organiser, [kept, change], [refund('failed', 'late_payment')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
   })
-  it('only a late payment: any other refund keeps the rule that a refund never reopens a charge', () => {
+  it('a second payment for what was already paid, refunded as overpaid, counts as nothing too', () => {
+    expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'overpaid')])).toEqual({ amountPesewas: 100000, purpose: 'balance' })
+  })
+  it('only money that never belonged to the booking: any other refund keeps the rule that a refund never reopens a charge', () => {
     expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'admin')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
     expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'cancelled')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
   })
