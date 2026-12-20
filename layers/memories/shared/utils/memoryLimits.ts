@@ -1,5 +1,5 @@
 /**
- * An album's limits as settings (#662, D267, D273): the values the code was
+ * An album's limits as settings (#662, D267, D276): the values the code was
  * built with (D209, D258), which are each setting's default. Kept apart from
  * the group's labels and bounds (`memoryRules.ts`, System → Groups and split
  * payment) so the album's page carries only numbers. An album keeps the

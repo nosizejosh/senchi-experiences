@@ -202,7 +202,7 @@ On a laptop, as a sys-admin with two-step sign-in.
 
 **Expected:** "Thinking about …" and then the reply are read out without moving focus. The **Ask a person on WhatsApp**, **Open this plan** and **Got it** buttons are read with their names and are easy to tap (at least the size of a fingertip).
 
-## G. The concierge's limits as settings (#665, D274)
+## G. The concierge's limits as settings (#665, D277)
 
 On staging with the concierge on (section 0). Saving needs two-step sign-in. Put every setting back at the end (G4).
 

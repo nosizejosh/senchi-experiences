@@ -54,7 +54,7 @@ export interface GroupSurprise {
   revealTime?: string
   opened: string[]
   clues: Record<string, string>
-  /** Minutes a stop opens before it starts (`each`), as System had them when the surprise was made (#662, D273); missing on one made before: 30 */
+  /** Minutes a stop opens before it starts (`each`), as System had them when the surprise was made (#662, D276); missing on one made before: 30 */
   openBefore?: number
 }
 
@@ -89,7 +89,7 @@ export const groupPlan = pgTable('group_plan', {
   showAmounts: boolean('show_amounts').notNull().default(false),
   /** A team budget (#103, D219): the company pays up to an allowance per person; null when none */
   budget: jsonb('budget').$type<GroupBudget>(),
-  /** The album's limits as they were when its first photo or clip came (#662, D273); null until then, or for an album filled before, which reads as the defaults */
+  /** The album's limits as they were when its first photo or clip came (#662, D276); null until then, or for an album filled before, which reads as the defaults */
   memoryRules: jsonb('memory_rules').$type<Record<string, number | string>>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

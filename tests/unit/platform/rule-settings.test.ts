@@ -88,7 +88,7 @@ describe('every group of rules', () => {
   }
 })
 
-describe('the planner\'s rules (#661, D272)', () => {
+describe('the planner\'s rules (#661, D275)', () => {
   it('keep lunch and a free day in order', () => {
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 840, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 810, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })

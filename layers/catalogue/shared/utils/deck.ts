@@ -12,7 +12,7 @@ export const KIND_WORD: Record<StopKind, string> = { experience: 'Experience', m
 /** The list view's order of kinds */
 export const KIND_ORDER: StopKind[] = ['transfer', 'experience', 'meal', 'day_pass', 'stay_night', 'add_on']
 
-/** The most cards in a deck: System → Planner's (10 by default, #661, D272), sent with the page */
+/** The most cards in a deck: System → Planner's (10 by default, #661, D275), sent with the page */
 const DECK_MAX = DECK_DEFAULTS.deckMax
 
 type Photo = { src: string, alt: string, credit?: string }

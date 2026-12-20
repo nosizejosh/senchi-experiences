@@ -730,7 +730,7 @@ A group's booking that waits for the host's price, split once it's quoted (#534,
 
 **Expected:** "Pay … by <the split's deadline day>", not the quote's last day. Paystack asks Ama for her own share.
 
-## N. Shared plans' limits as settings (#662, D273)
+## N. Shared plans' limits as settings (#662, D276)
 
 Saving needs two-step sign-in. Put the settings back at the end (N4).
 

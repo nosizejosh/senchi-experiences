@@ -74,7 +74,7 @@ export function checkItem(n: Pick<NewItem, 'file' | 'small' | 'seconds'>, l: Alb
  * the row can't be added the objects are deleted again.
  */
 export async function addItem(a: Album, n: NewItem, opts: { partner?: string } = {}) {
-  // The limits the album was made under (#662, D273): kept with its first item
+  // The limits the album was made under (#662, D276): kept with its first item
   const rules = await albumRules(a.group)
   const l = albumLimitsOf(rules)
   const words = limitWords(l)

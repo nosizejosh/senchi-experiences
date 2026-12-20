@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * System → Reminders (#660, D267, D271): when reminders go to guests and
+ * System → Reminders (#660, D267, D274): when reminders go to guests and
  * payers, when hosts and sys-admins are told about partners' checks and
  * occasions missing a bundle item, and what the trip on the day counts as
  * late, near and over. Each defaults to the value it was built with.

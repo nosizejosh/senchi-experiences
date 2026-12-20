@@ -45,7 +45,7 @@ At the bottom of System → Concierge: Ask Help, the "Ask how to do something" b
 
 By default: 20 messages a conversation, 5 conversations a day on one phone, 30 new conversations a day from one address, and 10 messages a minute from one address (that one is fixed: it stops abuse). Past a limit the guest gets "That's as far as I can chat in one go…", and the planner answers as before.
 
-**The limits as settings (#665, D274).** System → Concierge has a card beside the budget, **The concierge's limits**, saved like the cap's (two-step sign-in, a reason, the version you opened, a history), applied from the next message:
+**The limits as settings (#665, D277).** System → Concierge has a card beside the budget, **The concierge's limits**, saved like the cap's (two-step sign-in, a reason, the version you opened, a history), applied from the next message:
 
 | Setting | Default | Range |
 | --- | --- | --- |

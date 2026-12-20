@@ -33,7 +33,7 @@ const BOOKED = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid'])
 
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
-/** The reminders due today; `daysAhead` is System → Reminders' (#660, D271) */
+/** The reminders due today; `daysAhead` is System → Reminders' (#660, D274) */
 export function remindersDue (b: ReminderBooking, today: string, daysAhead = REMINDER_RULES.defaults.pushDaysAhead): { kind: PushReminderKind, dueOn: string }[] {
   const out: { kind: PushReminderKind, dueOn: string }[] = []
   const toTrip = days(today, b.onDate)

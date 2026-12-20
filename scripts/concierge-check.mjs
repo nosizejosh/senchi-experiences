@@ -169,7 +169,7 @@ try {
   }
   check(sixth?.json?.ended === 'limit' && !sixth.json.conversation, `the 6th new conversation from one browser gets the fixed line (got ${sixth?.text.slice(0, 120)})`)
 
-  console.log('== the limits are System → Concierge\'s settings (#665, D274)')
+  console.log('== the limits are System → Concierge\'s settings (#665, D277)')
   limitsWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.concierge_limits'`)).rows[0]?.value ?? null
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.concierge_limits', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ ...(limitsWas ?? {}), turnsPerConversation: 5, conversationsPerDevice: 2 }])
   // The server keeps a group of rules 15 seconds

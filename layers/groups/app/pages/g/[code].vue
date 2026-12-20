@@ -24,7 +24,7 @@ if (!GROUP_CODE.test(code)) throw createError({ statusCode: 404, statusMessage: 
 const { data, error } = await useFetch<GroupView>(`/api/groups/${code}`, { key: `group-${code}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })
 const view = ref<GroupView>(data.value)
-/* A surprise's own minutes (kept when made), else System's for a new one (#662, D273) */
+/* A surprise's own minutes (kept when made), else System's for a new one (#662, D276) */
 const opensBefore = computed(() => view.value.surprise?.openBefore ?? view.value.surpriseOpensBefore)
 useThemeSkin(computed(() => view.value.tokens ? { slug: view.value.theme, tokens: view.value.tokens as ThemeTokens } : null))
 

@@ -499,7 +499,7 @@ try {
     writeFileSync('.memories-key', `${yawKey}\n`)
   }
 
-  console.log('== an album\'s limits are settings, and an album keeps the ones of its first item (#662, D273)')
+  console.log('== an album\'s limits are settings, and an album keeps the ones of its first item (#662, D276)')
   {
     rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.memories'`)).rows[0]?.value ?? null
     // An album started under the defaults, before the change

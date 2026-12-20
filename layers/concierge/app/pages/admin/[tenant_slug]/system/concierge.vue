@@ -139,7 +139,7 @@ async function read(id: string) {
         </ul>
       </section>
 
-      <!-- The limits on one guest and one answer, beside the cap they protect (#665, D274) -->
+      <!-- The limits on one guest and one answer, beside the cap they protect (#665, D277) -->
       <AdminRuleSettings group="concierge_limits" />
 
       <section class="space-y-2" aria-labelledby="concierge-recent">

@@ -89,7 +89,7 @@ describe('splitReminderMessage', () => {
   })
 })
 
-describe('System → Reminders sets the split timings (#660, D271)', () => {
+describe('System → Reminders sets the split timings (#660, D274)', () => {
   const t = { splitLastHours: 6, splitLastAfterStartMinutes: 15, splitNudgeGapHours: 1 }
   it('the last reminder goes earlier, and sooner after the first', () => {
     const started = new Date(NOW.getTime() - 20 * 60_000)

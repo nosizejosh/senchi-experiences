@@ -1,5 +1,5 @@
 /**
- * The concierge's limits as settings (#665, D267, D274): System → Concierge,
+ * The concierge's limits as settings (#665, D267, D277): System → Concierge,
  * beside its monthly cap (D251). Each defaults to the value it was built
  * with (`CONCIERGE_LIMITS`, which the blind model test still runs on).
  * Messages a minute from one address stays fixed (abuse); how long a

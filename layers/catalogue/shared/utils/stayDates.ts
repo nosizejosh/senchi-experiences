@@ -22,7 +22,7 @@ export function nextWeekday(from: string, weekday: number): string {
  * 0 = Sunday … 6 = Saturday. An occasion that says what its days are starts on one:
  * business trips are "midweek nights" (Tuesday), the romantic and funeral weekends
  * are two nights (Friday to Sunday). Every other occasion starts on Saturday. Each
- * is System → Planner's (#661, D272), sent with the page as `deck`.
+ * is System → Planner's (#661, D275), sent with the page as `deck`.
  */
 export const startDayOf = (slug?: string, deck?: DeckRules): number => startDayFor(slug, deck)
 

@@ -11,7 +11,7 @@
  *
  * Big bags a car when the product doesn't say (4), the wait from landing (45
  * minutes), arrivals a pick-up takes (8) and big bags an arrival (40) are
- * System → Planner's (#661, D272): `PICKUP_DEFAULTS` until the server says.
+ * System → Planner's (#661, D275): `PICKUP_DEFAULTS` until the server says.
  */
 import { PICKUP_DEFAULTS } from './plannerDefaults'
 

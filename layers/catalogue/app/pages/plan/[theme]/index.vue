@@ -85,7 +85,7 @@ const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}`
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
-/* System → Planner's rules (#661, D272) come with the occasion, in one wait: the day's times, travel, pick-ups, each occasion's first day */
+/* System → Planner's rules (#661, D275) come with the occasion, in one wait: the day's times, travel, pick-ups, each occasion's first day */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
