@@ -361,3 +361,47 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 1. On a surprise plan whose trip started today or earlier, copy the album's address from Kojo's phone (`/g/<code>/memories`) and open `/g/<code>` on a phone that has never joined. Tap **Join** and give a new first name and number.
 
 **Expected:** the group page shows nothing of the plan ("A plan shared with you"). Joining is refused: "The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name." A member already in can still join again on another phone with their own number.
+
+## I. An album's limits as settings (#662, D276)
+
+An album keeps the limits it had when its first photo or clip came. For I2 to I5 make a **new** shared trip plan dated a few days ago (as 0.1), whose album has nothing in it yet. Saving needs two-step sign-in. Put every setting back at the end (I6).
+
+### I1. The settings and their defaults · 3 min · sysadmin
+**Steps:** In the platform organisation, open **System → Groups and split payment** and scroll below the split payment's settings.
+
+**Expected:** a **Memories** card: **Photos and clips one person may add** 60 (10 to 500), **Photos and clips an album holds** 300 (50 to 2,000), **A photographer's set holds** 200 (20 to 1,000), **A clip's length** 30 seconds (10 seconds to 120 seconds), **A photo as sent** 10 MB (2 MB to 25 MB), **A clip as sent** 40 MB (10 MB to 50 MB), **The guest of honour's invite works for** 7 days (1 day to 30 days). Above it a **Shared plans** card (groups test plan, N).
+
+### I2. A new album takes the limits of its first item · 10 min · guest
+**Steps:**
+1. As a sys-admin set **Photos and clips one person may add** to 10 and **A clip's length** to 10 seconds (reason "I2").
+2. On the new plan's album, tap **Add photos**.
+3. Add the 15-second clip, then 10 photos, then one more.
+
+**Expected:** 2: "Photos up to 10 MB, clips up to 10 seconds and 40 MB." 3: the clip is refused, "That clip is over 10 seconds"; the 10 photos go in; the eleventh is refused, "You've added 10, the most one person can add to an album. Remove one to add another."
+
+### I3. An album keeps its limits when the setting changes · 5 min · guest
+**Steps:**
+1. Keep I2's settings. On the set-up album (0.1, which had items before), tap **Add photos**.
+2. As a sys-admin set **Photos and clips one person may add** back to 60, then on I2's album add one more photo.
+
+**Expected:** 1: the set-up album still says "Photos up to 10 MB, clips up to 30 seconds and 40 MB" and takes the 15-second clip. 2: I2's album still refuses it: "You've added 10, …" (it kept the 10 its first item came with).
+
+### I4. The guest of honour's invite follows the album's days · 6 min · guest
+**Steps:**
+1. Set **The guest of honour's invite works for** to 2 days (reason "I4"). Make a third new plan (as 0.1), make it a surprise, and add a photo to its album.
+2. As the organiser, **Invite** the guest of honour and **Make the link**.
+
+**Expected:** the sheet says the link "works for 2 days", and "Works until" is two days from now.
+
+### I5. A photographer's set · 6 min · backoffice
+**Steps:**
+1. Set **A photographer's set holds** to 20 (reason "I5").
+2. Make a fourth new plan (as 0.1) whose trip has a stop from the photographer's product (section E's set-up), with nothing in its album yet.
+3. As the photographer open **Trips → Photos for the group** for that trip and add 21.
+
+**Expected:** "… from you (up to 20)"; the 21st item is refused, "Your set has 20, the most a photographer's set can hold. Take one back to add another."
+
+### I6. Put them back · 2 min · sysadmin
+**Steps:** Set every Memories setting back to its default, with the reason "Back to defaults".
+
+**Expected:** the card says "Nothing changed" at the defaults, and History lists each change with its reason. Albums made meanwhile keep the limits they started with.

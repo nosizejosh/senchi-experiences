@@ -43,13 +43,16 @@ How to write it:
 - When reminders and alerts go, as settings with today's values as defaults: push reminders (2 days ahead, 08:00 to 20:00), split payers' last reminder (3 hours) and the organiser's Remind (once in 6 hours), partner checks running out (30 days) and caught up (3 days), an occasion's bundle email again (3 days), and the trip on the day's late pick-up (15 minutes), near the meeting place (300 metres) and end (3 hours). Two-step sign-in, a reason and a history; from the next run (#660, D274). Plan: reminders and offline, F new.
 
 **Privacy notice** <!-- for: everyone -->
-- Remind me on this phone sends a reminder "shortly before your trip", no longer "two days before", since 82Brands can set the days (#660; privacy-2026-12-20-bd89ca94).
+- Remind me on this phone sends a reminder "shortly before your trip", no longer "two days before", since 82Brands can set the days (#660); a surprise's guest of honour's album invite works 7 days unless 82Brands sets fewer or more, up to 30 (#662; privacy-2026-12-20-a056404f).
 
 **Reminders say their timings** <!-- for: tester, host, partner -->
 - Remind me on this phone, the group's line about reminders, an organiser's Remind and the split reminder's "hours left" say the timings 82Brands sets, not fixed ones (#660).
 
 **System → Planner**
 - The rules the planner shapes a day with are settings, each defaulting to how it was built: the day's times and lengths (pick-up 07:00, 90 minutes each way, lunch from 12:00 and so on), travel estimates (130%, 60 km/h, 10 minutes), airport pick-ups (45 minutes, 4 bags a car, 8 arrivals, 40 bags) and the deck (10 cards) with each occasion's first day. Two-step sign-in, a reason and a history. A booking keeps the day it was made with (#661, D275). Plan: planner, AM new.
+
+**System → Groups and split payment**
+- Shared plans' and albums' limits are settings, with today's values as defaults: people a list names (200), a surprise's stop opens before it starts (30 minutes), photos and clips a person, an album and a photographer's set take (60, 300, 200), a clip's length (30 seconds), photo and clip sizes (10 and 40 MB) and the guest of honour's invite (7 days). An album keeps the limits of its first photo or clip (#662, D276). Plans: memories, I new; groups, N new.
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: back office](test-plans/back-office.md): N (new)
@@ -58,3 +61,5 @@ How to write it:
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): F (new; a sys-admin sets each timing first)
 - [Senchi test plan: the planner](test-plans/planner.md): AM (new; a sys-admin sets each rule first)
+- [Senchi test plan: memories](test-plans/memories.md): I (new; a sys-admin sets each limit first)
+- [Senchi test plan: groups](test-plans/groups.md): N (new; a sys-admin sets each limit first)

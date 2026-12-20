@@ -1,13 +1,16 @@
 import { Buffer } from 'node:buffer'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
-import { memoryItem } from '~~/server/database/schema'
+import { groupPlan, memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { orgFileStorage } from '../../../files/server/utils/orgFiles'
 import { planStops } from '../../../groups/server/utils/groupData'
-import { CLIENT_ID, CLIP_MAX_BYTES, CLIP_MAX_SECONDS, GROUP_MAX_ITEMS, MEMBER_MAX_ITEMS, PARTNER_MAX_ITEMS, MEMORY_EXT, MEMORY_WORDS, PHOTO_MAX_BYTES, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
+import { CLIENT_ID, MEMORY_EXT, MEMORY_WORDS, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
 import type { Album } from './memoryData'
-import { itemCounts } from './memoryData'
+import { albumRules, itemCounts } from './memoryData'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
+import { MEMORY_RULES } from '../../shared/utils/memoryRules'
+import { MB, MEMORY_DEFAULTS, albumLimitsOf, limitWords, type AlbumLimits } from '../../shared/utils/memoryLimits'
 
 /**
  * Keeping an album item (#133, D208, D209): the files layer's private store
@@ -35,22 +38,23 @@ const whole = (v: unknown, max: number) => {
   return Number.isFinite(n) && n > 0 && n <= max ? n : null
 }
 
-/** What an item is, or why it's refused: by its bytes, its size and, for a clip, its own length (D209) */
-export function checkItem(n: Pick<NewItem, 'file' | 'small' | 'seconds'>): { type: MemoryType, kind: 'photo' | 'clip', seconds: number | null, smallType: 'image/jpeg' | 'image/webp' | null } {
+/** What an item is, or why it's refused: by its bytes, its size and, for a clip, its own length (D209); the sizes and length are the album's (#662) */
+export function checkItem(n: Pick<NewItem, 'file' | 'small' | 'seconds'>, l: AlbumLimits = albumLimitsOf(MEMORY_DEFAULTS)): { type: MemoryType, kind: 'photo' | 'clip', seconds: number | null, smallType: 'image/jpeg' | 'image/webp' | null } {
   const type = sniffMemoryType(n.file)
   if (!type) throw refuse(415, MEMORY_WORDS.type)
   const kind = kindOf(type)
-  if (kind === 'photo' && n.file.length > PHOTO_MAX_BYTES) throw refuse(413, MEMORY_WORDS.photoSize)
-  if (kind === 'clip' && n.file.length > CLIP_MAX_BYTES) throw refuse(413, MEMORY_WORDS.clipSize)
+  const words = limitWords(l)
+  if (kind === 'photo' && n.file.length > l.photoMb * MB) throw refuse(413, words.photoSize)
+  if (kind === 'clip' && n.file.length > l.clipMb * MB) throw refuse(413, words.clipSize)
   let seconds: number | null = null
   if (kind === 'clip') {
-    // The clip's own header where it has one (MP4, MOV); the phone's reading for WebM. Over 30 seconds is refused either way
+    // The clip's own header where it has one (MP4, MOV); the phone's reading for WebM. Over the album's length is refused either way
     const own = type === 'video/webm' ? null : isoMediaSeconds(n.file)
     const told = Number(n.seconds)
     const s = own ?? (Number.isFinite(told) && told > 0 ? told : null)
     if (s == null) throw refuse(422, 'I couldn\'t read how long that clip is. Try another.')
     // Half a second's grace: phones round a 30-second clip either way
-    if (s > CLIP_MAX_SECONDS + 0.5) throw refuse(413, MEMORY_WORDS.clipLong)
+    if (s > l.clipSeconds + 0.5) throw refuse(413, words.clipLong)
     seconds = Math.round(s)
   }
   let smallType: 'image/jpeg' | 'image/webp' | null = null
@@ -64,21 +68,25 @@ export function checkItem(n: Pick<NewItem, 'file' | 'small' | 'seconds'>): { typ
 
 /**
  * Adds one item for this member: the same phone's retry of an item already
- * here answers that item (no duplicate, D209); over 60 for the member or 300
- * for the album is 409. The objects are stored first, then the row is added
+ * here answers that item (no duplicate, D209); over the album's limits (60 for
+ * the member, 300 for the album by default, #662) is 409. The objects are stored first, then the row is added
  * under a lock on the album so two phones at once can't pass the limit; if
  * the row can't be added the objects are deleted again.
  */
 export async function addItem(a: Album, n: NewItem, opts: { partner?: string } = {}) {
-  // The photographer's set (#587): its own shelf and limit, never counted in the group's 300
+  // The limits the album was made under (#662, D276): kept with its first item
+  const rules = await albumRules(a.group)
+  const l = albumLimitsOf(rules)
+  const words = limitWords(l)
+  // The photographer's set (#587): its own shelf and limit, never counted in the group's
   const limit = (c: { group: number, member: number }) => opts.partner
-    ? (c.member >= PARTNER_MAX_ITEMS ? MEMORY_WORDS.partner : null)
-    : c.member >= MEMBER_MAX_ITEMS ? MEMORY_WORDS.member : c.group >= GROUP_MAX_ITEMS ? MEMORY_WORDS.group : null
+    ? (c.member >= l.partner ? words.partner : null)
+    : c.member >= l.member ? words.member : c.group >= l.group ? words.group : null
   if (!CLIENT_ID.test(n.clientId)) throw refuse(400, 'Send the item again from the album')
   const db = getAdminDB()
   const [again] = await db.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
   if (again) return { id: again.id, again: true }
-  const c = checkItem(n)
+  const c = checkItem(n, l)
   const full = limit(await itemCounts(db, a.group.id, a.me.id))
   if (full) throw refuse(409, full)
 
@@ -99,7 +107,13 @@ export async function addItem(a: Album, n: NewItem, opts: { partner?: string } =
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`memories:${a.group.id}`}))`)
       const [dup] = await tx.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
       if (dup) return { id: dup.id, again: true }
-      const full2 = limit(await itemCounts(tx, a.group.id, a.me.id))
+      // Another first item may have kept the album's limits meanwhile: count against those (#662)
+      const [kept] = await tx.select({ rules: groupPlan.memoryRules }).from(groupPlan).where(eq(groupPlan.id, a.group.id)).limit(1)
+      const inLock = kept?.rules ? albumLimitsOf(rulesAsMade(MEMORY_RULES, kept.rules)) : l
+      const wordsIn = limitWords(inLock)
+      const full2 = opts.partner
+        ? (n2 => n2.member >= inLock.partner ? wordsIn.partner : null)(await itemCounts(tx, a.group.id, a.me.id))
+        : (n2 => n2.member >= inLock.member ? wordsIn.member : n2.group >= inLock.group ? wordsIn.group : null)(await itemCounts(tx, a.group.id, a.me.id))
       if (full2) throw refuse(409, full2)
       await tx.insert(memoryItem).values({
         id, groupId: a.group.id, memberId: a.me.id, kind: c.kind, stop, takenAt: taken, seconds: c.seconds,
@@ -107,6 +121,8 @@ export async function addItem(a: Album, n: NewItem, opts: { partner?: string } =
         objectKey, smallKey, clientId: n.clientId,
         ...opts.partner ? { shelf: 'partner', supplierOrganizationId: opts.partner } : {}
       })
+      // The first item keeps the album's limits from now on
+      if (!kept?.rules) await tx.update(groupPlan).set({ memoryRules: rules }).where(and(eq(groupPlan.id, a.group.id), isNull(groupPlan.memoryRules)))
       return { id, again: false }
     })
     if (added.again) {

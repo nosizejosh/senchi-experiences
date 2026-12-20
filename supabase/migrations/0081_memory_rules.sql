@@ -1,0 +1,1 @@
+ALTER TABLE "group_plan" ADD COLUMN "memory_rules" jsonb;

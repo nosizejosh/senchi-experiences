@@ -86,6 +86,20 @@ Two more groups of numbers (#659, D272), each defaulting to how it was built, sa
 - **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
 - **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
 
+### Shared plans and Memories
+
+Below the split payment's settings, **System → Groups and split payment** has two more cards (#662, D276), saved like the others (two-step sign-in, a reason, the version you opened, a history):
+
+| Card | Setting | Default | Range |
+| --- | --- | --- | --- |
+| Shared plans | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
+| | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
+| Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
+| | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |
+| | The guest of honour's invite works for | 7 days | 1 to 30 days |
+
+**An album keeps the limits it had when its first photo or clip came**, so raising or lowering them changes only albums that start after. Photos and clips cost storage until the album ends. A list already longer than a lowered limit keeps its names; only adding stops.
+
 ## Weather changes
 
 **System → Weather** sets the calls a weather change runs on (#651, D268): when an outdoor stop's forecast crosses its line, the guest can move it to the next day or swap it for an indoor stop ([08 The weather](08-guest-site.md#the-weather)). The defaults are how it was built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change already asked keeps the rules it was asked under; new asks follow the new ones within 15 seconds. The page keeps the history of changes, with who and why.
