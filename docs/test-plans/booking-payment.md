@@ -922,3 +922,63 @@ Run P5 and P6 first, the same day. Home's card **From AI assistants** sits under
 **Steps:** In PowerShell, signed out: `Invoke-WebRequest -Uri "<staging>/api/host/senchi/assistants?from=2026-12-01&to=2026-12-31"`
 
 **Expected:** Fails with 401
+
+## T. System → Bookings: holds, quotes and how far ahead as settings (#657, D270)
+
+Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put every setting back to its default at the end (T8): the other sections expect 15 minutes, 3 bookings, groups above 10 and 18 months.
+
+### T1. The page and its defaults · 3 min · sysadmin
+**Steps:**
+1. In the platform organisation, open **System → Bookings**.
+
+**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 60 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
+
+### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
+**Steps:**
+1. With two-step sign-in off, set **Places held while the guest pays** to 20, tap **Review and save**, write "Test" and tap **Save**.
+2. Turn two-step sign-in on and save again with "Testing T2".
+
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". The audit log has **rules.settings_changed** for rules.booking.
+
+### T3. Bounds, and nothing further ahead than people can book · 3 min · sysadmin
+**Steps:**
+1. Try to type 9 in **Places held** and 731 in **How far ahead people can book**.
+2. Set **How far ahead people can book** to 100 (departures still 120) and save with a reason.
+
+**Expected:** 1: each field stops at its bound (10, 730). 2: "Not saved": "Departures can't be made further ahead than people can book." Nothing changes until departures are 100 or fewer.
+
+### T4. The new hold time in the terms and on a booking · 4 min · sysadmin
+**Steps:**
+1. With the hold at 20 minutes (T2), open `<staging>/terms`.
+2. In **System → Payments**, card 6, book Lake day-out · W1 · 2 guests.
+
+**Expected:** 1: "When you book, your places are held for 20 minutes while you pay". 2: awaiting\_payment, **Held until** 20 minutes from now. A booking made before T2 keeps its 15 minutes.
+
+### T5. The Book screen open across a change is asked to read the terms again · 5 min · sysadmin
+**Steps:**
+1. Plan a Lake day-out for 2 on W2 and open **Book**; fill in your name and phone but don't tap Book.
+2. In another tab set the hold to 25 minutes and save with a reason; wait 15 seconds.
+3. Back on the Book screen, tick the terms and tap **Book**.
+4. Reload, open Book again and book.
+
+**Expected:** 3: nothing is booked: "The booking terms changed since this page opened. Reload the page, read them and tick the box again." 4: the Book screen says "I hold your places for 25 minutes." and the booking is made, held 25 minutes.
+
+### T6. A group above the new size asks for a quote · 4 min · sysadmin
+**Steps:**
+1. Set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
+2. In card 6, book Lake day-out · W3 · 5 guests; then 4 guests.
+
+**Expected:** 5 guests: status requested, nothing held, **Quote it** shows. 4 guests: awaiting\_payment with its hold.
+
+### T7. How far ahead · 3 min · sysadmin
+**Steps:**
+1. Set **How far ahead departures are made** to 120 and **How far ahead people can book** to 365, and save; wait 15 seconds.
+2. Open the planner for Lake day-out and open the date picker; type a date 400 days ahead in the address (`?date=`).
+3. In card 6, book a date 400 days ahead.
+
+**Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
+
+### T8. Put the defaults back · 2 min · sysadmin
+**Steps:** In System → Bookings set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
+
+**Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.

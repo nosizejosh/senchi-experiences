@@ -17,6 +17,9 @@ How to write it:
 **System → Weather**
 - The calls a weather change runs on are settings, each defaulting to how it was built: a late or second payment refunded by itself or raised for the host, groups paying in shares (off until #642), time to pay (24 hours) and the hours before the stop (2), what a swap gives back (its terms, in full, or a percentage), swaps offered (3) and next-day moves (1). Two-step sign-in, a reason and a history; a change keeps the rules it was asked under (#651, D268). Plan: weather, H new (sys-admin only).
 
+**System → Bookings**
+- The numbers every booking runs on are settings, each defaulting to today's: places held while a guest pays (15 minutes), bookings one phone or email may keep waiting on a stop (3), groups larger than 10 ask for a quote, how far ahead people can book (18 months), departures are made (120 days) and closed dates are listed (90 days), a quote request late after 24 hours and balances shown 7 days ahead. Two-step sign-in, a reason and a history; the booking terms, the Book screen and what AI assistants read say them, and a new hold time is a new version of the terms (#657, D270). Plan: booking and payment, T new (sys-admin only).
+
 **In Help** <!-- for: tester, host, partner -->
 - Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
 - **Ask how to do something** at the top of Help, when it's switched on for you (testers first): the manual's steps for your question, each with a link to the part of the manual it came from, or "The manual doesn't cover that yet" with search and Feedback (#666).

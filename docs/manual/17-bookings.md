@@ -45,9 +45,9 @@ Sys-admins also get **Visits and API calls** on the From AI assistants card. It 
 Under the cards, **Needs doing** lists what needs action, in six boxes. Each row opens the booking. Anything overdue is **red** and counted at the top. The lists look again every minute; the refresh button does it now.
 
 - **Waiting on a partner:** a stop the guest paid for that the partner hasn't confirmed, with the time left to answer. Partners have 4 hours between 07:00 and 20:00; anything asked later waits until 10:00 the next morning (D8). When the time runs out, the site treats it as a no by itself; answer before then (see [Partner answers](#partner-answers)).
-- **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours.
+- **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours. Both numbers are set in System → Bookings.
 - **Quotes out:** quotes saved but not paid. Red on the last day to pay; after it, "past its last day" until the site lets it go.
-- **Balances due this week:** booked with a deposit, with the balance due in the next 7 days. Red once the due date has passed.
+- **Balances due this week:** booked with a deposit, with the balance due in the next 7 days (System → Bookings sets how many). Red once the due date has passed.
 - **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
 - **Today and tomorrow:** trips that are booked for today or tomorrow.
 
@@ -116,7 +116,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
 Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy their link**. Their booking page already shows the new day.
 
 It refuses:
-- a booking the guest is paying right now (wait for the payment or the 15 minutes), or one waiting on a partner's answer;
+- a booking the guest is paying right now (wait for the payment or its hold to run out), or one waiting on a partner's answer;
 - a new day where a stop is closed or full: nothing changes;
 - a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
 

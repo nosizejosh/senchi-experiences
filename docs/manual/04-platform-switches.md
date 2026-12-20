@@ -47,7 +47,24 @@ The full list with explanations is in `.env.example` in the repository.
 | Minutes a group booking is held while the organiser chooses how to pay | 15 | 15 to 120 |
 | Smallest share | GH₵1 | GH₵1 to GH₵1,000 |
 
-The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held for the time [System → Bookings](#bookings-and-holds) sets (15 minutes), as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+
+## Bookings and holds
+
+**System → Bookings** sets the numbers every booking runs on (#657, D270). The defaults are the numbers the site was built with. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A booking already made keeps the hold it was given; new bookings follow the new numbers within 15 seconds. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Places held while the guest pays | 15 minutes | 10 to 60 minutes |
+| Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
+| Groups larger than this ask for a quote | 10 | 2 to 100 |
+| How far ahead people can book | 548 days (18 months) | 30 to 730 days |
+| How far ahead departures are made | 120 days | 30 to 730 days |
+| How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |
+| A quote request shows as late after | 24 hours | 1 to 168 hours |
+| Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
+
+**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book. The group size and Today's two windows will be each host's own choice later (#674); for now this value is every host's.
 
 ## Weather changes
 
