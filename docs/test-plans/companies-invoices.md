@@ -344,3 +344,47 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
 
 **Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
+
+## I. The bounds of companies and credit
+
+The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered but not raised past today's numbers. Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Put the defaults back at the end (I8).
+
+### I1. See the bounds · 2 min · sysadmin
+**Steps:** Open **System → Bookings** and scroll to **Companies and credit**.
+
+**Expected:** Six fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**. The intro says a change applies the next time a company, card or budget is saved, and that each can be set lower, not higher.
+
+### I2. Nothing past today's numbers · 3 min · sysadmin
+**Steps:** On the card, set the rate card to **13** months and save with a reason. Then put it back to 12, set credit's longest terms to **61** days and save.
+
+**Expected:** Neither saves. The first says "A rate card runs at most: a whole number from 1 month to 12 months."; the second "Credit's longest terms, after the trip: a whole number from 7 days to 60 days."
+
+### I3. Tighten them · 4 min · sysadmin
+**Steps:** Before this, give the test company a **Team allowance per person** of **10** (**Change** under Details) and save it. Then on the card set: allowance and budget from **GH₵50** up to **GH₵20,000**, rate card **6** months, credit **30** days, credit limit from **GH₵100** up to **GH₵100,000**. Save with the reason "Test I3".
+
+**Expected:** The review lists the six changes and says "Companies, rate cards, credit terms and team budgets saved from now on follow them; those already saved keep theirs.". After saving, the history shows them with your name and "Test I3".
+
+### I4. A company keeps what it was given · 3 min · backoffice
+**Steps:** Wait 15 seconds. Open the test company. Then **Change** (Details), change nothing, and save. Then set the allowance to **50** and save.
+
+**Expected:** The details still show **Team allowance per person GH₵10.00**. The allowance field's hint starts "GH₵50 to GH₵20,000." Saving unchanged is refused: "An allowance from GH₵50 to GH₵20,000, or nothing". At 50 it saves: GH₵50.00.
+
+### I5. A shorter rate card · 3 min · backoffice
+**Steps:** On the test company, **Add a card** from today. Look at the last day it fills in, then change the last day to a year on less a day.
+
+**Expected:** The window says "A price per unit for each product agreed, for 6 months at most." and the rate cards card "…for up to 6 months". The last day filled in is 6 months on, less a day (from 20 Dec 2026: 19 Jun 2027). With a year's last day the field says "6 months at most: to <6 months on, less a day>" and the card can't be saved.
+
+### I6. Credit inside the bounds · 3 min · sysadmin
+**Steps:** On the test company → **Credit** → **Set terms**. Read the hints. Try net days **45**, limit **20000** → **Save**; then days **30**, limit **200000** → **Save**; then days **30**, limit **100000** → **Save**.
+
+**Expected:** The hints say "1 to 30" and "The most it may owe at once: GH₵100 to GH₵100,000". The first is refused: "Net days from 1 to 30 after the trip"; the second: "A credit limit from GH₵100 to GH₵100,000"; the third saves: 30 days after the trip, up to GH₵100,000.00. Terms set before I3 (F2's GH₵20,000) were kept until now.
+
+### I7. A team's budget · 3 min · guest
+**Steps:** On a shared plan (as in E), as its organiser, tap **Change the team budget**, type **10** a person and **Save the budget**. Then type **50** and save.
+
+**Expected:** The first is refused: "The amount has to be from GH₵50 to GH₵20,000." The second saves: GH₵50 a person.
+
+### I8. Put the defaults back · 2 min · sysadmin
+**Steps:** On the card, set each field back to I1's numbers (GH₵1, GH₵1,000,000, 12, 60, GH₵1, GH₵1,000,000) and save with a reason. Then take the test company's credit off (**No credit**) if F's tests come later.
+
+**Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
