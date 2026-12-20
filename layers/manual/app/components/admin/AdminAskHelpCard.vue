@@ -70,9 +70,6 @@ const shown = computed(() => (data.value?.questions ?? []).filter(q => !thinOnly
         </UCard>
       </div>
 
-      <AdminRuleSettings group="ask_help" @saved="refresh()" />
-      <p class="text-xs text-muted">Not offered to guests until the lawyer's answer on the AI provider covers it (D239).</p>
-
       <div class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-sm font-semibold text-highlighted">Questions, last 30 days</h3>
@@ -100,5 +97,7 @@ const shown = computed(() => (data.value?.questions ?? []).filter(q => !thinOnly
       </div>
     </template>
 
+    <AdminRuleSettings group="ask_help" @saved="refresh()" />
+    <p class="text-xs text-muted">Not offered to guests until the lawyer's answer on the AI provider covers it (D239).</p>
   </section>
 </template>

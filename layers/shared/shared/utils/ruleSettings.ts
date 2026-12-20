@@ -41,6 +41,10 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   title: string
   /** What these rules are for, and when a change applies */
   intro: string
+  /** The title inside a sentence ("Save … ?"), when lower case would spoil a name; the title in lower case by default */
+  noun?: string
+  /** What a saved change applies to, said after saving; by default new bookings and asks, earlier ones keeping theirs */
+  applies?: string
   fields: RuleField[]
   defaults: T
   /** A check across fields; null when they fit together */
@@ -48,6 +52,8 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
 }
 
 export const rulesKey = (g: { key: string }) => `rules.${g.key}`
+export const rulesNoun = (g: { title: string, noun?: string }) => g.noun ?? g.title.toLowerCase()
+export const RULES_APPLY = 'New bookings and asks follow them; earlier ones keep theirs.'
 
 const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   hours: ['hour', 'hours'],

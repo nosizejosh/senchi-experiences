@@ -322,9 +322,9 @@ On the test site once #670 is merged. Ask Help's settings moved onto the same ca
 **Expected:** Six settings: **Monthly cap** GH₵100 (default GH₵100 · GH₵0 to GH₵5,000), **Email the attention list at** 80% (10% to 99%), **Questions a person may ask a day** 20 (1 to 200), **Offered to testers** On, **Offered to hosts** Off, **Offered to partners** Off, unless someone changed them before: then the values they saved, and **History** lists those earlier changes with their names and reasons. Under the card: "Not offered to guests until the lawyer's answer on the AI provider covers it (D239)."
 
 ### H2. Out of bounds is refused · 2 min · sysadmin
-**Steps:** In **Monthly cap**, type `6000`, then **Review and save**, a reason, **Save**.
+**Steps:** In **Monthly cap**, type `6000` and click outside the box. Click **Review and save**, look at the list, then **Keep editing**, and put the box back to what it was.
 
-**Expected:** The box stops at GH₵5,000; if the number gets through, saving says "Monthly cap: a whole number from GH₵0 to GH₵5,000." and nothing is saved.
+**Expected:** The box goes back to 5,000 by itself: it never holds more than GH₵5,000. The review lists "Monthly cap: GH₵100 → GH₵5,000". Nothing is saved; **History** has no new line. (The server also refuses a number over 5,000 sent another way; the Ask Help check proves it.)
 
 ### H3. A new cap shows in the month's figures · 3 min · sysadmin
 **Steps:** Set **Monthly cap** to `150`, **Review and save**, a reason, **Save**. Look at **Spent this month** above the card. Then set it back to `100` the same way.

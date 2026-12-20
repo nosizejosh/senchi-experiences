@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ASK_HELP_RULES } from '../../../layers/manual/shared/utils/askHelpRules'
 import { checkRules, ruleValueWords, rulesDiff, rulesFrom, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
@@ -79,7 +80,7 @@ describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
     expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'ask_help', 'concierge_limits', 'groups', 'live_day', 'memories', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
   })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())

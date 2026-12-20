@@ -12,7 +12,7 @@ const props = defineProps<{ group: string }>()
 /** After a save, for a page that shows figures the rules change (Ask Help's cap) */
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-interface Answer { key: string, title: string, intro: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, intro: string, noun: string, applies: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const { data: current, refresh, error } = await useFetch<Answer>(() => `/api/admin/rules/${props.group}`, { key: `admin-rules-${props.group}` })
 const draft = ref<RuleValues>({ ...(current.value?.settings ?? {}) })
 watch(current, (c) => { if (c) draft.value = { ...c.settings } })
@@ -37,7 +37,7 @@ async function save() {
   busy.value = true
   try {
     await $fetch(`/api/admin/rules/${props.group}`, { method: 'PUT', body: { settings: draft.value, reason: reason.value, basedOn: current.value?.updatedAt ?? null } })
-    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: 'New bookings and asks follow them; earlier ones keep theirs.' })
+    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: current.value?.applies })
     reviewing.value = false
     reason.value = ''
     await refresh()
@@ -90,7 +90,7 @@ async function save() {
       </template>
     </div>
 
-    <UModal :open="reviewing" :title="`Save ${current.title.toLowerCase()}?`" description="New bookings and asks follow them; earlier ones keep theirs." @update:open="v => reviewing = v">
+    <UModal :open="reviewing" :title="`Save ${current.noun}?`" :description="current.applies" @update:open="v => reviewing = v">
       <template #body>
         <ul class="mb-3 space-y-1 text-sm">
           <li v-for="f in changes" :key="f.key">{{ f.label }}: {{ ruleValueWords(f, current.settings[f.key]) }} → <b>{{ ruleValueWords(f, draft[f.key]) }}</b></li>

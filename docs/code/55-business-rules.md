@@ -55,7 +55,6 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 | Credit: longest terms, smallest and largest limit | 60 days; GH₵1; GH₵1,000,000 | `layers/booking/shared/utils/credit.ts` `CREDIT_DAYS_MAX`, `CREDIT_LIMIT_MIN`, `CREDIT_LIMIT_MAX` | platform | 7 to 120 days; the limits' own bounds | 8 Companies and credit (#663) |
 | Guest data is forgotten after; albums after; a shared plan's data after; a trip's link works after the trip for; a booking link at least | 24 months; 13 months (380 days); 60 days; 60 days; 14 days | `layers/booking/shared/utils/retention.ts` `GUEST_RETENTION_MONTHS`, `MEMORY_RETENTION_MONTHS`; inline in `layers/memories/server/utils/memoryRetention.ts`; `layers/groups/server/utils/groupData.ts` `FORGET_AFTER_DAYS`; inline in `layers/booking/server/api/trips/[token].get.ts` and `layers/booking/server/utils/bookingLink.ts` | platform | the privacy notice quotes each: the batch makes the notice read the setting, and a change publishes a new notice version (D267: "keeps guests' data or the law safe" only for the lower limits the law sets) | 9 Retention (#664) |
 | The concierge's conversations are kept after the last message | 30 days | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`keepDays`) | platform | follows the privacy notice (batch 9) | 9 Retention (#664) |
-| Ask Help's questions and answers are kept | 30 days | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`keepDays`) | platform | follows the privacy notice, as the concierge's conversations (D239, D269) | 9 Retention (#664) |
 
 ## 3. Fixed guarantees: stay code (D193, D267)
 
@@ -72,6 +71,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | Interest sign-ups: 5 an address in 10 minutes | inline in `layers/themes/server/api/interest/index.post.ts` | abuse |
 | The concierge takes at most 10 messages a minute from one address | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`messagesPerMinute`) | abuse (D251, D274) |
 | Ask Help takes at most 6 questions a minute from one person | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`perMinute`) | abuse, under the daily limit that is a setting (D269, D275) |
+| Ask Help's questions and answers are kept 30 days, then deleted | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`keepDays`) | people's data: D269 fixed it with what is sent; #664 may reopen it beside the concierge's 30 days, with the privacy notice |
 | A swap in a shared plan closes at least 10 minutes ahead | inline in `layers/groups/server/api/groups/[code]/act.post.ts` | a vote can't be closed before people see it |
 
 ## 4. Technical limits and units: not business rules

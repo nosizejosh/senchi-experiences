@@ -2,7 +2,7 @@ import { desc, eq, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { checkRules, rulesDiff, rulesFrom, rulesKey, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
+import { checkRules, rulesDiff, rulesFrom, rulesKey, type RuleGroup, type RuleValues, rulesNoun } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
  * Business rules as settings (D267, #650): each group is the platform
@@ -41,7 +41,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
-    if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${g.title.toLowerCase()} since you opened them. Open them again to see their change.` })
+    if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${rulesNoun(g)} since you opened them. Open them again to see their change.` })
     const before = rulesFrom(g, row?.value)
     const changes = rulesDiff(g, before, next)
     if (!changes.length) throw createError({ statusCode: 400, statusMessage: 'Nothing changed.' })

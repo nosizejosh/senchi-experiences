@@ -26,7 +26,9 @@ const D = ASK_HELP_DEFAULTS
 export const ASK_HELP_RULES: RuleGroup<AskHelpRules> = {
   key: 'ask_help',
   title: 'Ask Help\'s settings',
-  intro: 'What Ask Help may spend a month from 82Brands profit, when the attention emails hear about it, how many questions one person may ask a day, and who is offered it. Sys-admins can always ask. A change applies within 15 seconds.',
+  noun: 'Ask Help\'s settings',
+  applies: 'Ask Help follows them within 15 seconds.',
+  intro: 'What Ask Help may spend a month from 82Brands profit, when the attention emails hear about it, how many questions one person may ask a day, and who is offered it. Sys-admins can always ask.',
   fields: [
     { key: 'capCedis', kind: 'number', label: 'Monthly cap', help: '0 turns Ask Help off; Help\'s search stays.', unit: 'cedis', min: 0, max: 5000 },
     { key: 'alertPercent', kind: 'number', label: 'Email the attention list at', help: 'Once a month, at this share of the cap.', unit: 'percent', min: 10, max: 99 },
