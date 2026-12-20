@@ -100,6 +100,7 @@ export const PAYSTACK_DEFAULTS: PaystackRules = { feeBp: 195, transferCapPesewas
 export const PAYSTACK_RULES: RuleGroup<PaystackRules> = {
   key: 'paystack',
   title: 'Paystack fees and transfers',
+  inSentence: 'Paystack fees and transfers',
   reviewNote: 'A new fee changes guest prices: each net-rate product\'s price moves when it is next saved. Margins, rate-card floors and affiliate shares count it from now; the monthly totals use each month\'s own fee.',
   intro: 'Paystack\'s fee is grossed into net-rate guest prices, so changing it changes the guest price of each such product the next time it is saved (prices already shown and bookings made keep theirs); margins, rate-card floors and affiliate shares count it from then on, and the monthly totals use the fee in force in each month. Set it when Paystack changes its own price. Pay now sends one transfer up to the cap.',
   fields: [

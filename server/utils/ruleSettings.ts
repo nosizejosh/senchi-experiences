@@ -2,7 +2,7 @@ import { desc, eq, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { checkRules, rulesDiff, rulesFrom, rulesKey, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
+import { checkRules, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
  * Business rules as settings (D267, #650): each group is the platform
@@ -54,7 +54,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
-    if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${g.title.toLowerCase()} since you opened them. Open them again to see their change.` })
+    if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     // A host's first own rules change from the platform's, which it followed until now
     const [platform] = host && !row ? await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1) : []
     const before = rulesFrom(g, row?.value ?? platform?.value)
@@ -83,7 +83,7 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
     if (!row) throw createError({ statusCode: 400, statusMessage: 'These already follow the platform\'s.' })
-    if (row.updatedAt.toISOString() !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${g.title.toLowerCase()} since you opened them. Open them again to see their change.` })
+    if (row.updatedAt.toISOString() !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     const [platform] = await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1)
     const before = rulesFrom(g, row.value)
     const after = rulesFrom(g, platform?.value)

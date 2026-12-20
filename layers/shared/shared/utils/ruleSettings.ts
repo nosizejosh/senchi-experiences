@@ -46,9 +46,14 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   hostOwned?: boolean
   /** Said again in the review before a save, where a change reaches more than new bookings (a price, the terms) */
   reviewNote?: string
+  /** The title inside a sentence, where lower case would be wrong ("Paystack fees and transfers"); the title in lower case otherwise */
+  inSentence?: string
 }
 
 /** The platform setting a group is stored as, or one host's own (`@<organisation id>`) */
+/** The group's title inside a sentence: "Save weather changes?", "Save Paystack fees and transfers?" */
+export const titleInSentence = (g: { title: string, inSentence?: string }) => g.inSentence ?? g.title.toLowerCase()
+
 export const rulesKey = (g: { key: string }, host?: string | null) => host ? `rules.${g.key}@${host}` : `rules.${g.key}`
 
 const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
