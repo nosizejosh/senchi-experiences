@@ -20,7 +20,7 @@ describe('pwa-options (#33, D50)', () => {
     expect(nav('/', false)).toBe(false)
   })
   it('keeps the public catalogue but never prices, plans or anything signed in', () => {
-    for (const p of ['/api/experiences', '/api/experiences/dodi-island-cruise', '/api/themes', '/api/themes/lake-day-out', '/api/partners/dodi-world', '/api/fx']) expect(api(p), p).toBe(true)
+    for (const p of ['/api/experiences', '/api/experiences/dodi-island-cruise', '/api/themes', '/api/themes/lake-day-out', '/api/partners/dodi-world', '/api/fx', '/api/planner-rules']) expect(api(p), p).toBe(true)
     for (const p of ['/api/stays', '/api/stays/suggest', '/api/plan/quote', '/api/admin/organizations', '/api/auth/get-session', '/api/org/profile', '/api/payments/events', '/api/experiences/x?preview=1', '/api/experiencesx']) expect(api(p), p).toBe(false)
     expect(api('/api/experiences', 'POST')).toBe(false)
   })

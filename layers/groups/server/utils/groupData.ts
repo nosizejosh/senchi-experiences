@@ -11,6 +11,7 @@ import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/uti
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../catalogue/shared/utils/plannerRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
@@ -384,7 +385,7 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
-export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
+export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<TripStop[]> {
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
   const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
@@ -397,7 +398,12 @@ export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
     ...(s.at ? { at: s.at } : {}),
     ...(s.day ? { day: s.day } : {})
   }))
-  return tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
+  const booked = groupId ? (await getAdminDB().execute(sql`select rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { rules: unknown } | undefined : undefined
+  const opts = booked
+    ? layoutRulesOf(booked.rules)
+    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
+  return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 
 /** Everything the group page needs, for whoever is asking (`me` null for a reader) */
@@ -431,7 +437,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
 
-  const laid = await planStops(plan)
+  const laid = await planStops(plan, g.id)
   const stops: GroupViewStop[] = laid.map(s => {
     const l = quoteLines.get(s.product)
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
@@ -559,7 +565,7 @@ function lockedView(g: GroupRow): GroupView {
 /** What the guest of honour's link shows now (D180); null when the plan isn't a surprise any more */
 export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
   if (!g.surprise || g.forgottenAt) return null
-  const stops = await planStops(g.plan)
+  const stops = await planStops(g.plan, g.id)
   return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now)
 }
 

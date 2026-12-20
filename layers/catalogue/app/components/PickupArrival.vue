@@ -22,6 +22,8 @@ const props = defineProps<{
   amountPesewas: number | null
   note: string | null
   pricing: boolean
+  /** Big bags one arrival can bring: System → Planner's (#661) */
+  maxBags: number
   /** The trip's days to land on, when it has nights */
   days: Array<{ day: number, label: string }> | null
   /** The landing time on the guest's own clock, e.g. "17:20"; null when it's Ghana's */
@@ -53,7 +55,7 @@ function step(key: 'people' | 'childSeats' | 'bags', by: number) {
     a.childSeats = Math.min(a.childSeats, a.people)
   }
   else if (key === 'childSeats') a.childSeats = Math.min(Math.max(0, a.childSeats + by), seatsCap.value)
-  else a.bags = Math.min(Math.max(0, a.bags + by), MAX_BAGS)
+  else a.bags = Math.min(Math.max(0, a.bags + by), props.maxBags)
   emit('change', a)
 }
 const missing = computed(() => arrivalMissing(props.arrival))
@@ -62,7 +64,7 @@ const STEPPERS = [
   { key: 'childSeats', label: 'Children\'s seats' },
   { key: 'bags', label: 'Big bags' }
 ] as const
-const canUp = (key: 'people' | 'childSeats' | 'bags') => key === 'people' ? props.arrival.people < props.maxPeople : key === 'childSeats' ? props.arrival.childSeats < seatsCap.value : props.arrival.bags < MAX_BAGS
+const canUp = (key: 'people' | 'childSeats' | 'bags') => key === 'people' ? props.arrival.people < props.maxPeople : key === 'childSeats' ? props.arrival.childSeats < seatsCap.value : props.arrival.bags < props.maxBags
 const canDown = (key: 'people' | 'childSeats' | 'bags') => key === 'people' ? props.arrival.people > 1 : props.arrival[key] > 0
 const seatsLine = computed(() => props.childSeatsMax === 0 ? 'This driver has no children\'s seats. For one, use Ask a person at the top.' : props.childSeatsMax != null && props.arrival.childSeats >= props.childSeatsMax && props.arrival.people > props.childSeatsMax ? `This driver has ${props.childSeatsMax === 1 ? '1 children\'s seat' : `${props.childSeatsMax} children's seats`}. For more, use Ask a person at the top.` : null)
 </script>

@@ -4,11 +4,12 @@ import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules
 import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
 import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRules'
 import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
+import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
+import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
 import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
-import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -92,16 +93,27 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['live_day', 'reminders', 'weather'])
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES].map(g => g.key).sort())
   })
-  it('every group is registered, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([BOOKING_RULES, COMPANY_RULES, LAUNCH_TERMS_RULES, PARTNER_ANSWER_RULES, PAYSTACK_RULES, WEATHER_RULES].map(g => g.key).sort())
-  })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
       for (const f of g.fields) if (f.kind === 'number' && f.step) expect([f.key, f.min % f.step, f.max % f.step, Number(g.defaults[f.key]) % f.step]).toEqual([f.key, 0, 0, 0])
     })
   }
+})
+
+describe('the planner\'s rules (#661, D275)', () => {
+  it('keep lunch and a free day in order', () => {
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 840, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 810, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 795, lunchLastStart: 810 })).toHaveProperty('settings')
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, pickup: 425 })).toEqual({ error: 'A transfer from Accra picks up at: in 15-minute steps.' })
+  })
+  it('a booking lays out with the rules it kept; one made before reads the defaults', () => {
+    expect(layoutRulesOf(null)).toEqual({ rules: DAY_DEFAULTS, road: ROAD_DEFAULTS, airportWait: 45 })
+    expect(layoutRulesOf({ planner_day: { ...DAY_DEFAULTS, driveMinutes: 120 }, airport_pickup: { waitMinutes: 60 } })).toMatchObject({ rules: { driveMinutes: 120 }, airportWait: 60 })
+    expect(ruleValueWords(ROAD_RULES.fields[1]!, 60)).toBe('60 km/h')
+  })
 })

@@ -102,7 +102,7 @@ export const pwaOptions = {
         // The public catalogue (published products, occasions, partners, exchange rates): fresh when online, the last copy offline
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.method === 'GET'
           && !url.searchParams.has('preview')
-          && /^\/api\/(?:experiences|themes|partners|fx)(?:\/|$)/.test(url.pathname),
+          && /^\/api\/(?:experiences|themes|partners|fx|planner-rules)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-catalogue', networkTimeoutSeconds: 4, expiration: { maxEntries: 120, maxAgeSeconds: 24 * 3600 } }
       },

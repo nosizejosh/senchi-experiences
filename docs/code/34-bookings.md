@@ -31,6 +31,8 @@ Answers 201 (new) or 200 (retry) with the booking view and `token`.
 
 **Who may submit.** Until `NUXT_PUBLIC_BOOKING_OPEN=true` only a signed-in sys-admin (System → Payments, card 6); everyone else gets 403 "Booking opens in …". Rate limit: 20 a minute per address.
 
+- **The rules it was made under (#661, D275):** `booking.rules` keeps System → Planner's `planner_day`, `near_you` and `airport_pickup` at submit; the trip card and the live day lay out with them (`layoutRulesOf()`), so a booked day never moves when a setting does. Null on bookings made before: the defaults.
+
 ## Reading a booking: `GET /api/bookings/:code?token=…`
 
 The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed by a value derived from `NUXT_BETTER_AUTH_SECRET`, valid until 60 days after the trip. A bad code and a bad token both answer 404. The view (`bookingView()`) has status, amounts, terms and lines, and no contact details, net rates or partner contacts. The page polls this after checkout; it never changes anything.

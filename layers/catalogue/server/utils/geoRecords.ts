@@ -3,8 +3,8 @@ import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
-import { AIRPORT_WAIT_MINUTES, DEFAULT_BAGS_PER_CAR } from '../../shared/utils/pickup'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 
 /**
@@ -73,10 +73,12 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
   // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
   const schedules = await productSchedules(listed.map(p => p.id))
+  // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
+  const pickupRules = await rulesNow(PICKUP_RULES)
   for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
-    const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? DEFAULT_BAGS_PER_CAR, childSeats, waitMinutes: pickupWaitMinutes ?? AIRPORT_WAIT_MINUTES } : null
+    const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
     experiences.push({ ...p, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })

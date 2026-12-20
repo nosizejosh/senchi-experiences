@@ -122,6 +122,28 @@ Two more groups of numbers (#659, D272), each defaulting to how it was built, sa
 
 Guests see the new values where pages say them: the booking page's **Remind me on this phone**, the group page's line about reminders, and the reminders themselves. A partner's check counts as running out on Home, Partners and the product page with the same days as the email.
 
+## The planner
+
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in four cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+
+| Card | Setting | Default | Range |
+| --- | --- | --- | --- |
+| The planner's day | Accra to Senchi by road, each way | 90 minutes | 30 to 240 minutes |
+| | A transfer from Accra picks up at; drives back no earlier than; home after this is late | 07:00; 17:00; 21:00 | 05:00 to 10:00; 14:00 to 20:00; 19:00 to 23:00 |
+| | A day with no pick-up starts at; later days start at; a free day runs until | 09:00; 09:00; 18:00 | 07:00 to 11:00; 07:00 to 11:00; 15:00 to 21:00 |
+| | Check-in from; check-out | 14:00; 11:00 | 12:00 to 17:00; 09:00 to 13:00 |
+| | Lunch from, and its last start; dinner from | 12:00, 15:30; 18:30 | 11:00 to 14:00, 13:30 to 17:00; 17:00 to 20:30 |
+| | After a flight, a stop past this is in the night; a flight with no time yet at | 22:00; 12:00 | 20:00 to 23:45; 06:00 to 21:00 |
+| | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
+| | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
+| Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
+| Airport pick-ups | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
+| | Arrivals one pick-up takes; big bags one arrival can bring | 8; 40 | 1 to 20; 1 to 100 |
+| Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
+| | The day a plan starts on: business trip; romantic weekend; funeral weekend; every other occasion | Tuesday; Friday; Friday; Saturday | any day |
+
+Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
+
 ## Setting up Google sign-in
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → choose or create a project → **APIs & Services → OAuth consent screen**: External; app name; support email; add your domain.

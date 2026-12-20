@@ -118,6 +118,8 @@ export const booking = pgTable('booking', {
   balancePesewas: integer('balance_pesewas'),
   balanceDueDate: date('balance_due_date'),
   policy: jsonb('policy').$type<BookingPolicySnapshot>(),
+  /** The business rules it was made under, by group (D267; #661: `planner_day`, `near_you`, `airport_pickup`, D275); null for a booking made before, which reads as the defaults */
+  rules: jsonb('rules').$type<Record<string, Record<string, number | string>>>(),
   /** The launch cancellation terms when booked (#659, D272): what applies where neither a stop nor the policy has terms; null (booked before) is the launch terms as built */
   launchTerms: jsonb('launch_terms').$type<RefundTier[]>(),
   /** When the holds run out if nothing is paid */

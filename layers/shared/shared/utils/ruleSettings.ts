@@ -10,7 +10,7 @@
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
 /** `clock`: an hour of the day in Accra (GMT), 0 to 23, read as "07:00"; `basisPoints`: hundredths of a percent, 195 read as "1.95%" */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'time' | 'clock' | 'basisPoints'
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'time' | 'clock' | 'basisPoints'
 
 interface FieldBase {
   key: string
@@ -73,9 +73,10 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   months: ['month', 'months'],
   percent: ['%', '%'],
   count: ['', ''],
-  pesewas: ['', ''],,
+  pesewas: ['', ''],
   metres: ['metre', 'metres'],
-  time: ['', '']
+  kmh: ['', ''],
+  time: ['', ''],
   clock: ['', ''],
   basisPoints: ['', '']
 }
@@ -90,6 +91,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
   if (f.unit === 'percent') return `${n}%`
   if (f.unit === 'time') return ruleClockWords(n)
+  if (f.unit === 'kmh') return `${n} km/h`
   if (f.unit === 'metres') return `${n.toLocaleString('en-GB')} ${n === 1 ? 'metre' : 'metres'}`
   if (f.unit === 'clock') return `${String(n).padStart(2, '0')}:00`
   if (f.unit === 'basisPoints') return `${(n / 100).toFixed(2)}%`
@@ -137,5 +139,19 @@ export function rulesDiff<T extends RuleValues>(g: RuleGroup<T>, before: T, afte
   return g.fields.filter(f => before[f.key] !== after[f.key]).map(f => ({ field: f.key, label: f.label, before: ruleValueWords(f, before[f.key]), after: ruleValueWords(f, after[f.key]) }))
 }
 
-/** The rules a booking, quote or change was made under, read back from its snapshot: missing (made before the setting) means the defaults, which were the code's values then */
-export const rulesAsMade = <T extends RuleValues>(g: RuleGroup<T>, snapshot: unknown): T => rulesFrom(g, snapshot)
+/**
+ * The rules a booking, quote or change was made under, read back from its
+ * snapshot: missing (made before the setting) means the defaults, which were
+ * the code's values then. A kept value of the right kind stands even if the
+ * bounds have narrowed since (bounds guard saves, not what was agreed, #661);
+ * one of the wrong kind, or a choice no longer offered, takes its default.
+ */
+export function rulesAsMade<T extends RuleValues>(g: RuleGroup<T>, snapshot: unknown): T {
+  const raw = (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot : {}) as Record<string, unknown>
+  const out = { ...g.defaults } as RuleValues
+  for (const f of g.fields) {
+    const v = raw[f.key]
+    if (f.kind === 'number' ? typeof v === 'number' && Number.isFinite(v) : f.options.some(o => o.value === v)) out[f.key] = v as number | string
+  }
+  return out as T
+}

@@ -7,7 +7,6 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
-import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /** GET /api/host/:slug/products/:id — one product with its schedule, publishing checks (#28), the bookable themes whose bundle names it (#428) and the partner's checks on file (#136) */
