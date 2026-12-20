@@ -3,7 +3,7 @@ import { planDay, planRequest, PLAN_REQUEST_HELP, type PlannedDay } from '../../
 import { planShareUrl } from '../../../catalogue/shared/utils/tripShare'
 import { searchExperiences } from '../../../booking/server/mcp/tools'
 import { startingStatus } from '../../../booking/shared/utils/holds'
-import { cedisText } from '../../shared/utils/concierge'
+import { CONCIERGE_LIMITS, cedisText } from '../../shared/utils/concierge'
 
 /**
  * What each concierge tool does (#61, D249): the same functions the planner,
@@ -29,6 +29,8 @@ export interface ToolContext {
   origin: string
   plan: ConciergePlan
   effects: ConciergeEffects
+  /** The most days one availability look covers (System → Concierge, #665) */
+  availabilityDays?: number
 }
 
 const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'meal', day_pass: 'day pass', stay_night: 'stay', transfer: 'transfer', add_on: 'extra' }
@@ -157,7 +159,9 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         })
       }
       case 'check_availability': {
-        const a = await v1Availability({ product: args.product, date: args.date, days: args.days, guests: args.guests, nights: args.nights })
+        // Never more days than System → Concierge allows, whatever the model asked (#665)
+        const days = args.days == null ? undefined : Math.min(Math.max(1, Math.round(Number(args.days)) || 1), ctx.availabilityDays ?? CONCIERGE_LIMITS.availabilityDays)
+        const a = await v1Availability({ product: args.product, date: args.date, days, guests: args.guests, nights: args.nights })
         return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
       }
       case 'price_plan': {

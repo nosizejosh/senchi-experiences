@@ -6,6 +6,7 @@ import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRule
 import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 import { GROUP_RULES } from '../../../layers/groups/shared/utils/groupRules'
 import { MEMORY_RULES } from '../../../layers/memories/shared/utils/memoryRules'
+import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
 import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 
@@ -76,9 +77,9 @@ describe('times of day, metres and steps (#660)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'groups', 'live_day', 'memories', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'concierge_limits', 'groups', 'live_day', 'memories', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
   })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())

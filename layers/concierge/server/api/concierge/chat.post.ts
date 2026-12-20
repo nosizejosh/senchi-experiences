@@ -1,6 +1,5 @@
 import { z } from '../../../../shared/app/utils/zod'
 import { clientIp } from '~~/server/utils/rateLimit'
-import { CONCIERGE_LIMITS } from '../../../shared/utils/concierge'
 import { conciergeTurn } from '../../utils/conciergeService'
 
 const slug = z.string().regex(/^[a-z0-9-]{2,80}$/)
@@ -9,7 +8,8 @@ const body = z.object({
   /** A random id this browser keeps, only to count 5 conversations a day (D237); stored hashed */
   device: z.string().regex(/^[A-Za-z0-9-]{16,64}$/),
   conversation: z.object({ id: z.string().uuid(), token: z.string().min(20).max(64) }).optional(),
-  message: z.string().trim().min(1).max(CONCIERGE_LIMITS.messageChars),
+  // System → Concierge's length is applied by the turn (#665); this is its highest bound
+  message: z.string().trim().min(1).max(2000),
   plan: z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     guests: z.number().int().min(1).max(200),
@@ -31,7 +31,7 @@ const body = z.object({
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
   const parsed = body.safeParse(await readBody(event).catch(() => null))
-  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Send the occasion, this browser\'s id, the message (up to 500 characters) and the plan on screen.' })
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Send the occasion, this browser\'s id, the message and the plan on screen.' })
   const origin = String(useRuntimeConfig().public.baseURL || getRequestURL(event).origin).replace(/\/$/, '')
   return conciergeTurn(parsed.data, clientIp(event), origin)
 })
