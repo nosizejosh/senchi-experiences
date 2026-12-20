@@ -19,6 +19,7 @@
  * NODE_ENV=production.
  */
 import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, person } from './lib/money-test.mjs'
@@ -95,8 +96,29 @@ const ask = (call, question, ip, more) => call('POST', '/api/manual/ask', { ques
 
 try {
   savedSpend = (await db.query(`SELECT * FROM help_spend WHERE month = $1`, [month])).rows[0] ?? null
-  savedSetting = (await db.query(`SELECT value FROM platform_setting WHERE key = 'help.ask'`)).rows[0]?.value ?? null
+  savedSetting = (await db.query(`SELECT value FROM platform_setting WHERE key IN ('help.ask', 'rules.ask_help')`)).rows[0]?.value ?? null
   if (savedSetting) throw new Error('Ask Help settings are already saved on this database: run this check on a test database only')
+
+  console.log('== migration 0082 keeps settings saved before the move (#670, D278)')
+  // 0082's own SQL on a stored help.ask and its history, inside a transaction that is rolled back
+  await db.query('BEGIN')
+  try {
+    const old = { capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: false, hosts: true, partners: false }
+    await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('help.ask', $1, now())`, [old])
+    await db.query(`INSERT INTO setting_change (id, key, before, after, reason) VALUES (gen_random_uuid(), 'help.ask', NULL, $1, 'ask-help-check migration')`, [old])
+    for (const statement of readFileSync(new URL('../supabase/migrations/0082_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
+    const copied = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.ask_help'`)).rows[0]?.value
+    const want = { capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: 'off', hosts: 'on', partners: 'off' }
+    check(JSON.stringify(Object.keys(want).map(k => copied?.[k])) === JSON.stringify(Object.values(want)) && Object.keys(copied ?? {}).length === 6, `the values are copied, true and false as on and off (got ${JSON.stringify(copied)})`)
+    const history = (await db.query(`SELECT before, after FROM setting_change WHERE key = 'rules.ask_help' AND reason = 'ask-help-check migration'`)).rows
+    check(history.length === 1 && history[0].before === null && history[0].after?.hosts === 'on' && history[0].after?.testers === 'off', `the history is copied (got ${JSON.stringify(history)})`)
+    for (const statement of readFileSync(new URL('../supabase/migrations/0082_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
+    const twice = Number((await db.query(`SELECT count(*) FROM setting_change WHERE key = 'rules.ask_help'`)).rows[0].count)
+    check(twice === 1, `run again, it copies nothing more (got ${twice} history rows)`)
+  }
+  finally {
+    await db.query('ROLLBACK')
+  }
   r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword }, '10.66.0.1')
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const testerId = await makePerson(tester, `ask-tester-${suffix}@example.test`, '10.66.1.1')
@@ -187,34 +209,46 @@ try {
   check(r.status === 403, `a tester: 403 (got ${r.status})`)
   const audit0 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
-  check(r.status === 200 && r.json?.status?.enabled === true && r.json.status.standIn === true && r.json.month?.state === 'over' && r.json.settings?.capCedis === 100 && r.json.settings.testers === true && r.json.settings.hosts === false, `the figures: on, stand-in, over the cap, the defaults (got ${r.status} ${r.text.slice(0, 200)})`)
+  check(r.status === 200 && r.json?.status?.enabled === true && r.json.status.standIn === true && r.json.month?.state === 'over' && r.json.month.capPesewas === 10_000, `the figures: on, stand-in, over the default GH₵100 cap (got ${r.status} ${r.text.slice(0, 200)})`)
   check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !r.text.includes('0177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
   const audit1 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   check(audit1 === audit0 + 1, 'opening the list is in the audit log')
   const adminEmail = adminEmails.split(',')[0].trim()
   twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0]?.two_factor_enabled === true
-  const next = { capCedis: 150, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: true, partners: false }
-  const basedOn = (await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')).json?.updatedAt ?? null
+  // The settings are `rules.ask_help` on D268's pattern (#670, D278)
+  r = await signedOut('GET', '/api/admin/rules/ask_help')
+  check(r.status === 401 || r.status === 403, `the settings signed out: refused (got ${r.status})`)
+  r = await tester('GET', '/api/admin/rules/ask_help', undefined, '10.66.1.1')
+  check(r.status === 403, `the settings for a tester: 403 (got ${r.status})`)
+  r = await admin('GET', '/api/admin/rules/ask_help', undefined, '10.66.0.1')
+  check(r.status === 200 && r.json?.settings?.capCedis === 100 && r.json.settings.testers === 'on' && r.json.settings.hosts === 'off' && r.json.settings.partners === 'off' && r.json.fields?.length === 6, `the settings: the defaults, six fields (got ${r.status} ${r.text.slice(0, 200)})`)
+  const basedOn = r.json?.updatedAt ?? null
+  const next = { capCedis: 150, alertPercent: 80, perPersonPerDay: 20, testers: 'on', hosts: 'on', partners: 'off' }
   if (!twoStepWas) {
-    r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+    r = await admin('PUT', '/api/admin/rules/ask_help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
     check(r.status === 403, `without two-step sign-in: 403 (got ${r.status})`)
     // The rest needs a sys-admin with two-step sign-in: the flag the server reads, set for this check and put back
     await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
   }
-  r = await admin('PUT', '/api/admin/ask-help', { settings: { ...next, capCedis: 5001 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
-  check(r.status === 422 && /capCedis/.test(r.text), `a cap out of bounds: 422 (got ${r.status} ${r.text.slice(0, 100)})`)
-  r = await admin('PUT', '/api/admin/ask-help', { settings: { ...next, hosts: 'yes' }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  r = await admin('PUT', '/api/admin/rules/ask_help', { settings: { ...next, capCedis: 5001 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  check(r.status === 422 && /Monthly cap/.test(r.text), `a cap out of bounds: 422 (got ${r.status} ${r.text.slice(0, 100)})`)
+  r = await admin('PUT', '/api/admin/rules/ask_help', { settings: { ...next, hosts: true }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
   check(r.status === 422, `a setting of the wrong kind: 422, not the default (got ${r.status})`)
-  r = await admin('PUT', '/api/admin/ask-help', { settings: { capCedis: 150 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  r = await admin('PUT', '/api/admin/rules/ask_help', { settings: { capCedis: 150 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
   check(r.status === 422, `every setting must be sent: 422 (got ${r.status})`)
-  r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn: '2020-01-01T00:00:00.000Z' }, '10.66.0.1')
+  r = await admin('PUT', '/api/admin/rules/ask_help', { settings: next, reason: 'ask-help-check', basedOn: '2020-01-01T00:00:00.000Z' }, '10.66.0.1')
   check(r.status === 409, `a stale version: 409 (got ${r.status})`)
-  r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
-  check(r.status === 200 && r.json?.changes?.includes('Ask Help monthly cap (GH₵): 100 → 150') && r.json.changes.includes('Offered to hosts: off → on'), `a save: 200 with its changes (got ${r.status} ${r.text.slice(0, 160)})`)
+  r = await admin('PUT', '/api/admin/rules/ask_help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  const said = (r.json?.changes ?? []).map(c => `${c.label}: ${c.before} → ${c.after}`)
+  check(r.status === 200 && said.includes('Monthly cap: GH₵100 → GH₵150') && said.includes('Offered to hosts: Off → On'), `a save: 200 with its changes (got ${r.status} ${r.text.slice(0, 160)})`)
   saved = true
-  r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
+  r = await admin('GET', '/api/admin/rules/ask_help', undefined, '10.66.0.1')
   check(r.json?.settings?.capCedis === 150 && r.json.history?.[0]?.reason === 'ask-help-check' && r.json.history[0].changes.length === 2, `the history has who, why and what changed (got ${JSON.stringify(r.json?.history?.[0])})`)
-  const audited = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.ask_settings_changed' AND details LIKE '%ask-help-check%'`)).rows[0].count)
+  r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
+  check(r.json?.month?.capPesewas === 15_000, `the month's figures follow the new cap (got ${r.json?.month?.capPesewas})`)
+  r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn: null }, '10.66.0.1')
+  check(r.status === 404 || r.status === 405, `the old address no longer saves (got ${r.status})`)
+  const audited = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.ask_help' AND details LIKE '%ask-help-check%'`)).rows[0].count)
   check(audited >= 1, 'the save is in the audit log')
   // The host is offered it within 15 seconds (each process keeps the settings that long)
   await new Promise(res => setTimeout(res, 16_000))
@@ -230,8 +264,8 @@ catch (e) {
 finally {
   if (!twoStepWas) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmails.split(',')[0].trim()])
   if (saved && !savedSetting) {
-    await db.query(`DELETE FROM platform_setting WHERE key = 'help.ask'`)
-    await db.query(`DELETE FROM setting_change WHERE key = 'help.ask' AND reason = 'ask-help-check'`)
+    await db.query(`DELETE FROM platform_setting WHERE key = 'rules.ask_help'`)
+    await db.query(`DELETE FROM setting_change WHERE key = 'rules.ask_help' AND reason = 'ask-help-check'`)
   }
   if (made.length) {
     await db.query(`DELETE FROM help_question WHERE user_id = ANY($1::text[])`, [made])

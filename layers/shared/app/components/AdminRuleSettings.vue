@@ -12,8 +12,10 @@
 import { ruleClockWords, ruleValueWords, type NumberField, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
 
 const props = defineProps<{ group: string, host?: string }>()
+/** After a save, for a page that shows figures the rules change (Ask Help's cap) */
+const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-interface Answer { key: string, title: string, inSentence?: string, intro: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, inSentence?: string, intro: string, noun: string, applies: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const url = computed(() => props.host ? `/api/host/${props.host}/rules/${props.group}` : `/api/admin/rules/${props.group}`)
 const { data: current, refresh, error } = await useFetch<Answer>(url, { key: `admin-rules-${props.host ?? 'platform'}-${props.group}` })
 /** A host's page: the platform's values are the "default"; only the owner changes them */
@@ -26,7 +28,7 @@ const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
 const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
-const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', clock: ':00 (Accra)', basisPoints: 'hundredths of a % (195 is 1.95%)' })[f.unit] : ''
+const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', cedis: 'cedis', clock: ':00 (Accra)', basisPoints: 'hundredths of a % (195 is 1.95%)' })[f.unit] : ''
 /** A time of day is picked from its steps, "08:00" to "20:00" */
 const times = (f: NumberField) => {
   const out: Array<{ label: string, value: number }> = []
@@ -42,10 +44,11 @@ async function save() {
   busy.value = true
   try {
     await $fetch(url.value, { method: 'PUT', body: { settings: draft.value, reason: reason.value, basedOn: current.value?.updatedAt ?? null } })
-    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: current.value?.appliesTo ?? 'New bookings and asks follow them; earlier ones keep theirs.' })
+    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: current.value?.appliesTo ?? current.value?.applies })
     reviewing.value = false
     reason.value = ''
     await refresh()
+    emit('saved')
   }
   catch (e) {
     toast.add({ title: 'Not saved', description: (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong', color: 'error' })
@@ -118,7 +121,7 @@ async function usePlatform() {
       </template>
     </div>
 
-    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.title.toLowerCase()}?`" :description="current.appliesTo ?? 'New bookings and asks follow them; earlier ones keep theirs.'" @update:open="v => reviewing = v">
+    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.noun}?`" :description="current.appliesTo ?? 'current.applies'" @update:open="v => reviewing = v">
       <template #body>
         <p v-if="current.reviewNote" class="mb-3 rounded-md bg-warning/10 p-2 text-sm text-warning" data-review-note>{{ current.reviewNote }}</p>
         <ul class="mb-3 space-y-1 text-sm">

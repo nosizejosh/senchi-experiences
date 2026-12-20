@@ -26,6 +26,7 @@ const L = CONCIERGE_LIMITS
 export const CONCIERGE_LIMIT_RULES: RuleGroup<ConciergeLimitRules> = {
   key: 'concierge_limits',
   title: 'The concierge\'s limits',
+  applies: 'They apply from the next guest message.',
   intro: 'How much one guest can ask of the AI concierge, and how much each answer may cost (D237, D251). They keep the monthly cap from being spent by a few people. A change applies from the next message.',
   fields: [
     { key: 'turnsPerConversation', kind: 'number', label: 'Messages in one conversation', help: 'Then the guest is told to shape the plan themselves.', unit: 'count', min: 5, max: 50 },

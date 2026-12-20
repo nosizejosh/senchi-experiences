@@ -38,6 +38,7 @@ How to write it:
 
 **Ask Help in System → Concierge**
 - Ask Help's switch (`NUXT_HELP_ASK_ENABLED`), its own monthly cap (GH₵100), alert, 20 questions a person a day and who is offered it (testers on, hosts and partners off), and the last 30 days' questions, unanswered first, audited (#666, D269).
+- Its settings are on the same card as System's other settings (two-step sign-in, a reason, a history), so they are changed and reviewed like every other business rule (#670, D278). Plan: Help and What's new, H new (sys-admin).
 
 **System → Reminders**
 - When reminders and alerts go, as settings with today's values as defaults: push reminders (2 days ahead, 08:00 to 20:00), split payers' last reminder (3 hours) and the organiser's Remind (once in 6 hours), partner checks running out (30 days) and caught up (3 days), an occasion's bundle email again (3 days), and the trip on the day's late pick-up (15 minutes), near the meeting place (300 metres) and end (3 hours). Two-step sign-in, a reason and a history; from the next run (#660, D274). Plan: reminders and offline, F new.

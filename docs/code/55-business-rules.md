@@ -23,7 +23,7 @@ A group's review before a save says what follows a change: "New bookings and ask
 | Gift cards (amounts, validity, refund and extend windows, tries, alerts), referrals (offs, rewards, yearly cap) and affiliates (share, link days, smallest payout GH₵50) | `layers/booking/shared/utils/codes.ts` `DEFAULT_CODE_SETTINGS` | System → Gift cards and codes → Settings | D170, D171 |
 | Taxes and withholding: rates, items, what guests see, gift cards' tax point, thresholds | `layers/catalogue/shared/utils/tax.ts` `DEFAULT_TAX_SETTINGS` | System → Taxes | D215, D216 |
 | The concierge's monthly cap, alert percent and model rates | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_DEFAULTS`, `BOUNDS` | System → Concierge | D251 |
-| Ask Help's monthly cap, alert percent, questions a person a day, and who gets it (testers, hosts, partners) | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_DEFAULTS`, `ASK_HELP_BOUNDS` | System → Concierge, Ask Help (`help.ask`) | D269 |
+| Ask Help's monthly cap (GH₵100), email at (80%), questions a person a day (20), and who gets it (testers on, hosts and partners off; guests stay off, D239) | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_DEFAULTS`; `layers/manual/shared/utils/askHelpRules.ts` `ASK_HELP_RULES` | System → Concierge, Ask Help (`rules.ask_help`; was `help.ask`) | D269, D278 (#670) |
 | Testers' pay: rate, bonus, caps, hours | `layers/testlab/shared/utils/labPay.ts` `DEFAULT_LAB_PAY` | System → Test Lab | D64 |
 | The stay suggestions' points | `layers/catalogue/shared/utils/staySuggest.ts` `DEFAULT_WEIGHTS` | System → Suggestions (`stay_suggest.weights`) | #216 |
 | A partner's cancellation scale (what the partner keeps, by days before) | `server/database/schema/organization.ts` `D9_SCALE` (the default for a new partner); `layers/booking/shared/utils/payouts.ts` `D9_PARTNER_SCALE` (the payout list's fallback for a partner with none) | Each partner's terms (Organisations) | D9 |
@@ -47,7 +47,6 @@ A group's review before a save says what follows a change: "New bookings and ask
 | People who may join one shared plan (members, not the list) | 200 | inline in `layers/groups/server/api/groups/[code]/join.post.ts` | platform | 10 to 200 (a day is priced for 200) | later (#650) |
 | Guest data is forgotten after; albums after; a shared plan's data after; a trip's link works after the trip for; a booking link at least | 24 months; 13 months (380 days); 60 days; 60 days; 14 days | `layers/booking/shared/utils/retention.ts` `GUEST_RETENTION_MONTHS`, `MEMORY_RETENTION_MONTHS`; inline in `layers/memories/server/utils/memoryRetention.ts`; `layers/groups/server/utils/groupData.ts` `FORGET_AFTER_DAYS`; inline in `layers/booking/server/api/trips/[token].get.ts` and `layers/booking/server/utils/bookingLink.ts` | platform | the privacy notice quotes each: the batch makes the notice read the setting, and a change publishes a new notice version (D267: "keeps guests' data or the law safe" only for the lower limits the law sets) | 9 Retention (#664) |
 | The concierge's conversations are kept after the last message | 30 days | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`keepDays`) | platform | follows the privacy notice (batch 9) | 9 Retention (#664) |
-| Ask Help's limits: question length, manual sections sent, characters a section and in all, output tokens, answer length | 300 characters; 5; 4,000 and 12,000 characters; 700 tokens; 2,000 characters | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` | platform | cost and abuse bounds beside its cap, as the concierge's | 10 Concierge (#665) |
 
 ## 3. Fixed guarantees: stay code (D193, D267)
 
@@ -63,6 +62,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | A consent token lasts 8 days; a consent time may be at most 5 minutes ahead or 24 hours behind | `layers/themes/server/utils/consentToken.ts` `CONSENT_TOKEN_DAYS`; inline in `layers/themes/server/utils/consentToken.ts`, `layers/themes/server/utils/consentTime.ts` | the record of consent the law asks for |
 | Interest sign-ups: 5 an address in 10 minutes | inline in `layers/themes/server/api/interest/index.post.ts` | abuse |
 | The concierge takes at most 10 messages a minute from one address | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`messagesPerMinute`) | abuse (D251, D277) |
+| Ask Help takes at most 6 questions a minute from one person | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`perMinute`) | abuse, under the daily limit that is a setting (D269, D278) |
+| Ask Help's questions and answers are kept 30 days, then deleted | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`keepDays`) | people's data: D269 fixed it with what is sent; #664 may reopen it beside the concierge's 30 days, with the privacy notice |
 | A swap in a shared plan closes at least 10 minutes ahead | inline in `layers/groups/server/api/groups/[code]/act.post.ts` | a vote can't be closed before people see it |
 
 ## 4. Technical limits and units: not business rules
@@ -71,6 +72,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | --- | --- | --- |
 | `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |
+| `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
 | `MB` | `layers/memories/shared/utils/memoryLimits.ts` | bytes in a megabyte |
 | `PAGE` | `layers/booking/server/utils/staffBookings.ts`, `layers/customers/server/utils/guestsQuery.ts` | rows a page |

@@ -10,7 +10,7 @@
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
 /** `clock`: an hour of the day in Accra (GMT), 0 to 23, read as "07:00"; `basisPoints`: hundredths of a percent, 195 read as "1.95%" */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'seconds' | 'megabytes' | 'time' | 'clock' | 'basisPoints'
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'seconds' | 'megabytes' | 'time' | 'cedis' | 'clock' | 'basisPoints'
 
 interface FieldBase {
   key: string
@@ -42,6 +42,10 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   title: string
   /** What these rules are for, and when a change applies */
   intro: string
+  /** The title inside a sentence ("Save … ?"), when lower case would spoil a name; the title in lower case by default */
+  noun?: string
+  /** What a saved change applies to, said after saving; by default new bookings and asks, earlier ones keeping theirs */
+  applies?: string
   fields: RuleField[]
   defaults: T
   /** A check across fields; null when they fit together */
@@ -62,9 +66,12 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
 
 /** The platform setting a group is stored as, or one host's own (`@<organisation id>`) */
 /** The group's title inside a sentence: "Save weather changes?", "Save Paystack fees and transfers?" */
-export const titleInSentence = (g: { title: string, inSentence?: string }) => g.inSentence ?? g.title.toLowerCase()
+export const titleInSentence = (g: { title: string, inSentence?: string, noun?: string }) => g.inSentence ?? g.noun ?? g.title.toLowerCase()
 
 export const rulesKey = (g: { key: string }, host?: string | null) => host ? `rules.${g.key}@${host}` : `rules.${g.key}`
+/** The same, by its older name (#670) */
+export const rulesNoun = titleInSentence
+export const RULES_APPLY = 'New bookings and asks follow them; earlier ones keep theirs.'
 
 const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   hours: ['hour', 'hours'],
@@ -79,6 +86,7 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   seconds: ['second', 'seconds'],
   megabytes: ['', ''],
   time: ['', ''],
+  cedis: ['', ''],
   clock: ['', ''],
   basisPoints: ['', '']
 }
@@ -91,6 +99,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.kind === 'choice') return f.options.find(o => o.value === v)?.label ?? String(v)
   const n = Number(v)
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
+  if (f.unit === 'cedis') return `GH₵${n.toLocaleString('en-GB')}`
   if (f.unit === 'percent') return `${n}%`
   if (f.unit === 'time') return ruleClockWords(n)
   if (f.unit === 'kmh') return `${n} km/h`
