@@ -55,7 +55,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| Places held while the guest pays | 15 minutes | 10 to 60 minutes |
+| Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
 | Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
 | Groups larger than this ask for a quote | 10 | 2 to 100 |
 | How far ahead people can book | 548 days (18 months) | 30 to 730 days |

@@ -931,7 +931,7 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 60 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -942,10 +942,10 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 
 ### T3. Bounds, and nothing further ahead than people can book · 3 min · sysadmin
 **Steps:**
-1. Try to type 9 in **Places held** and 731 in **How far ahead people can book**.
+1. Try to type 9 and 31 in **Places held** and 731 in **How far ahead people can book**.
 2. Set **How far ahead people can book** to 100 (departures still 120) and save with a reason.
 
-**Expected:** 1: each field stops at its bound (10, 730). 2: "Not saved": "Departures can't be made further ahead than people can book." Nothing changes until departures are 100 or fewer.
+**Expected:** 1: each field stops at its bound (10, 30, 730). 2: "Not saved": "Departures can't be made further ahead than people can book." Nothing changes until departures are 100 or fewer.
 
 ### T4. The new hold time in the terms and on a booking · 4 min · sysadmin
 **Steps:**
