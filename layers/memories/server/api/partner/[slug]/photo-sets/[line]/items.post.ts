@@ -1,6 +1,7 @@
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { SMALL_MAX_BYTES } from '../../../../../../shared/utils/memories'
 import { MB, albumLimitsOf, limitWords } from '../../../../../../shared/utils/memoryLimits'
+import { albumRules } from '../../../../../utils/memoryData'
 import { addItem } from '../../../../../utils/memoryStore'
 import { partnerAlbum, requirePhotoSet } from '../../../../../utils/memoryPartner'
 

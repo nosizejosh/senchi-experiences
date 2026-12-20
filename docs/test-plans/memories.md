@@ -388,13 +388,16 @@ An album keeps the limits it had when its first photo or clip came. For I2 to I5
 
 ### I4. The guest of honour's invite follows the album's days · 6 min · guest
 **Steps:**
-1. Before I2's first item, set **The guest of honour's invite works for** to 2 days (or, after it, make a third new plan with this set first). Make that plan a surprise and add a photo.
+1. Set **The guest of honour's invite works for** to 2 days (reason "I4"). Make a third new plan (as 0.1), make it a surprise, and add a photo to its album.
 2. As the organiser, **Invite** the guest of honour and **Make the link**.
 
 **Expected:** the sheet says the link "works for 2 days", and "Works until" is two days from now.
 
 ### I5. A photographer's set · 6 min · backoffice
-**Steps:** On a plan whose album started after **A photographer's set holds** was set to 20, as the photographer (section E's set-up) open **Trips → Photos for the group** for that trip.
+**Steps:**
+1. Set **A photographer's set holds** to 20 (reason "I5").
+2. Make a fourth new plan (as 0.1) whose trip has a stop from the photographer's product (section E's set-up), with nothing in its album yet.
+3. As the photographer open **Trips → Photos for the group** for that trip and add 21.
 
 **Expected:** "… from you (up to 20)"; the 21st item is refused, "Your set has 20, the most a photographer's set can hold. Take one back to add another."
 

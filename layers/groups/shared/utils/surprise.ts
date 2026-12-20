@@ -111,7 +111,8 @@ export interface SurpriseView {
  * What the guest of honour's link shows at `now`. Before the first day: the
  * teaser only, no stops (not even how many). From the first day: every stop,
  * each either opened (what, when, where) or sealed (when it opens and the
- * organisers' clue). A stop opens 30 minutes before it starts (`each`), at
+ * organisers' clue). A stop opens `openBefore` minutes before it starts (`each`,
+ * the surprise's own, 30 by default, #662), at
  * the reveal time (`all`), when an organiser opens it early, or once the trip
  * is over. Never prices, partners' answers or the group's names.
  */

@@ -23,9 +23,8 @@ describe('the group size', () => {
   it('joining fills an unnamed place, then adds one', () => {
     expect(sizeAfter(6, 0, 1)).toBe(6)
     expect(sizeAfter(6, 5, 6)).toBe(6)
-    // The list's limit is System → Groups and split payment's (#662): 200 by default
-    expect(sizeAfter(200, 200, 201)).toBe(200)
-    expect(sizeAfter(20, 20, 21, 20)).toBe(20)
+    // A lowered list limit (#662) never shrinks the group: only the quote engine's 200 caps it
+    expect(sizeAfter(30, 15, 15)).toBe(30)
     expect(sizeAfter(6, 6, 7)).toBe(7)
     expect(sizeAfter(200, 200, 201)).toBe(200)
   })

@@ -233,6 +233,9 @@ export default defineEventHandler(async (event) => {
         const [row] = await tx.select({ surprise: groupPlan.surprise, surpriseCode: groupPlan.surpriseCode, surprisePhoneKey: groupPlan.surprisePhoneKey }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const next = checkSurprise(a, row?.surprise ?? null)
         if (typeof next === 'string') throw bad(next)
+        // The minutes a stop opens before it starts are kept with the surprise when it is made (#662, D273): a later change to the setting doesn't move them
+        next.openBefore = row?.surprise ? row.surprise.openBefore : (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes
+        if (next.openBefore == null) delete next.openBefore
         let key = row?.surprisePhoneKey ?? null
         if (a.phone !== undefined) {
           if (a.phone.trim() === '') key = null

@@ -18,7 +18,7 @@ import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
-import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
+import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
@@ -256,10 +256,13 @@ export async function changeRoster(groupId: string, change: (tx: Tx, people: Tra
     const before = await rosterOf(tx, groupId)
     await change(tx, before)
     const after = await rosterOf(tx, groupId)
-    // System → Groups and split payment's limit (#662, D273)
-    const { rosterMax } = await rulesNow(GROUP_RULES)
-    const guests = sizeAfter(g.plan.guests, before.length, after.length, rosterMax)
-    if (after.length > guests) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
+    const guests = sizeAfter(g.plan.guests, before.length, after.length)
+    // System → Groups and split payment's limit stops adding (#662, D273); a list already longer keeps its names and can still be edited
+    if (after.length > before.length) {
+      const { rosterMax } = await rulesNow(GROUP_RULES)
+      if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
+    }
+    if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
     const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
     let next = applyRoster({ ...g.plan, guests }, after, stays)
     // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
@@ -523,7 +526,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
     booking: await bookingFor(g, me),
-    surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
+    surprise: g.surprise ? { ...g.surprise, openBefore: g.surprise.openBefore ?? GROUP_RULES.defaults.surpriseOpenBeforeMinutes, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
     locked: false
   }
@@ -573,7 +576,8 @@ function lockedView(g: GroupRow): GroupView {
 export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
   if (!g.surprise || g.forgottenAt) return null
   const stops = await planStops(g.plan, g.id)
-  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes)
+  // The minutes the surprise was made with (#662, D273); one made before has none: the default then
+  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, g.surprise.openBefore)
 }
 
 /* ----- Forgetting (D160) ----- */
@@ -628,7 +632,7 @@ export async function leaveGroup(groupId: string, memberId: string) {
       await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.id, mine.id))
       const after = before.filter(r => r.id !== mine.id)
       const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
-      const smaller = sizeAfter(g.plan.guests, before.length, after.length, (await rulesNow(GROUP_RULES)).rosterMax)
+      const smaller = sizeAfter(g.plan.guests, before.length, after.length)
       let next = applyRoster({ ...g.plan, guests: smaller }, after, stays)
       if ('error' in next) next = applyRoster(g.plan, after, stays)
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))

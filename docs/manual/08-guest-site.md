@@ -74,7 +74,7 @@ A guest can share their plan with a group (#99, D160). Under the day in the plan
 An organiser can make a plan a surprise (a birthday, a proposal, an anniversary) with **Make it a surprise** on the group page (#134, D180):
 
 - They give the guest of honour's first name, what their link says ("Keep Saturday free."), what to wear if they like, and whether the link shows the date and the pick-up time. They can add the guest of honour's number, so it can't join the plan.
-- **Send their link** gives the guest of honour a link of their own (`/s/<code>`). Before the day it shows the teaser and a countdown. On the day it lists the stops sealed, each with the organisers' clue, and opens each one 30 minutes before it starts (System → Groups and split payment) (or all at once at a time the organisers choose). Organisers can open any stop early from the stop, or everything with **Open it all now**.
+- **Send their link** gives the guest of honour a link of their own (`/s/<code>`). Before the day it shows the teaser and a countdown. On the day it lists the stops sealed, each with the organisers' clue, and opens each one 30 minutes before it starts (by default: System → Groups and split payment sets the minutes, kept with each surprise when it is made) (or all at once at a time the organisers choose). Organisers can open any stop early from the stop, or everything with **Open it all now**.
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
 

@@ -15,8 +15,10 @@
  *   (`partsByChoices()`). The parts and the unnamed places add up to the
  *   total exactly.
  */
-import { GROUP_RULES } from './groupRules'
 import type { GroupPlanShape } from './groupPlan'
+
+/** The most guests the quote engine prices a day for (`planRequest`): a group never grows past it. System's list limit (#662) only stops adding */
+export const GUESTS_MAX = 200
 
 /** A person's note: what the organisers should know, short */
 export const ROSTER_NOTE_MAX = 200
@@ -37,8 +39,8 @@ export function cleanNote(raw: unknown): string | null | false {
  * joining fills an unnamed place first, otherwise adds one; dropping out
  * takes the place away, never below the names left or 1.
  */
-export function sizeAfter(guests: number, before: number, after: number, rosterMax = GROUP_RULES.defaults.rosterMax): number {
-  if (after >= before) return Math.min(rosterMax, Math.max(guests, after))
+export function sizeAfter(guests: number, before: number, after: number): number {
+  if (after >= before) return Math.min(GUESTS_MAX, Math.max(guests, after))
   return Math.max(1, after, guests - (before - after))
 }
 

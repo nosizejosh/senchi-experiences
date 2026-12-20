@@ -48,6 +48,7 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 | The launch cancellation terms (a full refund 14 days or more before, half 7 to 13, none under 7) when neither the stop nor the occasion has its own | 14/100, 7/50, 0/0 | `layers/catalogue/shared/utils/cancellation.ts` `LAUNCH_TERMS` | platform | tiers 0 to 90 days, 0 to 100%, never beating the partner's (D9) | 4 Terms and fees (#659) |
 | Paystack's fee in Ghana, grossed into net-rate prices | 1.95% | `layers/catalogue/shared/utils/pricing.ts` `PAYSTACK_FEE_GH` | platform | 0 to 5% (Paystack's published rate) | 4 Terms and fees (#659) |
 | The largest payout sent as one transfer; above it, pay by hand | GH₵20,000 | `layers/booking/server/utils/payoutList.ts` `TRANSFER_CAP_PESEWAS` | platform | GH₵100 to Paystack's own transfer limit | 4 Terms and fees (#659) |
+| People who may join one shared plan (members, not the list) | 200 | inline in `layers/groups/server/api/groups/[code]/join.post.ts` | platform | 10 to 200 (a day is priced for 200) | later (#650) |
 | A group's budget and a company's allowance can't pass | GH₵1,000,000 | `layers/groups/shared/utils/groupMoney.ts` `BUDGET_MAX_PESEWAS`; `layers/booking/shared/utils/corporate.ts` `ALLOWANCE_MIN_PESEWAS`, `ALLOWANCE_MAX_PESEWAS` | platform | the bounds of a setting each group or company sets | 8 Companies and credit (#663) |
 | A rate card lasts at most | 366 days | `layers/booking/shared/utils/corporate.ts` `CARD_MAX_DAYS` | platform | 30 to 730 days | 8 Companies and credit (#663) |
 | Credit: longest terms, smallest and largest limit | 60 days; GH₵1; GH₵1,000,000 | `layers/booking/shared/utils/credit.ts` `CREDIT_DAYS_MAX`, `CREDIT_LIMIT_MIN`, `CREDIT_LIMIT_MAX` | platform | 7 to 120 days; the limits' own bounds | 8 Companies and credit (#663) |
@@ -76,6 +77,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | --- | --- | --- |
 | `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/booking/server/utils/moveBooking.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/api/stays/suggest.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/server/utils/v1Read.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |
+| `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
 | `MB` | `layers/memories/shared/utils/memoryLimits.ts` | bytes in a megabyte |
 | `PAGE` | `layers/booking/server/utils/staffBookings.ts`, `layers/customers/server/utils/guestsQuery.ts` | rows a page |
 | `CAME_LIMIT` | `layers/booking/server/utils/staffBookings.ts` | rows read for a report |

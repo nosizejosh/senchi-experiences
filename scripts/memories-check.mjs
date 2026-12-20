@@ -525,8 +525,10 @@ try {
     await new Promise(r => setTimeout(r, 16_000))
     r = await add(N.code, nanaKey, jpeg(2))
     check(r.status === 409, `with 100 set since, the album still stops at its own 10 (${r.status})`)
+    // An album with items from before the setting keeps none: it reads as the defaults
+    await db.query('UPDATE group_plan SET memory_rules = NULL WHERE id = $1', [O.id])
     v = await view(O.code, oforiKey)
-    check(v?.limits?.member === 60 && v.limits.clipSeconds === 30, `an album that started under the defaults keeps them (${JSON.stringify(v?.limits)})`)
+    check(v?.limits?.member === 60 && v.limits.clipSeconds === 30, `an album with items from before keeps the defaults (${JSON.stringify(v?.limits)})`)
   }
 
   if (process.env.SERVER_LOG) {

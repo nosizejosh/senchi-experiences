@@ -737,21 +737,26 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 ### N1. The settings and their defaults · 2 min · sysadmin
 **Steps:** Open **System → Groups and split payment** and scroll below the split payment's settings.
 
-**Expected:** a **Shared plans** card: **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes).
+**Expected:** a **Shared plans** card: **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused).
 
 ### N2. The list stops at the set number · 6 min · guest
 **Steps:**
 1. Set **People a plan's list can name** to 10 (reason "N2").
 2. On a shared plan, **Who's coming** with 10 names (section F), tap **Add someone** for an eleventh.
 
-**Expected:** "The list is full: a plan can name 10 people." The ten stay. With a list already longer than 10, nobody is taken off; only adding stops.
+**Expected:** "The list is full: a plan can name 10 people." The ten stay.
+
+3. On a plan priced for 30 guests with 15 names, set the limit to 10, then change one person's note and their stops.
+
+**Expected:** both save; nobody is taken off and the plan stays for 30 guests. Only adding a name is refused.
 
 ### N3. A surprise's stops open at the set time · 5 min · guest
 **Steps:**
 1. Set **A surprise's stop opens before it starts** to 60 minutes (reason "N3").
-2. As an organiser open **Make it a surprise** (section H), and on the trip day open the guest of honour's link (section I).
+2. As an organiser open **Make it a surprise** (section H) on a plan that isn't one yet, make it, and on the trip day open the guest of honour's link (section I).
+3. Set the minutes back to 30, and reload both.
 
-**Expected:** 2: "One stop at a time, 60 minutes before each"; each sealed stop says "Sealed until" an hour before it starts (with the default, half an hour).
+**Expected:** 2: the sheet says "One stop at a time, 60 minutes before each", the group page "each stop opens 60 minutes before it starts"; each sealed stop says "Sealed until" an hour before it starts. 3: still an hour: the surprise kept the minutes it was made with. A surprise made before this keeps 30.
 
 ### N4. Put them back · 1 min · sysadmin
 **Steps:** Set both back to their defaults, with the reason "Back to defaults".

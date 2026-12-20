@@ -8,6 +8,8 @@ import { planStops } from '../../../groups/server/utils/groupData'
 import { CLIENT_ID, MEMORY_EXT, MEMORY_WORDS, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
 import type { Album } from './memoryData'
 import { albumRules, itemCounts } from './memoryData'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
+import { MEMORY_RULES } from '../../shared/utils/memoryRules'
 import { MB, MEMORY_DEFAULTS, albumLimitsOf, limitWords, type AlbumLimits } from '../../shared/utils/memoryLimits'
 
 /**
@@ -105,7 +107,13 @@ export async function addItem(a: Album, n: NewItem, opts: { partner?: string } =
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`memories:${a.group.id}`}))`)
       const [dup] = await tx.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
       if (dup) return { id: dup.id, again: true }
-      const full2 = limit(await itemCounts(tx, a.group.id, a.me.id))
+      // Another first item may have kept the album's limits meanwhile: count against those (#662)
+      const [kept] = await tx.select({ rules: groupPlan.memoryRules }).from(groupPlan).where(eq(groupPlan.id, a.group.id)).limit(1)
+      const inLock = kept?.rules ? albumLimitsOf(rulesAsMade(MEMORY_RULES, kept.rules)) : l
+      const wordsIn = limitWords(inLock)
+      const full2 = opts.partner
+        ? (n2 => n2.member >= inLock.partner ? wordsIn.partner : null)(await itemCounts(tx, a.group.id, a.me.id))
+        : (n2 => n2.member >= inLock.member ? wordsIn.member : n2.group >= inLock.group ? wordsIn.group : null)(await itemCounts(tx, a.group.id, a.me.id))
       if (full2) throw refuse(409, full2)
       await tx.insert(memoryItem).values({
         id, groupId: a.group.id, memberId: a.me.id, kind: c.kind, stop, takenAt: taken, seconds: c.seconds,
@@ -114,7 +122,7 @@ export async function addItem(a: Album, n: NewItem, opts: { partner?: string } =
         ...opts.partner ? { shelf: 'partner', supplierOrganizationId: opts.partner } : {}
       })
       // The first item keeps the album's limits from now on
-      if (!a.group.memoryRules) await tx.update(groupPlan).set({ memoryRules: rules }).where(and(eq(groupPlan.id, a.group.id), isNull(groupPlan.memoryRules)))
+      if (!kept?.rules) await tx.update(groupPlan).set({ memoryRules: rules }).where(and(eq(groupPlan.id, a.group.id), isNull(groupPlan.memoryRules)))
       return { id, again: false }
     })
     if (added.again) {

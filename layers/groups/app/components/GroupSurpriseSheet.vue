@@ -9,8 +9,8 @@
 import { groupError, useGroupApi, type GroupView } from '../composables/useGroup'
 
 const props = defineProps<{ view: GroupView, code: string }>()
-/* System → Groups and split payment's (#662) */
-const opensBefore = computed(() => props.view.surpriseOpensBefore)
+/* The surprise's own minutes once made, else System → Groups and split payment's, which making it keeps (#662) */
+const opensBefore = computed(() => props.view.surprise?.openBefore ?? props.view.surpriseOpensBefore)
 const emit = defineEmits<{ changed: [], close: [] }>()
 
 const api = useGroupApi(props.code)

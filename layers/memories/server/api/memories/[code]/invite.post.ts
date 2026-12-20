@@ -11,7 +11,7 @@ import { albumRules, hashInviteToken, newInviteToken, requireAlbum } from '../..
  * honour into the album (#588, D258), from the trip's first day while the
  * album is open. The guest of honour isn't a member of the plan (D180), so
  * this is their only way in. Answers { path, expiresAt, forName }: the link
- * `/m/<token>` works once, on the phone that taps Open the album, for 7 days
+ * `/m/<token>` works once, on the phone that taps Open the album, for the album's invite days (7 by default, #662)
  * (never past the album's end). A new invite ends the album's unused ones,
  * so only the latest link works. 403 for a member who isn't an organiser,
  * 409 when the plan isn't a surprise. Audited with ids; the token is never
