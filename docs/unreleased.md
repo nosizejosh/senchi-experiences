@@ -6,10 +6,7 @@ How to write it:
 
 - A pull request that changes something a person can do adds its line here, in the group it belongs to.
 - A group starts with a bold label on its own line. Say who reads it with a comment on that line: `<!-- for: tester, host, partner -->`, or `everyone`. A group without one is shown only to sys-admins, so platform notes never reach hosts by mistake.
-- **Where Senchi is** <!-- for: tester, guest -->
-- Every word that says where Senchi is now matches the brief: a walled garden retreat on the Accra–Akosombo road, about 90 minutes from Accra and 15 minutes from the Volta lake. What AI assistants read no longer says "about two hours from Accra" or "Senchi on the Volta"; a night on the planner is "The night", not "by the Volta"; the booked page says "See you at Senchi"; the shared plan, the live day and Near you say "at Senchi, near the Volta". A test fails any of the old wording coming back. The occasion named "A stay by the Volta" keeps its name until Josh decides (#646).
-
-**Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
+- **Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
@@ -64,6 +61,9 @@ How to write it:
 
 **System → Concierge**
 - The concierge's limits are settings beside its cap, defaulting to today's: 20 messages a conversation, 5 conversations a phone and 30 an address a day, 6 model calls a message, 500 and 1,200 characters, 500 tokens, 20 seconds, 14 days an availability look. Messages a minute stays fixed (#665, D277). Plan: concierge, G new.
+
+**Where Senchi is** <!-- for: everyone -->
+- Every word that says where Senchi is now matches the brief: a walled garden retreat on the Accra–Akosombo road, about 90 minutes from Accra and 15 minutes from the Volta lake. What AI assistants read no longer says "about two hours from Accra" or "Senchi on the Volta"; a night on the planner is "The night", not "by the Volta"; the booked page says "See you at Senchi"; the shared plan, the live day and Near you say "at Senchi, near the Volta". A test fails any of the old wording coming back. The occasion named "A stay by the Volta" keeps its name until Josh decides (#646).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: back office](test-plans/back-office.md): N (new)
