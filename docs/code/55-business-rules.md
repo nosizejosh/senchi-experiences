@@ -4,7 +4,7 @@ Every number or choice the business could want different (D267, #650), where it 
 
 **The guard** (`tests/unit/docs/business-rules.test.ts`, with `scripts/lib/rule-numbers.mjs`): every UPPER_CASE constant in `server/` and each layer's `server/` and `shared/` that holds a number must have a row here naming it and its file, and no file may write more spans of time inline (`24 * HOUR`, `10 * 60_000`, `interval '3 days'`) than section 5 allows. A new rule fails it: make it a setting (D267), or, if it is a fixed guarantee or technical, add its row with why. A rule that moves to a setting keeps its row, with the group it moved to.
 
-Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). Batches are the pull requests under #650, in order: 1 Weather (#651, done), then the issue named on each row.
+Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). Batches are the pull requests under #650, in order: 1 Weather (#651, done), 5 Reminders and alerts (#660, done), then the issue named on each row.
 
 ## 1. Already settings
 
@@ -22,6 +22,8 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 | Each occasion's deposit, balance days and refund tiers | `policy_preset`, chosen per theme | System → Themes | D9, D35 |
 | Markup on a partner's net rate (15% by default), notice hours, daily instant allotment, weather lines (rain, wind) | `product.markup_percent`, `notice_hours`, `daily_instant_allotment`, `weather_rain_mm`, `weather_wind_kmh` | Each product (Catalogue) | D35, D8, D181 |
 | Credit terms and limit for one company; a company's team allowance | `corporate_account` | Companies | D254, #103 |
+| Push reminders: days before the trip and a balance's day (2), and the hours they go (08:00 to before 20:00); a split payer's last reminder before the deadline (3 hours), at least this long after their first (60 minutes), an organiser's Remind once in (6 hours); a partner's check counts as running out (30 days) and is still emailed up to (3 days) late; an occasion's missing bundle item emailed again after (3 days) | `layers/booking/shared/utils/reminderRules.ts` `REMINDER_RULES` | System → Reminders (`rules.reminders`); owner platform | D271 (#660) |
+| The trip on the day: a pick-up is late after (15 minutes), a phone near the meeting place within (300 metres), the day ends after the last stop starts (3 hours) | `layers/booking/shared/utils/liveDayRules.ts` `LIVE_DAY_RULES` | System → Reminders (`rules.live_day`); owner host, platform default until the host's Settings has the group | D271 (#660) |
 
 ## 2. Rules still in code: to become settings
 
@@ -40,12 +42,6 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 | The launch cancellation terms (a full refund 14 days or more before, half 7 to 13, none under 7) when neither the stop nor the occasion has its own | 14/100, 7/50, 0/0 | `layers/catalogue/shared/utils/cancellation.ts` `LAUNCH_TERMS` | platform | tiers 0 to 90 days, 0 to 100%, never beating the partner's (D9) | 4 Terms and fees (#659) |
 | Paystack's fee in Ghana, grossed into net-rate prices | 1.95% | `layers/catalogue/shared/utils/pricing.ts` `PAYSTACK_FEE_GH` | platform | 0 to 5% (Paystack's published rate) | 4 Terms and fees (#659) |
 | The largest payout sent as one transfer; above it, pay by hand | GH₵20,000 | `layers/booking/server/utils/payoutList.ts` `TRANSFER_CAP_PESEWAS` | platform | GH₵100 to Paystack's own transfer limit | 4 Terms and fees (#659) |
-| Push reminders: days before the trip, and the hours they may arrive | 2 days; 08:00 to 20:00 | `layers/booking/shared/utils/pushReminder.ts` `REMIND_DAYS_AHEAD`, `REMIND_HOURS` | platform | 1 to 7 days; from 06:00 to 10:00, until 18:00 to 22:00 | 5 Reminders and alerts (#660) |
-| Split payers' last reminder, the gap after the trip starts, the organiser's Remind | 3 hours before the deadline; 60 minutes; once in 6 hours | `layers/booking/shared/utils/splitReminders.ts` `LAST_HOURS`, `LAST_AFTER_START_MINUTES`, `NUDGE_GAP_HOURS`; inline `6 * 3_600_000` in `layers/booking/server/utils/splitReminders.ts` | platform | 1 to 12 hours; 15 to 180 minutes; 1 to 24 hours | 5 Reminders and alerts (#660) |
-| A partner's check (licence, insurance) is flagged before it runs out, and caught up after | 30 days; 3 days | `layers/catalogue/shared/utils/trust.ts` `CHECK_WARN_DAYS`; `layers/catalogue/shared/utils/checkReminders.ts` `DAY_CATCH_UP_DAYS` | platform | 7 to 90 days; 1 to 7 days | 5 Reminders and alerts (#660) |
-| A bookable occasion's missing bundle item is told again after | 3 days | `layers/themes/shared/utils/themeBundleAlerts.ts` `THEME_BUNDLE_AGAIN_DAYS` | platform | 1 to 14 days | 5 Reminders and alerts (#660) |
-| A pick-up is late after; a driver is near within | 15 minutes; 300 metres | `layers/booking/shared/utils/liveDay.ts` `LATE_MS`, `NEAR_METRES` | host | 5 to 60 minutes; 100 to 2,000 metres | 5 Reminders and alerts (#660) |
-| A live trip ends this long after the last stop | 3 hours | inline `3 * 3_600_000` in `layers/booking/shared/utils/liveDay.ts` | platform | 1 to 12 hours | 5 Reminders and alerts (#660) |
 | The planner's day: drive from Accra, pick-up, earliest return, gaps and buffers, check-out, home-late warning, after breakfast, free day until, lunch and dinner windows, too late, a flight landing by default, each kind's length | 90 min; 07:00; 17:00; 45 and 15 min; 11:00; 21:00; 09:00; 18:00; 12:00 to 15:30; 18:30; 22:00; 12:00; experience 120, meal 75, day pass 300 min | `layers/catalogue/shared/utils/dayLayout.ts` `DRIVE_MINUTES`, `PICKUP`, `RETURN_NOT_BEFORE`, `GAP_AT_LEAST`, `BUFFER`, `CHECK_OUT`, `HOME_LATE`, `AFTER_BREAKFAST`, `FREE_DAY_UNTIL`, `LUNCH_FROM`, `LUNCH_LAST_START`, `DINNER_FROM`, `TOO_LATE`, `LANDS_BY_DEFAULT`, `DEFAULT_MINUTES` | platform (check-out: host) | each within the day, in 15-minute steps; lengths 15 to 600 minutes | 6 Planner (#661) |
 | An occasion's usual first day | business trip Tuesday; romantic and funeral weekends Friday | `layers/catalogue/shared/utils/stayDates.ts` `OCCASION_START_DAY` | platform (per occasion, then System → Themes) | any weekday | 6 Planner (#661) |
 | Cards in the planner's keep-or-skip deck | 10 | `layers/catalogue/shared/utils/deck.ts` `DECK_MAX` | platform | 3 to 20 | 6 Planner (#661) |
@@ -126,11 +122,11 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/paymentJobs.ts` | 2 | a notice or refund retried after 2 and 10 minutes (technical) |
 | `layers/booking/server/utils/payoutList.ts` | 2 | a transfer not found after 10 and 30 minutes (technical, Paystack) |
 | `layers/booking/server/utils/receipts.ts` | 1 | a stuck send retried after 10 minutes (technical) |
-| `layers/booking/server/utils/splitReminders.ts` | 2 | a stuck send retried; the organiser's Remind once in 6 hours (batch 5) |
+| `layers/booking/server/utils/splitReminders.ts` | 2 | a stuck send retried after 10 minutes; a refused round tried again for 6 hours (technical) |
 | `layers/booking/server/utils/weatherChanges.ts` | 2 | a held place lasts 10 minutes while a change applies; told outcomes within 3 days (technical) |
 | `layers/booking/server/utils/weatherPlans.ts` | 4 | forecast cache and re-check times, moves told within 2 days (technical) |
 | `layers/booking/shared/utils/weather.ts` | 2 | re-check a forecast after 55 minutes on the day, 20 hours before (technical) |
-| `layers/booking/shared/utils/liveDay.ts` | 5 | `UNDO_MS`, `LATE_MS`, `CONTACT_BEFORE_MS`, `CONTACT_AFTER_MS`, a live trip's end (batch 5; section 3) |
+| `layers/booking/shared/utils/liveDay.ts` | 3 | `UNDO_MS`, `CONTACT_BEFORE_MS`, `CONTACT_AFTER_MS` (technical; section 3) |
 | `layers/booking/shared/utils/partner.ts` | 3 | partner answers (batch 3) |
 | `layers/booking/shared/utils/split.ts` | 1 | a quote's last day ends at midnight (technical) |
 | `layers/booking/shared/utils/splitReminders.ts` | 1 | `DAY` (unit) |

@@ -65,6 +65,26 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 **Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
 
+## Reminders and alerts
+
+**System → Reminders** sets when reminders and alerts go out, and what a guest's trip on the day counts as late, near and over (#660, D271). The defaults are how they were built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change applies from the next run (within 15 seconds): a reminder already sent stays sent, and nothing is kept on a booking. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Push reminders: days before the trip and a balance's day | 2 days | 1 to 7 days |
+| Push reminders go from, and until before (Ghana time) | 08:00 and 20:00 | from 06:00 to 10:00; until 18:00 to 22:00, on the hour |
+| A split payer's last reminder, before the deadline | 3 hours | 1 to 12 hours |
+| …at least this long after their first | 60 minutes | 15 to 180 minutes |
+| An organiser can remind one payer once in | 6 hours | 1 to 24 hours |
+| A partner's check counts as running out | 30 days | 7 to 90 days |
+| A check that ran out is still emailed up to | 3 days late | 1 to 7 days |
+| An occasion's missing bundle item is emailed again after | 3 days | 1 to 14 days |
+| A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
+| A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
+| The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |
+
+Guests see the new values where pages say them: the booking page's **Remind me on this phone**, the group page's line about reminders, and the reminders themselves. A partner's check counts as running out on Home, Partners and the product page with the same days as the email.
+
 ## Setting up Google sign-in
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → choose or create a project → **APIs & Services → OAuth consent screen**: External; app name; support email; add your domain.

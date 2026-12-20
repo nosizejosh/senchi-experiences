@@ -239,3 +239,59 @@ On a phone with the app's worker running: open the site once with a signal, then
 **Steps:** On the offline page with a plan and pages listed (E2), at a phone width and on a laptop: look at it, then turn on TalkBack or VoiceOver and move through it.
 
 **Expected:** The heading is read first, then the line, **Try again**, **Your plans** and **Pages I kept**, each card as one link naming the plan or page. Text is easy to read, the buttons are easy to tap, and nothing is cut off at either size.
+
+## F. System → Reminders: the timings as settings (#660, D271)
+
+Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every setting back to its default at the end (F8): other sections expect them. Saving needs two-step sign-in on your account.
+
+### F1. The page and its defaults · 3 min · sysadmin
+**Steps:**
+1. In the platform organisation, open **System → Reminders**.
+
+**Expected:** two cards. **Reminders and alerts**, nine settings, each with "Default …" under it: **Push reminders: days before the trip and a balance's day** 2 days (1 day to 7 days); **Push reminders go from** 08:00 (06:00 to 10:00); **…until before** 20:00 (18:00 to 22:00); **A split payer's last reminder, before the deadline** 3 hours (1 hour to 12 hours); **…at least this long after their first** 60 minutes (15 minutes to 180 minutes); **An organiser can remind one payer once in** 6 hours (1 hour to 24 hours); **A partner's check counts as running out** 30 days (7 days to 90 days); **A check that ran out is still emailed up to** 3 days (1 day to 7 days); **An occasion's missing bundle item is emailed again after** 3 days (1 day to 14 days). **The trip on the day**, three: **A pick-up shows as late after** 15 minutes (5 minutes to 60 minutes); **A phone this close to the meeting place has arrived** 300 metres (100 metres to 2,000 metres); **The day ends this long after the last stop starts** 3 hours (1 hour to 12 hours). Each card says "Nothing changed" and **History (0)**.
+
+### F2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
+**Steps:**
+1. With two-step sign-in off, set **Push reminders: days before…** to 3, tap **Review and save**, write "Test" and tap **Save**.
+2. Turn two-step sign-in on and save again with "Testing F2".
+
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Push reminders: days before the trip and a balance's day: 2 days → **3 days**"; then "Reminders and alerts saved", and History shows your name, "Testing F2" and the change. The audit log has **rules.settings_changed** for rules.reminders.
+
+### F3. Times are picked from a list; bounds hold · 3 min · sysadmin
+**Steps:**
+1. Open **Push reminders go from**.
+2. Try to type 8 in **Push reminders: days before…**, 0 in **A split payer's last reminder** and 2,500 in **A phone this close to the meeting place**.
+
+**Expected:** 1: a list of 06:00, 07:00, 08:00, 09:00, 10:00, nothing else. 2: each field stops at its bound (7, 1, 2,000); the metres go up and down in 50s.
+
+### F4. The booking page says the days · 3 min · guest
+**Steps:** With **days before** at 3 (F2), open booking T's link, tab **The day**, and tap **Remind me on this phone** (allow).
+
+**Expected:** "A nudge three days before your trip, and before any balance is due." and then "Reminders are on. I'll send one three days before your trip, and before any balance is due."
+
+### F5. The group page and the organiser's Remind follow the setting · 8 min · guest
+**Steps:**
+1. Set **An organiser can remind one payer once in** to 1 hour and **A split payer's last reminder** to 6 hours (reason "F5").
+2. As an organiser of a shared plan with a split booking still collecting (Groups test plan's set-up), open the plan's **Who has paid**.
+3. Tap **Remind** for a payer, then tap it again.
+
+**Expected:** 2: "…anyone still owing 6 hours before the deadline… You can remind someone yourself every hour." 3: the second tap says they "had a reminder from the organisers in the last hour" and when you can remind them again (an hour after the first).
+
+### F6. A partner's check runs out on the set days · 5 min · backoffice
+**Steps:**
+1. Set **A partner's check counts as running out** to 7 days (reason "F6").
+2. As the host, add a check for a partner that runs out 20 days from today (files-and-trust test plan, B), and open Home and the partner's page.
+
+**Expected:** the check shows as in date (not running out) on the partner's page, and Home's checks card doesn't list it. With the default 30 days it would show as running out.
+
+### F7. A pick-up is late after the set minutes · 10 min · guest
+**Steps:**
+1. Set **A pick-up shows as late after** to 30 minutes (reason "F7").
+2. On a trip day with a transfer and no driver taps (trip companion test plan's set-up), open the booking page 20 minutes after the pick-up time, then 30 minutes after.
+
+**Expected:** at 20 minutes the Now card still shows the pick-up as usual; at 30 minutes it says "I haven't heard from your driver" with **Call**. The page follows the change within a minute without a reload.
+
+### F8. Put them back · 2 min · sysadmin
+**Steps:** Set every setting changed in F2 to F7 back to its default, with the reason "Back to defaults".
+
+**Expected:** each card says "Nothing changed" when it matches the defaults, and History lists every change with its reason.
