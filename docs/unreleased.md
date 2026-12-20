@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**Splitting a booking** <!-- for: tester -->
+- On a split booking, the organiser's page no longer says "Checking your payment…" and hides **Pay** while another payer's Paystack page is open: it waits only for the organiser's own payment (#624).
+
 **Weather changes for hosts and partners** <!-- for: tester, host, partner -->
 - When System → Weather leaves a late or second payment for a change to you, the card shows it with **Refund GH₵…** (two-step sign-in, in full, once), and you're emailed once (#651).
 
@@ -25,5 +28,6 @@ How to write it:
 - Ask Help's switch (`NUXT_HELP_ASK_ENABLED`), its own monthly cap (GH₵100), alert, 20 questions a person a day and who is offered it (testers on, hosts and partners off), and the last 30 days' questions, unanswered first, audited (#666, D269).
 
 **Retest** <!-- for: tester -->
+- [Senchi test plan: groups](test-plans/groups.md): G4
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
