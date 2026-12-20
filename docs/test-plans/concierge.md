@@ -209,7 +209,7 @@ On staging with the concierge on (section 0). Saving needs two-step sign-in. Put
 ### G1. The settings and their defaults · 3 min · sysadmin
 **Steps:** Open **System → Concierge** and find **The concierge's limits** below Budget and rates.
 
-**Expected:** nine settings with their defaults and ranges: **Messages in one conversation** 20 (5 to 50), **New conversations a phone may start a day** 5 (1 to 20), **New conversations from one address a day** 30 (5 to 200), **Model calls for one guest message** 6 (2 to 10), **Characters in one guest message** 500 (100 to 2000), **Characters kept of one reply** 1200 (300 to 4000), **Tokens the model may write a call** 500 (100 to 2000), **Seconds before the planner answers instead** 20 (5 seconds to 60 seconds), **Days one availability look may cover** 14 (1 day to 14 days). "Nothing changed"; **History (0)**.
+**Expected:** nine settings with their defaults and ranges: **Messages in one conversation** 20 (5 to 50), **New conversations a phone may start a day** 5 (1 to 20), **New conversations from one address a day** 30 (5 to 200), **Model calls for one guest message** 6 (2 to 10), **Characters in one guest message** 500 (100 to 2,000), **Characters kept of one reply** 1,200 (300 to 4,000), **Tokens the model may write a call** 500 (100 to 2,000), **Seconds before the planner answers instead** 20 (5 seconds to 60 seconds), **Days one availability look may cover** 14 (1 day to 14 days). "Nothing changed"; **History (0)**.
 
 ### G2. A shorter conversation · 8 min · guest
 **Steps:**

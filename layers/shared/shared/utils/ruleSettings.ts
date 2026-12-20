@@ -78,7 +78,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.unit === 'megabytes') return `${n} MB`
   if (f.unit === 'metres') return `${n.toLocaleString('en-GB')} ${n === 1 ? 'metre' : 'metres'}`
   const [one, many] = UNIT_WORDS[f.unit]
-  return many ? `${n} ${n === 1 ? one : many}` : String(n)
+  return many ? `${n} ${n === 1 ? one : many}` : n.toLocaleString('en-GB')
 }
 
 /**
