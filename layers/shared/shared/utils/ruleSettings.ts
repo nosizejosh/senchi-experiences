@@ -9,7 +9,7 @@
  */
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'time'
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'time'
 
 interface FieldBase {
   key: string
@@ -58,6 +58,7 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   count: ['', ''],
   pesewas: ['', ''],
   metres: ['metre', 'metres'],
+  kmh: ['', ''],
   time: ['', '']
 }
 
@@ -71,6 +72,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
   if (f.unit === 'percent') return `${n}%`
   if (f.unit === 'time') return ruleClockWords(n)
+  if (f.unit === 'kmh') return `${n} km/h`
   if (f.unit === 'metres') return `${n.toLocaleString('en-GB')} ${n === 1 ? 'metre' : 'metres'}`
   const [one, many] = UNIT_WORDS[f.unit]
   return many ? `${n} ${n === 1 ? one : many}` : String(n)

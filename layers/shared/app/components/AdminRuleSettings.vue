@@ -19,7 +19,7 @@ const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
 const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
-const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', time: 'Ghana time' })[f.unit] : ''
+const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', time: 'Ghana time' })[f.unit] : ''
 /** A time of day is picked from its steps, "08:00" to "20:00" */
 const times = (f: NumberField) => {
   const out: Array<{ label: string, value: number }> = []
