@@ -62,7 +62,7 @@ const creditEditing = ref(false)
 const creditForm = reactive({ days: '30', limit: '' })
 function editCredit() {
   const c = data.value!.credit
-  Object.assign(creditForm, { days: String(c?.days ?? 30), limit: c ? String(c.limitPesewas / 100) : '' })
+  Object.assign(creditForm, { days: String(c?.days ?? Math.min(30, data.value?.bounds?.creditDaysMax ?? 30)), limit: c ? String(c.limitPesewas / 100) : '' })
   creditEditing.value = true
 }
 async function saveCredit(off = false) {
@@ -159,7 +159,10 @@ const bounds = computed(() => data.value?.bounds ?? COMPANY_DEFAULTS)
 const months = computed(() => bounds.value.cardMaxMonths)
 /** "a year", or "6 months" */
 const span = computed(() => months.value === 12 ? 'a year' : `${months.value} ${months.value === 1 ? 'month' : 'months'}`)
-const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo > lastCardDay(card.validFrom, months.value))
+/** A card already agreed keeps its dates (#663): the months in force apply only when its dates change */
+const storedCard = computed(() => cardId.value ? data.value?.cards.find(c => c.id === cardId.value) : undefined)
+const sameDates = computed(() => !!storedCard.value && storedCard.value.validFrom === card.validFrom && storedCard.value.validTo === card.validTo)
+const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && !sameDates.value && card.validTo > lastCardDay(card.validFrom, months.value))
 const datesOk = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo >= card.validFrom && !tooLong.value)
 const cardReady = computed(() => datesOk.value && card.rows.length > 0 && card.rows.every(r => r.cedis != null && r.cedis > 0 && !low(r)))
 const savingCard = ref(false)
