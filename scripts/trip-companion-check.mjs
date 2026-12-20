@@ -76,6 +76,9 @@ const productIds = []
 let partnerId = null
 let ip = 0
 const keep = process.env.KEEP_LIVE === '1'
+/** System → Reminders' rows this run made, removed after; the admin's two-step sign-in as it was */
+const rulesMade = []
+let twoStepWas = null
 
 // Times on today's clock (Accra is GMT): the pick-up 5 minutes ago (inside its contact window, not late yet), the boat after it
 const pad = n => String(n).padStart(2, '0')
@@ -171,6 +174,44 @@ try {
   const cardPickup = card.json?.stops?.find(s => s.product === PICKUP)
   check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
+
+  console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D271)')
+  {
+    const adminEmail = adminEmails.split(',')[0].trim()
+    const had = (await db.query(`SELECT key FROM platform_setting WHERE key IN ('rules.live_day', 'rules.reminders')`)).rows.map(x => x.key)
+    rulesMade.push(...['rules.live_day', 'rules.reminders'].filter(k => !had.includes(k)))
+    twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0].two_factor_enabled
+    r = await anon('GET', '/api/admin/rules/live_day'); check(r.status === 401 || r.status === 403, `signed out → refused (got ${r.status})`)
+    r = await admin('GET', '/api/admin/rules/live_day')
+    check(r.status === 200 && r.json.settings.lateMinutes === 15 && r.json.settings.nearMetres === 300 && r.json.settings.endHours === 3, `the live day's defaults: 15 minutes, 300 metres, 3 hours (got ${r.status} ${JSON.stringify(r.json?.settings)})`)
+    const was = r.json
+    const put = (g, settings, reason, basedOn) => admin('PUT', `/api/admin/rules/${g}`, { settings, reason, basedOn })
+    await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
+    r = await put('live_day', { ...was.settings, lateMinutes: 30 }, 'Trip check', was.updatedAt); check(r.status === 403, `without two-step sign-in → 403 (got ${r.status})`)
+    await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+    r = await put('live_day', { ...was.settings, lateMinutes: 61 }, 'Trip check', was.updatedAt); check(r.status === 422, `61 minutes → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await put('live_day', { ...was.settings, nearMetres: 325 }, 'Trip check', was.updatedAt); check(r.status === 422 && /steps of 50 metres/.test(r.text), `325 metres, off its steps → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await put('live_day', { lateMinutes: 30 }, 'Trip check', was.updatedAt); check(r.status === 422, `a save missing fields → 422 (got ${r.status})`)
+    r = await put('live_day', { ...was.settings, lateMinutes: 30, nearMetres: 1000 }, 'Trip check', was.updatedAt); check(r.status === 200, `30 minutes and 1,000 metres saved (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await put('live_day', { ...was.settings, endHours: 4 }, 'Trip check', was.updatedAt); check(r.status === 409, `saved on an old version → 409 (got ${r.status})`)
+    r = await live()
+    check(r.json?.timings?.lateMinutes === 30 && r.json.timings.nearMetres === 1000 && r.json.timings.endHours === 3, `the live view sends the new timings (got ${JSON.stringify(r.json?.timings)})`)
+    const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.live_day' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
+    check(/Trip check/.test(audit) && /lateMinutes: 15 minutes → 30 minutes/.test(audit), `audited with the reason and the change (got ${String(audit).slice(0, 120)})`)
+    r = await admin('GET', '/api/admin/rules/reminders')
+    const rem = r.json
+    r = await put('reminders', { ...rem.settings, pushDaysAhead: 3, pushFrom: 510 }, 'Trip check', rem.updatedAt); check(r.status === 422 && /on the hour/.test(r.text), `08:30, not on the hour → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await put('reminders', { ...rem.settings, pushDaysAhead: 3 }, 'Trip check', rem.updatedAt); check(r.status === 200, `push reminders 3 days ahead saved (got ${r.status})`)
+    r = await anon('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`, undefined, `10.93.0.${++ip}`)
+    check(r.json?.reminderDays === 3, `the booking page says 3 days (got ${r.json?.reminderDays})`)
+    r = await anon('GET', `/booking/${b.code}?token=${encodeURIComponent(b.token)}`, undefined, `10.93.0.${++ip}`)
+    check(r.status === 200, `the booking page renders with them (got ${r.status})`)
+    for (const g of ['live_day', 'reminders']) {
+      const cur = (await admin('GET', `/api/admin/rules/${g}`)).json
+      r = await put(g, cur.defaults, 'Trip check: back to defaults', cur.updatedAt); check(r.status === 200, `${g} back to its defaults (got ${r.status})`)
+    }
+    r = await live(); check(r.json?.timings?.lateMinutes === 15 && r.json.timings.nearMetres === 300, 'the live view is back on the defaults')
+  }
 
   console.log('== who may tap')
   r = await anon('POST', `${P}/lines/${pickup}/status`, { kind: 'here' }); check(r.status === 401, `signed out: tap → 401 (got ${r.status})`)
@@ -324,6 +365,11 @@ finally {
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (rulesMade.length) {
+    await db.query(`DELETE FROM setting_change WHERE key = ANY($1)`, [rulesMade])
+    await db.query(`DELETE FROM platform_setting WHERE key = ANY($1)`, [rulesMade])
+  }
+  if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmails.split(',')[0].trim(), twoStepWas])
   for (const pid of productIds) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [pid])
     await db.query(`DELETE FROM product WHERE id = $1`, [pid])
