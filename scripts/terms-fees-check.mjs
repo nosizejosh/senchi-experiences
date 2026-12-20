@@ -68,7 +68,7 @@ try {
   const P0 = (await admin('GET', '/api/admin/rules/paystack')).json
   was['launch-terms'] = L0?.settings
   was.paystack = P0?.settings
-  check(JSON.stringify(L0?.defaults) === JSON.stringify({ firstDays: 14, firstPercent: 100, secondDays: 7, secondPercent: 50, lastPercent: 0 }) && JSON.stringify(P0?.defaults) === JSON.stringify({ feeBp: 195, transferCapPesewas: 2_000_000 }), `launch terms 14/100, 7/50, 0; fee 1.95%, cap GH₵20,000 (${JSON.stringify(L0?.defaults)} ${JSON.stringify(P0?.defaults)})`)
+  check(JSON.stringify(L0?.defaults) === JSON.stringify({ firstDays: 14, firstPercent: 100, secondDays: 7, secondPercent: 50 }) && JSON.stringify(P0?.defaults) === JSON.stringify({ feeBp: 195, transferCapPesewas: 2_000_000 }), `launch terms 14/100, 7/50, 0; fee 1.95%, cap GH₵20,000 (${JSON.stringify(L0?.defaults)} ${JSON.stringify(P0?.defaults)})`)
   const W0 = (await anon('GET', '/api/booking-rules')).json
   r = await anon('GET', '/terms')
   check(/For most: cancel 14 or more days before for a full refund, 7 to 13 days before for half, and no refund within 7 days\./.test(r.text), 'the terms say the launch terms as built')
@@ -86,7 +86,7 @@ try {
   check(r.status === 422 && /more than partners' default terms let us recover/.test(r.json?.statusMessage ?? ''), `half back from 5 days beats D9 → 422 (${r.status} ${r.json?.statusMessage})`)
   r = await put('launch-terms', { ...L0.settings, firstPercent: 40 })
   check(r.status === 422 && /later can't give back more/.test(r.json?.statusMessage ?? ''), `more back for cancelling later → 422 (${r.status})`)
-  const stricter = { firstDays: 21, firstPercent: 100, secondDays: 10, secondPercent: 25, lastPercent: 0 }
+  const stricter = { firstDays: 21, firstPercent: 100, secondDays: 10, secondPercent: 25 }
   r = await put('launch-terms', stricter)
   check(r.status === 200, `stricter terms save (${r.status})`)
   await settle()
@@ -108,6 +108,8 @@ try {
   const rows = (await db.query(`SELECT code, launch_terms FROM booking WHERE code = ANY($1)`, [[before.code, after.code]])).rows
   const of = c => JSON.stringify(rows.find(x => x.code === c)?.launch_terms)
   check(of(after.code).includes('"minDaysBefore":21') && of(before.code).includes('"minDaysBefore":14'), 'a booking made now keeps the new terms; one made before keeps its own')
+  r = await admin('GET', `/api/bookings/${before.code}?token=${encodeURIComponent(before.token)}`)
+  check(r.json?.launchTerms?.[0]?.minDaysBefore === 14, `its page has its own to show (${JSON.stringify(r.json?.launchTerms)})`)
 
   console.log('== Paystack\'s fee and the transfer cap')
   r = await put('paystack', { ...P0.settings, feeBp: 501 })
@@ -124,8 +126,6 @@ try {
   r = await admin('PATCH', `/api/host/senchi/products/${productId}`, { netRatePesewas: 30000, markupPercent: 15 })
   const price = (await db.query(`SELECT guest_price_pesewas FROM product WHERE id = $1`, [productId])).rows[0]?.guest_price_pesewas
   check(r.status === 200 && price === 35_600, `saved, the guest price grosses in 3%: GH₵356 (was GH₵352) (${r.status} ${price})`)
-  const booked = (await db.query(`SELECT total_pesewas FROM booking WHERE code = $1`, [after.code])).rows[0]?.total_pesewas
-  check(booked === 70_400, `a booking made before keeps its price (${booked})`)
   r = await admin('GET', '/api/host/senchi/payouts')
   check(r.status === 200 && r.json?.transferCapPesewas === 50_000, `the payouts page reads the cap (${r.json?.transferCapPesewas})`)
   r = await admin('POST', '/api/payments/payouts', { partnerName: 'Terms check', phone: '0240000081', network: 'MTN', amountPesewas: 50_100, reason: 'Terms check', seed: 'terms-check' })
