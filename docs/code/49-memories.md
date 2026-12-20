@@ -12,7 +12,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | Views, hearts, saves, marks **Not in our story**, removes | One photo | Remove: the adder or an organiser, after a confirmation; both stored copies go for good (D210) |
 | Saves everything | Save all | One zip of every item, until the album ends (D210) |
 | Asks for a note in a year | Remind me on this phone in a year | One push on the first anniversary (D211) |
-| A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for the album's invite days (7 by default, #662, D273) (D258) |
+| A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for the album's invite days (7 by default, #662, D276) (D258) |
 | The photographer's set | The wall's shelf **From your photographer** | On its own shelf above the wall; **Save the set**; **Show them in the main album** per person (#587) |
 | The story and a public link | — | Phase 2 (D211) |
 
@@ -93,11 +93,11 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 
 ## Open for Josh
 
-- The clip limits (30 seconds, 40 MB by default) were a first guess to test with real phone clips; they are settings now (#662, D273).
+- The clip limits (30 seconds, 40 MB by default) were a first guess to test with real phone clips; they are settings now (#662, D276).
 - The 13 months is a proposal for the accountant and the Data Protection Commission registration (#107) to confirm, as D134's 24 months is.
 - Whether the album also serves a booking that was not planned as a group. Phase 1 covers group plans only.
 - On iPhone the Home Screen app keeps its own storage: a member opens the group's link there and joins again with the same number, and that phone gets its own key (D243).
 
-## Limits as settings (#662, D273)
+## Limits as settings (#662, D276)
 
 An album's limits are `rules.memories` (System → Groups and split payment): one person may add (60), an album holds (300), a photographer's set holds (200), a clip's length (30 seconds), a photo and a clip as sent (10 and 40 MB), the guest of honour's invite (7 days). `albumRules()` (`memoryData.ts`) gives an album's: the ones it kept with its first item (`group_plan.memory_rules`, migration 0080, written in the add's transaction under the album's lock, read again there so two first adds agree), else the defaults for an album that had items before, else System's now for an empty one (an album emptied of everything it had before follows System's again). `addItem()`, `checkItem()`, both add routes' size check before reading the body, the invite route and `albumView()` (`limits`) use it; the phone checks a clip with the album's `limits` before sending; refusals come from `limitWords()`.

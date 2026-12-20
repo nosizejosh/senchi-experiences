@@ -1,5 +1,5 @@
 /**
- * Shared plans' limits as settings (#662, D267, D273): System → Groups and
+ * Shared plans' limits as settings (#662, D267, D276): System → Groups and
  * split payment, beside the split payment's own (D191). Each defaults to its
  * value as built. They apply from now: a roster already longer stays, and a
  * surprise's stops open by the rule of the moment.

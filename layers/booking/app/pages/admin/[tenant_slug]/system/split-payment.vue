@@ -88,7 +88,7 @@ const undoChanges = () => { if (setting.value) Object.assign(v, setting.value.se
       </UCard>
     </div>
 
-    <!-- Shared plans' and albums' limits (#662, D273) -->
+    <!-- Shared plans' and albums' limits (#662, D276) -->
     <AdminRuleSettings group="groups" />
     <AdminRuleSettings group="memories" />
   </div>

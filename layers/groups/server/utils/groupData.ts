@@ -257,7 +257,7 @@ export async function changeRoster(groupId: string, change: (tx: Tx, people: Tra
     await change(tx, before)
     const after = await rosterOf(tx, groupId)
     const guests = sizeAfter(g.plan.guests, before.length, after.length)
-    // System → Groups and split payment's limit stops adding (#662, D273); a list already longer keeps its names and can still be edited
+    // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
     if (after.length > before.length) {
       const { rosterMax } = await rulesNow(GROUP_RULES)
       if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
@@ -345,7 +345,7 @@ export interface GroupView {
     paidCount: { paid: number, of: number }
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
-    /** When reminders go, as System → Reminders has them now (#660, D271): the last one's hours before the deadline, and how often an organiser may remind one payer */
+    /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
     reminders: { lastHours: number, nudgeHours: number }
   }) | null
   /**
@@ -353,7 +353,7 @@ export interface GroupView {
    * get the guest of honour's link code. Null when not a surprise.
    */
   surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
-  /** Minutes a surprise's stop opens before it starts, revealed one at a time (System → Groups and split payment, #662, D273) */
+  /** Minutes a surprise's stop opens before it starts, revealed one at a time (System → Groups and split payment, #662, D276) */
   surpriseOpensBefore: number
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
@@ -406,7 +406,7 @@ export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<
     ...(s.at ? { at: s.at } : {}),
     ...(s.day ? { day: s.day } : {})
   }))
-  // Booked: the day as its booking was made (#661, D272); not booked yet: System → Planner's rules now
+  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
   const booked = groupId ? (await getAdminDB().execute(sql`select rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { rules: unknown } | undefined : undefined
   const opts = booked
     ? layoutRulesOf(booked.rules)
@@ -576,7 +576,7 @@ function lockedView(g: GroupRow): GroupView {
 export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
   if (!g.surprise || g.forgottenAt) return null
   const stops = await planStops(g.plan, g.id)
-  // The minutes the surprise was made with (#662, D273); one made before has none: the default then
+  // The minutes the surprise was made with (#662, D276); one made before has none: the default then
   return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, g.surprise.openBefore)
 }
 

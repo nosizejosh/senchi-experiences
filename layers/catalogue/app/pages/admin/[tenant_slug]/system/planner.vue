@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * System → Planner (#661, D267, D272): how the planner lays out a day,
+ * System → Planner (#661, D267, D275): how the planner lays out a day,
  * estimates travel, prices airport pick-ups and starts a plan, each defaulting
  * to how it was built. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason. Plans and

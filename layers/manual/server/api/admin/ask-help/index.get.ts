@@ -14,7 +14,7 @@ import { askHelpMonthSpend, getAskHelpSettings, providerName } from '../../../ut
  * month against the cap, and the last 30 days' questions with how each
  * ended, so unanswered ones show where the manual is thin. The questions are
  * people's own words (contact details taken out), so each read is in the
- * audit log. Never the key. The settings are `rules.ask_help` (D275), read
+ * audit log. Never the key. The settings are `rules.ask_help` (D278), read
  * and saved through /api/admin/rules/ask_help.
  */
 export default defineEventHandler(async (event) => {

@@ -1,4 +1,4 @@
-## 2026-12-20 — D271: Reminder and alert timings are settings in System → Reminders
+## 2026-12-20 — D274: Reminder and alert timings are settings in System → Reminders
 
 - **Decision (#660, D267):** the timings of reminders and alerts, and what the trip on the day counts as late, near and over, are settings in **System → Reminders**. Each defaults to the value it was built with, on D268's pattern (`rules.<group>`, `GET`/`PUT /api/admin/rules/:group`, two-step sign-in, a reason, the version read, history and audit):
 

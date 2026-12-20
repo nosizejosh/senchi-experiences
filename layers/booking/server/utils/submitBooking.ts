@@ -83,7 +83,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
   const settings = (await getCodeSettings()).settings
-  // The day it is laid out with, kept so it never moves under the guest (#661, D272; forward only, D267)
+  // The day it is laid out with, kept so it never moves under the guest (#661, D275; forward only, D267)
   const [plannerDay, nearYou, airportPickup] = await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)])
   const linkAge = Number.isInteger(attribution?.days) ? Number(attribution!.days) : 0
   const tagged = linkAge < settings.affiliate.linkDays ? cleanAttribution(attribution) : null

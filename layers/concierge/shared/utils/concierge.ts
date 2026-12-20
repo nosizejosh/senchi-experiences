@@ -16,7 +16,7 @@ export type ConciergeProvider = keyof typeof CONCIERGE_PROVIDERS
 export const isConciergeProvider = (p: unknown): p is ConciergeProvider => typeof p === 'string' && Object.prototype.hasOwnProperty.call(CONCIERGE_PROVIDERS, p)
 
 /**
- * The limits as built (D237, D251): System → Concierge's defaults (#665, D274,
+ * The limits as built (D237, D251): System → Concierge's defaults (#665, D277,
  * `conciergeRules.ts`), which the server reads; the blind model test runs on
  * these. `messagesPerMinute` stays fixed (abuse); `keepDays` goes with #664.
  */

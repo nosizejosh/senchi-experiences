@@ -23,10 +23,10 @@ How to write it:
 
 **Ask Help in System → Concierge**
 - Ask Help's switch (`NUXT_HELP_ASK_ENABLED`), its own monthly cap (GH₵100), alert, 20 questions a person a day and who is offered it (testers on, hosts and partners off), and the last 30 days' questions, unanswered first, audited (#666, D269).
-- Its settings are on the same card as System's other settings (two-step sign-in, a reason, a history), so they are changed and reviewed like every other business rule (#670, D275). Plan: Help and What's new, H new (sys-admin).
+- Its settings are on the same card as System's other settings (two-step sign-in, a reason, a history), so they are changed and reviewed like every other business rule (#670, D278). Plan: Help and What's new, H new (sys-admin).
 
 **System → Reminders**
-- When reminders and alerts go, as settings with today's values as defaults: push reminders (2 days ahead, 08:00 to 20:00), split payers' last reminder (3 hours) and the organiser's Remind (once in 6 hours), partner checks running out (30 days) and caught up (3 days), an occasion's bundle email again (3 days), and the trip on the day's late pick-up (15 minutes), near the meeting place (300 metres) and end (3 hours). Two-step sign-in, a reason and a history; from the next run (#660, D271). Plan: reminders and offline, F new.
+- When reminders and alerts go, as settings with today's values as defaults: push reminders (2 days ahead, 08:00 to 20:00), split payers' last reminder (3 hours) and the organiser's Remind (once in 6 hours), partner checks running out (30 days) and caught up (3 days), an occasion's bundle email again (3 days), and the trip on the day's late pick-up (15 minutes), near the meeting place (300 metres) and end (3 hours). Two-step sign-in, a reason and a history; from the next run (#660, D274). Plan: reminders and offline, F new.
 
 **Privacy notice** <!-- for: everyone -->
 - Remind me on this phone sends a reminder "shortly before your trip", no longer "two days before", since 82Brands can set the days (#660); a surprise's guest of honour's album invite works 7 days unless 82Brands sets fewer or more, up to 30 (#662); the concierge's five conversations a day on one phone can be set up to 20 (#665; privacy-2026-12-20-717057d2).
@@ -35,13 +35,13 @@ How to write it:
 - Remind me on this phone, the group's line about reminders, an organiser's Remind and the split reminder's "hours left" say the timings 82Brands sets, not fixed ones (#660).
 
 **System → Planner**
-- The rules the planner shapes a day with are settings, each defaulting to how it was built: the day's times and lengths (pick-up 07:00, 90 minutes each way, lunch from 12:00 and so on), travel estimates (130%, 60 km/h, 10 minutes), airport pick-ups (45 minutes, 4 bags a car, 8 arrivals, 40 bags) and the deck (10 cards) with each occasion's first day. Two-step sign-in, a reason and a history. A booking keeps the day it was made with (#661, D272). Plan: planner, AM new.
+- The rules the planner shapes a day with are settings, each defaulting to how it was built: the day's times and lengths (pick-up 07:00, 90 minutes each way, lunch from 12:00 and so on), travel estimates (130%, 60 km/h, 10 minutes), airport pick-ups (45 minutes, 4 bags a car, 8 arrivals, 40 bags) and the deck (10 cards) with each occasion's first day. Two-step sign-in, a reason and a history. A booking keeps the day it was made with (#661, D275). Plan: planner, AM new.
 
 **System → Groups and split payment**
-- Shared plans' and albums' limits are settings, with today's values as defaults: people a list names (200), a surprise's stop opens before it starts (30 minutes), photos and clips a person, an album and a photographer's set take (60, 300, 200), a clip's length (30 seconds), photo and clip sizes (10 and 40 MB) and the guest of honour's invite (7 days). An album keeps the limits of its first photo or clip (#662, D273). Plans: memories, I new; groups, N new.
+- Shared plans' and albums' limits are settings, with today's values as defaults: people a list names (200), a surprise's stop opens before it starts (30 minutes), photos and clips a person, an album and a photographer's set take (60, 300, 200), a clip's length (30 seconds), photo and clip sizes (10 and 40 MB) and the guest of honour's invite (7 days). An album keeps the limits of its first photo or clip (#662, D276). Plans: memories, I new; groups, N new.
 
 **System → Concierge**
-- The concierge's limits are settings beside its cap, defaulting to today's: 20 messages a conversation, 5 conversations a phone and 30 an address a day, 6 model calls a message, 500 and 1,200 characters, 500 tokens, 20 seconds, 14 days an availability look. Messages a minute stays fixed (#665, D274). Plan: concierge, G new.
+- The concierge's limits are settings beside its cap, defaulting to today's: 20 messages a conversation, 5 conversations a phone and 30 an address a day, 6 model calls a message, 500 and 1,200 characters, 500 tokens, 20 seconds, 14 days an availability look. Messages a minute stays fixed (#665, D277). Plan: concierge, G new.
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)

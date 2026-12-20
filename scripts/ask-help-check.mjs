@@ -99,7 +99,7 @@ try {
   savedSetting = (await db.query(`SELECT value FROM platform_setting WHERE key IN ('help.ask', 'rules.ask_help')`)).rows[0]?.value ?? null
   if (savedSetting) throw new Error('Ask Help settings are already saved on this database: run this check on a test database only')
 
-  console.log('== migration 0081 keeps settings saved before the move (#670, D275)')
+  console.log('== migration 0081 keeps settings saved before the move (#670, D278)')
   // 0081's own SQL on a stored help.ask and its history, inside a transaction that is rolled back
   await db.query('BEGIN')
   try {
@@ -215,7 +215,7 @@ try {
   check(audit1 === audit0 + 1, 'opening the list is in the audit log')
   const adminEmail = adminEmails.split(',')[0].trim()
   twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0]?.two_factor_enabled === true
-  // The settings are `rules.ask_help` on D268's pattern (#670, D275)
+  // The settings are `rules.ask_help` on D268's pattern (#670, D278)
   r = await signedOut('GET', '/api/admin/rules/ask_help')
   check(r.status === 401 || r.status === 403, `the settings signed out: refused (got ${r.status})`)
   r = await tester('GET', '/api/admin/rules/ask_help', undefined, '10.66.1.1')

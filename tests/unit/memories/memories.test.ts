@@ -284,7 +284,7 @@ describe('the photographer\'s set (#587, D208)', () => {
   })
 })
 
-describe('an album\'s limits (#662, D273)', () => {
+describe('an album\'s limits (#662, D276)', () => {
   it('says each limit with the album\'s own numbers, and the defaults as built', () => {
     const d = limitWords(albumLimitsOf(MEMORY_DEFAULTS))
     expect(d.photoSize).toBe('That photo is over 10 MB')

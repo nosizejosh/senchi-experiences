@@ -28,7 +28,7 @@ import type { Audience } from '../lib/manualDoc'
  * adapters (D250); its own cap. Never logs a question, an answer or the key.
  */
 
-/* The settings: `rules.ask_help` on D268's pattern (D275), kept 15 seconds in each process; saved through /api/admin/rules/ask_help */
+/* The settings: `rules.ask_help` on D268's pattern (D278), kept 15 seconds in each process; saved through /api/admin/rules/ask_help */
 export async function getAskHelpSettings(opts: { fresh?: boolean } = {}): Promise<{ settings: AskHelpSettings, updatedAt: string | null }> {
   const { settings, updatedAt } = await getRules(ASK_HELP_RULES, opts)
   return { settings: askHelpSettingsOf(settings), updatedAt }

@@ -11,7 +11,7 @@ import { addItem } from '../../../../utils/memoryStore'
  * for it: a retry answers the same item), `takenAt`, and for a clip
  * `seconds`. The album key in `x-memory-key` (never the cookie alone).
  * Told by its bytes: JPEG, PNG, WebP or MP4, WebM, MOV, within the album's
- * limits (#662, D273; by default 10 MB a photo, 40 MB and 30 seconds a clip
+ * limits (#662, D276; by default 10 MB a photo, 40 MB and 30 seconds a clip
  * by its own header where it has one, 60 a member, 300 an album).
  * 40 a minute per member. Answers { id, again }.
  */

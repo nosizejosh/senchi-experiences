@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!set.booked) throw createError({ statusCode: 409, statusMessage: 'This stop was cancelled, so you can\'t add to its set. You can still take yours back.' })
   const album = await partnerAlbum(groupId, access.org.id)
-  // Refuse a big body before reading it: the album's own sizes (#662, D273)
+  // Refuse a big body before reading it: the album's own sizes (#662, D276)
   const l = albumLimitsOf(await albumRules(album.group))
   if (Number(getHeader(event, 'content-length') ?? 0) > Math.max(l.clipMb, l.photoMb) * MB + SMALL_MAX_BYTES + 64 * 1024) {
     throw createError({ statusCode: 413, statusMessage: `${limitWords(l).clipSize}.` })

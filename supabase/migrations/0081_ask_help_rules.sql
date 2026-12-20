@@ -1,4 +1,4 @@
--- Ask Help's settings move onto D268's pattern (#670, D275): `help.ask` is
+-- Ask Help's settings move onto D268's pattern (#670, D278): `help.ask` is
 -- copied to `rules.ask_help`, with its on/off flags as the choices "on" and
 -- "off", and its history copied under the new key. Nothing is dropped or
 -- changed, so code that still reads `help.ask` keeps working. Run once: a

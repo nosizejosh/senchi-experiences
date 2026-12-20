@@ -14,7 +14,7 @@ import { REMINDER_RULES, type ReminderRules } from './reminderRules'
  *   and the deadline.
  * - `last`: three hours before the deadline, to everyone with something due
  *   then, if their `start` went at least an hour before (both System →
- *   Reminders, #660, D271).
+ *   Reminders, #660, D274).
  * - `balance7`, `balance1`: a split paid by deposit (D192), once it is
  *   confirmed: a week and a day before the balance date, to each payer with
  *   the rest of their share to pay. Within a day only `balance1` goes.
@@ -25,7 +25,7 @@ import { REMINDER_RULES, type ReminderRules } from './reminderRules'
 export type AutoRound = 'start' | 'last' | 'balance7' | 'balance1'
 export type ReminderRound = AutoRound | `nudge:${number}`
 
-/** The timings System → Reminders sets (#660, D271): the last reminder's hours before the deadline and least time after the first, and the gap between an organiser's reminders */
+/** The timings System → Reminders sets (#660, D274): the last reminder's hours before the deadline and least time after the first, and the gap between an organiser's reminders */
 export type SplitTimings = Pick<ReminderRules, 'splitLastHours' | 'splitLastAfterStartMinutes' | 'splitNudgeGapHours'>
 const TIMINGS: SplitTimings = REMINDER_RULES.defaults
 /** The booking statuses whose shares are collected before a deadline: a held booking, or a quote (#534, D221) */
