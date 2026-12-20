@@ -2022,10 +2022,10 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 ### AM3. Lunch follows its hours · 4 min · guest
 **Steps:**
-1. Set **Lunch is served from** to 15:00 (reason "AM3").
-2. Open `/plan/lake-day-out` again.
+1. Set **Lunch is served from** to 14:00 (reason "AM3").
+2. Open `/plan/lake-day-out` again, tap the riverside lunch and **Change time**.
 
-**Expected:** the riverside lunch is at **15:00** to 16:15. Tap it and **Change time**: the times offered start at 15:00.
+**Expected:** the times offered run from **14:00** to 15:30 (with the default, from 12:00). Pick 14:00: it turns red, "Starts before island cruise on the Volta ends at 14:00"; the lunch stays at 14:30 where it was suggested.
 
 ### AM4. The deck's size · 3 min · guest
 **Steps:**
@@ -2057,7 +2057,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 ### AM8. A booking keeps the day it was made with · 10 min · guest
 **Steps:**
-1. With the defaults, book a Lake day-out for 2 and pay (booking-payment test plan), and open its trip card from the booking page (**Share the day**).
+1. Put back what AM2 to AM7 changed (as AM9). With the defaults, book a Lake day-out for 2 and pay (booking-payment test plan), and open its trip card from the booking page (**Share the day**).
 2. As a sys-admin set **Accra to Senchi by road** to 150 (reason "AM8").
 3. Reload the trip card, and open a new Lake day-out plan.
 

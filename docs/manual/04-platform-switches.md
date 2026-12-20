@@ -102,7 +102,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
 | Airport pick-ups | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
 | | Arrivals one pick-up takes; big bags one arrival can bring | 8; 40 | 1 to 20; 1 to 100 |
-| Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 20 |
+| Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
 | | The day a plan starts on: business trip; romantic weekend; funeral weekend; every other occasion | Tuesday; Friday; Friday; Saturday | any day |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
