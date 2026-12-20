@@ -86,7 +86,7 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   seconds: ['second', 'seconds'],
   megabytes: ['', ''],
   time: ['', ''],
-  cedis: ['', '']
+  cedis: ['', ''],
   clock: ['', ''],
   basisPoints: ['', '']
 }
