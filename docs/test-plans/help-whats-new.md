@@ -257,3 +257,57 @@ On the test site once #666's search pull request is merged, with the accounts fr
 **Steps:** As the host owner on a phone, open Help, tap **Search**, type `add a product`, tap the first result.
 
 **Expected:** The results fit the screen with their sentences; the first is **Products** (Catalogue). Tapping it closes search and opens the Catalogue page at Products.
+
+## G. Ask Help (#666, D269)
+
+On the test site once #666's Ask Help pull request is merged and Ask Help is switched on there (Railway: `NUXT_HELP_ASK_ENABLED=true`, with the concierge's key). Accounts from section 0. The answers come from a real AI model, so their words vary; the tests check what each answer must have, not its wording.
+
+### G1. A tester sees the box, with the provider named · 2 min · backoffice
+**Steps:** As the tester, open `/lab/help` (Help's home).
+
+**Expected:** At the top, **Ask how to do something**, saying it answers from the manual only and that the question goes to Anthropic with those parts of the manual, and nothing else, kept 30 days. A box "How do I …" and **Ask**.
+
+### G2. An answer with its sections · 3 min · backoffice
+**Steps:** As the tester, ask `how do I add a screenshot to my report`.
+
+**Expected:** "You asked: …", then numbered steps with [1] (and perhaps [2]) after them; under **From the manual**, [1] Reporting a test, and a failure with evidence › Screenshots and recordings (or another Reporting a test section). The note "Written by AI from the parts above…". Tapping [1] opens that page at that section.
+
+### G3. Not covered · 2 min · backoffice
+**Steps:** As the tester, ask `how do I book a flight to London`.
+
+**Expected:** "The manual doesn't cover that yet." with **Search the manual** and **Feedback: tell us what's missing**. No steps. **Search the manual** opens search; **Feedback** opens /lab.
+
+### G4. A host isn't offered it at first · 1 min · backoffice
+**Steps:** As the host owner, open Help's home.
+
+**Expected:** No **Ask how to do something** box; Search the manual works as in section F.
+
+### G5. Switching it on for hosts · 4 min · sysadmin
+**Steps:** As the sys-admin (two-step sign-in on), System → Concierge, down to **Ask Help**. Turn on **Offered to hosts**, **Review and save**, give a reason, **Save**. Wait 15 seconds; as the host owner, reload Help's home.
+
+**Expected:** The review lists "Offered to hosts: off → on"; after saving, the history shows your name, the reason and that change. The host owner now sees the box. Turn hosts off again the same way afterwards.
+
+### G6. Questions kept, unanswered first · 3 min · sysadmin
+**Steps:** As the sys-admin, System → Concierge → Ask Help, after G2 and G3. Look at **Questions, last 30 days**; then turn off **Only those the manual didn't answer**. Then open System → Audit log.
+
+**Expected:** With the switch on: G3's question, "tester", **Not in the manual**. With it off: G2's too, **Answered**, with the sections used. The figures above count both. The audit log has **help.questions_read** for each time you opened the page.
+
+### G7. Contact details never go · 2 min · backoffice
+**Steps:** As the tester, ask `how do I report a failure, my number is 024 555 0101`. Then, as the sys-admin, look at that question in System → Concierge → Ask Help.
+
+**Expected:** The tester gets an answer or "not covered" as usual. The kept question reads "…my number is [number removed]".
+
+### G8. The cap stops it, and search stays · 3 min · sysadmin
+**Steps:** As the sys-admin, set Ask Help's monthly cap to `0` (Review and save, a reason). Wait 15 seconds; as the tester, reload Help's home and use Search. Then set the cap back to 100.
+
+**Expected:** With the cap at 0 the tester has no box, and search still finds sections. Back at 100, the box returns.
+
+### G9. Phone: asking and reading · 3 min · backoffice
+**Steps:** As the tester on a phone, open `/lab/help`, ask `how do I pick a round to test`, and tap the first section link.
+
+**Expected:** The box, the answer and **From the manual** fit the screen without sideways scrolling; the link opens that section.
+
+### G10. A tester can't reach staff pages by asking · 2 min · backoffice
+**Steps:** As the tester, ask `how do I refund a payment in the payments console`.
+
+**Expected:** "The manual doesn't cover that yet.", or steps whose sections are all tester pages (Signing in, Running a test round, Reporting a test, Your pay, Using Help). Never Payments console, Platform switches, Security or Audit log.

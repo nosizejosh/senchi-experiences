@@ -19,7 +19,11 @@ How to write it:
 
 **In Help** <!-- for: tester, host, partner -->
 - Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
+- **Ask how to do something** at the top of Help, when it's switched on for you (testers first): the manual's steps for your question, each with a link to the part of the manual it came from, or "The manual doesn't cover that yet" with search and Feedback (#666).
+
+**Ask Help in System → Concierge**
+- Ask Help's switch (`NUXT_HELP_ASK_ENABLED`), its own monthly cap (GH₵100), alert, 20 questions a person a day and who is offered it (testers on, hosts and partners off), and the last 30 days' questions, unanswered first, audited (#666, D269).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
-- [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new)
+- [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)

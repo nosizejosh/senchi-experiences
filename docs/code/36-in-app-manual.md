@@ -1,4 +1,4 @@
-# 36 In-app manual and What's new (#332, #333)
+# 36 In-app manual, Ask Help and What's new (#332, #333, #666)
 
 Decisions D91 (how it's served), D92 (who reads what) and D93 (What's new). User-facing page: `manual/16-help.md`.
 
@@ -52,6 +52,23 @@ Search runs on the server over every section's text, because the manual (about 3
 - **The sentence:** the one with the most of the words, rare ones counting more, cut to about 200 characters around the first; a match in the heading only shows the section's first sentence.
 - A section hidden from the reader by `<!-- for: … -->` is not searched for them, so its words can't find it either.
 
+## Ask Help (#666, D269)
+
+"Ask how to do something" at the top of Help's home, off until `NUXT_HELP_ASK_ENABLED=true` and the concierge's key are set, and only for readers offered it (settings, D267; a tester only while active). `askHelpGate()` decides in order: switch, key, role, cap.
+
+| Piece | Where |
+| --- | --- |
+| Settings (defaults, bounds, diff, who is offered it), the instructions, the message, reading the answer, the cap | `layers/manual/shared/utils/askHelp.ts` |
+| The sections sent: Help's search over `readableBlocks()`, up to 5 and 12,000 characters | `layers/manual/server/lib/askHelpSections.ts` |
+| The switch (`askHelpEnv()`: its own switch, the concierge's key, provider, model and stand-in) | `layers/manual/server/utils/askHelpEnv.ts` |
+| Settings stored as platform setting `help.ask`, the month, the status, `askHelp()`, the emails, the 30-day clear-out | `layers/manual/server/utils/askHelpService.ts` |
+| `GET /api/manual/ask` (`{ on, provider }`), `POST /api/manual/ask` (`{ question }`, the site's own Origin) | `layers/manual/server/api/manual/ask.*.ts` |
+| `GET` (audited) and `PUT` (two-step sign-in) `/api/admin/ask-help` | `layers/manual/server/api/admin/ask-help/` |
+| The box (`ManualAskHelp`, asked after the page loads; the answer as text with `[n]` links, never HTML) and System → Concierge's card (`AdminAskHelpCard`) | `layers/manual/app/components/` |
+| `help_question`, `help_spend` (RLS on, no policy) | `server/database/schema/askHelp.ts`, migration 0078 |
+
+One question: signed out 401; off (switch, key, role) `{ ended: 'off' }`; 6 a minute per person (429); over the cap `{ ended: 'cap' }`; the sections chosen; the question counted under a lock on the person (past the day's limit `{ ended: 'limit' }`); one model call with no tools (the adapters leave an empty tool list out), 700 output tokens, 20 seconds; the answer read (`NOT_COVERED`, nothing, or no valid citation is "not covered"; citations to sections it wasn't sent are taken out); the row and the month updated; the alert or cap email claimed once. A provider failure is `{ ended: 'error' }`, counted. Nothing the person typed or the model wrote is logged.
+
 ## The "?" button
 
 `HelpButton` takes the matched route's path (`/admin/:tenant_slug()/catalogue`), turns it into the feature map's form (`routePattern()` → `/admin/[tenant_slug]/catalogue`) and opens `…/help?for=<route>`. The server finds the first feature-map row naming that route whose manual page the reader may open (`manualFor()`), and the view goes to that page and section; with no match it shows the manual's home. So a page's help section is set in one place: its row's Manual column in `docs/feature-map.md`.
@@ -71,6 +88,8 @@ Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboar
 
 ## Checks
 
+- Unit: `tests/unit/manual/ask-help.test.ts` (no section for sys-admins is ever sent for a tester's, host's or partner's question, even one made of its words; reading answers; the settings; the switch; no tool list to any provider).
+- Smoke: "the manual: signed out…" (Ask Help 401 signed out, off for a user with no role); `scripts/ask-help-check.mjs` (admin group, the stand-in model on 4013): who is offered it (a paused tester isn't), the Origin, an answer linking a real section, what reached the model, not covered three ways, a provider failure, the day's limit, the cap with search still working, the counters, System's figures, the audited list, and saving: two-step sign-in, 422 out of bounds, of the wrong kind or missing, 409 stale, a save with its history and audit, and the host offered it after.
 - Unit: `tests/unit/manual/search.test.ts` (the words, real questions on the real manual, staff pages and sections never searched for others).
 - Unit: `tests/unit/manual/manual.test.ts` (frontmatter, staff pages, links, anchors, the "?" lookup, no Nuxt Content, /lab pages use only the link).
 - Smoke: "What's new: signed out gets nothing…" (401, nothing for a user with no role, the sys-admin sees 0.1.0 drawn on the server) and the host owner's What's new without Platform or Retest.
