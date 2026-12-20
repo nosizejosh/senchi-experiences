@@ -33,6 +33,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Gift cards and codes', icon: 'i-lucide-gift', path: 'gift-cards' },
       { label: 'Taxes', icon: 'i-lucide-percent', path: 'taxes' },
       { label: 'Weather', icon: 'i-lucide-cloud-rain', path: 'weather' },
+      { label: 'Reminders', icon: 'i-lucide-bell', path: 'reminders' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Concierge', icon: 'i-lucide-message-circle', path: 'concierge' },
