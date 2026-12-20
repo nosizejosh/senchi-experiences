@@ -175,7 +175,7 @@ try {
   check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
 
-  console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D271)')
+  console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D274)')
   {
     const adminEmail = adminEmails.split(',')[0].trim()
     const had = (await db.query(`SELECT key FROM platform_setting WHERE key IN ('rules.live_day', 'rules.reminders')`)).rows.map(x => x.key)

@@ -49,7 +49,7 @@ describe('what a push reminder says', () => {
   })
 })
 
-describe('System → Reminders sets how far ahead (#660, D271)', () => {
+describe('System → Reminders sets how far ahead (#660, D274)', () => {
   it('a day ahead sends only the day before; a week ahead from seven days before', () => {
     expect(remindersDue(b({ balanceDueDate: null }), '2027-03-10', 1)).toEqual([])
     expect(remindersDue(b({ balanceDueDate: null }), '2027-03-11', 1)).toEqual([{ kind: 'trip', dueOn: '2027-03-12' }])

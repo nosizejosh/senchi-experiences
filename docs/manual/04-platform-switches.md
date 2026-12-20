@@ -67,7 +67,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 ## Reminders and alerts
 
-**System → Reminders** sets when reminders and alerts go out, and what a guest's trip on the day counts as late, near and over (#660, D271). The defaults are how they were built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change applies from the next run (within 15 seconds): a reminder already sent stays sent, and nothing is kept on a booking. The page keeps the history of changes, with who and why.
+**System → Reminders** sets when reminders and alerts go out, and what a guest's trip on the day counts as late, near and over (#660, D274). The defaults are how they were built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change applies from the next run (within 15 seconds): a reminder already sent stays sent, and nothing is kept on a booking. The page keeps the history of changes, with who and why.
 
 | Setting | Default | Range |
 | --- | --- | --- |

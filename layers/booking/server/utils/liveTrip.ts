@@ -190,7 +190,7 @@ export async function guestLive(b: Booked, now = new Date()) {
     events: await liveEvents(b.id),
     share: await shareFor(b.id, now),
     canShare: !surprise,
-    /** Late, near and the day's end, as System → Reminders has them now (#660, D271) */
+    /** Late, near and the day's end, as System → Reminders has them now (#660, D274) */
     timings: await liveTimings()
   }
 }

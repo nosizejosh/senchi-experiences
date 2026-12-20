@@ -338,7 +338,7 @@ export interface GroupView {
     paidCount: { paid: number, of: number }
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
-    /** When reminders go, as System → Reminders has them now (#660, D271): the last one's hours before the deadline, and how often an organiser may remind one payer */
+    /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
     reminders: { lastHours: number, nudgeHours: number }
   }) | null
   /**

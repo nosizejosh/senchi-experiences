@@ -17,7 +17,7 @@ describe('checkStatus', () => {
     expect(checkStatus(today, today)).toBe('expiring')
     expect(checkStatus('2026-12-15', today)).toBe('expired')
     expect(checkStatus(null, today)).toBe('missing')
-    // System → Reminders' days (#660, D271)
+    // System → Reminders' days (#660, D274)
     expect(checkStatus('2027-01-15', today, 7)).toBe('valid')
     expect(checkStatus('2026-12-23', today, 7)).toBe('expiring')
   })

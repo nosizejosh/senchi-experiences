@@ -4,7 +4,7 @@
  * unit-tested (tests/unit/themes/theme-bundle-alerts.test.ts). Each gap (a
  * theme and a product) is told once when it is first found and once more if
  * it is still there some days later (System → Reminders, 3 by default; #660,
- * D271). Theme and product addresses only: no guest, no partner contact.
+ * D274). Theme and product addresses only: no guest, no partner contact.
  */
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 
