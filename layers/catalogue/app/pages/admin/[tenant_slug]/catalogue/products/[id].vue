@@ -29,6 +29,8 @@ interface Detail {
   /** Stays (#208): occasions to pick from and the together keys this host's other stays use */
   occasions: Array<{ slug: string, name: string, status: string }>
   togetherKeys: Array<{ key: string, stays: string[] }>
+  /** Paystack's fee as a fraction (System → Payments, #659) */
+  feeRate?: number
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
@@ -116,9 +118,11 @@ const previewInput = computed(() => ({
   markupPercent: f.markupPercent ?? 0,
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
-const previewPrice = computed(() => guestPricePesewas(previewInput.value))
+const previewPrice = computed(() => guestPricePesewas(previewInput.value, data.value?.feeRate))
 /** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
-const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? []))
+const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? [], data.value?.feeRate))
+/** Paystack's fee as System → Payments sets it (#659): "1.95%" */
+const feeWords = computed(() => `${Math.round((data.value?.feeRate ?? 0.0195) * 10_000) / 100}%`)
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
 
@@ -349,7 +353,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             <template #header>
               <h2 class="font-semibold">Price</h2>
               <p class="text-sm text-muted">
-                {{ commission ? 'This partner sets the public price; we keep a commission.' : 'Enter the partner\'s net rate. The guest price adds our markup and Paystack\'s 1.95%, rounded up to the cedi.' }}
+                {{ commission ? 'This partner sets the public price; we keep a commission.' : `Enter the partner's net rate. The guest price adds our markup and Paystack's ${feeWords}, rounded up to the cedi.` }}
               </p>
             </template>
             <fieldset :disabled="!canEdit" class="space-y-4">
@@ -368,7 +372,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p class="text-lg font-semibold text-highlighted">{{ formatCedis(previewPrice) ?? '—' }} <span class="text-sm font-normal text-muted">{{ priceBasisLabel(f.priceBasis) }}</span></p>
                   <dl v-if="previewParts" class="mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-xs text-muted">
                     <template v-for="t in previewParts.taxes" :key="t.key"><dt>{{ t.label }} {{ percentOf(t.rateBp) }} in it</dt><dd class="text-right tabular-nums">−{{ formatCedis(t.amountPesewas) }}</dd></template>
-                    <dt>Paystack fee 1.95%</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.feePesewas) }}</dd>
+                    <dt>Paystack fee {{ feeWords }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.feePesewas) }}</dd>
                     <dt>{{ commission ? 'The partner, after our commission' : 'The partner\'s rate' }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.partnerPesewas) }}</dd>
                     <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums" :class="previewParts.keptPesewas < 0 ? 'text-error' : 'text-default'">{{ previewParts.keptPesewas < 0 ? `−${formatCedis(-previewParts.keptPesewas)}` : formatCedis(previewParts.keptPesewas) }}</dd>
                   </dl>

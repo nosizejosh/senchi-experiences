@@ -4,12 +4,20 @@ Every number or choice the business could want different (D267, #650), where it 
 
 **The guard** (`tests/unit/docs/business-rules.test.ts`, with `scripts/lib/rule-numbers.mjs`): every UPPER_CASE constant in `server/` and each layer's `server/` and `shared/` that holds a number must have a row here naming it and its file, and no file may write more spans of time inline (`24 * HOUR`, `10 * 60_000`, `interval '3 days'`) than section 5 allows. A new rule fails it: make it a setting (D267), or, if it is a fixed guarantee or technical, add its row with why. A rule that moves to a setting keeps its row, with the group it moved to.
 
-Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). Batches are the pull requests under #650, in order: 1 Weather (#651, done), 5 Reminders and alerts (#660, done), 6 Planner (#661, done), 7 Groups and memories (#662, done), 10 Concierge (#665, done), then the issue named on each row.
+Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). A host group (`hostOwned`, #658) is saved per host as `rules.<group>@<organisation id>` through `GET`/`PUT`/`DELETE /api/host/:slug/rules/:group` (members read; the owner or a sys-admin changes it with two-step sign-in) and shown with `<AdminRuleSettings group="…" :host="slug">` in the host's Settings → Booking rules. Batches are the pull requests under #650, in order: 1 Weather (#651, done), 5 Reminders and alerts (#660, done), 6 Planner (#661, done), 7 Groups and memories (#662, done), 10 Concierge (#665, done), 2 Booking (#657, done), 3 Partner answers (#658, done), 4 Terms and fees (#659, done), then the issue named on each row.
+
+A group's review before a save says what follows a change: "New bookings and asks follow them; earlier ones keep theirs." unless the group's `appliesTo` says otherwise (#663: companies, cards, credit terms and budgets saved from now on). `reviewNote` adds a warning where a change reaches more than that (a price, the terms).
 
 ## 1. Already settings
 
 | Rule | Where it lives | Setting | Decision |
 | --- | --- | --- | --- |
+| Bookings and holds: places held while the guest pays (15 minutes), bookings waiting per phone or email on one stop (3), groups larger than this ask for a quote (10), how far ahead people can book (548 days), how far ahead departures are made (120 days), how far ahead an experience page lists closed dates (90 days), a quote request late after (24 hours), balances shown before they fall due (7 days) | `layers/booking/shared/utils/bookingRules.ts` `BOOKING_DEFAULTS`, `BOOKING_RULES` | System → Bookings (`rules.booking`); the group size and Today's two are host rules with this platform default until hosts set their own (#674) | D270 |
+| Partner answers: from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning (D8) | `layers/booking/shared/utils/partnerAnswerRules.ts` `PARTNER_ANSWER_DEFAULTS`, `PARTNER_ANSWER_RULES` | System → Bookings (`rules.partner-answers`), and each host's own in Settings → Booking rules (`rules.partner-answers@<host>`): a host rule | D271 |
+| Launch cancellation terms: a full refund 14 days or more before, half 7 to 13, none under 7, when neither the stop nor the occasion has its own; a booking keeps them (`booking.launch_terms`) | `layers/booking/shared/utils/termsFeesRules.ts` `LAUNCH_TERMS_DEFAULTS`, `LAUNCH_TERMS_RULES`; `layers/catalogue/shared/utils/cancellation.ts` `LAUNCH_TERMS` (as built: a booking made before the setting) | System → Themes (`rules.launch-terms`) | D9, D272 |
+| Paystack's fee in Ghana (1.95%), grossed into net-rate prices when a product is saved and counted in margins, floors, affiliate shares and the monthly totals; the largest payout Pay now sends as one transfer (GH₵20,000) | `layers/booking/shared/utils/termsFeesRules.ts` `PAYSTACK_DEFAULTS`, `PAYSTACK_RULES`; `layers/catalogue/shared/utils/pricing.ts` `PAYSTACK_FEE_GH` (the default the pure functions take) | System → Payments (`rules.paystack`) | D12, D272 |
+| A visit is credited to where it came from for (30 days): the first value of affiliates' link window, which the guest site reads | `layers/booking/shared/utils/cameFrom.ts` `CAME_FROM_DAYS` | System → Gift cards and codes (`affiliate.linkDays`) | D171, D270 |
+| Companies and credit: a company's allowance and a team trip's budget from GH₵1 to GH₵1,000,000, a rate card for 12 months at most (to the day before), credit's terms up to 60 days after the trip and limits from GH₵1 to GH₵1,000,000. Bounds of what each record is given: a change applies to the next save, never to one already granted. Each can only be lowered: the database's checks on `corporate_account` and `rate_card` hold today's numbers | `layers/booking/shared/utils/companyRules.ts` `COMPANY_DEFAULTS`, `COMPANY_RULES` | System → Bookings (`rules.companies`) | D253, D254, D273 |
 | The weather change's calls: late payments, shares, time to pay, hours before the stop, swap refund, swaps offered, next-day moves | `layers/booking/shared/utils/weatherRules.ts` `WEATHER_RULES` | System → Weather (`rules.weather`) | D268 |
 | Split payment: time to pay, deadline before the trip, least time to offer a split, smallest share, group booking hold | `layers/booking/shared/utils/split.ts` `SPLIT_DEFAULTS`, `SPLIT_BOUNDS`, `SPLIT_HOURS`, `SPLIT_LEAD_HOURS`, `SPLIT_MIN_MINUTES`, `SPLIT_MIN_PESEWAS` | System → Groups and split payment (`groups.split`) | D191 |
 | Gift cards (amounts, validity, refund and extend windows, tries, alerts), referrals (offs, rewards, yearly cap) and affiliates (share, link days, smallest payout GH₵50) | `layers/booking/shared/utils/codes.ts` `DEFAULT_CODE_SETTINGS` | System → Gift cards and codes → Settings | D170, D171 |
@@ -36,23 +44,7 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 
 | Rule | Today | Where it lives | Owner | Sensible bounds | Batch |
 | --- | --- | --- | --- | --- | --- |
-| How long a booking's places are held while the guest pays | 15 minutes | `layers/booking/shared/utils/holds.ts` `HOLD_MINUTES` | platform | 10 to 60 minutes (Paystack's checkout must fit) | 2 Booking (#657) |
-| Bookings waiting to be paid per phone or email for the same stop | 3 | `layers/booking/shared/utils/holds.ts` `LIVE_HOLDS_PER_CONTACT` | platform | 1 to 10 | 2 Booking (#657) |
-| A group larger than this asks for a quote instead of booking | 10 guests | `layers/booking/shared/utils/holds.ts` `QUOTE_ABOVE_GUESTS` | host | 2 to 100 | 2 Booking (#657) |
-| How far ahead a booking can be made | 548 days (18 months) | inline in `layers/booking/server/utils/moveBooking.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/v1Read.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/api/stays/suggest.get.ts` | platform | 30 to 730 days, never more than slots are made for (below) | 2 Booking (#657) |
-| How far ahead departures (slots) are made | 120 days | `layers/catalogue/shared/utils/slots.ts` `SLOT_DAYS` | platform | 30 to 730 days | 2 Booking (#657) |
-| How far ahead an experience page lists availability | 90 days | inline in `layers/catalogue/server/api/experiences/[slug].get.ts`, `layers/catalogue/server/utils/geoRecords.ts` | platform | 14 to 365 days | 2 Booking (#657) |
-| A quote request counts as late after | 24 hours | `layers/booking/shared/utils/staff.ts` `QUOTE_LATE_HOURS` | host | 1 to 168 hours | 2 Booking (#657) |
-| Balances shown as coming due within | 7 days | `layers/booking/shared/utils/staff.ts` `BALANCE_AHEAD_DAYS` | host | 1 to 30 days | 2 Booking (#657) |
-| A visit is credited to where it came from for | 30 days | `layers/booking/shared/utils/cameFrom.ts` `CAME_FROM_DAYS` | platform | 1 to 90 days | 2 Booking (#657) |
-| Partners answer asks between these hours, and in the day within | 07:00 to 20:00; 4 hours, else by 10:00 next morning | `layers/booking/shared/utils/partner.ts` `OPEN_HOUR`, `CLOSE_HOUR`, `NEXT_MORNING_HOUR` and inline `4 * HOUR` | host (platform default) | open 05:00 to 12:00, close 16:00 to 23:00, 1 to 12 hours, next morning 07:00 to 14:00 | 3 Partner answers (#658) |
-| The launch cancellation terms (a full refund 14 days or more before, half 7 to 13, none under 7) when neither the stop nor the occasion has its own | 14/100, 7/50, 0/0 | `layers/catalogue/shared/utils/cancellation.ts` `LAUNCH_TERMS` | platform | tiers 0 to 90 days, 0 to 100%, never beating the partner's (D9) | 4 Terms and fees (#659) |
-| Paystack's fee in Ghana, grossed into net-rate prices | 1.95% | `layers/catalogue/shared/utils/pricing.ts` `PAYSTACK_FEE_GH` | platform | 0 to 5% (Paystack's published rate) | 4 Terms and fees (#659) |
-| The largest payout sent as one transfer; above it, pay by hand | GH₵20,000 | `layers/booking/server/utils/payoutList.ts` `TRANSFER_CAP_PESEWAS` | platform | GH₵100 to Paystack's own transfer limit | 4 Terms and fees (#659) |
 | People who may join one shared plan (members, not the list) | 200 | inline in `layers/groups/server/api/groups/[code]/join.post.ts` | platform | 10 to 200 (a day is priced for 200) | later (#650) |
-| A group's budget and a company's allowance can't pass | GH₵1,000,000 | `layers/groups/shared/utils/groupMoney.ts` `BUDGET_MAX_PESEWAS`; `layers/booking/shared/utils/corporate.ts` `ALLOWANCE_MIN_PESEWAS`, `ALLOWANCE_MAX_PESEWAS` | platform | the bounds of a setting each group or company sets | 8 Companies and credit (#663) |
-| A rate card lasts at most | 366 days | `layers/booking/shared/utils/corporate.ts` `CARD_MAX_DAYS` | platform | 30 to 730 days | 8 Companies and credit (#663) |
-| Credit: longest terms, smallest and largest limit | 60 days; GH₵1; GH₵1,000,000 | `layers/booking/shared/utils/credit.ts` `CREDIT_DAYS_MAX`, `CREDIT_LIMIT_MIN`, `CREDIT_LIMIT_MAX` | platform | 7 to 120 days; the limits' own bounds | 8 Companies and credit (#663) |
 | Guest data is forgotten after; albums after; a shared plan's data after; a trip's link works after the trip for; a booking link at least | 24 months; 13 months (380 days); 60 days; 60 days; 14 days | `layers/booking/shared/utils/retention.ts` `GUEST_RETENTION_MONTHS`, `MEMORY_RETENTION_MONTHS`; inline in `layers/memories/server/utils/memoryRetention.ts`; `layers/groups/server/utils/groupData.ts` `FORGET_AFTER_DAYS`; inline in `layers/booking/server/api/trips/[token].get.ts` and `layers/booking/server/utils/bookingLink.ts` | platform | the privacy notice quotes each: the batch makes the notice read the setting, and a change publishes a new notice version (D267: "keeps guests' data or the law safe" only for the lower limits the law sets) | 9 Retention (#664) |
 | The concierge's conversations are kept after the last message | 30 days | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`keepDays`) | platform | follows the privacy notice (batch 9) | 9 Retention (#664) |
 
@@ -78,7 +70,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 
 | Constant | Where it lives | What it is |
 | --- | --- | --- |
-| `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/booking/server/utils/moveBooking.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/api/stays/suggest.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/server/utils/v1Read.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
+| `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
@@ -118,13 +110,6 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/themeBundleAlerts.ts` | 1 | the same |
 | `layers/catalogue/server/utils/checkReminders.ts` | 1 | the same |
 | `layers/booking/server/utils/liveTrip.ts` | 1 | an undo lasts 2 minutes (technical) |
-| `layers/booking/server/utils/moveBooking.ts` | 1 | how far ahead a booking can be made (batch 2) |
-| `layers/catalogue/server/utils/planQuote.ts` | 1 | the same |
-| `layers/catalogue/server/utils/v1Read.ts` | 1 | the same |
-| `layers/catalogue/server/api/stays.get.ts` | 1 | the same |
-| `layers/catalogue/server/api/stays/suggest.get.ts` | 1 | the same |
-| `layers/catalogue/server/api/experiences/[slug].get.ts` | 1 | availability listed ahead (batch 2) |
-| `layers/catalogue/server/utils/geoRecords.ts` | 1 | the same |
 | `layers/booking/server/utils/paymentJobs.ts` | 2 | a notice or refund retried after 2 and 10 minutes (technical) |
 | `layers/booking/server/utils/payoutList.ts` | 2 | a transfer not found after 10 and 30 minutes (technical, Paystack) |
 | `layers/booking/server/utils/receipts.ts` | 1 | a stuck send retried after 10 minutes (technical) |
@@ -133,7 +118,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/weatherPlans.ts` | 4 | forecast cache and re-check times, moves told within 2 days (technical) |
 | `layers/booking/shared/utils/weather.ts` | 2 | re-check a forecast after 55 minutes on the day, 20 hours before (technical) |
 | `layers/booking/shared/utils/liveDay.ts` | 3 | `UNDO_MS`, `CONTACT_BEFORE_MS`, `CONTACT_AFTER_MS` (technical; section 3) |
-| `layers/booking/shared/utils/partner.ts` | 3 | partner answers (batch 3) |
+| `layers/booking/shared/utils/partner.ts` | 1 | the next morning is a day on (unit) |
 | `layers/booking/shared/utils/split.ts` | 1 | a quote's last day ends at midnight (technical) |
 | `layers/booking/shared/utils/splitReminders.ts` | 1 | `DAY` (unit) |
 | `layers/groups/server/api/groups/[code]/act.post.ts` | 1 | a vote closes at least 10 minutes ahead (section 3) |

@@ -115,7 +115,7 @@ const stopsProp = {
   items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { product: { type: 'string' }, day: { type: 'integer', minimum: 0, maximum: 14 } }, required: ['product'] }] }
 }
 const whenProps = {
-  date: { type: 'string', description: 'YYYY-MM-DD, Ghana time, from today to 18 months ahead' },
+  date: { type: 'string', description: 'YYYY-MM-DD, Ghana time, from today; a date too far ahead is refused, saying how far ahead plans open' },
   guests: { type: 'integer', minimum: 1, maximum: 200 },
   nights: { type: 'integer', minimum: 1, maximum: 14, description: 'Only for a trip with a stay' }
 }

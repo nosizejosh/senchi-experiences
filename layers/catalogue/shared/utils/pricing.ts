@@ -2,7 +2,7 @@
  * Guest price per unit (#28, TRD Pricing). All amounts are integer pesewas.
  *
  * - net_rate basis: partner's net rate plus our markup (default 15%), grossed
- *   up so Paystack's fee (1.95% in Ghana) comes out of the guest price, not
+ *   up so Paystack's fee (1.95% in Ghana by default; System → Payments, #659) comes out of the guest price, not
  *   our margin, then rounded up to the next whole cedi.
  * - commission basis: the partner's own public price, rounded up to the cedi;
  *   our commission (and the fee) comes out of the partner's share.
@@ -12,6 +12,7 @@
  */
 import { splitInclusive, type TaxKey, type TaxPart } from './tax'
 
+/** Paystack's fee in Ghana as built (1.95%): the default of System → Payments' setting (#659, `feeRate()`), which callers pass in */
 export const PAYSTACK_FEE_GH = 0.0195
 
 export interface PriceInput {
@@ -23,13 +24,13 @@ export interface PriceInput {
 
 const upToCedi = (pesewas: number) => Math.max(0, Math.ceil(pesewas / 100 - 1e-9) * 100)
 
-export function guestPricePesewas(p: PriceInput): number | null {
+export function guestPricePesewas(p: PriceInput, fee = PAYSTACK_FEE_GH): number | null {
   if (p.rateBasis === 'commission') {
     return p.publicPricePesewas == null ? null : upToCedi(p.publicPricePesewas)
   }
   if (p.netRatePesewas == null) return null
   const withMarkup = p.netRatePesewas * (1 + p.markupPercent / 100)
-  return upToCedi(withMarkup / (1 - PAYSTACK_FEE_GH))
+  return upToCedi(withMarkup / (1 - fee))
 }
 
 /**
@@ -38,17 +39,17 @@ export function guestPricePesewas(p: PriceInput): number | null {
  * Paystack's fee, what the partner is paid (net rate, or their price less our
  * commission), and what's left for 82Brands. For the admin's eyes only.
  */
-export function marginParts(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = []): { guestPesewas: number, taxes: TaxPart[], feePesewas: number, partnerPesewas: number, keptPesewas: number } | null {
-  const guest = guestPricePesewas(p)
+export function marginParts(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = [], fee = PAYSTACK_FEE_GH): { guestPesewas: number, taxes: TaxPart[], feePesewas: number, partnerPesewas: number, keptPesewas: number } | null {
+  const guest = guestPricePesewas(p, fee)
   if (guest == null) return null
   const split = splitInclusive(guest, taxes)
-  const fee = Math.round(guest * PAYSTACK_FEE_GH)
+  const feePesewas = Math.round(guest * fee)
   const partner = p.rateBasis === 'commission' ? guest - Math.round(guest * (p.commissionPercent ?? 0) / 100) : (p.netRatePesewas ?? 0)
   const taxTotal = guest - split.netPesewas
-  return { guestPesewas: guest, taxes: split.taxes, feePesewas: fee, partnerPesewas: partner, keptPesewas: guest - taxTotal - fee - partner }
+  return { guestPesewas: guest, taxes: split.taxes, feePesewas, partnerPesewas: partner, keptPesewas: guest - taxTotal - feePesewas - partner }
 }
 
 /** What we keep per unit after taxes, the partner and Paystack, for the admin's eyes only */
-export function marginPesewas(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = []): number | null {
-  return marginParts(p, taxes)?.keptPesewas ?? null
+export function marginPesewas(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = [], fee = PAYSTACK_FEE_GH): number | null {
+  return marginParts(p, taxes, fee)?.keptPesewas ?? null
 }

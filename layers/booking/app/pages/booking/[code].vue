@@ -16,9 +16,10 @@
  */
 import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
-import { BOOKING_TERMS_VERSION } from '../../../../themes/shared/utils/wording'
 
 definePageMeta({ layout: 'guest', auth: false })
+/** The terms' version under System → Bookings (#657) */
+const bookingWords = useBookingWords()
 
 interface View {
   code: string
@@ -40,8 +41,10 @@ interface View {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
+  /** The launch terms it was made under (#659) */
+  launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }> | null
   lines: Array<{
-    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
     arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
@@ -156,7 +159,8 @@ const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancell
 const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
-const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
+// With no scale of its own, the launch terms it was made under (#659), else as built; still to be agreed (an assistant's booking), the ones agreeing keeps
+const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers?.length ? v.value.policy.refundTiers : needsTerms.value ? bookingWords.value.launchTerms : (v.value.launchTerms ?? LAUNCH_TERMS)))
 const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
 /** The line a stop came from: an airport pick-up's arrival by its place among its product's arrival lines (#540) */
@@ -191,6 +195,11 @@ const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your 
 const now = ref(Date.now())
 const countdown = computed(() => holdLeft(v.value.holdExpiresAt, now.value))
 const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
+/** When the last partner asked must answer (#658): each stop keeps the time it was given, on its host's window */
+const partnerBy = computed(() => {
+  const due = v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => String(l.partnerDueAt)).sort().at(-1)
+  return due ? dueWords(due) : null
+})
 const next = computed(() => nextUp({
   status: v.value.status,
   today: todayIso(),
@@ -204,7 +213,9 @@ const next = computed(() => nextUp({
   splitPaid: v.value.splitDuePesewas === 0,
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
-  paidAny: v.value.paidPesewas > 0
+  paidAny: v.value.paidPesewas > 0,
+  partnerBy: partnerBy.value,
+  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer)
 }))
 
 /* Tabs on phones; on laptops every panel shows */
@@ -304,7 +315,7 @@ async function pay(from: 'next' | 'panel' = 'next') {
   }
   paying.value = true
   try {
-    const body = needsTerms.value ? { token, acceptTerms: true as const, termsVersion: BOOKING_TERMS_VERSION } : { token }
+    const body = needsTerms.value ? { token, acceptTerms: true as const, termsVersion: bookingWords.value.termsVersion } : { token }
     const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${code}/pay`, { method: 'POST', body })
     window.location.assign(r.authorizationUrl)
   }

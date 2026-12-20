@@ -82,7 +82,7 @@ export const DECK_RULES: RuleGroup<DeckRules> = {
 }
 
 /** What a booking keeps of these (`booking.rules`): the day, travel and the pick-up's wait it was laid out with */
-export interface BookingRules { planner_day?: unknown, near_you?: unknown, airport_pickup?: unknown }
+export interface BookingRuleSnapshot { planner_day?: unknown, near_you?: unknown, airport_pickup?: unknown }
 
 /**
  * The layout a booking was made with (forward only, D267): its own rules, or
@@ -90,6 +90,6 @@ export interface BookingRules { planner_day?: unknown, near_you?: unknown, airpo
  * which were the code's values then.
  */
 export function layoutRulesOf(snapshot: unknown): { rules: DayRules, road: RoadRules, airportWait: number } {
-  const r = (snapshot && typeof snapshot === 'object' ? snapshot : {}) as BookingRules
+  const r = (snapshot && typeof snapshot === 'object' ? snapshot : {}) as BookingRuleSnapshot
   return { rules: rulesAsMade(DAY_RULES, r.planner_day), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: rulesAsMade(PICKUP_RULES, r.airport_pickup).waitMinutes }
 }
