@@ -68,6 +68,13 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+## Launch terms, Paystack's fee and transfers
+
+Two more groups of numbers (#659, D272), each defaulting to how it was built, saved with two-step sign-in, a reason and a history like the others:
+
+- **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
+- **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors, affiliate shares and the monthly totals count the fee from the moment it changes, so set it on the day Paystack's own price changes.
+
 ## Weather changes
 
 **System → Weather** sets the calls a weather change runs on (#651, D268): when an outdoor stop's forecast crosses its line, the guest can move it to the next day or swap it for an indoor stop ([08 The weather](08-guest-site.md#the-weather)). The defaults are how it was built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change already asked keeps the rules it was asked under; new asks follow the new ones within 15 seconds. The page keeps the history of changes, with who and why.

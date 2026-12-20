@@ -19,7 +19,7 @@ The **Products** tab lists everything you sell, with:
 
 Tap a product to edit it.
 
-**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in, rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
+**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches each product when it is next saved), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
 
 **Publishing.** A product shows on the guest site only when it is published. The panel on the right lists what's missing:
 - the partner's rate in writing;

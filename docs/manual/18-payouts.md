@@ -35,7 +35,7 @@ If the list changed since you opened the page, it refuses and asks you to look a
 This is only for sys-admins, and only when transfers are switched on (`NUXT_PAYOUTS_ENABLED`). Otherwise the page says so and you pay by hand.
 
 1. **Register the partner's mobile money** once, in the card at the bottom: the name on the account, the number and the network. The number goes to Paystack; we keep only Paystack's code for it.
-2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts the business owner (Josh) a code. Pay now stops at GH₵20,000 a transfer (D12); above that, pay by hand.
+2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts the business owner (Josh) a code. Pay now stops at GH₵20,000 a transfer (D12; System → Payments can change it, up to Paystack's own GH₵50,000); above that, pay by hand.
 3. Type the code and tap **Approve the transfer**. **Send a new code** asks Paystack for another.
 
 The payout turns **Paid** when Paystack's own record says the money went.

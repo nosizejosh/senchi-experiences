@@ -17,7 +17,7 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 | Bookings, Guests | Bookings made that month that took a payment, and their guests |
 | Takings | Payments Paystack confirmed that month |
 | Refunds | Refunds Paystack paid out that month |
-| Paystack fees (est.) | 1.95% of takings: an estimate until Paystack's settlement statement |
+| Paystack fees (est.) | Paystack's fee (1.95%, System → Payments) of takings: an estimate until Paystack's settlement statement |
 | Taxes in it | Each payment's share of its booking's taxes (VAT, NHIL, GETFund, tourism levy), less refunds' share. 0 while the taxes are off ([30 Taxes](30-taxes.md)). In the CSV, `taxes_ghs` comes after `partners_paid_ghs` |
 | Partners owed (on payouts) | What partners are owed for that month's trips and late cancellations once they are on a payout ([18 Payouts](18-payouts.md)). A month's last days join on the Monday after it, so copy a month into Money OS after that Monday |
 | Affiliates owed | What affiliates earned on trips that fell that month, whether or not it is on a payout yet ([25 Gift cards and codes](25-gift-cards-and-codes.md)). Their earnings exist once the trip is completed. In the CSV, `affiliates_owed_ghs` is the last-but-one column |
@@ -33,7 +33,7 @@ System → **Guests and data**, when a guest asks what we hold about them or ask
 
 It lists:
 
-- **Bookings:** each booking that carries the number or email, either as the organiser's contact or as a payer on someone else's booking. Their own bookings show their contact, when they agreed to the terms and which version of the terms that was (like `terms-2026-12-20-3690cf8b`: the date the words changed and their fingerprint; "version not recorded" for bookings made before versions were kept). On someone else's booking only their own payer details and payments are theirs, so the organiser's are not shown. A booking still to come, or with a refund on its way, is marked.
+- **Bookings:** each booking that carries the number or email, either as the organiser's contact or as a payer on someone else's booking. Their own bookings show their contact, when they agreed to the terms and which version of the terms that was (like `terms-2026-12-20-4a6668a8`: the date the words changed and their fingerprint; "version not recorded" for bookings made before versions were kept). On someone else's booking only their own payer details and payments are theirs, so the organiser's are not shown. A booking still to come, or with a refund on its way, is marked.
 - **Also used:** other phone numbers and emails on their own bookings and sign-ups. Search each too: a booking or sign-up that carries only that one is found only by it.
 - **Shared trip plans** (#515): each plan they joined with that phone number (members give no email): the occasion, its date, the first name they used, whether they are an organiser, when they joined and how many comments they left, and whether its trip is still to come. Never the plan's link or the other members.
 - **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers. Under each, the exact sentence they ticked (and the offers sentence if they ticked that) and the version of the privacy notice it went with (like `privacy-2026-12-15-3c0accd7`). Sign-ups from before versions were kept say "Words not recorded".

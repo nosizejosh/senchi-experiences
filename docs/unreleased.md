@@ -26,6 +26,9 @@ How to write it:
 **System → Bookings: partner answers**
 - The platform's partner answer window is a setting beside the booking rules, D8's by default; the terms quote it as the usual window, so a change is a new version of the terms. Hosts may set their own (#658, D271). The seeded occasions' question about on-request items now says "usually" and points to the booking page for the exact time; an occasion already published keeps its words until it is changed in System → Themes. Plan: back office, N new.
 
+**Launch terms, Paystack's fee and transfers**
+- System → Themes: the launch cancellation terms (14 days full, 7 days half by default) are a setting, never beating partners' default terms; the terms, experience pages and Help say them, and a booking keeps the ones it was made under. System → Payments: Paystack's fee (1.95%; a change reaches each net-rate product's guest price when it is next saved) and the largest payout Pay now sends (GH₵20,000) (#659, D272). Plan: booking and payment, U new (sys-admin only).
+
 **In Help** <!-- for: tester, host, partner -->
 - Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
 - **Ask how to do something** at the top of Help, when it's switched on for you (testers first): the manual's steps for your question, each with a link to the part of the manual it came from, or "The manual doesn't cover that yet" with search and Feedback (#666).
