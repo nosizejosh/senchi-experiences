@@ -992,7 +992,7 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 1. Open **System → Themes** and scroll to **Launch cancellation terms**.
 2. Open **System → Payments**: **Paystack fees and transfers** is under the test console's note.
 
-**Expected:** 1: **Cancelled this many days or more before** 14 days, **…gives back** 100%, **From this many days before** 7 days, **…gives back** 50%, **Closer than that, gives back** 0%, each with its default and range. 2: **Paystack's fee in Ghana** 195 (Default 1.95% · 0.00% to 5.00%); **The largest payout sent as one transfer** Default GH₵20,000 · GH₵100 to GH₵50,000.
+**Expected:** 1: **Cancelled this many days or more before** 14 days, **…gives back** 100%, **From this many days before** 7 days, **…gives back** 50% ("Closer than that, nothing back"), each with its default and range. 2: **Paystack's fee in Ghana** 195 (Default 1.95% · 0.00% to 5.00%); **The largest payout sent as one transfer** Default GH₵20,000 · GH₵100 to GH₵50,000.
 
 ### U2. Launch terms can't beat partners' terms · 3 min · sysadmin
 **Steps:** Set **From this many days before** to 5 and save with a reason; then set it back to 7 and the first **…gives back** to 40, and save.
@@ -1017,7 +1017,7 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it.
 3. Open **Payouts** with a payout over GH₵500.
 
-**Expected:** 2: the preview and, once saved, the guest price are GH₵356 (GH₵352 at 1.95%); a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
+**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next saved…". 2: the line reads "Paystack fee 3%"; the preview and, once saved, the guest price are GH₵356 (GH₵352 at 1.95%); a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
 
 ### U6. Put the defaults back · 2 min · sysadmin
 **Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; save the product in U5 again.
