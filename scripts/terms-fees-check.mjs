@@ -119,6 +119,8 @@ try {
   await settle()
   r = await admin('GET', `/api/host/senchi/products/${productId}`)
   check(r.status === 200 && r.json?.feeRate === 0.03, `the price preview has the new fee (${r.json?.feeRate})`)
+  // A draft saves without the publishing checks (photos and the like), which aren't what this proves
+  await db.query(`UPDATE product SET status = 'draft' WHERE id = $1`, [productId])
   r = await admin('PATCH', `/api/host/senchi/products/${productId}`, { netRatePesewas: 30000, markupPercent: 15 })
   const price = (await db.query(`SELECT guest_price_pesewas FROM product WHERE id = $1`, [productId])).rows[0]?.guest_price_pesewas
   check(r.status === 200 && price === 35_600, `saved, the guest price grosses in 3%: GH₵356 (was GH₵352) (${r.status} ${price})`)

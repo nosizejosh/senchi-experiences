@@ -79,7 +79,7 @@ try {
 
   r = await anon('GET', '/api/booking-rules')
   const W0 = r.json
-  check(r.status === 200 && Object.keys(W0).sort().join() === 'holdMinutes,holdsPerContact,horizonDays,listDays,partnerAnswer,quoteAboveGuests,termsVersion' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
+  check(r.status === 200 && Object.keys(W0).sort().join() === 'holdMinutes,holdsPerContact,horizonDays,launchTerms,listDays,partnerAnswer,quoteAboveGuests,termsVersion' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
 
   r = await anon('GET', `/api/v1/experiences/${STOP}`, undefined, '10.86.0.10')
   check(r.status === 200 && r.json?.schedule?.closedDates?.includes(inDays(70)), `a closed day 70 days out is listed under 90 days (${r.status} ${JSON.stringify(r.json?.schedule?.closedDates)})`)
