@@ -6,20 +6,21 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { microUsdToPesewas } from '../../../../../concierge/shared/utils/concierge'
 import { getConciergeSettings } from '../../../../../concierge/server/utils/conciergeService'
-import { ASK_HELP_BOUNDS, ASK_HELP_LABELS, ASK_HELP_LIMITS, askHelpCapState } from '../../../../shared/utils/askHelp'
-import { askHelpMonthSpend, askHelpSettingsHistory, getAskHelpSettings, providerName } from '../../../utils/askHelpService'
+import { ASK_HELP_LIMITS, askHelpCapState } from '../../../../shared/utils/askHelp'
+import { askHelpMonthSpend, getAskHelpSettings, providerName } from '../../../utils/askHelpService'
 
 /**
- * GET /api/admin/ask-help — sys-admins only (#666, D269): the switch, the
- * settings and their history, this month against the cap, and the last 30
- * days' questions with how each ended, so unanswered ones show where the
- * manual is thin. The questions are people's own words (contact details
- * taken out), so each read is in the audit log. Never the key.
+ * GET /api/admin/ask-help — sys-admins only (#666, D269): the switch, this
+ * month against the cap, and the last 30 days' questions with how each
+ * ended, so unanswered ones show where the manual is thin. The questions are
+ * people's own words (contact details taken out), so each read is in the
+ * audit log. Never the key. The settings are `rules.ask_help` (D278), read
+ * and saved through /api/admin/rules/ask_help.
  */
 export default defineEventHandler(async (event) => {
   const admin = await requireSysAdmin(event)
   const env = askHelpEnv()
-  const [{ settings, updatedAt }, spend, history, { settings: rates }] = await Promise.all([getAskHelpSettings({ fresh: true }), askHelpMonthSpend(), askHelpSettingsHistory(), getConciergeSettings()])
+  const [{ settings }, spend, { settings: rates }] = await Promise.all([getAskHelpSettings({ fresh: true }), askHelpMonthSpend(), getConciergeSettings()])
   const since = new Date(Date.now() - ASK_HELP_LIMITS.keepDays * 86_400_000)
   const rows = await getAdminDB().select({
     id: helpQuestion.id,
@@ -35,11 +36,6 @@ export default defineEventHandler(async (event) => {
   const spentPesewas = microUsdToPesewas(spend.costMicroUsd, rates)
   return {
     status: { enabled: env.enabled, keySet: env.keySet, provider: env.provider, providerName: providerName(env.provider), model: env.model, standIn: !!env.baseUrl },
-    settings,
-    labels: ASK_HELP_LABELS,
-    bounds: ASK_HELP_BOUNDS,
-    updatedAt,
-    history,
     month: {
       month: spend.month,
       spentPesewas,

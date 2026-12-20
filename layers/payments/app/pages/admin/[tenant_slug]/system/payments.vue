@@ -200,6 +200,8 @@ async function loadEvents() {
       title="Paystack test console"
       description="Uses whatever Paystack key is set on the server. With a test key (sk_test_…) no real money moves. Steps are in docs/paystack-test-guide.md."
     />
+    <!-- Paystack's fee and Pay now's largest transfer (#659, D272) -->
+    <AdminRuleSettings group="paystack" />
     <UAlert
       v-if="!(user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled"
       icon="i-lucide-shield-alert"

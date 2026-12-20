@@ -21,6 +21,8 @@ export interface RefundRow {
   paymentId: string
   amountPesewas: number
   status: 'pending' | 'processed' | 'failed' | string
+  /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); only `late_payment` matters to `nextCharge` (#655) */
+  reason?: string
 }
 
 /**
@@ -75,15 +77,19 @@ export interface PayerShare {
  * (or the whole total when the deposit is the total), then the balance. A
  * payer with a share: what's left of their share. Nothing when it's paid.
  * Pass the booking's status: a confirmed booking is asked only for its balance.
- * Refunds don't reopen a charge: a refunded booking isn't paid again.
+ * Refunds don't reopen a charge: a refunded booking isn't paid again. One exception (#655): a payment that never belonged to the
+ * booking, refunded in full as `late_payment` (a weather change's payment that bought nothing, D261, D71), counts as nothing,
+ * as one still held for a person to refund does (D268), so it never lowers what the guest is asked for. Pass the booking's refunds for it.
  */
 export function nextCharge(
   b: { totalPesewas: number | null, depositPesewas: number | null, status: string },
   payer: PayerShare,
-  payments: PaymentRow[]
+  payments: PaymentRow[],
+  refunds: RefundRow[] = []
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
   if (b.totalPesewas == null || b.depositPesewas == null) return null
-  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && !p.refundHeldAt && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
+  const sentBack = (p: PaymentRow) => refunds.filter(r => r.paymentId === p.id && r.reason === 'late_payment' && (r.status === 'processed' || r.status === 'pending')).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
+  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && !p.refundHeldAt && !sentBack(p) && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
   if (payer.sharePesewas != null) {
     const left = payer.sharePesewas - paidBy(p => p.payerId === payer.id)
     return left > 0 ? { amountPesewas: left, purpose: 'share' } : null

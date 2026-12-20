@@ -62,7 +62,7 @@ export const memoryMember = pgTable('memory_member', {
 
 /**
  * An organiser's invite to the album for a surprise's guest of honour (D258):
- * a link that works once, on the phone that taps Open the album, for 7 days
+ * a link that works once, on the phone that taps Open the album, for the album's invite days (7 by default, #662)
  * (never past the album's end). Kept hashed. A new invite ends the album's
  * unused ones. Opening the link's page uses nothing; only the tap does, so a
  * chat app's link preview can't spend it.

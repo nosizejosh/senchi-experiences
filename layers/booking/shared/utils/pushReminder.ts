@@ -2,7 +2,8 @@
  * Which push reminders a booking has due today (#246, D149). Pure, so the
  * rules are tested without a database. Days are Ghana days (GMT all year).
  *
- * - **trip:** a booked trip (not held, asked or ended), from two days before
+ * - **trip:** a booked trip (not held, asked or ended), from two days (System →
+ *   Reminders, #660) before
  *   the trip day until the day before. On the day itself the morning message
  *   (driver details, #43) does the job.
  * - **balance:** a confirmed booking with money left and a balance date, from
@@ -12,6 +13,7 @@
  * is reminded again for the new date.
  */
 import { cedis, ghanaDate } from './receipt'
+import { REMINDER_RULES } from './reminderRules'
 
 export type PushReminderKind = 'trip' | 'balance'
 
@@ -26,22 +28,20 @@ export interface ReminderBooking {
   themeName: string
 }
 
-export const REMIND_DAYS_AHEAD = 2
-/** Reminders go out in daylight, Ghana time: from 08:00 to before 20:00 */
-export const REMIND_HOURS = { from: 8, to: 20 } as const
 
 const BOOKED = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid'])
 
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
-export function remindersDue (b: ReminderBooking, today: string): { kind: PushReminderKind, dueOn: string }[] {
+/** The reminders due today; `daysAhead` is System → Reminders' (#660, D274) */
+export function remindersDue (b: ReminderBooking, today: string, daysAhead = REMINDER_RULES.defaults.pushDaysAhead): { kind: PushReminderKind, dueOn: string }[] {
   const out: { kind: PushReminderKind, dueOn: string }[] = []
   const toTrip = days(today, b.onDate)
-  if (BOOKED.has(b.status) && toTrip >= 1 && toTrip <= REMIND_DAYS_AHEAD) out.push({ kind: 'trip', dueOn: b.onDate })
+  if (BOOKED.has(b.status) && toTrip >= 1 && toTrip <= daysAhead) out.push({ kind: 'trip', dueOn: b.onDate })
   const left = b.totalPesewas == null ? 0 : b.totalPesewas - b.netPesewas
   if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && left > 0) {
     const toBalance = days(today, b.balanceDueDate)
-    if (toBalance >= 0 && toBalance <= REMIND_DAYS_AHEAD) out.push({ kind: 'balance', dueOn: b.balanceDueDate })
+    if (toBalance >= 0 && toBalance <= daysAhead) out.push({ kind: 'balance', dueOn: b.balanceDueDate })
   }
   return out
 }

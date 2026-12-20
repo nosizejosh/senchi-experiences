@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { checkRules, ruleValueWords, rulesDiff, rulesFrom, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
+import { ASK_HELP_RULES } from '../../../layers/manual/shared/utils/askHelpRules'
+import { checkRules, ruleValueWords, rulesDiff, rulesFrom, rulesKey, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
+import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
+import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRules'
+import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
+import { GROUP_RULES } from '../../../layers/groups/shared/utils/groupRules'
+import { MEMORY_RULES } from '../../../layers/memories/shared/utils/memoryRules'
+import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
+import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
+import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
+import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
+import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -44,11 +57,67 @@ describe('checkRules', () => {
   })
 })
 
+describe('times of day, metres and steps (#660)', () => {
+  const T: RuleGroup<{ [k: string]: number | string, from: number, near: number }> = {
+    key: 't', title: 'T', intro: '',
+    fields: [
+      { key: 'from', kind: 'number', label: 'From', unit: 'time', min: 360, max: 600, step: 60 },
+      { key: 'near', kind: 'number', label: 'Near', unit: 'metres', min: 100, max: 2000, step: 50 }
+    ],
+    defaults: { from: 480, near: 300 }
+  }
+  it('says a time of day as the clock, and metres', () => {
+    expect(ruleValueWords(T.fields[0]!, 480)).toBe('08:00')
+    expect(ruleValueWords(T.fields[0]!, 615)).toBe('10:15')
+    expect(ruleValueWords(T.fields[1]!, 1500)).toBe('1,500 metres')
+    expect(rulesDiff(T, T.defaults, { from: 540, near: 300 })).toEqual([{ field: 'from', label: 'From', before: '08:00', after: '09:00' }])
+  })
+  it('refuses a value off its steps or out of its times', () => {
+    expect(checkRules(T, { from: 510, near: 300 })).toEqual({ error: 'From: on the hour.' })
+    expect(checkRules(T, { from: 660, near: 300 })).toEqual({ error: 'From: a time from 06:00 to 10:00.' })
+    expect(checkRules(T, { from: 540, near: 325 })).toEqual({ error: 'Near: in steps of 50 metres.' })
+    expect(checkRules(T, { from: 540, near: 350 })).toEqual({ settings: { from: 540, near: 350 } })
+  })
+})
+
+describe('a host\'s own rules (#658)', () => {
+  it('are stored apart from the platform\'s', () => {
+    expect(rulesKey(PARTNER_ANSWER_RULES)).toBe('rules.partner-answers')
+    expect(rulesKey(PARTNER_ANSWER_RULES, 'org-1')).toBe('rules.partner-answers@org-1')
+    expect(rulesKey(PARTNER_ANSWER_RULES, null)).toBe('rules.partner-answers')
+  })
+  it('say hundredths of a percent as a percent (#659)', () => {
+    expect(ruleValueWords(PAYSTACK_RULES.fields[0]!, 195)).toBe('1.95%')
+    expect(ruleValueWords(PAYSTACK_RULES.fields[1]!, 2_000_000)).toBe('GH₵20,000')
+  })
+  it('say an hour of the day as a clock', () => {
+    expect(ruleValueWords(PARTNER_ANSWER_RULES.fields[0]!, 7)).toBe('07:00')
+  })
+})
+
 describe('every group of rules', () => {
-  for (const g of [WEATHER_RULES]) {
+  it('every group is registered for System, under its own key', () => {
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES].map(g => g.key).sort())
+  })
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
+      for (const f of g.fields) if (f.kind === 'number' && f.step) expect([f.key, f.min % f.step, f.max % f.step, Number(g.defaults[f.key]) % f.step]).toEqual([f.key, 0, 0, 0])
     })
   }
+})
+
+describe('the planner\'s rules (#661, D275)', () => {
+  it('keep lunch and a free day in order', () => {
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 840, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 810, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 795, lunchLastStart: 810 })).toHaveProperty('settings')
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, pickup: 425 })).toEqual({ error: 'A transfer from Accra picks up at: in 15-minute steps.' })
+  })
+  it('a booking lays out with the rules it kept; one made before reads the defaults', () => {
+    expect(layoutRulesOf(null)).toEqual({ rules: DAY_DEFAULTS, road: ROAD_DEFAULTS, airportWait: 45 })
+    expect(layoutRulesOf({ planner_day: { ...DAY_DEFAULTS, driveMinutes: 120 }, airport_pickup: { waitMinutes: 60 } })).toMatchObject({ rules: { driveMinutes: 120 }, airportWait: 60 })
+    expect(ruleValueWords(ROAD_RULES.fields[1]!, 60)).toBe('60 km/h')
+  })
 })

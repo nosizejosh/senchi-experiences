@@ -7,6 +7,7 @@
  * partner. The partner never sees the group's own photos, names or link.
  * Owners and admins add and take back; members look. docs/manual/23-partners.md
  */
+import type { AlbumLimits } from '../../../../../shared/utils/memoryLimits'
 import { ghanaDate } from '../../../../../../booking/shared/utils/receipt'
 
 interface PhotoSet { lineId: string, code: string, label: string, onDate: string, state: 'before' | 'open' | 'ended', booked: boolean, opensOn: string, keptUntil: string, count: number }
@@ -18,7 +19,7 @@ const toast = useToast()
 const slug = computed(() => route.params.tenant_slug as string)
 const line = computed(() => typeof route.query.line === 'string' ? route.query.line : '')
 const { data: list, error } = await useFetch<{ sets: PhotoSet[], canChange: boolean }>(() => `/api/partner/${slug.value}/photo-sets`)
-const { data: one, refresh } = await useFetch<{ set: PhotoSet, canChange: boolean, items: Item[] }>(() => `/api/partner/${slug.value}/photo-sets/${line.value}`, { immediate: !!line.value, watch: [line] })
+const { data: one, refresh } = await useFetch<{ set: PhotoSet, canChange: boolean, limits: AlbumLimits, items: Item[] }>(() => `/api/partner/${slug.value}/photo-sets/${line.value}`, { immediate: !!line.value, watch: [line] })
 const set = computed(() => line.value ? one.value?.set ?? null : null)
 const stateText = (s: PhotoSet) => !s.booked ? 'Cancelled: you can take yours back' : s.state === 'before' ? `The album opens on ${ghanaDate(s.opensOn)}` : s.state === 'open' ? `Open until ${ghanaDate(s.keptUntil)}` : 'The album has ended'
 const thumb = (i: Item) => `/api/partner/${slug.value}/photo-sets/${line.value}/items/${i.id}?small=1`
@@ -35,7 +36,7 @@ async function add(e: Event) {
   for (const f of files) {
     progress.value = `Adding ${done + 1} of ${files.length}…`
     try {
-      const r = await readyItem(f)
+      const r = await readyItem(f, one.value!.limits)
       const form = new FormData()
       form.append('clientId', `p-${crypto.randomUUID()}`)
       form.append('file', r.file, 'item')
@@ -108,7 +109,7 @@ async function takeBack() {
           <ULink :to="{ query: {} }" class="text-sm font-bold text-primary">All your photo sets</ULink>
           <div>
             <h2 class="text-lg font-bold">{{ set.label }} · {{ ghanaDate(set.onDate) }}</h2>
-            <p class="text-sm text-muted">{{ set.code }} · {{ stateText(set) }} · {{ one?.items.length ?? 0 }} from you (up to 200)</p>
+            <p class="text-sm text-muted">{{ set.code }} · {{ stateText(set) }} · {{ one?.items.length ?? 0 }} from you (up to {{ one?.limits.partner ?? 200 }})</p>
           </div>
           <div v-if="one?.canChange && set.state === 'open' && set.booked" class="flex flex-wrap items-center gap-3">
             <UButton label="Add photos and clips" icon="i-lucide-image-plus" :loading="!!progress" @click="input?.click()" />

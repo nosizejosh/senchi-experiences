@@ -9,17 +9,22 @@ import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
-import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, LIVE_HOLDS_PER_CONTACT, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { BOOKING_RULES } from '../../shared/utils/bookingRules'
+import { termsVersionNow } from './bookingWords'
+import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../shared/utils/termsFeesRules'
 import { requestHash } from './bookingLink'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
+import { TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 import { getCodeSettings } from './codeSettings'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -77,10 +82,17 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
-  // The terms changed since the page opened (a release in between): agree to the new words first (#439, D133)
-  if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
+  // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
+  const rules = await rulesNow(BOOKING_RULES)
+  const termsVersion = await termsVersionNow()
+  // The launch terms now (#659, D272): kept on the booking, so a later change never reaches it
+  const launchTerms = launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES))
+  // The terms changed since the page opened (a release in between, or a number they quote): agree to the new words first (#439, D133)
+  if (shownTerms !== undefined && shownTerms !== termsVersion) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
   const settings = (await getCodeSettings()).settings
+  // The day it is laid out with, kept so it never moves under the guest (#661, D275; forward only, D267)
+  const [plannerDay, nearYou, airportPickup] = await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)])
   const linkAge = Number.isInteger(attribution?.days) ? Number(attribution!.days) : 0
   const tagged = linkAge < settings.affiliate.linkDays ? cleanAttribution(attribution) : null
   const from = tagged ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
@@ -92,7 +104,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   let plan = await planDay(trip)
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
-  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode) === 'requested') plan = await planDay({ ...trip, code: undefined })
+  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode, rules.quoteAboveGuests) === 'requested') plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
@@ -123,7 +135,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (hosts.size > 1) throw new BookingError(409, 'These stops are sold by different hosts and can\'t be booked together yet.')
   const hostId = [...hosts][0]!
 
-  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode)
+  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, rules.quoteAboveGuests)
   const scheduled = new Set([...plan.products.values()].filter(p => p.hasSchedule).map(p => p.slug))
   const needs = status === 'awaiting_payment' ? holdNeeds(quote, plan.stops, scheduled, body.times) : []
   const productIds = new Map([...plan.products.values()].map(p => [p.slug, p.id]))
@@ -132,7 +144,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     try {
       const id = await db.transaction(async (tx) => {
         // A booking made from a shared plan is held while the organiser chooses how the group pays (#548, D191)
-        const holdMinutes = who.group ? (await getSplitSettings()).chooseMinutes : HOLD_MINUTES
+        const holdMinutes = who.group ? (await getSplitSettings()).chooseMinutes : rules.holdMinutes
         const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${holdMinutes}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
         // A shared plan books once at a time (#101, D177): locked, so two organisers booking at once can't both
@@ -181,13 +193,15 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
+          rules: { planner_day: plannerDay, near_you: nearYou, airport_pickup: airportPickup },
+          launchTerms,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,
           contactPhone: phone,
           contactEmail: body.contact.email?.toLowerCase() ?? null,
           // An agent's human agrees to the terms on the booking page before paying (D85)
           termsAcceptedAt: who.via === 'agent' ? null : new Date(),
-          termsVersion: who.via === 'agent' ? null : BOOKING_TERMS_VERSION,
+          termsVersion: who.via === 'agent' ? null : termsVersion,
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null,
@@ -243,12 +257,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
         if (needs.length) {
-          // One contact can't keep more than LIVE_HOLDS_PER_CONTACT bookings waiting to be paid on one product (#496, D230);
+          // One contact can't keep more than `holdsPerContact` bookings waiting to be paid on one product (#496, D230);
           // guests and agents only: a signed-in sys-admin booking for people on the phone isn't the loop this stops
-          const over = who.via === 'admin' ? [] : await contactsOverHoldCap(tx, needs, { phone, email: body.contact.email?.toLowerCase() ?? null })
+          const over = who.via === 'admin' ? [] : await contactsOverHoldCap(tx, needs, { phone, email: body.contact.email?.toLowerCase() ?? null }, rules.holdsPerContact)
           if (over.length) {
             const labels = over.map(p => quote.lines.find(l => l.product === p)?.label ?? p)
-            throw new BookingError(409, `You already have ${LIVE_HOLDS_PER_CONTACT} bookings waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
+            throw new BookingError(409, `You already have ${rules.holdsPerContact} ${rules.holdsPerContact === 1 ? 'booking' : 'bookings'} waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked)
@@ -330,12 +344,12 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 
 /**
  * The products in `needs` on which this contact (its phone or its email)
- * already has LIVE_HOLDS_PER_CONTACT bookings holding places, waiting to be
+ * already has `cap` bookings holding places (System → Bookings), waiting to be
  * paid (#496, D230). Takes a transaction lock per contact first, so two
  * submits for the same person on different slots can't both slip under the
  * cap; the locks go in sorted order so two submits never deadlock.
  */
-async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, contact: { phone: string | null, email: string | null }): Promise<string[]> {
+async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, contact: { phone: string | null, email: string | null }, cap: number): Promise<string[]> {
   const keys = [contact.phone, contact.email].filter((k): k is string => !!k).sort()
   if (!keys.length) return []
   for (const k of keys) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hold-cap:${k}`}, 0))`)
@@ -347,12 +361,12 @@ async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, 
       and l.product_slug in (${sql.join(products.map(p => sql`${p}`), sql`, `)})
       and (${contact.phone ? sql`b.contact_phone = ${contact.phone}` : sql`false`} or ${contact.email ? sql`b.contact_email = ${contact.email}` : sql`false`})
     group by l.product_slug`)).rows as Array<{ product: string, n: number }>
-  return overHoldCap(needs, Object.fromEntries(rows.map(r => [r.product, r.n])))
+  return overHoldCap(needs, Object.fromEntries(rows.map(r => [r.product, r.n])), cap)
 }
 
 /**
- * Makes sure each slot the needs touch exists (slots are made 120 days ahead
- * nightly; a later date or a missed run makes them here from the same rules),
+ * Makes sure each slot the needs touch exists (slots are made `slotDays`
+ * ahead nightly; a later date or a missed run makes them here from the same rules),
  * then locks every candidate row in id order and reads its live held count.
  */
 async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<LockedSlot[]> {

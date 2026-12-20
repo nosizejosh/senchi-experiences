@@ -4,6 +4,7 @@
  * is UTC all year. The earliest arrival is tomorrow (partners need notice).
  */
 import { formatDate } from './intlFormat'
+import { startDayFor, type DeckRules } from './plannerDefaults'
 const DAY = 86_400_000
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const at = (s: string) => new Date(`${s}T00:00:00Z`)
@@ -20,14 +21,13 @@ export function nextWeekday(from: string, weekday: number): string {
  * The weekday a plan starts on when the guest hasn't chosen a day (#167, D187),
  * 0 = Sunday … 6 = Saturday. An occasion that says what its days are starts on one:
  * business trips are "midweek nights" (Tuesday), the romantic and funeral weekends
- * are two nights (Friday to Sunday). Every other occasion starts on Saturday. Keyed
- * by the occasion's slug; the tests fail a slug that isn't a seeded occasion.
+ * are two nights (Friday to Sunday). Every other occasion starts on Saturday. Each
+ * is System → Planner's (#661, D275), sent with the page as `deck`.
  */
-export const OCCASION_START_DAY: Record<string, number> = { 'business-trip': 2, 'romantic-weekend': 5, 'funeral-weekend': 5 }
-export const startDayOf = (slug?: string): number => OCCASION_START_DAY[slug ?? ''] ?? 6
+export const startDayOf = (slug?: string, deck?: DeckRules): number => startDayFor(slug, deck)
 
 /** The planner's first date for an occasion: its start day on or after three days from today (partners need notice) */
-export const defaultStartDate = (slug: string | undefined, today: string): string => nextWeekday(addDays(today, 3), startDayOf(slug))
+export const defaultStartDate = (slug: string | undefined, today: string, deck?: DeckRules): string => nextWeekday(addDays(today, 3), startDayOf(slug, deck))
 
 export type WhenChoice = 'this-weekend' | 'next-weekend' | 'midweek'
 

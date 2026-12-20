@@ -4,7 +4,9 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
-import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
+import { cleanNote } from '../../../../shared/utils/groupRoster'
+import { GROUP_RULES } from '../../../../shared/utils/groupRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
 import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
@@ -231,6 +233,9 @@ export default defineEventHandler(async (event) => {
         const [row] = await tx.select({ surprise: groupPlan.surprise, surpriseCode: groupPlan.surpriseCode, surprisePhoneKey: groupPlan.surprisePhoneKey }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const next = checkSurprise(a, row?.surprise ?? null)
         if (typeof next === 'string') throw bad(next)
+        // The minutes a stop opens before it starts are kept with the surprise when it is made (#662, D276): a later change to the setting doesn't move them
+        next.openBefore = row?.surprise ? row.surprise.openBefore : (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes
+        if (next.openBefore == null) delete next.openBefore
         let key = row?.surprisePhoneKey ?? null
         if (a.phone !== undefined) {
           if (a.phone.trim() === '') key = null
@@ -284,7 +289,8 @@ export default defineEventHandler(async (event) => {
     case 'coming': {
       await changeRoster(g.id, async (tx, people) => {
         if (people.some(p => p.memberId === me.id)) throw conflict('You\'re on the list already.')
-        if (people.length >= ROSTER_MAX) throw conflict('The list is full: a plan can name 200 people.')
+        const { rosterMax } = await rulesNow(GROUP_RULES)
+        if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         // The database keeps one place a member (group_traveller_one_per_member), also for two taps at once
         const [made] = await tx.insert(groupTraveller).values({ groupId: g.id, memberId: me.id, addedBy: me.id, firstName: me.firstName }).onConflictDoNothing().returning({ id: groupTraveller.id })
         if (!made) throw conflict('You\'re on the list already.')
@@ -295,7 +301,8 @@ export default defineEventHandler(async (event) => {
       const firstName = cleanFirstName(a.firstName)
       if (!firstName) throw bad('Give their first name (up to 30 letters).')
       await changeRoster(g.id, async (tx, people) => {
-        if (people.length >= ROSTER_MAX) throw conflict('The list is full: a plan can name 200 people.')
+        const { rosterMax } = await rulesNow(GROUP_RULES)
+        if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         if (people.filter(p => p.addedBy === me.id && p.memberId !== me.id).length >= 20) throw conflict('You\'ve added 20 people. Ask them to join the plan themselves.')
         await tx.insert(groupTraveller).values({ groupId: g.id, addedBy: me.id, firstName })
       })

@@ -29,10 +29,8 @@ export const STATUS_LABEL: Record<string, { label: string, color: 'neutral' | 'i
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const plusDays = (day: string, n: number) => isoDay(new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000))
 
-/** A quote request unanswered this long is late (the PRD: nothing waits silently) */
-export const QUOTE_LATE_HOURS = 24
-/** Balances show this many days before they fall due */
-export const BALANCE_AHEAD_DAYS = 7
+/** When Today calls things late or near (System → Bookings, #657): a quote request unanswered `quoteLateHours` is late (the PRD: nothing waits silently); balances show `balanceAheadDays` before they fall due */
+export interface TodayRules { quoteLateHours: number, balanceAheadDays: number }
 
 export interface TodayLine { label: string, asked: boolean, status: string, partnerDueAt: string | Date | null }
 export interface TodayBooking {
@@ -90,10 +88,11 @@ export const staffCedis = (p: number | null | undefined) => p == null ? '—' : 
 /**
  * What needs action, from the host's active bookings (the PRD's Today):
  * stops waiting on a partner with the time left, quote requests, quotes
- * out with their last day, balances due within a week, holds about to
- * lapse, and today's and tomorrow's trips. Each list is soonest first.
+ * out with their last day, balances coming due (within `balanceAheadDays`),
+ * holds about to lapse, and today's and tomorrow's trips. Each list is
+ * soonest first.
  */
-export function todayLists(bookings: TodayBooking[], now: Date): Today {
+export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRules): Today {
   const t = now.getTime()
   const today = isoDay(now)
   const tomorrow = plusDays(today, 1)
@@ -108,14 +107,14 @@ export function todayLists(bookings: TodayBooking[], now: Date): Today {
     }
     if (b.status === 'requested') {
       const waited = (t - ms(b.createdAt)) / 60_000
-      out.quoteRequests.push({ code: b.code, title: b.themeName, detail: `${who} · ${waited < 1 ? 'asked just now' : `asked ${staffSpan(waited)} ago`}`, due: iso(b.createdAt), late: waited >= QUOTE_LATE_HOURS * 60 })
+      out.quoteRequests.push({ code: b.code, title: b.themeName, detail: `${who} · ${waited < 1 ? 'asked just now' : `asked ${staffSpan(waited)} ago`}`, due: iso(b.createdAt), late: waited >= rules.quoteLateHours * 60 })
     }
     if (b.status === 'quoted' && b.quoteValidUntil) {
       out.quotesOut.push({ code: b.code, title: `${b.themeName} · ${staffCedis(b.totalPesewas)}`, detail: `${who} · ${b.quoteValidUntil === today ? 'last day to pay is today' : b.quoteValidUntil < today ? `past its last day (${b.quoteValidUntil}); it's being let go` : `pay by ${b.quoteValidUntil}`}`, due: b.quoteValidUntil, late: b.quoteValidUntil <= today })
     }
     if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && b.totalPesewas != null) {
       const left = b.totalPesewas - b.netPesewas
-      if (left > 0 && b.balanceDueDate <= plusDays(today, BALANCE_AHEAD_DAYS)) {
+      if (left > 0 && b.balanceDueDate <= plusDays(today, rules.balanceAheadDays)) {
         const late = b.balanceDueDate < today
         out.balances.push({ code: b.code, title: `${staffCedis(left)} left`, detail: `${who} · ${late ? `was due ${b.balanceDueDate}` : `due ${b.balanceDueDate}`}`, due: b.balanceDueDate, late })
       }

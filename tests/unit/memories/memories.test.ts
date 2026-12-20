@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MEMORY_DEFAULTS, albumLimitsOf, limitWords } from '../../../layers/memories/shared/utils/memoryLimits'
 import { albumState, anniversaryOf, inviteExpiry, anniversaryText, clipLength, mayDestroy, scrubMemory, creditName, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, wall, MEMORY_WORDS, type WallItem } from '../../../layers/memories/shared/utils/memories'
 import { crc32, memoryParts, zipStream } from '../../../layers/memories/server/utils/zip'
 import { pushAllowed } from '../../../server/utils/push'
@@ -280,5 +281,23 @@ describe('the photographer\'s set (#587, D208)', () => {
     expect(mayDestroy({ memberId: 'm', shelf: 'group', supplierOrganizationId: null }, { partner: 'org-a', user: 'u' })).toBe(false)
     expect(mayDestroy(theirs, { member: 'm', role: 'organiser' })).toBe(false)
     expect(mayDestroy(theirs, { job: 'retention' })).toBe(true)
+  })
+})
+
+describe('an album\'s limits (#662, D276)', () => {
+  it('says each limit with the album\'s own numbers, and the defaults as built', () => {
+    const d = limitWords(albumLimitsOf(MEMORY_DEFAULTS))
+    expect(d.photoSize).toBe('That photo is over 10 MB')
+    expect(d.clipSize).toBe('That clip is over 40 MB')
+    expect(d.clipLong).toBe('That clip is over 30 seconds')
+    expect(d.member).toBe('You\'ve added 60, the most one person can add to an album. Remove one to add another.')
+    expect(d.group).toBe('The album has 300, the most it can hold. Someone could remove one to make room.')
+    expect(d.partner).toBe('Your set has 200, the most a photographer\'s set can hold. Take one back to add another.')
+    expect(limitWords(albumLimitsOf({ ...MEMORY_DEFAULTS, memberMaxItems: 20, clipMaxSeconds: 60 })).member).toMatch(/^You've added 20,/)
+  })
+  it('an invite lasts the album\'s days, never past its last day', () => {
+    const now = new Date('2026-12-19T10:00:00Z')
+    expect(inviteExpiry(now, '2028-01-31', 2).toISOString()).toBe('2026-12-21T10:00:00.000Z')
+    expect(inviteExpiry(now, '2026-12-20', 30).toISOString()).toBe('2026-12-20T23:59:59.000Z')
   })
 })

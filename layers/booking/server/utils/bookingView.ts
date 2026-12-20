@@ -78,6 +78,8 @@ export async function bookingView(id: string) {
     holdExpiresAt: b.status === 'awaiting_payment' ? b.holdExpiresAt : null,
     /** A quote the group split (#534, D221): the shares are due by the split's deadline, before the quote's last day */
     splitDueBy: b.status === 'quoted' && b.split ? b.holdExpiresAt : null,
+    /** The launch terms it was made under (#659): what applies where neither a stop nor the policy has terms; null before they were kept */
+    launchTerms: b.launchTerms ?? null,
     policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore, refundTiers: b.policy.refundTiers, summary: b.policy.wording?.summary ?? null, cancellation: b.policy.wording?.cancellation ?? null } : null,
     lines: shown.map(l => ({
       product: l.productSlug,

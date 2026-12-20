@@ -7,11 +7,10 @@
  */
 import type { GroupSurprise } from '../../../../server/database/schema/group'
 import { cleanFirstName } from './groupPlan'
+import { GROUP_RULES } from './groupRules'
 
 export type { GroupSurprise }
 
-/** A sealed stop opens this many minutes before it starts (reveal `each`) */
-export const SURPRISE_OPEN_BEFORE_MIN = 30
 export const SURPRISE_TEASE_MAX = 120
 export const SURPRISE_WEAR_MAX = 60
 export const SURPRISE_CLUE_MAX = 80
@@ -79,11 +78,11 @@ export function setClue(clues: Record<string, string>, stop: string, raw: unknow
   return next
 }
 
-/** When a stop on `date` at `time` (HH:MM, Ghana time) opens for the guest of honour */
-export function surpriseOpensAt(s: GroupSurprise, date: string, time: string, firstDate: string): string | null {
+/** When a stop on `date` at `time` (HH:MM, Ghana time) opens for the guest of honour: `openBefore` minutes before (reveal `each`; System → Groups and split payment, 30 by default, #662, D276) */
+export function surpriseOpensAt(s: GroupSurprise, date: string, time: string, firstDate: string, openBefore = GROUP_RULES.defaults.surpriseOpenBeforeMinutes): string | null {
   if (s.reveal === 'all') return s.revealTime ? `${firstDate}T${s.revealTime}:00.000Z` : null
   const t = CLOCK.test(time) ? time : '00:00'
-  return new Date(Date.parse(`${date}T${t}:00Z`) - SURPRISE_OPEN_BEFORE_MIN * 60_000).toISOString()
+  return new Date(Date.parse(`${date}T${t}:00Z`) - openBefore * 60_000).toISOString()
 }
 
 const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
@@ -112,11 +111,12 @@ export interface SurpriseView {
  * What the guest of honour's link shows at `now`. Before the first day: the
  * teaser only, no stops (not even how many). From the first day: every stop,
  * each either opened (what, when, where) or sealed (when it opens and the
- * organisers' clue). A stop opens 30 minutes before it starts (`each`), at
+ * organisers' clue). A stop opens `openBefore` minutes before it starts (`each`,
+ * the surprise's own, 30 by default, #662), at
  * the reveal time (`all`), when an organiser opens it early, or once the trip
  * is over. Never prices, partners' answers or the group's names.
  */
-export function surpriseView(s: GroupSurprise, trip: { date: string, stops: SurpriseStopIn[], pickup: string | null }, now: Date = new Date()): SurpriseView {
+export function surpriseView(s: GroupSurprise, trip: { date: string, stops: SurpriseStopIn[], pickup: string | null }, now: Date = new Date(), openBefore?: number): SurpriseView {
   const today = now.toISOString().slice(0, 10)
   const onTheDay = today >= trip.date
   const lastDate = trip.stops.reduce((d, x) => x.date > d ? x.date : d, trip.date)
@@ -124,7 +124,7 @@ export function surpriseView(s: GroupSurprise, trip: { date: string, stops: Surp
   const all = s.opened.includes('all')
   const stops: SurpriseStop[] = onTheDay
     ? trip.stops.map((x) => {
-        const at = surpriseOpensAt(s, x.date, x.time, trip.date)
+        const at = surpriseOpensAt(s, x.date, x.time, trip.date, openBefore)
         const open = over || all || s.opened.includes(x.product) || (at != null && now.getTime() >= Date.parse(at))
         return open
           ? { open: true as const, time: x.time, date: x.date, label: x.label, place: x.place }

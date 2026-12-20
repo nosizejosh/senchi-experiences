@@ -7,7 +7,8 @@
  * the phone reads its length and, where it can, draws its first frame as the
  * small copy. Loaded only when the guest adds something.
  */
-import { CLIP_MAX_BYTES, CLIP_MAX_SECONDS, MEMORY_WORDS, PHOTO_LONG_EDGE, SMALL_EDGE } from '../../shared/utils/memories'
+import { MEMORY_WORDS, PHOTO_LONG_EDGE, SMALL_EDGE } from '../../shared/utils/memories'
+import { MB, limitWords, type AlbumLimits } from '../../shared/utils/memoryLimits'
 
 export interface Ready { file: Blob, small: Blob | null, takenAt: string | null, seconds: number | null, width: number | null, height: number | null }
 export class NotReady extends Error {}
@@ -95,8 +96,9 @@ export async function readyPhoto(file: File): Promise<Ready> {
   }
 }
 
-export async function readyClip(file: File): Promise<Ready> {
-  if (file.size > CLIP_MAX_BYTES) throw new NotReady(MEMORY_WORDS.clipSize)
+/** A clip as taken, within the album's size and length (#662; the server checks again) */
+export async function readyClip(file: File, l: AlbumLimits): Promise<Ready> {
+  if (file.size > l.clipMb * MB) throw new NotReady(limitWords(l).clipSize)
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
   video.muted = true
@@ -117,7 +119,7 @@ export async function readyClip(file: File): Promise<Ready> {
     })
     const seconds = video.duration
     if (!Number.isFinite(seconds)) throw new NotReady('I couldn\'t read how long that clip is. Try another.')
-    if (seconds > CLIP_MAX_SECONDS + 0.5) throw new NotReady(MEMORY_WORDS.clipLong)
+    if (seconds > l.clipSeconds + 0.5) throw new NotReady(limitWords(l).clipLong)
     // The first frame as the small copy, where the phone can draw it; a clip still goes without one
     let small: Blob | null = null
     try {
@@ -140,4 +142,4 @@ export async function readyClip(file: File): Promise<Ready> {
 }
 
 /** Photo or clip by what the phone says it is; the server checks the bytes again */
-export const readyItem = (file: File) => file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name) ? readyClip(file) : readyPhoto(file)
+export const readyItem = (file: File, l: AlbumLimits) => file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name) ? readyClip(file, l) : readyPhoto(file)

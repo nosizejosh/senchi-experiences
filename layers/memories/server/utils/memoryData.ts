@@ -1,10 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
+import { MEMORY_RULES } from '../../shared/utils/memoryRules'
+import { albumLimitsOf, type AlbumLimits, type MemoryRules } from '../../shared/utils/memoryLimits'
 import type { H3Event } from 'h3'
 import { and, asc, count, desc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
 import { groupMember, groupPlan, memoryHeart, memoryItem, memoryKey, memoryMember, organization, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { GROUP_CODE, faceLetters } from '../../../groups/shared/utils/groupPlan'
-import { ALBUM_COOKIE, ALBUM_KEY, MEMBER_MAX_ITEMS, MEMORY_KEY_HEADER, albumCookiePaths, albumState, clipLength, creditName } from '../../shared/utils/memories'
+import { ALBUM_COOKIE, ALBUM_KEY, MEMORY_KEY_HEADER, albumCookiePaths, albumState, clipLength, creditName } from '../../shared/utils/memories'
 
 /**
  * Memories (#133, D208 to D211, D240 to D243): finding the album and the
@@ -22,7 +26,7 @@ export const albumToday = (now = new Date()) => now.toISOString().slice(0, 10)
 export const albumNotFound = () => createError({ statusCode: 404, statusMessage: 'Not found' })
 export const albumNoKey = () => createError({ statusCode: 401, statusMessage: 'Unauthorized' })
 
-export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt' | 'surprise'>
+export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt' | 'surprise' | 'memoryRules'>
 export interface AlbumMember {
   id: string
   role: 'organiser' | 'member'
@@ -42,12 +46,23 @@ export function keyOf(event: H3Event, opts: { cookie: boolean }): string | null 
 }
 
 /** The group behind a code, whatever its age (the album outlives D160's 60 days); null for no such plan */
-const albumGroupColumns = { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt, surprise: groupPlan.surprise }
+const albumGroupColumns = { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt, surprise: groupPlan.surprise, memoryRules: groupPlan.memoryRules }
 
 /** The group behind an album's plan id (an invite's, D258) */
 export async function albumGroupById(id: string): Promise<AlbumGroup | null> {
   const [g] = await getAdminDB().select(albumGroupColumns).from(groupPlan).where(eq(groupPlan.id, id)).limit(1)
   return g ?? null
+}
+
+/**
+ * The limits an album was made under (#662, D276): kept with its first photo
+ * or clip (`group_plan.memory_rules`); an album filled before then reads as
+ * the defaults (the code's values then); an empty one, System's now.
+ */
+export async function albumRules(g: Pick<AlbumGroup, 'id' | 'memoryRules'>): Promise<MemoryRules> {
+  if (g.memoryRules) return rulesAsMade(MEMORY_RULES, g.memoryRules)
+  const [row] = await getAdminDB().select({ n: count() }).from(memoryItem).where(eq(memoryItem.groupId, g.id))
+  return (row?.n ?? 0) > 0 ? { ...MEMORY_RULES.defaults } : await rulesNow(MEMORY_RULES)
 }
 
 export async function albumGroup(code: string): Promise<AlbumGroup | null> {
@@ -187,6 +202,8 @@ export interface AlbumView {
   people: number
   faces: { id: string, face: string, name: string }[]
   me: { id: string, organiser: boolean, honour: boolean, added: number, left: number, showPartner: boolean }
+  /** What this album takes (#662, D276): the limits it was made under */
+  limits: AlbumLimits
   /** The photographer's set (#587): who and how many; its items are in `items` with shelf 'partner' */
   partner: { name: string, count: number } | null
   /** For an organiser of a surprise (D258): the guest of honour's first name and whether they've opened the album */
@@ -199,6 +216,7 @@ export interface AlbumView {
 export async function albumView(a: Album): Promise<AlbumView> {
   const db = getAdminDB()
   const g = a.group
+  const limits = albumLimitsOf(await albumRules(g))
   const [[t], groupPeople, members, items, hearts, stamp] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
     db.select({ id: groupMember.id, firstName: groupMember.firstName }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
@@ -268,7 +286,8 @@ export async function albumView(a: Album): Promise<AlbumView> {
     keptUntil: a.state.keptUntil,
     people: Math.max(groupPeople.length + (honourIn ? 1 : 0), 1),
     faces,
-    me: { id: a.me.id, organiser, honour: a.me.honour, added, left: Math.max(0, MEMBER_MAX_ITEMS - added), showPartner: !!members.find(m => m.id === a.me.id)?.showPartner },
+    me: { id: a.me.id, organiser, honour: a.me.honour, added, left: Math.max(0, limits.member - added), showPartner: !!members.find(m => m.id === a.me.id)?.showPartner },
+    limits,
     partner: photographer ? { name: photographer, count: set.length } : null,
     honour: organiser && g.surprise?.forName ? { name: g.surprise.forName, inAlbum: honourIn } : null,
     items: view,

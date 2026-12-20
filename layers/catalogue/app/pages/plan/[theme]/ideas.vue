@@ -34,7 +34,8 @@ const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
 const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 
-const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
+/* With System → Planner's deck size and first days (#661, D275), in one wait */
+const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
@@ -48,7 +49,7 @@ const { data: options } = await useFetch('/api/experiences', {
     .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null }))
 })
 
-const cards = computed<DeckCard[]>(() => buildDeck({ bundle: t.value.bundle, options: options.value ?? [] }))
+const cards = computed<DeckCard[]>(() => buildDeck({ bundle: t.value.bundle, options: options.value ?? [], max: plannerRules.value.deck.deckMax }))
 const state = ref<DeckState>({ kept: [], skipped: [] })
 const left = computed(() => undecided(cards.value, state.value))
 const top = computed(() => left.value[0] ?? null)
@@ -58,7 +59,7 @@ const decidedCount = computed(() => cards.value.length - left.value.length)
 /* When and how many: from the plan saved on this phone, else the occasion's own day (a Saturday unless it says otherwise, #167) for two */
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-const date = ref(defaultStartDate(slug.value, new Date().toISOString().slice(0, 10)))
+const date = ref(defaultStartDate(slug.value, new Date().toISOString().slice(0, 10), plannerRules.value.deck))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }

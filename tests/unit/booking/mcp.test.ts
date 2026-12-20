@@ -7,13 +7,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handleMcpMessage, headerValue, LEGACY_VERSIONS, mcpErrorLine, MODERN_VERSIONS, type McpServer, RPC, SUPPORTED_VERSIONS } from '../../../layers/booking/server/mcp/protocol'
-import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
+import { mcpInstructions, MCP_SERVER_INFO, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
 
 type Ctx = { calls: string[] }
 const tools = mcpTools()
 
 function server(call: McpServer<Ctx>['call'] = async name => ({ ok: name })): McpServer<Ctx> {
-  return { info: MCP_SERVER_INFO, instructions: MCP_INSTRUCTIONS, tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
+  return { info: MCP_SERVER_INFO, instructions: mcpInstructions(), tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
 }
 const ctx = (): Ctx => ({ calls: [] })
 const rpc = (method: string, params?: Record<string, unknown>, id: number | string = 1) => ({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) })

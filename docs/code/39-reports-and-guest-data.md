@@ -16,7 +16,7 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | affiliates owed (#609, D264) | `affiliate_earning.on_date` on the host's bookings, on a payout or not (earnings join a payout only above the smallest monthly payout, so counting only those on a payout would leave a month's cost out of kept for good) |
 | affiliates paid | `affiliate_earning.paid_at`, status `paid` (an earning follows its payout's date; one marked paid by hand carries its own) |
 
-Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (`PAYSTACK_FEE_GH`, 1.95% of takings, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
+Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% of takings by default, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
 
 ## Guest data
 

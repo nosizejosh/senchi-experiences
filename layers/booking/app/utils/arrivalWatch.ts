@@ -5,13 +5,15 @@
  * Loaded only when the guest turns the switch on (import() in LiveDay.vue;
  * tests/unit/guest/trip-companion.test.ts fails a static import).
  */
-import { distanceMetres, NEAR_METRES } from '../../shared/utils/liveDay'
+import { distanceMetres } from '../../shared/utils/liveDay'
 
 export interface ArrivalWatch { stop: () => void }
 
 export function watchArrival(
   place: { lat: number, lng: number },
-  on: { near: () => void, distance: (metres: number) => void, refused: () => void }
+  on: { near: () => void, distance: (metres: number) => void, refused: () => void },
+  /** System → Reminders' distance, sent with the live view (#660) */
+  nearMetres: number
 ): ArrivalWatch | null {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
     on.refused()
@@ -23,7 +25,7 @@ export function watchArrival(
       if (done) return
       const m = distanceMetres({ lat: p.coords.latitude, lng: p.coords.longitude }, place)
       on.distance(m)
-      if (m <= NEAR_METRES) {
+      if (m <= nearMetres) {
         done = true
         navigator.geolocation.clearWatch(id)
         on.near()

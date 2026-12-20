@@ -110,3 +110,31 @@ describe('a payment held for a person to refund (#651, D268)', () => {
     expect(paymentNet(off, [{ paymentId: 'h', amountPesewas: 60000, status: 'processed' }]).net).toBe(0)
   })
 })
+
+describe('a change payment refunded by itself lowers nothing the guest is asked for (#655)', () => {
+  const b = { totalPesewas: 200000, depositPesewas: 60000, status: 'balance_due' }
+  const organiser = { id: 'p1', number: 1, sharePesewas: null }
+  const kept = { id: 'k', payerId: 'p1', amountPesewas: 100000, status: 'success' }
+  const change = { id: 'c', payerId: 'p1', amountPesewas: 60000, status: 'success' }
+  const refund = (status: string, reason: string, amountPesewas = 60000) => ({ paymentId: 'c', amountPesewas, status, reason })
+  it('a late payment refunded in full, processed or on its way, counts as nothing', () => {
+    for (const status of ['processed', 'pending']) {
+      expect(nextCharge(b, organiser, [kept, change], [refund(status, 'late_payment')])).toEqual({ amountPesewas: 100000, purpose: 'balance' })
+    }
+  })
+  it('a late payment whose refund failed still stands where it was, so the host sees it', () => {
+    expect(nextCharge(b, organiser, [kept, change], [refund('failed', 'late_payment')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
+  })
+  it('only a late payment: any other refund keeps the rule that a refund never reopens a charge', () => {
+    expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'admin')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
+    expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'cancelled')])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
+  })
+  it('only a refund in full: part of a late payment refunded leaves it in', () => {
+    expect(nextCharge(b, organiser, [kept, change], [refund('processed', 'late_payment', 20000)])).toEqual({ amountPesewas: 40000, purpose: 'balance' })
+  })
+  it('a payer\'s share ignores it the same way', () => {
+    const share = { id: 'p2', number: 2, sharePesewas: 50000 }
+    const mine = { id: 'c', payerId: 'p2', amountPesewas: 50000, status: 'success' }
+    expect(nextCharge(b, share, [mine], [refund('processed', 'late_payment', 50000)])).toEqual({ amountPesewas: 50000, purpose: 'share' })
+  })
+})

@@ -10,11 +10,15 @@ import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
+import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { GROUP_RULES } from '../../shared/utils/groupRules'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
-import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
+import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
@@ -253,7 +257,12 @@ export async function changeRoster(groupId: string, change: (tx: Tx, people: Tra
     await change(tx, before)
     const after = await rosterOf(tx, groupId)
     const guests = sizeAfter(g.plan.guests, before.length, after.length)
-    if (after.length > guests) throw rosterError('The list is full: a plan can name 200 people.')
+    // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
+    if (after.length > before.length) {
+      const { rosterMax } = await rulesNow(GROUP_RULES)
+      if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
+    }
+    if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
     const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
     let next = applyRoster({ ...g.plan, guests }, after, stays)
     // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
@@ -336,12 +345,16 @@ export interface GroupView {
     paidCount: { paid: number, of: number }
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
+    /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
+    reminders: { lastHours: number, nudgeHours: number }
   }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
    * get the guest of honour's link code. Null when not a surprise.
    */
   surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
+  /** Minutes a surprise's stop opens before it starts, revealed one at a time (System → Groups and split payment, #662, D276) */
+  surpriseOpensBefore: number
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -374,12 +387,13 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   const unreachable = told ? new Set(v.payerIds.filter(p => told.unreachable.has(p.id)).map(p => p.number)) : null
   const payers = trackPayers(v.payers, { shown, deposit: v.phase === 'deposit', reminded: byNumber, unreachable })
   const { payerIds: _ids, ...rest } = v
+  const r = await rulesNow(REMINDER_RULES)
   // What came back is an amount too (D217): with two payers it would give away the other's payment
-  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
+  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
-export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
+export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<TripStop[]> {
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
   const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
@@ -392,7 +406,12 @@ export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
     ...(s.at ? { at: s.at } : {}),
     ...(s.day ? { day: s.day } : {})
   }))
-  return tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
+  const booked = groupId ? (await getAdminDB().execute(sql`select rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { rules: unknown } | undefined : undefined
+  const opts = booked
+    ? layoutRulesOf(booked.rules)
+    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
+  return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 
 /** Everything the group page needs, for whoever is asking (`me` null for a reader) */
@@ -426,7 +445,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
 
-  const laid = await planStops(plan)
+  const laid = await planStops(plan, g.id)
   const stops: GroupViewStop[] = laid.map(s => {
     const l = quoteLines.get(s.product)
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
@@ -507,7 +526,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
     booking: await bookingFor(g, me),
-    surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
+    surprise: g.surprise ? { ...g.surprise, openBefore: g.surprise.openBefore ?? GROUP_RULES.defaults.surpriseOpenBeforeMinutes, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
+    surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
     locked: false
   }
 }
@@ -547,6 +567,7 @@ function lockedView(g: GroupRow): GroupView {
     myPlace: null,
     booking: null,
     surprise: null,
+    surpriseOpensBefore: 0,
     locked: true
   }
 }
@@ -554,8 +575,9 @@ function lockedView(g: GroupRow): GroupView {
 /** What the guest of honour's link shows now (D180); null when the plan isn't a surprise any more */
 export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
   if (!g.surprise || g.forgottenAt) return null
-  const stops = await planStops(g.plan)
-  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now)
+  const stops = await planStops(g.plan, g.id)
+  // The minutes the surprise was made with (#662, D276); one made before has none: the default then
+  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, g.surprise.openBefore)
 }
 
 /* ----- Forgetting (D160) ----- */

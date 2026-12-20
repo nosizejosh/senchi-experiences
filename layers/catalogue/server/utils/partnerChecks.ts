@@ -3,6 +3,8 @@ import { booking, bookingLine, file, organization, partnerCheck, product, user }
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
+import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 
 /**
  * Partner checks (#136, D166, D167): the licences, certificates and safety
@@ -76,12 +78,13 @@ export async function unpublishOutOfDate(opts: { hostId?: string, actorId?: stri
 
 /**
  * What needs doing about checks for a host's Home (D167): every partner check
- * that has run out or runs out within CHECK_WARN_DAYS, with the products that
+ * that has run out or runs out within System → Reminders' days, with the products that
  * require it and how many booked stops fall after the day it runs out.
  */
 export async function checksDue(hostId: string, now = new Date()) {
   const db = getAdminDB()
   const today = ghanaToday(now)
+  const { checkWarnDays } = await rulesNow(REMINDER_RULES)
   const kept = await db.select({ partner: partnerCheck.partnerOrganizationId, partnershipId: partnerCheck.partnershipId, kind: partnerCheck.kind, expiresOn: partnerCheck.expiresOn })
     .from(partnerCheck).where(and(eq(partnerCheck.organizationId, hostId), isNull(partnerCheck.archivedAt)))
   const latest = new Map<string, { partner: string, partnershipId: string, kind: CheckKind, expiresOn: string }>()
@@ -91,7 +94,7 @@ export async function checksDue(hostId: string, now = new Date()) {
     const had = latest.get(key)
     if (!had || k.expiresOn > had.expiresOn) latest.set(key, { ...k, kind: k.kind })
   }
-  const due = [...latest.values()].filter(c => !inDate(checkStatus(c.expiresOn, today)) || checkStatus(c.expiresOn, today) === 'expiring')
+  const due = [...latest.values()].filter(c => !inDate(checkStatus(c.expiresOn, today, checkWarnDays)) || checkStatus(c.expiresOn, today, checkWarnDays) === 'expiring')
   // Water and tour products with no checks chosen yet (published before #136): sold on the old tick until edited
   const unset = await db.select({ id: product.id, name: product.name, status: product.status }).from(product)
     .where(and(eq(product.organizationId, hostId), eq(product.needsLicence, true), ne(product.status, 'draft'), sql`cardinality(${product.requiredChecks}) = 0`))
@@ -115,7 +118,7 @@ export async function checksDue(hostId: string, now = new Date()) {
       : [{ n: 0 }]
     items.push({
       partnershipId: d.partnershipId, partnerId: d.partner, partnerName: names.get(d.partner) ?? '', kind: d.kind, label: CHECK_KINDS[d.kind].label, expiresOn: d.expiresOn,
-      status: checkStatus(d.expiresOn, today), products: needing.map(p => ({ id: p.id, name: p.name, status: p.status })), stopsAfter: n
+      status: checkStatus(d.expiresOn, today, checkWarnDays), products: needing.map(p => ({ id: p.id, name: p.name, status: p.status })), stopsAfter: n
     })
   }
   return { items, unset }

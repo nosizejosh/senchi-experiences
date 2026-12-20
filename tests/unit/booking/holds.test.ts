@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
-import { allocate, bookingCode, freeSpace, holdNeeds, isBookingCode, lineStatus, LIVE_HOLDS_PER_CONTACT, overHoldCap, startingStatus, type LockedSlot } from '../../../layers/booking/shared/utils/holds'
+import { allocate, bookingCode, freeSpace, holdNeeds, isBookingCode, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../../layers/booking/shared/utils/holds'
+import { BOOKING_DEFAULTS } from '../../../layers/booking/shared/utils/bookingRules'
 
 const everyDay = (startTimes: string[], capacity = 10) => [{ daysOfWeek: [0, 1, 2, 3, 4, 5, 6], startTimes, capacityPerSlot: capacity, validFrom: '2026-01-01', validTo: null }]
 const cruise: QuoteStop = { product: 'cruise', label: 'Cruise', priceBasis: 'per_person', guestPricePesewas: 41100, minGuests: 1, maxGuests: null, bookingMode: 'instant', rules: everyDay(['10:00', '14:00']), exceptions: [] }
@@ -76,14 +77,17 @@ describe('allocate (#35)', () => {
 
 describe('starting status and line status (#35)', () => {
   it('waits for payment when every stop is priced, and asks for a quote otherwise', () => {
-    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'instant')).toBe('awaiting_payment')
-    expect(startingStatus({ totalPesewas: null, guests: 2 }, 'instant')).toBe('requested')
-    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'quote')).toBe('requested')
+    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'instant', 10)).toBe('awaiting_payment')
+    expect(startingStatus({ totalPesewas: null, guests: 2 }, 'instant', 10)).toBe('requested')
+    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'quote', 10)).toBe('requested')
   })
 
   it('groups above 10 ask for a quote, whatever the occasion (D5, D81)', () => {
-    expect(startingStatus({ totalPesewas: 100, guests: 10 }, 'instant')).toBe('awaiting_payment')
-    expect(startingStatus({ totalPesewas: 100, guests: 11 }, 'instant')).toBe('requested')
+    expect(startingStatus({ totalPesewas: 100, guests: 10 }, 'instant', 10)).toBe('awaiting_payment')
+    expect(startingStatus({ totalPesewas: 100, guests: 11 }, 'instant', 10)).toBe('requested')
+    // A host-priced size from System → Bookings (#657): 20 books straight away up to 20
+    expect(startingStatus({ totalPesewas: 100, guests: 20 }, 'instant', 20)).toBe('awaiting_payment')
+    expect(startingStatus({ totalPesewas: 100, guests: 3 }, 'instant', 2)).toBe('requested')
   })
 
   it('marks lines held, requested or waiting for a price', () => {
@@ -105,14 +109,18 @@ describe('booking codes', () => {
 
 describe('live holds per product per contact (#496, D230)', () => {
   const need = (product: string, dates = ['2027-03-13']) => ({ line: 0, product, dates, startTime: '10:00', quantity: 2 })
-  it('three bookings waiting to be paid on a product are the most one contact may hold', () => {
-    expect(LIVE_HOLDS_PER_CONTACT).toBe(3)
-    expect(overHoldCap([need('cruise')], { cruise: 2 })).toEqual([])
-    expect(overHoldCap([need('cruise')], { cruise: 3 })).toEqual(['cruise'])
+  it('three bookings waiting to be paid on a product are the most one contact may hold, by default (System → Bookings, #657)', () => {
+    expect(BOOKING_DEFAULTS.holdsPerContact).toBe(3)
+    expect(overHoldCap([need('cruise')], { cruise: 2 }, 3)).toEqual([])
+    expect(overHoldCap([need('cruise')], { cruise: 3 }, 3)).toEqual(['cruise'])
+  })
+  it('a different cap counts the same way (#657)', () => {
+    expect(overHoldCap([need('cruise')], { cruise: 1 }, 1)).toEqual(['cruise'])
+    expect(overHoldCap([need('cruise')], { cruise: 4 }, 5)).toEqual([])
   })
   it('only the products this booking holds count, each once', () => {
-    expect(overHoldCap([need('cruise'), need('lodge', ['2027-03-13', '2027-03-14'])], { lodge: 3, gorge: 9 })).toEqual(['lodge'])
-    expect(overHoldCap([need('lodge'), need('lodge')], { lodge: 3 })).toEqual(['lodge'])
-    expect(overHoldCap([], { cruise: 9 })).toEqual([])
+    expect(overHoldCap([need('cruise'), need('lodge', ['2027-03-13', '2027-03-14'])], { lodge: 3, gorge: 9 }, 3)).toEqual(['lodge'])
+    expect(overHoldCap([need('lodge'), need('lodge')], { lodge: 3 }, 3)).toEqual(['lodge'])
+    expect(overHoldCap([], { cruise: 9 }, 3)).toEqual([])
   })
 })

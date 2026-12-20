@@ -3,9 +3,10 @@
  * D265), where System → Themes and Catalogue only flag it (D135). Pure and
  * unit-tested (tests/unit/themes/theme-bundle-alerts.test.ts). Each gap (a
  * theme and a product) is told once when it is first found and once more if
- * it is still there THEME_BUNDLE_AGAIN_DAYS later. Theme and product
- * addresses only: no guest, no partner contact.
+ * it is still there some days later (System → Reminders, 3 by default; #660,
+ * D274). Theme and product addresses only: no guest, no partner contact.
  */
+import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 
 /** A bookable theme's bundle product that is not on sale (from `bookableThemesMissingProducts()`) */
 export interface BundleGap { theme: string, product: string, label: string, reason: string }
@@ -23,8 +24,8 @@ export interface OpenGap {
   remindedAt: Date | null
 }
 
-/** A gap still there this many days after its first email is told once more */
-export const THEME_BUNDLE_AGAIN_DAYS = 3
+/** A gap still there this many days after its first email is told once more (System → Reminders) */
+const AGAIN_DAYS = REMINDER_RULES.defaults.themeBundleAgainDays
 
 const key = (theme: string, product: string) => `${theme}\u0000${product}`
 
@@ -43,8 +44,8 @@ export function planGaps(missing: BundleGap[], open: OpenGap[]): { raise: Bundle
 }
 
 /** What to say this run: the gaps never told, and the ones emailed and still open past the days, never reminded (a gap marked `none` was never emailed, so it gets no reminder) */
-export function dueGaps(open: OpenGap[], nowAt: Date): { first: OpenGap[], again: OpenGap[] } {
-  const wait = THEME_BUNDLE_AGAIN_DAYS * 86_400_000
+export function dueGaps(open: OpenGap[], nowAt: Date, againDays = AGAIN_DAYS): { first: OpenGap[], again: OpenGap[] } {
+  const wait = againDays * 86_400_000
   return {
     first: open.filter(o => !o.notifiedAt),
     again: open.filter(o => o.notifiedAt && o.notifiedVia === 'email' && !o.remindedAt && nowAt.getTime() - o.notifiedAt.getTime() >= wait)
@@ -52,7 +53,7 @@ export function dueGaps(open: OpenGap[], nowAt: Date): { first: OpenGap[], again
 }
 
 /** One email for what is new and what is still missing, with a link to System → Themes; occasions by their names where given (`names`, by slug) */
-export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: string, platformSlug = '82brands', names: Record<string, string> = {}) {
+export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: string, platformSlug = '82brands', names: Record<string, string> = {}, againDays = AGAIN_DAYS) {
   const n = first.length + again.length
   const name = (g: OpenGap) => names[g.themeSlug] ?? g.themeSlug
   const line = (g: OpenGap) => `- ${name(g)}: ${g.label} (${g.productSlug}), ${g.reason}`
@@ -64,7 +65,7 @@ export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: str
       : `Senchi: ${n} bundle items of bookable occasions are not on sale`,
     text: [
       ...(first.length ? [`${first.length === 1 ? 'This item' : 'These items'} in a bookable occasion's default bundle ${first.length === 1 ? 'is' : 'are'} not on sale in Catalogue, so guests see ${first.length === 1 ? 'that stop' : 'those stops'} without a price:`, ...first.map(line), ''] : []),
-      ...(again.length ? [`Still not on sale ${THEME_BUNDLE_AGAIN_DAYS} days after the last email (this is the only reminder):`, ...again.map(line), ''] : []),
+      ...(again.length ? [`Still not on sale ${againDays === 1 ? '1 day' : `${againDays} days`} after the last email (this is the only reminder):`, ...again.map(line), ''] : []),
       `System → Themes: ${link}`,
       '',
       'Publish the product in Catalogue again, take it out of the bundle, or move the occasion to the interest list. The occasion\'s status never changes by itself (D135).'

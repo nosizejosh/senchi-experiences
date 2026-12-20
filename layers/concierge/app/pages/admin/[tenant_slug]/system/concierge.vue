@@ -114,7 +114,7 @@ async function read(id: string) {
         <UCard>
           <p class="text-xs font-semibold text-muted">Fell back to the planner</p>
           <p class="text-2xl font-bold">{{ data.month.fallbacks }}</p>
-          <p class="text-xs text-muted">The provider failed or took over 20 seconds</p>
+          <p class="text-xs text-muted">The provider failed or took longer than the limit below</p>
         </UCard>
       </div>
 
@@ -138,6 +138,9 @@ async function read(id: string) {
           </li>
         </ul>
       </section>
+
+      <!-- The limits on one guest and one answer, beside the cap they protect (#665, D277) -->
+      <AdminRuleSettings group="concierge_limits" />
 
       <section class="space-y-2" aria-labelledby="concierge-recent">
         <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Last 30 days</h2>

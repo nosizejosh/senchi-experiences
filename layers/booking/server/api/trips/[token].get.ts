@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import { layoutRulesOf } from '../../../../catalogue/shared/utils/plannerRules'
 import { booking, bookingLine, product, theme } from '~~/server/database/schema'
 import { isSurprisePlan } from '../../utils/bookingView'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const code = tripCode(token)
   if (!code) throw notFound()
   const db = getAdminDB()
-  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, groupPlanId: booking.groupPlanId }).from(booking).where(eq(booking.code, code)).limit(1)
+  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, groupPlanId: booking.groupPlanId, rules: booking.rules }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkTripToken(token, b.id) || !TRIP_STATUSES.has(b.status)) throw notFound()
   if (Date.parse(`${b.onDate}T23:59:59Z`) + 60 * 86_400_000 < Date.now()) throw notFound()
   // A surprise's day is never shown on a link that can be forwarded (#134, D180): the guest of honour has their own
@@ -47,7 +48,7 @@ export default defineEventHandler(async (event) => {
     const p = byId.get(l.productId ?? '')
     return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at } : null }
   }))
-  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(b.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const content = (t?.content ?? {}) as { tagline?: string, share?: { title?: string, invite?: string, cover?: string } }
   const firstPhoto = kept.map(l => byId.get(l.productId ?? '')?.photos?.[0]).find(Boolean) ?? null
 

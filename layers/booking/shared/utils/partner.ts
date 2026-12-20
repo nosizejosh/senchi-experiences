@@ -3,26 +3,27 @@
  * (tests/unit/booking/partner.test.ts).
  */
 
+import { PARTNER_ANSWER_DEFAULTS, type PartnerAnswerRules } from './partnerAnswerRules'
+
 const HOUR = 3_600_000
-/** Partners answer between 07:00 and 20:00 Accra time (GMT all year) */
-const OPEN_HOUR = 7
-const CLOSE_HOUR = 20
-const NEXT_MORNING_HOUR = 10
 
 /**
- * When a partner must answer an ask made at `askedAt` (D8: "4 hours between
- * 7am and 8pm, otherwise by 10am the next day"). An ask in the day gets 4
- * hours, unless those would run past 20:00, when it gets until 10:00 next
- * morning; an ask between 20:00 and 07:00 gets until the next 10:00. A
- * partner is never expected to answer at night.
+ * When a partner must answer an ask made at `askedAt`, under the host's
+ * window (#658: Settings → Booking rules, else System → Bookings; D8's by
+ * default: "4 hours between 7am and 8pm, otherwise by 10am the next day").
+ * An ask in the day gets `answerHours`, unless those would run past the
+ * closing hour, when it gets until `nextMorningHour` the next morning; an ask
+ * before the opening hour gets until that morning's `nextMorningHour`. Accra
+ * is GMT all year. A partner is never expected to answer at night.
  */
-export function partnerDeadline(askedAt: Date): Date {
+export function partnerDeadline(askedAt: Date, w: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS): Date {
   const t = askedAt.getTime()
   const day = Date.UTC(askedAt.getUTCFullYear(), askedAt.getUTCMonth(), askedAt.getUTCDate())
   const hour = askedAt.getUTCHours() + askedAt.getUTCMinutes() / 60 + askedAt.getUTCSeconds() / 3600
-  if (hour < OPEN_HOUR) return new Date(day + NEXT_MORNING_HOUR * HOUR)
-  if (hour >= OPEN_HOUR && t + 4 * HOUR <= day + CLOSE_HOUR * HOUR) return new Date(t + 4 * HOUR)
-  return new Date(day + 24 * HOUR + NEXT_MORNING_HOUR * HOUR)
+  if (hour < w.openHour) return new Date(day + w.nextMorningHour * HOUR)
+  if (t + w.answerHours * HOUR <= day + w.closeHour * HOUR) return new Date(t + w.answerHours * HOUR)
+  // The next morning: a day on
+  return new Date(day + 24 * HOUR + w.nextMorningHour * HOUR)
 }
 
 /**

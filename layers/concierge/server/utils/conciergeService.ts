@@ -1,4 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { CONCIERGE_LIMIT_RULES } from '../../shared/utils/conciergeRules'
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -8,7 +10,7 @@ import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import {
-  CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, capState, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
+  CONCIERGE_FIXED, CONCIERGE_LIMITS, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
   conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
   type ConciergeSettings
 } from '../../shared/utils/concierge'
@@ -117,6 +119,8 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   if (!env.enabled || !env.keySet) return { ended: 'off' }
   if (!allowRequest(`concierge-msg:${ip}`, CONCIERGE_LIMITS.messagesPerMinute, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many messages. Wait a minute.' })
   const { settings } = await getConciergeSettings()
+  // System → Concierge's limits (#665, D277); messages a minute above stays fixed
+  const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const month = conciergeMonth(new Date())
   if (capState(microUsdToPesewas((await monthSpend(month)).costMicroUsd, settings), settings) === 'over') return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
 
@@ -132,19 +136,19 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     const [row] = await db.select({ id: conciergeConversation.id, tokenHash: conciergeConversation.tokenHash }).from(conciergeConversation).where(eq(conciergeConversation.id, input.conversation.id)).limit(1)
     if (!row || !sameHash(row.tokenHash, sha(input.conversation.token))) throw createError({ statusCode: 404, statusMessage: 'Conversation not found' })
     ;[convo] = await db.update(conciergeConversation).set({ turns: sql`${conciergeConversation.turns} + 1`, lastAt: new Date() })
-      .where(and(eq(conciergeConversation.id, row.id), lt(conciergeConversation.turns, CONCIERGE_LIMITS.turnsPerConversation))).returning()
+      .where(and(eq(conciergeConversation.id, row.id), lt(conciergeConversation.turns, lim.turnsPerConversation))).returning()
     if (!convo) return { ended: 'limit', reply: CONCIERGE_FIXED.limit, conversation: { id: row.id }, turnsLeft: 0 }
   }
   else {
     const deviceHash = sha(`concierge-device:${input.device}`)
     const dayStart = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)
-    if (!allowRequest(`concierge-new:${ip}`, CONCIERGE_LIMITS.conversationsPerAddress, 86_400_000)) return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
+    if (!allowRequest(`concierge-new:${ip}`, lim.conversationsPerAddress, 86_400_000)) return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
     token = randomBytes(24).toString('base64url')
     const tokenHash = sha(token)
     convo = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`concierge-device:${deviceHash}`}))`)
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(conciergeConversation).where(and(eq(conciergeConversation.deviceHash, deviceHash), gte(conciergeConversation.startedAt, dayStart)))
-      if ((n ?? 0) >= CONCIERGE_LIMITS.conversationsPerDevice) return undefined
+      if ((n ?? 0) >= lim.conversationsPerDevice) return undefined
       const [row] = await tx.insert(conciergeConversation).values({ tokenHash, deviceHash, theme: t.slug, turns: 1, model: `${env.provider}:${env.model}` }).returning()
       return row
     })
@@ -153,7 +157,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   const c = convo!
 
   // What the model may see: the guest's words without contact details, the plan as the engine prices it (D239)
-  const scrubbed = scrubContact(input.message.slice(0, CONCIERGE_LIMITS.messageChars))
+  const scrubbed = scrubContact(input.message.slice(0, lim.messageChars))
   let context: string
   try {
     const d = input.plan.stops.length ? await planDay({ theme: t.slug, date: input.plan.date, guests: input.plan.guests, ...(input.plan.nights ? { nights: input.plan.nights } : {}), stops: input.plan.stops.map(s => (s.day ? { product: s.product, day: s.day } : s.product)) }) : null
@@ -172,7 +176,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   }
 
   const effects: ConciergeEffects = {}
-  const ctx = { theme: { slug: t.slug, name: t.name }, origin, plan: { ...input.plan }, effects }
+  const ctx = { theme: { slug: t.slug, name: t.name }, origin, plan: { ...input.plan }, effects, availabilityDays: lim.availabilityDays }
   let reply: string | null = null
   let steps: Array<{ tool: string, result: string }> = []
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
@@ -182,14 +186,14 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
       call: modelCall({ provider: env.provider, apiKey: env.key, baseUrl: env.baseUrl }),
       model: env.model,
       system: conciergeSystemPrompt({ siteName: String(useRuntimeConfig().public.appName || 'Senchi Experiences'), today: new Date().toISOString().slice(0, 10) }),
-      tools: CONCIERGE_TOOLS,
+      tools: conciergeTools(lim.availabilityDays),
       history,
-      maxCalls: CONCIERGE_LIMITS.modelCallsPerTurn,
-      maxOutputTokens: CONCIERGE_LIMITS.maxOutputTokens,
+      maxCalls: lim.modelCallsPerTurn,
+      maxOutputTokens: lim.maxOutputTokens,
       exec: (name, args) => runConciergeTool(name, args, ctx),
-      signal: AbortSignal.timeout(CONCIERGE_LIMITS.timeoutSeconds * 1000)
+      signal: AbortSignal.timeout(lim.timeoutSeconds * 1000)
     })
-    reply = r.reply ? r.reply.slice(0, CONCIERGE_LIMITS.replyChars) : null
+    reply = r.reply ? r.reply.slice(0, lim.replyChars) : null
     steps = r.steps
     usage = r.usage
     calls = r.calls
@@ -237,7 +241,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
 
-  const turnsLeft = Math.max(CONCIERGE_LIMITS.turnsPerConversation - c.turns, 0)
+  const turnsLeft = Math.max(lim.turnsPerConversation - c.turns, 0)
   const conversation = { id: c.id, ...(token ? { token } : {}) }
   if (!reply) return { ended: 'error', conversation, turnsLeft }
   return {

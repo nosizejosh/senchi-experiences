@@ -409,7 +409,8 @@ export const scheduleException = pgTable('schedule_exception', {
 
 /**
  * Slot (#34, TRD Availability): one bookable departure, or one night of a
- * stay, made from the schedule rules and exceptions for the next 120 days by
+ * stay, made from the schedule rules and exceptions for the next `slotDays`
+ * (System → Bookings, 120 by default) by
  * a nightly job (`syncSlots`). Holds and bookings (slice 3) count against it:
  * free space is capacity minus booked minus held. A rule with no start times
  * makes one all-day slot (start_time ''). A slot with holds or bookings is
