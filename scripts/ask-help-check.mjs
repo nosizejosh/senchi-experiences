@@ -99,20 +99,20 @@ try {
   savedSetting = (await db.query(`SELECT value FROM platform_setting WHERE key IN ('help.ask', 'rules.ask_help')`)).rows[0]?.value ?? null
   if (savedSetting) throw new Error('Ask Help settings are already saved on this database: run this check on a test database only')
 
-  console.log('== migration 0081 keeps settings saved before the move (#670, D278)')
-  // 0081's own SQL on a stored help.ask and its history, inside a transaction that is rolled back
+  console.log('== migration 0082 keeps settings saved before the move (#670, D278)')
+  // 0082's own SQL on a stored help.ask and its history, inside a transaction that is rolled back
   await db.query('BEGIN')
   try {
     const old = { capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: false, hosts: true, partners: false }
     await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('help.ask', $1, now())`, [old])
     await db.query(`INSERT INTO setting_change (id, key, before, after, reason) VALUES (gen_random_uuid(), 'help.ask', NULL, $1, 'ask-help-check migration')`, [old])
-    for (const statement of readFileSync(new URL('../supabase/migrations/0081_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
+    for (const statement of readFileSync(new URL('../supabase/migrations/0082_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
     const copied = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.ask_help'`)).rows[0]?.value
     const want = { capCedis: 125, alertPercent: 83, perPersonPerDay: 7, testers: 'off', hosts: 'on', partners: 'off' }
     check(JSON.stringify(Object.keys(want).map(k => copied?.[k])) === JSON.stringify(Object.values(want)) && Object.keys(copied ?? {}).length === 6, `the values are copied, true and false as on and off (got ${JSON.stringify(copied)})`)
     const history = (await db.query(`SELECT before, after FROM setting_change WHERE key = 'rules.ask_help' AND reason = 'ask-help-check migration'`)).rows
     check(history.length === 1 && history[0].before === null && history[0].after?.hosts === 'on' && history[0].after?.testers === 'off', `the history is copied (got ${JSON.stringify(history)})`)
-    for (const statement of readFileSync(new URL('../supabase/migrations/0081_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
+    for (const statement of readFileSync(new URL('../supabase/migrations/0082_ask_help_rules.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')) await db.query(statement)
     const twice = Number((await db.query(`SELECT count(*) FROM setting_change WHERE key = 'rules.ask_help'`)).rows[0].count)
     check(twice === 1, `run again, it copies nothing more (got ${twice} history rows)`)
   }
