@@ -94,7 +94,7 @@ describe('reading the answer', () => {
   })
 })
 
-describe('the settings (D267, D269, D275)', () => {
+describe('the settings (D267, D269, D278)', () => {
   it('defaults: GH₵100 a month, 80%, 20 a day, testers only', () => {
     expect(ASK_HELP_DEFAULTS).toEqual({ capCedis: 100, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: false, partners: false })
     expect(ASK_HELP_RULES.defaults).toEqual({ capCedis: 100, alertPercent: 80, perPersonPerDay: 20, testers: 'on', hosts: 'off', partners: 'off' })

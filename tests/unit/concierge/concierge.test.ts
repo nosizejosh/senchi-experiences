@@ -159,7 +159,7 @@ describe('the switch (D250): off unless both are set; the stand-in only on local
   })
 })
 
-describe('the concierge\'s limits as settings (#665, D274)', () => {
+describe('the concierge\'s limits as settings (#665, D277)', () => {
   it('defaults to the limits as built, and the availability tool says the days set', () => {
     expect(CONCIERGE_LIMIT_RULES.defaults).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, conversationsPerAddress: 30, modelCallsPerTurn: 6, messageChars: 500, replyChars: 1200, maxOutputTokens: 500, timeoutSeconds: 20, availabilityDays: 14 })
     const avail = (n?: number) => conciergeTools(n).find(t => t.name === 'check_availability')!

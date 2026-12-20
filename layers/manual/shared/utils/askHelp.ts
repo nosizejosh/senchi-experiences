@@ -10,7 +10,7 @@
 export const ASK_HELP_READERS = ['tester', 'host', 'partner'] as const
 export type AskHelpReader = typeof ASK_HELP_READERS[number]
 
-/** The settings in System → Concierge → Ask Help (D267, D269), as the code reads them; stored and bounded as `ASK_HELP_RULES` (D275) */
+/** The settings in System → Concierge → Ask Help (D267, D269), as the code reads them; stored and bounded as `ASK_HELP_RULES` (D278) */
 export interface AskHelpSettings {
   /** The monthly cap in whole cedis, from 82Brands profit; at the cap Ask Help stops and search stays */
   capCedis: number

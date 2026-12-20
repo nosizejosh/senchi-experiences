@@ -26,7 +26,7 @@ const body = z.object({
  * amount in the answer comes from the quote engine through the tools (D249);
  * nothing is held or paid here. 10 messages a minute per address (fixed);
  * new conversations a day per address and per browser, messages a
- * conversation (30, 5 and 20 by default: System → Concierge, #665, D274), and
+ * conversation (30, 5 and 20 by default: System → Concierge, #665, D277), and
  * the month's cap (D251).
  */
 export default defineEventHandler(async (event) => {

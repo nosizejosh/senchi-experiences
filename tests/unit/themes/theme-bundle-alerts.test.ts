@@ -63,7 +63,7 @@ describe('theme bundle gaps (#485, D265)', () => {
   })
 })
 
-describe('System → Reminders sets the days before the one reminder (#660, D271)', () => {
+describe('System → Reminders sets the days before the one reminder (#660, D274)', () => {
   const g = (notifiedAt: Date): OpenGap => ({ id: 'x', themeSlug: 't', productSlug: 'p', label: 'P', reason: 'draft', notifiedAt, notifiedVia: 'email', remindedAt: null })
   it('a day later with one day set; not after a day with the default', () => {
     const now = new Date('2027-01-10T12:00:00Z')

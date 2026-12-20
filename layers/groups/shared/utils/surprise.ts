@@ -78,7 +78,7 @@ export function setClue(clues: Record<string, string>, stop: string, raw: unknow
   return next
 }
 
-/** When a stop on `date` at `time` (HH:MM, Ghana time) opens for the guest of honour: `openBefore` minutes before (reveal `each`; System → Groups and split payment, 30 by default, #662, D273) */
+/** When a stop on `date` at `time` (HH:MM, Ghana time) opens for the guest of honour: `openBefore` minutes before (reveal `each`; System → Groups and split payment, 30 by default, #662, D276) */
 export function surpriseOpensAt(s: GroupSurprise, date: string, time: string, firstDate: string, openBefore = GROUP_RULES.defaults.surpriseOpenBeforeMinutes): string | null {
   if (s.reveal === 'all') return s.revealTime ? `${firstDate}T${s.revealTime}:00.000Z` : null
   const t = CLOCK.test(time) ? time : '00:00'

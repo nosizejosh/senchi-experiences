@@ -3,7 +3,7 @@
  * Home's card and the Partners tab (D167) only show it. Pure and unit-tested
  * (tests/unit/catalogue/check-reminders.test.ts). Each check is told twice:
  * once when it comes within 30 days of its last day (`warn`) and once on that
- * day (`day`); both spans are System → Reminders' (#660, D271). The partner, the check, the products that need it and the
+ * day (`day`); both spans are System → Reminders' (#660, D274). The partner, the check, the products that need it and the
  * stops booked after that day; never the document, its file name or the
  * staff note, which this module never receives.
  */

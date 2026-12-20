@@ -19,7 +19,7 @@ const WITHIN = { '1': 60, '2': 120, '3': 180 } as const
 const within = computed(() => WITHIN[String(route.query.within ?? '') as keyof typeof WITHIN] ?? null)
 const [{ data }, plannerRules] = await Promise.all([
   useFetch<Card[]>('/api/experiences', { default: () => [] }),
-  // Travel estimates are System → Planner's (#661, D272)
+  // Travel estimates are System → Planner's (#661, D275)
   usePlannerRules()
 ])
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'

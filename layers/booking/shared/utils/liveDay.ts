@@ -6,7 +6,7 @@
  * partner's, or the guest's own), never from tracking. Accra is GMT all
  * year, so a time in UTC is the clock on the wall (as in weather.ts).
  * docs/code/50-trip-companion.md. Late, near and the day's end are System →
- * Reminders' (#660, D271): the server sends them with the live view.
+ * Reminders' (#660, D274): the server sends them with the live view.
  */
 import { LIVE_DAY_RULES, type LiveDayRules } from './liveDayRules'
 

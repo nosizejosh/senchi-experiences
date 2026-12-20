@@ -1,5 +1,5 @@
 /**
- * The planner's rules as settings (#661, D267, D272): System → Planner.
+ * The planner's rules as settings (#661, D267, D275): System → Planner.
  * Four groups, each defaulting to how the planner was built
  * (`plannerDefaults.ts`). Server and System only: guest pages get the values
  * from `GET /api/planner-rules`, never these labels.

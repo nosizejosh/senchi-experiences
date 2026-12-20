@@ -2,7 +2,7 @@
 /**
  * Ask Help in System → Concierge (#666, D269): the switch, this month against
  * Ask Help's own cap, its settings (`<AdminRuleSettings group="ask_help">`,
- * D267, D275: cap, alert, a person's daily questions, who is offered it) and
+ * D267, D278: cap, alert, a person's daily questions, who is offered it) and
  * the last 30 days' questions, unanswered ones first to show where the manual
  * is thin. Loading the list is recorded in the audit log.
  */

@@ -119,7 +119,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   if (!env.enabled || !env.keySet) return { ended: 'off' }
   if (!allowRequest(`concierge-msg:${ip}`, CONCIERGE_LIMITS.messagesPerMinute, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many messages. Wait a minute.' })
   const { settings } = await getConciergeSettings()
-  // System → Concierge's limits (#665, D274); messages a minute above stays fixed
+  // System → Concierge's limits (#665, D277); messages a minute above stays fixed
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const month = conciergeMonth(new Date())
   if (capState(microUsdToPesewas((await monthSpend(month)).costMicroUsd, settings), settings) === 'over') return { ended: 'limit', reply: CONCIERGE_FIXED.limit }

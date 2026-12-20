@@ -44,7 +44,7 @@ describe('surpriseOpensAt', () => {
   it('is 30 minutes before the stop in Ghana time, or the reveal time for all at once', () => {
     expect(surpriseOpensAt(base, '2027-03-13', '14:00', '2027-03-13')).toBe('2027-03-13T13:30:00.000Z')
     expect(surpriseOpensAt(base, '2027-03-13', '00:10', '2027-03-13')).toBe('2027-03-12T23:40:00.000Z')
-    // System → Groups and split payment's minutes (#662, D273)
+    // System → Groups and split payment's minutes (#662, D276)
     expect(surpriseOpensAt(base, '2027-03-13', '14:00', '2027-03-13', 90)).toBe('2027-03-13T12:30:00.000Z')
     expect(surpriseOpensAt(base, '2027-03-13', '14:00', '2027-03-13', 0)).toBe('2027-03-13T14:00:00.000Z')
     expect(surpriseOpensAt({ ...base, reveal: 'all', revealTime: '12:00' }, '2027-03-14', '09:00', '2027-03-13')).toBe('2027-03-13T12:00:00.000Z')

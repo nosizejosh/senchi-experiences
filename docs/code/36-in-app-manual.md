@@ -59,7 +59,7 @@ Search runs on the server over every section's text, because the manual (about 3
 | Piece | Where |
 | --- | --- |
 | The settings as the code reads them (`ASK_HELP_DEFAULTS`, who is offered it), the instructions, the message, reading the answer, the cap | `layers/manual/shared/utils/askHelp.ts` |
-| The settings on D268's pattern (`ASK_HELP_RULES`: bounds, on/off choices; `askHelpSettingsOf()` turns them back into true/false), D275 | `layers/manual/shared/utils/askHelpRules.ts` |
+| The settings on D268's pattern (`ASK_HELP_RULES`: bounds, on/off choices; `askHelpSettingsOf()` turns them back into true/false), D278 | `layers/manual/shared/utils/askHelpRules.ts` |
 | The sections sent: Help's search over `readableBlocks()`, up to 5 and 12,000 characters | `layers/manual/server/lib/askHelpSections.ts` |
 | The switch (`askHelpEnv()`: its own switch, the concierge's key, provider, model and stand-in) | `layers/manual/server/utils/askHelpEnv.ts` |
 | Settings read as `rules.ask_help` (`getRules()`, kept 15 seconds; migration 0081 copied `help.ask` and its history there), the month, the status, `askHelp()`, the emails, the 30-day clear-out | `layers/manual/server/utils/askHelpService.ts` |

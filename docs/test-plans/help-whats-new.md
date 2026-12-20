@@ -312,7 +312,7 @@ On the test site once #666's Ask Help pull request is merged and Ask Help is swi
 
 **Expected:** "The manual doesn't cover that yet.", or steps whose sections are all tester pages (Signing in, Running a test round, Reporting a test, Your pay, Using Help). Never Payments console, Platform switches, Security or Audit log.
 
-## H. Ask Help's settings as a card (#670, D275)
+## H. Ask Help's settings as a card (#670, D278)
 
 On the test site once #670 is merged. Ask Help's settings moved onto the same card as System's other settings; what they do hasn't changed. Accounts from section 0; the sys-admin has two-step sign-in on.
 

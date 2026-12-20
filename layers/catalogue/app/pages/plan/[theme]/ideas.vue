@@ -34,7 +34,7 @@ const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
 const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 
-/* With System → Planner's deck size and first days (#661, D272), in one wait */
+/* With System → Planner's deck size and first days (#661, D275), in one wait */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)

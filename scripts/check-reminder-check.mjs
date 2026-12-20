@@ -7,7 +7,7 @@
  * up, as `none`), a check renewed with a later expiry raises nothing for
  * the old day, a later run doesn't raise or tell any of them again, and
  * the staff note is stored nowhere. With System → Reminders' "running out"
- * set to 60 days (#660, D271), a check 45 days out is raised and told too,
+ * set to 60 days (#660, D274), a check 45 days out is raised and told too,
  * not marked as no longer due. Removes what it made.
  *
  * Usage: node scripts/check-reminder-check.mjs

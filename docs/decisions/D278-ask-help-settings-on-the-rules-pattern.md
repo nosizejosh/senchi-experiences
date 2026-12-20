@@ -1,4 +1,4 @@
-## 2026-12-20 — D275: Ask Help's settings move onto D268's rules pattern
+## 2026-12-20 — D278: Ask Help's settings move onto D268's rules pattern
 
 - **Decision (#670, D267, D268, D269):** Ask Help's settings are stored as `rules.ask_help` and shown in System → Concierge as `<AdminRuleSettings group="ask_help">`, the same card as the other business rules. They are saved through `PUT /api/admin/rules/ask_help` (two-step sign-in, a reason, the version read, history, audit `rules.settings_changed`). The settings, their defaults and their bounds are unchanged:
 
@@ -20,6 +20,6 @@
   - Six questions a minute per person: an abuse guard (docs/code/55 section 3).
   - The size and wait of one call: question length, sections sent, characters, tokens, answer length and 20 seconds (section 4).
   - The 30 days questions are kept (section 3, as D269 decided). The retention batch (#664) may reopen it beside the concierge's 30 days, with the privacy notice.
-  - **Unlike the concierge** (D274), whose call sizes became settings, Ask Help's stay fixed and move from docs/code/55's section 2 to section 4. D269 decided this: one Ask Help call has no tools and one round, so its size is how the call is built, and its monthly cap is what bounds the spend. If Josh wants them as settings, the concierge's card is the pattern.
+  - **Unlike the concierge** (D277), whose call sizes became settings, Ask Help's stay fixed and move from docs/code/55's section 2 to section 4. D269 decided this: one Ask Help call has no tools and one round, so its size is how the call is built, and its monthly cap is what bounds the spend. If Josh wants them as settings, the concierge's card is the pattern.
 - **Why:** one way to change, review and audit every business rule (D267). Ask Help was built before D268's pattern existed (#666), with its own form and route.
 - **Replaces:** D269's own settings route and form. What the settings do is unchanged.

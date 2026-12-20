@@ -20,7 +20,7 @@ export const CLIENT_ID = /^[\w-]{8,64}$/
 /** D209: a photo is redrawn to this on its long edge, with a small copy for the wall */
 export const PHOTO_LONG_EDGE = 2048
 export const SMALL_EDGE = 320
-/* A photo's and a clip's size and a clip's length are System → Groups and split payment's (memoryLimits.ts, #662, D273) */
+/* A photo's and a clip's size and a clip's length are System → Groups and split payment's (memoryLimits.ts, #662, D276) */
 /** A small copy is a 320 px JPEG or WebP: far under this */
 export const SMALL_MAX_BYTES = 400 * 1024
 /* Items a member may add, a group and the photographer's set (#587, its own shelf) hold: memoryLimits.ts */

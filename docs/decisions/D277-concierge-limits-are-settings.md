@@ -1,4 +1,4 @@
-## 2026-12-20 — D274: The concierge's limits are settings in System → Concierge, beside its cap
+## 2026-12-20 — D277: The concierge's limits are settings in System → Concierge, beside its cap
 
 - **Decision (#665, D267, D251):** on D268's pattern, `rules.concierge_limits` in **System → Concierge**, beside the monthly cap they protect, each defaulting to the value it was built with:
 

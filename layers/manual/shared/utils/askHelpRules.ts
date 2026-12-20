@@ -1,5 +1,5 @@
 /**
- * Ask Help's settings on D268's pattern (#670, D269, D275): System → Concierge
+ * Ask Help's settings on D268's pattern (#670, D269, D278): System → Concierge
  * → Ask Help, stored as `rules.ask_help`, saved through
  * `PUT /api/admin/rules/ask_help` with two-step sign-in, a reason and the
  * version read. Who is offered it is three on/off choices; guests stay off
