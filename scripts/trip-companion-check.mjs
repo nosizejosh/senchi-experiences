@@ -211,6 +211,35 @@ try {
       r = await put(g, cur.defaults, 'Trip check: back to defaults', cur.updatedAt); check(r.status === 200, `${g} back to its defaults (got ${r.status})`)
     }
     r = await live(); check(r.json?.timings?.lateMinutes === 15 && r.json.timings.nearMetres === 300, 'the live view is back on the defaults')
+
+    console.log('== System → Planner: the day\'s rules are settings, and a booking keeps its own (#661, D272)')
+    const madeWith = (await db.query(`SELECT rules FROM booking WHERE code = $1`, [b.code])).rows[0]?.rules
+    check(madeWith?.planner_day?.driveMinutes === 90 && madeWith?.near_you?.roadKmh === 60 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
+    const day = (await admin('GET', '/api/admin/rules/planner_day')).json
+    rulesMade.push(...['rules.planner_day', 'rules.airport_pickup'].filter(k => !had.includes(k)))
+    r = await put('planner_day', { ...day.settings, pickup: 425 }, 'Trip check', day.updatedAt); check(r.status === 422 && /15-minute steps/.test(r.text), `07:05, not in quarter hours → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await put('planner_day', { ...day.settings, lunchFrom: 840, lunchLastStart: 810 }, 'Trip check', day.updatedAt); check(r.status === 422 && /last start/.test(r.text), `lunch's last start before it is served → 422 (got ${r.status})`)
+    r = await put('planner_day', { ...day.settings, driveMinutes: 150 }, 'Trip check', day.updatedAt); check(r.status === 200, `150 minutes by road saved (got ${r.status} ${r.text.slice(0, 80)})`)
+    r = await anon('GET', '/api/planner-rules', undefined, `10.93.0.${++ip}`)
+    check(r.status === 200 && r.json?.day?.driveMinutes === 150 && r.json?.deck?.deckMax === 10 && r.json?.pickup?.maxArrivals === 8, `the public rules say 150 minutes (got ${r.status} ${JSON.stringify(r.json?.day)?.slice(0, 80)})`)
+    r = await anon('GET', '/plan/lake-day-out', undefined, `10.93.0.${++ip}`)
+    check(r.status === 200 && r.text.includes('About 150 minutes on the Akosombo road'), `the planner lays the day out with them, on the server (got ${r.status})`)
+    r = await anon('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`, undefined, `10.93.0.${++ip}`)
+    const card2 = r.status === 200 ? await anon('GET', `/api/trips/${r.json.path.slice(3)}`, undefined, `10.93.0.${++ip}`) : r
+    check(card2.status === 200 && card2.json?.stops?.find(s => s.product === PICKUP)?.time === PICKUP_TIME && card2.json?.stops?.find(s => s.product === BOAT)?.time === BOAT_TIME, `the booked trip's card keeps its times (got ${card2.status})`)
+    const pick = (await admin('GET', '/api/admin/rules/airport_pickup')).json
+    r = await put('airport_pickup', { ...pick.settings, maxArrivals: 2 }, 'Trip check', pick.updatedAt); check(r.status === 200, `two arrivals a pick-up saved (got ${r.status})`)
+    const airport = (await db.query(`SELECT slug FROM product WHERE airport_pickup AND status = 'published' LIMIT 1`)).rows[0]?.slug
+    if (airport) {
+      const arrival = { people: 1, bags: 1 }
+      r = await anon('POST', '/api/plan/quote', { theme: 'lake-day-out', date: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), guests: 3, stops: [{ product: airport, arrivals: [arrival, arrival, arrival] }] }, `10.93.0.${++ip}`)
+      check(r.status === 400 && /at most 2 arrivals/.test(r.text), `a third arrival → 400 (got ${r.status} ${r.text.slice(0, 100)})`)
+    }
+    else check(false, 'a published airport pick-up to quote (seed-catalogue makes one)')
+    for (const g of ['planner_day', 'airport_pickup']) {
+      const cur = (await admin('GET', `/api/admin/rules/${g}`)).json
+      r = await put(g, cur.defaults, 'Trip check: back to defaults', cur.updatedAt); check(r.status === 200, `${g} back to its defaults (got ${r.status})`)
+    }
   }
 
   console.log('== who may tap')
