@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { checkRules, ruleValueWords, rulesDiff, rulesFrom, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
+import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
+
+// D267, #650: business rules as settings
+const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
+  key: 'test',
+  title: 'Test rules',
+  intro: '',
+  fields: [
+    { key: 'hours', kind: 'number', label: 'Hours', unit: 'hours', min: 1, max: 48 },
+    { key: 'mode', kind: 'choice', label: 'Mode', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C', disabled: 'later' }] },
+    { key: 'cash', kind: 'number', label: 'Smallest', unit: 'pesewas', min: 100, max: 10_000 }
+  ],
+  defaults: { hours: 24, mode: 'a', cash: 100 },
+  cross: s => s.hours > 40 && s.mode === 'b' ? 'B needs 40 hours or fewer.' : null
+}
+
+describe('checkRules', () => {
+  it('takes a whole set inside its bounds', () => {
+    expect(checkRules(G, { hours: 1, mode: 'b', cash: 10_000 })).toEqual({ settings: { hours: 1, mode: 'b', cash: 10_000 } })
+  })
+  it('refuses a save with a missing field, out of bounds, not whole, an unknown or not-yet choice, or failing the cross check', () => {
+    expect(checkRules(G, { hours: 1, mode: 'b' })).toEqual({ error: 'Smallest: missing. Send every setting.' })
+    expect(checkRules(G, { hours: 0, mode: 'a', cash: 100 })).toEqual({ error: 'Hours: a whole number from 1 hour to 48 hours.' })
+    expect(checkRules(G, { hours: 1.5, mode: 'a', cash: 100 })).toHaveProperty('error')
+    expect(checkRules(G, { hours: '2', mode: 'a', cash: 100 })).toHaveProperty('error')
+    expect(checkRules(G, { hours: 2, mode: 'z', cash: 100 })).toEqual({ error: 'Mode: choose one of A, B.' })
+    expect(checkRules(G, { hours: 2, mode: 'c', cash: 100 })).toEqual({ error: 'Mode: "C" can\'t be chosen yet (later).' })
+    expect(checkRules(G, { hours: 41, mode: 'b', cash: 100 })).toEqual({ error: 'B needs 40 hours or fewer.' })
+    expect(checkRules(G, null)).toEqual({ error: 'Send every setting.' })
+    expect(checkRules(G, [1])).toEqual({ error: 'Send every setting.' })
+  })
+  it('reads a stored value key by key, and falls back whole when it fails', () => {
+    expect(rulesFrom(G, null)).toEqual(G.defaults)
+    expect(rulesFrom(G, { hours: 5 })).toEqual({ ...G.defaults, hours: 5 })
+    expect(rulesFrom(G, { hours: 5, cash: 1 })).toEqual(G.defaults)
+  })
+  it('says values and changes in words', () => {
+    expect(ruleValueWords(G.fields[0]!, 1)).toBe('1 hour')
+    expect(ruleValueWords(G.fields[2]!, 150)).toBe('GH₵1.50')
+    expect(ruleValueWords(G.fields[1]!, 'b')).toBe('B')
+    expect(rulesDiff(G, G.defaults, { ...G.defaults, hours: 6 })).toEqual([{ field: 'hours', label: 'Hours', before: '24 hours', after: '6 hours' }])
+  })
+})
+
+describe('every group of rules', () => {
+  for (const g of [WEATHER_RULES]) {
+    it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
+      expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
+      expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
+    })
+  }
+})

@@ -422,6 +422,8 @@ export const payment = pgTable('payment', {
   giftCardId: uuid('gift_card_id'),
   /** The weather change this pays the difference for (#590, D261): applied only once the server has verified it; a balance payment otherwise */
   weatherChangeId: uuid('weather_change_id'),
+  /** Owed back in full but left for a person to refund (System → Weather, D268): it counts as nothing on the booking until the host's owners or admins refund it */
+  refundHeldAt: timestamp('refund_held_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -1040,6 +1042,8 @@ export const weatherChange = pgTable('weather_change', {
   /** The new lines' prices, partners' rates and terms, as the quote engine gave them when asked */
   priced: jsonb('priced').$type<Record<string, unknown>>().notNull(),
   suppliers: jsonb('suppliers').$type<WeatherChangeSupplier[]>().notNull(),
+  /** System → Weather's rules when it was asked (D267, D268): the deadline, the swap's refund and late payments follow them; null (asked before them) means the defaults */
+  rules: jsonb('rules').$type<Record<string, number | string>>(),
   askedAt: timestamp('asked_at', { withTimezone: true }).defaultNow().notNull(),
   /** When the suppliers (or staff for them) were told of the ask; once */
   notifiedAt: timestamp('notified_at', { withTimezone: true }),

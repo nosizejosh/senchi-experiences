@@ -1,5 +1,5 @@
 import { promoUses } from '../../../catalogue/server/utils/planQuote'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -16,7 +16,7 @@ import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
-import { changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { changeLatePayment, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -161,6 +161,13 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
   if (pay.weatherChangeId) {
     if (!await changePaymentRefund(db, pay)) return null
+    // System → Weather may leave it for the host's owners and admins to refund (D268): raised once, nothing sent here
+    if (await changeLatePayment(db, { weatherChangeId: pay.weatherChangeId, paidAt: pay.paidAt }) === 'raise') {
+      // Held: it counts as nothing on the booking (paymentNet) until a person refunds it
+      await db.update(payment).set({ refundHeldAt: new Date() }).where(and(eq(payment.id, pay.id), isNull(payment.refundHeldAt)))
+      await raiseAttention({ kind: 'refund_not_started', key: `change_late:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change after its deadline, or a change already paid. System → Weather leaves it for the host\'s owners and admins to refund on the booking\'s page.' })
+      return null
+    }
     await refundPayment(pay.id, { reason: 'late_payment' })
     await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', weatherChange: true }) })
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })

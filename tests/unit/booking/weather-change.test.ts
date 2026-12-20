@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
+import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
 // #590, D261: the weather change's rules
 const ok = { status: 'paid', holdLive: false, split: false, onDate: '2027-03-14', today: '2027-03-12', outdoors: true, over: true, openChange: false, moveWaiting: false }
@@ -28,17 +30,17 @@ describe('cantChange', () => {
 
 describe('nextDayOf', () => {
   it('moves inside a trip of several days to the stop\'s next day, with no extra night', () => {
-    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, movedBefore: false })).toEqual({ kind: 'within', toDay: 1 })
-    expect(nextDayOf({ day: 1, nights: 2, hasStay: false, movedBefore: false })).toEqual({ kind: 'within', toDay: 2 })
+    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, moves: 0 })).toEqual({ kind: 'within', toDay: 1 })
+    expect(nextDayOf({ day: 1, nights: 2, hasStay: false, moves: 0 })).toEqual({ kind: 'within', toDay: 2 })
   })
   it('on the last day, only with a stay: one more night', () => {
-    expect(nextDayOf({ day: 2, nights: 2, hasStay: true, movedBefore: false })).toEqual({ kind: 'extend', toDay: 3 })
-    expect(nextDayOf({ day: 2, nights: 2, hasStay: false, movedBefore: false })).toBeNull()
+    expect(nextDayOf({ day: 2, nights: 2, hasStay: true, moves: 0 })).toEqual({ kind: 'extend', toDay: 3 })
+    expect(nextDayOf({ day: 2, nights: 2, hasStay: false, moves: 0 })).toBeNull()
   })
   it('a day trip gets none (staff change the date), and a moved stop never moves again', () => {
-    expect(nextDayOf({ day: 0, nights: null, hasStay: false, movedBefore: false })).toBeNull()
-    expect(nextDayOf({ day: 0, nights: 0, hasStay: true, movedBefore: false })).toBeNull()
-    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, movedBefore: true })).toBeNull()
+    expect(nextDayOf({ day: 0, nights: null, hasStay: false, moves: 0 })).toBeNull()
+    expect(nextDayOf({ day: 0, nights: 0, hasStay: true, moves: 0 })).toBeNull()
+    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, moves: 1 })).toBeNull()
   })
 })
 
@@ -173,5 +175,58 @@ describe('changeGuestMessage', () => {
     expect(m({ kind: 'ended', endedReason: 'booking_ended' }).text).toContain('Your booking has ended')
     expect(m({ kind: 'refund_sent', backPesewas: 55_000 }).subject).toBe('GH₵550 on its way back to you')
     for (const k of ['asked', 'answer', 'declined', 'held', 'applied', 'ended', 'refund_sent'] as const) expect(m({ kind: k, supplier: 'Dodi World', answer: 'yes' }).sms).toMatch(/https:\/\/x\/booking\/C$/)
+  })
+})
+
+describe('System → Weather settings (#651, D268)', () => {
+  const R = { ...WEATHER_RULES.defaults }
+  it('defaults are how D261 was built', () => {
+    expect(R).toEqual({ latePayment: 'refund', shares: 'off', payHours: 24, beforeStopHours: 2, swapRefund: 'terms', swapRefundPercent: 100, maxSwaps: 3, nextDayMoves: 1 })
+    expect(changeDeadline(new Date('2027-03-10T18:00:00Z'), '2027-03-15', '14:00', '2027-03-15', '14:00', R)?.toISOString()).toBe('2027-03-11T18:00:00.000Z')
+  })
+  it('time to pay and the hours before the stop follow the settings', () => {
+    const r = { ...R, payHours: 6, beforeStopHours: 12 }
+    expect(changeDeadline(new Date('2027-03-10T18:00:00Z'), '2027-03-15', '14:00', '2027-03-15', '14:00', r)?.toISOString()).toBe('2027-03-11T00:00:00.000Z')
+    // 12 hours before the stop as it stands wins over 6 hours after the yes
+    expect(changeDeadline(new Date('2027-03-14T00:00:00Z'), '2027-03-15', '14:00', '2027-03-14', '14:00', r)?.toISOString()).toBe('2027-03-14T02:00:00.000Z')
+    expect(changeDeadline(new Date('2027-03-14T03:00:00Z'), '2027-03-15', '14:00', '2027-03-14', '14:00', r)).toBeNull()
+    // 0 hours before: up to the stop's start
+    expect(changeDeadline(new Date('2027-03-15T10:00:00Z'), '2027-03-15', '14:00', '2027-03-15', '14:00', { ...R, beforeStopHours: 0 })?.toISOString()).toBe('2027-03-15T14:00:00.000Z')
+  })
+  it('next-day moves: 0 turns it off, 2 allows a second', () => {
+    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, moves: 0, maxMoves: 0 })).toBeNull()
+    expect(nextDayOf({ day: 1, nights: 2, hasStay: true, moves: 1, maxMoves: 2 })).toEqual({ kind: 'within', toDay: 2 })
+    expect(nextDayOf({ day: 2, nights: 2, hasStay: true, moves: 2, maxMoves: 2 })).toBeNull()
+  })
+  it('swaps offered: up to the setting, 0 for none', () => {
+    const c = [1, 2, 3, 4, 5, 6].map(i => ({ slug: `s${i}`, name: `S${i}`, pricePesewas: i * 1000, room: true }))
+    expect(pickSwaps(c, 3000, 5).map(x => x.slug)).toEqual(['s3', 's2', 's4', 's1', 's5'])
+    expect(pickSwaps(c, 3000, 0)).toEqual([])
+    expect(pickSwaps(c, 3000)).toHaveLength(3)
+  })
+  it('what a swap gives back: terms, in full, or a percentage', () => {
+    // GH₵400 paid, 3 days before: the launch terms give nothing back
+    const o = { amountPesewas: 40_000, terms: null, policy: null, tripDate: '2027-03-15', today: '2027-03-12', totalPesewas: 100_000, discountPesewas: 0 }
+    expect(swapRefund(o, R)).toBe(0)
+    expect(swapRefund(o, { swapRefund: 'full', swapRefundPercent: 100 })).toBe(40_000)
+    expect(swapRefund(o, { swapRefund: 'percent', swapRefundPercent: 35 })).toBe(14_000)
+    // An offer code shrinks it as it shrinks every stop
+    expect(swapRefund({ ...o, discountPesewas: 20_000 }, { swapRefund: 'full', swapRefundPercent: 100 })).toBe(33_333)
+    // A stop later in a trip that has started is still given back in full
+    expect(swapRefund({ ...o, today: '2027-03-16' }, { swapRefund: 'full', swapRefundPercent: 100 })).toBe(40_000)
+  })
+  it('groups paying in shares stay off until #642', () => {
+    expect(checkRules(WEATHER_RULES, { ...R, shares: 'on' })).toEqual({ error: expect.stringMatching(/can't be chosen yet \(waits for #642\)/) })
+    expect(cantChange({ ...ok, split: true, sharesOn: false })).toMatch(/shares/)
+  })
+  it('bounds are checked, and a stored value that fails falls back whole', () => {
+    expect(checkRules(WEATHER_RULES, { ...R, payHours: 73 })).toEqual({ error: 'Time to pay a dearer change after the last yes: a whole number from 1 hour to 72 hours.' })
+    expect(checkRules(WEATHER_RULES, { ...R, maxSwaps: 6 })).toHaveProperty('error')
+    expect(checkRules(WEATHER_RULES, { ...R, nextDayMoves: -1 })).toHaveProperty('error')
+    expect(checkRules(WEATHER_RULES, { ...R, swapRefundPercent: 101 })).toHaveProperty('error')
+    expect(checkRules(WEATHER_RULES, { ...R, latePayment: 'keep' })).toHaveProperty('error')
+    expect(rulesAsMade(WEATHER_RULES, null)).toEqual(R)
+    expect(rulesAsMade(WEATHER_RULES, { ...R, payHours: 999 })).toEqual(R)
+    expect(rulesAsMade(WEATHER_RULES, { payHours: 6 })).toEqual({ ...R, payHours: 6 })
   })
 })

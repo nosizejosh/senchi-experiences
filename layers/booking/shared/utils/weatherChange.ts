@@ -7,6 +7,7 @@
  */
 import { refundPercent, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
+import { WEATHER_RULES, type WeatherRules } from './weatherRules'
 
 export type ChangeKind = 'next_day' | 'swap'
 export type ChangeStatus = 'asked' | 'declined' | 'held' | 'applied' | 'ended'
@@ -20,8 +21,8 @@ export const CHANGE_STATUSES = ['confirmed', 'balance_due', 'paid'] as const
 /** The kinds of stop a swap may be (the kinds a planner offers for an activity slot) */
 export const SWAP_KINDS = ['experience', 'meal', 'day_pass'] as const
 
-/** At most this many swaps are offered */
-export const MAX_SWAPS = 3
+/** At most this many swaps are offered, unless System → Weather says otherwise (D268) */
+export const MAX_SWAPS = WEATHER_RULES.defaults.maxSwaps
 
 const HOUR = 3_600_000
 
@@ -40,11 +41,13 @@ export function cantChange(o: {
   over: boolean
   openChange: boolean
   moveWaiting: boolean
+  /** Groups paying in shares are offered changes (System → Weather; off until #642) */
+  sharesOn?: boolean
 }): string | null {
   if (o.holdLive || o.status === 'awaiting_payment') return 'Your booking is being paid right now. Try again once that\'s done.'
   if (!(CHANGE_STATUSES as readonly string[]).includes(o.status)) return 'This booking isn\'t going ahead, so nothing can change.'
   // A group paying in shares: who pays the difference is the organiser's call, so a person arranges it (D261, for now)
-  if (o.split) return 'Your group pays in shares, so ask us and we\'ll arrange a change.'
+  if (o.split && !o.sharesOn) return 'Your group pays in shares, so ask us and we\'ll arrange a change.'
   if (!o.outdoors || !o.over) return 'Changes are for outdoor stops whose forecast crosses the partner\'s line.'
   if (o.onDate <= o.today) return 'The day has started: ask us to change anything now.'
   if (o.openChange) return 'A change is already asked for this stop. I\'ll show the answer here.'
@@ -61,10 +64,11 @@ export type NextDay =
  * stop's next day. On the trip's last day, only with a stay whose next night
  * is free: one more night, and the trip ends a day later. A day trip with no
  * stay gets none (moving the whole day is staff's Change the date, D145).
- * A stop moved to the next day once doesn't move again (no chains).
+ * A stop moves to the next day at most `maxMoves` times (System → Weather,
+ * D268; once by default: no chains); 0 turns the next day off.
  */
-export function nextDayOf(o: { day: number, nights: number | null, hasStay: boolean, movedBefore: boolean }): NextDay | null {
-  if (o.movedBefore) return null
+export function nextDayOf(o: { day: number, nights: number | null, hasStay: boolean, moves: number, maxMoves?: number }): NextDay | null {
+  if (o.moves >= (o.maxMoves ?? WEATHER_RULES.defaults.nextDayMoves)) return null
   const last = o.nights ?? 0
   if (o.day < last) return { kind: 'within', toDay: o.day + 1 }
   if (o.hasStay && last > 0) return { kind: 'extend', toDay: o.day + 1 }
@@ -90,6 +94,19 @@ export function droppedRefund(o: { amountPesewas: number | null, terms: RefundTi
   const back = refundPercent(tiers, daysUntil(o.tripDate, o.today))
   const kept = Math.ceil(paid * (100 - back) / 100)
   return Math.max(0, paid - kept)
+}
+
+/**
+ * What a swap gives back for the dropped stop under System → Weather (D268):
+ * its own terms on the day (`droppedRefund()`, the default), always the
+ * whole of what was paid for it (the host bears what its terms would keep),
+ * or a set percentage of it (rounded down). The dropped partner's payout
+ * follows its terms whatever the guest gets back.
+ */
+export function swapRefund(o: Parameters<typeof droppedRefund>[0], rules: Pick<WeatherRules, 'swapRefund' | 'swapRefundPercent'> = WEATHER_RULES.defaults): number {
+  if (rules.swapRefund === 'terms') return droppedRefund(o)
+  const paid = droppedRefund({ ...o, terms: [{ minDaysBefore: -36_500, refundPercent: 100 }], policy: null }) // every day back in full: what was paid for it
+  return rules.swapRefund === 'full' ? paid : Math.floor(paid * rules.swapRefundPercent / 100)
 }
 
 export interface ChangeMoney {
@@ -120,28 +137,32 @@ export function changeMoney(o: { totalBeforePesewas: number, addedPesewas: numbe
 
 /**
  * How long the new places are held for the guest to pay (D261): the earlier
- * of 24 hours after the last yes and 2 hours before the new stop starts, and
- * never later than 2 hours before the stop as it stands (D261: "never on the
- * stop's day", so a guest can't wait to see the weather and pay after it).
- * Null when that's already past (the change can't be held).
+ * of `payHours` after the last yes and `beforeStopHours` before the new stop
+ * starts, and never later than `beforeStopHours` before the stop as it
+ * stands (D261: "never on the stop's day", so a guest can't wait to see the
+ * weather and pay after it). 24 and 2 hours unless System → Weather says
+ * otherwise (D268); a change keeps the hours it was asked under. Null when
+ * that's already past (the change can't be held).
  */
-export function changeDeadline(lastYes: Date, toDate: string, toTime: string, fromDate: string = toDate, fromTime: string = toTime): Date | null {
+export function changeDeadline(lastYes: Date, toDate: string, toTime: string, fromDate: string = toDate, fromTime: string = toTime, rules: Pick<WeatherRules, 'payHours' | 'beforeStopHours'> = WEATHER_RULES.defaults): Date | null {
   const start = Date.parse(`${toDate}T${toTime || '00:00'}:00Z`)
   const was = Date.parse(`${fromDate}T${fromTime || '00:00'}:00Z`)
-  const until = Math.min(lastYes.getTime() + 24 * HOUR, start - 2 * HOUR, was - 2 * HOUR)
+  const before = rules.beforeStopHours * HOUR
+  const until = Math.min(lastYes.getTime() + rules.payHours * HOUR, start - before, was - before)
   return until > lastYes.getTime() ? new Date(until) : null
 }
 
 /**
- * The swaps to offer (D261): up to three, closest in price to the dropped
- * stop first, then the cheaper, then by name. Each must have room at the
- * stop's time that day and a price.
+ * The swaps to offer (D261): up to `max` (three unless System → Weather says
+ * otherwise, D268; 0 for none), closest in price to the dropped stop first,
+ * then the cheaper, then by name. Each must have room at the stop's time
+ * that day and a price.
  */
-export function pickSwaps<T extends { slug: string, name: string, pricePesewas: number | null, room: boolean }>(candidates: T[], droppedPesewas: number): T[] {
+export function pickSwaps<T extends { slug: string, name: string, pricePesewas: number | null, room: boolean }>(candidates: T[], droppedPesewas: number, max: number = MAX_SWAPS): T[] {
   return candidates
     .filter(c => c.room && c.pricePesewas != null)
     .sort((a, b) => Math.abs(a.pricePesewas! - droppedPesewas) - Math.abs(b.pricePesewas! - droppedPesewas) || a.pricePesewas! - b.pricePesewas! || a.name.localeCompare(b.name))
-    .slice(0, MAX_SWAPS)
+    .slice(0, max)
 }
 
 export interface Answer { organizationId: string, answer: 'yes' | 'no' | null }
