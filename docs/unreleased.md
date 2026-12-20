@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**Splitting a booking** <!-- for: tester -->
+- On a split booking, the organiser's page no longer says "Checking your payment…" and hides **Pay** while another payer's Paystack page is open: it waits only for the organiser's own payment (#624).
+
 **Weather changes for hosts and partners** <!-- for: tester, host, partner -->
 - A weather change's payment that was refunded by itself no longer lowers the balance a guest is asked for: checkout asks for the full balance, as the booking page shows it (#655).
 - When System → Weather leaves a late or second payment for a change to you, the card shows it with **Refund GH₵…** (two-step sign-in, in full, once), and you're emailed once (#651).
@@ -67,5 +70,5 @@ How to write it:
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): F (new; a sys-admin sets each timing first)
 - [Senchi test plan: the planner](test-plans/planner.md): AM (new; a sys-admin sets each rule first)
 - [Senchi test plan: memories](test-plans/memories.md): I (new; a sys-admin sets each limit first)
-- [Senchi test plan: groups](test-plans/groups.md): N (new; a sys-admin sets each limit first)
+- [Senchi test plan: groups](test-plans/groups.md): G (G4 changed), N (new; a sys-admin sets each limit first)
 - [Senchi test plan: concierge](test-plans/concierge.md): G (new; a sys-admin sets each limit first)

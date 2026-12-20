@@ -264,6 +264,9 @@ try {
   check(r.json?.reused === true && r.json.reference === `${codeA}-P2-1`, 'a second tap opens the same checkout')
   r = await payShare(A.code, A.tokens[2])
   check(r.json?.reference === `${codeA}-P3-1`, `Esi's checkout: ${r.json?.reference}`)
+  // Kwame's and Esi's checkouts are open (#624): Ama's page must not wait for them, so her view marks only her own attempts
+  const openViews = (await call('GET', `/api/bookings/${codeA}?token=${encodeURIComponent(tokenA)}`)).json?.payments?.filter(x => x.status === 'initialized') ?? []
+  check(openViews.length >= 2 && openViews.every(x => x.byBooker === false), `Ama's view marks Kwame's and Esi's open checkouts as not hers, so her Pay stays (${openViews.map(x => `${x.reference}:${x.byBooker}`).join(' ')})`)
   r = await call('POST', `/api/bookings/${codeA}/pay`, { token: tokenA })
   check(r.json?.reference === `${codeA}-1` && r.json.amountPesewas === PRICE, `Ama pays from the booking page: ${r.json?.reference}, her share (${r.json?.amountPesewas})`)
   const late = await call('POST', `/api/groups/${A.code}/join`, { firstName: 'Abena', phone: `+${PHONES[7]}` })

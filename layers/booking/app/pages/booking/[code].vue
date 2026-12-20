@@ -157,7 +157,7 @@ const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'succ
 const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
 // What the server's checkout will charge (#600): on a split booking, the booker's own share due now
 const payAmount = computed(() => guestPayAmount(v.value))
-const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
+const checking = computed(() => checkingPayment(v.value))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
 // With no scale of its own, the launch terms it was made under (#659), else as built; still to be agreed (an assistant's booking), the ones agreeing keeps
 const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers?.length ? v.value.policy.refundTiers : needsTerms.value ? bookingWords.value.launchTerms : (v.value.launchTerms ?? LAUNCH_TERMS)))
