@@ -213,7 +213,7 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     const later = daytime.filter(s => dayOf(s) > 0)
     // One night with nothing on the next day stays compact; two or more show each day, free days included, to fill (#201)
     if (!later.length && nights < 2) {
-      items.push({ type: 'night', label: nights === 1 ? 'The night by the Volta' : `${nights} nights by the Volta`, at: toClock(checkIn), nights })
+      items.push({ type: 'night', label: nights === 1 ? 'The night' : `${nights} nights`, at: toClock(checkIn), nights })
       // The day you leave: check out, and the drive home if the transfer is a return one (#173)
       items.push({ type: 'day', day: nights })
       if (transfer) {
@@ -224,13 +224,13 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
       return items
     }
     // Day by day (#201): each night, then the next day's stops
-    items.push({ type: 'night', label: 'The night by the Volta', at: toClock(checkIn), nights: 1 })
+    items.push({ type: 'night', label: 'The night', at: toClock(checkIn), nights: 1 })
     for (let d = 1; d < nights; d++) {
       items.push({ type: 'day', day: d })
       const list = daytime.filter(s => dayOf(s) === d)
       if (list.length) runDay(items, list, R.afterBreakfast, d, null, null, R)
       else items.push({ type: 'gap', start: toClock(R.afterBreakfast), minutes: R.freeDayUntil - R.afterBreakfast, after: null, day: d })
-      items.push({ type: 'night', label: 'Another night by the Volta', at: toClock(R.freeDayUntil), nights: 1 })
+      items.push({ type: 'night', label: 'Another night', at: toClock(R.freeDayUntil), nights: 1 })
     }
     items.push({ type: 'day', day: nights })
     const leaving = daytime.filter(s => dayOf(s) === nights)

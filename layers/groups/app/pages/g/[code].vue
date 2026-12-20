@@ -143,8 +143,8 @@ const albumOpen = computed(() => !view.value.locked && !!view.value.date && new 
 useSeoMeta({
   title: () => `${title.value}, planned together · ${appName}`,
   ogTitle: () => `${title.value}: plan it together`,
-  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
-  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
+  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
+  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} at Senchi. Vote on the choices and comment.`,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })

@@ -51,7 +51,7 @@ const days = computed(() => [...new Set((f.value.stops ?? []).map(s => s.date))]
 
 useSeoMeta({
   title: () => `${f.value.name}'s trip · ${appName}`,
-  description: () => `Follow ${f.value.name}'s day by the Volta.`,
+  description: () => `Follow ${f.value.name}'s day at Senchi.`,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
@@ -82,7 +82,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p class="mt-2 text-sm">There's nothing more to see on this link.</p>
     </section>
     <p class="mt-6 text-[0.8125rem] muted">
-      <a href="/" class="underline">{{ appName }}</a>: days out and stays by the Volta.
+      <a href="/" class="underline">{{ appName }}</a>: days out and stays at Senchi, near the Volta.
     </p>
   </div>
 </template>

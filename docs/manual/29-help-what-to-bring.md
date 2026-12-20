@@ -11,7 +11,7 @@ blurb: Boats, days out, dinners
 
 ## What should I bring for a day by the lake?
 
-Sun cream, a hat, water and comfortable shoes. The sun by the Volta is strong, even on a cloudy day.
+Sun cream, a hat, water and comfortable shoes. The sun at Senchi is strong, even on a cloudy day.
 
 Each stop's page lists what's included and what isn't, so you know what to bring or pay for there.
 

@@ -154,8 +154,8 @@ const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} h` : `
 
 useThemeSkin(null)
 useSeoMeta({
-  title: () => door.value === 'stays' ? `${appName}: stays by the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
-  description: 'Day trips, weekends and stays at Senchi on the Volta in Ghana. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
+  title: () => door.value === 'stays' ? `${appName}: stays near the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
+  description: 'Day trips, weekends and stays at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
   ogTitle: `${appName}: escaping or celebrating?`,
   ogType: 'website'
 })

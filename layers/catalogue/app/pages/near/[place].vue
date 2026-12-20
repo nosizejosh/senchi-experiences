@@ -38,7 +38,7 @@ const site = useGeoSite()
 const title = `Things to do near ${place.name}, by travel time`
 useSeoMeta({
   title: `${title} · ${appName}`,
-  description: `Day trips, meals and stays by the Volta, sorted by how long they take to reach by road from ${place.name}.`,
+  description: `Day trips, meals and stays at Senchi, near the Volta, sorted by how long they take to reach by road from ${place.name}.`,
   ogTitle: title,
   // Nothing with a place yet: not for search engines (the pages link to each other)
   robots: () => placed.value.length ? 'index, follow' : 'noindex, follow'

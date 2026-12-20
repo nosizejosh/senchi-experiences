@@ -13,7 +13,7 @@ export const MCP_SERVER_INFO = { name: 'senchi-experiences', title: 'Senchi expe
 
 /** What an assistant reads first; `w`: the numbers System → Bookings sets (#657) */
 export const mcpInstructions = (w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) => [
-  'Senchi sells arranged days and stays at Senchi on the Volta in Ghana, about two hours from Accra: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
+  'Senchi sells arranged days and stays at Senchi in Ghana, a walled garden retreat on the Accra–Akosombo road about 90 minutes from Accra and 15 minutes from the Volta lake: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
   'Amounts are in pesewas (GH₵ × 100), in Ghana cedis, guest prices with fees included. Dates are YYYY-MM-DD in Ghana time.',
   `To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for ${w.holdMinutes} minutes.`,
   'Give the person the paymentUrl: they agree to the booking terms and pay on that page themselves, by mobile money or card. Never open it, agree to the terms or pay for them. Keep the code and token to check get_booking_status.',
