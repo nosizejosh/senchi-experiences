@@ -5,6 +5,8 @@
  * server (D39, D69, D72). docs/code/34-bookings.md, "Guest screens".
  */
 import { isEmail, normalisePhone } from '../../../themes/shared/utils/contact'
+import { answerWindowWords, PARTNER_ANSWER_DEFAULTS } from './partnerAnswerRules'
+import { formatDate } from '../../../catalogue/shared/utils/intlFormat'
 
 export type Tone = 'good' | 'wait' | 'warn' | 'done'
 export interface StatusWords { headline: string, line: string, tone: Tone }
@@ -92,6 +94,18 @@ export function countdownWords(tripDate: string, today: string): string | null {
   return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`
 }
 
+/**
+ * "Sat 26 Dec, 14:30": when a partner must answer (#658), in Accra time
+ * (GMT). The day through formatDate's own path and the time by hand, so a
+ * guest page never loads Intl's time formatting and the server and the phone
+ * say the same (#243).
+ */
+export function dueWords(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
+
 export interface NextUp { title: string, line: string | null, action: 'pay' | 'directions' | 'plan-again' | 'plan-another' | null }
 
 /**
@@ -139,7 +153,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? 'within 4 hours between 7am and 8pm, otherwise by 10am the next day'}`}. If they can't take you, you get every pesewa back.`, action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':

@@ -193,7 +193,7 @@ const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
 /** When the last partner asked must answer (#658): each stop keeps the time it was given, on its host's window */
 const partnerBy = computed(() => {
   const due = v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => String(l.partnerDueAt)).sort().at(-1)
-  return due ? formatDate(new Date(due), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) : null
+  return due ? dueWords(due) : null
 })
 const next = computed(() => nextUp({
   status: v.value.status,

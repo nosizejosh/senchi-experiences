@@ -12,7 +12,7 @@ import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
+import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
 import { refundPayment, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -99,8 +99,10 @@ async function processOnce(eventId: string): Promise<string> {
  */
 export async function settleCharge(reference: string, verified: VerifyTransactionResult): Promise<string> {
   const db = getAdminDB()
-  const [p] = await db.select({ id: payment.id }).from(payment).where(eq(payment.reference, reference)).limit(1)
+  const [p] = await db.select({ id: payment.id, host: booking.organizationId }).from(payment).leftJoin(booking, eq(booking.id, payment.bookingId)).where(eq(payment.reference, reference)).limit(1)
   if (!p) return 'not ours'
+  // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
+  const answerWindow = p.host ? await rulesNow(PARTNER_ANSWER_RULES, p.host) : undefined
 
   const result = await db.transaction(async (tx) => {
     // Booking first, then payment: the same order everywhere that locks both
@@ -124,7 +126,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 
     // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
     if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
-    return await advanceAfterPayment(tx, b)
+    return await advanceAfterPayment(tx, b, answerWindow)
   })
 
   if ('audit' in result && result.audit) {
@@ -248,7 +250,7 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * its deposit in (a gift card paid part of it), nothing moves: its holds
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
-export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<AdvanceResult> {
+export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const money = bookingMoney(payments, refunds)
@@ -292,7 +294,7 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
   // The partner's clock starts when the money is in (D8, D80): their answer is due by the host's window (#658; stored, so the ask keeps it)
   if (outcome.status === 'awaiting_partner') {
-    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date(), await rulesNow(PARTNER_ANSWER_RULES, b.organizationId)) })
+    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date(), answerWindow ?? await rulesNow(PARTNER_ANSWER_RULES, b.organizationId)) })
       .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
   }
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }

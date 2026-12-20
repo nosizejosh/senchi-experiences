@@ -99,6 +99,8 @@ export async function setCreditTerms(orgId: string, accountId: string, terms: Cr
  */
 export async function confirmOnCredit(orgId: string, code: string, expectPesewas: number, by: string) {
   const db = getAdminDB()
+  // The host's partner answer window (#658), read before the transaction so it never waits on a second connection
+  const answerWindow = await rulesNow(PARTNER_ANSWER_RULES, orgId)
   const out = await db.transaction(async (tx) => {
     const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
     if (!found) throw new CorporateError(404, 'Booking not found')
@@ -121,7 +123,7 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
     const partner = lines.some(l => l.status === 'requested')
     // The partner's clock starts now, as when money comes in (D8, D80), on the host's window (#658)
-    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at, await rulesNow(PARTNER_ANSWER_RULES, b!.organizationId)) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at, answerWindow) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
     const dueOn = creditDueOn(b!.onDate, b!.nights, terms!.days)
     const status = partner ? 'awaiting_partner' as const : 'confirmed' as const
     // The due day is the balance's day, so Today, the late alerts and the booking page show it

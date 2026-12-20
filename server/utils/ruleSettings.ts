@@ -12,25 +12,27 @@ import { checkRules, rulesDiff, rulesFrom, rulesKey, type RuleGroup, type RuleVa
  * (409), one save at a time, the history and the audit log. Forward only:
  * whatever was made under the old rules keeps them.
  */
-const cache = new Map<string, { at: number, value: { settings: RuleValues, updatedAt: string | null, found: boolean } }>()
+const cache = new Map<string, { at: number, value: { settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean } }>()
 
 export async function getRules<T extends RuleValues>(g: RuleGroup<T>, opts: { fresh?: boolean, host?: string | null } = {}): Promise<{ settings: T, updatedAt: string | null, own?: boolean }> {
   // A host rule (D267, #658): the host's own row, else the platform's
   if (opts.host && g.hostOwned) {
     const own = await readRow(g, rulesKey(g, opts.host), opts.fresh)
-    if (own.found) return { settings: own.settings as T, updatedAt: own.updatedAt, own: true }
+    // A stored row that fails the check counts as none: the host follows the platform's, never the bare defaults
+    if (own.found && own.valid) return { settings: own.settings as T, updatedAt: own.updatedAt, own: true }
     const platform = await readRow(g, rulesKey(g), opts.fresh)
-    return { settings: platform.settings as T, updatedAt: null, own: false }
+    // The version is the host's row when there is one (a broken row), so its owner can save over it
+    return { settings: platform.settings as T, updatedAt: own.found ? own.updatedAt : null, own: false }
   }
   const row = await readRow(g, rulesKey(g), opts.fresh)
   return { settings: row.settings as T, updatedAt: row.updatedAt }
 }
 
-async function readRow<T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<{ settings: RuleValues, updatedAt: string | null, found: boolean }> {
+async function readRow<T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<{ settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean }> {
   const hit = cache.get(key)
   if (!fresh && hit && Date.now() - hit.at < 15_000) return structuredClone(hit.value)
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
-  const value = { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row }
+  const value = { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row, valid: !!row && 'settings' in checkRules(g, row.value, true) }
   cache.set(key, { at: Date.now(), value })
   return structuredClone(value)
 }

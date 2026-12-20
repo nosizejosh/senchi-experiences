@@ -33,7 +33,8 @@ const props = defineProps<{
 }>()
 const t = computed(() => props.theme)
 /** The platform's partner answer window (#658): a host's own shows on each booking */
-const partnerWindow = computed(() => answerWindowWords(useBookingWords().value.partnerAnswer))
+const bookingWords = useBookingWords()
+const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
 const faqs = computed(() => t.value.content.faqs ?? [])
 const total = computed(() => perPersonTotal(t.value.bundle))
 const stopPrice = (i: BundleItem) => {
