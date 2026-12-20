@@ -8,7 +8,9 @@
  * everyone else, D27); saving needs two-step sign-in and a reason, and
  * applies to bookings made from then on. Below it, the platform's partner
  * answer window (#658, D271), which each host may change for its own in
- * Settings → Booking rules.
+ * Settings → Booking rules. Last, the bounds of what a company and a team
+ * trip can be given (#663, D273): allowance and budget, a rate card's
+ * length, credit's terms and limits.
  * docs/manual/04-platform-switches.md#bookings-and-holds
  */
 </script>
@@ -23,5 +25,6 @@
     </div>
     <AdminRuleSettings group="booking" />
     <AdminRuleSettings group="partner-answers" />
+    <AdminRuleSettings group="companies" />
   </div>
 </template>

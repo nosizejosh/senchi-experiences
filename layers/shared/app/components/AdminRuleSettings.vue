@@ -13,7 +13,7 @@ import { ruleValueWords, type RuleField, type RuleValues } from '../../shared/ut
 
 const props = defineProps<{ group: string, host?: string }>()
 const toast = useToast()
-interface Answer { key: string, title: string, inSentence?: string, intro: string, reviewNote?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, inSentence?: string, intro: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const url = computed(() => props.host ? `/api/host/${props.host}/rules/${props.group}` : `/api/admin/rules/${props.group}`)
 const { data: current, refresh, error } = await useFetch<Answer>(url, { key: `admin-rules-${props.host ?? 'platform'}-${props.group}` })
 /** A host's page: the platform's values are the "default"; only the owner changes them */
@@ -36,7 +36,7 @@ async function save() {
   busy.value = true
   try {
     await $fetch(url.value, { method: 'PUT', body: { settings: draft.value, reason: reason.value, basedOn: current.value?.updatedAt ?? null } })
-    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: 'New bookings and asks follow them; earlier ones keep theirs.' })
+    toast.add({ title: `${current.value?.title ?? 'Rules'} saved`, description: current.value?.appliesTo ?? 'New bookings and asks follow them; earlier ones keep theirs.' })
     reviewing.value = false
     reason.value = ''
     await refresh()
@@ -108,7 +108,7 @@ async function usePlatform() {
       </template>
     </div>
 
-    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.title.toLowerCase()}?`" description="New bookings and asks follow them; earlier ones keep theirs." @update:open="v => reviewing = v">
+    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.title.toLowerCase()}?`" :description="current.appliesTo ?? 'New bookings and asks follow them; earlier ones keep theirs.'" @update:open="v => reviewing = v">
       <template #body>
         <p v-if="current.reviewNote" class="mb-3 rounded-md bg-warning/10 p-2 text-sm text-warning" data-review-note>{{ current.reviewNote }}</p>
         <ul class="mb-3 space-y-1 text-sm">

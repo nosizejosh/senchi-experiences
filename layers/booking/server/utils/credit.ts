@@ -10,6 +10,7 @@ import { creditDueOn, creditLeft, creditProblems, creditRefusal, transferRefusal
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { transfersPesewas } from './transfers'
+import { COMPANY_RULES } from '../../shared/utils/companyRules'
 
 /**
  * Credit terms (#583, D254): 82Brands grants a company credit; staff confirm
@@ -79,7 +80,8 @@ export async function creditOf(accountId: string) {
 /** Sets or takes off a company's credit terms (a sys-admin with two-step sign-in; the route checks). Bookings already on credit keep theirs */
 export async function setCreditTerms(orgId: string, accountId: string, terms: CreditTerms | null, by: string) {
   if (terms) {
-    const problems = creditProblems(terms)
+    // System → Bookings' bounds now (#663): terms already granted keep theirs
+    const problems = creditProblems(terms, await rulesNow(COMPANY_RULES))
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   }
   const [done] = await getAdminDB().update(corporateAccount).set({ creditDays: terms?.days ?? null, creditLimitPesewas: terms?.limitPesewas ?? null })

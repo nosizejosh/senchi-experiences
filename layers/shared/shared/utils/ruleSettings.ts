@@ -46,6 +46,8 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   hostOwned?: boolean
   /** Said again in the review before a save, where a change reaches more than new bookings (a price, the terms) */
   reviewNote?: string
+  /** What follows a change, under the review's title and in the saved message; "New bookings and asks follow them; earlier ones keep theirs." otherwise (#663) */
+  appliesTo?: string
   /** The title inside a sentence, where lower case would be wrong ("Paystack fees and transfers"); the title in lower case otherwise */
   inSentence?: string
 }

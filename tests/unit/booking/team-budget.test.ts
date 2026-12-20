@@ -58,7 +58,7 @@ describe('allowanceOf and checkBudget', () => {
     expect(checkBudget({ company: 'Acme 024-412-3456', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/no links or numbers/) })
     expect(checkBudget({ company: 'Acme 024.412.3456', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/no links or numbers/) })
     expect(checkBudget({ company: 'Studio 54 Ltd', totalPesewas: 50_000 })).toMatchObject({ budget: { company: 'Studio 54 Ltd' } })
-    expect(checkBudget({ company: 'Axmed', totalPesewas: 50 })).toEqual({ error: 'The amount has to be from 1 cedi to 1,000,000 cedis.' })
+    expect(checkBudget({ company: 'Axmed', totalPesewas: 50 })).toEqual({ error: 'The amount has to be from GH₵1 to GH₵1,000,000.' })
   })
 })
 

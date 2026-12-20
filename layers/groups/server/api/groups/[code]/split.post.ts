@@ -10,6 +10,8 @@ import { groupPlan } from '~~/server/database/schema'
 import { eq } from 'drizzle-orm'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { checkBudget } from '../../../../shared/utils/groupMoney'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { COMPANY_RULES } from '../../../../../booking/shared/utils/companyRules'
 
 const ID = z.string().uuid()
 const body = z.discriminatedUnion('do', [
@@ -76,7 +78,7 @@ export default defineEventHandler(async (event) => {
       // A trip the host linked to a company record keeps the name the organisers typed (it comes back if the link is taken off); the record's shows (#614, D253)
       const linked = a.clear ? null : await linkedCompany(g.id)
       // Linked: only the amount is checked (a record's name may hold what a typed one can't, like digits)
-      const checked = a.clear ? null : checkBudget({ company: linked ? 'Linked company' : (a.company ?? ''), perPersonPesewas: a.perPersonPesewas, totalPesewas: a.totalPesewas })
+      const checked = a.clear ? null : checkBudget({ company: linked ? 'Linked company' : (a.company ?? ''), perPersonPesewas: a.perPersonPesewas, totalPesewas: a.totalPesewas }, await rulesNow(COMPANY_RULES))
       const c = checked && 'budget' in checked && linked ? { budget: { ...checked.budget, company: g.budget?.company ?? linked.slice(0, 60) } } : checked
       if (c && 'error' in c) throw createError({ statusCode: 400, statusMessage: c.error })
       await getAdminDB().update(groupPlan).set({ budget: c ? c.budget : null }).where(eq(groupPlan.id, g.id))

@@ -12,5 +12,5 @@ export default defineEventHandler(async (event) => {
   const { g, org, canEdit } = await hostRulesAccess(event)
   const [mine, platform] = await Promise.all([getRules(g, { fresh: true, host: org.id }), getRules(g, { fresh: true })])
   setHeader(event, 'cache-control', 'no-store')
-  return { key: g.key, title: g.title, intro: g.intro, reviewNote: g.reviewNote, inSentence: titleInSentence(g), fields: g.fields, defaults: platform.settings, settings: mine.settings, updatedAt: mine.updatedAt, own: !!mine.own, canEdit, history: await rulesHistory(g, 30, org.id) }
+  return { key: g.key, title: g.title, intro: g.intro, reviewNote: g.reviewNote, appliesTo: g.appliesTo, inSentence: titleInSentence(g), fields: g.fields, defaults: platform.settings, settings: mine.settings, updatedAt: mine.updatedAt, own: !!mine.own, canEdit, history: await rulesHistory(g, 30, org.id) }
 })
