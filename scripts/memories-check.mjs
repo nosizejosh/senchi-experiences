@@ -120,6 +120,8 @@ const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789'
 const newCode = () => Array.from(randomBytes(12), b => ALPHA[b % ALPHA.length]).join('')
 const day = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const groups = []
+/** System's memory rules as they were, put back after (#662) */
+let rulesWas
 
 /** A group plan straight in the database: a trip `daysAgo` days back, with members and their group tokens */
 async function makeGroup(daysAgo, people, name) {
@@ -497,12 +499,44 @@ try {
     writeFileSync('.memories-key', `${yawKey}\n`)
   }
 
+  console.log('== an album\'s limits are settings, and an album keeps the ones of its first item (#662, D273)')
+  {
+    rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.memories'`)).rows[0]?.value ?? null
+    // An album started under the defaults, before the change
+    const O = await makeGroup(2, [{ name: 'Ofori', phone: '+233240000088', role: 'organiser' }], 'Old limits')
+    const oforiKey = await keyFor(O, 'Ofori')
+    await add(O.code, oforiKey, jpeg(1))
+    await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.memories', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ ...(rulesWas ?? {}), memberMaxItems: 10, clipMaxSeconds: 10, inviteDays: 2 }])
+    // The server keeps a group of rules 15 seconds
+    await new Promise(r => setTimeout(r, 16_000))
+    const N = await makeGroup(2, [{ name: 'Nana', phone: '+233240000089', role: 'organiser' }], 'New limits')
+    const nanaKey = await keyFor(N, 'Nana')
+    let v = await view(N.code, nanaKey)
+    check(v?.limits?.member === 10 && v.limits.clipSeconds === 10 && v.limits.inviteDays === 2 && v.me.left === 10, `a new album shows System's limits now (${JSON.stringify(v?.limits)})`)
+    let r = await add(N.code, nanaKey, clip(15), { type: 'video/mp4' })
+    check(r.status === 413 && r.json?.statusMessage === 'That clip is over 10 seconds', `a 15-second clip over the 10 set → 413 (${r.status} ${r.json?.statusMessage})`)
+    for (let i = 0; i < 10; i++) await add(N.code, nanaKey, jpeg(i % 3 + 1))
+    r = await add(N.code, nanaKey, jpeg(1))
+    check(r.status === 409 && r.json?.statusMessage === 'You\'ve added 10, the most one person can add to an album. Remove one to add another.', `the 11th → 409 with the set number (${r.status} ${r.json?.statusMessage})`)
+    const kept = (await db.query('SELECT memory_rules FROM group_plan WHERE id = $1', [N.id])).rows[0]?.memory_rules
+    check(kept?.memberMaxItems === 10 && kept?.clipMaxSeconds === 10, `the album kept its limits with its first item (${JSON.stringify(kept)})`)
+    // System changes: the album keeps its own; an album filled before (A) reads as the defaults
+    await db.query(`UPDATE platform_setting SET value = $1, updated_at = now() WHERE key = 'rules.memories'`, [{ ...(rulesWas ?? {}), memberMaxItems: 100 }])
+    await new Promise(r => setTimeout(r, 16_000))
+    r = await add(N.code, nanaKey, jpeg(2))
+    check(r.status === 409, `with 100 set since, the album still stops at its own 10 (${r.status})`)
+    v = await view(O.code, oforiKey)
+    check(v?.limits?.member === 60 && v.limits.clipSeconds === 30, `an album that started under the defaults keeps them (${JSON.stringify(v?.limits)})`)
+  }
+
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(!['240000099', '240000098', '240000097', '240000092', '240000091', '240000090'].some(p => log.includes(p)) && ![amaKey, kojoKey, esiKey, afiaKey].some(k => log.includes(k)) && !log.includes('fcm/send/ci-memories'), 'the server log has no phone, album key or push address')
   }
 }
 finally {
+  if (rulesWas === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.memories'`).catch(() => {})
+  else if (rulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.memories'`, [rulesWas]).catch(() => {})
   await nightly.stop({ graceful: false }).catch(() => {})
   for (const code of groups.filter(c => c !== keep)) {
     const g = (await db.query('SELECT id FROM group_plan WHERE code = $1', [code])).rows[0]
