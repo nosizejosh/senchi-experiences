@@ -45,8 +45,8 @@ const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
   taxesPesewas: (a.taxesPesewas ?? 0) + (b.taxesPesewas ?? 0)
 })
 const zero = (month: string, theme: string): TotalsCell => ({ month, theme, bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0 })
-const finish = (c: TotalsCell): TotalsRow => {
-  const feesPesewas = Math.round(c.takingsPesewas * PAYSTACK_FEE_GH)
+const finish = (c: TotalsCell, fee: number): TotalsRow => {
+  const feesPesewas = Math.round(c.takingsPesewas * fee)
   const taxesPesewas = c.taxesPesewas ?? 0
   const affiliatesOwedPesewas = c.affiliatesOwedPesewas ?? 0
   const affiliatesPaidPesewas = c.affiliatesPaidPesewas ?? 0
@@ -54,10 +54,12 @@ const finish = (c: TotalsCell): TotalsRow => {
 }
 
 /** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
-export function totalsRows(months: string[], cells: TotalsCell[]): TotalsRow[] {
+/** `fee`: Paystack's fee as a fraction, or the fee in force in each month (System → Payments, #659) */
+export function totalsRows(months: string[], cells: TotalsCell[], fee: number | ((month: string) => number) = PAYSTACK_FEE_GH): TotalsRow[] {
+  const feeOf = (month: string) => typeof fee === 'number' ? fee : fee(month)
   return months.flatMap((month) => {
     const mine = cells.filter(c => c.month === month).sort((a, b) => a.theme.localeCompare(b.theme))
-    return [finish({ ...mine.reduce(add, zero(month, 'all')), month, theme: 'all' }), ...mine.map(finish)]
+    return [finish({ ...mine.reduce(add, zero(month, 'all')), month, theme: 'all' }, feeOf(month)), ...mine.map(c => finish(c, feeOf(month)))]
   })
 }
 

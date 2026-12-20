@@ -34,10 +34,8 @@ export interface SlotPlan {
   closed: boolean
 }
 
-/** How far ahead slots are made, in days (TRD) */
-export const SLOT_DAYS = 120
-
-export function slotsFor(rules: SlotRule[], exceptions: SlotException[], from: string, days = SLOT_DAYS): SlotPlan[] {
+/** Slots from `from` for `days` days: the nightly run asks for `slotDays` (System → Bookings, #657; 120 by default), a booking for one day */
+export function slotsFor(rules: SlotRule[], exceptions: SlotException[], from: string, days: number): SlotPlan[] {
   const out: SlotPlan[] = []
   for (let i = 0; i < days; i++) {
     const date = addDaysIso(from, i)

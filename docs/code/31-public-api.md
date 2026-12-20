@@ -34,6 +34,8 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 | `layers/booking/server/api/v1/quotes.post.ts`, `bookings/index.post.ts`, `bookings/[code].get.ts` | The agent path (#119, D85), through `agentPath.ts`: `planDay()` and `submitBooking(…, { via: 'agent', agent })`, mapped by `v1Quote()` and `v1Booking()`. `agentKey()` turns the header into the booking's uuid key under an agent-only namespace. `v1Booking(view, { page?, status }, origin, { priceChanged? })`. The person's consent is taken by `POST /api/bookings/:code/pay` (`acceptTerms`, once, from this site's page only) |
 | `tests/unit/catalogue/api-v1.test.ts` | Mappers drop private fields even when the input carries them; every `V1_PATHS` entry has a route file; every `$ref` in the spec resolves; each operation documents 429 |
 
+- **The numbers in the description are settings (#657, D270):** the hold time, the bookings one person may keep waiting, the group size the host prices and how far ahead come from System → Bookings: `openApiSpec(origin, words)` and `mcpTools(words)` / `mcpInstructions(words)` say them, so an agent reads what the server does. `openapi.json` is cached 5 minutes; the MCP server rebuilds its tools when the numbers change. Neither is a version change: the shapes are the same.
+
 ## Rules for changing it
 
 - **Additive only within v1.** New optional fields and new endpoints are fine (bump `API_V1_VERSION`'s minor version and add them to the spec). Renaming or removing a field, or changing what a value means, is a v2 under `/api/v2` with v1 kept running.

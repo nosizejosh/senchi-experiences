@@ -21,6 +21,7 @@
     "members": "Members",
     "security": "Security",
     "roles": "Roles & Permissions",
+    "bookingRules": "Booking rules",
     "documentation": "Documentation"
   },
   "user": {

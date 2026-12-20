@@ -32,6 +32,9 @@ const props = defineProps<{
   isInterest: boolean
 }>()
 const t = computed(() => props.theme)
+/** The platform's partner answer window (#658): a host's own shows on each booking */
+const bookingWords = useBookingWords()
+const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
 const faqs = computed(() => t.value.content.faqs ?? [])
 const total = computed(() => perPersonTotal(t.value.bundle))
 const stopPrice = (i: BundleItem) => {
@@ -47,7 +50,7 @@ const bundleNote = computed(() => {
   const modes = new Set(t.value.bundle.map(i => i.booking))
   return [
     modes.has('instant') ? 'Instant items confirm when you pay.' : '',
-    modes.has('on_request') ? 'On-request items are confirmed by the partner within 4 hours (7am to 8pm), or you get your money back.' : '',
+    modes.has('on_request') ? `On-request items are confirmed by the partner, usually ${partnerWindow.value}, or you get your money back.` : '',
     modes.has('quote') ? 'Quote items are priced for your group and sent to you on WhatsApp.' : '',
     t.value.bundle.every(i => i.guestPricePesewas != null) ? '' : 'Prices appear once our partners confirm their rates in writing.'
   ].filter(Boolean).join(' ')

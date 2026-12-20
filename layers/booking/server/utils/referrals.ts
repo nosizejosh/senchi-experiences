@@ -14,6 +14,8 @@ import { sendCard } from './giftCards'
 import { BookingError } from './submitBooking'
 import { payeeYear } from './payeeYear'
 import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -221,7 +223,7 @@ async function recordAffiliateEarnings() {
     const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
     // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold
     const taxed = taxesLessCardPart(lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0), Number(d.card_taxed), Number(d.total_pesewas ?? 0))
-    const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in))
+    const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in), feeRate(await rulesNow(PAYSTACK_RULES)))
     const margin = parts.marginPesewas
     const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
     const [row] = await db.insert(affiliateEarning).values({ affiliateId: d.affiliate_id, bookingId: d.id, bookingCode: d.code, onDate: d.on_date, marginPesewas: margin, marginParts: parts, amountPesewas: amount })

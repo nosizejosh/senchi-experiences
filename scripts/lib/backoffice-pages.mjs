@@ -6,12 +6,12 @@
 export const BACKOFFICE_PAGES = [
   '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/catalogue', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
   '/admin/senchi/payouts', '/admin/senchi/reports', '/admin/senchi/companies', '/admin/senchi/help', '/admin/senchi/help/bookings', '/admin/senchi/whats-new', '/admin/senchi/profile',
-  '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security',
+  '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules',
   '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',
   '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
   '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge',
   '/admin/82brands/system/themes', '/admin/82brands/system/themes/lake-day-out', '/admin/82brands/system/taxes', '/admin/82brands/system/gift-cards',
-  '/admin/82brands/system/split-payment', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab'
+  '/admin/82brands/system/split-payment', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/bookings', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab'
 ]
 
 /** Pages for one record each, found in the database when the gate runs */

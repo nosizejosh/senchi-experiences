@@ -1,6 +1,6 @@
 {
-  "id": "1ecb4fc9-8f8e-4c1e-a4e6-ecb29fefccc7",
-  "prevId": "3b656d0b-61ab-41b9-b20b-466bb3e2ce01",
+  "id": "7d01a1a6-e754-46f4-92c8-d459e98afec0",
+  "prevId": "0381b62d-5e95-4a11-8b6b-e32fbfa684d5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5593,6 +5593,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "launch_terms": {
+          "name": "launch_terms",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "hold_expires_at": {
           "name": "hold_expires_at",
           "type": "timestamp with time zone",
@@ -10628,12 +10634,6 @@
         },
         "budget": {
           "name": "budget",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "memory_rules": {
-          "name": "memory_rules",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
