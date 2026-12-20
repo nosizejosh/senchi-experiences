@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
-import { bookingMoney, paymentNet } from '../../shared/utils/payments'
+import { bookingMoney, parseReference, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -129,6 +129,8 @@ export async function bookingView(id: string) {
       amountPesewas: p.amountPesewas,
       status: p.status,
       paidAt: p.paidAt,
+      /** The booker's own attempt (payer 1), so the page waits only for theirs and names no other payer (#624) */
+      byBooker: (parseReference(p.reference)?.payer ?? 1) === 1,
       refundedPesewas: paymentNet(p, refunds).refunded,
       /** Paid from a gift card (#62, D170) */
       giftCard: p.method === 'gift_card',

@@ -46,6 +46,15 @@ export function guestPayAmount(v: { status: string, totalPesewas: number | null,
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
 }
 
+/**
+ * "Checking your payment…" (#624): the page waits, and hides Pay, while an attempt of the viewer's is open at Paystack.
+ * Only the booker's own attempts count, so on a split booking another payer's open checkout doesn't hide the organiser's Pay.
+ * A view without the mark (an older one the phone kept) counts every attempt, as before.
+ */
+export function checkingPayment(v: { status: string, payments: Array<{ status: string, byBooker?: boolean }> }): boolean {
+  return FIRST_PAYMENT.has(v.status) && v.payments.some(p => p.status === 'initialized' && p.byBooker !== false)
+}
+
 /** Statuses the page keeps checking: money or a partner may still move it */
 export const WATCHED = new Set(['awaiting_payment', 'awaiting_partner'])
 
