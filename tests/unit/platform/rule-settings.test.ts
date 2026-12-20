@@ -10,7 +10,6 @@ import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
 import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
-import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {

@@ -5,7 +5,6 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
-import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 
 /**

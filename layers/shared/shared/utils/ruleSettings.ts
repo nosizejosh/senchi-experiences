@@ -73,10 +73,10 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   months: ['month', 'months'],
   percent: ['%', '%'],
   count: ['', ''],
-  pesewas: ['', ''],,
+  pesewas: ['', ''],
   metres: ['metre', 'metres'],
   kmh: ['', ''],
-  time: ['', '']
+  time: ['', ''],
   clock: ['', ''],
   basisPoints: ['', '']
 }

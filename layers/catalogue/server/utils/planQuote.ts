@@ -15,7 +15,6 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
-import { rulesNow } from '~~/server/utils/ruleSettings'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
