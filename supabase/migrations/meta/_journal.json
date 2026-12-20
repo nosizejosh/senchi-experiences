@@ -575,6 +575,13 @@
       "when": 1797765939835,
       "tag": "0081_memory_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797766083145,
+      "tag": "0082_ask_help_rules",
+      "breakpoints": true
     }
   ]
 }
