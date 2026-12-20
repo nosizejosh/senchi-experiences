@@ -6,6 +6,7 @@ import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRule
 import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 import { GROUP_RULES } from '../../../layers/groups/shared/utils/groupRules'
 import { MEMORY_RULES } from '../../../layers/memories/shared/utils/memoryRules'
+import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
 import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
@@ -95,9 +96,9 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES].map(g => g.key).sort())
   })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())

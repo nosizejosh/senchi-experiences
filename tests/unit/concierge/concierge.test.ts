@@ -3,10 +3,12 @@
  * out before the model sees a message, the instructions every model gets,
  * how a turn's cost is counted against the cap, and the settings' bounds.
  */
+import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
+import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  CONCIERGE_DEFAULTS, CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, capState, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
+  CONCIERGE_DEFAULTS, CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, availabilityDaysFor, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
   conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact
 } from '../../../layers/concierge/shared/utils/concierge'
 
@@ -154,5 +156,28 @@ describe('the switch (D250): off unless both are set; the stand-in only on local
     expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_SITE_ENV: 'production' }).baseUrl).toBeUndefined()
     expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'https://evil.example.com' }).baseUrl).toBeUndefined()
     expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://localhost.evil.com:80' }).baseUrl).toBeUndefined()
+  })
+})
+
+describe('the concierge\'s limits as settings (#665, D277)', () => {
+  it('defaults to the limits as built, and the availability tool says the days set', () => {
+    expect(CONCIERGE_LIMIT_RULES.defaults).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, conversationsPerAddress: 30, modelCallsPerTurn: 6, messageChars: 500, replyChars: 1200, maxOutputTokens: 500, timeoutSeconds: 20, availabilityDays: 14 })
+    const avail = (n?: number) => conciergeTools(n).find(t => t.name === 'check_availability')!
+    expect(avail()).toEqual(CONCIERGE_TOOLS.find(t => t.name === 'check_availability'))
+    expect(avail(7).description).toContain('day by day for 1 to 7 days')
+    expect((avail(7).parameters as { properties: { days: { maximum: number } } }).properties.days.maximum).toBe(7)
+    expect(conciergeTools(7).map(t => t.name)).toEqual(CONCIERGE_TOOLS.map(t => t.name))
+  })
+  it('never runs an availability look for more days than set, whatever the model asks', () => {
+    expect(availabilityDaysFor(30, 3)).toBe(3)
+    expect(availabilityDaysFor(2, 3)).toBe(2)
+    expect(availabilityDaysFor(-3, 3)).toBe(1)
+    expect(availabilityDaysFor('abc', 3)).toBe(1)
+    expect(availabilityDaysFor(undefined, 3)).toBeUndefined()
+    expect(availabilityDaysFor(30)).toBe(14)
+  })
+  it('keeps room in a reply for what the model may write', () => {
+    expect(checkRules(CONCIERGE_LIMIT_RULES, { ...CONCIERGE_LIMIT_RULES.defaults, replyChars: 900 })).toEqual({ error: 'Characters kept of one reply must be at least twice the tokens the model may write a call.' })
+    expect(checkRules(CONCIERGE_LIMIT_RULES, { ...CONCIERGE_LIMIT_RULES.defaults, timeoutSeconds: 21 })).toHaveProperty('error')
   })
 })

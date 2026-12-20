@@ -99,7 +99,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.unit === 'clock') return `${String(n).padStart(2, '0')}:00`
   if (f.unit === 'basisPoints') return `${(n / 100).toFixed(2)}%`
   const [one, many] = UNIT_WORDS[f.unit]
-  return many ? `${n} ${n === 1 ? one : many}` : String(n)
+  return many ? `${n} ${n === 1 ? one : many}` : n.toLocaleString('en-GB')
 }
 
 /**

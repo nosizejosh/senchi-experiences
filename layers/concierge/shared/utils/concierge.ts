@@ -15,7 +15,11 @@ export const CONCIERGE_PROVIDERS = {
 export type ConciergeProvider = keyof typeof CONCIERGE_PROVIDERS
 export const isConciergeProvider = (p: unknown): p is ConciergeProvider => typeof p === 'string' && Object.prototype.hasOwnProperty.call(CONCIERGE_PROVIDERS, p)
 
-/** The limits (D237, D251) */
+/**
+ * The limits as built (D237, D251): System → Concierge's defaults (#665, D277,
+ * `conciergeRules.ts`), which the server reads; the blind model test runs on
+ * these. `messagesPerMinute` stays fixed (abuse); `keepDays` goes with #664.
+ */
 export const CONCIERGE_LIMITS = {
   /** Guest messages in one conversation */
   turnsPerConversation: 20,
@@ -36,14 +40,16 @@ export const CONCIERGE_LIMITS = {
   /** Seconds before a turn gives up and the planner answers instead */
   timeoutSeconds: 20,
   /** Days a conversation is kept after its last message */
-  keepDays: 30
+  keepDays: 30,
+  /** Days one availability look covers at most (the public API's own limit) */
+  availabilityDays: 14
 } as const
 
 /** The replies that never come from the model */
 export const CONCIERGE_FIXED = {
   /** D237: Ghanaian languages are shelved (D236); the model is told to answer with exactly this */
   englishOnly: 'I can only chat in English for now, sorry. Tell me in English and I\'ll plan it with you.',
-  /** After 20 messages, the day's 5 conversations, or the month's cap: guests are never told which */
+  /** After a conversation's messages, the day's conversations (System → Concierge's, 20 and 5 by default), or the month's cap: guests are never told which */
   limit: 'That\'s as far as I can chat in one go. Your plan is ready to shape yourself: tap a stop, drag it, or tap free time to add something.'
 } as const
 
@@ -114,7 +120,7 @@ const whenProps = {
   nights: { type: 'integer', minimum: 1, maximum: 14, description: 'Only for a trip with a stay' }
 }
 
-/** The tools (D249). Every price, date and place comes from one of these in the same turn */
+/** The tools (D249). Every price, date and place comes from one of these in the same turn; `conciergeTools()` with System's availability days */
 export const CONCIERGE_TOOLS: ConciergeToolDef[] = [
   { name: 'list_occasions', description: 'Every occasion this site plans (lake day-out, romantic weekend, team day-out…): slug, name, whether it can be booked now, a tagline.', parameters: { type: 'object', properties: {} } },
   { name: 'get_occasion', description: 'One occasion: its usual stops with guest prices, group size, deposit and cancellation, weather terms, and its questions and answers.', parameters: { type: 'object', properties: { slug: slugProp('occasion') }, required: ['slug'] } },
@@ -126,6 +132,26 @@ export const CONCIERGE_TOOLS: ConciergeToolDef[] = [
   { name: 'plan_link', description: 'A link that opens the planner for another occasion with these stops, date and group, priced again there. The guest books and pays on that page themselves.', parameters: { type: 'object', properties: { occasion: slugProp('occasion'), ...whenProps, stops: stopsProp }, required: ['occasion', 'date', 'guests', 'stops'] } },
   { name: 'ask_a_person', description: 'Shows the guest a button to ask a person on WhatsApp. Use it when they ask for a person, or for anything you can\'t answer from the tools.', parameters: { type: 'object', properties: {} } }
 ]
+
+/** The days one availability look runs for: what the model asked, within 1 and System's most; none asked, none sent (the public API's own default) */
+export function availabilityDaysFor(asked: unknown, most: number = CONCIERGE_LIMITS.availabilityDays): number | undefined {
+  if (asked == null) return undefined
+  const n = Math.round(Number(asked))
+  return Number.isFinite(n) ? Math.min(Math.max(1, n), most) : 1
+}
+
+/** The tools with the most days an availability look may cover (System → Concierge, #665): the tool says it to the model */
+export function conciergeTools(availabilityDays: number = CONCIERGE_LIMITS.availabilityDays): ConciergeToolDef[] {
+  return CONCIERGE_TOOLS.map((t) => {
+    if (t.name !== 'check_availability') return t
+    const props = (t.parameters as { properties: Record<string, unknown> }).properties
+    return {
+      ...t,
+      description: t.description.replace('1 to 14 days', availabilityDays === 1 ? 'one day' : `1 to ${availabilityDays} days`),
+      parameters: { ...t.parameters, properties: { ...props, days: { type: 'integer', minimum: 1, maximum: availabilityDays } } }
+    }
+  })
+}
 
 export interface ConciergeContext {
   /** The site's name for guests */
