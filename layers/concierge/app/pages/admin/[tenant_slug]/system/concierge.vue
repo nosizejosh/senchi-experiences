@@ -139,6 +139,9 @@ async function read(id: string) {
         </ul>
       </section>
 
+      <!-- The limits on one guest and one answer, beside the cap they protect (#665, D274) -->
+      <AdminRuleSettings group="concierge_limits" />
+
       <section class="space-y-2" aria-labelledby="concierge-recent">
         <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Last 30 days</h2>
         <p class="text-sm text-muted">Kept 30 days from the last message, with phone numbers, emails and codes already taken out, then deleted. Reading one is recorded in the audit log.</p>
