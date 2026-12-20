@@ -4,6 +4,8 @@
  * code. Defaults are the numbers as built; the settings can tighten them,
  * never pass the database's checks.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { amountRange, COMPANY_DEFAULTS, COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
@@ -21,11 +23,31 @@ describe('the companies group', () => {
   })
 
   it('never lets a bound pass what the database allows', () => {
-    // corporate_account's and rate_card's checks: 1 to 60 days, GH₵1 to GH₵1,000,000, 365 days a card
-    for (const f of COMPANY_RULES.fields) {
-      if (f.kind !== 'number') continue
-      expect(f.max).toBeLessThanOrEqual(f.key === 'cardMaxMonths' ? 12 : f.key === 'creditDaysMax' ? 60 : 100_000_000)
-      expect(f.min).toBeGreaterThanOrEqual(f.key.endsWith('Pesewas') ? 100 : 1)
+    // Read from corporate_account's and rate_card's own checks, so a change to them is seen here
+    const schema = readFileSync(resolve(__dirname, '../../../server/database/schema/corporate.ts'), 'utf8')
+    const between = (name: string, column: string) => {
+      const line = schema.split('\n').find(l => l.includes(`'${name}'`))!
+      const m = line.match(new RegExp(`\\$\\{t\\.${column}\\} between (\\d+) and (\\d+)`))!
+      return [Number(m[1]), Number(m[2])]
+    }
+    const [allowanceMin, allowanceMax] = between('corporate_account_allowance_check', 'defaultAllowancePesewas')
+    const [daysMin, daysMax] = between('corporate_account_credit_check', 'creditDays')
+    const [limitMin, limitMax] = between('corporate_account_credit_check', 'creditLimitPesewas')
+    const cardDays = Number(schema.match(/\$\{t\.validTo\} - \$\{t\.validFrom\} <= (\d+)/)![1])
+    const field = (key: string) => COMPANY_RULES.fields.find(f => f.key === key) as { min: number, max: number }
+    expect([allowanceMin, allowanceMax, daysMin, daysMax, limitMin, limitMax, cardDays]).toEqual([100, 100_000_000, 1, 60, 100, 100_000_000, 365])
+    expect(field('teamMoneyMinPesewas').min).toBeGreaterThanOrEqual(allowanceMin)
+    expect(field('teamMoneyMaxPesewas').max).toBeLessThanOrEqual(allowanceMax)
+    expect(field('creditDaysMax').max).toBeLessThanOrEqual(daysMax)
+    expect(field('creditDaysMax').min).toBeGreaterThanOrEqual(daysMin)
+    expect(field('creditLimitMinPesewas').min).toBeGreaterThanOrEqual(limitMin)
+    expect(field('creditLimitMaxPesewas').max).toBeLessThanOrEqual(limitMax)
+    // The longest card the months allow, from any first day over a leap cycle, fits the check
+    const day = new Date(Date.UTC(2027, 0, 1))
+    for (let i = 0; i < 4 * 366; i++) {
+      const from = day.toISOString().slice(0, 10)
+      expect((Date.parse(lastCardDay(from, field('cardMaxMonths').max)) - Date.parse(from)) / 86_400_000).toBeLessThanOrEqual(cardDays)
+      day.setUTCDate(day.getUTCDate() + 1)
     }
     expect(checkRules(COMPANY_RULES, { ...COMPANY_DEFAULTS, cardMaxMonths: 13 })).toHaveProperty('error')
     expect(checkRules(COMPANY_RULES, { ...COMPANY_DEFAULTS, creditDaysMax: 61 })).toHaveProperty('error')
@@ -74,16 +96,5 @@ describe('each record checks against the bounds it is given', () => {
     expect(cardProblems(card('2027-12-31'), [], null, 6).map(p => p.message)).toEqual(['A card runs 6 months at most; agree the next as a new card'])
     expect(cardProblems(card('2027-06-30'), [], null, 6)).toEqual([])
     expect(cardProblems(card('2028-01-01'), []).map(p => p.message)).toEqual(['A card runs a year at most; agree the next year as a new card'])
-  })
-
-  it('every card a whole year can make fits the database\'s 365 days', () => {
-    // rate_card_dates_check: validTo - validFrom <= 365, for every first day over a leap cycle
-    const day = new Date(Date.UTC(2027, 0, 1))
-    for (let i = 0; i < 4 * 366; i++) {
-      const from = day.toISOString().slice(0, 10)
-      const to = lastCardDay(from)
-      expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBeLessThanOrEqual(365)
-      day.setUTCDate(day.getUTCDate() + 1)
-    }
   })
 })
