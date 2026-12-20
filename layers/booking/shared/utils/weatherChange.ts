@@ -83,14 +83,14 @@ export const daysUntil = (date: string, today: string) => Math.floor((Date.parse
  * rule, `cancellationRefund()`): the stop's price as paid (an offer code
  * shrinks every stop alike), less what its terms keep (rounded up, as a
  * cancellation keeps). Its own terms, else the booking's policy, else the
- * launch terms. Days count to the trip's first day, as a cancellation does.
+ * launch terms it was booked under (#659), else as built. Days count to the trip's first day, as a cancellation does.
  */
-export function droppedRefund(o: { amountPesewas: number | null, terms: RefundTier[] | null, policy: RefundTier[] | null, tripDate: string, today: string, totalPesewas: number | null, discountPesewas: number }): number {
+export function droppedRefund(o: { amountPesewas: number | null, terms: RefundTier[] | null, policy: RefundTier[] | null, /** The launch terms the booking was made under (#659) */ launchTerms?: RefundTier[] | null, tripDate: string, today: string, totalPesewas: number | null, discountPesewas: number }): number {
   if (!o.amountPesewas) return 0
   const paid = o.discountPesewas > 0 && o.totalPesewas != null && o.totalPesewas + o.discountPesewas > 0
     ? Math.floor(o.amountPesewas * o.totalPesewas / (o.totalPesewas + o.discountPesewas))
     : o.amountPesewas
-  const tiers = o.terms?.length ? o.terms : o.policy?.length ? o.policy : LAUNCH_TERMS
+  const tiers = o.terms?.length ? o.terms : o.policy?.length ? o.policy : o.launchTerms?.length ? o.launchTerms : LAUNCH_TERMS
   const back = refundPercent(tiers, daysUntil(o.tripDate, o.today))
   const kept = Math.ceil(paid * (100 - back) / 100)
   return Math.max(0, paid - kept)

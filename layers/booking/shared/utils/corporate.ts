@@ -83,12 +83,12 @@ export function cardProblems(c: CardInput, others: CardSpan[], selfId: string | 
 }
 
 /** What a product costs us per unit at a price: the partner's share (fixed by the catalogue), Paystack's fee and the taxes in it */
-export interface FloorInput { partnerPesewas: number, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> }
+export interface FloorInput { partnerPesewas: number, taxes: Array<{ key: TaxKey, label: string, rateBp: number }>, /** Paystack's fee as a fraction (System → Payments, #659); 1.95% when not given */ fee?: number }
 
 /** What we keep per unit at a card price: the price, less the taxes in it, Paystack's fee and the partner */
 export function keptAt(pricePesewas: number, f: FloorInput): number {
   const split = splitInclusive(pricePesewas, f.taxes)
-  return pricePesewas - (pricePesewas - split.netPesewas) - Math.round(pricePesewas * PAYSTACK_FEE_GH) - f.partnerPesewas
+  return pricePesewas - (pricePesewas - split.netPesewas) - Math.round(pricePesewas * (f.fee ?? PAYSTACK_FEE_GH)) - f.partnerPesewas
 }
 
 /**
@@ -98,7 +98,7 @@ export function keptAt(pricePesewas: number, f: FloorInput): number {
  */
 export function floorPrice(f: FloorInput): number {
   const rate = f.taxes.reduce((n, t) => n + t.rateBp, 0)
-  const keep = 10000 / (10000 + rate) - PAYSTACK_FEE_GH
+  const keep = 10000 / (10000 + rate) - (f.fee ?? PAYSTACK_FEE_GH)
   let p = Math.max(100, Math.ceil(f.partnerPesewas / keep / 100) * 100)
   while (keptAt(p, f) < 0) p += 100
   while (p > 100 && keptAt(p - 100, f) >= 0) p -= 100

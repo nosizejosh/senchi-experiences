@@ -14,6 +14,8 @@ import { LAUNCH_TERMS, termsLine, type RefundTier } from './cancellation'
 import { whenItRuns } from './scheduleRules'
 
 export interface FaqFacts {
+  /** The launch cancellation terms now (System → Themes, #659); as built when not given */
+  launchTerms?: RefundTier[] | null
   /** stay_night is a stay; anything else is something to do */
   kind: string
   partnerName: string
@@ -94,7 +96,7 @@ export function productFaqs(p: FaqFacts, seller: string, today = new Date().toIS
     quote: 'It\'s by quote: your host prices it for your group before you pay.'
   }
   if (confirmed[p.bookingMode]) out.push({ q: 'Is it confirmed straight away?', a: confirmed[p.bookingMode]! })
-  const terms = termsLine(p.ownTerms ?? LAUNCH_TERMS)
+  const terms = termsLine(p.ownTerms ?? (p.launchTerms?.length ? p.launchTerms : LAUNCH_TERMS))
   if (terms) out.push({ q: 'Can I cancel?', a: p.ownTerms ? terms : `${terms} Your occasion's terms may differ; the Book screen shows yours.` })
   out.push({ q: 'Who runs it?', a: `${p.partnerName} runs it. It's sold by ${seller}.` })
   return out

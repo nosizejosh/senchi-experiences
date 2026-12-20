@@ -13,6 +13,7 @@ import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStat
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
+import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../shared/utils/termsFeesRules'
 import { requestHash } from './bookingLink'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
@@ -83,6 +84,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
+  // The launch terms now (#659, D272): kept on the booking, so a later change never reaches it
+  const launchTerms = launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES))
   // The terms changed since the page opened (a release in between, or a number they quote): agree to the new words first (#439, D133)
   if (shownTerms !== undefined && shownTerms !== termsVersion) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
@@ -187,6 +190,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
+          launchTerms,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,
           contactPhone: phone,

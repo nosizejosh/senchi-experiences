@@ -294,12 +294,12 @@ export function taxesLessCardPart(taxPesewas: number[], cardTaxedPesewas: number
  * taxes in them (prices include taxes), what the partners are paid, the
  * money off, Paystack's fee on what came in by Paystack, and the margin.
  */
-export function marginOfBooking(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number) {
+export function marginOfBooking(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
   const partner = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
   const soldPesewas = partner.reduce((n, l) => n + l.amountPesewas!, 0)
   const taxesPesewas = partner.reduce((n, l) => n + (l.taxPesewas ?? 0), 0)
   const partnersPesewas = partner.reduce((n, l) => n + l.units! * l.unitNetPesewas!, 0)
-  const feePesewas = Math.round(paystackInPesewas * PAYSTACK_FEE_GH)
+  const feePesewas = Math.round(paystackInPesewas * fee)
   return { soldPesewas, taxesPesewas, partnersPesewas, discountPesewas, feePesewas, marginPesewas: Math.max(0, soldPesewas - taxesPesewas - partnersPesewas - discountPesewas - feePesewas) }
 }
 

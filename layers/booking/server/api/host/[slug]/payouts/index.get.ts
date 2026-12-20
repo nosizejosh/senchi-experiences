@@ -4,6 +4,8 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
 import { usePayoutService } from '../../../../../../payments/server/utils/payouts'
 import { listPayouts, stopsWithoutRate } from '../../../../utils/payoutList'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
 
 /**
  * GET /api/host/:slug/payouts — the payout list (#46, D124): open and failed
@@ -36,6 +38,8 @@ export default defineEventHandler(async (event) => {
     partners: partners.rows as { id: string, name: string, canTransfer: boolean }[],
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],
     transfersOn: usePayoutService().enabled,
+    /** Pay now's largest single transfer, System → Payments (#659, D12) */
+    transferCapPesewas: (await rulesNow(PAYSTACK_RULES)).transferCapPesewas,
     // Marking paid: the host's owners and admins, or a sys-admin. Sending money from Paystack: a sys-admin (D12, D61)
     canMarkPaid: access.canEdit,
     canTransfer: sysAdmin

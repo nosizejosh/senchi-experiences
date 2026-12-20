@@ -11,6 +11,9 @@ import { payeeYear } from './payeeYear'
 import { getCodeSettings } from './codeSettings'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
+import { PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 
 /**
  * The payout list (#46, D124). Each Monday the job adds to each partner's
@@ -357,8 +360,8 @@ export async function payoutItems(orgId: string, payoutId: string) {
   }).from(payoutItem).where(and(eq(payoutItem.organizationId, orgId), eq(payoutItem.payoutId, payoutId))).orderBy(payoutItem.onDate, payoutItem.bookingCode)
 }
 
-/** D12's safety limit for one transfer: GH₵20,000. Above it, pay by hand (or in parts by hand) */
-export const TRANSFER_CAP_PESEWAS = 2_000_000
+/** GH₵ as the settings card says it */
+const cedisWords = (p: number) => ruleValueWords({ key: 'cap', label: '', kind: 'number', unit: 'pesewas', min: 0, max: p }, p)
 
 export class PayoutError extends Error {
   constructor(public statusCode: number, message: string, public data?: Record<string, unknown>) { super(message) }
@@ -404,7 +407,9 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   const service = usePayoutService()
   if (!service.enabled) throw new PayoutError(409, 'Payouts are switched off (NUXT_PAYOUTS_ENABLED). Pay by mobile money and mark it paid.')
   const p = await oneOf(orgId, id)
-  if (p.amountPesewas - p.withheldPesewas > TRANSFER_CAP_PESEWAS) throw new PayoutError(409, 'Pay now stops at GH₵20,000 a transfer (D12). Pay this one by mobile money and mark it paid.')
+  // D12's safety limit for one transfer, System → Payments (#659; GH₵20,000 by default): above it, pay by hand
+  const cap = (await rulesNow(PAYSTACK_RULES)).transferCapPesewas
+  if (p.amountPesewas - p.withheldPesewas > cap) throw new PayoutError(409, `Pay now stops at ${cedisWords(cap)} a transfer (D12). Pay this one by mobile money and mark it paid.`)
   // The payee's Paystack recipient: the partner's profile, or the affiliate's (D228)
   const [profile] = p.affiliateId
     ? await getAdminDB().select({ ref: affiliate.payoutRecipientRef, name: affiliate.name }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)

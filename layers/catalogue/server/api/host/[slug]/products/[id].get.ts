@@ -5,6 +5,8 @@ import { organization, partnerProfile, partnership, product, scheduleException, 
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /** GET /api/host/:slug/products/:id — one product with its schedule, publishing checks (#28), the bookable themes whose bundle names it (#428) and the partner's checks on file (#136) */
 export default defineEventHandler(async (event) => {
@@ -37,6 +39,7 @@ export default defineEventHandler(async (event) => {
 
   const rateBasis = deal?.rateBasis ?? 'net_rate'
   const kindTaxes = taxesFor(p.kind, (await getTaxSettings()).settings)
+  const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   // The partner's checks this host keeps (#136): each kind's latest expiry and status, for the picker
   const today = ghanaToday()
   const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
@@ -47,7 +50,9 @@ export default defineEventHandler(async (event) => {
     supplier,
     partnership: deal ?? null,
     rateBasis,
-    margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }, kindTaxes),
+    margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }, kindTaxes, fee),
+    /** Paystack's fee as a fraction, from System → Payments (#659): the price preview grosses it in as saving will */
+    feeRate: fee,
     /** The taxes on this kind of item while they're on (#549, D215): the price preview splits them out */
     taxes: kindTaxes,
     blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p))],

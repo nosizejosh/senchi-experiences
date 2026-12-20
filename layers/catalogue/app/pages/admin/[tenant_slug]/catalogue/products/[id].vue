@@ -29,6 +29,8 @@ interface Detail {
   /** Stays (#208): occasions to pick from and the together keys this host's other stays use */
   occasions: Array<{ slug: string, name: string, status: string }>
   togetherKeys: Array<{ key: string, stays: string[] }>
+  /** Paystack's fee as a fraction (System → Payments, #659) */
+  feeRate?: number
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
@@ -116,9 +118,9 @@ const previewInput = computed(() => ({
   markupPercent: f.markupPercent ?? 0,
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
-const previewPrice = computed(() => guestPricePesewas(previewInput.value))
+const previewPrice = computed(() => guestPricePesewas(previewInput.value, data.value?.feeRate))
 /** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
-const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? []))
+const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? [], data.value?.feeRate))
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
 

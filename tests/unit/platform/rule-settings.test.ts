@@ -3,6 +3,7 @@ import { checkRules, ruleValueWords, rulesDiff, rulesFrom, rulesKey, type RuleGr
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
 import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 
 // D267, #650: business rules as settings
@@ -53,6 +54,10 @@ describe('a host\'s own rules (#658)', () => {
     expect(rulesKey(PARTNER_ANSWER_RULES, 'org-1')).toBe('rules.partner-answers@org-1')
     expect(rulesKey(PARTNER_ANSWER_RULES, null)).toBe('rules.partner-answers')
   })
+  it('say hundredths of a percent as a percent (#659)', () => {
+    expect(ruleValueWords(PAYSTACK_RULES.fields[0]!, 195)).toBe('1.95%')
+    expect(ruleValueWords(PAYSTACK_RULES.fields[1]!, 2_000_000)).toBe('GH₵20,000')
+  })
   it('say an hour of the day as a clock', () => {
     expect(ruleValueWords(PARTNER_ANSWER_RULES.fields[0]!, 7)).toBe('07:00')
   })
@@ -60,9 +65,9 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([BOOKING_RULES, PARTNER_ANSWER_RULES, WEATHER_RULES].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([BOOKING_RULES, LAUNCH_TERMS_RULES, PARTNER_ANSWER_RULES, PAYSTACK_RULES, WEATHER_RULES].map(g => g.key).sort())
   })
-  for (const g of [WEATHER_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES]) {
+  for (const g of [WEATHER_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
