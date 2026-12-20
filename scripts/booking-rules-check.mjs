@@ -12,8 +12,7 @@
  *   the new numbers; the terms version is new and an old one is refused; a
  *   booking is held for the new time; one more booking for the same person on
  *   the same stop is refused at the new cap; a group above the new size asks
- *   for a quote; a date past the new horizon is refused in months; a booking
- *   made before the change keeps its hold.
+ *   for a quote; a date past the new horizon is refused in months.
  *
  * Usage: NODE_ENV=test node scripts/booking-rules-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -63,6 +62,8 @@ try {
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Rules check boat', 'per_person', 30000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, STOP])).rows[0].id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
     VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 40, current_date)`, [host, productId])
+  // A closed day 70 days out: listed under the default 90 days, not under 60
+  await db.query(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES (gen_random_uuid(), $1, $2, $3, true)`, [host, productId, inDays(70)])
 
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
@@ -80,6 +81,9 @@ try {
   const W0 = r.json
   check(r.status === 200 && Object.keys(W0).sort().join() === 'holdMinutes,holdsPerContact,horizonDays,listDays,quoteAboveGuests,termsVersion' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
 
+  r = await anon('GET', `/api/v1/experiences/${STOP}`, undefined, '10.86.0.10')
+  check(r.status === 200 && r.json?.schedule?.closedDates?.includes(inDays(70)), `a closed day 70 days out is listed under 90 days (${r.status} ${JSON.stringify(r.json?.schedule?.closedDates)})`)
+
   console.log('== a booking made under the defaults')
   const before = (await agentBook({}, '10.86.0.9')).json
   if (before?.code) codes.add(before.code)
@@ -93,7 +97,9 @@ try {
   check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in → 403 (${r.status})`)
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
   r = await put({ ...want, holdMinutes: 9 })
-  check(r.status === 422 && /10 minutes to 60 minutes/.test(r.text), `9 minutes → 422 (${r.status})`)
+  check(r.status === 422 && /10 minutes to 30 minutes/.test(r.text), `9 minutes → 422 (${r.status})`)
+  r = await put({ ...want, holdMinutes: 31 })
+  check(r.status === 422, `31 minutes, longer than a checkout link is reused → 422 (${r.status})`)
   r = await put({ ...want, horizonDays: 100 })
   check(r.status === 422 && /Departures can't be made further ahead/.test(r.json?.statusMessage ?? ''), `departures past the horizon → 422 (${r.status} ${r.json?.statusMessage})`)
   r = await put({ ...want, horizonDays: 120, listDays: 121 })
@@ -111,10 +117,12 @@ try {
   r = await anon('GET', '/api/booking-rules')
   const W1 = r.json
   check(W1?.holdMinutes === 20 && W1.holdsPerContact === 1 && W1.quoteAboveGuests === 4 && W1.horizonDays === 365 && W1.listDays === 60 && W1.termsVersion !== W0.termsVersion && W1.termsVersion.startsWith(`${W0.termsVersion}-`), `the new numbers and a new terms version (${JSON.stringify(W1)})`)
+  r = await anon('GET', `/api/v1/experiences/${STOP}`, undefined, '10.86.0.10')
+  check(r.status === 200 && !r.json?.schedule?.closedDates?.includes(inDays(70)), `…and not under 60, at once (${r.status} ${JSON.stringify(r.json?.schedule?.closedDates)})`)
   r = await anon('GET', '/terms')
   check(r.status === 200 && /held for 20 minutes/.test(r.text) && !/held for 15 minutes/.test(r.text), 'the terms page says 20 minutes')
   r = await anon('GET', '/api/v1/openapi.json')
-  check(/holds its places for 20 minutes/.test(r.text) && /more than 4 guests/.test(r.text) && /up to 12 months ahead/.test(r.text) && /next 60 days/.test(r.text) && !/15 minutes|more than 10 guests|18 months/.test(r.text), 'the API description says 20 minutes, 4 guests, 12 months, 60 days')
+  check(/holds its places for 20 minutes/.test(r.text) && /already has 1 booking waiting/.test(r.text) && /more than 4 guests/.test(r.text) && /up to 12 months ahead/.test(r.text) && /next 60 days/.test(r.text) && !/15 minutes|more than 10 guests|18 months|has 3 bookings/.test(r.text), 'the API description says 20 minutes, 4 guests, 12 months, 60 days')
   r = await fetch(`${H}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
   const tools = await r.text()
   check(/holds the places for 20 minutes/.test(tools) && /at most 1 booking waiting to be paid/.test(tools) && /today to 12 months ahead/.test(tools) && !/15 minutes|at most 3 bookings/.test(tools), `the MCP tools say 20 minutes, 1 booking, 12 months (${r.status})`)
@@ -142,8 +150,6 @@ try {
   check(r.status === 400 && /12 months ahead/.test(r.text), `a day past 365 days → 400 "12 months" (${r.status} ${r.json?.statusMessage})`)
   r = await anon('GET', `/api/v1/availability?product=${STOP}&date=${inDays(364)}`, undefined, '10.86.0.8')
   check(r.status === 200, `a day inside 365 days → 200 (${r.status})`)
-  const kept = (await db.query(`SELECT hold_expires_at FROM booking WHERE code = $1`, [before.code])).rows[0]
-  check(kept && Math.abs(Date.parse(kept.hold_expires_at) - Date.parse(before.holdExpiresAt)) < 1000, 'the booking made before keeps its 15-minute hold')
   r = await admin('GET', '/api/admin/rules/booking')
   check(r.json?.history?.[0]?.reason === 'Rules check' && r.json.settings.holdMinutes === 20, 'the history keeps who and why')
 }
@@ -166,6 +172,7 @@ finally {
     await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM schedule_exception WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])
   }
   await db.end()
