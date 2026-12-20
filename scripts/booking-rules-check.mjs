@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+/**
+ * System → Bookings (#657, D267, D270), against a running server and its
+ * database:
+ *
+ * - the group's defaults are the code's old numbers; signed out 401; saving
+ *   needs a sys-admin with two-step sign-in, values in bounds, the cross
+ *   checks, a reason and the version read; it is audited;
+ * - GET /api/booking-rules is public and gives only the numbers guests read
+ *   and the terms' version;
+ * - after a change: the terms page, the API description and the MCP tools say
+ *   the new numbers; the terms version is new and an old one is refused; a
+ *   booking is held for the new time; one more booking for the same person on
+ *   the same stop is refused at the new cap; a group above the new size asks
+ *   for a quote; a date past the new horizon is refused in months; a booking
+ *   made before the change keeps its hold.
+ *
+ * Usage: NODE_ENV=test node scripts/booking-rules-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
+ * NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the catalogue seeds. Puts the rules
+ * and two-step sign-in back and removes what it made.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, inDays, person, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const anon = person(H)
+const adminEmail = adminEmails.split(',')[0].trim()
+const STOP = `test-rules-boat-${randomUUID().slice(0, 6)}`
+const codes = new Set()
+let productId = null
+let twoStepWas = null
+let rulesWere = null
+
+/** An agent's booking (signed in as the sys-admin, so it runs before booking opens): `via` agent, so the cap per contact applies */
+const agentBook = (o = {}, ip = '10.86.0.1') => admin('POST', '/api/v1/bookings', { theme: 'lake-day-out', date: inDays(33), guests: 2, stops: [STOP], contact: { name: 'Rules check guest', phone: '024 000 0057', email: 'rules-check@example.test' }, agent: { name: 'Rules check' }, ...o }, ip, { 'idempotency-key': randomUUID() })
+const minutesLeft = b => (Date.parse(b.holdExpiresAt) - Date.now()) / 60_000
+/** The rules cache for 15 seconds in each process (D268): wait it out after a save */
+const settle = () => sleep(15_500)
+
+try {
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  productId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Rules check boat', 'per_person', 30000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, STOP])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 40, current_date)`, [host, productId])
+
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0].two_factor_enabled
+
+  console.log('== the group and its defaults (#657)')
+  r = await admin('GET', '/api/admin/rules/booking')
+  const R0 = r.json
+  rulesWere = R0?.settings ?? null
+  const D = { holdMinutes: 15, holdsPerContact: 3, quoteAboveGuests: 10, horizonDays: 548, slotDays: 120, listDays: 90, quoteLateHours: 24, balanceAheadDays: 7 }
+  check(r.status === 200 && JSON.stringify(R0.defaults) === JSON.stringify(D) && R0.fields.length === 8, `the defaults are the code's old numbers (${r.status} ${JSON.stringify(R0?.defaults)})`)
+  check((await anon('GET', '/api/admin/rules/booking')).status === 401 && (await anon('PUT', '/api/admin/rules/booking', { settings: D, reason: 'x', basedOn: null })).status === 401, 'signed out: 401')
+
+  r = await anon('GET', '/api/booking-rules')
+  const W0 = r.json
+  check(r.status === 200 && Object.keys(W0).sort().join() === 'holdMinutes,holdsPerContact,horizonDays,listDays,quoteAboveGuests,termsVersion' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
+
+  console.log('== a booking made under the defaults')
+  const before = (await agentBook({}, '10.86.0.9')).json
+  if (before?.code) codes.add(before.code)
+  check(before?.status === 'awaiting_payment' && minutesLeft(before) > 14 && minutesLeft(before) <= 15.1, `held 15 minutes (${before?.status} ${before && minutesLeft(before).toFixed(1)})`)
+
+  console.log('== saving: two-step sign-in, bounds, cross checks, a reason, the version read')
+  const put = (settings, reason = 'Rules check', basedOn = R0.updatedAt) => admin('PUT', '/api/admin/rules/booking', { settings, reason, basedOn })
+  const want = { ...R0.settings, holdMinutes: 20, holdsPerContact: 1, quoteAboveGuests: 4, horizonDays: 365, slotDays: 120, listDays: 60 }
+  await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
+  r = await put(want)
+  check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in → 403 (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  r = await put({ ...want, holdMinutes: 9 })
+  check(r.status === 422 && /10 minutes to 60 minutes/.test(r.text), `9 minutes → 422 (${r.status})`)
+  r = await put({ ...want, horizonDays: 100 })
+  check(r.status === 422 && /Departures can't be made further ahead/.test(r.json?.statusMessage ?? ''), `departures past the horizon → 422 (${r.status} ${r.json?.statusMessage})`)
+  r = await put({ ...want, horizonDays: 120, listDays: 121 })
+  check(r.status === 422 && /list closed dates further ahead/.test(r.json?.statusMessage ?? ''), `closed dates listed past the horizon → 422 (${r.status})`)
+  r = await put(want, '')
+  check(r.status === 400, `no reason → 400 (${r.status})`)
+  r = await put(want, 'Rules check', '2020-01-01T00:00:00.000Z')
+  check(r.status === 409, `an old version → 409 (${r.status})`)
+  r = await put(want)
+  const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.booking' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
+  check(r.status === 200 && r.json.changes.length === 5 && audit.includes('holdMinutes: 15 minutes → 20 minutes') && audit.includes('"reason":"Rules check"'), `saved, five changes, audited (${r.status} ${audit.slice(0, 140)})`)
+  await settle()
+
+  console.log('== what guests and agents read says the new numbers')
+  r = await anon('GET', '/api/booking-rules')
+  const W1 = r.json
+  check(W1?.holdMinutes === 20 && W1.holdsPerContact === 1 && W1.quoteAboveGuests === 4 && W1.horizonDays === 365 && W1.listDays === 60 && W1.termsVersion !== W0.termsVersion && W1.termsVersion.startsWith(`${W0.termsVersion}-`), `the new numbers and a new terms version (${JSON.stringify(W1)})`)
+  r = await anon('GET', '/terms')
+  check(r.status === 200 && /held for 20 minutes/.test(r.text) && !/held for 15 minutes/.test(r.text), 'the terms page says 20 minutes')
+  r = await anon('GET', '/api/v1/openapi.json')
+  check(/holds its places for 20 minutes/.test(r.text) && /more than 4 guests/.test(r.text) && /up to 12 months ahead/.test(r.text) && /next 60 days/.test(r.text) && !/15 minutes|more than 10 guests|18 months/.test(r.text), 'the API description says 20 minutes, 4 guests, 12 months, 60 days')
+  r = await fetch(`${H}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+  const tools = await r.text()
+  check(/holds the places for 20 minutes/.test(tools) && /at most 1 booking waiting to be paid/.test(tools) && /today to 12 months ahead/.test(tools) && !/15 minutes|at most 3 bookings/.test(tools), `the MCP tools say 20 minutes, 1 booking, 12 months (${r.status})`)
+
+  console.log('== the server follows them')
+  r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: inDays(34), guests: 2, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Rules check guest', phone: '024 000 0058' }, acceptTerms: true, termsVersion: W0.termsVersion }, '10.86.0.2')
+  check(r.status === 409 && r.json?.data?.termsChanged === true, `the old terms version is refused: read them again (${r.status})`)
+  r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: inDays(34), guests: 2, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Rules check guest', phone: '024 000 0058' }, acceptTerms: true, termsVersion: W1.termsVersion }, '10.86.0.3')
+  if (r.json?.code) codes.add(r.json.code)
+  const stored = r.json?.code ? (await db.query(`SELECT terms_version FROM booking WHERE code = $1`, [r.json.code])).rows[0]?.terms_version : null
+  check(r.status === 201 && r.json.status === 'awaiting_payment' && minutesLeft(r.json) > 19 && minutesLeft(r.json) <= 20.1 && stored === W1.termsVersion, `the new version: held 20 minutes, the version stored (${r.status} ${r.json && minutesLeft(r.json).toFixed(1)} ${stored})`)
+  const first = await agentBook({ contact: { name: 'Rules cap guest', phone: '024 000 0059' } }, '10.86.0.4')
+  if (first.json?.code) codes.add(first.json.code)
+  const second = await agentBook({ contact: { name: 'Rules cap guest', phone: '024 000 0059' } }, '10.86.0.5')
+  if (second.json?.code) codes.add(second.json.code)
+  check(first.status === 201 && second.status === 409 && second.json?.data?.heldCap?.includes(STOP) && /already have 1 booking waiting to be paid for Rules check boat/.test(second.text), `the cap is 1: a second for the same person → 409, in the singular (${first.status} ${second.status} ${second.json?.statusMessage})`)
+  r = await admin('POST', '/api/v1/quotes', { theme: 'lake-day-out', date: inDays(33), guests: 5, stops: [STOP] }, '10.86.0.6')
+  check(r.status === 200 && r.json.needsQuote === true, `5 guests: the host prices it (${r.status} ${r.json?.needsQuote})`)
+  r = await admin('POST', '/api/v1/quotes', { theme: 'lake-day-out', date: inDays(33), guests: 4, stops: [STOP] }, '10.86.0.6')
+  check(r.status === 200 && r.json.needsQuote === false, `4 guests: books straight away (${r.json?.needsQuote})`)
+  r = await agentBook({ guests: 5, contact: { name: 'Rules group guest', phone: '024 000 0060' } }, '10.86.0.7')
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 201 && r.json.status === 'requested' && !r.json.holdExpiresAt, `a booking for 5 is a request with nothing held (${r.status} ${r.json?.status})`)
+  r = await anon('GET', `/api/v1/availability?product=${STOP}&date=${inDays(366)}`, undefined, '10.86.0.8')
+  check(r.status === 400 && /12 months ahead/.test(r.text), `a day past 365 days → 400 "12 months" (${r.status} ${r.json?.statusMessage})`)
+  r = await anon('GET', `/api/v1/availability?product=${STOP}&date=${inDays(364)}`, undefined, '10.86.0.8')
+  check(r.status === 200, `a day inside 365 days → 200 (${r.status})`)
+  const kept = (await db.query(`SELECT hold_expires_at FROM booking WHERE code = $1`, [before.code])).rows[0]
+  check(kept && Math.abs(Date.parse(kept.hold_expires_at) - Date.parse(before.holdExpiresAt)) < 1000, 'the booking made before keeps its 15-minute hold')
+  r = await admin('GET', '/api/admin/rules/booking')
+  check(r.json?.history?.[0]?.reason === 'Rules check' && r.json.settings.holdMinutes === 20, 'the history keeps who and why')
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  if (rulesWere) {
+    const now = await admin('GET', '/api/admin/rules/booking').catch(() => null)
+    if (now?.json && JSON.stringify(now.json.settings) !== JSON.stringify(rulesWere)) {
+      await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+      await admin('PUT', '/api/admin/rules/booking', { settings: rulesWere, reason: 'Rules check: put back', basedOn: now.json.updatedAt }).catch(() => {})
+    }
+  }
+  if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
+  const ids = [...codes]
+  if (ids.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  if (productId) {
+    await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  await db.end()
+  // The next check reads the defaults: let every process's 15-second copy of these rules run out
+  if (rulesWere) await settle()
+}
+
+console.log(failures.length ? `\n${failures.length} failed` : '\nall booking-rules checks passed')
+process.exit(failures.length ? 1 : 0)
