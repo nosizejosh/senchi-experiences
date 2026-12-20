@@ -11,6 +11,8 @@ import { startCheckout } from '../../../utils/startCheckout'
 import { isSafeReturn } from '../../../../shared/utils/payments'
 import { TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
 import { termsVersionNow } from '../../../utils/bookingWords'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../../../shared/utils/termsFeesRules'
 import { paystackError } from '../../../../../payments/server/utils/paystackError'
 
 const body = z.object({
@@ -53,6 +55,8 @@ export default defineEventHandler(async (event) => {
   const agreeing = !b.termsAcceptedAt
   // The terms' version under today's settings: a number they quote changed since the page opened is new words (#657)
   const termsVersion = agreeing ? await termsVersionNow() : null
+  // An assistant's booking (D85) is agreed here, later: the launch terms the person reads now are the ones it keeps (#659)
+  const agreedLaunchTerms = agreeing ? launchTermsOf(await rulesNow(LAUNCH_TERMS_RULES)) : null
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
     if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== termsVersion) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })
@@ -71,7 +75,7 @@ export default defineEventHandler(async (event) => {
     const checkout = await startCheckout(code, { payer: parsed.data.payer, callbackUrl: `${base}${returnTo}` })
     // Recorded once the checkout opened, so an ended booking never shows terms agreed
     if (agreeing) {
-      const set = await db.update(booking).set({ termsAcceptedAt: new Date(), termsVersion }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
+      const set = await db.update(booking).set({ termsAcceptedAt: new Date(), termsVersion, launchTerms: agreedLaunchTerms }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
       if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: checkout.reference, version: termsVersion }) })
     }
     return checkout

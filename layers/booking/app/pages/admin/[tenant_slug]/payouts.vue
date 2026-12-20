@@ -11,7 +11,7 @@ import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
 interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
-interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659) */ transferCapPesewas?: number }
+interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -108,7 +108,7 @@ const otp = reactive<Record<string, string>>({})
 const approve = (p: Payout) => act(p.id, 'Code accepted', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { otp: (otp[p.id] ?? '').trim() } }))
 const resend = (p: Payout) => act(p.id, 'Paystack is sending a new code', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { resend: true } }))
 const check = (p: Payout) => act(p.id, 'Checked with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/check`, { method: 'POST' }))
-const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && toPay(p) <= (data.value.transferCapPesewas ?? 2_000_000)
+const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && toPay(p) <= data.value.transferCapPesewas
 
 // Statements
 const lastMonth = () => {
@@ -355,7 +355,7 @@ async function register() {
       <UModal :open="!!sending" :title="`Pay ${sending?.partner} ${staffCedis(sending?.amountPesewas)} now?`" description="A Paystack transfer to their registered mobile money." @update:open="v => { if (!v) sending = null }">
         <template #body>
           <p class="text-sm">
-            Paystack takes the money from the 82Brands balance and texts the business owner a code to approve it. Once the partner has it, it can't be called back. Above {{ staffCedis(data?.transferCapPesewas ?? 2_000_000) }}, pay by hand.
+            Paystack takes the money from the 82Brands balance and texts the business owner a code to approve it. Once the partner has it, it can't be called back. Above {{ staffCedis(data?.transferCapPesewas) }}, pay by hand.
           </p>
         </template>
         <template #footer>

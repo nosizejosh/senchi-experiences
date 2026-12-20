@@ -13,7 +13,7 @@ import { ruleValueWords, type RuleField, type RuleValues } from '../../shared/ut
 
 const props = defineProps<{ group: string, host?: string }>()
 const toast = useToast()
-interface Answer { key: string, title: string, intro: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, intro: string, reviewNote?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const url = computed(() => props.host ? `/api/host/${props.host}/rules/${props.group}` : `/api/admin/rules/${props.group}`)
 const { data: current, refresh, error } = await useFetch<Answer>(url, { key: `admin-rules-${props.host ?? 'platform'}-${props.group}` })
 /** A host's page: the platform's values are the "default"; only the owner changes them */
@@ -110,6 +110,7 @@ async function usePlatform() {
 
     <UModal :open="reviewing" :title="`Save ${current.title.toLowerCase()}?`" description="New bookings and asks follow them; earlier ones keep theirs." @update:open="v => reviewing = v">
       <template #body>
+        <p v-if="current.reviewNote" class="mb-3 rounded-md bg-warning/10 p-2 text-sm text-warning" data-review-note>{{ current.reviewNote }}</p>
         <ul class="mb-3 space-y-1 text-sm">
           <li v-for="f in changes" :key="f.key">{{ f.label }}: {{ ruleValueWords(f, current.settings[f.key]) }} → <b>{{ ruleValueWords(f, draft[f.key]) }}</b></li>
         </ul>

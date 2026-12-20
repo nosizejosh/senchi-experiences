@@ -273,8 +273,8 @@ export const showReferralCode = (code: string) => code.replace(/^([A-Z]+)([0-9A-
  * off, less Paystack's fee on what came in by Paystack. Only stops still on
  * the booking count. Never below 0.
  */
-export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number) {
-  return marginOfBooking(lines, discountPesewas, paystackInPesewas).marginPesewas
+export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
+  return marginOfBooking(lines, discountPesewas, paystackInPesewas, fee).marginPesewas
 }
 
 /**

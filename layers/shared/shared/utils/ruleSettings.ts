@@ -44,6 +44,8 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
    * (System), which follows the defaults.
    */
   hostOwned?: boolean
+  /** Said again in the review before a save, where a change reaches more than new bookings (a price, the terms) */
+  reviewNote?: string
 }
 
 /** The platform setting a group is stored as, or one host's own (`@<organisation id>`) */

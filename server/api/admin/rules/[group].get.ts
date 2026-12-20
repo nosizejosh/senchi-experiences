@@ -12,5 +12,5 @@ export default defineEventHandler(async (event) => {
   const g = ruleGroupOf(getRouterParam(event, 'group'))
   const { settings, updatedAt } = await getRules(g, { fresh: true })
   setHeader(event, 'cache-control', 'no-store')
-  return { key: g.key, title: g.title, intro: g.intro, fields: g.fields, defaults: g.defaults, settings, updatedAt, history: await rulesHistory(g) }
+  return { key: g.key, title: g.title, intro: g.intro, reviewNote: g.reviewNote, fields: g.fields, defaults: g.defaults, settings, updatedAt, history: await rulesHistory(g) }
 })

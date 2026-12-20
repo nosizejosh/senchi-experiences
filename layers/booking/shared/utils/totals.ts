@@ -54,11 +54,12 @@ const finish = (c: TotalsCell, fee: number): TotalsRow => {
 }
 
 /** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
-/** `fee`: Paystack's fee as a fraction (System → Payments, #659) */
-export function totalsRows(months: string[], cells: TotalsCell[], fee = PAYSTACK_FEE_GH): TotalsRow[] {
+/** `fee`: Paystack's fee as a fraction, or the fee in force in each month (System → Payments, #659) */
+export function totalsRows(months: string[], cells: TotalsCell[], fee: number | ((month: string) => number) = PAYSTACK_FEE_GH): TotalsRow[] {
+  const feeOf = (month: string) => typeof fee === 'number' ? fee : fee(month)
   return months.flatMap((month) => {
     const mine = cells.filter(c => c.month === month).sort((a, b) => a.theme.localeCompare(b.theme))
-    return [finish({ ...mine.reduce(add, zero(month, 'all')), month, theme: 'all' }, fee), ...mine.map(c => finish(c, fee))]
+    return [finish({ ...mine.reduce(add, zero(month, 'all')), month, theme: 'all' }, feeOf(month)), ...mine.map(c => finish(c, feeOf(month)))]
   })
 }
 

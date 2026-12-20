@@ -1,8 +1,9 @@
-import { sql } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { totalsRows, type TotalsCell } from '../../shared/utils/totals'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { settingChange } from '~~/server/database/schema'
+import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
+import { feeInMonth, feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 
 /**
  * Monthly totals by occasion (#47, D125; PRD Reports): counts and cedis
@@ -109,5 +110,8 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     affiliatesPaidPesewas: Number(x.aff_paid)
   }))
   const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
-  return totalsRows(months, cells, feeRate(await rulesNow(PAYSTACK_RULES)))
+  // Paystack's fee in force in each month (#659): a change never restates a month already copied into Money OS
+  const changes = (await db.select({ at: settingChange.createdAt, after: settingChange.after }).from(settingChange).where(eq(settingChange.key, rulesKey(PAYSTACK_RULES))).orderBy(asc(settingChange.createdAt)))
+    .map(c => ({ at: c.at.toISOString(), fee: feeRate(rulesFrom(PAYSTACK_RULES, c.after)) }))
+  return totalsRows(months, cells, month => feeInMonth(month, changes))
 }
