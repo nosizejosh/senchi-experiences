@@ -8,7 +8,8 @@
  * row in docs/code/55-business-rules.md (#650).
  */
 
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas'
+/** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'time'
 
 interface FieldBase {
   key: string
@@ -18,7 +19,14 @@ interface FieldBase {
   /** Shown only while another choice has this value */
   showIf?: { key: string, equals: string }
 }
-export interface NumberField extends FieldBase { kind: 'number', min: number, max: number, unit: RuleUnit }
+export interface NumberField extends FieldBase {
+  kind: 'number'
+  min: number
+  max: number
+  unit: RuleUnit
+  /** Values go in these steps from 0 (a time of day in quarter hours: 15); 1 when missing */
+  step?: number
+}
 export interface ChoiceField extends FieldBase {
   kind: 'choice'
   /** A choice that can't be picked yet (`disabled`) is shown with why, and refused by the server */
@@ -48,8 +56,13 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   months: ['month', 'months'],
   percent: ['%', '%'],
   count: ['', ''],
-  pesewas: ['', '']
+  pesewas: ['', ''],
+  metres: ['metre', 'metres'],
+  time: ['', '']
 }
+
+/** 480 → "08:00" */
+export const ruleClockWords = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
 /** A value as a person reads it: "24 hours", "15%", "GH₵1", "Refund by itself" */
 export function ruleValueWords(f: RuleField, v: unknown): string {
@@ -57,6 +70,8 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   const n = Number(v)
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
   if (f.unit === 'percent') return `${n}%`
+  if (f.unit === 'time') return ruleClockWords(n)
+  if (f.unit === 'metres') return `${n.toLocaleString('en-GB')} ${n === 1 ? 'metre' : 'metres'}`
   const [one, many] = UNIT_WORDS[f.unit]
   return many ? `${n} ${n === 1 ? one : many}` : String(n)
 }
@@ -75,7 +90,8 @@ export function checkRules<T extends RuleValues>(g: RuleGroup<T>, input: unknown
     if (raw[f.key] == null && !fill) return { error: `${f.label}: missing. Send every setting.` }
     const v = raw[f.key] ?? g.defaults[f.key]
     if (f.kind === 'number') {
-      if (typeof v !== 'number' || !Number.isInteger(v) || v < f.min || v > f.max) return { error: `${f.label}: a whole number from ${ruleValueWords(f, f.min)} to ${ruleValueWords(f, f.max)}.` }
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < f.min || v > f.max) return { error: f.unit === 'time' ? `${f.label}: a time from ${ruleValueWords(f, f.min)} to ${ruleValueWords(f, f.max)}.` : `${f.label}: a whole number from ${ruleValueWords(f, f.min)} to ${ruleValueWords(f, f.max)}.` }
+      if (f.step && f.step > 1 && v % f.step !== 0) return { error: f.unit === 'time' ? `${f.label}: ${f.step === 60 ? 'on the hour' : `in ${f.step}-minute steps`}.` : `${f.label}: in steps of ${ruleValueWords(f, f.step)}.` }
     }
     else {
       const o = f.options.find(x => x.value === v)

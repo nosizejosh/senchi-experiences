@@ -6,7 +6,7 @@
  * meanwhile is refused). Applies forward only. Server: `GET`/`PUT
  * /api/admin/rules/:group`. Back office only (Nuxt UI).
  */
-import { ruleValueWords, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
+import { ruleClockWords, ruleValueWords, type NumberField, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
 
 const props = defineProps<{ group: string }>()
 const toast = useToast()
@@ -19,7 +19,13 @@ const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
 const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
-const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas' })[f.unit] : ''
+const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', time: 'Ghana time' })[f.unit] : ''
+/** A time of day is picked from its steps, "08:00" to "20:00" */
+const times = (f: NumberField) => {
+  const out: Array<{ label: string, value: number }> = []
+  for (let m = f.min; m <= f.max; m += f.step ?? 15) out.push({ label: ruleClockWords(m), value: m })
+  return out
+}
 
 const showHistory = ref(false)
 const reviewing = ref(false)
@@ -52,8 +58,12 @@ async function save() {
     <div class="grid gap-4 md:grid-cols-2">
       <UFormField v-for="f in shown" :key="f.key" :label="f.label" :help="f.help" :name="f.key">
         <USelect v-if="f.kind === 'choice'" :model-value="String(draft[f.key])" :items="f.options.map(o => ({ label: o.disabled ? `${o.label} (${o.disabled})` : o.label, value: o.value, disabled: !!o.disabled }))" class="w-full" @update:model-value="(v: string) => { draft[f.key] = v }" />
+        <div v-else-if="f.unit === 'time'" class="flex items-center gap-2">
+          <USelect v-model="numbers[f.key]!.value" :items="times(f)" class="w-32" />
+          <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
+        </div>
         <div v-else class="flex items-center gap-2">
-          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="1" />
+          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" />
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
         <p class="mt-1 text-xs text-muted">Default {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}</template></p>
