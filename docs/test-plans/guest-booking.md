@@ -185,7 +185,7 @@ After the #287 pull request is on staging. Use a booking that is booked (B2 or B
 ### F5. The trip card · 3 min · guest
 **Steps:** Open the link from F2.
 
-**Expected:** "You're invited", the occasion's name, the date, the cover photo, "Meet at …" with the place, **Directions** and **Add to my calendar**, then "The day" with each stop and its time, and **Plan your own day by the Volta**. No name, phone, email, number of people, price or payment anywhere.
+**Expected:** "You're invited", the occasion's name, the date, the cover photo, "Meet at …" with the place, **Directions** and **Add to my calendar**, then "The day" with each stop and its time, and **Plan your own day at Senchi**. No name, phone, email, number of people, price or payment anywhere.
 
 ### F6. Directions and calendar · 3 min · guest
 **Steps:** Tap Directions.
@@ -203,7 +203,7 @@ After the #287 pull request is on staging. Use a booking that is booked (B2 or B
 **Expected:** "Page not found". Change one letter after the dot in the card's link. Expected: "Page not found".
 
 ### F9. Plan your own · 1 min · guest
-**Steps:** Tap Plan your own day by the Volta.
+**Steps:** Tap Plan your own day at Senchi.
 
 **Expected:** The occasion's page.
 

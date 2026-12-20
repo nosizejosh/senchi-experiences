@@ -6,7 +6,10 @@ How to write it:
 
 - A pull request that changes something a person can do adds its line here, in the group it belongs to.
 - A group starts with a bold label on its own line. Say who reads it with a comment on that line: `<!-- for: tester, host, partner -->`, or `everyone`. A group without one is shown only to sys-admins, so platform notes never reach hosts by mistake.
-- **Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
+- **Where Senchi is** <!-- for: tester, guest -->
+- Every word that says where Senchi is now matches the brief: a walled garden retreat on the Accra–Akosombo road, about 90 minutes from Accra and 15 minutes from the Volta lake. What AI assistants read no longer says "about two hours from Accra" or "Senchi on the Volta"; a night on the planner is "The night", not "by the Volta"; the booked page says "See you at Senchi"; the shared plan, the live day and Near you say "at Senchi, near the Volta". A test fails any of the old wording coming back. The occasion named "A stay by the Volta" keeps its name until Josh decides (#646).
+
+**Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
@@ -68,7 +71,8 @@ How to write it:
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): F (new; a sys-admin sets each timing first)
-- [Senchi test plan: the planner](test-plans/planner.md): AM (new; a sys-admin sets each rule first)
+- [Senchi test plan: the planner](test-plans/planner.md): B, I, Q (the night's label), AM (new; a sys-admin sets each rule first)
 - [Senchi test plan: memories](test-plans/memories.md): I (new; a sys-admin sets each limit first)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): F (F5 and F9 wording)
 - [Senchi test plan: groups](test-plans/groups.md): G (G4 changed), N (new; a sys-admin sets each limit first)
 - [Senchi test plan: concierge](test-plans/concierge.md): G (new; a sys-admin sets each limit first)

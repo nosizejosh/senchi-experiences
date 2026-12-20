@@ -159,7 +159,7 @@ function intro(site: GeoSite): string[] {
   return [
     `# ${site.appName}`,
     '',
-    `> ${site.appName} plans and books experiences at Senchi on the Volta in Ghana, about two hours from Accra: day trips, weekends and stays for occasions such as birthdays, honeymoons, team days out and funerals. We arrange the transport, the boat, the food and the stay with licensed local partners, and prices are in Ghana cedis.`,
+    `> ${site.appName} plans and books experiences at Senchi in Ghana, a walled garden retreat on the Accra–Akosombo road about 90 minutes from Accra and 15 minutes from the Volta lake: day trips, weekends and stays for occasions such as birthdays, honeymoons, team days out and funerals. We arrange the transport, the boat, the food and the stay with licensed local partners, and prices are in Ghana cedis.`,
     '',
     bookingLine(site)
   ]
@@ -249,7 +249,7 @@ export function organizationLd(site: GeoSite): Ld[] {
     'name': site.appName,
     'url': home,
     'logo': url(site, '/icons/icon-512.png'),
-    'description': `Experiences at Senchi on the Volta in Ghana: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
+    'description': `Experiences at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
     'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' },
     'areaServed': { '@type': 'Country', 'name': 'Ghana' },
     'currenciesAccepted': 'GHS',

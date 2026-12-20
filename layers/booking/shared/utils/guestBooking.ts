@@ -20,7 +20,7 @@ export function statusWords(status: string, o: { paidAny?: boolean, balancePesew
     case 'awaiting_partner': return { headline: 'Paid. The partner is confirming', line: 'If they can\'t take you, you get every pesewa back.', tone: 'wait' }
     case 'confirmed': return { headline: 'You\'re booked', line: o.balancePesewas ? 'Your places are yours. Pay the rest by the date below.' : 'Your places are yours.', tone: 'good' }
     case 'balance_due': return { headline: 'Time to pay the rest', line: 'Pay the balance by the date below to keep your booking.', tone: 'warn' }
-    case 'paid': return { headline: 'You\'re booked and paid', line: 'Everything is paid. See you by the Volta.', tone: 'good' }
+    case 'paid': return { headline: 'You\'re booked and paid', line: 'Everything is paid. See you at Senchi.', tone: 'good' }
     case 'completed': return { headline: 'Hope you loved it', line: 'Thank you for coming.', tone: 'done' }
     case 'cancelled': return { headline: 'Cancelled', line: o.paidAny ? 'Any refund due goes back the way you paid.' : 'Nothing was paid.', tone: 'done' }
     case 'refunded': return { headline: 'Refunded', line: 'Your money has gone back the way you paid.', tone: 'done' }
