@@ -28,7 +28,7 @@ How to write it:
 - When reminders and alerts go, as settings with today's values as defaults: push reminders (2 days ahead, 08:00 to 20:00), split payers' last reminder (3 hours) and the organiser's Remind (once in 6 hours), partner checks running out (30 days) and caught up (3 days), an occasion's bundle email again (3 days), and the trip on the day's late pick-up (15 minutes), near the meeting place (300 metres) and end (3 hours). Two-step sign-in, a reason and a history; from the next run (#660, D271). Plan: reminders and offline, F new.
 
 **Privacy notice** <!-- for: everyone -->
-- Remind me on this phone sends a reminder "shortly before your trip", no longer "two days before", since 82Brands can set the days (#660); a surprise's guest of honour's album invite works 7 days unless 82Brands sets fewer or more, up to 30 (#662; privacy-2026-12-20-a056404f).
+- Remind me on this phone sends a reminder "shortly before your trip", no longer "two days before", since 82Brands can set the days (#660); a surprise's guest of honour's album invite works 7 days unless 82Brands sets fewer or more, up to 30 (#662); the concierge's five conversations a day on one phone can be set up to 20 (#665; privacy-2026-12-20-dad7ca4a).
 
 **Reminders say their timings** <!-- for: tester, host, partner -->
 - Remind me on this phone, the group's line about reminders, an organiser's Remind and the split reminder's "hours left" say the timings 82Brands sets, not fixed ones (#660).
@@ -39,6 +39,9 @@ How to write it:
 **System → Groups and split payment**
 - Shared plans' and albums' limits are settings, with today's values as defaults: people a list names (200), a surprise's stop opens before it starts (30 minutes), photos and clips a person, an album and a photographer's set take (60, 300, 200), a clip's length (30 seconds), photo and clip sizes (10 and 40 MB) and the guest of honour's invite (7 days). An album keeps the limits of its first photo or clip (#662, D273). Plans: memories, I new; groups, N new.
 
+**System → Concierge**
+- The concierge's limits are settings beside its cap, defaulting to today's: 20 messages a conversation, 5 conversations a phone and 30 an address a day, 6 model calls a message, 500 and 1,200 characters, 500 tokens, 20 seconds, 14 days an availability look. Messages a minute stays fixed (#665, D274). Plan: concierge, G new.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
@@ -46,3 +49,4 @@ How to write it:
 - [Senchi test plan: the planner](test-plans/planner.md): AM (new; a sys-admin sets each rule first)
 - [Senchi test plan: memories](test-plans/memories.md): I (new; a sys-admin sets each limit first)
 - [Senchi test plan: groups](test-plans/groups.md): N (new; a sys-admin sets each limit first)
+- [Senchi test plan: concierge](test-plans/concierge.md): G (new; a sys-admin sets each limit first)

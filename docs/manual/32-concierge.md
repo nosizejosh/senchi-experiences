@@ -43,4 +43,19 @@ At the bottom of System → Concierge: Ask Help, the "Ask how to do something" b
 
 ## Limits guests meet
 
-20 messages a conversation, 5 conversations a day on one phone, 30 new conversations and 10 messages a minute from one address. Past a limit the guest gets "That's as far as I can chat in one go…", and the planner answers as before.
+By default: 20 messages a conversation, 5 conversations a day on one phone, 30 new conversations a day from one address, and 10 messages a minute from one address (that one is fixed: it stops abuse). Past a limit the guest gets "That's as far as I can chat in one go…", and the planner answers as before.
+
+**The limits as settings (#665, D274).** System → Concierge has a card beside the budget, **The concierge's limits**, saved like the cap's (two-step sign-in, a reason, the version you opened, a history), applied from the next message:
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Messages in one conversation | 20 | 5 to 50 |
+| New conversations a phone may start a day (the privacy notice quotes it) | 5 | 1 to 20 |
+| New conversations from one address a day | 30 | 5 to 200 |
+| Model calls for one guest message | 6 | 2 to 10 |
+| Characters in one guest message; kept of one reply | 500; 1,200 | 100 to 2,000; 300 to 4,000 |
+| Tokens the model may write a call | 500 | 100 to 2,000 |
+| Seconds before the planner answers instead | 20 | 5 to 60 |
+| Days one availability look may cover | 14 | 1 to 14 |
+
+More calls, tokens or characters make each answer dearer: the monthly cap still stops the spend.
