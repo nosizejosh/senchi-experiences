@@ -41,6 +41,7 @@ How to write it:
 
 **System → Concierge**
 - The concierge's limits are settings beside its cap, defaulting to today's: 20 messages a conversation, 5 conversations a phone and 30 an address a day, 6 model calls a message, 500 and 1,200 characters, 500 tokens, 20 seconds, 14 days an availability look. Messages a minute stays fixed (#665, D274). Plan: concierge, G new.
+- Ask Help's settings (its cap, when the attention list is emailed, questions a person a day, who is offered it) are on the same card as System's other settings, with the same bounds, values and history as before; saving goes through the rules settings (#670, D275). Plan: Help and What's new, H new (sys-admin); G5 and G8's wording follows the card.
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)

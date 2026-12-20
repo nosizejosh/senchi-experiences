@@ -283,9 +283,9 @@ On the test site once #666's Ask Help pull request is merged and Ask Help is swi
 **Expected:** No **Ask how to do something** box; Search the manual works as in section F.
 
 ### G5. Switching it on for hosts · 4 min · sysadmin
-**Steps:** As the sys-admin (two-step sign-in on), System → Concierge, down to **Ask Help**. Turn on **Offered to hosts**, **Review and save**, give a reason, **Save**. Wait 15 seconds; as the host owner, reload Help's home.
+**Steps:** As the sys-admin (two-step sign-in on), System → Concierge, down to **Ask Help's settings**. Set **Offered to hosts** to **On**, **Review and save**, give a reason, **Save**. Wait 15 seconds; as the host owner, reload Help's home.
 
-**Expected:** The review lists "Offered to hosts: off → on"; after saving, the history shows your name, the reason and that change. The host owner now sees the box. Turn hosts off again the same way afterwards.
+**Expected:** The review lists "Offered to hosts: Off → On"; after saving, **History** shows your name, the reason and that change. The host owner now sees the box. Set hosts back to **Off** the same way afterwards.
 
 ### G6. Questions kept, unanswered first · 3 min · sysadmin
 **Steps:** As the sys-admin, System → Concierge → Ask Help, after G2 and G3. Look at **Questions, last 30 days**; then turn off **Only those the manual didn't answer**. Then open System → Audit log.
@@ -298,7 +298,7 @@ On the test site once #666's Ask Help pull request is merged and Ask Help is swi
 **Expected:** The tester gets an answer or "not covered" as usual. The kept question reads "…my number is [number removed]".
 
 ### G8. The cap stops it, and search stays · 3 min · sysadmin
-**Steps:** As the sys-admin, set Ask Help's monthly cap to `0` (Review and save, a reason). Wait 15 seconds; as the tester, reload Help's home and use Search. Then set the cap back to 100.
+**Steps:** As the sys-admin, set **Monthly cap** in Ask Help's settings to `0` (Review and save, a reason). Wait 15 seconds; as the tester, reload Help's home and use Search. Then set the cap back to 100.
 
 **Expected:** With the cap at 0 the tester has no box, and search still finds sections. Back at 100, the box returns.
 
@@ -311,3 +311,27 @@ On the test site once #666's Ask Help pull request is merged and Ask Help is swi
 **Steps:** As the tester, ask `how do I refund a payment in the payments console`.
 
 **Expected:** "The manual doesn't cover that yet.", or steps whose sections are all tester pages (Signing in, Running a test round, Reporting a test, Your pay, Using Help). Never Payments console, Platform switches, Security or Audit log.
+
+## H. Ask Help's settings as a card (#670, D275)
+
+On the test site once #670 is merged. Ask Help's settings moved onto the same card as System's other settings; what they do hasn't changed. Accounts from section 0; the sys-admin has two-step sign-in on.
+
+### H1. The card shows the settings as they were · 3 min · sysadmin
+**Steps:** As the sys-admin, open System → Concierge and scroll to **Ask Help's settings**. Click **History**.
+
+**Expected:** Six settings: **Monthly cap** GH₵100 (default GH₵100 · GH₵0 to GH₵5,000), **Email the attention list at** 80% (10% to 99%), **Questions a person may ask a day** 20 (1 to 200), **Offered to testers** On, **Offered to hosts** Off, **Offered to partners** Off, unless someone changed them before: then the values they saved, and **History** lists those earlier changes with their names and reasons. Under the card: "Not offered to guests until the lawyer's answer on the AI provider covers it (D239)."
+
+### H2. Out of bounds is refused · 2 min · sysadmin
+**Steps:** In **Monthly cap**, type `6000`, then **Review and save**, a reason, **Save**.
+
+**Expected:** The box stops at GH₵5,000; if the number gets through, saving says "Monthly cap: a whole number from GH₵0 to GH₵5,000." and nothing is saved.
+
+### H3. A new cap shows in the month's figures · 3 min · sysadmin
+**Steps:** Set **Monthly cap** to `150`, **Review and save**, a reason, **Save**. Look at **Spent this month** above the card. Then set it back to `100` the same way.
+
+**Expected:** The review lists "Monthly cap: GH₵100 → GH₵150". After saving, **Spent this month** reads "of GH₵150" without reloading the page. Back at 100 it reads "of GH₵100", and **History** has both changes.
+
+### H4. Phone: the card fits · 2 min · sysadmin
+**Steps:** As the sys-admin on a phone, open System → Concierge and scroll to **Ask Help's settings**.
+
+**Expected:** Each setting is one under another, readable without sideways scrolling; **Review and save** is reachable.

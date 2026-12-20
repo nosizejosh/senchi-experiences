@@ -9,6 +9,8 @@
 import { ruleClockWords, ruleValueWords, type NumberField, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
 
 const props = defineProps<{ group: string }>()
+/** After a save, for a page that shows figures the rules change (Ask Help's cap) */
+const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
 interface Answer { key: string, title: string, intro: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const { data: current, refresh, error } = await useFetch<Answer>(() => `/api/admin/rules/${props.group}`, { key: `admin-rules-${props.group}` })
@@ -19,7 +21,7 @@ const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
 const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
-const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time' })[f.unit] : ''
+const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', cedis: 'cedis' })[f.unit] : ''
 /** A time of day is picked from its steps, "08:00" to "20:00" */
 const times = (f: NumberField) => {
   const out: Array<{ label: string, value: number }> = []
@@ -39,6 +41,7 @@ async function save() {
     reviewing.value = false
     reason.value = ''
     await refresh()
+    emit('saved')
   }
   catch (e) {
     toast.add({ title: 'Not saved', description: (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong', color: 'error' })

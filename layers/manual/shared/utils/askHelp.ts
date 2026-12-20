@@ -10,7 +10,7 @@
 export const ASK_HELP_READERS = ['tester', 'host', 'partner'] as const
 export type AskHelpReader = typeof ASK_HELP_READERS[number]
 
-/** The settings in System → Concierge → Ask Help (D267, D269), each with its default and bounds */
+/** The settings in System → Concierge → Ask Help (D267, D269), as the code reads them; stored and bounded as `ASK_HELP_RULES` (D275) */
 export interface AskHelpSettings {
   /** The monthly cap in whole cedis, from 82Brands profit; at the cap Ask Help stops and search stays */
   capCedis: number
@@ -26,53 +26,6 @@ export interface AskHelpSettings {
 
 /** D269: GH₵100 a month (the issue's suggestion), testers first */
 export const ASK_HELP_DEFAULTS: AskHelpSettings = { capCedis: 100, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: false, partners: false }
-
-type NumberKey = 'capCedis' | 'alertPercent' | 'perPersonPerDay'
-type FlagKey = 'testers' | 'hosts' | 'partners'
-const NUMBER_KEYS: NumberKey[] = ['capCedis', 'alertPercent', 'perPersonPerDay']
-const FLAG_KEYS: FlagKey[] = ['testers', 'hosts', 'partners']
-
-export const ASK_HELP_BOUNDS: Record<NumberKey, [number, number, string]> = {
-  capCedis: [0, 5000, 'Whole cedis from 0 (off) to 5,000'],
-  alertPercent: [10, 99, 'A whole percent from 10 to 99'],
-  perPersonPerDay: [1, 200, 'A whole number from 1 to 200']
-}
-
-export const ASK_HELP_LABELS: Record<keyof AskHelpSettings, string> = {
-  capCedis: 'Ask Help monthly cap (GH₵)',
-  alertPercent: 'Ask Help email at (% of the cap)',
-  perPersonPerDay: 'Questions a person may ask a day',
-  testers: 'Offered to testers',
-  hosts: 'Offered to hosts',
-  partners: 'Offered to partners'
-}
-
-/** Stored settings over the defaults; anything missing or of the wrong kind falls back */
-export function askHelpWithDefaults(raw: unknown): AskHelpSettings {
-  const o = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
-  const out = { ...ASK_HELP_DEFAULTS }
-  for (const k of NUMBER_KEYS) if (typeof o[k] === 'number' && Number.isFinite(o[k])) out[k] = o[k] as number
-  for (const k of FLAG_KEYS) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean
-  return out
-}
-
-/** Each setting out of bounds, with what it may be */
-export function askHelpProblems(s: AskHelpSettings): Array<{ field: keyof AskHelpSettings, message: string }> {
-  const out: Array<{ field: keyof AskHelpSettings, message: string }> = []
-  for (const k of NUMBER_KEYS) {
-    const [min, max, message] = ASK_HELP_BOUNDS[k]
-    const v = s[k]
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) out.push({ field: k, message })
-  }
-  for (const k of FLAG_KEYS) if (typeof s[k] !== 'boolean') out.push({ field: k, message: 'On or off' })
-  return out
-}
-
-/** What changed, as "Ask Help monthly cap (GH₵): 100 → 150" */
-export function askHelpDiff(a: AskHelpSettings, b: AskHelpSettings): string[] {
-  const show = (v: number | boolean) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v))
-  return (Object.keys(ASK_HELP_DEFAULTS) as Array<keyof AskHelpSettings>).filter(k => a[k] !== b[k]).map(k => `${ASK_HELP_LABELS[k]}: ${show(a[k])} → ${show(b[k])}`)
-}
 
 /** May this reader ask? Sys-admins always; others by the settings (D269) */
 export function askHelpOffered(readers: Iterable<string>, s: AskHelpSettings): boolean {

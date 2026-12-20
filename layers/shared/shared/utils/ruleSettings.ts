@@ -9,7 +9,7 @@
  */
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'seconds' | 'megabytes' | 'time'
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'seconds' | 'megabytes' | 'time' | 'cedis'
 
 interface FieldBase {
   key: string
@@ -61,7 +61,8 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   kmh: ['', ''],
   seconds: ['second', 'seconds'],
   megabytes: ['', ''],
-  time: ['', '']
+  time: ['', ''],
+  cedis: ['', '']
 }
 
 /** 480 → "08:00" */
@@ -72,6 +73,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.kind === 'choice') return f.options.find(o => o.value === v)?.label ?? String(v)
   const n = Number(v)
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
+  if (f.unit === 'cedis') return `GH₵${n.toLocaleString('en-GB')}`
   if (f.unit === 'percent') return `${n}%`
   if (f.unit === 'time') return ruleClockWords(n)
   if (f.unit === 'kmh') return `${n} km/h`

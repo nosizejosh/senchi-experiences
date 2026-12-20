@@ -77,7 +77,7 @@ describe('times of day, metres and steps (#660)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'concierge_limits', 'groups', 'live_day', 'memories', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'ask_help', 'concierge_limits', 'groups', 'live_day', 'memories', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
   })
   for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
