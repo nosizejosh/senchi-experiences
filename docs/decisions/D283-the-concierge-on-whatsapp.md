@@ -1,0 +1,6 @@
+## 2026-12-24 — D283: The concierge on WhatsApp has its own switch, and a person behind it
+
+- **Decision (#61, after D238):** Guests who write to the business number are answered by the concierge only with `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`, on top of the concierge's own switch and key. Without it every message goes to a person. It uses the same tools, prices, cap and limits as in the planner, answers only about this site's trips, and sends a link to plan and pay. It can't see, change or cancel a booking: that goes to a person. Voice notes are asked for in words. A person takes the chat when asked for, after two misses in a row, at a limit or on an error: Today, the Inbox and one email to the host's owners and admins. Chats are kept 30 days without contact details in the words, then deleted.
+- **Why:** The blind model test (D252) was made for the planner's instructions, so WhatsApp's need their own pass before a model answers guests there. People still need an answer meanwhile, and the host is who can give it.
+- **Replaces:** the Inbox's sample mail (D108): Inbox now shows these chats and nothing else.
+- **The privacy notice** has a new section, Messages and chats on WhatsApp (privacy-2026-12-24-e3105dfb). Josh and the lawyer read it before the switch.

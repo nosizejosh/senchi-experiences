@@ -115,7 +115,7 @@ Guests pay through Paystack's hosted checkout in Ghana cedis, by mobile money or
 
 ## Messaging
 
-Booking messages go out on WhatsApp as approved utility templates, with an email copy, and SMS only when WhatsApp delivery fails. Every send is a background job, logged against the booking, and retried safely.
+Booking messages go out on WhatsApp as approved utility templates, with an email copy, and SMS only when WhatsApp delivery fails. Every send is a background job, logged against the booking, and retried safely. Built off by default (#43, D280 to D283): `docs/code/56-whatsapp.md`.
 
 | Template | Sent when | To |
 | --- | --- | --- |
