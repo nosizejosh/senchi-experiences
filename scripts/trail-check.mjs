@@ -158,6 +158,18 @@ try {
   const n = Object.fromEntries(audit.map(a => [a.action, a.n]))
   check(n['trail.save'] >= 1 && n['trail.publish'] >= 2 && n['trail.unpublish'] >= 1, `every save and publish is in the audit log (${JSON.stringify(n)})`)
 
+  console.log('== settings reach the phone and bound the editor')
+  const [was] = await q(`SELECT value, updated_at FROM platform_setting WHERE key = 'rules.trails'`)
+  const rules = (await guest('GET', `/api/trails/${SLUG}`)).json.rules
+  await q(`INSERT INTO platform_setting (key, value) VALUES ('rules.trails', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify({ foundMetres: 41, boatMetres: 333, seeMetres: 401, waterMetres: 42, walkKmh: 3, clipSeconds: 12, maxTreasures: 9 })])
+  await new Promise(done => setTimeout(done, 16_000)) // each process keeps settings 15 seconds
+  r = await guest('GET', `/api/trails/${SLUG}`)
+  check(JSON.stringify(r.json.rules) === JSON.stringify({ ...rules, found: 41, see: 401, water: 42, walkKmh: 3, clipSeconds: 12 }), `the phone gets the saved ones (${JSON.stringify(r.json.rules)})`)
+  const held = (await guide('GET', mine)).json
+  r = await guide('PUT', mine, { trail: held.draft, version: held.version }); check(r.status === 422 && r.text.includes('Up to 9 treasures'), `the editor holds to them (got ${r.status})`)
+  if (was) await q(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.trails'`, [JSON.stringify(was.value)])
+  else await q(`DELETE FROM platform_setting WHERE key = 'rules.trails'`)
+
   console.log('== Look around: what the back office takes, and what guests get (#137)')
   const product = `/api/host/senchi/products/${p.id}`
   const place = { name: 'The top deck', src: 'https://images.unsplash.com/photo-1', alt: 'Chairs under a canopy', spread: 360 }

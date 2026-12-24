@@ -8,7 +8,8 @@
  * - nothing is asked for, and the view's code isn't fetched, before the taps
  * - the site's own header lets our pages ask (camera, place), and no other site
  * - no place, heading or picture leaves the page: every request is read
- * - the camera has no sound, really stops near water, and is blank while walking
+ * - the camera has no sound, opens only once the place is known, really stops near water or
+ *   when the place is refused or lost, and is blank while walking, over a story too
  * - a treasure opens within 25 m, is remembered by id only, and still is after a reload
  * - refused camera and place, practice, a clip recorded, checked and saved
  * - kept for the walk, it opens with no signal
@@ -61,8 +62,8 @@ const photo = Buffer.from(await (async () => {
   return b64
 })(), 'base64')
 
-async function phone ({ camera = true, place = true, cors = true, sw = false, width = 390, height = 844 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: sw ? 'allow' : 'block', geolocation: { latitude: 0, longitude: 0, accuracy: 5 }, permissions: ['accelerometer', 'gyroscope', 'magnetometer', ...place ? ['geolocation'] : []] })
+async function phone ({ camera = true, place = true, motion = true, cors = true, sw = false, width = 390, height = 844 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: sw ? 'allow' : 'block', geolocation: { latitude: 0, longitude: 0, accuracy: 5 }, permissions: [...motion ? ['accelerometer', 'gyroscope', 'magnetometer'] : [], ...place ? ['geolocation'] : []] })
   await ctx.route(/images\.unsplash\.com/, r => r.fulfill({ body: photo, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': cors ? '*' : 'https://example.invalid' } }))
   await ctx.addInitScript(({ camera }) => {
     window.asked = { camera: [], place: 0 }
@@ -74,8 +75,13 @@ async function phone ({ camera = true, place = true, cors = true, sw = false, wi
       window.lastStream = s
       return s
     }
-    const g = navigator.geolocation.watchPosition.bind(navigator.geolocation)
-    navigator.geolocation.watchPosition = (...a) => { window.asked.place++; return g(...a) }
+    // window.noSky: the phone stops hearing where it is, without saying so.
+    // Chrome's pretend place answers once and then only when it moves; a real phone keeps answering, so asking again gives the last one
+    const geo = navigator.geolocation
+    const watch = geo.watchPosition.bind(geo)
+    let last = null
+    geo.watchPosition = (ok, no, o) => { window.asked.place++; return watch((p) => { last = p; if (!window.noSky) ok(p) }, no, o) }
+    geo.getCurrentPosition = (ok) => { window.asked.place++; if (last && !window.noSky) ok(last) }
     window.face = (heading, pitch = 0) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: (360 - heading) % 360, beta: 90 + pitch, gamma: 0, absolute: true }))
   }, { camera })
   const page = await ctx.newPage()
@@ -166,7 +172,7 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
     const foot = c.getContext('2d').getImageData(4, c.height - 60, 1, 1).data
     return { w: v.videoWidth, h: v.videoHeight, name: a.download, sound: v.mozHasAudio ?? (v.webkitAudioDecodedByteCount || 0), foot: [...foot], poster: c.toDataURL('image/jpeg') }
   })
-  expect(clip && clip.w === 720 && clip.h >= 720 && /\.(mp4|webm)$/.test(clip.name), `a clip is made on the phone (${clip?.w} × ${clip?.h}, ${clip?.name})`)
+  expect(clip && clip.h === 1280 && Math.abs(clip.w / clip.h - 390 / 844) < 0.01 && /\.(mp4|webm)$/.test(clip.name), `a clip is made on the phone, the shape of its screen (${clip?.w} × ${clip?.h}, ${clip?.name})`)
   expect(clip && clip.sound === 0, 'it has no sound')
   expect(clip && clip.foot.slice(0, 3).reduce((a, b) => a + b, 0) < 330, 'with the light frame along the bottom')
   if (shots && clip) writeFileSync(`${shots}/clip-frame.jpg`, Buffer.from(clip.poster.split(',')[1], 'base64'))
@@ -184,6 +190,12 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   expect((await page.locator('.story').innerText()).includes(T[0].name), `the story opens (${T[0].name})`)
   await axe(page, 'a story')
   await shot(page, 'trail-story')
+  await ctx.setGeolocation(north(T[0], 14))
+  await page.waitForTimeout(2500)
+  await ctx.setGeolocation(north(T[0], 34))
+  await page.getByText('Eyes up while you walk').waitFor({ timeout: 8000 }).then(() => expect(true, 'walking off with a story open still says eyes up'), () => expect(false, 'walking off with a story open still says eyes up'))
+  await page.waitForTimeout(12_000)
+  await page.getByText('Eyes up while you walk').waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {})
   await page.getByRole('button', { name: 'Keep looking' }).click()
   expect(await page.evaluate(s => localStorage.getItem(`senchi:trail:${s}`), SLUG) === JSON.stringify([T[0].id]), 'the phone keeps only which one was found')
 
@@ -230,6 +242,53 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   await no.page.getByText('I can\'t tell where you are').waitFor({ timeout: 5000 }).then(() => expect(true, 'a refused place says so, and how to turn it on'), () => expect(false, 'a refused place says so, and how to turn it on'))
   expect(await no.page.evaluate(() => window.asked.camera.length) === 0, 'Start without the camera never asks for it')
   await no.ctx.close()
+}
+
+/* 2b. The rules never fail open: the camera needs a place, a fresh one, and a way it faces */
+{
+  const no = await phone({ place: false })
+  await open(no.page)
+  await no.page.getByRole('button', { name: 'Allow and start' }).click()
+  await no.page.getByText('I can\'t tell where you are').waitFor()
+  await no.page.waitForTimeout(1500)
+  expect(await no.page.evaluate(() => window.asked.camera.length) === 0, 'camera allowed, place refused: the camera never opens')
+  await no.ctx.close()
+
+  const { ctx, page } = await phone()
+  await ctx.setGeolocation(north(T[0], 120))
+  await open(page)
+  await page.getByRole('button', { name: 'Allow and start' }).click()
+  await page.locator('video.feed').waitFor()
+  await face(page, 180)
+  await page.evaluate(() => { window.noSky = true })
+  await page.getByText('I\'m not sure where you are right now, so the camera is off').waitFor({ timeout: 30_000 }).then(() => expect(true, 'the place lost for 20 seconds: the camera closes and says why'), () => expect(false, 'the place lost for 20 seconds: the camera closes and says why'))
+  expect(await page.evaluate(() => window.lastStream.getTracks().every(t => t.readyState === 'ended')), 'and is really off')
+  await page.evaluate(() => { window.noSky = false })
+  await page.locator('video.feed').waitFor({ timeout: 12_000 }).then(() => expect(true, 'the place back, the camera comes back'), () => expect(false, 'the place back, the camera comes back'))
+
+  /* Closed while recording: thrown away */
+  await face(page, 180)
+  await page.getByRole('button', { name: /^Record a clip/ }).click()
+  await page.getByText(/Recording 0:0[2-9]/).waitFor({ timeout: 15_000 })
+  await page.locator('.is-over').getByRole('button', { name: 'Close' }).click()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: 'Start looking' }).click()
+  await page.getByRole('button', { name: 'Allow and start' }).waitFor()
+  expect(!(await page.getByRole('heading', { name: 'Your clip' }).count()), 'closing while recording throws the clip away')
+  await ctx.close()
+
+  const still = await phone({ motion: false })
+  await still.ctx.setGeolocation(north(T[0], 120))
+  await open(still.page)
+  await still.page.getByRole('button', { name: 'Allow and start' }).click()
+  await still.page.getByText('Your phone didn\'t share which way you face').waitFor({ timeout: 8000 }).then(() => expect(true, 'motion refused gives the ring, not a camera with no pins'), () => expect(false, 'motion refused gives the ring, not a camera with no pins'))
+  /* Walking without the camera closes the ring too */
+  await still.page.locator('.line').first().waitFor()
+  await still.ctx.setGeolocation(north(T[0], 100))
+  await still.page.waitForTimeout(3000)
+  await still.ctx.setGeolocation(north(T[0], 80))
+  await still.page.getByText('Eyes up while you walk').waitFor({ timeout: 8000 }).then(() => expect(true, 'the ring closes while walking too'), () => expect(false, 'the ring closes while walking too'))
+  await still.ctx.close()
 }
 
 /* 3. Far away, then practice */
@@ -286,6 +345,7 @@ else console.log('not run: a clip into an album (give ALBUM_PAGE and ALBUM_KEY)'
   await page.getByRole('button', { name: 'Keep it for the walk, no signal needed' }).click()
   await page.getByText(/^(Kept on this phone|It couldn't be kept)/).waitFor({ timeout: 30_000 })
   const said = await page.getByText(/^(Kept on this phone|It couldn't be kept)/).innerText()
+  expect(await page.evaluate(async p => !!await (await caches.open('senchi-trails')).match(p), `/trail/${SLUG}`), 'in the store that lasts 60 days, not 7')
   expect(said.startsWith('Kept on this phone'), `kept on the first page a guest ever opens (${said})`)
   await page.close()
   await ctx.setOffline(true)
