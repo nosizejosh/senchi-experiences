@@ -11,7 +11,7 @@ interface Data {
   canEdit: boolean
   hosts: { partnershipId: string, name: string }[]
   products: { id: string, name: string, status: 'draft' | 'published' | 'unpublished', host: string, canChange: boolean, openChange: string | null }[]
-  listings: { id: string, kind: ListingKind, status: ListingStatus, name: string }[]
+  listings: { id: string, kind: ListingKind, status: ListingStatus, name: string, host: string | null }[]
 }
 
 const slug = computed(() => String(useRoute().params.tenant_slug))
@@ -77,7 +77,7 @@ const hostItems = computed(() => (data.value?.hosts ?? []).map(h => ({ label: h.
               What you're writing
             </h2>
             <NuxtLink v-for="l in data.listings" :key="l.id" :to="`/admin/${slug}/partner/experiences/${l.id}`" class="flex items-center justify-between gap-3 rounded-xl border border-default bg-elevated p-4">
-              <span class="min-w-0"><b class="block break-words">{{ l.name }}</b><span class="text-sm text-muted">{{ l.kind === 'new' ? 'New' : 'A change to one on your list' }}</span></span>
+              <span class="min-w-0"><b class="block break-words">{{ l.name }}</b><span class="text-sm text-muted">{{ l.kind === 'new' ? 'New' : 'A change to one on your list' }}<template v-if="severalHosts && l.host">, for {{ l.host }}</template></span></span>
               <UBadge :color="LISTING_WORDS[l.status].color" variant="subtle" class="shrink-0" :label="LISTING_WORDS[l.status].label" />
             </NuxtLink>
           </section>

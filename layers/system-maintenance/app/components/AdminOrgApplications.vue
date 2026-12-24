@@ -26,7 +26,7 @@ const problem = ref('')
 const isCreator = computed(() => deciding.value?.row.kind === 'creator')
 const hostId = ref<string>()
 const partnerType = ref('other')
-const TYPE_ITEMS = [{ value: 'other', label: 'Guide, maker or storyteller' }, { value: 'cook', label: 'Cook' }, { value: 'driver', label: 'Driver' }]
+const TYPE_ITEMS = [{ value: 'other', label: 'Something else: a guide, maker or storyteller' }, { value: 'cook', label: 'Cook' }, { value: 'driver', label: 'Driver' }]
 const reopening = computed(() => deciding.value?.row.status === 'declined')
 const TITLE: Record<Action, string> = { approve: 'Make them a host?', changes: 'Send it back?', decline: 'Decline it?' }
 const BUTTON: Record<Action, string> = { approve: 'Approve', changes: 'Send it back', decline: 'Decline' }

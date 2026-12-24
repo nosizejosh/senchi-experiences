@@ -7,7 +7,7 @@
 import type { ListingKind } from '../../shared/utils/partnerListing'
 import { fetchProblem } from '../../../booking/shared/utils/staff'
 
-interface Row { id: string, kind: ListingKind, partner: string, name: string, submittedAt: string, product: { id: string, status: string } | null, rows: { key: string, label: string, value: string }[], changes: { key: string, label: string, from: string, to: string }[], photos: { src: string, alt: string }[], guestPricePesewas: number | null, guestPriceNow: number | null, priceBasis: string }
+interface Row { id: string, kind: ListingKind, partner: string, name: string, submittedAt: string, product: { id: string, status: string } | null, rows: { key: string, label: string, value: string }[], changes: { key: string, label: string, from: string, to: string }[], guestPricePesewas: number | null, guestPriceNow: number | null, priceBasis: string }
 type Action = 'accept' | 'changes' | 'decline'
 
 const props = defineProps<{ slug: string }>()
@@ -18,6 +18,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 
 const answering = ref<{ row: Row, action: Action } | null>(null)
 const note = ref('')
+// On water or a guided tour (D7): asked, never guessed, so a licence is never forgotten
+const licence = ref<'yes' | 'no'>()
 const busy = ref(false)
 const problem = ref('')
 const TITLE: Record<Action, string> = { accept: 'Take it on?', changes: 'Send it back?', decline: 'Decline it?' }
@@ -25,15 +27,16 @@ const BUTTON: Record<Action, string> = { accept: 'Take it on', changes: 'Send it
 function start(row: Row, action: Action) {
   note.value = ''
   problem.value = ''
+  licence.value = undefined
   answering.value = { row, action }
 }
-const ready = computed(() => answering.value?.action === 'accept' || note.value.trim().length >= 10)
+const ready = computed(() => answering.value?.action === 'accept' ? answering.value.row.kind === 'change' || !!licence.value : note.value.trim().length >= 10)
 async function answer() {
   const { row, action } = answering.value!
   busy.value = true
   problem.value = ''
   try {
-    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
+    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
     toast.add({ title: action === 'accept' ? `You took on ${row.name}` : action === 'changes' ? `Sent back to ${row.partner}` : `${row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     answering.value = null
     await refresh()
@@ -90,11 +93,6 @@ async function answer() {
           </dd>
         </div>
       </dl>
-      <ul v-if="l.photos.length" class="flex flex-wrap gap-2" aria-label="Photos">
-        <li v-for="p in l.photos" :key="p.src">
-          <a :href="p.src" target="_blank" rel="noopener noreferrer"><img :src="p.src" :alt="p.alt" class="h-20 w-28 rounded bg-elevated object-cover" loading="lazy"></a>
-        </li>
-      </ul>
       <p v-if="l.guestPricePesewas != null" class="text-sm">
         Guests would pay <b>{{ formatCedis(l.guestPricePesewas) }} {{ priceBasisLabel(l.priceBasis) }}</b><template v-if="l.guestPriceNow != null && l.guestPriceNow !== l.guestPricePesewas">, now {{ formatCedis(l.guestPriceNow) }}</template>.
       </p>
@@ -114,7 +112,10 @@ async function answer() {
           <p v-if="answering?.action === 'accept'" class="text-sm">
             {{ answering.row.kind === 'new' ? 'It becomes a draft in your catalogue. Guests see it only when you publish it, after you\'ve tried it, their terms are on file and any licence is in date.' : answering.row.product?.status === 'published' ? 'Guests see the change straight away. Bookings already made keep their price.' : 'The change goes onto the product. It stays off sale until you publish it.' }}
           </p>
-          <UFormField :label="answering?.action === 'accept' ? 'A note to them (optional)' : answering?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="listing-note" help="They read this in the back office and by email.">
+          <UFormField v-if="answering?.action === 'accept' && answering.row.kind === 'new'" label="Is it on water, or a guided tour?" name="needs-licence" help="If it is, their licence and insurance must be on file before you can publish it.">
+            <URadioGroup v-model="licence" :items="[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]" />
+          </UFormField>
+          <UFormField :label="answering?.action === 'accept' ? 'A note to them (optional)' : answering?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="listing-note" :help="answering?.action === 'accept' ? 'They read this by email.' : 'They read this in the back office and by email.'">
             <UTextarea v-model="note" :rows="3" maxlength="1000" class="w-full" />
           </UFormField>
           <p v-if="problem" class="text-sm text-error" role="alert">

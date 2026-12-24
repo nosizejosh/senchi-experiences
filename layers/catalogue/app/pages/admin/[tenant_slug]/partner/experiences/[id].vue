@@ -5,7 +5,6 @@
  * reads it. docs/manual/34-your-experiences.md
  */
 import { canEditListing, LISTING_BASES, LISTING_DESCRIPTION_MIN, LISTING_KINDS, LISTING_LIMITS as MAX, LISTING_WORDS, listingProblems, WEEKDAYS, type ListingDetails, type ListingKind, type ListingStatus } from '../../../../../../shared/utils/partnerListing'
-import { cleanPhotos, MAX_PHOTOS } from '../../../../../../shared/utils/photos'
 import { fetchProblem } from '../../../../../../../booking/shared/utils/staff'
 
 interface Listing { id: string, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
@@ -19,14 +18,12 @@ const { data, error } = await useFetch<Listing>(() => base.value)
 
 // Lists as lines and money in cedis while typing; the server gets the listing's own shape
 const f = reactive({ name: '', description: '', kind: 'experience', priceBasis: 'per_person', price: undefined as number | undefined, included: '', excluded: '', meetingPoint: '', hours: undefined as number | undefined, minGuests: 1, maxGuests: undefined as number | undefined, noticeHours: 24, outdoors: false, days: [] as number[], times: '', places: undefined as number | undefined })
-const photos = ref<ListingDetails['photos']>([])
 function fill(d: ListingDetails) {
   Object.assign(f, {
     name: d.name, description: d.description, kind: d.kind, priceBasis: d.priceBasis, price: d.pricePesewas == null ? undefined : d.pricePesewas / 100, included: d.included.join('\n'), excluded: d.excluded.join('\n'),
     meetingPoint: d.meetingPoint, hours: d.durationMinutes == null ? undefined : d.durationMinutes / 60, minGuests: d.minGuests, maxGuests: d.maxGuests ?? undefined, noticeHours: d.noticeHours, outdoors: d.outdoors,
     days: [...d.days], times: d.times.join(', '), places: d.places ?? undefined
   })
-  photos.value = [...d.photos]
 }
 if (data.value) fill(data.value.details)
 const lines = (s: string) => s.split('\n').map(l => l.trim()).filter(Boolean)
@@ -36,7 +33,7 @@ const badTime = computed(() => typedTimes.value.find(t => !TIME.test(t)))
 const details = (): ListingDetails => ({
   name: f.name.trim(), description: f.description.trim(), kind: f.kind as ListingDetails['kind'], priceBasis: f.priceBasis as ListingDetails['priceBasis'], pricePesewas: f.price ? Math.round(f.price * 100) : null,
   included: lines(f.included), excluded: lines(f.excluded), meetingPoint: f.meetingPoint.trim(), durationMinutes: f.hours ? Math.round(f.hours * 60) : null, minGuests: f.minGuests || 1, maxGuests: f.maxGuests || null,
-  noticeHours: f.noticeHours ?? 0, outdoors: f.outdoors, photos: photos.value, days: [...f.days].sort(), times: typedTimes.value.filter(t => TIME.test(t)).map(t => t.padStart(5, '0')), places: f.places || null
+  noticeHours: f.noticeHours ?? 0, outdoors: f.outdoors, days: [...f.days].sort(), times: typedTimes.value.filter(t => TIME.test(t)).map(t => t.padStart(5, '0')), places: f.places || null
 })
 
 const editable = computed(() => !!data.value?.canEdit && canEditListing(data.value.status))
@@ -46,16 +43,6 @@ const tried = ref(false)
 const problems = computed(() => listingProblems(details(), data.value?.kind ?? 'new'))
 const problem = (k: keyof ListingDetails) => tried.value ? problems.value.find(p => p.field === k)?.message : undefined
 const toggleDay = (d: number, on: boolean) => { f.days = on ? [...new Set([...f.days, d])] : f.days.filter(x => x !== d) }
-
-const photo = reactive({ src: '', alt: '' })
-const photoProblem = ref('')
-function addPhoto() {
-  const checked = cleanPhotos([...photos.value, { ...photo }])
-  if ('error' in checked) { photoProblem.value = checked.error; return }
-  photos.value = checked.photos
-  Object.assign(photo, { src: '', alt: '' })
-  photoProblem.value = ''
-}
 
 const busy = ref<'' | 'save' | 'send' | 'back' | 'delete'>('')
 const failed = ref('')
@@ -74,7 +61,11 @@ async function run(what: typeof busy.value, fn: () => Promise<unknown>) {
     busy.value = ''
   }
 }
-const put = async () => { Object.assign(data.value!, await $fetch(base.value, { method: 'PUT', body: details() })) }
+// A new object each time: what useFetch returns redraws only when it is replaced
+const take = (l: Partial<Listing>) => { data.value = { ...data.value!, ...l } }
+const put = async () => take(await $fetch<Listing>(base.value, { method: 'PUT', body: details() }))
+// The box says what's wrong with a time as it is typed; what a failed save said goes once it changes
+watch(() => f.times, () => { failed.value = '' })
 const save = () => run('save', async () => {
   if (badTime.value) throw new Error(`"${badTime.value}" isn't a time. Write it like 09:30.`)
   await put()
@@ -85,12 +76,12 @@ function send() {
   if (problems.value.length || badTime.value || !declare.value) return
   return run('send', async () => {
     await put()
-    Object.assign(data.value!, await $fetch(`${base.value}/submit`, { method: 'POST', body: { declare: true } }))
+    take(await $fetch<Listing>(`${base.value}/submit`, { method: 'POST', body: { declare: true } }))
     window.scrollTo({ top: 0 })
   })
 }
 const takeBack = () => run('back', async () => {
-  Object.assign(data.value!, await $fetch(`${base.value}/withdraw`, { method: 'POST' }))
+  take(await $fetch<Listing>(`${base.value}/withdraw`, { method: 'POST' }))
   declare.value = false
 })
 const remove = () => run('delete', async () => {
@@ -158,7 +149,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
             </UFormField>
             <div class="grid gap-5 sm:grid-cols-2">
               <UFormField label="How many hours does it take?" name="hours" :error="problem('durationMinutes')">
-                <UInputNumber v-model="f.hours" :min="0.25" :max="24" :step="0.25" :disabled="!editable" class="w-full" />
+                <UInputNumber v-model="f.hours" :min="0.25" :max="336" :step="0.25" :disabled="!editable" class="w-full" />
               </UFormField>
               <UFormField label="Hours' notice you need" name="notice">
                 <UInputNumber v-model="f.noticeHours" :min="0" :max="MAX.noticeHours" :disabled="!editable" class="w-full" />
@@ -171,16 +162,23 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
               </UFormField>
             </div>
             <template v-if="isNew">
-              <UFormField label="Which days do you run it?" name="days" :error="problem('days')">
-                <div class="flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label="Days">
+              <!-- Not a UFormField: it gives every box inside it one id, so each day's words would tick the first -->
+              <fieldset class="flex flex-col gap-1" :aria-describedby="problem('days') ? 'days-problem' : undefined">
+                <legend class="mb-1 text-sm font-medium">
+                  Which days do you run it?
+                </legend>
+                <div class="flex flex-wrap gap-x-5 gap-y-2">
                   <UCheckbox v-for="d in [1, 2, 3, 4, 5, 6, 0]" :key="d" :model-value="f.days.includes(d)" :label="WEEKDAYS[d]" :disabled="!editable" @update:model-value="v => toggleDay(d, v === true)" />
                 </div>
-              </UFormField>
+                <p v-if="problem('days')" id="days-problem" class="mt-1 text-sm text-error">
+                  {{ problem('days') }}
+                </p>
+              </fieldset>
               <div class="grid gap-5 sm:grid-cols-2">
                 <UFormField label="Start times" name="times" help="Like 09:00, 14:30" :error="badTime ? `&quot;${badTime}&quot; isn't a time. Write it like 09:30.` : problem('times')">
                   <UInput v-model="f.times" class="w-full" />
                 </UFormField>
-                <UFormField label="Guests you can take at each time" name="places" :error="problem('places')">
+                <UFormField :label="f.priceBasis === 'group' ? 'Groups you can take at each time' : 'Guests you can take at each time'" name="places" :error="problem('places')">
                   <UInputNumber v-model="f.places" :min="1" :max="MAX.places" :disabled="!editable" class="w-full" />
                 </UFormField>
               </div>
@@ -192,27 +190,9 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
               <UTextarea v-model="f.excluded" :rows="2" class="w-full" />
             </UFormField>
             <UCheckbox v-model="f.outdoors" :disabled="!editable" label="It's outdoors, so rain can spoil it" />
-            <section class="flex flex-col gap-3" aria-labelledby="photos">
-              <h2 id="photos" class="text-sm font-medium">
-                Photos
-              </h2>
-              <ul v-if="photos.length" class="flex flex-col gap-2">
-                <li v-for="(p, i) in photos" :key="p.src" class="flex items-center gap-3 rounded-md border border-default p-2">
-                  <img :src="p.src" alt="" class="size-14 shrink-0 rounded bg-elevated object-cover" loading="lazy">
-                  <span class="min-w-0 flex-1 break-words text-sm">{{ p.alt }}</span>
-                  <UButton v-if="editable" size="xs" color="neutral" variant="ghost" label="Remove" :aria-label="`Remove the photo: ${p.alt}`" @click="photos.splice(i, 1)" />
-                </li>
-              </ul>
-              <template v-if="editable && photos.length < MAX_PHOTOS">
-                <UFormField label="A photo's web link" name="photo-link" help="Starts with https://. No link? Send your photos to your host instead.">
-                  <UInput v-model="photo.src" class="w-full" />
-                </UFormField>
-                <UFormField label="What the photo shows" name="photo-words" :error="photoProblem || undefined">
-                  <UInput v-model="photo.alt" class="w-full" />
-                </UFormField>
-                <UButton label="Add the photo" color="neutral" variant="outline" class="w-fit" :disabled="!photo.src.trim()" @click="addPhoto" />
-              </template>
-            </section>
+            <p class="text-sm text-muted">
+              Photos: send yours to your host, who adds them.
+            </p>
           </fieldset>
 
           <template v-if="editable">
