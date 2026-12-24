@@ -92,9 +92,9 @@ Phone numbers are saved in +233 form. Never enter account numbers or MoMo number
 
 ## From partners
 
-Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's price, and what guests would pay with your usual markup.
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's price, and what guests would pay with a 15% markup, which you can change on the product.
 
-- **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
+- **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. You're asked whether it's on water or a guided tour: if it is, their licence and insurance must be on file (82Brands may have seen them, but ask the partner for copies). Add their photos. Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
 - **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
 
 A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. If the change would break a publishing check, it's refused and says why.

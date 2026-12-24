@@ -9,7 +9,7 @@ Decisions: D24 (model), D25 (join history, host requests, menus), D27 (page and 
 | `organization.is_platform` | 82Brands. Exactly one; created by `server/plugins/bootstrap.ts` (`NUXT_PLATFORM_ORG_SLUG`, default `82brands`) |
 | `organization.is_host` / `host_since` | A full tenant that sells stays and packages |
 | `organization.is_partner` / `partner_since` | Supplies hosts |
-| `organization.joined_as` | `platform` \| `host` \| `partner`. Written once at creation, never updated |
+| `organization.joined_as` | `platform` \| `host` \| `partner`. Written once and never updated, except that a business applying to sell joins as what its application says until 82Brands approves it (#138) |
 | `organization.joined_via` | `bootstrap` \| `platform` (created by a sys-admin) \| `self_signup`. Written once |
 | `partnership` | `host_organization_id`, `partner_organization_id`, `status`, `signed_on`; agreement terms attach here in slice 1 |
 | `org_kind_request` | Partner → host requests: `pending` → `approved` \| `declined`, with `requested_by`, `decided_by`, `decided_at` |

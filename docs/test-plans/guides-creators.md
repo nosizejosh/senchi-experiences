@@ -78,17 +78,22 @@ A guide, cook or maker applies, writes an experience, a host takes it on, a gues
 ### C3. Take it on · 4 min · backoffice
 **Steps:** As the guide, change it and send it again. As the host, **Take it on**.
 
-**Expected:** You land on a new draft product with the guide's price, words, days and times. **This rate is an estimate** is off and the rate in writing is ticked.
+**Expected:** The box asks "Is it on water, or a guided tour?" and its button stays grey until you answer. Say **Yes**. You land on a new draft product with the guide's price, words, days and times. **This rate is an estimate** is off and the rate in writing is ticked.
 
 ### C4. Not on sale yet · 3 min · backoffice
-**Steps:** Try to publish it.
+**Steps:** Look at the publishing panel on the product.
 
-**Expected:** It's refused, and says it isn't yet tested in person and the partner's terms aren't on file. The guide sees it under **With your host** as **Getting ready**.
+**Expected:** The publish button is grey. The panel lists the terms not on file, not yet tested in person, and the Ghana Tourism Authority licence and public liability insurance missing. The guide sees it under **With your host** as **Getting ready**.
 
 ### C5. Publish it · 4 min · backoffice
-**Steps:** Tick tested and terms on file, save, and publish.
+**Steps:** On the partner's page, add its licence and insurance with dates next year. On the product, tick terms on file, click **Mark tested today**, and publish.
 
 **Expected:** Its guest page shows at GH₵235 a person. The guide sees **On sale**.
+
+### C6. Decline one · 3 min · backoffice
+**Steps:** As the guide, write and send a second one. As the host, **Decline** it with a note.
+
+**Expected:** The guide sees **Declined** and the note, and can delete it. Nothing is added to the catalogue.
 
 ## D. A change to one on sale
 
@@ -106,6 +111,31 @@ A guide, cook or maker applies, writes an experience, a host takes it on, a gues
 **Steps:** As the guide, set GH₵250 and send it. As the host, change the product's description in Catalogue. Then open **From partners**.
 
 **Expected:** Only the price is listed: "Now: GH₵200 per person", "Would be: GH₵250 per person". After **Take it on**, the guest page has the new price and the host's description.
+
+### D4. A paper runs out · 5 min · backoffice
+**Steps:** As the guide, send another price change. As the host, archive the partner's insurance on its page. Then open **From partners**.
+
+**Expected:** Archiving it takes the product off sale, as for any partner. **Take it on** still works, and the product stays off sale until the insurance is back.
+
+### D5. An old page can't undo it · 4 min · backoffice
+**Steps:** Open the product in one tab. In another, take on a price change. Back in the first tab, without reloading, click **Save**.
+
+**Expected:** Refused: "This changed since you opened it. Reload the page, then make your change again." The new price stands.
+
+### D6. The agreement ends · 4 min · backoffice
+**Steps:** As the host, set the partner's agreement to ended. As the guide, open **Your experiences**.
+
+**Expected:** "You have no agreement in force with a host. Ask 82Brands." There's no **Write a new one** and no **Change it**.
+
+### D7. A commission agreement · 4 min · backoffice
+**Steps:** Set the agreement back to active and to a commission of 15%. As the guide, start a new one.
+
+**Expected:** Under the price: "What guests pay. We keep 15%."
+
+### D8. A member reads · 3 min · backoffice
+**Steps:** Open **Your experiences** as a member who is no owner or admin.
+
+**Expected:** The lists show. There's no **Write a new one** or **Change it**, and an open one can't be typed in.
 
 ## E. Booked and paid
 

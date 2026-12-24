@@ -15,14 +15,14 @@ For guides, cooks, makers and any partner who sells through a host. You write wh
 1. Click **Write a new one**. If you work with more than one host, choose which.
 2. Say what guests do, where they meet you, how long it takes, how many you take and which days and times you run it.
 3. Give **your price**. This is what we pay you, for each person or for the group. Your host adds their part on top for guests. If your agreement is a commission, it's what guests pay, and the form says how much we keep.
-4. Add photos by their web link. If yours are on your phone, send them to your host.
+4. Send your photos to your host, who adds them.
 5. **Save for later** keeps it. **Send to your host** checks nothing is missing and emails them.
 
 You can have 20 open at once. Only your organisation's owners and admins can write; members can read.
 
 ## What your host does
 
-- **Takes it on.** It moves to **With your host** as **Getting ready**. Before guests can book it, your host tries it with you and checks your papers. Then it says **On sale**.
+- **Takes it on.** It moves to **With your host** as **Getting ready**. Before guests can book it, your host tries it with you and checks your papers. A guided tour, or anything on water, needs a licence and insurance. Then it says **On sale**.
 - **Sends it back.** Read the note, change it and send it again.
 - **Declines it.** The note says why.
 

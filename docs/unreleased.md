@@ -27,7 +27,7 @@ How to write it:
 - When 82Brands opens sign-up, a business makes its own account and fills in **Your application**: what it sells, its licence and who to ring. It can't sell, or see any host page, until 82Brands approves it (#68).
 
 **Your experiences** <!-- for: tester, partner -->
-- Write an experience of your own with your price, days and photos, and send it to your host. Change one you supply the same way: guests see the old one until your host accepts (#138).
+- Write an experience of your own with your price and days, and send it to your host. Change one you supply the same way: guests see the old one until your host accepts (#138).
 
 **From partners, in Catalogue** <!-- for: tester, host -->
 - What guides, cooks and other partners wrote for you, with what guests would pay. Take it on as a draft, send it back or decline it. It goes on sale only once you've tried it and published it (#138).
