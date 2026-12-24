@@ -75,7 +75,7 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 2. **Show … not waiting for you** → **Remove their details**, type its web address and tap **Remove for good**. You need two-step sign-in.
 3. Delete the emails about it from our mailbox by hand.
 
-This deletes its application, its files, the business and each account that belongs to nothing else. It can't be undone. The audit log keeps that it was done, without their name. A host, a partner or a business with any record of its own (a product, a booking) is refused.
+This deletes its application, its files, the business and each account that belongs to nothing else. It can't be undone. An account that stays is counted, with the reason: it is in another business, or named on another record. The audit log keeps that it was done, without their name. A host, a partner or a business with any record of its own (a product, a booking) is refused.
 
 **To close sign-up again,** set the switch to `false`. Businesses already here keep their applications, and you can still decide them.
 
