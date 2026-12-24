@@ -86,13 +86,13 @@ System → **Hosts' payouts** lists every host with what it is owed, how many st
 - **On:** stops that are over from today join. Pay anything older by hand: it never joins, so nothing is paid twice.
 - **Off:** its stops come off the list and nothing can be paid from it. For 82Brands' own hosts, or one you pay another way.
 - Off and on again starts from that day. Pay by hand what was owed before.
-- If payouts are ever switched off for everyone, set a host to **Off** before you pay it by hand. The page names any still on. Otherwise its stops join again when payouts are back.
+- If payouts are ever switched off for everyone, set a host to **Off** before you pay it by hand. The page names any still on. Otherwise its stops join again, and its subscription is charged for that time, when payouts are back.
 - A company's cancelled booking that you settled with it by hand never joins: pay the host's share by hand too.
 
 **What 82Brands charges a host** is the other card, for every host or for one: a commission (0 to 30%) or a subscription a month. Both are 0 until you set them.
 
-- A new commission applies to bookings made from then on.
-- A subscription starts, changes or stops with the next whole month, and only comes off what you pay the host. A month charged by mistake can't be taken back in the app yet (#806).
+- A new commission percent applies to bookings made from then on.
+- Changing between the two, or a subscription's amount, starts with the next month. A subscription only comes off what you pay the host. A month charged by mistake can't be taken back in the app yet (#806).
 - A payout the subscription takes whole says **nothing to send yet**. It stays open for the next stops.
 
 "Changed since the list was built" means money went back to a guest, or the booking changed. Tap **Build the list now**, check the new amount, and pay that. A refund you make after a host was paid isn't taken back by itself.

@@ -360,7 +360,7 @@ After H, with the same host switched on (H1), its experience at GH₵250.00 a pe
 ### I3. Changing it leaves bookings alone · 3 min · sysadmin
 **Steps:** Set the commission to 20 and build again.
 
-**Expected:** Both stops are unchanged. The host's Payouts now says "82Brands keeps 20% of your own stops, before taxes."
+**Expected:** Both stops are unchanged. The host's Payouts now says "82Brands keeps 20% of your own stops, before taxes. Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month."
 
 ### I4. Outside its limits · 1 min · sysadmin
 **Steps:** In the commission box type 31 and leave the box.
@@ -373,7 +373,7 @@ After H, with the same host switched on (H1), its experience at GH₵250.00 a pe
 **Expected:** The CSV's last column, `commission_ghs`, is 0.00 for the first stop and 50.00 for the second. The PDF says "less 82Brands' 10% commission 50.00" under the second.
 
 ### I6. A subscription · 8 min · sysadmin
-**Steps:** Set **Charge by** to **Subscription** at GH₵200 and build. Then ask Site to date that change, and the day the host was switched on, to before last month began. Build twice.
+**Steps:** Set **Charge by** to **Subscription** at GH₵200 and build. Then ask Site to date that change, the day the host was switched on and the day it joined to before last month began. Build twice.
 
 **Expected:** The first build charges nothing: it starts with the next whole month. After the dates move, the payout says "Subscription to 82Brands −GH₵200.00" and what is left to pay. **See the stops** names the month. The second build changes nothing.
 
