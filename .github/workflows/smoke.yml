@@ -1352,6 +1352,12 @@ jobs:
           sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
           node scripts/backoffice-check.mjs http://localhost:3000
 
+      - name: Linking Google on Your profile, with a stand-in for Google (#367, D27)
+        if: matrix.group == 'guest'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/google-link-check.mjs http://localhost:3000
+
       - name: The AI concierge in the planner, in a real browser (#61, D248)
         if: matrix.group == 'guest'
         # Last in the guest group: both checks publish a test product, and the public records cache can keep it
