@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { file, member, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
 import { D9_SCALE } from '../database/schema/organization'
 import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
+import { normalisePhone } from '../../layers/themes/shared/utils/contact'
 import { attentionRecipients } from '../../layers/booking/server/utils/attention'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
@@ -160,32 +161,29 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
     ? await db.select({ id: organization.id }).from(organization).where(and(eq(organization.id, d.hostId), eq(organization.isHost, true))).limit(1)
     : []
   if (d.action === 'approve' && kind === 'creator' && !through) throw fail(400, 'Choose the host they\'ll work with')
-  const [row] = await db.update(orgApplication).set({ status, decisionNote: d.note?.trim() || null, decidedBy: by, decidedAt: new Date() })
-    .where(and(eq(orgApplication.organizationId, orgId), eq(orgApplication.kind, kind),
-      // Only the one that was read: a business may have sent another since. One declined can be opened again for a change
-      or(and(eq(orgApplication.status, 'submitted'), sql`date_trunc('milliseconds', ${orgApplication.submittedAt}) = ${readAt}::timestamptz`), d.action === 'changes' ? eq(orgApplication.status, 'declined') : undefined))).returning()
+  // All or nothing: never approved without being a host or partner, nor a partner of a host while still waiting
+  const row = await db.transaction(async (tx) => {
+    const [r] = await tx.update(orgApplication).set({ status, decisionNote: d.note?.trim() || null, decidedBy: by, decidedAt: new Date() })
+      .where(and(eq(orgApplication.organizationId, orgId), eq(orgApplication.kind, kind),
+        // Only the one that was read: a business may have sent another since. One declined can be opened again for a change
+        or(and(eq(orgApplication.status, 'submitted'), sql`date_trunc('milliseconds', ${orgApplication.submittedAt}) = ${readAt}::timestamptz`), d.action === 'changes' ? eq(orgApplication.status, 'declined') : undefined))).returning()
+    if (!r || d.action !== 'approve') return r
+    if (through) {
+      // The same agreement terms as a partner 82Brands adds by hand (partners/index.post.ts); each rate is the one they send in writing.
+      // The number they gave is where bookings to answer are texted: with no answer in time the guest is refunded (D80)
+      const whatsappContact = normalisePhone(r.contactPhone)
+      await tx.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active', whatsappContact }).onConflictDoNothing({ target: partnerProfile.organizationId })
+      await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
+    }
+    await setOrgKinds(orgId, through ? { isPartner: true } : { isHost: true }, by, 'application approved', tx)
+    return r
+  })
   if (!row || !org) {
     const now = await applicationOf(orgId)
     if (now?.status === 'submitted') throw fail(409, 'They sent it again since you opened it. Reload the page and read it first.')
     throw now ? fail(409, `This application isn't waiting for a decision (${APPLICATION_WORDS[now.status as ApplicationStatus].label.toLowerCase()}).`) : fail(404, 'No application from this organisation')
   }
-  if (status === 'approved') {
-    try {
-      if (through && d.action === 'approve') {
-        // The same agreement terms as a partner 82Brands adds by hand (partners/index.post.ts); each rate is the one they send in writing
-        await db.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active' }).onConflictDoNothing({ target: partnerProfile.organizationId })
-        await db.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
-        await setOrgKinds(orgId, { isPartner: true }, by, 'application approved')
-      }
-      else await setOrgKinds(orgId, { isHost: true }, by, 'application approved')
-    }
-    catch (err) {
-      // Never approved without being a host or partner: back to waiting, to decide again
-      await db.update(orgApplication).set({ status: 'submitted', decidedAt: null, decidedBy: null }).where(eq(orgApplication.id, row.id))
-      throw err
-    }
-  }
-  await logAuditEvent({ userId: by, category: 'organization', action: `application.${status}`, targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ kind: row.kind, ...(d.action === 'approve' ? { checked: APPROVAL_CHECKS.map(c => c.key) } : {}) }) })
+  await logAuditEvent({ userId: by, category: 'organization', action: `application.${status}`, targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ kind: row.kind, ...(d.action === 'approve' ? { checked: APPROVAL_CHECKS.map(c => c.key), ...(through ? { host: through.id } : {}) } : {}) }) })
   const w = applicationWords(kind, status)
   await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
   return { status }
