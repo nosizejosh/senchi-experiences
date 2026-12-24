@@ -1,6 +1,6 @@
 {
-  "id": "2f6b4036-6b67-4c6e-9469-53f879188147",
-  "prevId": "eb19a9f9-8c93-4f91-b1ba-f21a236c6fdd",
+  "id": "73f55438-17d9-41b9-a620-52f3bbb6e2d9",
+  "prevId": "cbd39a59-1959-4923-9ebd-3c0d4ba7a6c7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -876,30 +876,6 @@
         "payout_recipient_ref": {
           "name": "payout_recipient_ref",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payout_subaccount_ref": {
-          "name": "payout_subaccount_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payout_hint": {
-          "name": "payout_hint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payout_changed_at": {
-          "name": "payout_changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payout_usable_from": {
-          "name": "payout_usable_from",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2757,235 +2733,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.org_application": {
-      "name": "org_application",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'host'"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "business_type": {
-          "name": "business_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "registration_number": {
-          "name": "registration_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "about": {
-          "name": "about",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "area": {
-          "name": "area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_name": {
-          "name": "contact_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_phone": {
-          "name": "contact_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "licence": {
-          "name": "licence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "licence_file_id": {
-          "name": "licence_file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_by": {
-          "name": "submitted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_at": {
-          "name": "submitted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decision_note": {
-          "name": "decision_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "org_application_status_idx": {
-          "name": "org_application_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "submitted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "org_application_organization_id_organization_id_fk": {
-          "name": "org_application_organization_id_organization_id_fk",
-          "tableFrom": "org_application",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "org_application_submitted_by_user_id_fk": {
-          "name": "org_application_submitted_by_user_id_fk",
-          "tableFrom": "org_application",
-          "tableTo": "user",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "org_application_decided_by_user_id_fk": {
-          "name": "org_application_decided_by_user_id_fk",
-          "tableFrom": "org_application",
-          "tableTo": "user",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "org_application_licence_same_org_fk": {
-          "name": "org_application_licence_same_org_fk",
-          "tableFrom": "org_application",
-          "tableTo": "file",
-          "columnsFrom": [
-            "licence_file_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "org_application_organization_id_unique": {
-          "name": "org_application_organization_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "organization_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "org_application_status_check": {
-          "name": "org_application_status_check",
-          "value": "\"org_application\".\"status\" in ('draft', 'submitted', 'changes', 'approved', 'declined')"
-        },
-        "org_application_business_check": {
-          "name": "org_application_business_check",
-          "value": "\"org_application\".\"business_type\" is null or \"org_application\".\"business_type\" in ('person', 'registered')"
-        },
-        "org_application_licence_check": {
-          "name": "org_application_licence_check",
-          "value": "\"org_application\".\"licence\" is null or \"org_application\".\"licence\" in ('have', 'applied', 'none')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.org_kind_request": {
@@ -5596,6 +5343,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'in'"
+        },
         "received_on": {
           "name": "received_on",
           "type": "date",
@@ -5724,6 +5478,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "bank_transfer_direction_check": {
+          "name": "bank_transfer_direction_check",
+          "value": "\"bank_transfer\".\"direction\" in ('in', 'out')"
+        },
         "bank_transfer_amount_check": {
           "name": "bank_transfer_amount_check",
           "value": "\"bank_transfer\".\"amount_pesewas\" > 0 and \"bank_transfer\".\"amount_pesewas\" <= 100000000"
@@ -6046,6 +5804,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "cancel_charge_pesewas": {
+          "name": "cancel_charge_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_reminders": {
+          "name": "credit_reminders",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "corporate_account_id": {
           "name": "corporate_account_id",
           "type": "uuid",
@@ -6301,6 +6071,10 @@
         "booking_cancel_reason_check": {
           "name": "booking_cancel_reason_check",
           "value": "\"booking\".\"cancel_reason\" is null or \"booking\".\"cancel_reason\" in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')"
+        },
+        "booking_cancel_charge_check": {
+          "name": "booking_cancel_charge_check",
+          "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
         },
         "booking_split_check": {
           "name": "booking_split_check",
@@ -8090,226 +7864,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.payment_split": {
-      "name": "payment_split",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_id": {
-          "name": "payment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_line_id": {
-          "name": "booking_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subaccount_ref": {
-          "name": "subaccount_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_pesewas": {
-          "name": "amount_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settled_at": {
-          "name": "settled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "payment_split_line_idx": {
-          "name": "payment_split_line_idx",
-          "columns": [
-            {
-              "expression": "booking_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "payment_split_partner_idx": {
-          "name": "payment_split_partner_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "partner_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "payment_split_organization_id_organization_id_fk": {
-          "name": "payment_split_organization_id_organization_id_fk",
-          "tableFrom": "payment_split",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "payment_split_partner_organization_id_organization_id_fk": {
-          "name": "payment_split_partner_organization_id_organization_id_fk",
-          "tableFrom": "payment_split",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "payment_split_decided_by_user_id_fk": {
-          "name": "payment_split_decided_by_user_id_fk",
-          "tableFrom": "payment_split",
-          "tableTo": "user",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "payment_split_payment_same_org_fk": {
-          "name": "payment_split_payment_same_org_fk",
-          "tableFrom": "payment_split",
-          "tableTo": "payment",
-          "columnsFrom": [
-            "payment_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "payment_split_line_same_org_fk": {
-          "name": "payment_split_line_same_org_fk",
-          "tableFrom": "payment_split",
-          "tableTo": "booking_line",
-          "columnsFrom": [
-            "booking_line_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "payment_split_id_org_unique": {
-          "name": "payment_split_id_org_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "organization_id"
-          ]
-        },
-        "payment_split_payment_line_unique": {
-          "name": "payment_split_payment_line_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "payment_id",
-            "booking_line_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "payment_split_amount_check": {
-          "name": "payment_split_amount_check",
-          "value": "\"payment_split\".\"amount_pesewas\" > 0"
-        },
-        "payment_split_status_check": {
-          "name": "payment_split_status_check",
-          "value": "\"payment_split\".\"status\" in ('pending', 'settled', 'unclear', 'not_made', 'returned')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.payout": {
       "name": "payout",
       "schema": "",
@@ -8379,13 +7933,6 @@
         },
         "withheld_pesewas": {
           "name": "withheld_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "split_pesewas": {
-          "name": "split_pesewas",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -8625,137 +8172,9 @@
           "name": "payout_withheld_check",
           "value": "\"payout\".\"withheld_pesewas\" >= 0 and \"payout\".\"withheld_pesewas\" <= \"payout\".\"amount_pesewas\" and \"payout\".\"wht_rate_bp\" between 0 and 3000"
         },
-        "payout_split_check": {
-          "name": "payout_split_check",
-          "value": "\"payout\".\"split_pesewas\" >= 0 and \"payout\".\"split_pesewas\" <= \"payout\".\"amount_pesewas\" - \"payout\".\"withheld_pesewas\""
-        },
         "payout_paid_check": {
           "name": "payout_paid_check",
           "value": "\"payout\".\"status\" <> 'paid' or (\"payout\".\"paid_at\" is not null and \"payout\".\"reference\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.payout_credit": {
-      "name": "payout_credit",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payout_id": {
-          "name": "payout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_split_id": {
-          "name": "payment_split_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_pesewas": {
-          "name": "amount_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "payout_credit_split_idx": {
-          "name": "payout_credit_split_idx",
-          "columns": [
-            {
-              "expression": "payment_split_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "payout_credit_organization_id_organization_id_fk": {
-          "name": "payout_credit_organization_id_organization_id_fk",
-          "tableFrom": "payout_credit",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "payout_credit_payout_same_org_fk": {
-          "name": "payout_credit_payout_same_org_fk",
-          "tableFrom": "payout_credit",
-          "tableTo": "payout",
-          "columnsFrom": [
-            "payout_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "payout_credit_split_same_org_fk": {
-          "name": "payout_credit_split_same_org_fk",
-          "tableFrom": "payout_credit",
-          "tableTo": "payment_split",
-          "columnsFrom": [
-            "payment_split_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "payout_credit_once_unique": {
-          "name": "payout_credit_once_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "payout_id",
-            "payment_split_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "payout_credit_amount_check": {
-          "name": "payout_credit_amount_check",
-          "value": "\"payout_credit\".\"amount_pesewas\" > 0"
         }
       },
       "isRLSEnabled": false

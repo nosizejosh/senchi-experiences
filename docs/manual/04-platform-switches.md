@@ -72,12 +72,13 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵1,000,000 |
-| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 12 months |
-| Credit's longest terms, after the trip | 60 days | 7 to 60 days |
-| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
+| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵10,000,000 |
+| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 24 months |
+| Credit's longest terms, after the trip | 60 days | 7 to 120 days |
+| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵10,000,000 |
+| When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
 
-A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
 
 ## Launch terms, Paystack's fee and transfers
 
@@ -109,12 +110,14 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Setting | Default | Range |
 | --- | --- | --- |
 | A payment after the deadline, or a second one for the same change | Refund it in full by itself | Refund by itself, or raise it for the host to refund |
-| Groups paying in shares | Not offered: ask a person | Offered waits for #642 |
+| Groups paying in shares | Not offered: ask a person | Not offered; offered, with the organiser paying what is more; or offered, with each paying their part by their share (#642, D288) |
 | Time to pay a dearer change after the last yes | 24 hours | 1 to 72 hours |
 | …but never later than this before the stop | 2 hours | 0 to 24 hours |
 | What a swap gives back for the dropped stop | Its own terms on the day | Its own terms, always in full (the host bears it), or a set percentage (0 to 100%) |
 | Indoor swaps offered | 3 | 0 (off) to 5 |
 | Times a stop can move to the next day | 1 | 0 (off) to 2 |
+
+**Groups paying in shares:** when each pays their part, the change goes ahead only once every part is in. If one is missing at the deadline, nothing changes and every part goes back by itself. A cheaper change always gives each payer back their own part, whichever you choose.
 
 **Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
 
@@ -132,6 +135,10 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | A partner's check counts as running out | 30 days | 7 to 90 days |
 | A check that ran out is still emailed up to | 3 days late | 1 to 7 days |
 | An occasion's missing bundle item is emailed again after | 3 days | 1 to 14 days |
+| A company with a booking on credit is reminded, before the due day | 7 days | 0 (never) to 30 days |
+| …and after the due day | 1 day | 0 (never) to 14 days |
+| …from this time of day (Ghana time) | 08:00 | 00:00 to 12:00, on the hour |
+| …the one after the due day still up to this many days late | 3 days | 1 to 7 days |
 | A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
 | A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
 | The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |

@@ -121,7 +121,7 @@ async function usePlatform() {
       </template>
     </div>
 
-    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.noun}?`" :description="current.appliesTo ?? 'current.applies'" @update:open="v => reviewing = v">
+    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.noun}?`" :description="current.appliesTo ?? current.applies" @update:open="v => reviewing = v">
       <template #body>
         <p v-if="current.reviewNote" class="mb-3 rounded-md bg-warning/10 p-2 text-sm text-warning" data-review-note>{{ current.reviewNote }}</p>
         <ul class="mb-3 space-y-1 text-sm">
