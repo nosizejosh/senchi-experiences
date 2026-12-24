@@ -1,6 +1,6 @@
 # 58 WhatsApp: templates, partners' Yes and No, and chats (#43, #507, #61, D299 to D302)
 
-Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until `NUXT_WHATSAPP_ENABLED=true` and the four settings after it are there, no code path here sends, the webhook answers 404, no job runs but the 30-day clear-out, and messages go by SMS and email exactly as before. Switching it on: [the manual](../manual/34-whatsapp.md).
+Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until `NUXT_WHATSAPP_ENABLED=true` and the four settings after it are there, no code path here sends, the webhook answers 404, no job runs but the 30-day clear-out, and messages go by SMS and email exactly as before. Switching it on: [the manual](../manual/35-whatsapp.md).
 
 ## Settings
 
@@ -71,7 +71,7 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 
 ## Tables
 
-`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migration 0083): RLS on with no policies, so only the server reads them.
+`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migration 0095): RLS on with no policies, so only the server reads them.
 
 ## Checks
 

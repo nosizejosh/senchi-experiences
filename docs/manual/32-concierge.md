@@ -18,7 +18,7 @@ It ships off. Turn it on only when all three are done:
 
 Then in Railway → the service → Variables: `NUXT_CONCIERGE_ENABLED` = `true` and `NUXT_CONCIERGE_API_KEY` = the provider's key; `NUXT_CONCIERGE_PROVIDER` and `NUXT_CONCIERGE_MODEL` if the test chose a model other than Claude Haiku 5.5. The service restarts in about a minute. To turn it off, set `NUXT_CONCIERGE_ENABLED` to `false`: guests get the planner as before.
 
-**On WhatsApp** it needs one more switch, `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, and WhatsApp itself on ([34 WhatsApp](34-whatsapp.md)). Run the model test on its WhatsApp instructions first (#716). The same cap and limits count both, and its conversations there are listed in System → Concierge too.
+**On WhatsApp** it needs one more switch, `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, and WhatsApp itself on ([35 WhatsApp](35-whatsapp.md)). Run the model test on its WhatsApp instructions first (#716). The same cap and limits count both, and its conversations there are listed in System → Concierge too.
 
 ## System → Concierge
 

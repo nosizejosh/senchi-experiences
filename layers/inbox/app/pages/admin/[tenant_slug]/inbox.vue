@@ -3,7 +3,7 @@
  * Inbox (#43, #61, D302): guests' WhatsApp chats that need a person. Those
  * waiting come first; opening one shows its words, who it is and their
  * bookings here, and a reply goes back on WhatsApp. Owners and admins of a
- * host (the server refuses everyone else). docs/manual/34-whatsapp.md
+ * host (the server refuses everyone else). docs/manual/35-whatsapp.md
  */
 interface ChatRow { id: string, waiting: boolean, withPerson: boolean, why: string | null, waitingSince: string | null, lastGuestAt: string }
 interface Chat { id: string, phone: string | null, withPerson: boolean, waiting: boolean, why: string | null, messages: Array<{ from: 'guest' | 'concierge' | 'person' | 'site', text: string, at: string }>, lastGuestAt: string, canReply: boolean, bookings: Array<{ code: string, status: string, date: string }> }

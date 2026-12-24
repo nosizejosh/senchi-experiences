@@ -3,7 +3,7 @@
  * WhatsApp in System → Reminders (#43, D299): on or off and what is still
  * missing, how the last 30 days' messages did, and each template with Meta's
  * word on it. Sys-admins only (the page and the API); sending templates to
- * Meta needs two-step sign-in. docs/manual/34-whatsapp.md
+ * Meta needs two-step sign-in. docs/manual/35-whatsapp.md
  */
 interface Answer {
   on: boolean, enabled: boolean, missing: string[], standIn: boolean, live: boolean, concierge: boolean, canSubmit: boolean, asked: boolean

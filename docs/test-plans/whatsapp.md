@@ -12,7 +12,7 @@ Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D
 
 ### 01. Switch it on for staging · 30 min · sysadmin
 **Steps:**
-1. Follow [Switching it on](../manual/34-whatsapp.md) with Meta's test number, on staging. Add both phones to Meta's list of test recipients.
+1. Follow [Switching it on](../manual/35-whatsapp.md) with Meta's test number, on staging. Add both phones to Meta's list of test recipients.
 2. System → Reminders → WhatsApp → **Send to Meta for approval**, and wait until every template says Approved.
 3. For E1 to E4 also set `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, with the concierge on.
 
