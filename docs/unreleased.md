@@ -88,6 +88,9 @@ How to write it:
 **Booking for a big group** <!-- for: tester, host, partner -->
 - For a group the host prices first, the planner says **Ask to book** and the Book screen says why and what the day usually comes to. It said "Hold my places and pay" before, though nothing was held (#702).
 
+**How many may join a plan** <!-- for: tester, host -->
+- System → Groups and split payment sets how many people may join one shared plan (10 to 200, 200 by default). A full plan says so (#748). Plan: Groups, N5 (new, sys-admin).
+
 **System → Bookings: group size and Today**
 - The three numbers moved to a card of their own, with the values and history they had. The review of any rule now says what a change reaches (some said "current.applies", #703). The API answers a quote with its host's own group size (1.4.0). Plans: back office, O new (O1 is backoffice); booking and payment T1, T6, T8.
 
