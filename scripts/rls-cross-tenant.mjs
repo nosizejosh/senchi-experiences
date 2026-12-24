@@ -178,6 +178,8 @@ try {
     await client.query(`INSERT INTO payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status) VALUES ($1, $2, $3, $4, 'start', 'sms', 'sent')`, [id(), org, bid, payer])
     // Receipts (#41)
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
+    await client.query(`INSERT INTO message_log (id, organization_id, booking_id, audience, kind, subject, channel) VALUES ($1, $2, $3, 'guest', 'payment_receipt', $4, 'whatsapp')`, [id(), org, bid, code])
+    await client.query(`INSERT INTO whatsapp_chat (id, organization_id, contact, contact_hash) VALUES ($1, $2, '+233200000001', $3)`, [id(), org, `rls-${code}`])
     // Today items that turned red (#397)
     await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
     // A partner check's reminders (#518)
@@ -298,7 +300,10 @@ try {
     ['rate_card_price', 1, 1, 0, 0],
     ['invoice', 1, 1, 0, 0],
     ['bank_transfer', 1, 1, 0, 0],
-    ['company_link', 1, 1, 0, 0]
+    ['company_link', 1, 1, 0, 0],
+    // WhatsApp (#43, #61, D280, D283): the server's alone; hosts read chats through its own routes
+    ['message_log', 0, 0, 0, 0],
+    ['whatsapp_chat', 0, 0, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
