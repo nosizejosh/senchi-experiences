@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**Your profile** <!-- for: tester, host, partner -->
+- When Google sign-in is on, **Link Google** brings you back to your profile, which says you're linked, or which Google account to choose when the address was a different one (#697).
+
 **A partner's own time to answer** <!-- for: tester, host, partner -->
 - Catalogue → Partners → a partner has a **Time to answer** card: the owner can give one partner its own hours (1 to 12) in place of the Booking rules' for its asks from then on. It replaces **Confirm requests within (hours)**, which was saved but never used (#677).
 
@@ -27,8 +30,12 @@ How to write it:
 **Splitting a booking** <!-- for: tester, host -->
 - Someone who paid their share twice and got one payment back is now asked the right amount if they then cover a friend's share; before, the money sent back still counted, and the booking could be confirmed short. The same when a partner confirms the last stop: the booking is paid only once every share is in (#690).
 
+**Your money for partners who are also affiliates** <!-- for: tester, host, partner -->
+- **Paid as an affiliate** also shows what 82Brands paid you by hand, with its reference; before, it showed nowhere but the statement. Home's owed figure now counts affiliate payouts too, and says how much is which (#648).
+
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D285).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
 - The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4339afa8).
 
 **Companies on credit** <!-- for: tester, host -->

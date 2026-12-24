@@ -60,7 +60,7 @@ If you are the trip's photographer, the group can have your photos in their trip
 
 **Your money** shows what you're owed now, each payout once it's paid (with the mobile-money reference), and a statement for each month, as PDF or CSV. Each stop is paid the Monday after it happens, at the rate in your agreement. A partner who supplies more than one host sees each host's payouts and statements.
 
-A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. The statements list booking codes only.
+A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. If 82Brands pays you early, before the month ends, that shows under **Paid as an affiliate** as **Paid by hand**, with its reference. Home's **Owed to you, not paid yet** counts both kinds of payout and says how much is which. The statements list booking codes only.
 
 ## For hosts: answering for a partner <!-- for: host -->
 
