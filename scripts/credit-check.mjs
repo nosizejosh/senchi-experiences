@@ -220,7 +220,6 @@ try {
   check(r.status === 409 && /overdue/.test(r.text), `no more credit while one is overdue (${r.status})`)
 
   console.log('== reminders to the company (#633)')
-  const since = new Date() // the overdue step above may have been reminded already, by a run in between
   rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.reminders'`)).rows[0]?.value ?? null
   // From midnight, so the check runs at any hour; the rest as the defaults
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.reminders', '{"companyFrom": 0}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"companyFrom": 0}'`)
@@ -246,6 +245,7 @@ try {
   await due(c.code, 7, 0)
   check(await runs() && await reminders(c.code) === null, 'none on the day it went on credit')
   // Two days before, not seven: a booking put on credit late still gets its first (short terms, or a setting raised meanwhile)
+  const since = new Date() // the overdue step above may have been reminded already, by a run in between
   await due(c.code, 2)
   let rem = await until(c.code, x => x?.before)
   s = await owner('GET', `${B}/bookings/${c.code}`)
