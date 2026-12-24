@@ -125,6 +125,15 @@ try {
   s = await patch({ name: `Logo host renamed ${suffix}` })
   check(s.status === 200 && await logoOf(host.id) === second, `renaming leaves the logo (${s.status})`)
 
+  console.log('== an uploaded logo is replaced only by another upload, so no copy is left behind')
+  for (const logo of ['https://example.com/a.png', null]) {
+    s = await patch({ logo })
+    check(s.status === 400 && await logoOf(host.id) === second && kept(host.id).length === 1, `update with ${logo} refused (${s.status})`)
+  }
+
+  console.log('== an invitation shows it before sign-in')
+  const invite = (await db.query(`INSERT INTO invitation (id, organization_id, email, role, status, expires_at, inviter_id) VALUES (gen_random_uuid(), $1, $2, 'member', 'pending', now() + interval '1 day', $3) RETURNING id`, [host.id, `logo-invitee-${suffix}@example.com`, owner.id])).rows[0].id
+
   console.log('== Settings → Organization in a browser')
   chrome = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
   for (const [size, viewport] of [['laptop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
@@ -142,8 +151,22 @@ try {
     const shown = await page.locator(`form#org-settings img[src="${now}"]`).evaluate(async (i) => { await i.decode(); return i.naturalWidth })
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-logo-${size}.png` })
     check(now !== before && shown === 512, `${size}: chosen, saved and there after a reload`)
+    // A text file named .png: refused in words, and the logo stays
+    const again = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Choose' }).click()
+    await (await again).setFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') })
+    await page.getByText('Choose a JPG, PNG, GIF or WebP picture').first().waitFor({ timeout: 10_000 })
+    const big = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Choose' }).click()
+    await (await big).setFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024) })
+    await page.getByText('That logo is over 1 MB. Choose a smaller one.').first().waitFor({ timeout: 10_000 })
+    check(await logoOf(host.id) === now, `${size}: a wrong or big file is refused in words`)
     await ctx.close()
   }
+  const outside = await chrome.newPage()
+  await outside.goto(`${H}/accept-invitation/${invite}`, { waitUntil: 'networkidle' })
+  const onInvitation = await outside.locator(`img[src="${await logoOf(host.id)}"]`).evaluate(async (i) => { await i.decode(); return i.naturalWidth })
+  check(onInvitation === 512, 'the invitation shows it, signed out')
 }
 catch (e) {
   console.error(e)
