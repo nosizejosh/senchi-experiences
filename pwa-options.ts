@@ -99,10 +99,10 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-build', expiration: { maxEntries: 300, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
-        // The public catalogue (published products, occasions, partners, exchange rates): fresh when online, the last copy offline
+        // The public catalogue (published products, occasions, partners, treasure trails, exchange rates): fresh when online, the last copy offline
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.method === 'GET'
           && !url.searchParams.has('preview')
-          && /^\/api\/(?:experiences|themes|partners|fx|planner-rules)(?:\/|$)/.test(url.pathname),
+          && /^\/api\/(?:experiences|themes|partners|trails|fx|planner-rules)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-catalogue', networkTimeoutSeconds: 4, expiration: { maxEntries: 120, maxAgeSeconds: 24 * 3600 } }
       },
