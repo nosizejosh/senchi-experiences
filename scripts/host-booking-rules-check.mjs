@@ -3,7 +3,7 @@
  * Each host's own quote group size and Today's windows (#674, D267, D295),
  * against a production build and its database:
  *
- * - 0085_host_booking_rules.sql copies what System → Bookings had stored, and
+ * - 0093_host_booking_rules.sql copies what System → Bookings had stored, and
  *   its history, run on data shaped as production's in a transaction that is
  *   rolled back; nothing stored, nothing copied;
  * - System → Bookings has the platform's numbers; a host's owner saves its
@@ -89,7 +89,7 @@ try {
   if ((await db.query('SELECT 1 FROM platform_setting WHERE key LIKE \'rules.host-bookings%\'')).rowCount) throw new Error('These rules are already set here: this check would lose them')
 
   console.log('== the migration copies what System → Bookings had')
-  const sql = readFileSync(new URL('../supabase/migrations/0085_host_booking_rules.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../supabase/migrations/0093_host_booking_rules.sql', import.meta.url), 'utf8')
   const migrated = async (stored, history = []) => {
     await db.query('BEGIN')
     try {
