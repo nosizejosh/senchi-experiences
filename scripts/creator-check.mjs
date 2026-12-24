@@ -5,8 +5,8 @@
  * - one signs up, applies, and is no partner until 82Brands approves it with a host chosen;
  * - it writes an experience: unfinished, too big or by a member is refused; another
  *   partner's, and the host's answer route, are closed to it; it never sees the guest price;
- * - the host sends it back, a stale answer is refused, and taking it on makes a draft
- *   guests can't see, which still needs every publishing check (D2: tried in person);
+ * - the host sends it back, a stale answer or a price under another agreement is refused, and taking it on makes a draft
+ *   guests can't see, which still needs every publishing check (D2: tried in person; D7: licence and insurance);
  * - published, a guest books it, the partner says yes, and its share is on the payout list;
  * - a change waits for the host while guests see the old one, then changes the price;
  *   the booking already made keeps its rate;
@@ -21,6 +21,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { chromium } from 'playwright-core'
 import { checker, fakePaystack, handled, inDays, notify, person as call } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { signupServer } from './lib/signup-server.mjs'
@@ -55,7 +56,7 @@ let hadTwoFactor = null
 let productId = null
 const made = { codes: [], eventKeys: [] }
 const orgOf = k => one(`SELECT * FROM organization WHERE slug = $1`, [slug(k)])
-const listing = { name: NAME, description: 'Walk up to the ridge with me for the sunrise, then breakfast my aunt cooks.', kind: 'experience', priceBasis: 'per_person', pricePesewas: 20_000, included: ['Breakfast'], excluded: ['Bring water'], meetingPoint: 'The lorry park at Atimpoku', durationMinutes: 150, minGuests: 2, maxGuests: 8, noticeHours: 24, outdoors: true, photos: [{ src: 'https://images.unsplash.com/photo-1', alt: 'The ridge at sunrise' }], days: [0, 1, 2, 3, 4, 5, 6], times: ['06:00'], places: 8 }
+const listing = { name: NAME, description: 'Walk up to the ridge with me for the sunrise, then breakfast my aunt cooks.', kind: 'experience', priceBasis: 'per_person', pricePesewas: 20_000, included: ['Breakfast'], excluded: ['Bring water'], meetingPoint: 'The lorry park at Atimpoku', durationMinutes: 150, minGuests: 2, maxGuests: 8, noticeHours: 24, outdoors: true, days: [0, 1, 2, 3, 4, 5, 6], times: ['06:00'], places: 8 }
 
 async function join(k) {
   const who = server.person()
@@ -90,6 +91,7 @@ try {
   org = await orgOf('g')
   const deal = await one(`SELECT * FROM partnership WHERE partner_organization_id = $1`, [org.id])
   check(r.status === 200 && org.is_partner && !org.is_host && deal?.host_organization_id === senchi.id && deal.status === 'active', `approved: a partner of Senchi Retreat, and no host (${r.status})`)
+  check((await one(`SELECT whatsapp_contact FROM partner_profile WHERE organization_id = $1`, [org.id])).whatsapp_contact === '+233240000068', 'the number it gave is where bookings to answer are texted')
   check((await guide('GET', `/api/host/${slug('g')}/products`)).status === 404, 'host pages stay closed (404)')
 
   console.log('== writing an experience')
@@ -101,14 +103,14 @@ try {
   check(r.status === 200 && id, `started (${r.status})`)
   r = await guide('POST', `${at}/submit`, { declare: true })
   check(r.status === 422 && r.json?.data?.problems?.length === 9, `unfinished: 422 with what's missing (${r.status}, ${r.json?.data?.problems?.length})`)
-  check((await guide('PUT', at, { ...listing, pricePesewas: 200_000_000 })).status === 400 && (await guide('PUT', at, { ...listing, photos: [{ src: 'http://x.example/a.jpg', alt: 'A photo' }] })).status === 400 && (await guide('PUT', at, { ...listing, times: ['25:00'] })).status === 400, 'a price, a photo or a time that can\'t be is refused (400)')
+  check((await guide('PUT', at, { ...listing, pricePesewas: 200_000_000 })).status === 400 && (await guide('PUT', at, { ...listing, name: 'Win at www.evil.example' })).status === 400 && (await guide('PUT', at, { ...listing, times: ['25:00'] })).status === 400, 'a price or a time that can\'t be, or a link in the name, is refused (400)')
   r = await guide('PUT', at, listing)
   check(r.status === 200 && r.json.details.name === NAME && r.json.status === 'draft', `saved (${r.status})`)
   check((await admin('GET', '/api/host/senchi/listings')).json?.listings.every(l => l.id !== id), 'the host doesn\'t see a draft')
   check((await guide('POST', `${at}/submit`, {})).status === 400, 'sending needs the declaration (400)')
   // Someone else's: another partner, a member, and the host's side
   const other = await join('o')
-  await approve('o', { hostId: senchi.id })
+  check((await approve('o', { hostId: senchi.id })).status === 200 && (await other('GET', `/api/partner/${slug('o')}/listings`)).status === 200, 'a second partner, approved')
   const oBase = `/api/partner/${slug('o')}/listings`
   check((await other('GET', at)).status === 403 && (await other('GET', `${oBase}/${id}`)).status === 404 && (await other('PUT', `${oBase}/${id}`, listing)).status === 404 && (await other('DELETE', `${oBase}/${id}`)).status === 404 && (await other('POST', `${oBase}/${id}/submit`, { declare: true })).status === 404, 'another partner can\'t read, change, send or delete it')
   check((await other('POST', oBase, { partnershipId: deal.id })).status === 404, 'nor write under its agreement (404)')
@@ -118,7 +120,7 @@ try {
   check((await other('GET', at)).status === 200 && (await other('PUT', at, listing)).status === 403 && (await other('POST', `${at}/submit`, { declare: true })).status === 403, 'its members read it and can\'t change or send it')
   const race = await Promise.all([1, 2].map(() => guide('POST', `${at}/submit`, { declare: true })))
   check(race.map(x => x.status).sort().join() === '200,409', `sent once, even clicked twice (${race.map(x => x.status).join(' ')})`)
-  check((await q(`SELECT 1 FROM audit_log WHERE action = 'listing.host_told' AND target_id = $1 AND details::text !~ 'no_address|not_configured' AND created_at > now() - interval '1 minute'`, [senchi.id])).length >= 1, 'the host is emailed')
+  check((await q(`SELECT 1 FROM audit_log WHERE action = 'listing.host_told' AND target_id = $1 AND details::text !~ 'no_address|not_configured' AND created_at > now() - interval '1 minute'`, [senchi.id])).length >= 1, 'the host\'s owners and admins are emailed (without a mail key here, one on the allowlist is tried and refused)')
   check((await guide('PUT', at, listing)).status === 409 && (await guide('DELETE', at)).status === 409, 'it stands while the host reads it (409)')
 
   console.log('== the host answers')
@@ -135,7 +137,11 @@ try {
   await guide('POST', `${at}/submit`, { declare: true })
   check((await admin('POST', `${host}/${id}`, { action: 'accept', readAt: first })).status === 409, 'the first one can\'t be taken on once another was sent (409)')
   l = await mine()
-  const both = await Promise.all([1, 2].map(() => admin('POST', `${host}/${id}`, { action: 'accept', readAt: l.submittedAt })))
+  check((await admin('POST', `${host}/${id}`, { action: 'accept', readAt: l.submittedAt })).status === 400, 'taking it on asks whether it needs a licence (400)')
+  await q(`UPDATE partnership SET rate_basis = 'commission' WHERE id = $1`, [deal.id])
+  check((await admin('POST', `${host}/${id}`, { action: 'accept', readAt: l.submittedAt, needsLicence: true })).status === 409, 'a price set under another agreement is refused (409)')
+  await q(`UPDATE partnership SET rate_basis = 'net_rate' WHERE id = $1`, [deal.id])
+  const both = await Promise.all([1, 2].map(() => admin('POST', `${host}/${id}`, { action: 'accept', readAt: l.submittedAt, needsLicence: true })))
   check(both.map(x => x.status).sort().join() === '200,409', `taken on once, even clicked twice (${both.map(x => x.status).join(' ')})`)
   productId = both.find(x => x.status === 200)?.json.productId
   const p = await one(`SELECT * FROM product WHERE id = $1`, [productId])
@@ -147,7 +153,12 @@ try {
   r = await patch({ status: 'published' })
   check(r.status === 422 && r.json?.data?.blockers?.some(b => /tested in person/.test(b)), `and it can't be published before the host has tried it (${r.status})`)
   r = await patch({ tested: true, termsOnFile: true, status: 'published' })
-  check(r.status === 200 && (await anon('GET', `/api/v1/experiences/${p.slug}`)).status === 200, `tried, terms on file and published: guests see it (${r.status})`)
+  check(r.status === 422 && r.json?.data?.blockers?.some(b => /licence/i.test(b)) && r.json.data.blockers.some(b => /insurance/i.test(b)), `nor before its licence and insurance are on file (${r.status} ${r.json?.data?.blockers?.join('; ')})`)
+  const file = (kind, until) => q(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on) VALUES (gen_random_uuid(), $1, $2, $3, $4, current_date, current_date + $5::int)`, [senchi.id, deal.id, org.id, kind, until])
+  await file('gta_licence', 300)
+  await file('insurance', 300)
+  r = await patch({ tested: true, termsOnFile: true, status: 'published' })
+  check(r.status === 200 && (await anon('GET', `/api/v1/experiences/${p.slug}`)).status === 200, `tried, papers in date, and published: guests see it (${r.status})`)
 
   console.log('== a guest books it, and the guide is paid by the same payouts')
   await new Promise(done => setTimeout(done, 1000))
@@ -184,12 +195,22 @@ try {
   const live = () => one(`SELECT name, kind, net_rate_pesewas, guest_price_pesewas, status, description FROM product WHERE id = $1`, [productId])
   const before = await live()
   check(before.net_rate_pesewas === 20_000 && before.name === NAME, 'guests still see it as it was')
+  const opened = (await admin('GET', `/api/host/senchi/products/${productId}`)).json.product.updatedAt
   await patch({ description: 'The host tidied these words while the change waited, and they stay.' })
   l = await mine()
   check(l.kind === 'change' && l.changes.map(x => x.key).sort().join() === 'name,pricePesewas' && l.guestPriceNow === before.guest_price_pesewas && l.guestPricePesewas > l.guestPriceNow, `the host sees what the partner changed beside what it is now, and not its own edit (${l.changes.map(x => x.key).join()})`)
-  r = await admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt })
+  const takeOn = () => admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt })
+  await q(`UPDATE product SET price_basis = 'group' WHERE id = $1`, [productId])
+  check((await takeOn()).status === 409 && (await live()).net_rate_pesewas === 20_000, 'a price a person is never written as a price a group (409)')
+  await q(`UPDATE product SET price_basis = 'per_person' WHERE id = $1`, [productId])
+  await q(`UPDATE partner_check SET archived_at = now() WHERE partner_organization_id = $1 AND kind = 'insurance'`, [org.id])
+  r = await takeOn()
+  check(r.status === 422 && r.json?.data?.blockers?.some(b => /insurance/i.test(b)) && (await live()).net_rate_pesewas === 20_000, `with its insurance gone, no new price goes on sale (${r.status})`)
+  await q(`UPDATE partner_check SET archived_at = NULL WHERE partner_organization_id = $1`, [org.id])
+  r = await takeOn()
   const after = await live()
   check(r.status === 200 && after.net_rate_pesewas === 25_000 && after.guest_price_pesewas > before.guest_price_pesewas && after.name.endsWith('and breakfast') && after.kind === 'experience' && after.status === 'published' && after.description.startsWith('The host tidied'), `taken on: the new price and name, the host's own words kept, still on sale (${r.status})`)
+  check((await patch({ seenAt: opened, netRatePesewas: 20_000 })).status === 409 && (await live()).net_rate_pesewas === 25_000, 'a page the host opened before can\'t put the old price back (409)')
   check((await one(`SELECT unit_net_pesewas AS n FROM booking_line WHERE id = $1`, [line.id])).n === 20_000, 'the booking already made keeps its rate')
 
   // The trip happened before last Sunday: the list pays the guide 2 × GH₵200 less any tax withheld
@@ -210,6 +231,7 @@ try {
   await guide('POST', `${base}/${spare}/submit`, { declare: true })
   check((await guide('POST', `${base}/${spare}/withdraw`)).status === 200 && (await guide('DELETE', `${base}/${spare}`)).status === 200 && !(await one(`SELECT 1 FROM partner_listing WHERE id = $1`, [spare])), 'taken back before the host answers, and deleted')
   await q(`UPDATE partnership SET status = 'ended' WHERE id = $1`, [deal.id])
+  check(!(await guide('GET', base)).json.products.some(x => x.canChange), 'and is offered no change')
   check((await guide('POST', base, { partnershipId: deal.id })).status === 404 && (await guide('POST', base, { productId })).status === 404, 'with the agreement ended it can write nothing new (404)')
   await q(`UPDATE partnership SET status = 'active' WHERE id = $1`, [deal.id])
 
@@ -219,12 +241,24 @@ try {
   const hostIp = () => `10.96.0.${++ip}`
   await server.look([[`/admin/${slug('g')}/partner/experiences`, 'With your host', 'list']], { check, hide: suffix, ip: hostIp, as: { email: email('g'), password } })
   await server.look([[`/admin/${slug('o')}`, 'Start here', 'first-steps'], [`/admin/${slug('o')}/partner/experiences/${o.json.id}`, 'What is it called?', 'form']], { check, hide: suffix, ip: hostIp, as: { email: email('o'), password } })
-  await other('POST', `${oBase}/${o.json.id}/submit`, { declare: true })
+  // Each day's words tick their own box
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 900 }, serviceWorkers: 'block' })).newPage()
+  await page.request.post(`${server.H}/api/auth/sign-in/email`, { data: { email: email('o'), password }, headers: { 'origin': MAIN, 'x-real-ip': hostIp() } })
+  await page.goto(`${server.H}/admin/${slug('o')}/partner/experiences/${o.json.id}`, { waitUntil: 'networkidle' })
+  await page.getByText('Saturday', { exact: true }).click()
+  const ticks = await page.getByRole('checkbox', { name: /day$/ }).evaluateAll(boxes => boxes.map(x => x.getAttribute('aria-checked')))
+  check(ticks.length === 7 && ticks.join() === 'true,true,true,true,true,false,true', `tapping Saturday's words changes Saturday only (${ticks.join(' ')})`)
+  await page.getByText('This is right, and the price is mine').click()
+  await page.getByRole('button', { name: 'Send to your host' }).click()
+  check(await page.getByText('With your host', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false) && !(await page.getByText('Not sent yet').count()), 'sent from the page, which then says it\'s with the host')
+  await browser.close()
   await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
   await server.look([['/admin/senchi/catalogue?tab=listings', `Creator check cook ${suffix}`, 'from-partners']], { check, ip: hostIp, as: { email: adminEmail, password: adminPassword } })
 
-  const logged = JSON.stringify(await q(`SELECT details, target_id FROM audit_log WHERE action LIKE 'listing.%' OR action LIKE 'application.%'`))
-  check(!logged.includes('0000068') && !logged.includes('000 0068') && !logged.includes(`${suffix}@example.com`), 'no number or address in the audit log')
+  const rows = await q(`SELECT details, target_id FROM audit_log WHERE action LIKE 'listing.%' OR action LIKE 'application.%'`)
+  const logged = JSON.stringify(rows)
+  check(rows.length > 8 && !logged.includes('0000068') && !logged.includes('000 0068') && !logged.includes(`${suffix}@example.com`), 'no number or address in the audit log')
 }
 catch (err) {
   console.error(err)
@@ -241,6 +275,7 @@ finally {
   for (const t of ['payment_refund', 'payment', 'booking_payer', 'booking_line']) await clean(`DELETE FROM ${t} WHERE booking_id IN ${book}`, [made.codes])
   await clean(`DELETE FROM booking WHERE code = ANY($1)`, [made.codes])
   await clean(`DELETE FROM partner_listing WHERE partner_organization_id IN ${orgs}`, [slugs])
+  await clean(`DELETE FROM partner_check WHERE partner_organization_id IN ${orgs}`, [slugs])
   await clean(`DELETE FROM product WHERE supplier_organization_id IN ${orgs}`, [slugs])
   await clean(`UPDATE session SET active_organization_id = NULL WHERE active_organization_id IN ${orgs}`, [slugs])
   await clean(`DELETE FROM organization WHERE slug = ANY($1)`, [slugs])

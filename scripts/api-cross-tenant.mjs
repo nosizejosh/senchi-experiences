@@ -373,8 +373,8 @@ try {
   }
   // Its listings (#138, D292), under its own address and, once host B is a partner too, under host B's; and the host's side
   const listingId = randomUUID()
-  const emptyListing = { name: 'Taken over', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '', durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, photos: [], days: [], times: [], places: null }
-  await q(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, now())`, [listingId, senchi.id, sPartner, sDeal.id, JSON.stringify({ ...emptyListing, name: `XT listing ${suffix}` })])
+  const emptyListing = { name: 'Taken over', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '', durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null }
+  await q(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, 'net_rate', now())`, [listingId, senchi.id, sPartner, sDeal.id, JSON.stringify({ ...emptyListing, name: `XT listing ${suffix}` })])
   const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`]]
   for (const [m, path, body] of listingCalls(pBase)) {
     r = await b.call(m, path, body); check(r.status === 403 && !r.text.includes('XT listing'), `${m} ${path.replace(pBase, 'Senchi\'s partner').replace(listingId, ':id')} as host B's owner → 403 (got ${r.status})`)
