@@ -3,8 +3,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { memoryItem, memoryMember } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requirePartnerAccess } from '../../../booking/server/utils/partnerPortal'
-import { albumState } from '../../shared/utils/memories'
-import { albumGroupById, albumNotFound, albumToday, type Album } from './memoryData'
+import { albumGroupById, albumNotFound, albumStateOf, type Album } from './memoryData'
 
 /**
  * The photographer's set (#587, D208's second slice), from the partner's
@@ -16,7 +15,7 @@ import { albumGroupById, albumNotFound, albumToday, type Album } from './memoryD
  * members only look (as on the day, D207).
  */
 
-interface SetRow { line_id: string, code: string, label: string, on_date: string, group_id: string, trip_on: string, ends_on: string, count: number, booked: boolean }
+interface SetRow { line_id: string, code: string, label: string, on_date: string, group_id: string, trip_on: string, ends_on: string, shared_at: Date | string, count: number, booked: boolean }
 
 /**
  * Its stops that deliver photos to a group's album, newest first; one line
@@ -27,7 +26,7 @@ interface SetRow { line_id: string, code: string, label: string, on_date: string
  */
 async function setRows(partnerId: string, lineId?: string): Promise<SetRow[]> {
   return (await getAdminDB().execute(sql`
-    select l.id as line_id, b.code, l.label, l.on_date::text as on_date, gp.id as group_id, gp.on_date::text as trip_on, gp.ends_on::text as ends_on,
+    select l.id as line_id, b.code, l.label, l.on_date::text as on_date, gp.id as group_id, gp.on_date::text as trip_on, gp.ends_on::text as ends_on, gp.created_at as shared_at,
       (select count(*)::int from memory_item i where i.group_id = gp.id and i.supplier_organization_id = ${partnerId}::uuid) as count,
       (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status not in ('declined', 'cancelled')) as booked
     from booking_line l
@@ -56,8 +55,8 @@ export interface PhotoSet {
   count: number
 }
 
-const toSet = (r: SetRow): PhotoSet => {
-  const s = albumState(r.trip_on, r.ends_on, albumToday())
+const toSet = async (r: SetRow): Promise<PhotoSet> => {
+  const s = await albumStateOf({ onDate: r.trip_on, endsOn: r.ends_on, createdAt: new Date(r.shared_at) })
   return { lineId: r.line_id, code: r.code, label: r.label, onDate: r.on_date, state: s.state, booked: !!r.booked, opensOn: r.trip_on, keptUntil: s.keptUntil, count: Number(r.count) }
 }
 
@@ -74,7 +73,7 @@ export async function requirePhotographer(event: H3Event, opts: { write?: boolea
 
 /** Every set this partner can deliver or has delivered */
 export async function partnerPhotoSets(partnerId: string): Promise<PhotoSet[]> {
-  return (await setRows(partnerId)).map(toSet)
+  return await Promise.all((await setRows(partnerId)).map(toSet))
 }
 
 /**
@@ -89,14 +88,14 @@ export async function requirePhotoSet(event: H3Event, opts: { write?: boolean } 
   if (!/^[0-9a-f-]{36}$/i.test(lineId)) throw albumNotFound()
   const [row] = await setRows(access.org.id, lineId)
   if (!row) throw albumNotFound()
-  return { access, set: toSet(row), groupId: row.group_id }
+  return { access, set: await toSet(row), groupId: row.group_id }
 }
 
 /** The photographer's album member for this trip: made the first time they add (no key, ever) */
 export async function partnerAlbum(groupId: string, partnerId: string): Promise<Album> {
   const g = await albumGroupById(groupId)
   if (!g) throw albumNotFound()
-  const state = albumState(g.onDate, g.endsOn, albumToday())
+  const state = await albumStateOf(g)
   if (state.state !== 'open') throw createError({ statusCode: 409, statusMessage: state.state === 'before' ? `The group's album opens on the trip's first day, ${g.onDate}.` : 'This album has ended.' })
   const db = getAdminDB()
   const [row] = await db.insert(memoryMember).values({ groupId, partnerOrganizationId: partnerId, role: 'member' })

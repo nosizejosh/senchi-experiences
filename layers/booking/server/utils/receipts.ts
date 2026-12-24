@@ -10,6 +10,7 @@ import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 
 export const RECEIPT_QUEUE = 'receipts.send'
 export type ReceiptKind = 'payment' | 'refund'
@@ -145,7 +146,7 @@ async function receiptInput(
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
-    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`,
+    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`,
     code: b.code,
     tripDate: b.onDate,
     amountPesewas: kind === 'payment' ? pay.amountPesewas : refund!.amountPesewas,

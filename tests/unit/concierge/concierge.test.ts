@@ -131,7 +131,7 @@ describe('the settings (D251)', () => {
 
 describe('the limits (D237)', () => {
   it('20 messages a conversation, 5 conversations a browser a day, 20 seconds a turn, 30 days kept', () => {
-    expect(CONCIERGE_LIMITS).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, timeoutSeconds: 20, keepDays: 30, messageChars: 500 })
+    expect(CONCIERGE_LIMITS).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, timeoutSeconds: 20, messageChars: 500 })
   })
 })
 

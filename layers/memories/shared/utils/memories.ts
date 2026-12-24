@@ -105,9 +105,9 @@ export function isoMediaSeconds(bytes: Uint8Array): number | null {
   return null
 }
 
-/** Where an album is: not open until the trip's first day; open until 13 months after its last (D210), then ended */
-export function albumState(onDate: string, endsOn: string, today: string): { state: 'before' | 'open' | 'ended', keptUntil: string } {
-  const keptUntil = memoryKeptUntil(endsOn)
+/** Where an album is: not open until the trip's first day; open until its months after the last (13 by default, D210, #664), then ended */
+export function albumState(onDate: string, endsOn: string, today: string, months: number): { state: 'before' | 'open' | 'ended', keptUntil: string } {
+  const keptUntil = memoryKeptUntil(endsOn, months)
   return { state: today < onDate ? 'before' : today > keptUntil ? 'ended' : 'open', keptUntil }
 }
 
