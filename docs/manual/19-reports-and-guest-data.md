@@ -62,7 +62,7 @@ The last card on the page (#664, D282). A change needs two-step sign-in and a re
 | Guests' names, phones and emails, after their last trip or sign-up | 24 months | 12 to 36 months |
 | A group's album, after the trip | 13 months | 13 to 24 months |
 | A shared plan's names, numbers and comments, after the trip | 60 days | 30 to 180 days |
-| A booking's link and trip card work after the trip | 60 days | 30 to 180 days |
+| A booking's link and trip card work after the trip (for a company on credit, the link works that long after the due day) | 60 days | 30 to 180 days |
 | A booking's link works for at least | 14 days | 7 to 60 days |
 | The AI helper's conversations, after the last message | 30 days | 7 to 60 days |
 | A tester's screenshot not sent with a report | 2 days | 1 to 14 days |

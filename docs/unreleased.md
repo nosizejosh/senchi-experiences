@@ -29,7 +29,7 @@ How to write it:
 
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D291).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4339afa8).
 
 **Companies on credit** <!-- for: tester, host -->
 - While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D292).
@@ -42,7 +42,7 @@ How to write it:
 
 **System → Bookings: companies and credit**
 - The bounds of what a company can be given can now be raised, not only lowered: an allowance, team budget or credit limit up to GH₵10,000,000, a rate card for up to 24 months, credit up to 120 days after the trip. The defaults are as before, and raising one grants nothing by itself (#687, D295). Plan: companies and invoices, I9 and I10 new, I2 changed (sys-admin).
-- On credit, an invoice's pay link works until 60 days after the due day, not after the trip, when the due day is later.
+- On credit, the links that ask for payment (the invoice, the booking's email, a receipt, the one staff copy) work until 60 days after the due day when it is later than the trip; the privacy notice says so. A bank transfer above GH₵1,000,000 is recorded in parts.
 
 **Weather changes for groups** <!-- for: tester, host -->
 - A group paying in shares can keep its day dry too, once 82Brands switches it on: the organiser asks, and either pays what is more or each person pays their part on the group's plan. If a part is missing in time, nothing changes and every part goes back; a cheaper change gives each their own money back (#642, D294).

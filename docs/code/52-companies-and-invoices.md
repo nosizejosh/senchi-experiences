@@ -7,7 +7,7 @@ Decisions D223 and D224 (#63); team trips linked to a company D253 (#614). The m
 | Table | What | Owner |
 | --- | --- | --- |
 | `corporate_account` | A host's company: name, address, TIN, billing email (never logged), notes, active | the host (`organization_id`, RLS read for members) |
-| `rate_card` | A company's year of prices: `valid_from` to `valid_to` inclusive (the database refuses more than 366 days; the server a year less a day, `lastCardDay()`) | the host |
+| `rate_card` | A company's year of prices: `valid_from` to `valid_to` inclusive (the database refuses more than 731 days; the server System → Bookings' months less a day, a year by default, `lastCardDay()`) | the host |
 | `rate_card_price` | One product's unit price on a card; same-org foreign keys to the card and the product | the host |
 | `invoice` | An invoice: `INV-<year>-<seq>`, `status` issued or void, the `content` copied at issue (`InvoiceContent` in `booking.ts`), `replaced_by` | the host's booking (same-org foreign keys to the booking and the company) |
 | `booking.corporate_account_id` | The company a booking is for (same-org foreign key) | |
@@ -87,7 +87,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 ## Credit terms (D254, #583)
 
-- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000: the outer limits of System → Bookings' bounds, D273); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
+- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 120 days, GH₵1 to GH₵10,000,000 since migration 0087: the outer limits of System → Bookings' bounds, D273, D295); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
 - **Rules:** `layers/booking/shared/utils/credit.ts`: `creditProblems()`, `creditDueOn()` (the trip's last day plus the days), `creditLeft()`, `creditRefusal()` (why a booking can't go on credit), `transferRefusal()`. Tests: `tests/unit/booking/credit.test.ts`.
 - **Server:** `layers/booking/server/utils/credit.ts`. `confirmOnCredit()` locks the booking, then the company (`for update`, so two bookings can't use the same credit), checks `creditRefusal()` with `creditOwed()` (the company's other bookings on credit, less what they received), checks the total staff saw, takes the places with `takePlaces()` (from `settleCharge.ts`), accepts the lines, starts a partner's clock, and sets `confirmed` or `awaiting_partner` with `credit_due_on` as `balance_due_date` too, so Today and the late alerts follow it. `recordTransfer()` and `reverseTransfer()` work under the booking's lock and move it to `paid` and back. `mustBeHosts()` answers 404 for another host's booking, company or transfer before any role or two-step check.
 - **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).

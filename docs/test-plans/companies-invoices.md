@@ -382,7 +382,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 ### I1. See the bounds · 2 min · sysadmin
 **Steps:** Open **System → Bookings** and scroll to **Companies and credit**.
 
-**Expected:** Seven fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**; when a booking on credit is cancelled, **Finance invoices the charge and pays transfers back by hand**. The intro says a change applies the next time a company, card or budget is saved, and that each bound can be set lower, not higher.
+**Expected:** Seven fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**; when a booking on credit is cancelled, **Finance invoices the charge and pays transfers back by hand**. The intro says a change applies the next time a company, card or budget is saved, and "Raise one only when a company asks for more".
 
 ### I2. Nothing past the most allowed · 3 min · sysadmin
 **Steps:** On the card, set the rate card to **25** months and save with a reason. Then put it back to 12, set credit's longest terms to **121** days and save.
@@ -423,7 +423,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 **Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
 
 ### I9. Raise them · 6 min · sysadmin
-**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. On the test company, set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029.
+**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029.
 
 **Expected:** The review lists the four changes. Everything saves: 120 days after the trip, up to GH₵1,500,000.00; GH₵2,000,000 a person; the two-year card. The credit hint says "1 to 120".
 
