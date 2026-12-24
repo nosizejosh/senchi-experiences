@@ -84,6 +84,19 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 **Expected:** **In your flat** lists Breakfast for 2 with its day, time, price and step. The total has gone up by GH₵300. The day's stops don't include breakfast.
 
+### B6. Two mornings at once · 3 min · guest
+**Steps:**
+1. Add **Breakfast**, open the order, and under **Which days** tap a second day.
+
+**Expected:** "Breakfast for 2, 2 days" and GH₵600, with one time for both days, and one payment.
+
+### B7. A time that fills · 5 min · guest
+**Steps:**
+1. On two phones open the menu for F2 and F3 (or F2 twice). On both add **Chef dinner** for 2 at the same time today.
+2. Pay on both, then try the same time again on either.
+
+**Expected:** 4 places a time: the third order is refused, says so, and asks you to choose a time. It never moves you to another time by itself.
+
 ## C. What the guest sees next
 
 ### C1. Each tap · 4 min · guest
@@ -166,7 +179,19 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 **Steps:**
 1. Tap **Sign out** in the host app and confirm. Turn on flight mode and open `/host/<the test host>` again.
 
-**Expected:** nobody's name or order shows.
+**Expected:** the page doesn't open, or opens with nobody's name or order.
+
+### E6. Overnight · 5 min · backoffice
+**Steps:**
+1. In the evening, with an order for tomorrow morning marked seen, open the host app and turn on flight mode. Open it again after midnight.
+
+**Expected:** the date is the new day, and the morning's order is under Next with **On its way**.
+
+### E7. Someone else signs in · 5 min · backoffice
+**Steps:**
+1. As the member, tap an order in flight mode. Sign out in the back office on the same phone once there's signal, and sign in as another member. Open the host app.
+
+**Expected:** Today opens as usual. Nothing from the first member is waiting.
 
 ## F. Can't do it, and refunds
 

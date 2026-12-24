@@ -22,9 +22,9 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 
 ## An order
 
-`awaiting_payment` → `paid`, or `ended` (`unpaid`, `full`, `booking_ended`). Its holds hang from the stay's own line (`hold.booking_line_id`) with `stay_order_item_id` set, until its items have lines of their own.
+`awaiting_payment` → `paid`, or `ended` (`unpaid`, `full`, `replaced`, `booking_ended`). Only an `unpaid` one can still be kept when its payment lands late. Its holds hang from the stay's own line (`hold.booking_line_id`) with `stay_order_item_id` set, until its items have lines of their own.
 
-`settleCharge()` marks the payment paid on Paystack's record, then calls `settleOrderPayment()`, which books the places, writes the lines and raises `total_pesewas` and `in_stay_pesewas` together. When it can't keep the order it changes nothing, and `orderPaymentRefund()` gives the payment back in full. `refundIfOwed()` compares the trip's payments (those without `stay_order_id`) with `total − in_stay`, so **anything new that adds up a booking's money must decide whether orders belong in it**.
+`settleCharge()` marks the payment paid on Paystack's record, then calls `settleOrderPayment()`, which books the places, writes the lines and raises `total_pesewas` and `in_stay_pesewas` together. When it can't keep the order it changes nothing, and `orderPaymentRefund()` gives the payment back in full. The trip's balance, checkout, reminders, weather changes, company invoices and the group's split use `tripMoney()` and `tripTotal()` (`shared/utils/payments.ts`), which leave orders out. **Anything new that adds up a booking's money or lists its lines must decide whether orders belong in it.**
 
 Minute jobs (in `partnerTimeouts.ts`): let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
 
@@ -37,6 +37,8 @@ Minute jobs (in `partnerTimeouts.ts`): let go unpaid orders, tell the host's pho
 - The page is served with no data, so its worker keeps it (`senchi-host-v1`). A new page replaces it only once every file it needs is kept.
 - IndexedDB `senchi-host`: `day`, `taps`, `missed`. The worker opens the same stores: **change them in `hostStore.ts` and `sw.js` together.**
 - `refresh()` sends waiting taps, then reads Today. A tap made while it runs asks for another run.
+- The new page is kept only when it runs itself: `keep()` refuses one whose files the asking page didn't name.
+- `clearHostPhone()` (`layers/shared/app/utils/hostPhone.ts`) clears the database, the kept page and notifications at sign-out. `auth.server.ts` leaves the session out of `/host/` pages.
 - The body of `taps` names the person who made them; the server refuses (409) when someone else is signed in.
 - `pwa-options.ts` leaves `/host` to this worker.
 
