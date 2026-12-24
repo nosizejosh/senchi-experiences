@@ -74,7 +74,7 @@ try {
   const C0 = (await admin('GET', '/api/admin/rules/companies')).json
   was = C0?.settings
   check(/saved from now on follow them; those already saved keep theirs/.test(C0?.appliesTo ?? ''), `the review says what a change applies to (${C0?.appliesTo})`)
-  check(JSON.stringify(C0?.defaults) === JSON.stringify({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000 }), `GH₵1 to GH₵1,000,000, 12 months, 60 days (${JSON.stringify(C0?.defaults)})`)
+  check(JSON.stringify(C0?.defaults) === JSON.stringify({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000, cancelCharge: 'by_hand' }), `GH₵1 to GH₵1,000,000, 12 months, 60 days (${JSON.stringify(C0?.defaults)})`)
   // Granted under the defaults, below or beyond the bounds about to be set: a GH₵10 allowance, a year's card, a GH₵10 team budget
   const earlyName = `Bounds Check ${randomUUID().slice(0, 6)} Ltd`
   r = await admin('POST', `${B}/companies`, { name: earlyName, defaultAllowancePesewas: 1_000 })
@@ -96,7 +96,7 @@ try {
   check(team?.code && r.status === 200, `a team budget of GH₵10 a person is saved under the defaults (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== saving needs two-step sign-in; the database\'s numbers are the most')
-  const tight = { teamMoneyMinPesewas: 5_000, teamMoneyMaxPesewas: 2_000_000, cardMaxMonths: 6, creditDaysMax: 30, creditLimitMinPesewas: 10_000, creditLimitMaxPesewas: 10_000_000 }
+  const tight = { teamMoneyMinPesewas: 5_000, teamMoneyMaxPesewas: 2_000_000, cardMaxMonths: 6, creditDaysMax: 30, creditLimitMinPesewas: 10_000, creditLimitMaxPesewas: 10_000_000, cancelCharge: 'by_hand' }
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
   r = await put(tight)
   check(r.status === 403, `refused without two-step sign-in (${r.status})`)

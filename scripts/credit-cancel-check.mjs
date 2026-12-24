@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+/**
+ * Cancelling a booking on credit end to end (#632, D282), against a running
+ * server, its database and the stand-in Paystack on port 4010:
+ *
+ * - by hand (the default): nothing is invoiced; the window says what the
+ *   terms keep and that Finance settles it;
+ * - with System → Bookings set to invoice it: the charge the terms keep is
+ *   invoiced in the same step, replacing the trip's invoice, due by the
+ *   booking's own net days from today; refused unless it is the charge staff
+ *   saw; it counts against the company's credit, its partners are owed their
+ *   part, and it is paid by the invoice's link or by transfer, the booking
+ *   staying cancelled;
+ * - money in already: Paystack's goes back above the charge, by itself;
+ *   transfers above the charge wait for a sys-admin with two-step sign-in to
+ *   pay back and record, never more than is owed, reversible;
+ * - a checkout opened before the cancellation and paid after it keeps only
+ *   the charge;
+ * - a full refund charges nothing, voids the invoice and, once the transfer
+ *   is paid back, the booking is refunded.
+ *
+ * Usage: node scripts/credit-cancel-check.mjs http://localhost:3000. Removes
+ * what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const owner = person(H)
+const suffix = randomUUID().slice(0, 6)
+const codes = new Set()
+const eventKeys = []
+const userIds = []
+let accountId = null
+let rulesWas
+let ip = 0
+const B = '/api/host/senchi'
+const STOPS = ['group-transfer-accra-return', 'resort-day-pass-lunch', 'dodi-island-cruise']
+const PRICES = [250_000, 600_000, 734_000]
+const TOTAL = 1_584_000
+const HALF = 792_000
+
+const one = (text, args) => db.query(text, args).then(r => r.rows[0])
+const twoStep = on => db.query('UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2', [on, adminEmails.split(',')[0].trim()])
+const pdfText = r => (r.text ?? '').replace(/\\\(/g, '(').replace(/\\\)/g, ')')
+const view = code => admin('GET', `${B}/bookings/${code}`).then(r => r.json)
+const preview = (code, why = 'guest') => admin('GET', `${B}/bookings/${code}/cancel?why=${why}`).then(r => r.json)
+const cancel = (code, body) => admin('POST', `${B}/bookings/${code}/cancel`, { why: 'guest', expectRefundPesewas: 0, ...body })
+const transfer = (code, amountPesewas, reference) => admin('POST', `${B}/bookings/${code}/transfers`, { amountPesewas, receivedOn: inDays(0), reference, seen: true })
+const payback = (code, body, who = admin) => who('POST', `${B}/bookings/${code}/paybacks`, { amountPesewas: 1, sentOn: inDays(0), reference: 'GCB OUT 1', sent: true, ...body })
+
+/** A team day-out on credit, 10 days ahead on a half-back term (so its terms keep half), due 30 days after it; returns its code, link and invoice */
+async function onCredit() {
+  const b = (await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(40), guests: 20, contact: { name: 'Credit cancel guest', email: 'credit-cancel@example.com' }, acceptTerms: true }, `10.95.0.${++ip}`)).json
+  codes.add(b.code)
+  await admin('POST', `${B}/bookings/${b.code}/company`, { accountId })
+  await admin('POST', `${B}/bookings/${b.code}/quote`, { lines: STOPS.map((p, i) => ({ product: p, amountPesewas: PRICES[i] })), validUntil: inDays(7) })
+  const inv = (await admin('POST', `${B}/bookings/${b.code}/invoices`, { po: 'PO 632' })).json?.number
+  const r = await admin('POST', `${B}/bookings/${b.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  if (r.status !== 200) throw new Error(`not on credit: ${r.status} ${r.json?.statusMessage}`)
+  await db.query(`UPDATE booking SET on_date = $2, credit_due_on = $3, balance_due_date = $3, policy = jsonb_set(coalesce(policy, '{}'::jsonb), '{refundTiers}', '[{"minDaysBefore": 14, "refundPercent": 100}, {"minDaysBefore": 7, "refundPercent": 50}]') WHERE code = $1`, [b.code, inDays(10), inDays(40)])
+  await db.query('UPDATE booking_line SET refund_tiers = NULL, on_date = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [b.code, inDays(10)])
+  // The seeds' stops are drafts, so nobody supplies them yet: the cruise is given to its partner at GH₵350 a person, as a published one would be
+  await db.query(`UPDATE booking_line SET product_id = p.id, supplier_organization_id = p.supplier_organization_id, unit_net_pesewas = 35000, units = 20 FROM product p WHERE p.slug = 'dodi-island-cruise' AND booking_line.product_slug = p.slug AND booking_line.booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  return { ...b, inv }
+}
+/** Paystack takes a charge and tells the server */
+async function paid(reference, amount) {
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(reference, { amount, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference, amount, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+}
+/** The stand-in's refunds of this payment, told back to the server as processed */
+async function refundsDone(code) {
+  const rows = (await db.query(`SELECT r.paystack_refund_id AS id, r.amount_pesewas AS amount, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending' AND r.paystack_refund_id IS NOT NULL`, [code])).rows
+  for (const r of rows) {
+    await notify(H, sk, 'refund.processed', { id: Number(r.id), transaction_reference: r.reference, amount: r.amount, currency: 'GHS', status: 'processed' })
+    eventKeys.push(`refund.processed:${r.id}`)
+    await handled(db, `refund.processed:${r.id}`, 80)
+  }
+  return rows.map(r => r.amount)
+}
+
+try {
+  const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const email = `credit-cancel-${suffix}@example.com`
+  const password = `Cc-${suffix}-Passw0rd!`
+  await admin('POST', '/api/auth/admin/create-user', { email, password, name: 'Credit cancel owner', role: 'user' })
+  const ownerId = (await one('UPDATE "user" SET email_verified = true, two_factor_enabled = false WHERE email = $1 RETURNING id', [email])).id
+  userIds.push(ownerId)
+  await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'owner', now())`, [randomUUID(), host, ownerId])
+  r = await owner('POST', '/api/auth/sign-in/email', { email, password }, '10.95.1.1')
+  if (r.status !== 200) throw new Error(`owner sign-in returned ${r.status}`)
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [ownerId])
+  await twoStep(true)
+  accountId = (await admin('POST', `${B}/companies`, { name: `Credit Cancel ${suffix} Ltd`, tin: 'C0012345678' })).json?.id
+  await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: { days: 30, limitPesewas: 10_000_000 } })
+  rulesWas = (await one(`SELECT value FROM platform_setting WHERE key = 'rules.companies'`))?.value ?? null
+  if (rulesWas?.cancelCharge) await db.query(`UPDATE platform_setting SET value = value - 'cancelCharge' WHERE key = 'rules.companies'`)
+  await sleep(16_000) // a process keeps its rules 15 seconds
+
+  console.log('== by hand, as built (the default)')
+  const hand = await onCredit()
+  let p = await preview(hand.code)
+  check(p?.credit?.mode === 'by_hand' && p.credit.chargePesewas === HALF && p.refundPesewas === 0, `the window says the terms keep GH₵7,920 and Finance settles it (${JSON.stringify(p?.credit)})`)
+  r = await cancel(hand.code)
+  let s = await view(hand.code)
+  check(r.status === 200 && s.status === 'cancelled' && s.credit?.chargePesewas == null && s.invoices.length === 1 && s.invoices[0].paid.state === 'ended', `cancelled; no charge is invoiced, and the trip's invoice says the booking ended (${r.status}, ${s.invoices?.[0]?.paid?.state})`)
+
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
+  await sleep(16_000)
+
+  console.log('== nothing paid: the charge is invoiced')
+  const a = await onCredit()
+  p = await preview(a.code)
+  check(p?.credit?.mode === 'invoice' && p.credit.chargePesewas === HALF && p.credit.leftPesewas === HALF && p.credit.backPesewas === 0 && p.credit.dueOn === inDays(30), `the window: GH₵7,920, all of it left, by 30 days from today (${JSON.stringify(p?.credit)})`)
+  r = await cancel(a.code)
+  check(r.status === 409 && (await view(a.code)).status === 'confirmed', `without the charge staff saw, nothing is cancelled (${r.status} ${r.json?.statusMessage})`)
+  r = await cancel(a.code, { expectChargePesewas: HALF - 1 })
+  check(r.status === 409, `nor with another one (${r.status})`)
+  r = await cancel(a.code, { expectChargePesewas: HALF })
+  s = await view(a.code)
+  const inv = s.invoices?.find(i => i.status === 'issued')
+  const was = s.invoices?.find(i => i.number === a.inv)
+  check(r.status === 200 && s.status === 'cancelled' && inv?.totalPesewas === HALF && inv.po === 'PO 632' && inv.paid.state === 'unpaid' && inv.paid.leftPesewas === HALF && r.json.invoice === inv.number, `cancelled; ${inv?.number} is for GH₵7,920, unpaid, with their PO number (${r.status} ${inv?.totalPesewas})`)
+  check(was?.status === 'void' && was.replacedBy === inv?.number && was.voidReason === 'Replaced: the booking was cancelled.', `it replaces ${a.inv}, now void (${was?.status}, ${was?.voidReason})`)
+  check(s.credit?.chargePesewas === HALF && s.credit.leftPesewas === HALF && s.credit.dueOn === inDays(30) && !s.credit.overdue, `the Company card: the charge, what is left and its day (${JSON.stringify({ ...s.credit, transfers: undefined })})`)
+  let pdf = pdfText(await admin('GET', `${B}/invoices/${inv.number}`))
+  check(pdf.includes('Cancellation charge') && pdf.includes('7,920.00') && pdf.includes(`due in full by ${inDays(30)}`) && pdf.includes('Left to pay: GHS 7,920.00') && pdf.includes('Pay by mobile money or card at:') && !pdf.includes('Resort day pass'), 'the PDF bills the charge, not the trip, with the pay link')
+  let co = (await admin('GET', `${B}/companies/${accountId}`)).json
+  check(co.credit?.owedPesewas === HALF, `it counts against the company's credit (${co.credit?.owedPesewas})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 409, `and can't go on credit again (${r.status})`)
+  await admin('POST', '/api/host/senchi/payouts/build')
+  const owed = await one(`SELECT count(*)::int AS n, coalesce(sum(i.amount_pesewas), 0)::int AS pesewas FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND i.kind = 'late_cancel'`, [a.code])
+  const handOwed = await one(`SELECT count(*)::int AS n FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [hand.code])
+  check(owed.n === 1 && owed.pesewas === 350_000 && handOwed.n === 0, `its partner is owed what its terms keep, half of GH₵7,000 (${owed.pesewas}; ${handOwed.n} stops on the one settled by hand)`)
+
+  console.log('== paying the charge')
+  r = await transfer(a.code, HALF + 1, 'GCB IN 1')
+  check(r.status === 409 && /more than is left to pay \(GH₵7,920\.00\)/.test(r.text), `never more than the charge (${r.status})`)
+  r = await transfer(a.code, 200_000, 'GCB IN 1')
+  check(r.status === 200 && r.json.leftPesewas === HALF - 200_000 && !r.json.paid, `GH₵2,000 by transfer: GH₵5,920 left (${r.json?.leftPesewas})`)
+  const pay = await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.95.2.${++ip}`)
+  check(pay.status === 200 && pay.json.amountPesewas === HALF - 200_000, `the invoice's link asks for the rest (${pay.json?.amountPesewas})`)
+  await paid(pay.json.reference, pay.json.amountPesewas)
+  s = await view(a.code)
+  check(s.status === 'cancelled' && s.invoices.find(i => i.number === inv.number).paid.state === 'paid' && s.credit.leftPesewas === 0 && s.refundedPesewas === 0 && s.refundPendingPesewas === 0, `paid: the invoice says so, nothing is refunded, and the booking stays cancelled (${s.status}, ${s.invoices.find(i => i.number === inv.number)?.paid?.state})`)
+  r = await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.95.2.${++ip}`)
+  check(r.status === 409, `nothing more to pay (${r.status})`)
+  co = (await admin('GET', `${B}/companies/${accountId}`)).json
+  check(co.credit?.owedPesewas === 0, `the company owes nothing now (${co.credit?.owedPesewas})`)
+
+  console.log('== a checkout opened before the cancellation, paid after it')
+  const b = await onCredit()
+  const early = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.95.2.${++ip}`)
+  await cancel(b.code, { expectChargePesewas: HALF })
+  await paid(early.json.reference, TOTAL)
+  let backs = await refundsDone(b.code)
+  s = await view(b.code)
+  check(early.json.amountPesewas === TOTAL && backs.join() === String(TOTAL - HALF) && s.status === 'cancelled' && s.credit.leftPesewas === 0, `GH₵15,840 came in for a charge of GH₵7,920: the other GH₵7,920 went back (${backs}, ${s.status})`)
+
+  console.log('== money in already: Paystack goes back first, then transfers')
+  const c = await onCredit()
+  await transfer(c.code, 1_000_000, 'GCB IN 2')
+  const rest = await admin('POST', `/api/bookings/${c.code}/pay`, { token: c.token }, `10.95.2.${++ip}`)
+  await paid(rest.json.reference, 584_000)
+  p = await preview(c.code)
+  check(p?.status === 'paid' && p.refundPesewas === 584_000 && p.credit.backPesewas === 1_000_000 - HALF && p.credit.leftPesewas === 0, `GH₵10,000 by bank and GH₵5,840 by card: the card's goes back, and GH₵2,080 by bank (${p?.refundPesewas}, ${p?.credit?.backPesewas})`)
+  r = await cancel(c.code, { expectRefundPesewas: 584_000, expectChargePesewas: HALF })
+  backs = await refundsDone(c.code)
+  s = await view(c.code)
+  check(r.status === 200 && backs.join() === '584000' && s.status === 'cancelled' && s.credit.backPesewas === 208_000 && s.invoices.find(i => i.status === 'issued')?.paid.state === 'paid', `refunded by Paystack; still cancelled, not refunded, with GH₵2,080 to pay back; the charge is paid (${backs}, ${s.status}, ${s.credit?.backPesewas})`)
+  r = await payback(c.code, { amountPesewas: 208_000 }, owner)
+  check(r.status === 403 && /Only 82Brands/.test(r.text), `a host's owner can't record a payback (${r.status})`)
+  await twoStep(false)
+  r = await payback(c.code, { amountPesewas: 208_000 })
+  check(r.status === 403 && /two-step/i.test(r.text), `nor a sys-admin without two-step sign-in (${r.status})`)
+  await twoStep(true)
+  r = await payback(c.code, { amountPesewas: 208_001 })
+  check(r.status === 409 && /more than is to be paid back \(GH₵2,080\.00\)/.test(r.text), `never more than is owed back (${r.status})`)
+  r = await payback(c.code, { amountPesewas: 208_000, sent: undefined })
+  check(r.status === 400, `only with the tick that it was sent (${r.status})`)
+  const both = await Promise.all([payback(c.code, { amountPesewas: 208_000 }), payback(c.code, { amountPesewas: 208_000 })])
+  s = await view(c.code)
+  check(both.map(x => x.status).sort().join() === '200,409' && s.credit.backPesewas === 0 && s.credit.leftPesewas === 0, `two at once record one; nothing left to pay back, and the charge is still paid (${both.map(x => x.status)}, ${s.credit?.backPesewas})`)
+  const into = s.credit.transfers.find(t => t.direction === 'in')
+  const out = s.credit.transfers.find(t => t.direction === 'out')
+  r = await admin('POST', `${B}/transfers/${out.id}/reverse`, { reason: 'The bank sent it back' })
+  s = await view(c.code)
+  check(r.status === 200 && s.credit.backPesewas === 208_000 && s.status === 'cancelled', `a payback reversed is owed again (${s.credit?.backPesewas})`)
+  await payback(c.code, { amountPesewas: 208_000 })
+  const all = await one(`SELECT string_agg(action, ',' ORDER BY created_at) AS a FROM audit_log WHERE target_id = $1 AND action IN ('booking.transfer_paid_back', 'booking.transfer_reversed')`, [c.code])
+  check(all.a === 'booking.transfer_paid_back,booking.transfer_reversed,booking.transfer_paid_back', `each step is in the history (${all.a})`)
+
+  console.log('== a full refund')
+  const d = await onCredit()
+  await transfer(d.code, 500_000, 'GCB IN 3')
+  r = await cancel(d.code, { why: 'full_refund', reason: 'The boat operator stopped the day', expectChargePesewas: 0 })
+  s = await view(d.code)
+  check(r.status === 200 && s.credit.chargePesewas === 0 && s.credit.backPesewas === 500_000 && s.credit.leftPesewas === 0 && s.invoices.length === 1 && s.invoices[0].status === 'void', `nothing is charged, the invoice is void, and the GH₵5,000 is to be paid back (${r.status}, ${s.credit?.backPesewas}, ${s.invoices?.[0]?.status})`)
+  r = await payback(d.code, { amountPesewas: 500_000, reference: 'GCB OUT 2' })
+  s = await view(d.code)
+  check(r.status === 200 && s.status === 'refunded', `paid back: refunded (${s.status})`)
+  r = await admin('POST', `${B}/transfers/${s.credit.transfers.find(t => t.direction === 'in').id}/reverse`, { reason: 'Wrong booking' })
+  check(r.status === 409 && /Reverse the payback first/.test(r.text), `the transfer in can't be reversed while its payback stands (${r.status})`)
+  check(!!into, 'a transfer in keeps its direction')
+  check((await one(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = ANY($1) AND details LIKE '%credit-cancel@%'`, [[...codes]])).n === 0, 'no contact in the history')
+}
+catch (err) {
+  check(false, `crashed: ${err.stack ?? err}`)
+}
+finally {
+  await twoStep(false).catch(() => {})
+  if (rulesWas === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.companies'`)
+  else if (rulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.companies'`, [rulesWas])
+  const ids = [...codes]
+  if (ids.length) {
+    const payouts = (await db.query(`SELECT DISTINCT i.payout_id AS id FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = ANY($1)`, [ids])).rows.map(x => x.id)
+    await db.query(`DELETE FROM payout_item WHERE booking_line_id IN (SELECT l.id FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = ANY($1))`, [ids])
+    if (payouts.length) await db.query(`DELETE FROM payout p WHERE p.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM payout_item i WHERE i.payout_id = p.id)`, [payouts]).catch(() => {})
+    for (const t of ['invoice', 'bank_transfer', 'receipt', 'payment_refund', 'hold', 'payment', 'booking_line', 'booking_payer']) {
+      await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
+    }
+    await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
+    await db.query('DELETE FROM late_alert WHERE booking_code = ANY($1)', [ids]).catch(() => {})
+    await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])
+  }
+  if (accountId) await db.query('DELETE FROM corporate_account WHERE id = $1', [accountId])
+  if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
+  for (const id of userIds) {
+    await db.query('DELETE FROM member WHERE user_id = $1', [id])
+    await db.query('DELETE FROM session WHERE user_id = $1', [id]).catch(() => {})
+    await db.query('DELETE FROM "user" WHERE id = $1', [id]).catch(() => {})
+  }
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} credit cancellation check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll credit cancellation checks passed')

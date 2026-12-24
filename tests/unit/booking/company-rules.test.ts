@@ -17,7 +17,7 @@ const tight = { ...COMPANY_DEFAULTS, teamMoneyMinPesewas: 5_000, teamMoneyMaxPes
 
 describe('the companies group', () => {
   it('keeps today\'s numbers as its defaults', () => {
-    expect(COMPANY_DEFAULTS).toEqual({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000 })
+    expect(COMPANY_DEFAULTS).toEqual({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000, cancelCharge: 'by_hand' })
     expect(checkRules(COMPANY_RULES, COMPANY_DEFAULTS)).toEqual({ settings: COMPANY_DEFAULTS })
     expect(checkRules(COMPANY_RULES, tight)).toEqual({ settings: tight })
   })
