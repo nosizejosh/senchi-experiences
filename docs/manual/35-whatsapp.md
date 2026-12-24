@@ -25,7 +25,7 @@ You can reply for 24 hours after their last message; that is WhatsApp's rule. Af
 
 A partner who must confirm a stop gets the ask on their business number with **Yes** and **No**. Yes confirms it. No asks for a reason, then asks once more, because it cancels the guest's whole booking and refunds them in full. Partners need no login for this: **the number on the partner's page answers for that business**, so check it is right, and change it there when their phone changes hands. Changing it needs two-step sign-in, because that number can refund a guest. More: [23 For partners](23-partners.md).
 
-When a guest asks to move or change a stop because of the weather, the partner gets that with **Yes** and **No** too. A no there keeps everything as it was, so it takes one tap.
+When a guest asks to move or change a stop because of the weather, the partner gets that with **Yes** and **No** too. A no there keeps everything as it was, so it takes one tap. A partner with no login gets it too; you still get the email.
 
 ## The messages
 
@@ -48,7 +48,8 @@ When WhatsApp takes a message but the phone doesn't get it, a text goes after 30
 People who tapped **Tell me when** are told when it can be booked, whether WhatsApp is on or not: by WhatsApp, or a text, or by email if that is what they gave.
 
 - It goes **an hour after** the occasion is Bookable and booking is open. Publish one by mistake? Set it back to Interest list within the hour and nobody hears.
-- Nobody is told while something in its bundle is off sale, at night, after STOP, or twice.
+- Nobody is told while something in its bundle is off sale (the hour starts when it is back), at night, after STOP, or twice.
+- **Texts need a yes to texts.** People who ticked words that say only WhatsApp or email hear by those alone, so with WhatsApp off their number waits. For an occasion with its own sentence, add "by text" in System → Themes if you want to text people.
 - Change the wait, or switch it off, in System → Reminders → **WhatsApp messages**.
 
 ## Alerts on your phone <!-- for: sys-admin -->

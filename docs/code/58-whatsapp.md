@@ -85,10 +85,10 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 
 ## Openings, codes, weather and alerts (#715, D339)
 
-- **An occasion opens:** `tellOpenings()` (`layers/messaging/server/utils/openings.ts`, queue `occasions.opened`, every minute, with WhatsApp on or off). It keeps `theme.opened_at`, and tells who asked before it through `notifyGuest()`. Its hard blocks are in [35](35-one-way-doors.md).
-- **A shared plan's code:** `sendJoinCode()` (`layers/groups/server/utils/groupData.ts`) calls `sendWhatsApp()` itself: a code never goes in `message_log`. Meta writes an authentication template's words; ours is only the code.
+- **An occasion opens:** `tellOpenings()` (`layers/messaging/server/utils/openings.ts`, queue `occasions.opened`, every minute, with WhatsApp on or off). It keeps `theme.opened_at`, and tells who asked before it through `notifyGuest()`. An occasion with something off sale isn't open. A text goes only to someone whose ticked words name texts (`agreedToTexts()`); one that covers a message not delivered waits for the sweep, which checks everything again. Its hard blocks are in [35](35-one-way-doors.md).
+- **A shared plan's code:** `sendJoinCode()` (`layers/groups/server/utils/groupData.ts`) calls `sendWhatsApp()` itself: a code never goes in `message_log`. `codeCover.ts` holds it in memory while it works, to text it if Meta says it wasn't delivered. Meta writes an authentication template's words; ours is only the code.
 - **Weather moves and changes:** `notifyPartnerMoves()` and `notifyChangeAsks()` send with `sendToPhone()`; `answerWeatherTap()` answers the tap with `answerMove()` or `answerChange()`. A move's button carries when it was asked. The host's **A partner's Yes or No** setting applies here too.
-- **Alerts:** `alertTeam()` (`server/utils/teamAlert.ts`) sends to `NUXT_ATTENTION_PHONES`, keyed like the alert's email, so a refused email tried again repeats nothing.
+- **Alerts:** `alertTeam()` (`server/utils/teamAlert.ts`) sends to `NUXT_ATTENTION_PHONES`, keyed like the alert's email, so a refused email tried again repeats nothing (when another item has joined it since, the message for both is new).
 - **`sendToPhone()`** (`messageLog.ts`) is one message to a phone: WhatsApp, else one text, both claimed in `message_log`. A message about no booking has no `booking_id` or `audience` there.
 
 ## Not yet

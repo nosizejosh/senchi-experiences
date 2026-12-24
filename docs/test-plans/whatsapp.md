@@ -41,7 +41,7 @@ With the variables in 01 not set.
 ### A4. System says off and what it needs · 2 min · sysadmin
 **Steps:** System → Reminders, the **WhatsApp** card. Open **Message templates**.
 
-**Expected:** **Off**, so messages go by text and email as before; it names the verified number and the settings. 17 templates, each with example words, and no button to send them.
+**Expected:** **Off**, so messages go by text and email as before; it names the verified number and the settings. 22 templates, each with example words, and no button to send them.
 
 ### A5. Partners are asked as before · 6 min · backoffice
 **Steps:** Book and pay a stop the partner must confirm.
@@ -270,7 +270,7 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 ### G1. Sending the templates · 5 min · sysadmin
 **Steps:** On a fresh set-up, **Send to Meta for approval** without two-step sign-in, then with it.
 
-**Expected:** Refused without it. With it, a window says what will happen; then 17 are sent and each says **With Meta**.
+**Expected:** Refused without it. With it, a window says what will happen; then 22 are sent and each says **With Meta**.
 
 ### G2. The figures · 3 min · sysadmin
 **Steps:** After sections B to D, read the card.
@@ -289,14 +289,14 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 
 ## H. An occasion opens, and a shared plan's code
 
-H1 to H4 run with WhatsApp off too: the message comes by text then. They need booking open on staging and, for the wait, System → Reminders → **WhatsApp messages** → **…this long after it opens** set to 15 minutes.
+H1 to H3 run with WhatsApp off too: the message comes by text then ("…: you asked us to tell you. <The occasion> is open to book: <its page>"), if the words you ticked name texts. They need booking open on staging and, for the wait, System → Reminders → **WhatsApp messages** → **…this long after it opens** set to 15 minutes.
 
 ### H1. Asked, then told · 25 min · sysadmin
 **Steps:**
 1. On the guest's phone open an occasion that only collects names and leave your number under **Tell me when**.
 2. In System → Themes set it to **Bookable** and publish. Wait 20 minutes, in the day.
 
-**Expected:** nothing in the first 15 minutes. Then one message: "You asked us to tell you: <the occasion> is open to book. …This is the only message we'll send you about it.", with a button that opens its page.
+**Expected:** nothing in the first 15 minutes. Then one message: "You asked us to tell you: <the occasion> is open to book. …This is the only message we'll send you about it.", with a button that opens its page. A number left while the words said only WhatsApp or email gets nothing until WhatsApp is on.
 
 ### H2. Closed again in time · 25 min · sysadmin
 **Steps:** Do H1 with another occasion, but set it back to **Interest list** within 15 minutes.
