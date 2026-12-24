@@ -58,9 +58,12 @@ export function outcomeOfCharge(
 
 /**
  * After a refund is processed: a booking that ended (expired or cancelled)
- * with nothing kept is `refunded`. Anything else keeps its status.
+ * with nothing kept is `refunded`. Anything else keeps its status, as does
+ * one on credit with a cancellation charge or a company's bank transfers
+ * still held (`stillHeld`, #632, D282): Paystack's money went back, not all of it.
  */
-export function statusAfterRefund(current: BookingStatus, money: { paidPesewas: number, netPesewas: number, refundPendingPesewas: number }): BookingStatus {
+export function statusAfterRefund(current: BookingStatus, money: { paidPesewas: number, netPesewas: number, refundPendingPesewas: number }, stillHeld = false): BookingStatus {
+  if (stillHeld) return current
   if ((current === 'expired' || current === 'cancelled') && money.paidPesewas > 0 && money.netPesewas <= 0 && money.refundPendingPesewas === 0) return 'refunded'
   return current
 }

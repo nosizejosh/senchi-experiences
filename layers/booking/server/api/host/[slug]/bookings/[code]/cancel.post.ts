@@ -13,6 +13,8 @@ const body = z.object({
   why: z.enum(['guest', 'full_refund']),
   /** The refund the preview showed; when today's sums differ, nothing changes (409) */
   expectRefundPesewas: z.number().int().min(0),
+  /** On credit, the charge the preview showed the app will invoice (#632, D282); a different one is 409 */
+  expectChargePesewas: z.number().int().min(0).optional(),
   /** Why the terms are set aside: required for a full refund (PRD: overrides need a reason and are logged; D104) */
   reason: z.string().trim().max(200).optional()
 }).refine(b => b.why !== 'full_refund' || (b.reason ?? '').length >= 3, { path: ['reason'] })
@@ -38,7 +40,7 @@ export default defineEventHandler(async (event) => {
   const [row] = await getAdminDB().select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, access.user.id)).limit(1)
   if (!row?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required', message: 'Turn on two-step sign-in in Settings → Security before a cancellation refunds a guest' })
   try {
-    const r = await cancelBooking(code, { why: parsed.data.why, expectRefundPesewas: parsed.data.expectRefundPesewas, userId: access.user.id, organizationId: access.org.id })
+    const r = await cancelBooking(code, { why: parsed.data.why, expectRefundPesewas: parsed.data.expectRefundPesewas, expectChargePesewas: parsed.data.expectChargePesewas, userId: access.user.id, organizationId: access.org.id })
     if (parsed.data.why === 'full_refund') {
       await logAuditEvent({ userId: access.user.id, category: 'booking', action: 'booking.refund_override', targetType: 'booking', targetId: code, details: JSON.stringify({ refundPesewas: r.refundPesewas, reason: parsed.data.reason }) })
     }

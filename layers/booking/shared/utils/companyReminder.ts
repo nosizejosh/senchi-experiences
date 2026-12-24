@@ -39,7 +39,7 @@ export function companyReminderDue(b: { dueOn: string, onCreditOn: string }, tod
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /** The email: which invoice, for which day, what is left and when it was due, how to pay. No guest's name or contact (D255) */
-export function companyReminderEmail(i: { kind: CompanyReminderKind, number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, leftPesewas: number, dueOn: string, link: string | null }) {
+export function companyReminderEmail(i: { kind: CompanyReminderKind, number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, leftPesewas: number, dueOn: string, link: string | null, /** The charge of a cancelled booking (#632) */ cancellation?: boolean }) {
   const due = ghanaDate(i.dueOn)
   const text = [
     `Hello ${i.company},`,
@@ -48,7 +48,7 @@ export function companyReminderEmail(i: { kind: CompanyReminderKind, number: str
       ? `This is a reminder that invoice ${i.number} is due on ${due}.`
       : `Invoice ${i.number} was due on ${due}, and we don't have the full payment yet.`,
     '',
-    `It is for booking ${i.code}: ${i.occasion} on ${ghanaDate(i.date)}.`,
+    `It is for ${i.cancellation ? 'the cancellation charge of ' : ''}booking ${i.code}: ${i.occasion} on ${ghanaDate(i.date)}.`,
     `Left to pay: ${cedis(i.leftPesewas)}.`,
     ...(i.link ? ['', `Pay by mobile money or card: ${i.link}`] : []),
     '',

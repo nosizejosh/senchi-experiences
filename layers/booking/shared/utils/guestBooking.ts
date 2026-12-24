@@ -42,7 +42,9 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * what's left of the deposit (a gift card may have paid part, #62), and after
  * it, what's left of the total.
  */
-export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null }): number | null {
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
+  // Cancelled on credit (#632, D282): what's left of the charge
+  if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
@@ -144,12 +146,19 @@ export function nextUp(o: {
   partnerBy?: string | null
   /** The usual window in words, when no deadline is known yet */
   partnerWindow?: string
+  /** Cancelled on credit (#632, D282): the charge and what's left of it, in words; `left` null once it's paid */
+  charge?: { total: string, left: string | null } | null
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
   if (o.splitPaid) {
     // At a split's deadline the places (or the quote) go and everyone who paid gets it back (D178, D221)
     if (o.status === 'awaiting_payment' && o.holdLeft) return { title: 'You\'ve paid your part', line: `The others have ${o.holdLeft} to pay theirs. If they don't, the places go and you get yours back.`, action: null }
     if (o.status === 'quoted') return { title: 'You\'ve paid your part', line: `The others pay theirs${o.dueWords ? ` by ${o.dueWords}` : ''}. If they don't, the quote ends and you get yours back.`, action: null }
+  }
+  if (o.charge) {
+    return o.charge.left
+      ? { title: `Pay the cancellation charge${o.dueWords ? ` by ${o.dueWords}` : ''}`, line: `The booking terms keep ${o.charge.total}; ${o.charge.left} is left to pay.`, action: 'pay' }
+      : { title: 'Cancelled', line: `The cancellation charge, ${o.charge.total}, is paid. Nothing more is due.`, action: 'plan-again' }
   }
   const ended = statusWords(o.status, { paidAny: o.paidAny })
   switch (o.status) {

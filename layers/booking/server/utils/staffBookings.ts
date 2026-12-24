@@ -29,7 +29,7 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
   - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
-  + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
+  + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
 const themeNameSql = sql<string>`coalesce((select t.name from theme t where t.slug = "booking"."theme_slug"), "booking"."theme_slug")`

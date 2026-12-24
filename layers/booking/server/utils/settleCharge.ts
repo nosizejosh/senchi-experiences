@@ -181,6 +181,15 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
+  // Cancelled on credit (#632, D282): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
+  if (b!.status === 'cancelled' && b!.cancelChargePesewas) {
+    const extra = Math.min(money.netPesewas - money.refundPendingPesewas - b!.cancelChargePesewas, pay.amountPesewas)
+    if (extra <= 0) return null
+    await refundPayment(pay.id, { reason: 'overpaid', amountPesewas: extra })
+    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'overpaid', cancellationCharge: true }) })
+    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The booking was cancelled and owes only its cancellation charge, so ${(extra / 100).toFixed(2)} cedis of this payment was refunded (overpaid).` })
+    return { reason: 'overpaid' }
+  }
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
@@ -251,6 +260,8 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
 export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
+  // Towards the charge of a cancelled booking on credit (#632, D282): the booking stays cancelled
+  if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const money = bookingMoney(payments, refunds)

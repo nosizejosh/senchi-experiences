@@ -9,6 +9,7 @@ import { textPdf } from '~~/server/utils/simplePdf'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { companyReminderDue, companyReminderEmail, type CompanyReminderKind, type CompanyReminderState, type NotSentWhy } from '../../shared/utils/companyReminder'
+import { owedInAll } from '../../shared/utils/credit'
 import { invoiceDocument } from './corporate'
 
 export const COMPANY_REMINDER_QUEUE = 'companies.remind'
@@ -35,7 +36,7 @@ export async function remindCompanies(now = new Date()): Promise<string[]> {
   const today = now.toISOString().slice(0, 10)
   const db = getAdminDB()
   const rows = await db.select({ id: booking.id, code: booking.code, dueOn: booking.creditDueOn, onCreditAt: booking.onCreditAt, reminders: booking.creditReminders }).from(booking)
-    .where(sql`${booking.onCreditAt} is not null and ${booking.status} not in (${sql.join(NOT_ASKED.map(s => sql`${s}`), sql`, `)})
+    .where(sql`${booking.onCreditAt} is not null and (${booking.status} not in (${sql.join(NOT_ASKED.map(s => sql`${s}`), sql`, `)}) or ${chargeOpen})
       and ${booking.creditDueOn} between ${today}::date - ${rules.companyAfterDays + rules.companyCatchUpDays}::int and ${today}::date + ${rules.companyBeforeDays}::int`).limit(500)
   const out: string[] = []
   for (const b of rows) {
@@ -46,6 +47,9 @@ export async function remindCompanies(now = new Date()): Promise<string[]> {
   }
   return out
 }
+
+/** A cancelled booking's charge is asked for like any booking on credit (#632, D282) */
+const chargeOpen = sql`(${booking.status} = 'cancelled' and ${booking.cancelChargePesewas} > 0)`
 
 const mayTry = (s: CompanyReminderState | undefined, now: Date) => !s || ((s.status === 'failed' || s.status === 'not_sent') && now.getTime() - Date.parse(s.at) >= RETRY_MS)
 
@@ -58,10 +62,10 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     await tx.execute(sql`select id from booking where id = ${bookingId}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
     const before = b?.creditReminders?.[kind]
-    if (!b?.onCreditAt || !b.creditDueOn || NOT_ASKED.includes(b.status) || !mayTry(before, now)) return null
+    if (!b?.onCreditAt || !b.creditDueOn || (NOT_ASKED.includes(b.status) && !(b.status === 'cancelled' && b.cancelChargePesewas)) || !mayTry(before, now)) return null
     const [i] = await tx.select({ number: invoice.number, totalPesewas: invoice.totalPesewas, content: invoice.content }).from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
     const [a] = await tx.select({ billingEmail: corporateAccount.billingEmail }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId!)).limit(1)
-    const why: NotSentWhy | null = s.missing.length ? 'not_configured' : !a?.billingEmail ? 'no_billing_email' : !i ? 'no_invoice' : i.totalPesewas !== b.totalPesewas ? 'out_of_date' : null
+    const why: NotSentWhy | null = s.missing.length ? 'not_configured' : !a?.billingEmail ? 'no_billing_email' : !i ? 'no_invoice' : i.totalPesewas !== owedInAll(b) ? 'out_of_date' : null
     if (why) {
       await tx.update(booking).set({ creditReminders: mark({ status: 'not_sent', at: now.toISOString(), why, ...(i ? { invoice: i.number } : {}) }) as never }).where(eq(booking.id, b.id))
       return { code: b.code, why, first: before?.why !== why }
@@ -77,14 +81,14 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     return claim.first ? `not sent (${claim.why})` : null
   }
 
-  const { invoice: i, dueOn } = claim as { invoice: { number: string, content: { buyer: { name: string }, seller: { name: string }, booking: { occasion: string, date: string } } }, dueOn: string }
+  const { invoice: i, dueOn } = claim as { invoice: { number: string, content: { buyer: { name: string }, seller: { name: string }, booking: { occasion: string, date: string }, cancellation?: true } }, dueOn: string }
   let result: 'sent' | 'held' | 'failed' | 'not_sent' | 'paid'
   try {
     const doc = await invoiceDocument({ orgId: claim.orgId!, number: i.number }, s.base)
     // Paid or voided since the claim: nothing to ask for
     if (doc.status !== 'issued' || doc.leftPesewas <= 0) result = 'paid'
     else {
-      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, appName: s.appName, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link })
+      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, appName: s.appName, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
       const pdf = textPdf({ title: `Invoice ${i.number}`, lines: doc.lines, footer: doc.footer })
       const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
       result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_sent' : 'failed') : sendStatus(res) === 'held' ? 'held' : 'sent'

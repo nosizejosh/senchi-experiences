@@ -9,6 +9,9 @@ import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
 import { transfersPesewas } from './transfers'
+import { auditCreditCancel, settleCreditCancel } from './corporate'
+import { COMPANY_RULES } from '../../shared/utils/companyRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 
 export const PARTNER_TIMEOUT_QUEUE = 'bookings.partner-timeouts'
 
@@ -33,6 +36,8 @@ type Answer = 'accept' | 'decline' | 'timeout'
  */
 export async function answerLine(code: string, product: string, answer: Answer, by?: { userId?: string, organizationId?: string, supplierOrganizationId?: string, lineId?: string, partnerReason?: PartnerReason }) {
   const db = getAdminDB()
+  // Who settles a booking on credit that ends (#632, D282), read before the transaction
+  const creditMode = answer === 'accept' ? null : (await rulesNow(COMPANY_RULES)).cancelCharge
   const result = await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: booking.id, organizationId: booking.organizationId }).from(booking).where(eq(booking.code, code)).limit(1)
     if (!found || (by?.organizationId && found.organizationId !== by.organizationId)) throw new BookingError(404, 'Booking not found')
@@ -75,10 +80,12 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     await releasePlaces(tx, b!.id)
     const reason = answer === 'timeout' ? 'partner_timeout' : 'partner_declined'
     await tx.update(booking).set({ status: 'cancelled', cancelReason: reason, holdExpiresAt: null }).where(eq(booking.id, b!.id))
+    // On credit, a partner's no charges nothing (D80): the company's invoice is void, and its transfers are to be paid back (#632, D282)
+    const settled = b!.onCreditAt && creditMode === 'invoice' ? await settleCreditCancel(tx, b!, 0, by?.userId ?? null) : null
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     const toRefund = payments.filter(p => paymentNet(p, refunds).refundable > 0).map(p => p.id)
-    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id }
+    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled }
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
@@ -92,6 +99,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     return { result: result.steps.length ? `booking ${result.steps.at(-1)}` : 'line accepted' }
   }
   await logAuditEvent({ userId: by?.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, reason: result.reason }) })
+  if (result.settled) await auditCreditCancel(result.code, result.settled, by?.userId ?? null)
   // After the commit, as for late payments: Paystack is called outside the lock; a failure is retried by the reconciliation (#312) or by hand
   const refunded: string[] = []
   for (const id of result.toRefund) {

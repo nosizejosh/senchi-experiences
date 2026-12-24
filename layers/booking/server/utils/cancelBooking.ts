@@ -3,7 +3,12 @@ import { booking, bookingLine, payment, paymentRefund, weatherChange } from '~~/
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { paymentNet } from '../../shared/utils/payments'
-import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
+import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, splitRefund, type CancelPayment, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
+import { chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
+import { COMPANY_RULES } from '../../shared/utils/companyRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { auditCreditCancel, CorporateError, settleCreditCancel } from './corporate'
+import { transfersPesewas } from './transfers'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { releasePlaces } from './partnerAnswers'
@@ -12,7 +17,13 @@ import { raiseAttention } from './attention'
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
-async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: string) {
+/** How cancelling settles a booking on credit (#632, D282): the app invoices the charge, or Finance does it by hand (the amounts are then only for them to read) */
+export type CreditCancelPlan = CreditCancelMoney & { mode: 'by_hand' | 'invoice', dueOn: string | null }
+
+/** Who settles a cancelled booking on credit, now (System → Bookings); read before a transaction so it never waits on a second connection */
+export const creditCancelMode = async () => (await rulesNow(COMPANY_RULES)).cancelCharge
+
+async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: string, mode: CreditCancelPlan['mode']) {
   const [b] = await db.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
   const [lines, payments, refunds, swaps] = await Promise.all([
     db.select().from(bookingLine).where(eq(bookingLine.bookingId, bookingId)).orderBy(asc(bookingLine.sortOrder)),
@@ -22,7 +33,8 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   ])
   // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
   const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
-  let plan
+  const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable, payerId: p.payerId }))
+  let plan: CancelPlan
   try {
     plan = planCancel({
     why,
@@ -36,14 +48,23 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     discountPesewas: b!.discountPesewas,
     keptAlreadyPesewas,
     lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null })),
-    payments: payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable, payerId: p.payerId }))
+    payments: paid
     })
   }
   catch (err) {
     if (err instanceof CancelTermsMissing) throw new BookingError(409, err.message)
     throw err
   }
-  return { b: b!, plan }
+  // On credit (#632, D282): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
+  let credit: CreditCancelPlan | null = null
+  if (b!.onCreditAt && b!.creditDueOn) {
+    const transfers = await transfersPesewas(db, bookingId)
+    const paystack = paid.reduce((n, p) => n + Math.max(0, p.refundable), 0)
+    const money = creditCancelMoney({ termsKeepPesewas: plan.termsKeepPesewas, paystackPesewas: paystack, transfersPesewas: transfers })
+    credit = { mode, ...money, dueOn: money.leftPesewas > 0 ? chargeDueOn({ onDate: b!.onDate, nights: b!.nights, creditDueOn: b!.creditDueOn }, today) : null }
+    if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: money.refundPesewas, perPayment: splitRefund(money.refundPesewas, paid) }
+  }
+  return { b: b!, plan, credit }
 }
 
 async function find(db: Db | Tx, code: string, organizationId?: string) {
@@ -56,8 +77,8 @@ async function find(db: Db | Tx, code: string, organizationId?: string) {
 export async function previewCancel(code: string, why: CancelWhy, organizationId?: string) {
   const db = getAdminDB()
   const found = await find(db, code, organizationId)
-  const { b, plan } = await loadPlan(db, found.id, why, ghanaToday())
-  return { code: b.code, status: b.status, cancellable: CANCELLABLE.has(b.status), why, ...plan }
+  const { b, plan, credit } = await loadPlan(db, found.id, why, ghanaToday(), await creditCancelMode())
+  return { code: b.code, status: b.status, cancellable: CANCELLABLE.has(b.status), why, ...plan, credit }
 }
 
 /**
@@ -74,18 +95,28 @@ export async function previewCancel(code: string, why: CancelWhy, organizationId
  * commit each share is sent; a refusal is raised for Josh (D83).
  * Refund.processed makes a booking with nothing kept `refunded`; one that
  * keeps something stays `cancelled`.
+ *
+ * A booking on credit (#632, D282), when System → Bookings has the app settle
+ * it: the charge its terms keep is invoiced in the same transaction, the
+ * charge the caller saw must still be the charge (409), and bank transfers
+ * above it wait for a sys-admin to pay back (`recordPayback()`).
  */
-export async function cancelBooking(code: string, opts: { why: CancelWhy, expectRefundPesewas?: number, userId?: string, organizationId?: string }) {
+export async function cancelBooking(code: string, opts: { why: CancelWhy, expectRefundPesewas?: number, /** The charge the preview showed; needed when the app will invoice one */ expectChargePesewas?: number, userId?: string, organizationId?: string }) {
   const db = getAdminDB()
+  const mode = await creditCancelMode()
   const done = await db.transaction(async (tx) => {
     const found = await find(tx, code, opts.organizationId)
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
     // Payments are locked too, so a refund racing this one waits and the sums stay true
     await tx.execute(sql`select id from payment where booking_id = ${found.id}::uuid order by id for update`)
-    const { b, plan } = await loadPlan(tx, found.id, opts.why, ghanaToday())
+    const { b, plan, credit } = await loadPlan(tx, found.id, opts.why, ghanaToday(), mode)
     if (!CANCELLABLE.has(b.status)) throw new BookingError(409, `The booking is ${b.status}; it can't be cancelled.`)
     if (opts.expectRefundPesewas != null && opts.expectRefundPesewas !== plan.refundPesewas) {
       throw new BookingError(409, `The refund is now ${(plan.refundPesewas / 100).toFixed(2)} cedis, not ${(opts.expectRefundPesewas / 100).toFixed(2)}. Check it and cancel again.`, { refundPesewas: plan.refundPesewas })
+    }
+    const settle = credit?.mode === 'invoice' ? credit : null
+    if (settle && settle.chargePesewas !== (opts.expectChargePesewas ?? 0)) {
+      throw new BookingError(409, `The company is charged ${(settle.chargePesewas / 100).toFixed(2)} cedis for cancelling. Check it and cancel again.`, { chargePesewas: settle.chargePesewas })
     }
     await tx.update(bookingLine).set({ status: 'cancelled' })
       .where(sql`${bookingLine.bookingId} = ${b.id}::uuid and ${bookingLine.status} not in ('declined', 'cancelled')`)
@@ -95,10 +126,19 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     for (const share of plan.perPayment) {
       shares.push({ share, prepared: await prepareRefund(tx, share.id, { amountPesewas: share.amountPesewas, reason: 'cancelled', userId: opts.userId }) })
     }
-    return { code: b.code, from: b.status, plan, shares }
+    let settled: Awaited<ReturnType<typeof settleCreditCancel>> | null = null
+    try {
+      if (settle) settled = await settleCreditCancel(tx, b, settle.chargePesewas, opts.userId ?? null)
+    }
+    catch (err) {
+      if (err instanceof CorporateError) throw new BookingError(err.statusCode, err.message)
+      throw err
+    }
+    return { code: b.code, from: b.status, plan, shares, credit, settled }
   })
 
-  await logAuditEvent({ userId: opts.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: done.code, details: JSON.stringify({ from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas }) })
+  await logAuditEvent({ userId: opts.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: done.code, details: JSON.stringify({ from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas, ...(done.settled ? { chargePesewas: done.credit!.chargePesewas, payBackByBankPesewas: done.credit!.backPesewas } : {}) }) })
+  if (done.settled) await auditCreditCancel(done.code, done.settled, opts.userId ?? null)
   const started: string[] = []
   const notStarted: string[] = []
   for (const { share, prepared } of done.shares) {
@@ -113,5 +153,5 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but Paystack refused the refund of ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, refundsStarted: started, refundsNotStarted: notStarted }
+  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted }
 }

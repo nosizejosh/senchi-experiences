@@ -19,7 +19,7 @@ const props = defineProps<{
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D282) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
   /** What credit would do for a company with terms; `refusal` says why not */
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
@@ -30,7 +30,8 @@ const toast = useToast()
 const ended = computed(() => ['cancelled', 'refunded', 'expired'].includes(props.status))
 const inForce = computed(() => props.invoices.find(i => i.status === 'issued') ?? null)
 const canName = computed(() => props.canEdit && !ended.value && !inForce.value)
-const canIssue = computed(() => props.canEdit && !!props.company && !['requested', 'cancelled', 'refunded', 'expired'].includes(props.status))
+// A cancelled booking's charge can be invoiced again once its invoice is voided (#632)
+const canIssue = computed(() => props.canEdit && !!props.company && (!['requested', 'cancelled', 'refunded', 'expired'].includes(props.status) || (!!props.credit?.chargePesewas && !inForce.value)))
 
 const companies = ref<Array<{ label: string, value: string }> | null>(null)
 const choosing = ref(false)
@@ -144,6 +145,28 @@ async function recordTransfer() {
     busy.value = false
   }
 }
+/* Money paid back by bank after a cancellation (#632, D282): recorded once a person has sent it */
+const payback = reactive({ cedis: '', sentOn: new Date().toISOString().slice(0, 10), reference: '', sent: false })
+watch(() => props.credit?.backPesewas, (n) => { payback.cedis = n ? String(n / 100) : '' }, { immediate: true })
+const paybackPesewas = computed(() => {
+  const n = Number(payback.cedis.replace(/[,\s]/g, ''))
+  return payback.cedis.trim() && Number.isFinite(n) ? Math.round(n * 100) : null
+})
+async function recordPayback() {
+  busy.value = true
+  try {
+    const r = await $fetch<{ leftPesewas: number }>(`/api/host/${props.slug}/bookings/${props.code}/paybacks`, { method: 'POST', body: { amountPesewas: paybackPesewas.value, sentOn: payback.sentOn, reference: payback.reference, sent: true } })
+    Object.assign(payback, { reference: '', sent: false })
+    toast.add({ title: 'Payback recorded', description: r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
 const reversing = ref<string | null>(null)
 const reverseOpen = computed({ get: () => !!reversing.value, set: (v: boolean) => { if (!v) reversing.value = null } })
 const reverseWhy = ref('')
@@ -224,7 +247,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
           <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : 'Emailed' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
           <div v-if="canEdit && i.status === 'issued'" class="flex gap-3">
-            <UButton v-if="!ended && i.emailable" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
+            <UButton v-if="(!ended || credit?.chargePesewas) && i.emailable" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
             <UButton size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
           </div>
         </li>
@@ -232,21 +255,38 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
 
       <div v-if="credit" class="space-y-2 border-t border-default pt-3">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-medium">On credit</span>
+          <span class="font-medium">{{ credit.chargePesewas ? `Cancellation charge ${staffCedis(credit.chargePesewas)}` : 'On credit' }}</span>
           <UBadge v-if="credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge>
           <span class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
         </p>
         <p v-for="r in credit.reminders ?? []" :key="r" class="text-xs text-muted">{{ r }}</p>
         <ul v-if="credit.transfers.length" class="space-y-1 text-xs">
           <li v-for="t in credit.transfers" :key="t.id" class="flex flex-wrap items-center justify-between gap-2">
-            <span :class="t.status === 'reversed' ? 'text-muted line-through' : ''">Bank transfer {{ t.reference }} · {{ t.receivedOn }}</span>
+            <span :class="t.status === 'reversed' ? 'text-muted line-through' : ''">{{ t.direction === 'out' ? 'Paid back by bank' : 'Bank transfer' }} {{ t.reference }} · {{ t.receivedOn }}</span>
             <span class="flex items-center gap-1">
-              <span class="tabular-nums" :class="t.status === 'reversed' ? 'text-muted line-through' : ''">{{ staffCedis(t.amountPesewas) }}</span>
+              <span class="tabular-nums" :class="t.status === 'reversed' ? 'text-muted line-through' : ''">{{ t.direction === 'out' ? '−' : '' }}{{ staffCedis(t.amountPesewas) }}</span>
               <UButton v-if="canRecordTransfers && t.status === 'received'" size="xs" color="error" variant="link" label="Reverse" @click="reversing = t.id" />
             </span>
             <span v-if="t.status === 'reversed'" class="w-full text-muted">Reversed: {{ t.reverseReason }}</span>
           </li>
         </ul>
+        <p v-if="credit.backPesewas" class="font-medium text-warning">{{ staffCedis(credit.backPesewas) }} to pay back to {{ company?.name ?? 'the company' }} by bank.</p>
+        <form v-if="canRecordTransfers && credit.backPesewas" class="space-y-2" @submit.prevent="recordPayback">
+          <p class="text-xs text-muted">Send it from 82Brands' account first, then record it here. The app doesn't send it.</p>
+          <div class="flex flex-wrap gap-2">
+            <UFormField label="Amount, GH₵" name="paybackAmount" class="grow">
+              <UInput v-model="payback.cedis" inputmode="decimal" class="w-full" />
+            </UFormField>
+            <UFormField label="Left the account on" name="sentOn">
+              <UInput v-model="payback.sentOn" type="date" />
+            </UFormField>
+          </div>
+          <UFormField label="The bank's reference" name="paybackReference">
+            <UInput v-model="payback.reference" class="w-full" maxlength="40" />
+          </UFormField>
+          <UCheckbox v-model="payback.sent" label="I have sent this from the account" />
+          <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the payback" :loading="busy" :disabled="!payback.sent || !paybackPesewas || payback.reference.trim().length < 3" />
+        </form>
         <form v-if="canRecordTransfers && credit.leftPesewas > 0" class="space-y-2" @submit.prevent="recordTransfer">
           <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.</p>
           <div class="flex flex-wrap gap-2">
@@ -275,7 +315,8 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <UInput v-model="po" class="w-full" maxlength="40" />
         </UFormField>
         <UButton type="submit" size="sm" icon="i-lucide-file-text" :label="inForce ? 'Issue it again' : 'Issue the invoice'" :loading="busy" :disabled="!!poProblem" />
-        <p v-if="inForce" class="text-xs text-muted">Only if the booking changed: the new invoice replaces {{ inForce.number }}, which becomes void.</p>
+        <p v-if="credit?.chargePesewas" class="text-xs text-muted">For the cancellation charge.</p>
+        <p v-else-if="inForce" class="text-xs text-muted">Only if the booking changed: the new invoice replaces {{ inForce.number }}, which becomes void.</p>
       </form>
     </div>
 

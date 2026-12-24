@@ -31,6 +31,8 @@ export interface CancelPlan {
   termsApply: boolean
   keptPesewas: number
   refundPesewas: number
+  /** What the terms keep whatever was paid: on credit, the charge the company owes (#632, D282) */
+  termsKeepPesewas: number
   /** The refund split over the payments, newest first, each up to what it still has */
   perPayment: Array<{ id: string, reference: string, amountPesewas: number }>
 }
@@ -60,6 +62,7 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
   if (termsApply && !o.policy?.length && o.usesPartnerTerms && standing.some(l => l.amountPesewas && !l.refundTiers?.length)) {
     throw new CancelTermsMissing()
   }
+  // `keptPesewas` is the whole of what the terms keep; it is cut to what was paid below
   const { keptPesewas, refundPesewas } = termsApply
     ? cancellationRefund({
         daysBefore: days,
@@ -72,8 +75,9 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
     : { keptPesewas: 0, refundPesewas: paid }
   // A stop swapped out for the weather already kept its share: a guest's cancellation never gives that back (it's on the partner's payout list)
   const already = termsApply ? Math.max(0, o.keptAlreadyPesewas ?? 0) : 0
-  if (already > 0) return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas + already, paid), refundPesewas: Math.max(0, refundPesewas - already), perPayment: splitRefund(Math.max(0, refundPesewas - already), o.payments) }
-  return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
+  const termsKeepPesewas = Math.min(keptPesewas + already, Math.max(o.totalPesewas ?? 0, 0) + already)
+  if (already > 0) return { daysBefore: days, termsApply, termsKeepPesewas, keptPesewas: Math.min(keptPesewas + already, paid), refundPesewas: Math.max(0, refundPesewas - already), perPayment: splitRefund(Math.max(0, refundPesewas - already), o.payments) }
+  return { daysBefore: days, termsApply, termsKeepPesewas, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
 }
 
 /** A line's share of what was paid after an offer code: its amount × total ÷ (total + discount), rounded down */
