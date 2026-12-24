@@ -825,7 +825,7 @@ const personHref = computed(() => whatsappLink(config.supportWhatsapp as string 
 /** The first-use line, in the sky and in the chat start alike; once it has been on screen a message may go (D239) */
 const noticeOnScreen = computed(() => concierge.available.value && !concierge.noticeSeen.value)
 watch(noticeOnScreen, (on) => { if (on) nextTick(() => concierge.shown()) })
-const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for 30 days. Please don't type names or phone numbers.` : '')
+const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for ${concierge.status.value.keepDays} ${concierge.status.value.keepDays === 1 ? 'day' : 'days'}. Please don't type names or phone numbers.` : '')
 async function askConcierge(text: string, say: (reply: string) => void) {
   // Whether it's on is asked when the talk box gets focus; a quick sender may get here first
   await concierge.wake()
