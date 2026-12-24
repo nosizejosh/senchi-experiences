@@ -191,7 +191,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   const company = found ? { ...found, billingEmail: opts.canEdit ? found.billingEmail : null } : undefined
   const cardPrices = company && ['requested', 'quoted'].includes(b.status) ? await cardPricesFor(b) : {}
   const invoices = await invoicesOf(b.id)
-  const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}` : null
+  const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}` : null
   // A request has no price yet: nothing to send until it's quoted. A quote inside the
   // balance window, or under a 100% deposit, is paid in full (D57), so the words follow the money
   const first = b.contactName.split(' ')[0]

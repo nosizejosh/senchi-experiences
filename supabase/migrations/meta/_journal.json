@@ -610,6 +610,13 @@
       "when": 1798111469578,
       "tag": "0086_weather_change_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798112402117,
+      "tag": "0087_raise_company_bounds",
+      "breakpoints": true
     }
   ]
 }

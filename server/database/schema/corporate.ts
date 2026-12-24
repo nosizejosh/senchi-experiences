@@ -48,8 +48,8 @@ export const corporateAccount = pgTable('corporate_account', {
   index('corporate_account_org_idx').on(t.organizationId, t.name),
   check('corporate_account_name_check', sql`char_length(${t.name}) between 2 and 120`),
   check('corporate_account_tin_check', sql`${t.tin} is null or ${t.tin} ~ '^[A-Z0-9-]{6,20}$'`),
-  check('corporate_account_allowance_check', sql`${t.defaultAllowancePesewas} is null or ${t.defaultAllowancePesewas} between 100 and 100000000`),
-  check('corporate_account_credit_check', sql`(${t.creditDays} is null) = (${t.creditLimitPesewas} is null) and (${t.creditDays} is null or ${t.creditDays} between 1 and 60) and (${t.creditLimitPesewas} is null or ${t.creditLimitPesewas} between 100 and 100000000)`),
+  check('corporate_account_allowance_check', sql`${t.defaultAllowancePesewas} is null or ${t.defaultAllowancePesewas} between 100 and 1000000000`),
+  check('corporate_account_credit_check', sql`(${t.creditDays} is null) = (${t.creditLimitPesewas} is null) and (${t.creditDays} is null or ${t.creditDays} between 1 and 120) and (${t.creditLimitPesewas} is null or ${t.creditLimitPesewas} between 100 and 1000000000)`),
   check('corporate_account_text_check', sql`coalesce(char_length(${t.address}), 0) <= 300 and coalesce(char_length(${t.notes}), 0) <= 1000 and coalesce(char_length(${t.billingEmail}), 0) <= 254`)
 ])
 
@@ -75,7 +75,7 @@ export const rateCard = pgTable('rate_card', {
     foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
   }).onDelete('restrict'),
   index('rate_card_account_idx').on(t.accountId, t.validFrom),
-  check('rate_card_dates_check', sql`${t.validTo} >= ${t.validFrom} and ${t.validTo} - ${t.validFrom} <= 365`),
+  check('rate_card_dates_check', sql`${t.validTo} >= ${t.validFrom} and ${t.validTo} - ${t.validFrom} <= 730`),
   check('rate_card_note_check', sql`coalesce(char_length(${t.note}), 0) <= 500`)
 ])
 

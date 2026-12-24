@@ -17,7 +17,7 @@ import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
-import { COMPANY_DEFAULTS, COMPANY_RULES } from '../../shared/utils/companyRules'
+import { COMPANY_LIMITS, COMPANY_RULES } from '../../shared/utils/companyRules'
 import { chargeDueOn, owedInAll } from '../../shared/utils/credit'
 import { daysBefore } from '../../../catalogue/shared/utils/cancellation'
 import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
@@ -137,10 +137,10 @@ export async function tripsOf(orgId: string, accountId: string) {
 export async function saveAccount(orgId: string, id: string | null, input: AccountInput, by: string) {
   const a = tidyAccount(input)
   const db = getAdminDB()
-  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (the defaults)
+  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (#687)
   const [was] = id ? await db.select({ allowance: corporateAccount.defaultAllowancePesewas }).from(corporateAccount).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).limit(1) : []
   const kept = !!was && was.allowance === a.defaultAllowancePesewas
-  const problems = accountProblems(a, kept ? COMPANY_DEFAULTS : await rulesNow(COMPANY_RULES))
+  const problems = accountProblems(a, kept ? COMPANY_LIMITS : await rulesNow(COMPANY_RULES))
   if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const isNew = !id
   if (id) {
@@ -183,7 +183,7 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     // A card already agreed keeps its dates through a change of prices or note (#663): the months in force apply to new dates
     const stored = cardId ? others.find(o => o.id === cardId) : null
     const sameDates = !!stored && stored.validFrom === card.validFrom && stored.validTo === card.validTo
-    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_DEFAULTS.cardMaxMonths : cardMaxMonths)
+    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
     let id = cardId
@@ -522,7 +522,7 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
   const stale = nowShare != null && nowShare !== i.totalPesewas
   const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
-  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate, await linkKeep()))}` : null
+  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, linkDay(b), await linkKeep()))}` : null
   return {
     number: i.number,
     status: i.status,

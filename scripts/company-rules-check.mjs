@@ -101,10 +101,10 @@ try {
   r = await put(tight)
   check(r.status === 403, `refused without two-step sign-in (${r.status})`)
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
-  r = await put({ ...tight, cardMaxMonths: 13 })
-  check(r.status === 422 && /a whole number from 1 month to 12 months/.test(r.text), `13 months is refused: a card can't pass 365 days in the database (${r.status} ${r.json?.statusMessage ?? ''})`)
-  r = await put({ ...tight, creditDaysMax: 61 })
-  check(r.status === 422 && /from 7 days to 60 days/.test(r.text), `61 days is refused (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await put({ ...tight, cardMaxMonths: 25 })
+  check(r.status === 422 && /a whole number from 1 month to 24 months/.test(r.text), `25 months is refused: a card can't pass 730 days in the database (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await put({ ...tight, creditDaysMax: 121 })
+  check(r.status === 422 && /from 7 days to 120 days/.test(r.text), `121 days is refused (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await put({ ...tight, creditLimitMinPesewas: 1_000_000, creditLimitMaxPesewas: 1_000_000 })
   check(r.status === 422 && /lowest must be below/.test(r.text), `a lowest at its highest is refused (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await put(tight)
@@ -150,6 +150,39 @@ try {
   check(r.status === 422 && /A card runs 6 months at most/.test(r.text), `new dates for it follow the 6 months (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await budget({ perPersonPesewas: 1_000 })
   check(r.status === 200, `the team budget saved again at GH₵10 is kept (${r.status} ${r.json?.statusMessage ?? ''})`)
+
+  console.log('== raised past the numbers as built, to the database\'s own (#687)')
+  const most = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 1_000_000_000, cardMaxMonths: 24, creditDaysMax: 120, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 1_000_000_000, cancelCharge: 'by_hand' }
+  r = await put(most, 'Company bounds check: raised')
+  check(r.status === 200, `raised to GH₵10,000,000, 24 months and 120 days (${r.status} ${r.json?.statusMessage ?? ''})`)
+  await settle()
+  const bigName = `Bounds Check ${randomUUID().slice(0, 6)} Ltd`
+  r = await admin('POST', `${B}/companies`, { name: bigName, defaultAllowancePesewas: 1_000_000_000 })
+  const big = r.json?.id
+  if (big) accountIds.push(big)
+  check(r.status === 200 && !!big, `a GH₵10,000,000 allowance saves, so the database takes it (${r.status} ${r.json?.statusMessage ?? ''})`)
+  // From 1 March 2027 over the leap day's year: the longest a 24-month card can be, 730 days
+  r = await admin('POST', `${B}/companies/${big}/cards`, { ...card, validFrom: '2027-03-01', validTo: '2029-02-28' })
+  const longCard = r.json?.id
+  check(r.status === 200 && !!longCard, `a two-year card saves (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('PUT', `${B}/companies/${big}/credit`, { credit: { days: 120, limitPesewas: 1_000_000_000 } })
+  check(r.status === 200, `120 days and GH₵10,000,000 of credit are granted (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await budget({ perPersonPesewas: 200_000_000 })
+  check(r.status === 200, `a team budget of GH₵2,000,000 a person saves (${r.status} ${r.json?.statusMessage ?? ''})`)
+
+  console.log('== lowered again: what was granted above the numbers as built is kept')
+  r = await put(was, 'Company bounds check: back to the start')
+  await settle()
+  r = await admin('PUT', `${B}/companies/${big}`, { name: bigName, tin: 'C0012345679', defaultAllowancePesewas: 1_000_000_000 })
+  check(r.status === 200, `the company saves a new TIN, its GH₵10,000,000 unchanged (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('PUT', `${B}/companies/${big}/cards/${longCard}`, { ...card, validFrom: '2027-03-01', validTo: '2029-02-28', note: 'Bounds check: two years' })
+  check(r.status === 200, `the two-year card takes a new note (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await budget({ perPersonPesewas: 200_000_000 })
+  check(r.status === 200, `the team budget saved again unchanged is kept (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const terms = (await db.query('SELECT credit_days, credit_limit_pesewas FROM corporate_account WHERE id = $1', [big])).rows[0]
+  check(terms?.credit_days === 120 && terms?.credit_limit_pesewas === 1_000_000_000, `its credit stands at 120 days and GH₵10,000,000 (${JSON.stringify(terms)})`)
+  r = await admin('PUT', `${B}/companies/${big}/credit`, { credit: { days: 90, limitPesewas: 1_000_000 } })
+  check(r.status === 422 && /Net days from 1 to 60/.test(r.text), `new terms of 90 days are refused (${r.status})`)
 
   console.log('== the change is audited with its reason')
   const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.companies' AND details LIKE '%"reason":"Company bounds check"%' AND details LIKE '%cardMaxMonths: 12 months → 6 months%'`)).rows[0].n

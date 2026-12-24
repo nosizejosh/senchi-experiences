@@ -135,6 +135,11 @@ try {
   check(!!onCredit && onCredit.details.includes(`"amountPesewas":${TOTAL}`) && onCredit.details.includes(inv), 'audited with the amount and the invoice')
   r = await admin('GET', `${B}/invoices/${inv}`)
   check(pdfText(r).includes(`On credit: due in full by ${dueA}.`) && !pdfText(r).includes('The deposit secures'), 'the invoice says the whole amount is due by its day')
+  // The link that pays outlasts the due day by the setting's days (60), not the trip's day (#687)
+  const lasts = text => { const exp = decodeURIComponent(text.match(/token=([^&\s)>"]+)/)?.[1] ?? '').split('.')[0]; return exp ? new Date(parseInt(exp, 36) * 1000).toISOString().slice(0, 10) : null }
+  check(lasts(pdfText(r)) === inDays(40 + 30 + 60), `its pay link works 60 days past the due day (${lasts(pdfText(r))}, due ${dueA})`)
+  r = await admin('GET', `${B}/bookings/${a.code}`)
+  check(lasts(r.json?.guestLink ?? '') === inDays(40 + 30 + 60), `so does the link staff copy (${lasts(r.json?.guestLink ?? '')})`)
 
   console.log('== the credit left')
   const b2 = await quoted(45)
