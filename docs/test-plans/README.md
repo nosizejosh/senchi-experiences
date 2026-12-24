@@ -53,33 +53,38 @@ As the owner, the day after P1's trip.
 
 | File | Plan | Live tests |
 | --- | --- | --- |
-| `ai-agents.md` | Senchi test plan: AI agents | 15 |
-| `back-office.md` | Senchi test plan: back office | 104 |
-| `booking-payment.md` | Senchi test plan: booking and payment | 160 |
-| `companies-invoices.md` | Senchi test plan: companies and invoices | 26 |
-| `concierge.md` | Senchi test plan: concierge | 28 |
-| `files-and-trust.md` | Senchi test plan: files and trust | 46 |
-| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 35 |
-| `groups.md` | Senchi test plan: groups | 71 |
-| `guest-booking.md` | Senchi test plan: guest booking | 79 |
+| `ai-agents.md` | Senchi test plan: AI agents | 14 |
+| `back-office.md` | Senchi test plan: back office | 141 |
+| `booking-payment.md` | Senchi test plan: booking and payment | 174 |
+| `companies-invoices.md` | Senchi test plan: companies and invoices | 83 |
+| `concierge.md` | Senchi test plan: concierge | 30 |
+| `files-and-trust.md` | Senchi test plan: files and trust | 50 |
+| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 34 |
+| `groups.md` | Senchi test plan: groups | 112 |
+| `guest-booking.md` | Senchi test plan: guest booking | 78 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
-| `help-whats-new.md` | Senchi test plan: Help and What's new | 54 |
+| `guides-creators.md` | Senchi test plan: guides and creators | 24 |
+| `help-whats-new.md` | Senchi test plan: Help and What's new | 57 |
+| `host-brand.md` | Senchi test plan: host brand | 18 |
+| `host-sign-up.md` | Senchi test plan: host sign-up | 28 |
 | `in-stay.md` | Senchi test plan: in-stay ordering | 36 |
-| `memories.md` | Senchi test plan: memories | 39 |
-| `motion-media.md` | Senchi test plan: motion and media | 48 |
-| `near-you.md` | Senchi test plan: near you | 13 |
-| `partner-logins.md` | Senchi test plan: partner logins | 30 |
-| `payouts.md` | Senchi test plan: payouts | 38 |
-| `planner.md` | Senchi test plan: the planner | 318 |
-| `reminders-offline.md` | Senchi test plan: reminders and offline | 35 |
-| `reports-guest-data.md` | Senchi test plan: reports and guest data | 26 |
-| `search-structured-data.md` | Senchi test plan: search and structured data | 18 |
+| `memories.md` | Senchi test plan: memories | 57 |
+| `motion-media.md` | Senchi test plan: motion and media | 53 |
+| `near-you.md` | Senchi test plan: near you | 35 |
+| `partner-logins.md` | Senchi test plan: partner logins | 38 |
+| `payouts.md` | Senchi test plan: payouts | 49 |
+| `planner.md` | Senchi test plan: the planner | 345 |
+| `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
+| `reports-guest-data.md` | Senchi test plan: reports and guest data | 43 |
+| `search-structured-data.md` | Senchi test plan: search and structured data | 17 |
 | `smoke.md` | Senchi test plan: smoke | 3 |
-| `taxes.md` | Senchi test plan: taxes | 38 |
+| `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
-| `theme-editing.md` | Senchi test plan: theme editing | 58 |
-| `trip-companion.md` | Senchi test plan: trip companion | 23 |
+| `theme-editing.md` | Senchi test plan: theme editing | 64 |
+| `trails.md` | Senchi test plan: treasure trails and Look around | 34 |
+| `trip-companion.md` | Senchi test plan: trip companion | 21 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
-| `weather.md` | Senchi test plan: weather | 37 |
+| `weather.md` | Senchi test plan: weather | 58 |
+| `whatsapp.md` | Senchi test plan: WhatsApp | 50 |
 
 The 14 plans that were Claude Docs moved here word for word on 16 Dec 2026 (#484); each old doc says where it went. The planner and two-step sign-in plans had no CSV, so their titles, minutes and access are first estimates: correct them here.

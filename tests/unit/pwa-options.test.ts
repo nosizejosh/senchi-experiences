@@ -80,7 +80,7 @@ describe('pwa-options (#33, D50)', () => {
     expect(nav('/offline.htm')).toBe(false)
     expect(nav('/offline.htm?x=1')).toBe(false)
     // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
-    for (const r of rules.filter(r => r.options.cacheName !== 'senchi-pages')) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
   })
   it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
     const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')

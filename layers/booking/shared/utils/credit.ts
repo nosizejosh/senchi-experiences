@@ -6,6 +6,9 @@ import type { Problem } from './corporate'
 import { cedis } from './receipt'
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
 
+/** The most one recorded bank transfer or payback can be: the database's own check on bank_transfer (#687, D289) */
+export const BANK_ENTRY_MAX_PESEWAS = 100_000_000
+
 /** A bank's reference as it is written on a statement: letters, digits, spaces and / - . _ # */
 export const BANK_REF_RE = /^[A-Za-z0-9 /._#-]{3,40}$/
 
@@ -71,12 +74,83 @@ export function creditRefusal(a: CreditAsk): string | null {
   return null
 }
 
-/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference */
-export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number }, today: string): string | null {
-  if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
-  if (['cancelled', 'refunded', 'expired'].includes(b.status)) return `This booking is ${b.status}; nothing more is due on it.`
+const ENDED = ['cancelled', 'refunded', 'expired']
+
+/** What a booking on credit is owed in all: its total, or once it has ended the cancellation charge the app invoiced (#632, D287), else nothing */
+export const owedInAll = (b: { status: string, totalPesewas: number | null, cancelChargePesewas: number | null }) => ENDED.includes(b.status) ? b.cancelChargePesewas ?? 0 : b.totalPesewas ?? 0
+
+export interface CreditCancelMoney {
+  /** What the terms keep, never more than the booking's total */
+  chargePesewas: number
+  /** Sent back through Paystack now, over its payments */
+  refundPesewas: number
+  /** Bank transfers above the charge: a person pays these back from the account */
+  backPesewas: number
+  /** Still owed on the charge */
+  leftPesewas: number
+}
+
+/**
+ * The money of cancelling a booking on credit (#632, D287). The company owes
+ * the charge its terms keep. Transfers cover it first, so that what goes back
+ * goes by Paystack wherever it can (the app sends that itself); only
+ * transfers above the whole charge are left for a person to pay back.
+ */
+export function creditCancelMoney(o: { termsKeepPesewas: number, paystackPesewas: number, transfersPesewas: number }): CreditCancelMoney {
+  const chargePesewas = Math.max(0, o.termsKeepPesewas)
+  const paystack = Math.max(0, o.paystackPesewas)
+  const transfers = Math.max(0, o.transfersPesewas)
+  const short = Math.max(0, chargePesewas - transfers)
+  return { chargePesewas, refundPesewas: Math.max(0, paystack - short), backPesewas: Math.max(0, transfers - chargePesewas), leftPesewas: Math.max(0, short - paystack) }
+}
+
+/**
+ * What Finance does itself when a cancellation is settled by hand (D254):
+ * Paystack's own refund is worked out without the transfers, so everything
+ * in above the charge is paid back by bank, or what is short is invoiced.
+ */
+export function byHandMoney(o: { termsKeepPesewas: number, paystackPesewas: number, transfersPesewas: number, refundPesewas: number }): CreditCancelMoney {
+  const chargePesewas = Math.max(0, o.termsKeepPesewas)
+  const held = Math.max(0, o.paystackPesewas - o.refundPesewas) + Math.max(0, o.transfersPesewas)
+  return { chargePesewas, refundPesewas: o.refundPesewas, backPesewas: Math.max(0, held - chargePesewas), leftPesewas: Math.max(0, chargePesewas - held) }
+}
+
+/**
+ * Bank transfers a cancelled booking still has to pay back (#632, D287):
+ * what is in above its charge, up to what came by bank. Paystack's part goes
+ * back by itself; one it refused counts here until it has gone.
+ */
+export const transfersToPayBack = (o: { chargePesewas: number | null, paystackPesewas: number, transfersPesewas: number }) =>
+  o.chargePesewas == null ? 0 : Math.max(0, Math.min(o.transfersPesewas, o.paystackPesewas + o.transfersPesewas - o.chargePesewas))
+
+/** The day a cancellation charge is due: the booking's own net days (its due day less the trip's last day) after the day it was cancelled */
+export function chargeDueOn(b: { onDate: string, nights: number | null, creditDueOn: string }, cancelledOn: string): string {
+  const net = Math.round((Date.parse(`${b.creditDueOn}T00:00:00Z`) - Date.parse(`${creditDueOn(b.onDate, b.nights, 0)}T00:00:00Z`)) / 86_400_000)
+  return addDays(cancelledOn, Math.max(1, net))
+}
+
+/** Why money paid back can't be recorded, in words, or null (#632, D287): after a cancellation the app settled, up to the transfers above its charge */
+export function paybackRefusal(t: { amountPesewas: number, sentOn: string, reference: string }, b: { settled: boolean, backPesewas: number }, today: string): string | null {
+  if (!b.settled || b.backPesewas <= 0) return 'There is no bank transfer to pay back on this booking.'
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
-  if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
+  if (t.amountPesewas > b.backPesewas) return `That is more than is to be paid back (${cedis(b.backPesewas)}).`
+  if (t.amountPesewas > BANK_ENTRY_MAX_PESEWAS) return `One entry is at most ${cedis(BANK_ENTRY_MAX_PESEWAS)}; record a larger one in parts, with the same reference.`
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.sentOn) || Number.isNaN(Date.parse(`${t.sentOn}T00:00:00Z`))) return 'Give the day it left the account.'
+  if (t.sentOn > today) return 'The day it left the account can\'t be in the future.'
+  if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'
+  return null
+}
+
+/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference. After a cancellation the app settled, up to what the trip had left (`roomPesewas`): money can reach the bank before the cancellation and be seen after it, and what is above the charge is then paid back (#632) */
+export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number, chargePesewas?: number | null, roomPesewas?: number }, today: string): string | null {
+  if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
+  if (ENDED.includes(b.status) && b.chargePesewas == null) return `This booking is ${b.status}; nothing more is due on it.`
+  if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
+  if (ENDED.includes(b.status)) {
+    if (t.amountPesewas > (b.roomPesewas ?? 0)) return `That is more than the trip had left to pay (${cedis(b.roomPesewas ?? 0)}).`
+  }
+  else if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
+  if (t.amountPesewas > BANK_ENTRY_MAX_PESEWAS) return `One entry is at most ${cedis(BANK_ENTRY_MAX_PESEWAS)}; record a larger one in parts, with the same reference.`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.receivedOn) || Number.isNaN(Date.parse(`${t.receivedOn}T00:00:00Z`))) return 'Give the day it reached the account.'
   if (t.receivedOn > today) return 'The day it reached the account can\'t be in the future.'
   if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'

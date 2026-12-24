@@ -3,7 +3,7 @@ import { PARTNER_TIMEOUT_QUEUE, sweepPartnerTimeouts } from '../utils/partnerAns
 import { notifyPartnerAsks } from '../utils/partnerPortal'
 import { notifyPartnerMoves, tellMoveAnswers } from '../utils/weatherPlans'
 import { endOrders, tellHostOrders, tellLateOrders, tellPartnerOrders } from '../utils/inStayOrders'
-import { endChanges, notifyChangeAsks, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
+import { askPartPayers, endChanges, notifyChangeAsks, refundEndedParts, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
 
 /**
  * Partner timeouts (#38, D80): every minute, an asked line on a paid booking
@@ -39,7 +39,7 @@ export default defineNitroPlugin((nitroApp) => {
           console.error('[bookings] Could not tell guests about move answers (#536):', String((err as Error)?.message ?? err).slice(0, 160))
         }
         // Weather changes (#590, D261): ending first, so a change past its deadline is never told as held
-        for (const [what, job] of [['end weather changes', endChanges], ['tell suppliers of weather changes', notifyChangeAsks], ['tell guests of weather changes', tellChangeEvents], ['tell staff of weather refunds to send', tellRefundsToSend]] as const) {
+        for (const [what, job] of [['end weather changes', endChanges], ['refund parts of ended weather changes', refundEndedParts], ['ask payers for their part of weather changes', askPartPayers], ['tell suppliers of weather changes', notifyChangeAsks], ['tell guests of weather changes', tellChangeEvents], ['tell staff of weather refunds to send', tellRefundsToSend]] as const) {
           try {
             for (const line of await job()) console.log(`[bookings] weather change ${line}`)
           }

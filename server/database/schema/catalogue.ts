@@ -60,6 +60,8 @@ export const theme = pgTable('theme', {
   policyPresetSlug: text('policy_preset_slug'),
   /** How a group's split is paid (#548, D192): 'full' (all at once by the deadline, the default when null) or 'deposit' (each share's deposit part by the deadline, the rest by the balance date) */
   splitPays: text('split_pays'),
+  /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D294) */
+  startDay: integer('start_day').notNull().default(6),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
   /** [{ product, partner, label, booking }] by slug */
@@ -76,6 +78,7 @@ export const theme = pgTable('theme', {
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   check('theme_split_pays_check', sql`${t.splitPays} is null or ${t.splitPays} in ('full', 'deposit')`),
+  check('theme_start_day_check', sql`${t.startDay} between 0 and 6`),
   check('theme_status_check', sql`${t.status} in ('bookable', 'interest', 'hidden')`),
   check('theme_booking_mode_check', sql`${t.bookingMode} is null or ${t.bookingMode} in ('instant', 'on_request', 'quote', 'mixed')`)
 ])
@@ -195,7 +198,7 @@ export const partnerProfile = pgTable('partner_profile', {
     .notNull()
     .unique()
     .references(() => organization.id, { onDelete: 'cascade' }),
-  /** cruise | restaurant | resort | lodge | driver | cook | other */
+  /** One of PARTNER_TYPES (layers/catalogue/shared/utils/partnerTypes.ts) */
   partnerType: text('partner_type').notNull(),
   /** Business WhatsApp number for partner notices (D10); a business contact, not a guest's */
   whatsappContact: text('whatsapp_contact'),
@@ -209,12 +212,19 @@ export const partnerProfile = pgTable('partner_profile', {
   payoutMethod: text('payout_method'),
   /** The payout gateway's recipient code. Never an account or phone number */
   payoutRecipientRef: text('payout_recipient_ref'),
+  /** Paystack's subaccount code for the same account (#67, D290): a guest's payment is split to it at checkout. Never an account or phone number */
+  payoutSubaccountRef: text('payout_subaccount_ref'),
+  /** How a person recognises the account: the network and the number's last three digits ("MTN ••• 567"), never more (#67) */
+  payoutHint: text('payout_hint'),
+  /** When the account was last set, and from when it can be paid: an account the partner changed itself waits (System → Payments, #67) */
+  payoutChangedAt: timestamp('payout_changed_at', { withTimezone: true }),
+  payoutUsableFrom: timestamp('payout_usable_from', { withTimezone: true }),
   /** onboarding | active | paused | ended */
   status: text('status').notNull().default('onboarding'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  check('partner_profile_type_check', sql`${t.partnerType} in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other')`),
+  check('partner_profile_type_check', sql`${t.partnerType} in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'photographer', 'banner', 'food_trays', 'laundry', 'other')`),
   check('partner_profile_status_check', sql`${t.status} in ('onboarding', 'active', 'paused', 'ended')`),
   check('partner_profile_payout_method_check', sql`${t.payoutMethod} is null or ${t.payoutMethod} in ('mobile_money', 'bank')`)
 ])
@@ -244,6 +254,8 @@ export const product = pgTable('product', {
   photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
   /** Photos by link, first is the cover (#193). Null until set: only then may the seed add stock photos for testing; [] means none on purpose (#50) */
   photos: jsonb('photos').$type<{ src: string, alt: string, credit?: string }[]>(),
+  /** Places to look around before booking (#137, D308): 360 photos, panoramas or wide photos by link. Null until set, as photos are; checked by cleanScenes() */
+  scenes: jsonb('scenes').$type<{ name: string, src: string, alt: string, credit?: string, spread: number }[]>(),
   /** per_person | group | car | night */
   priceBasis: text('price_basis').notNull(),
   /** What we pay the partner per unit (net_rate basis) */
@@ -288,6 +300,13 @@ export const product = pgTable('product', {
   bagsPerCar: smallint('bags_per_car'),
   childSeats: smallint('child_seats'),
   pickupWaitMinutes: smallint('pickup_wait_minutes'),
+  /**
+   * Drops off at the airport for the flight home (#644, D298): a car transfer that asks each
+   * departure for its flight, like a pick-up; dropoff_lead_minutes is how long before the flight
+   * it gets there (System → Planner's when null). A product is a pick-up or a drop-off, not both
+   */
+  airportDropoff: boolean('airport_dropoff').notNull().default(false),
+  dropoffLeadMinutes: smallint('dropoff_lead_minutes'),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -345,6 +364,8 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
+  // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D298)
+  check('product_airport_dropoff_check', sql`(not ${t.airportDropoff} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and not ${t.airportPickup})) and (${t.dropoffLeadMinutes} is null or ${t.dropoffLeadMinutes} between 60 and 360)`),
   // Only a transfer priced by the car picks up from the airport (#540, D262)
   check('product_airport_pickup_check', sql`(not ${t.airportPickup} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.bagsPerCar} is null or ${t.bagsPerCar} between 1 and 20) and (${t.childSeats} is null or ${t.childSeats} between 0 and 20) and (${t.pickupWaitMinutes} is null or ${t.pickupWaitMinutes} between 0 and 180)`),
   check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),
@@ -385,6 +406,79 @@ export const scheduleRule = pgTable('schedule_rule', {
   check('schedule_rule_min_nights_check', sql`${t.minNights} is null or ${t.minNights} between 1 and 30`),
   check('schedule_rule_days_check', sql`cardinality(${t.daysOfWeek}) > 0 and ${t.daysOfWeek} <@ array[0,1,2,3,4,5,6]::smallint[]`),
   check('schedule_rule_dates_check', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`)
+])
+
+/** What a partner writes for one experience (#138, D292); checked by `listingProblems()` (partnerListing.ts) */
+export interface ListingDetails {
+  name: string
+  description: string
+  kind: 'experience' | 'meal' | 'add_on'
+  priceBasis: 'per_person' | 'group'
+  /** The partner's own price per unit: its net rate, or its public price when the agreement is a commission */
+  pricePesewas: number | null
+  included: string[]
+  excluded: string[]
+  meetingPoint: string
+  durationMinutes: number | null
+  minGuests: number
+  maxGuests: number | null
+  noticeHours: number
+  outdoors: boolean
+  /** When it runs, for a new one: 0 = Sunday … 6 = Saturday, 'HH:MM', and how many guests (or groups, priced by the group) at each time. A change to one on sale leaves its days alone */
+  days: number[]
+  times: string[]
+  places: number | null
+}
+
+/**
+ * A partner's own listing (#138, D292): a new experience, or a change to one
+ * of its products, written by the partner and decided by the host. It is
+ * never on sale itself: accepting it writes the host's product, which is
+ * published only through the usual checks. Owned by the host
+ * (organization_id); the partner reads its own through the server.
+ */
+export const partnerListing = pgTable('partner_listing', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  partnerOrganizationId: uuid('partner_organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  partnershipId: uuid('partnership_id').notNull(),
+  /** The product it changes; null for a new one until it is accepted, then the product it became */
+  productId: uuid('product_id'),
+  /** new | change */
+  kind: text('kind').notNull(),
+  /** draft | submitted | changes | accepted | declined */
+  status: text('status').notNull().default('draft'),
+  details: jsonb('details').$type<ListingDetails>().notNull(),
+  /** A change: the product as it was when the partner started it, so accepting it writes only what the partner changed */
+  base: jsonb('base').$type<ListingDetails>(),
+  /** What the price in `details` is: the net rate, or the public price on a commission. An agreement that changed since refuses the answer */
+  rateBasis: text('rate_basis').notNull(),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  /** The host's decision and the note the partner reads */
+  decisionNote: text('decision_note'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  // The agreement must link this host and this partner, and the product must be this host's
+  foreignKey({
+    name: 'partner_listing_partnership_match_fk',
+    columns: [t.partnershipId, t.organizationId, t.partnerOrganizationId],
+    foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'partner_listing_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  index('partner_listing_host_idx').on(t.organizationId, t.status),
+  index('partner_listing_partner_idx').on(t.partnerOrganizationId, t.status),
+  // One change to a product at a time
+  uniqueIndex('partner_listing_open_change_idx').on(t.productId).where(sql`${t.status} in ('draft', 'submitted', 'changes')`),
+  check('partner_listing_kind_check', sql`${t.kind} in ('new', 'change') and (${t.kind} = 'new' or ${t.productId} is not null)`),
+  check('partner_listing_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'accepted', 'declined')`)
 ])
 
 /** Schedule exception: a closed date or changed capacity for one product */
@@ -467,6 +561,40 @@ export const productSaveDay = pgTable('product_save_day', {
   }).onDelete('cascade'),
   uniqueIndex('product_save_day_product_date_idx').on(t.productId, t.onDate),
   check('product_save_day_counts_check', sql`${t.saves} >= 0 and ${t.unsaves} >= 0`)
+])
+
+/**
+ * The treasure trail of one product (#128, D306): stories and viewpoints
+ * pinned to places on a walk or a boat trip. `draft` is what the host or the
+ * supplying partner is writing; `live` is the copy guests see, written only
+ * when the host publishes (null: not published). `version` goes up with each
+ * save or publish, so two people can't overwrite each other. Nothing about
+ * guests: what a phone has found stays on the phone. The host's and the
+ * supplier's members read (RLS); only the server writes.
+ */
+export const trail = pgTable('trail', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  draft: jsonb('draft').$type<Record<string, unknown>>().notNull(),
+  live: jsonb('live').$type<Record<string, unknown>>(),
+  version: integer('version').notNull().default(1),
+  updatedBy: uuid('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  publishedBy: uuid('published_by').references(() => user.id, { onDelete: 'set null' }),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('trail_product_unique').on(t.productId),
+  foreignKey({
+    name: 'trail_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  check('trail_version_check', sql`${t.version} >= 1`),
+  check('trail_published_check', sql`(${t.live} is null) = (${t.publishedAt} is null)`)
 ])
 
 /**

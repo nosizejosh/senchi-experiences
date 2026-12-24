@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product } from '~~/server/database/schema'
+import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
@@ -10,7 +10,9 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
 import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
-import { bump, changeRoster, checkPlan, endsOn, groupPhone, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
+import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
+import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
+import { bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -27,6 +29,8 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('organiser'), member: ID }),
   z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() }),
   // Who is coming (#100, D176)
+  // My own flight in or home (#644, D298); null takes it back
+  z.object({ do: z.literal('flight'), way: z.enum(['in', 'out']), flight: z.object({ flight: z.string().max(12), at: z.string().max(5), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.number(), childSeats: z.number(), bags: z.number() }).nullable() }),
   z.object({ do: z.literal('coming') }),
   z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
   z.object({ do: z.literal('drop'), person: ID }),
@@ -74,6 +78,9 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   them off (`drop`). The group size and each stop's headcount follow on
  *   the server, so the prices do; a change that would leave a stop with
  *   nobody is 409.
+ * - flights (#644, D298): any member gives, changes or takes back their own
+ *   flight in or home (`flight`); only they and the organisers are shown it.
+ *   Refused once the trip is booked: the cars are booked from what was given.
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -283,6 +290,30 @@ export default defineEventHandler(async (event) => {
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
         if (gone.length) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), inArray(groupQuestion.stop, gone), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+    case 'flight': {
+      let next: MemberFlight | null = null
+      if (a.flight) {
+        const { maxBags } = await rulesNow(PICKUP_RULES)
+        const f = cleanArrival({ ...a.flight, day: 0 }, { guests: g.plan.guests, nights: 0, maxBags })
+        if (!f) throw bad(`Say how many of the group are on it, 1 to ${g.plan.guests}.`)
+        const gap = arrivalMissing({ ...f, ...(a.way === 'out' ? { out: true as const } : {}) })
+        if (gap) throw bad(`${gap}.`)
+        if (a.flight.bags > maxBags) throw bad(`At most ${maxBags} big bags on one flight.`)
+        if (flightDay(g.plan, a.way, a.flight.date) == null) throw bad(a.way === 'in' ? 'Pick one of the trip\'s days for your flight in.' : 'Pick one of the trip\'s days, or the morning after, for your flight home.')
+        next = { flight: f.flight, at: f.at, date: a.flight.date, people: f.people, childSeats: f.childSeats, bags: f.bags }
+      }
+      await db.transaction(async (tx) => {
+        // Under the plan's lock: a booking made meanwhile has its cars already
+        await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        if (await linkedBooking(tx, g.id)) throw conflict('The trip is booked, cars included. Tell an organiser about your flight, so they can tell the host.')
+        const [row] = await tx.select({ flights: groupMember.flights }).from(groupMember).where(and(eq(groupMember.id, me.id), isNull(groupMember.leftAt)))
+        if (!row) throw notFound()
+        const { [a.way]: _was, ...rest } = row.flights ?? {}
+        const flights = next ? { ...rest, [a.way]: next } : rest
+        await tx.update(groupMember).set({ flights: Object.keys(flights).length ? flights : null }).where(eq(groupMember.id, me.id))
       })
       return await done()
     }

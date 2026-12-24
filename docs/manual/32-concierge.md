@@ -18,6 +18,8 @@ It ships off. Turn it on only when all three are done:
 
 Then in Railway → the service → Variables: `NUXT_CONCIERGE_ENABLED` = `true` and `NUXT_CONCIERGE_API_KEY` = the provider's key; `NUXT_CONCIERGE_PROVIDER` and `NUXT_CONCIERGE_MODEL` if the test chose a model other than Claude Haiku 5.5. The service restarts in about a minute. To turn it off, set `NUXT_CONCIERGE_ENABLED` to `false`: guests get the planner as before.
 
+**On WhatsApp** it needs one more switch, `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, and WhatsApp itself on ([35 WhatsApp](35-whatsapp.md)). Run the model test on its WhatsApp instructions first (#716). The same cap and limits count both, and its conversations there are listed in System → Concierge too.
+
 ## System → Concierge
 
 Sys-admins only.
@@ -25,8 +27,8 @@ Sys-admins only.
 - **On for guests / Off for guests**, and why it's off: the switch, no key, or the month's cap.
 - The provider, the model, and whether the key and switch are set (never the key itself).
 - **Spent this month** in cedis against the cap, with a bar; conversations and guest messages; how many changed a plan or gave a link; how many fell back to the planner because the provider failed or took over 20 seconds (by default).
-- **Budget and rates**: the monthly cap (GH₵500 to start), the percent at which the attention emails get a note (80%), and the model's prices in US dollars per million tokens with the cedi rate they're counted at. **Review and save** shows each change and asks why; saving needs two-step sign-in, and the history keeps who, when and why. The rates are the model's: change them when the model changes.
-- **Last 30 days**: each conversation's last message, occasion, number of messages, how it ended (changed the plan, gave a plan link, asked for a person, English only, hit the limit, fell back) and its cost. **Read** opens it: the guest's words as the AI got them (phone numbers, emails and codes already taken out), each tool's answer in short, and the replies. Every read is recorded in the audit log. Conversations are deleted 30 days after their last message.
+- **Budget and rates**: the monthly cap (GH₵500 to start), the percent at which the attention emails get a note (80%), the model's prices in US dollars per million tokens and what Meta charges for a WhatsApp reply (US$0.004 to start), with the cedi rate they're counted at. **Review and save** shows each change and asks why; saving needs two-step sign-in, and the history keeps who, when and why. The rates are the model's: change them when the model changes.
+- **Conversations kept**: each conversation's last message, occasion, number of messages, how it ended (changed the plan, gave a plan link, asked for a person, English only, hit the limit, fell back) and its cost. **Read** opens it: the guest's words as the AI got them (phone numbers, emails and codes already taken out), each tool's answer in short, and the replies. Every read is recorded in the audit log. Conversations are deleted 30 days after their last message, by default ([Guests and data](19-reports-and-guest-data.md#how-long-data-is-kept) sets it).
 
 ## The cap
 

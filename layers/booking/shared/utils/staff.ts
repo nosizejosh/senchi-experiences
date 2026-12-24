@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<string, { label: string, color: 'neutral' | 'i
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const plusDays = (day: string, n: number) => isoDay(new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000))
 
-/** When Today calls things late or near (System → Bookings, #657): a quote request unanswered `quoteLateHours` is late (the PRD: nothing waits silently); balances show `balanceAheadDays` before they fall due */
+/** When Today calls things late or near (the host's own, else System → Bookings, #657, #674): a quote request unanswered `quoteLateHours` is late (the PRD: nothing waits silently); balances show `balanceAheadDays` before they fall due */
 export interface TodayRules { quoteLateHours: number, balanceAheadDays: number }
 
 export interface TodayLine { label: string, asked: boolean, status: string, partnerDueAt: string | Date | null }
@@ -69,6 +69,8 @@ export interface Today {
   trips: TodayItem[]
   /** In-stay orders to do, and money to send back for one that couldn't be (#66, D311) */
   orders: Array<TodayItem & { item: string, owed: boolean, amountPesewas: number }>
+  /** Guests waiting for a person on WhatsApp (#61, D302), added by the route for those who may answer */
+  chats?: TodayItem[]
   /** How many are late across every list */
   late: number
 }

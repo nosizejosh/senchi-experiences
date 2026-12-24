@@ -89,6 +89,8 @@ export interface PickupRules {
   [k: string]: number | string
   /** Minutes from landing to the car leaving, when the partner doesn't say */
   waitMinutes: number
+  /** A drop-off gets to the airport this long before the flight, when the partner doesn't say (#644) */
+  leadMinutes: number
   /** Big bags a car, when the product doesn't say */
   bagsPerCar: number
   /** Arrivals one pick-up takes */
@@ -97,29 +99,18 @@ export interface PickupRules {
   maxBags: number
 }
 
-export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
+export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, leadMinutes: 180, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
 
-/** The deck and the planner's first day (`deck.ts`, `stayDates.ts`) */
+/** The keep-or-skip deck (`deck.ts`). Each occasion's first day is the theme's own, set in System → Themes (#679, D294) */
 export interface DeckRules {
   [k: string]: number | string
   /** Cards in the keep-or-skip deck */
   deckMax: number
-  /** The weekday a plan starts on when the guest hasn't chosen (0 Sunday to 6 Saturday), by occasion (#167, D187) */
-  businessTripStart: string
-  romanticWeekendStart: string
-  funeralWeekendStart: string
-  otherStart: string
 }
 
-export const DECK_DEFAULTS: DeckRules = { deckMax: 10, businessTripStart: '2', romanticWeekendStart: '5', funeralWeekendStart: '5', otherStart: '6' }
+export const DECK_DEFAULTS: DeckRules = { deckMax: 10 }
 
 /** Everything a planner page needs, as `GET /api/planner-rules` sends it */
 export interface PlannerRules { day: DayRules, road: RoadRules, pickup: PickupRules, deck: DeckRules }
 
 export const PLANNER_DEFAULTS: PlannerRules = { day: DAY_DEFAULTS, road: ROAD_DEFAULTS, pickup: PICKUP_DEFAULTS, deck: DECK_DEFAULTS }
-
-/** The weekday an occasion's plan starts on when the guest hasn't chosen (0 Sunday to 6 Saturday) */
-export function startDayFor(slug: string | undefined, deck: DeckRules = DECK_DEFAULTS): number {
-  const v = slug === 'business-trip' ? deck.businessTripStart : slug === 'romantic-weekend' ? deck.romanticWeekendStart : slug === 'funeral-weekend' ? deck.funeralWeekendStart : deck.otherStart
-  return Number(v)
-}

@@ -66,7 +66,7 @@ export interface BookingPolicySnapshot {
   splitPays?: 'full' | 'deposit'
 }
 
-/** An airport pick-up's arrival on its line (#540, D262): flight like "KL 589", landing 'HH:MM' Ghana time */
+/** An airport pick-up's arrival on its line (#540, D262): flight like "KL 589", landing 'HH:MM' Ghana time; or a drop-off's departure (#644, D298) */
 export interface LineArrival {
   /** Removed when the guest is forgotten (#348) */
   flight?: string
@@ -74,6 +74,10 @@ export interface LineArrival {
   people: number
   childSeats: number
   bags: number
+  /** A drop-off for the flight home (#644): `at` is when the flight leaves; the line starts when the car does */
+  out?: true
+  /** The flight leaves the day after the car does (just after midnight, or early) */
+  nextDay?: true
 }
 
 /** A stop's forecast as last checked (#135, D181) */
@@ -178,6 +182,13 @@ export const booking = pgTable('booking', {
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
+  /**
+   * Cancelled on credit with the app invoicing the charge (#632, D287): what the terms keep, 0 for nothing; the day it is
+   * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
+   */
+  cancelChargePesewas: integer('cancel_charge_pesewas'),
+  /** The company's reminders about it (#633, D286): one before the due day, one after, each with what became of it; no address */
+  creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   corporateAccountId: uuid('corporate_account_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -201,6 +212,7 @@ export const booking = pgTable('booking', {
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
+  check('booking_cancel_charge_check', sql`${t.cancelChargePesewas} is null or (${t.cancelChargePesewas} >= 0 and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   foreignKey({
     name: 'booking_corporate_account_same_org_fk',
@@ -436,7 +448,9 @@ export const payment = pgTable('payment', {
   weatherChangeId: uuid('weather_change_id'),
   /** The in-stay order this pays for (#66, D310): applied only once the server has verified it; never part of the trip's own money */
   stayOrderId: uuid('stay_order_id'),
-  /** Owed back in full but left for a person to refund (System → Weather, D268): it counts as nothing on the booking until the host's owners or admins refund it */
+  /** The organiser paid every part of that change still open, not only their own (#642, D288) */
+  coversRest: boolean('covers_rest').notNull().default(false),
+  /** Counts as nothing on the booking: owed back in full and left for a person to refund (System → Weather, D268), or one person's part of a weather change waiting for the others' (#642, D288) */
   refundHeldAt: timestamp('refund_held_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -475,6 +489,8 @@ export const paymentRefund = pgTable('payment_refund', {
   amountPesewas: integer('amount_pesewas').notNull(),
   /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
+  /** The weather change that lowered the payer's share by this much (#642, D288), so it no longer counts toward it; null for any other refund */
+  weatherChangeId: uuid('weather_change_id'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
@@ -715,7 +731,9 @@ export const payout = pgTable('payout', {
   whtKind: text('wht_kind'),
   whtRateBp: integer('wht_rate_bp').notNull().default(0),
   withheldPesewas: integer('withheld_pesewas').notNull().default(0),
-  /** manual (mobile money by hand) | paystack (pay now) */
+  /** Already with the partner: what Paystack split to it at checkout for these stops (#67, D290; the sum of its payout_credit rows). Left to pay = amount − withheld − split */
+  splitPesewas: integer('split_pesewas').notNull().default(0),
+  /** manual (mobile money by hand) | paystack (pay now); null while owed, and for one paid whole at checkout (#67) */
   method: text('method'),
   /** The mobile-money reference typed by hand, or our Paystack transfer reference */
   reference: text('reference'),
@@ -743,6 +761,7 @@ export const payout = pgTable('payout', {
   check('payout_method_check', sql`${t.method} is null or ${t.method} in ('manual', 'paystack')`),
   check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
   check('payout_withheld_check', sql`${t.withheldPesewas} >= 0 and ${t.withheldPesewas} <= ${t.amountPesewas} and ${t.whtRateBp} between 0 and 3000`),
+  check('payout_split_check', sql`${t.splitPesewas} >= 0 and ${t.splitPesewas} <= ${t.amountPesewas} - ${t.withheldPesewas}`),
   check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
 ])
 
@@ -786,6 +805,83 @@ export const payoutItem = pgTable('payout_item', {
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
   check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+])
+
+/**
+ * A partner's share of one guest payment, split to its Paystack subaccount
+ * at checkout (#67, D290): one row per payment and stop, made before Paystack
+ * is asked. It counts as money the partner has only once Paystack's own record
+ * of the payment shows the share (`settled`).
+ */
+export const paymentSplit = pgTable('payment_split', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host whose booking it is */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  paymentId: uuid('payment_id').notNull(),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  partnerOrganizationId: uuid('partner_organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** Paystack's subaccount code the share went to, as it was then */
+  subaccountRef: text('subaccount_ref').notNull(),
+  /** The share sent: units × rate, less the withholding tax worked out that day */
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** pending (the guest hasn't paid) | settled (Paystack's record shows it) | unclear (paid, but the record doesn't show it: a person checks) | not_made (checked: no split) | returned (the partner or Paystack gave it back) */
+  status: text('status').notNull().default('pending'),
+  /** What Paystack's record said, or why a person settled it; no personal data */
+  note: text('note'),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('payment_split_id_org_unique').on(t.id, t.organizationId),
+  unique('payment_split_payment_line_unique').on(t.paymentId, t.bookingLineId),
+  index('payment_split_line_idx').on(t.bookingLineId),
+  index('payment_split_partner_idx').on(t.organizationId, t.partnerOrganizationId),
+  foreignKey({
+    name: 'payment_split_payment_same_org_fk',
+    columns: [t.paymentId, t.organizationId],
+    foreignColumns: [payment.id, payment.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_split_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('restrict'),
+  check('payment_split_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_split_status_check', sql`${t.status} in ('pending', 'settled', 'unclear', 'not_made', 'returned')`)
+])
+
+/**
+ * How much of a settled split a payout has counted as already paid (#67,
+ * D290). A payout's rows are worked out again on every build while it is
+ * owed, and stand once it is sent or paid.
+ */
+export const payoutCredit = pgTable('payout_credit', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  payoutId: uuid('payout_id').notNull(),
+  paymentSplitId: uuid('payment_split_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('payout_credit_once_unique').on(t.payoutId, t.paymentSplitId),
+  index('payout_credit_split_idx').on(t.paymentSplitId),
+  foreignKey({
+    name: 'payout_credit_payout_same_org_fk',
+    columns: [t.payoutId, t.organizationId],
+    foreignColumns: [payout.id, payout.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payout_credit_split_same_org_fk',
+    columns: [t.paymentSplitId, t.organizationId],
+    foreignColumns: [paymentSplit.id, paymentSplit.organizationId]
+  }).onDelete('restrict'),
+  check('payout_credit_amount_check', sql`${t.amountPesewas} > 0`)
 ])
 
 /**
@@ -934,6 +1030,8 @@ export interface InvoiceContent {
   note?: string | null
   /** The payer whose share this bills (1, the company, on a team trip split by its budget); absent: the whole booking */
   share?: { payer: number } | null
+  /** The cancellation charge of a booking on credit (#632, D287), not the trip */
+  cancellation?: true
 }
 
 /**
@@ -1006,6 +1104,16 @@ export interface WeatherChangeSupplier {
 export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, supplier?: string, answer?: 'yes' | 'no' }
 
 /**
+ * One payer's part of a dearer change on a booking paid in shares (#642,
+ * D288), when each pays theirs: set on the last yes. `paymentId` once the
+ * server verified a payment for it; `paidById` when the organiser paid it
+ * for them.
+ */
+export interface WeatherChangePart { payerId: string, number: number, payPesewas: number, paymentId: string | null, paidById?: string }
+/** What a cheaper change sends back of one payment of a booking paid in shares (#642, D288): each payer's own money, by what they paid above their new share */
+export interface WeatherChangeBack { payerId: string, paymentId: string, amountPesewas: number }
+
+/**
  * A weather change the guest asked for (#590, D261): an outdoor stop moved to
  * the next day (with one more night at the stay on a trip's last day) or
  * swapped for an indoor stop of the same host. Priced by the server when
@@ -1069,6 +1177,10 @@ export const weatherChange = pgTable('weather_change', {
   endedAt: timestamp('ended_at', { withTimezone: true }),
   /** The payment that paid the difference and applied it; any other successful payment for this change is refunded */
   appliedPaymentId: uuid('applied_payment_id'),
+  /** Booking paid in shares and each pays their part (#642, D288): the parts, set on the last yes. A part's payment is held (`payment.refund_held_at`) until every part is in. Null when one person pays */
+  parts: jsonb('parts').$type<WeatherChangePart[]>(),
+  /** Booking paid in shares (#642, D288): what goes back of whose payment, set when it applied. Null on any other booking */
+  backs: jsonb('backs').$type<WeatherChangeBack[]>(),
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
@@ -1115,7 +1227,9 @@ export const bankTransfer = pgTable('bank_transfer', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
-  /** The day it reached the account */
+  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D287) */
+  direction: text('direction').notNull().default('in'),
+  /** The day it reached the account, or left it when it was paid back */
   receivedOn: date('received_on').notNull(),
   /** The bank's reference for it */
   bankReference: text('bank_reference').notNull(),
@@ -1133,6 +1247,7 @@ export const bankTransfer = pgTable('bank_transfer', {
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('restrict'),
   index('bank_transfer_booking_idx').on(t.bookingId),
+  check('bank_transfer_direction_check', sql`${t.direction} in ('in', 'out')`),
   check('bank_transfer_amount_check', sql`${t.amountPesewas} > 0 and ${t.amountPesewas} <= 100000000`),
   check('bank_transfer_status_check', sql`${t.status} in ('received', 'reversed') and (${t.status} = 'reversed') = (${t.reversedAt} is not null)`),
   check('bank_transfer_text_check', sql`char_length(${t.bankReference}) between 3 and 40 and coalesce(char_length(${t.reverseReason}), 0) <= 300`)

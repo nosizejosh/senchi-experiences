@@ -8,7 +8,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
  * kept, with the words it showed, when it brings a valid signature. Words the
  * site never showed have none, so they are still refused (D133).
  *
- * The privacy notice's version the page was built with (D133, PRIVACY_VERSION)
+ * The privacy notice's version the page was built with (D133, `privacyVersion()`)
  * is signed too, and stored with the sign-up, so a release in between can't
  * file old words under a new version.
  *
@@ -28,7 +28,8 @@ function key(): Buffer | null {
 const sign = (k: Buffer, slug: string, sentence: string, iat: string, version: string) =>
   createHmac('sha256', k).update(`consent:${slug}:${iat}:${version}:${sentence.trim()}`).digest('base64url').slice(0, 32)
 
-const VERSION = /^[a-z]+-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/
+// The second fingerprint is the periods the notice quoted, when they weren't the defaults (#664)
+const VERSION = /^[a-z]+-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(-[0-9a-f]{8})?$/
 
 /** The page's signature for `sentence` on the occasion `slug` under privacy `version`; null when the server has no secret */
 export function consentToken(slug: string, sentence: string, version: string, now = Date.now()): string | null {

@@ -28,9 +28,17 @@ export function checker() {
  * now; `transferMode` says how a new transfer answers: 'otp' (Paystack holds
  * it for the code, as with approval on), 'success', 'refuse' (a 400) or
  * 'silent' (no answer: the check must not send again blind). The code is 123456.
+ * Split payouts (#67): `subaccounts` records each one made; a charge whose
+ * checkout asked for a split answers with those shares on verify, as Paystack's
+ * split object, unless the charge says `split: null` (the record shows none).
+ * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
  */
 export async function fakePaystack(sk) {
-  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
+  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, refuseSplits: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
+  const splitOf = (ref, c) => {
+    const shares = c.split === undefined ? state.inits.findLast(i => i.reference === ref)?.split?.subaccounts : c.split
+    return shares?.length ? { shares: { subaccounts: shares.map(s => ({ subaccount_code: s.subaccount, amount: s.share })) } } : {}
+  }
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', c => { body += c })
@@ -43,7 +51,7 @@ export async function fakePaystack(sk) {
         const ref = decodeURIComponent(verify[1])
         const c = state.charges.get(ref)
         if (!c) return send(400, { status: false, message: 'Transaction reference not found' })
-        return send(200, { status: true, message: 'ok', data: { status: c.status, amount: c.amount, currency: c.currency ?? 'GHS', reference: ref, id: c.id, paid_at: c.paidAt ?? new Date().toISOString(), channel: 'mobile_money', metadata: {} } })
+        return send(200, { status: true, message: 'ok', data: { status: c.status, amount: c.amount, currency: c.currency ?? 'GHS', reference: ref, id: c.id, paid_at: c.paidAt ?? new Date().toISOString(), channel: 'mobile_money', metadata: {}, split: splitOf(ref, c) } })
       }
       if (url.pathname === '/transaction' && req.method === 'GET') {
         state.listCalls.push(Object.fromEntries(url.searchParams))
@@ -67,6 +75,7 @@ export async function fakePaystack(sk) {
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {
         const b = JSON.parse(body)
+        if (b.split && state.refuseSplits) return send(400, { status: false, message: 'Invalid Split Configuration' })
         state.inits.push(b)
         return send(200, { status: true, message: 'Authorization URL created', data: { authorization_url: `https://checkout.paystack.test/${b.reference}`, access_code: `ac_${b.reference}`, reference: b.reference } })
       }
@@ -75,6 +84,13 @@ export async function fakePaystack(sk) {
         const code = `RCP_${state.nextId++}`
         state.recipients.push({ code, ...b })
         return send(201, { status: true, message: 'Transfer recipient created successfully', data: { recipient_code: code, type: b.type } })
+      }
+      if (url.pathname === '/subaccount' && req.method === 'POST') {
+        const b = JSON.parse(body)
+        if (state.refuseSubaccounts) return send(400, { status: false, message: 'Account details are invalid' })
+        const code = `ACCT_${state.nextId++}`
+        state.subaccounts.push({ code, ...b })
+        return send(201, { status: true, message: 'Subaccount created', data: { subaccount_code: code, business_name: b.business_name, active: true } })
       }
       if (url.pathname === '/transfer' && req.method === 'POST') {
         const b = JSON.parse(body)
@@ -137,7 +153,7 @@ export function person(H) {
     const text = await res.text()
     let json = null
     try { json = JSON.parse(text) } catch { /* empty */ }
-    return { status: res.status, text, json, disposition: res.headers.get('content-disposition') }
+    return { status: res.status, text, json, disposition: res.headers.get('content-disposition'), location: res.headers.get('location') }
   }
 }
 

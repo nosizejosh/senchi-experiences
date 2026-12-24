@@ -1,7 +1,7 @@
 ---
 title: Using Help and What's new
 order: 16
-audience: [tester, host, partner]
+audience: [tester, host, partner, applicant]
 ---
 
 # Using Help and What's new

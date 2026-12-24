@@ -5,18 +5,22 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
-import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
+import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, chargeInvoice, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
-import { COMPANY_DEFAULTS, COMPANY_RULES } from '../../shared/utils/companyRules'
+import { COMPANY_LIMITS, COMPANY_RULES } from '../../shared/utils/companyRules'
+import { chargeDueOn, owedInAll } from '../../shared/utils/credit'
+import { daysBefore } from '../../../catalogue/shared/utils/cancellation'
+import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -113,9 +117,9 @@ export async function tripsOf(orgId: string, accountId: string) {
     select b.code, b.on_date::text as on_date, b.status, b.total_pesewas - b.in_stay_pesewas as total_pesewas, b.guests,
       (b.team_budget is not null and b.split is not null) as team,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
-        from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null
+        from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
-      + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
+      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
       b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
     from booking b where b.corporate_account_id = ${accountId}::uuid and b.organization_id = ${orgId}::uuid
     order by b.on_date desc, b.created_at desc limit 100`)
@@ -133,10 +137,10 @@ export async function tripsOf(orgId: string, accountId: string) {
 export async function saveAccount(orgId: string, id: string | null, input: AccountInput, by: string) {
   const a = tidyAccount(input)
   const db = getAdminDB()
-  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (the defaults)
+  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (#687)
   const [was] = id ? await db.select({ allowance: corporateAccount.defaultAllowancePesewas }).from(corporateAccount).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).limit(1) : []
   const kept = !!was && was.allowance === a.defaultAllowancePesewas
-  const problems = accountProblems(a, kept ? COMPANY_DEFAULTS : await rulesNow(COMPANY_RULES))
+  const problems = accountProblems(a, kept ? COMPANY_LIMITS : await rulesNow(COMPANY_RULES))
   if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const isNew = !id
   if (id) {
@@ -154,7 +158,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
 }
 
 /**
- * Adds or changes a company's rate card (D223): dates within a year, no
+ * Adds or changes a company's rate card (D223): dates within System → Bookings' months, no
  * overlap with its other cards (checked under a lock on the company), only
  * the host's own products, and no price below what the product costs us
  * (the partner's share, Paystack's fee and the taxes in it): 422 names each
@@ -179,7 +183,7 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     // A card already agreed keeps its dates through a change of prices or note (#663): the months in force apply to new dates
     const stored = cardId ? others.find(o => o.id === cardId) : null
     const sameDates = !!stored && stored.validFrom === card.validFrom && stored.validTo === card.validTo
-    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_DEFAULTS.cardMaxMonths : cardMaxMonths)
+    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
     let id = cardId
@@ -265,6 +269,26 @@ export async function setBookingCompany(orgId: string, code: string, accountId: 
 /** What an invoice for this booking says now (D224): the company, every line with its taxes under the booking's own terms, the totals and when to pay */
 async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: string | null): Promise<InvoiceContent> {
   const [a] = await tx.select().from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId!)).limit(1)
+  if (b.cancelChargePesewas && b.cancelledAt) {
+    // Cancelled on credit (#632, D287): what the terms keep, not the trip
+    const [named] = await tx.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
+    const cancelledOn = b.cancelledAt.toISOString().slice(0, 10)
+    const charge = chargeInvoice({ chargePesewas: b.cancelChargePesewas, totalPesewas: b.totalPesewas ?? 0, taxes: (b.taxBreakdown as TaxBreakdown | null)?.taxes ?? [], cancelledOn, tripDate: b.onDate, daysBefore: Math.max(0, daysBefore(b.onDate, cancelledOn)) })
+    return {
+      seller: { name: receiptSettings().sellerName, tin: bookingTaxTerms(b.taxTerms).vatNumber || null },
+      buyer: { name: a!.name, address: a!.address, tin: a!.tin },
+      po,
+      booking: { code: b.code, occasion: named?.name ?? b.themeSlug, date: b.onDate, nights: b.nights, guests: b.guests },
+      ...charge,
+      discountPesewas: 0,
+      depositPesewas: null,
+      balancePesewas: null,
+      balanceDueDate: null,
+      payBy: null,
+      terms: b.policy?.wording?.cancellation ?? null,
+      cancellation: true
+    }
+  }
   const lines = (await tx.execute(sql`
     select l.label, l.on_date::text as on_date, l.units, l.unit_label, l.amount_pesewas, p.kind from booking_line l left join product p on p.id = l.product_id
     where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') and l.stay_order_id is null order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
@@ -339,7 +363,8 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
     if (!found) throw new CorporateError(404, 'Booking not found')
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     if (!b!.corporateAccountId) throw new CorporateError(409, 'Name the company this booking is for first.')
-    if (!INVOICEABLE.includes(b!.status) || !b!.totalPesewas) throw new CorporateError(409, b!.status === 'requested' ? 'Quote it first: an invoice needs a price.' : `This booking is ${b!.status}; it can't be invoiced.`)
+    // A cancelled booking's charge can be invoiced again, if its invoice was voided by hand (#632)
+    if (!(INVOICEABLE.includes(b!.status) || b!.cancelChargePesewas) || !b!.totalPesewas) throw new CorporateError(409, b!.status === 'requested' ? 'Quote it first: an invoice needs a price.' : `This booking is ${b!.status}; it can't be invoiced.`)
     // A group that split the bill pays its own shares: only a team budget's split leaves the company a share to invoice (#614, D253)
     if (b!.split && !b!.teamBudget) throw new CorporateError(409, 'The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice.')
     // The seller's name comes from configuration (D101), never from code: no invoice without it
@@ -350,22 +375,64 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
     if (open && invoiceKey(open.content as unknown as Record<string, unknown>) === invoiceKey(content as unknown as Record<string, unknown>)) {
       throw new CorporateError(409, `Invoice ${open.number} already says this. Download it, or change the booking first.`, { number: open.number })
     }
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invoice.number'))`)
-    const year = Number(new Date().toISOString().slice(0, 4))
-    const [{ seq }] = (await tx.execute(sql`select coalesce(max(seq), 0)::int + 1 as seq from invoice where year = ${year}`)).rows as Array<{ seq: number }>
-    const number = invoiceNumber(year, seq!)
-    if (open) {
-      const [was] = await tx.update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: o.by, voidReason: 'Replaced: the booking changed.', replacedBy: number })
-        .where(and(eq(invoice.id, open.id), eq(invoice.status, 'issued'))).returning({ id: invoice.id })
-      // Voided by hand a moment ago: that void stands; issue again and this one is simply the new invoice
-      if (!was) throw new CorporateError(409, `${open.number} was just voided. Look again, then issue the invoice.`)
-    }
-    await tx.insert(invoice).values({ organizationId: orgId, bookingId: b!.id, accountId: b!.corporateAccountId!, year, seq: seq!, number, content, totalPesewas: content.totalPesewas, issuedBy: o.by })
-    return { number, replaced: open?.number ?? null, totalPesewas: content.totalPesewas, company: content.buyer.name }
+    return placeInvoice(tx, b!, content, open ?? null, 'Replaced: the booking changed.', o.by)
   })
+  await auditInvoice(code, out, o.by)
+  return out
+}
+
+interface PlacedInvoice { number: string, replaced: string | null, totalPesewas: number, company: string }
+
+/** Numbers and keeps an invoice inside `tx`, which holds the booking's lock; the one in force becomes void, naming it */
+async function placeInvoice(tx: Tx, b: typeof booking.$inferSelect, content: InvoiceContent, open: { id: string, number: string } | null, voidReason: string, by: string | null): Promise<PlacedInvoice> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('invoice.number'))`)
+  const year = Number(new Date().toISOString().slice(0, 4))
+  const [{ seq }] = (await tx.execute(sql`select coalesce(max(seq), 0)::int + 1 as seq from invoice where year = ${year}`)).rows as Array<{ seq: number }>
+  const number = invoiceNumber(year, seq!)
+  if (open) {
+    const [was] = await tx.update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: by, voidReason, replacedBy: number })
+      .where(and(eq(invoice.id, open.id), eq(invoice.status, 'issued'))).returning({ id: invoice.id })
+    // Voided by hand a moment ago: that void stands; issue again and this one is simply the new invoice
+    if (!was) throw new CorporateError(409, `${open.number} was just voided. Look again, then issue the invoice.`)
+  }
+  await tx.insert(invoice).values({ organizationId: b.organizationId, bookingId: b.id, accountId: b.corporateAccountId!, year, seq: seq!, number, content, totalPesewas: content.totalPesewas, issuedBy: by })
+  return { number, replaced: open?.number ?? null, totalPesewas: content.totalPesewas, company: content.buyer.name }
+}
+
+/**
+ * Settles a booking on credit that has just been cancelled inside `tx`
+ * (#632, D287, when System → Bookings has the app invoice the charge): the
+ * charge is kept on the booking and due by its own net days from today; the
+ * invoice in force is void, replaced by one for the charge, or by none when
+ * nothing is kept. The company's earlier reminders were for the trip, so
+ * they start again. `b` is the booking as it was.
+ */
+export async function settleCreditCancel(tx: Tx, b: typeof booking.$inferSelect, chargePesewas: number, by: string | null): Promise<{ invoice: PlacedInvoice | null, voided: string | null, dueOn: string | null }> {
+  const now = new Date()
+  const dueOn = chargePesewas > 0 && b.creditDueOn ? chargeDueOn({ onDate: b.onDate, nights: b.nights, creditDueOn: b.creditDueOn }, now.toISOString().slice(0, 10)) : null
+  await tx.update(booking).set({ cancelChargePesewas: chargePesewas, creditReminders: null, ...(dueOn ? { creditDueOn: dueOn, balanceDueDate: dueOn } : {}) }).where(eq(booking.id, b.id))
+  const [open] = await tx.select().from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
+  if (chargePesewas <= 0) {
+    if (open) await tx.update(invoice).set({ status: 'void', voidedAt: now, voidedBy: by, voidReason: 'The booking was cancelled, with nothing to charge.' }).where(eq(invoice.id, open.id))
+    return { invoice: null, voided: open?.number ?? null, dueOn: null }
+  }
+  if (!receiptSettings().sellerName) throw new CorporateError(409, 'The seller\'s name isn\'t set (NUXT_PUBLIC_SELLER_NAME), so the charge can\'t be invoiced and nothing was cancelled.')
+  const [fresh] = await tx.select().from(booking).where(eq(booking.id, b.id)).limit(1)
+  const [last] = open ? [open] : await tx.select().from(invoice).where(eq(invoice.bookingId, b.id)).orderBy(desc(invoice.issuedAt)).limit(1)
+  const content = await contentFor(tx, fresh!, last?.content.po ?? null)
+  return { invoice: await placeInvoice(tx, fresh!, content, open ?? null, 'Replaced: the booking was cancelled.', by), voided: null, dueOn }
+}
+
+/** The history of what `settleCreditCancel()` did, after the commit */
+export async function auditCreditCancel(code: string, done: Awaited<ReturnType<typeof settleCreditCancel>>, by: string | null) {
+  if (done.voided) await logAuditEvent({ userId: by ?? undefined, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: done.voided, reason: 'cancelled, nothing to charge' }) })
+  if (done.invoice) await auditInvoice(code, done.invoice, by)
+}
+
+async function auditInvoice(code: string, out: PlacedInvoice, by: string | null) {
+  const o = { by: by ?? undefined }
   if (out.replaced) await logAuditEvent({ userId: o.by, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: out.replaced, reason: `replaced by ${out.number}` }) })
   await logAuditEvent({ userId: o.by, category: 'booking', action: 'invoice.issued', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: out.number, company: out.company, totalPesewas: out.totalPesewas }) })
-  return out
 }
 
 /** Voids an invoice in force, with the reason (3 to 300 characters); a void invoice is kept and still downloads, marked void */
@@ -404,11 +471,11 @@ async function received(bookingId: string, payer: number | null = null) {
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
 export async function invoicesOf(bookingId: string) {
-  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, lastSentAt: invoice.lastSentAt, sentCount: invoice.sentCount, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int` })
+  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, lastSentAt: invoice.lastSentAt, sentCount: invoice.sentCount, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int`, cancellation: sql<boolean>`coalesce((${invoice.content}->>'cancellation')::boolean, false)` })
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
-  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: booking.totalPesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: booking.totalPesewas, cancelChargePesewas: booking.cancelChargePesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
   // What the last email of each invoice did (#584, D255): sent, or held in the outbox
   const lastResult = new Map<string, string>()
@@ -426,8 +493,8 @@ export async function invoicesOf(bookingId: string) {
     // The company's share changed since (an organiser covered or dropped one, D178): issue it again (#614, D253)
     const outOfDate = r.status === 'issued' && sharePayer != null && nowShare != null && nowShare !== r.totalPesewas
     // An invoice for the whole booking whose total moved since (a new quote, a move): it can't be emailed as it is
-    const staleTotal = r.status === 'issued' && sharePayer == null && b?.totalPesewas != null && b.totalPesewas !== r.totalPesewas
-    return { ...r, lastSendResult: lastResult.get(r.number) ?? null, emailable: r.status === 'issued' && !outOfDate && !staleTotal, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }
+    const staleTotal = r.status === 'issued' && sharePayer == null && b?.totalPesewas != null && (r.cancellation ? b.cancelChargePesewas : b.totalPesewas) !== r.totalPesewas
+    return { ...r, lastSendResult: lastResult.get(r.number) ?? null, emailable: r.status === 'issued' && !outOfDate && !staleTotal, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status) && !r.cancellation) }
   })
 }
 
@@ -450,12 +517,13 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   if (!i) throw new CorporateError(404, 'Invoice not found')
   const got = await received(i.bookingId, i.content.share?.payer ?? null)
   const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status, creditDueOn: booking.creditDueOn, onCreditAt: booking.onCreditAt }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
-  const ended = !!b && ENDED.includes(b.status)
+  // A cancellation charge is still owed on a booking that has ended (#632, D287)
+  const ended = !!b && ENDED.includes(b.status) && !i.content.cancellation
   // A company's share that changed since this was issued (#614, D253): never "paid in full" on the old amount
   const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
   const stale = nowShare != null && nowShare !== i.totalPesewas
   const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
-  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
+  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, linkDay(b), await linkKeep()))}` : null
   return {
     number: i.number,
     status: i.status,
@@ -482,15 +550,15 @@ export async function sendInvoice(orgId: string, number: string, by: string) {
   const s = receiptSettings()
   const db = getAdminDB()
   const claim = await db.transaction(async (tx) => {
-    const [i] = (await tx.execute(sql`select i.id, i.status, i.last_sent_at, i.sent_count, i.total_pesewas, i.content, b.id as booking_id, b.status as booking_status, b.code, b.total_pesewas as booking_total, a.billing_email
+    const [i] = (await tx.execute(sql`select i.id, i.status, i.last_sent_at, i.sent_count, i.total_pesewas, i.content, b.id as booking_id, b.status as booking_status, b.code, b.total_pesewas as booking_total, b.cancel_charge_pesewas as charge, a.billing_email
       from invoice i join booking b on b.id = i.booking_id join corporate_account a on a.id = i.account_id
-      where i.number = ${number} and i.organization_id = ${orgId}::uuid for update of i`)).rows as Array<{ id: string, status: string, last_sent_at: Date | string | null, sent_count: number, total_pesewas: number, content: InvoiceContent, booking_id: string, booking_status: string, code: string, booking_total: number | null, billing_email: string | null }>
+      where i.number = ${number} and i.organization_id = ${orgId}::uuid for update of i`)).rows as Array<{ id: string, status: string, last_sent_at: Date | string | null, sent_count: number, total_pesewas: number, content: InvoiceContent, booking_id: string, booking_status: string, code: string, booking_total: number | null, charge: number | null, billing_email: string | null }>
     if (!i) throw new CorporateError(404, 'Invoice not found')
     if (s.missing.length) throw new CorporateError(409, `Email isn't set up here (${s.missing.join(', ')}), so the invoice can't be sent.`)
     if (i.status !== 'issued') throw new CorporateError(409, 'This invoice is void: send the one in force.')
-    if (ENDED.includes(i.booking_status)) throw new CorporateError(409, `This booking is ${i.booking_status}; there is nothing to send.`)
+    if (ENDED.includes(i.booking_status) && !i.content.cancellation) throw new CorporateError(409, `This booking is ${i.booking_status}; there is nothing to send.`)
     // What it bills must still be what is owed: the booking's total, or the company's share as it is now (D253)
-    const now = i.content.share ? await shareNow(i.booking_id, i.content.share.payer) : i.booking_total
+    const now = i.content.share ? await shareNow(i.booking_id, i.content.share.payer) : owedInAll({ status: i.booking_status, totalPesewas: i.booking_total, cancelChargePesewas: i.charge == null ? null : Number(i.charge) })
     if (now != null && now !== Number(i.total_pesewas)) throw new CorporateError(409, `${number} says ${cedis(Number(i.total_pesewas))}, but ${i.content.share ? 'the company\'s share' : 'the booking'} is now ${cedis(now)}. Issue it again first, then email the new one.`)
     if (!i.billing_email) throw new CorporateError(409, `${i.content.buyer.name} has no billing email. Add it on the company's page first.`)
     const last = i.last_sent_at ? new Date(i.last_sent_at) : null
@@ -510,7 +578,7 @@ export async function sendInvoice(orgId: string, number: string, by: string) {
     if (doc.status !== 'issued') result = 'void'
     else {
       const c = claim.content
-      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link })
+      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link, cancellation: !!c.cancellation })
       const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
       const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
       status = sendStatus(res)

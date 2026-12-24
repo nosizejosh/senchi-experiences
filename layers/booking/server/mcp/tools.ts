@@ -110,7 +110,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
     {
       name: 'build_quote',
       title: 'Build a quote',
-      description: 'Prices a day (or a trip with nights) like the site\'s planner: the occasion\'s suggested stops, or your own stops. Answers each stop\'s availability and price, the total, the deposit, when the balance is due, the cancellation terms (and any stop\'s own), and needsQuote when the host prices it instead. Holds nothing; show the person the total and terms before booking.',
+      description: 'Prices a day (or a trip with nights) like the site\'s planner: the occasion\'s suggested stops, or your own stops. Answers each stop\'s availability and price, the total, the deposit, when the balance is due, the cancellation terms (and any stop\'s own), and needsQuote when the host prices it instead (quoteAboveGuests is the largest group that day\'s host takes without pricing it first). Holds nothing; show the person the total and terms before booking.',
       inputSchema: v1InputSchema('QuoteRequest'),
       annotations: read
     },

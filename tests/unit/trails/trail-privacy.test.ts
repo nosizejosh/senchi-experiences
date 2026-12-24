@@ -1,0 +1,69 @@
+/**
+ * The trail and Look around stay light and private (D306 to D308): the
+ * sensors run only in the view, which loads on a tap; the camera never has
+ * sound; nothing here can send a place, a heading or a picture; guest files
+ * use no Nuxt UI.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const root = resolve(__dirname, '../../..')
+const read = (p: string) => readFileSync(join(root, p), 'utf8')
+const under = (d: string): string[] => readdirSync(join(root, d)).flatMap(n => statSync(join(root, d, n)).isDirectory() ? under(`${d}/${n}`) : [`${d}/${n}`])
+const app = under('layers/trails/app').filter(f => !f.includes('/admin/'))
+const guest = [...app, 'layers/catalogue/app/components/LookAround.vue', 'layers/catalogue/app/components/LookAroundViewer.vue', 'layers/catalogue/app/lib/lookGl.ts']
+const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '')
+
+describe('nothing before a tap', () => {
+  it('the trail page carries neither the view nor the sensors', () => {
+    const page = code(read('layers/trails/app/pages/trail/[slug].vue'))
+    expect(page).toMatch(/<LazyTrailView v-if="used"/)
+    expect(page).not.toMatch(/trailSensors|trailView|trailRecorder|getUserMedia|geolocation/)
+    // trailKept is on the page: the view's code inside it is import()ed
+    expect(code(read('layers/trails/app/lib/trailKept.ts'))).not.toMatch(/^import [^t].*(TrailView|TrailClip|trailRecorder|trailSensors)/m)
+  })
+  it('the experience page carries only the cards', () => {
+    expect(read('layers/catalogue/app/components/LookAround.vue')).toMatch(/<LazyLookAroundViewer v-if="used"/)
+    expect(code(read('layers/catalogue/app/components/LookAround.vue'))).not.toMatch(/lookGl|trailSensors/)
+  })
+  it('only the sensors file touches the camera, place and compass, and only for the guest view', () => {
+    for (const f of guest.filter(f => !f.endsWith('trailSensors.ts'))) expect(code(read(f)), f).not.toMatch(/getUserMedia|navigator\.geolocation|DeviceOrientationEvent|addEventListener\('deviceorientation/)
+  })
+})
+
+describe('nothing leaves the phone', () => {
+  it('the camera is opened without sound', () => {
+    const s = code(read('layers/trails/app/lib/trailSensors.ts'))
+    expect(s.match(/getUserMedia\(\{/g)).toHaveLength(1)
+    expect(s).toMatch(/getUserMedia\(\{ audio: false,/)
+  })
+  it('no guest file here posts anything; the clip goes only through the album\'s own queue, on a tap', () => {
+    for (const f of guest) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
+    const clip = code(read('layers/trails/app/components/TrailClip.vue'))
+    expect(clip).toMatch(/@click="addToAlbum\(\)"/)
+    // Its definition, the button, and a button for each trip: never called by itself
+    expect(clip.match(/addToAlbum/g)).toHaveLength(3)
+  })
+  it('the guest route takes a slug and nothing else', () => {
+    const r = code(read('layers/trails/server/api/trails/[slug].get.ts'))
+    expect(r).not.toMatch(/readBody|\blat\b|\blng\b|getQuery/)
+  })
+  it('what a phone remembers is ids alone', () => {
+    expect(code(read('layers/trails/app/lib/trailKept.ts'))).toMatch(/JSON\.stringify\(\[\.\.\.found\]\)/)
+  })
+})
+
+it('guest files use no Nuxt UI component, toast, vue-i18n or Nuxt UI colours (they would be unstyled)', () => {
+  const semantic = /(?<![\w(-])(?:hover:|focus-visible:|focus:)?(?:bg|text|ring|border|outline|divide)-(?:primary|secondary|muted|dimmed|toned|highlighted|elevated|accented|inverted|default)(?:\/\d+)?(?![\w-])/
+  for (const f of guest.filter(x => x.endsWith('.vue'))) {
+    const s = read(f)
+    expect(s, f).not.toMatch(/<U[A-Z][A-Za-z]+|\buseToast\(|\buseI18n\(|\$t\(/)
+    expect(s.slice(s.indexOf('<template>')), f).not.toMatch(semantic)
+  }
+})
+
+it('our own pages may ask for the camera, microphone and place; no page inside ours may (#705)', () => {
+  const h = read('server/middleware/0.security-headers.ts').match(/'Permissions-Policy': '([^']+)'/)?.[1]
+  expect(h).toBe('camera=(self), microphone=(self), geolocation=(self), payment=()')
+})

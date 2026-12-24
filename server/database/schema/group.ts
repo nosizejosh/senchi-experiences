@@ -13,7 +13,7 @@
  *
  * Personal data is the first name and phone of each member, and the words
  * of their comments. Phones are never returned by any route and never
- * logged; a member who leaves, and every member 60 days after the trip, is
+ * logged; a member who leaves, and every member 60 days (by default) after the trip, is
  * forgotten (name "Guest", phone gone, comments emptied). See docs/code/44-groups.md.
  */
 
@@ -67,7 +67,7 @@ export const groupPlan = pgTable('group_plan', {
   code: text('code').notNull().unique(),
   themeSlug: text('theme_slug').notNull(),
   plan: jsonb('plan').$type<GroupPlanBody>().notNull(),
-  /** The trip's first day and last day, for forgetting members 60 days after (D160) */
+  /** The trip's first day and last day, for forgetting members 60 days (by default) after (D160) */
   onDate: date('on_date').notNull(),
   endsOn: date('ends_on').notNull(),
   /** Goes up by one on every change anyone makes, so open pages know to refresh */
@@ -98,6 +98,10 @@ export const groupPlan = pgTable('group_plan', {
   check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
 
+/** One flight as a member gives it (#644): its own date, so moving the plan never moves the flight */
+export interface MemberFlight { flight: string, at: string, date: string, people: number, childSeats: number, bags: number }
+export interface MemberFlights { in?: MemberFlight, out?: MemberFlight }
+
 export const groupMember = pgTable('group_member', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
@@ -109,6 +113,8 @@ export const groupMember = pgTable('group_member', {
   role: text('role').notNull().default('member'),
   /** sha256 of the member's token, which only their phone holds */
   tokenHash: text('token_hash').unique(),
+  /** Their own flights in and home (#644, D298): seen by them and the organisers only; null once they leave or are forgotten */
+  flights: jsonb('flights').$type<MemberFlights>(),
   leftAt: timestamp('left_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -213,7 +219,7 @@ export const groupJoinCode = pgTable('group_join_code', {
  * Personal data: a first name, the choices and the note. No phone is kept
  * here (a member's is on group_member). Someone dropping out is forgotten at
  * once (name "Guest", note and choices emptied, `removed_at` set), and the
- * whole list 60 days after the trip with the rest of the plan.
+ * whole list 60 days (by default) after the trip with the rest of the plan.
  */
 export const groupTraveller = pgTable('group_traveller', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),

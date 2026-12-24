@@ -2,7 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { GROUP_FORGET_QUEUE, forgetOldGroups } from '../utils/groupData'
 
 /**
- * Shared plans forget their people 60 days after the trip (#99, D160):
+ * Shared plans forget their people 60 days (by default) after the trip (#99, D160):
  * every night at 03:41 Accra time, members of old groups become "Guest"
  * with no phone or token and their comments are emptied; SMS codes older
  * than a day go. A night the server was down for runs once when it is back.
