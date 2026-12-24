@@ -1,6 +1,6 @@
 /** The trip hub (#114): the countdown, Next up, calendar events */
 import { describe, expect, it } from 'vitest'
-import { countdownWords, dueWords, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
+import { countdownWords, dueWords, nextUp, partnerByWords } from '../../../layers/booking/shared/utils/guestBooking'
 import { tripEvents } from '../../../layers/booking/shared/utils/tripCard'
 
 const T = '2027-03-01'
@@ -29,7 +29,7 @@ describe('nextUp', () => {
     // #658: the stop's own deadline when there is one, else the usual window
     expect(dueWords('2026-12-26T14:30:00.000Z')).toBe('Sat 26 Dec, 14:30')
     expect(dueWords('2027-01-04T07:05:00Z')).toBe('Mon 4 Jan, 07:05')
-    expect(nextUp({ ...base, status: 'awaiting_partner', partnerBy: 'Sat 26 Dec, 14:30' }).line).toBe('By Sat 26 Dec, 14:30. If they can\'t take you, you get every pesewa back.')
+    expect(nextUp({ ...base, status: 'awaiting_partner', partnerBy: partnerByWords([{ label: 'Lunch', partnerDueAt: '2026-12-26T14:30:00.000Z' }]) }).line).toBe('By Sat 26 Dec, 14:30. If they can\'t take you, you get every pesewa back.')
     expect(nextUp({ ...base, status: 'awaiting_partner', partnerWindow: 'within 2 hours between 7am and 8pm, otherwise by 10am the next day' }).line).toBe('Usually within 2 hours between 7am and 8pm, otherwise by 10am the next day. If they can\'t take you, you get every pesewa back.')
   })
   it('asks for the rest, then says where to meet', () => {
@@ -64,5 +64,18 @@ describe('tripEvents', () => {
       { date: '2027-03-13', start: '07:00', end: '07:15', title: 'Pick-up', location: null },
       { date: '2027-03-13', start: '23:30', end: '23:59', title: 'Late one', location: 'Port' }
     ])
+  })
+})
+
+describe('partnerByWords: when the partners answer (#677)', () => {
+  it('names each stop when their times differ, the soonest first', () => {
+    expect(partnerByWords([
+      { label: 'Island cruise', partnerDueAt: '2026-12-27T10:00:00.000Z' },
+      { label: 'Lunch', partnerDueAt: '2026-12-26T14:30:00.000Z' }
+    ])).toBe('Lunch by Sat 26 Dec, 14:30; Island cruise by Sun 27 Dec, 10:00')
+  })
+  it('says one time once, and nothing without one', () => {
+    expect(partnerByWords([{ label: 'A', partnerDueAt: '2026-12-26T14:30:00.000Z' }, { label: 'B', partnerDueAt: '2026-12-26T14:30:20.000Z' }])).toBe('By Sat 26 Dec, 14:30')
+    expect(partnerByWords([])).toBeNull()
   })
 })
