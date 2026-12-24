@@ -28,7 +28,7 @@ Each organisation (host, partner, the platform) has its own file store for docum
 
 - `POST /api/partner/:slug/listings/:id/photos` (the partner's owners and admins, while the listing can still be changed) answers `{ src }`; the photo is on the listing once the form is saved. `GET /api/photos/:id/:width.webp` serves it.
 - Intake shared with staff photos: `readOnePhoto()` and `redrawPhoto()` (`layers/files/server/utils/photoUpload.ts`).
-- `drawGuestPhoto()` and `storeGuestPhoto()` (`guestPhoto.ts`) keep `photos/<photo id>/{480,960,1600}.webp`, never larger than what was sent; `OWN_PHOTO_WIDTHS` (`layers/catalogue/shared/utils/photos.ts`).
+- `drawGuestPhoto()` and `storeGuestPhoto()` (`guestPhoto.ts`) keep `photos/<photo id>/{480,750,1080,1600}.webp`, never larger than what was sent; `OWN_PHOTO_WIDTHS` (`layers/catalogue/shared/utils/photos.ts`).
 - Rules (`layers/catalogue/server/utils/listingPhotos.ts`): `allowedPhotos()` (which addresses a listing may hold), `photoAudience()` (who sees one), `sweepListingPhotos()` (the job `catalogue.photo-sweep`, 03:41: unused for a day, the stored copies first, then the row).
 - Check: `scripts/partner-photos-days-check.mjs`.
 

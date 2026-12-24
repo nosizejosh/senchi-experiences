@@ -1022,6 +1022,6 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 **Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next changed or worked out again on its page…". 2: the line reads "Paystack fee 3%" and the preview GH₵356. The first save leaves guests paying GH₵352; the second makes it GH₵356; a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
 
 ### U6. Put the defaults back · 2 min · sysadmin
-**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; save the product in U5 again.
+**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; then on U5's product tick **Work the guest price out again**, say why, and save.
 
 **Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.
