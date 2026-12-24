@@ -245,7 +245,7 @@ try {
   check(r.status === 200 && s.credit.backPesewas === 208_000 && s.status === 'cancelled', `a payback reversed is owed again (${s.credit?.backPesewas})`)
   await payback(c.code, { amountPesewas: 208_000 })
   const all = await one(`SELECT string_agg(action, ',' ORDER BY created_at) AS a FROM audit_log WHERE target_id = $1 AND action IN ('booking.transfer_paid_back', 'booking.transfer_reversed')`, [c.code])
-  check(all.a === 'booking.transfer_paid_back,booking.transfer_reversed,booking.transfer_paid_back', `each step is in the history (${all.a})`)
+  check(all.a === 'booking.transfer_reversed,booking.transfer_paid_back,booking.transfer_reversed,booking.transfer_paid_back', `each step is in the history (${all.a})`)
 
   // In by bank GH₵10,000 and by card GH₵5,840; back by card GH₵5,840 and by bank GH₵2,080, the payback the bank returned counted nowhere (#726)
   await db.query(`UPDATE booking SET tax_breakdown = '{"taxes":[{"amountPesewas":158400}]}' WHERE code = $1`, [c.code])
