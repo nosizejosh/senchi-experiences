@@ -1,11 +1,12 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, like, or } from 'drizzle-orm'
 import { z } from 'zod'
-import { payment } from '~~/server/database/schema'
+import { moneyAttention, payment } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { BookingError } from '../../../../booking/server/utils/submitBooking'
 import { refundPayment } from '../../../../booking/server/utils/refundPayment'
+import { raiseAttention } from '../../../../booking/server/utils/attention'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { createRefund, verifyTransaction } from '../../utils/paystack'
+import { createRefund, RefundUnclear, verifyTransaction } from '../../utils/paystack'
 import { requireMoneyAdmin } from '../../utils/requireSysAdmin'
 import { paystackError } from '../../utils/paystackError'
 
@@ -16,6 +17,9 @@ import { paystackError } from '../../utils/paystackError'
  * A booking's payment is refunded through `refundPayment()` (#104): checked
  * against that payment's own refunds and recorded on the booking. A console
  * test charge (`TEST-…`) has no payment row and goes straight to Paystack.
+ * When Paystack gives no clear answer (#752, D318) the refund may have gone:
+ * it is raised for a person, and nothing more is refunded on that payment
+ * here until the item is marked resolved.
  */
 const bodySchema = z.object({
   // Paystack accepts letters, digits, - . = _ only; reject early with a clear message
@@ -23,6 +27,13 @@ const bodySchema = z.object({
   /** Optional partial refund in pesewas; omit for a full refund. */
   amountPesewas: z.number().int().positive().optional()
 })
+
+const mayHaveGone = () => createError({ statusCode: 502, statusMessage: 'No clear answer', message: 'Paystack didn\'t answer clearly, so the refund may have gone. Look for it in Paystack; don\'t send it again. It is in card 8.' })
+
+/** A refund with no clear answer that nobody has looked at yet, of a payment with no booking: a console test charge or a gift card's purchase. A booking's is checked under its lock, in `prepareRefund()` */
+async function waitsForAPerson(reference: string) {
+  return await getAdminDB().$count(moneyAttention, and(eq(moneyAttention.reference, reference), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'console_refund_unclear:%'), like(moneyAttention.dedupeKey, 'gift_refund_unclear:%')))) > 0
+}
 
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
@@ -36,15 +47,19 @@ export default defineEventHandler(async (event) => {
   const [own] = await getAdminDB().select({ id: payment.id }).from(payment).where(eq(payment.reference, body.reference)).limit(1)
   if (own) {
     try {
-      const r = await refundPayment(own.id, { amountPesewas: body.amountPesewas, reason: 'admin', userId: user.id })
+      const r = await refundPayment(own.id, { amountPesewas: body.amountPesewas, reason: 'admin', userId: user.id, byHand: true })
       return { reference: body.reference, id: r.paystackRefundId, amount: r.amountPesewas, currency: 'GHS', status: r.status }
     }
     catch (err) {
+      if (err instanceof RefundUnclear) throw mayHaveGone()
       if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: 'Not refundable', message: err.message })
       return paystackError(err)
     }
   }
 
+  if (await waitsForAPerson(body.reference)) {
+    throw createError({ statusCode: 409, statusMessage: 'Check Paystack first', message: 'Paystack gave no clear answer to an earlier refund of this payment, so it may have gone. Look for it in Paystack, then mark it resolved in card 8.' })
+  }
   const tx = await verifyTransaction(body.reference, secretKey).catch(paystackError)
   if (tx.status !== 'success') {
     throw createError({ statusCode: 409, statusMessage: 'Not refundable', message: `Payment ${body.reference} is ${tx.status}, not successful` })
@@ -53,7 +68,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Too much', message: 'Refund is larger than the payment' })
   }
 
-  const refund = await createRefund(tx.transactionId, secretKey, body.amountPesewas).catch(paystackError)
+  const refund = await createRefund(tx.transactionId, secretKey, body.amountPesewas).catch(async (err) => {
+    if (!(err instanceof RefundUnclear)) return paystackError(err)
+    const amount = body.amountPesewas ?? tx.amount
+    // A key of its own each time: once a person has resolved one, a later one is raised too
+    await raiseAttention({ kind: 'refund_not_started', key: `console_refund_unclear:${body.reference}:${Date.now()}`, reference: body.reference, amountPesewas: amount, detail: `Paystack gave no clear answer to a refund of ${(amount / 100).toFixed(2)} cedis on a payment with no booking (a console test charge or a gift card), so it may have gone. Look for it in Paystack before anything else.` })
+    throw mayHaveGone()
+  })
 
   await logAuditEvent({
     userId: user.id,

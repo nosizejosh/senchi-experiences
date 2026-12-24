@@ -7,7 +7,7 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
-import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
+import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney, tripMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
@@ -82,7 +82,7 @@ async function processOnce(eventId: string): Promise<string> {
     }
   }
   else if (e.eventType === 'refund.processed' || e.eventType === 'refund.failed') {
-    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed')
+    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed', e.reference)
     if (note === 'not ours') state = 'ignored'
   }
   else {
@@ -151,11 +151,18 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   await settleShares(p.id, { reference, bookingCode: 'code' in result && result.code ? result.code : reference.replace(/-(P\d+-)?\d+$/, ''), shares: verified.splitShares })
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
-  const back = await refundIfOwed(p.id)
+  // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
+  let unclear = false
+  const back = await refundIfOwed(p.id).catch((err) => {
+    if (!(err instanceof RefundUnclear)) throw err
+    unclear = true
+    return null
+  })
   // The host's phones hear of a paid order at once (D311); the minute job tells any this missed
   if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
   if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
+  if (unclear) return `${result.note}; Paystack gave no clear answer to its refund, see card 8`
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
 
@@ -375,11 +382,23 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
 }
 
-/** Records Paystack's answer on a refund we asked for (the work is `settleRefundRow()`); a gift card's buyer refund too (#62) */
-export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed'): Promise<string> {
+/** Records Paystack's answer on a refund we asked for (the work is `settleRefundRow()`); a gift card's buyer refund too (#62).
+ * One that failed with an id we don't know, on a payment whose refund got no
+ * clear answer, is probably that refund: raised, and the row left pending,
+ * since it could be another one (#752, D318; #778 tells them apart) */
+export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed', reference: string | null = null): Promise<string> {
   if (!Number.isFinite(paystackRefundId)) return 'not ours'
   const [r] = await getAdminDB().select({ id: paymentRefund.id }).from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
-  if (!r) return settleBuyerRefund(paystackRefundId, status)
+  if (!r) {
+    const note = await settleBuyerRefund(paystackRefundId, status)
+    if (note !== 'not ours' || status !== 'failed' || !reference) return note
+    const [lost] = await getAdminDB().select({ amountPesewas: paymentRefund.amountPesewas, code: booking.code }).from(paymentRefund)
+      .innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).innerJoin(booking, eq(booking.id, paymentRefund.bookingId))
+      .where(and(eq(payment.reference, reference), eq(paymentRefund.status, 'pending'), isNull(paymentRefund.paystackRefundId))).limit(1)
+    if (!lost) return note
+    await raiseAttention({ kind: 'refund_failed', key: `refund_failed_unclear:${paystackRefundId}`, bookingCode: lost.code, reference, amountPesewas: lost.amountPesewas, detail: `Paystack says a refund on this payment failed, and an earlier one got no clear answer, so it is probably that one: the guest may not have this money. The booking still counts it as on its way.` })
+    return 'a refund with no clear answer may have failed; raised'
+  }
   return settleRefundRow(r.id, status, { paystackRefundId })
 }
 
