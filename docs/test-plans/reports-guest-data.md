@@ -53,7 +53,7 @@ As the member from 0.1, in Back office → **Reports**.
 ### A7. A company's bank transfer counts · 5 min · sysadmin
 **Steps:** Note the Team day-out row for this month and last month. On a team day-out on credit (companies and invoices, F4), record a transfer of GH₵5,000 received today (F6). Look at Reports. Reverse it, then record it again as received on the last day of last month.
 
-**Expected:** Today's: this month's Team day-out row has Takings and **Of it, by bank transfer** up by GH₵5,000 and Paystack fees unchanged; Bookings up by 1 if nothing had been paid on it before. Reversed: back as it was. Recorded again: last month's row is up by GH₵5,000 instead, and this month's isn't.
+**Expected:** Today's: this month's Team day-out row has Takings and **Of it, by bank transfer** up by GH₵5,000 and Paystack fees unchanged; Bookings up by 1 if nothing had been paid on it before. Reversed: back as it was. Recorded again: last month's Takings and **Of it, by bank transfer** are up by GH₵5,000 instead, and this month's aren't. The booking still counts in the month it was made.
 
 ## B. Finding a guest and their copy
 

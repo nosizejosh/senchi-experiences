@@ -25,7 +25,7 @@ export interface TotalsCell {
 
 export interface TotalsRow extends TotalsCell {
   transfersPesewas: number
-  /** Paystack's fee on what came in through it (1.95% in Ghana), never on bank transfers: an estimate until the settlement statement */
+  /** Paystack's fee on takings less bank transfers (1.95% in Ghana): an estimate until the settlement statement */
   feesPesewas: number
   /** Takings less refunds, fees, taxes and what partners and affiliates are owed for that month's trips (#609) */
   keptPesewas: number
