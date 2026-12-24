@@ -24,6 +24,7 @@ You can have one application at a time. If you already work in someone else's or
 
 | We ask | Why |
 | --- | --- |
+| Whether you run your own place, or guide, cook or make things | A host runs its own stays or trips. A guide, cook or maker sells through a host near them |
 | What you'd like to sell, and where | To see that it suits our guests |
 | Whether you're a registered business, and the number | To know who we're dealing with |
 | Your Ghana Tourism Authority licence | Many stays and tours need one. Upload it in **Files**, then choose it here |
@@ -38,6 +39,7 @@ Until we approve you, you can't invite other people, and you can keep 10 files.
 We email your owners and admins when we decide:
 
 - **Approved.** You're a host. **Catalogue** opens, and Home lists your first steps until something of yours is on sale.
+- **Approved, if you guide, cook or make.** You're a partner of the host we chose with you. Write your first experience under **Your experiences** ([34](34-your-experiences.md)); your host tries it with you before guests can book it.
 - **Needs a change.** Read our note, change your application and send it again.
 - **Declined.** Our note says why. Write to us if something has changed: we can open your application again.
 

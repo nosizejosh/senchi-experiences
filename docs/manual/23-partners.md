@@ -40,6 +40,10 @@ On the day of a stop, your **Home** shows **Today** first: each of your stops, w
 
 Only your owners and admins can tap; members see what's been tapped. Taps never change what you're paid: a missed tap only means the guest hears less. Guests see your business name and your words ("on the way, about 40 minutes, as you told me"), never a map.
 
+## Your experiences
+
+Write an experience of your own, or change one you supply, under **Your experiences** in the menu: see [34 Writing and changing your experiences](34-your-experiences.md).
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. An airport pick-up shows the flight, when it lands and who's on it ("Flight KL 589, lands 16:20 · 3 people, 1 children's seat, 4 big bags"), on Home's asks and Coming up too: track the flight, and meet it at arrivals. Each says where it stands:

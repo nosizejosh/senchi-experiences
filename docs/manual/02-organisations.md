@@ -62,6 +62,7 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 
 1. Read what they sell, open the licence, and ring the contact.
 2. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. The audit log keeps which checks you ticked and when.
+   **A guide, cook or maker** becomes a partner instead: choose the host they'll work with, and see their ID on the call. Don't ask for a copy of it. They write experiences and the host takes each one on ([09 From partners](09-catalogue.md#from-partners)).
 3. **Send back** asks for a change. **Decline** closes the application. Both need a note, which they read in the app and by email.
 
 **Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. The payout list pays partners, not hosts for their own stays and experiences ([18 Payouts](18-payouts.md)), so agree how and when you'll pay them, and pay them by hand for now.

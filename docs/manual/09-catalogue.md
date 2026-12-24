@@ -90,6 +90,17 @@ Phone numbers are saved in +233 form. Never enter account numbers or MoMo number
 
 **New partner** (82Brands staff only): **+ Partner** on the Partners tab creates the partner's organisation and links it to this host with the launch agreement's terms.
 
+## From partners
+
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's price, and what guests would pay with your usual markup.
+
+- **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
+- **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
+
+A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. If the change would break a publishing check, it's refused and says why.
+
+Your owners and admins answer; members can read.
+
 ## Placeholders
 
 "Launch driver", "Partner lodge" and "Resort day pass" are placeholders until Build and Operations signs those partners. Rename them here when they do. Guests never see a partner until it has a published product.

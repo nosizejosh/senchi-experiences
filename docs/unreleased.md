@@ -26,10 +26,18 @@ How to write it:
 **Businesses can apply to sell** <!-- for: tester -->
 - When 82Brands opens sign-up, a business makes its own account and fills in **Your application**: what it sells, its licence and who to ring. It can't sell, or see any host page, until 82Brands approves it (#68).
 
+**Your experiences** <!-- for: tester, partner -->
+- Write an experience of your own with your price, days and photos, and send it to your host. Change one you supply the same way: guests see the old one until your host accepts (#138).
+
+**From partners, in Catalogue** <!-- for: tester, host -->
+- What guides, cooks and other partners wrote for you, with what guests would pay. Take it on as a draft, send it back or decline it. It goes on sale only once you've tried it and published it (#138).
+
 **Deciding who may sell** <!-- for: sys-admin -->
+- A guide, cook or maker can apply too. Approving one makes it a partner of the host you choose (#138, D292).
 - System → Organisations has **Applications**: approve with three checks ticked, send back or decline with a note, with two-step sign-in. A partner's request to become a host now always waits for you, even with sign-up open. Before you approve a host, agree how you'll pay it: the payout list pays partners only (#68, D291).
 
 **Retest** <!-- for: tester -->
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)

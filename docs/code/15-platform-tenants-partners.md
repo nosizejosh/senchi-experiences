@@ -69,6 +69,7 @@ Invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`:
 - **Decisions** carry `readAt`, when the application they read was sent; another one sent since is 409. `changes` also opens a declined one again.
 - **Names:** `businessNameProblem()` and `plainNameProblem()` (`server/utils/plainText.ts`): no links or markup, and nothing like 82Brands. HTML emails escape every name (`escapeText()`).
 - **Addresses:** `slugProblem()` (`server/utils/orgSlug.ts`) is the one rule, for sign-up (before the account is made), Better-Auth's create and update, `/api/org/update` and 82Brands' own form.
+- **A guide, cook or maker (#138, D292)** is the same application with `kind = 'creator'`. The owner may change the kind until it is sent, and `joined_as` follows it until 82Brands approves. Approving needs `hostId` and writes the partner profile, the partnership (D9's scale) and `is_partner`; never `is_host`.
 - **No organisation yet** (Google sign-in, or a sign-up that stopped halfway): `/admin` sends them to `/signup/business`, after testers have gone to `/lab`.
 - **Deleting:** an organisation with a sent or decided application can't be deleted by its owner, nor can one with files; a draft can (#728).
 - Checked by `scripts/host-signup-check.mjs`, which starts its own server with the switch on.
