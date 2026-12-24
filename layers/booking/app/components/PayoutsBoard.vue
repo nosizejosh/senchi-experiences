@@ -209,7 +209,7 @@ async function register() {
     <PartnerPayoutAccount v-if="data.own.on && !data.canTransfer" :slug="slug" host class="mb-4 max-w-xl" @saved="refresh" />
     <!-- What 82Brands charges it, in its own words (#731, D329) -->
     <p v-if="data.own.on" class="mb-4 text-sm text-muted" data-own-charge>
-      {{ hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
+      {{ own ? hostChargeWords(data.own.charge).replace("your own", "its own") : hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
     </p>
     <div v-if="data.canMarkPaid" class="mb-4">
       <UButton label="Build the list now" icon="i-lucide-list-restart" color="neutral" variant="outline" :loading="building" @click="build" />
