@@ -162,9 +162,9 @@ The guest may also ask, before the stop's day, to move it to the next day (on a 
 **Calendar** shows every stay by night, four weeks at a time, whoever sold it (#145). It reads the same records that decide what a guest can book, so it is never behind them.
 
 - **A bar** is one party for its nights. Bookings here show the guest's name and open the booking; Airbnb's, Booking.com's and another channel's show the channel and open the stay's page. Rest on a bar for the dates.
-- **Dashed** is a guest at checkout now: the nights are held for the minutes they have to pay.
-- **Grey** nights aren't on sale: closed, or outside the stay's schedule. **↕** means a room sharing the space is sold, so this one can't be (F5 and its studios).
-- **A night sold twice** gets a row for each party, outlined in red, and is listed at the top. Move or call one of them, then press **Dealt with**.
+- **Dashed** is held and not paid: for the minutes a guest has at checkout, or until a split payment's deadline.
+- **Grey** nights aren't on sale here: closed, outside the stay's schedule, or the stay isn't published. Dates closed by hand on Airbnb show as a white bar while they close here too. **↕** means a room sharing the space is sold, so this one can't be (F5 and its studios).
+- **Two parties on one night** get a row each. In a stay with one room that is a night sold twice: within minutes both are outlined in red and the night is listed at the top. Move or call one of them, then press **Dealt with**.
 - Booking.com doesn't say whether a night is a booking or a date closed by hand, so its bars mean either.
 - The line under the calendar says when the channels were last read. One that can't be read is named at the top.
 

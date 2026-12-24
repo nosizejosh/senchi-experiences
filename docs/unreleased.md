@@ -28,7 +28,7 @@ How to write it:
 - How often calendars are read, and how many of the nearest nights stay off the channels, are in Settings → Booking rules.
 
 **One calendar for every channel** <!-- for: tester, host -->
-- Calendar in the menu shows every stay by night: bookings here, Airbnb, Booking.com and other channels, guests paying now, dates not on sale and nights sold twice ([The calendar](manual/17-bookings.md#the-calendar)).
+- Calendar in the menu shows every stay by night: bookings here, Airbnb, Booking.com and other channels, nights held until they are paid, dates not on sale and nights sold twice ([The calendar](manual/17-bookings.md#the-calendar)).
 
 **Founding guests' invitations**
 - System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.

@@ -45,7 +45,7 @@ A channel that imports our calendar closes those dates, then exports them back. 
 
 ## One calendar (#145, D324)
 
-`readStayCalendar()` (`layers/booking/server/utils/stayCalendar.ts`) puts together, for one host and a run of nights, the same reads the site sells from: holds and booked places, `readChannelNights()` without echoes, `slotsFor()` for what is on sale, and `readStaySpace()` for rooms sharing a space. `stayRows()` (`shared/utils/stayCalendar.ts`) lays each stay's parties into rows, a second one only where two share a night. `channel_night.event_on` keeps two of a channel's bookings in a row apart. `GET /api/host/:slug/calendar` answers members with names and codes, never contact details; the page is `/admin/:slug/calendar`.
+`readStayCalendar()` (`layers/booking/server/utils/stayCalendar.ts`) puts together, for one host and a run of nights, the same reads the site sells from: holds and booked places, `readChannelNights()` without echoes, `slotsFor()` for what is on sale, and `readStaySpace()` for rooms sharing a space. `stayRows()` (`shared/utils/stayCalendar.ts`) lays each stay's parties into rows, a second one only where two share a night. Dates closed by hand on a channel whose `closed_counts` is off are left out, because they are on sale here. `channel_night.event_on` keeps two of a channel's bookings in a row apart. `GET /api/host/:slug/calendar` answers members with names and codes, never contact details; the page is `/admin/:slug/calendar`.
 
 ## Tests
 
