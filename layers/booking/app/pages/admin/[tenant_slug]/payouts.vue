@@ -9,9 +9,11 @@
 import { staffCedis, fetchProblem } from '../../../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
-interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
+/** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
+interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'unearned', note: string | null }
+interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -20,8 +22,8 @@ const { data, error, refresh, status: loading } = await useFetch<List>(() => `/a
 
 const open = computed(() => (data.value?.payouts ?? []).filter(p => p.status !== 'paid'))
 const paid = computed(() => (data.value?.payouts ?? []).filter(p => p.status === 'paid'))
-/** What the partner gets: what's due less withholding tax (#549, D216) */
-const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas
+/** What's left to send: what's due less withholding tax (#549, D216), less what they had when the guests paid (#67) */
+const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas - p.splitPesewas
 const owedTotal = computed(() => open.value.reduce((n, p) => n + toPay(p), 0))
 const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
@@ -108,7 +110,31 @@ const otp = reactive<Record<string, string>>({})
 const approve = (p: Payout) => act(p.id, 'Code accepted', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { otp: (otp[p.id] ?? '').trim() } }))
 const resend = (p: Payout) => act(p.id, 'Paystack is sending a new code', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { resend: true } }))
 const check = (p: Payout) => act(p.id, 'Checked with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/check`, { method: 'POST' }))
-const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && toPay(p) <= data.value.transferCapPesewas
+const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && !p.blocked && ['owed', 'failed'].includes(p.status) && toPay(p) > 0 && toPay(p) <= data.value.transferCapPesewas
+
+// Shares paid at checkout (#67, D290): a sys-admin says what Paystack shows for an unclear or returned one
+const SHARE: Record<Share['state'], { label: string, color: 'warning' | 'info' | 'neutral' }> = {
+  unclear: { label: 'Check in Paystack', color: 'warning' },
+  unearned: { label: 'Comes off their next payout', color: 'warning' },
+  ahead: { label: 'Paid ahead of the day', color: 'neutral' }
+}
+type Outcome = 'made' | 'not_made' | 'returned'
+const deciding = ref<{ share: Share, outcome: Outcome } | null>(null)
+const decideNote = ref('')
+const DECIDE: Record<Outcome, { title: string, button: string, words: string }> = {
+  made: { title: 'The share reached them', button: 'It reached them', words: 'It counts as paid, and the payout asks only for the rest.' },
+  not_made: { title: 'The share never left', button: 'It never left', words: 'The payout asks for all of it again.' },
+  returned: { title: 'The share came back', button: 'It came back', words: 'It stops counting as paid, so nothing comes off their next payout.' }
+}
+function startDecide(share: Share, outcome: Outcome) {
+  decideNote.value = ''
+  deciding.value = { share, outcome }
+}
+async function confirmDecide() {
+  const d = deciding.value!
+  const ok = await act(d.share.id, DECIDE[d.outcome].title, () => $fetch(`/api/host/${slug.value}/payouts/shares/${d.share.id}`, { method: 'POST', body: { outcome: d.outcome, note: decideNote.value.trim(), confirm: true } }))
+  if (ok) deciding.value = null
+}
 
 // Statements
 const lastMonth = () => {
@@ -222,6 +248,10 @@ async function register() {
             </div>
             <!-- What's due, what's withheld for GRA and what the partner gets (#549, D216) -->
             <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · to pay {{ staffCedis(toPay(p)) }}</p>
+            <p v-if="p.splitPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">{{ staffCedis(p.splitPesewas) }} went to them when the guests paid · left to pay {{ staffCedis(toPay(p)) }}</p>
+            <p v-if="p.blocked" class="mt-2 text-sm text-warning">
+              A share may have gone to them when a guest paid. Check it under Paid at checkout before you pay this.
+            </p>
             <p v-if="p.failure" class="mt-2 text-sm text-error">
               {{ p.failure }}
             </p>
@@ -234,7 +264,7 @@ async function register() {
             </div>
             <div class="mt-3 flex flex-wrap gap-2">
               <UButton :label="shown === p.id ? (p.payeeKind === 'affiliate' ? 'Hide the bookings' : 'Hide the stops') : (p.payeeKind === 'affiliate' ? 'See the bookings' : 'See the stops')" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
-              <UButton v-if="data.canMarkPaid && (p.payeeKind === 'partner' || data.canTransfer) && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
+              <UButton v-if="data.canMarkPaid && (p.payeeKind === 'partner' || data.canTransfer) && ['owed', 'failed'].includes(p.status) && toPay(p) > 0 && !p.blocked" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
               <UButton v-if="canSend(p)" label="Pay now" size="sm" icon="i-lucide-send" :disabled="busy === p.id" @click="sending = p" />
               <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
               <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">{{ p.payeeKind === 'affiliate' ? 'Add their Paystack recipient in System → Gift cards and codes → Affiliates to pay now.' : 'Register their mobile money below to pay now.' }}</span>
@@ -257,6 +287,37 @@ async function register() {
             </div>
           </li>
         </ul>
+
+        <template v-if="data.shares.length">
+          <h2 class="mb-1 text-sm font-semibold text-highlighted">
+            Paid at checkout
+          </h2>
+          <p class="mb-2 text-sm text-muted">
+            Paystack sent these to the partner when the guest paid. Each comes off the payout for its own stop once the day has passed.
+          </p>
+          <ul class="mb-6 divide-y divide-default rounded-lg border border-default" aria-label="Paid at checkout">
+            <li v-for="s in data.shares" :key="s.id" class="p-3 sm:p-4">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="font-medium text-highlighted">{{ s.partner }}</p>
+                  <p class="text-xs text-muted"><NuxtLink :to="`/admin/${slug}/bookings/${s.bookingCode}`" class="hover:underline">{{ s.bookingCode }}</NuxtLink> · {{ s.label }} · {{ s.onDate }} · payment {{ s.reference }}</p>
+                  <p v-if="s.state === 'unclear' && s.note" class="mt-1 text-sm text-muted">{{ s.note }}</p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <UBadge :color="SHARE[s.state].color" variant="subtle">{{ SHARE[s.state].label }}</UBadge>
+                  <span class="text-lg font-semibold tabular-nums">{{ staffCedis(s.leftPesewas) }}</span>
+                </div>
+              </div>
+              <div v-if="data.canTransfer && s.state !== 'ahead'" class="mt-3 flex flex-wrap gap-2">
+                <template v-if="s.state === 'unclear'">
+                  <UButton label="It reached them" size="sm" color="neutral" variant="outline" @click="startDecide(s, 'made')" />
+                  <UButton label="It never left" size="sm" color="neutral" variant="outline" @click="startDecide(s, 'not_made')" />
+                </template>
+                <UButton v-else label="It came back" size="sm" color="neutral" variant="outline" @click="startDecide(s, 'returned')" />
+              </div>
+            </li>
+          </ul>
+        </template>
 
         <div class="mb-6 grid gap-4 lg:grid-cols-2">
           <UCard>
@@ -290,11 +351,11 @@ async function register() {
               </h2>
             </template>
             <p class="mb-3 text-sm text-muted">
-              The number goes to Paystack, which keeps it; we keep only Paystack's code for the account.
+              Partners set this themselves under Your money. The number goes to Paystack, which keeps it; we keep Paystack's codes and the last three digits.<template v-if="data.splitOn"> Shares go to them at checkout when they qualify.</template>
             </p>
             <ul class="mb-3 text-sm">
               <li v-for="pt in data.partners" :key="pt.id" class="flex justify-between gap-2 py-0.5">
-                <span>{{ pt.name }}</span><span :class="pt.canTransfer ? 'text-success' : 'text-muted'">{{ pt.canTransfer ? 'Registered' : 'Not yet' }}</span>
+                <span>{{ pt.name }}</span><span class="text-right" :class="pt.canTransfer ? 'text-success' : 'text-muted'">{{ pt.canTransfer ? pt.hint ?? 'Registered' : 'Not yet' }}<span v-if="pt.usableFrom" class="block text-xs text-warning">Changed: can be paid from {{ pt.usableFrom.slice(0, 16).replace('T', ' ') }}</span><span v-else-if="data.splitOn && pt.canTransfer && !pt.canSplit" class="block text-xs text-muted">Paid from the list only: set it again to pay at checkout</span></span>
               </li>
             </ul>
             <UButton v-if="!reg.open" label="Register an account" size="sm" color="neutral" variant="outline" @click="reg.open = true" />
@@ -328,17 +389,17 @@ async function register() {
         <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="p in paid" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
             <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}</span></span>
-            <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? 'Paystack' : 'mobile money' }} {{ p.reference }}</span>
-            <span class="tabular-nums">{{ staffCedis(toPay(p)) }}<span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
+            <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? `Paystack ${p.reference}` : p.method ? `mobile money ${p.reference}` : 'by Paystack at checkout' }}</span>
+            <span class="tabular-nums">{{ staffCedis(p.amountPesewas - p.withheldPesewas) }}<span v-if="p.splitPesewas && p.method" class="block text-xs text-muted">{{ staffCedis(p.splitPesewas) }} of it at checkout</span><span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
           </li>
         </ul>
       </template>
       <USkeleton v-else-if="loading === 'pending'" class="h-40 w-full" />
 
-      <UModal :open="!!marking" :title="`Mark ${marking?.code} paid?`" :description="`${marking?.partner}: ${staffCedis(marking?.amountPesewas)}`" @update:open="v => { if (!v) marking = null }">
+      <UModal :open="!!marking" :title="`Mark ${marking?.code} paid?`" :description="`${marking?.partner}: ${staffCedis(marking ? toPay(marking) : 0)}`" @update:open="v => { if (!v) marking = null }">
         <template #body>
           <p class="mb-3 text-sm">
-            Send {{ staffCedis(marking?.amountPesewas) }} by mobile money first, then type the transaction reference from the send.
+            Send {{ staffCedis(marking ? toPay(marking) : 0) }} by mobile money first, then type the transaction reference from the send.
           </p>
           <UFormField label="Mobile-money reference" name="reference" :error="reference && !referenceOk ? '4 to 40 letters, digits, dots or dashes' : undefined">
             <UInput v-model="reference" autocomplete="off" class="w-full" />
@@ -352,7 +413,7 @@ async function register() {
         </template>
       </UModal>
 
-      <UModal :open="!!sending" :title="`Pay ${sending?.partner} ${staffCedis(sending?.amountPesewas)} now?`" description="A Paystack transfer to their registered mobile money." @update:open="v => { if (!v) sending = null }">
+      <UModal :open="!!sending" :title="`Pay ${sending?.partner} ${staffCedis(sending ? toPay(sending) : 0)} now?`" description="A Paystack transfer to their registered mobile money." @update:open="v => { if (!v) sending = null }">
         <template #body>
           <p class="text-sm">
             Paystack takes the money from the 82Brands balance and texts the business owner a code to approve it. Once the partner has it, it can't be called back. Above {{ staffCedis(data?.transferCapPesewas) }}, pay by hand.
@@ -362,6 +423,23 @@ async function register() {
           <div class="flex w-full justify-end gap-2">
             <UButton label="Not now" color="neutral" variant="ghost" @click="sending = null" />
             <UButton label="Send the transfer" @click="confirmSend" />
+          </div>
+        </template>
+      </UModal>
+
+      <UModal :open="!!deciding" :title="deciding ? `${DECIDE[deciding.outcome].title}: ${staffCedis(deciding.share.amountPesewas)}?` : ''" :description="deciding ? `${deciding.share.partner}, payment ${deciding.share.reference}` : ''" @update:open="v => { if (!v) deciding = null }">
+        <template #body>
+          <p class="mb-3 text-sm">
+            Look the payment up in Paystack first. {{ deciding ? DECIDE[deciding.outcome].words : '' }} No money moves now.
+          </p>
+          <UFormField label="What Paystack shows" name="share-note">
+            <UInput v-model="decideNote" autocomplete="off" maxlength="200" class="w-full" />
+          </UFormField>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Not yet" color="neutral" variant="ghost" @click="deciding = null" />
+            <UButton :label="deciding ? DECIDE[deciding.outcome].button : ''" :disabled="decideNote.trim().length < 3" :loading="!!deciding && busy === deciding.share.id" @click="confirmDecide" />
           </div>
         </template>
       </UModal>

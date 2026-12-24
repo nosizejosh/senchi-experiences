@@ -8,7 +8,7 @@ import { formatCedis } from '../../../../../../catalogue/shared/utils/money'
 import { PAYOUT_STATUS } from '../../../../../shared/utils/payouts'
 import { ghanaDate } from '../../../../../shared/utils/receipt'
 
-interface Payout { id: string, code: string, host: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, paidAt: string | null, createdAt: string, stops: number }
+interface Payout { id: string, code: string, host: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, method: string | null, reference: string | null, paidAt: string | null, createdAt: string, stops: number }
 interface Statement { hostId: string, host: string, month: string, affiliateId?: string }
 /** Present only when this organisation is also an affiliate (#610, D228) */
 interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Payout[], statements: Required<Statement>[] }
@@ -26,7 +26,8 @@ const file = (s: Statement, format: 'pdf' | 'csv') => `/api/partner/${slug.value
 const affOpen = computed(() => (data.value?.affiliate?.payouts ?? []).filter(p => p.status !== 'paid'))
 const affPaid = computed(() => (data.value?.affiliate?.payouts ?? []).filter(p => p.status === 'paid'))
 const affHosts = computed(() => new Set((data.value?.affiliate?.payouts ?? []).map(p => p.host)).size)
-const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' : 'mobile money'
+const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' : p.method ? 'mobile money' : 'Paystack when the guests paid'
+const hasReference = (p: Payout) => !!p.reference && !!p.method
 </script>
 
 <template>
@@ -48,9 +49,11 @@ const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' :
           <section class="rounded-xl bg-elevated p-4 flex flex-col gap-1">
             <span class="text-sm">Owed to you now</span>
             <span class="text-3xl font-extrabold">{{ formatCedis(data.owedPesewas) }}</span>
-            <span v-for="p in open" :key="p.id" class="text-sm text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · {{ PAYOUT_STATUS[p.status]?.label ?? p.status }}<template v-if="hosts > 1"> · {{ p.host }}</template></span>
+            <span v-for="p in open" :key="p.id" class="text-sm text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · {{ PAYOUT_STATUS[p.status]?.label ?? p.status }}<template v-if="p.splitPesewas"> · {{ formatCedis(p.splitPesewas) }} already paid when the guests paid</template><template v-if="hosts > 1"> · {{ p.host }}</template></span>
             <span v-if="!open.length" class="text-sm text-muted">Nothing waiting. Stops go on a payout the Monday after they happen.</span>
           </section>
+
+          <PartnerPayoutAccount :slug="slug" />
 
           <section class="flex flex-col" aria-labelledby="paid">
             <h2 id="paid" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">
@@ -60,7 +63,7 @@ const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' :
               No payouts paid yet.
             </p>
             <div v-for="p in paid" :key="p.id" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-              <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ percentOf(p.whtRateBp) }} −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · by {{ how(p) }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="hosts > 1"> · {{ p.host }}</template></span></span>
+              <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ percentOf(p.whtRateBp) }} −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><template v-if="p.splitPesewas && p.method"><br><span class="text-muted">{{ formatCedis(p.splitPesewas) }} when the guests paid, {{ formatCedis(p.amountPesewas - p.withheldPesewas - p.splitPesewas) }} after</span></template><br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · by {{ how(p) }}{{ hasReference(p) ? `, ref ${p.reference}` : '' }}<template v-if="hosts > 1"> · {{ p.host }}</template></span></span>
               <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
             </div>
           </section>
