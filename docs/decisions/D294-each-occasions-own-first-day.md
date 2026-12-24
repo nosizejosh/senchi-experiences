@@ -1,0 +1,10 @@
+## 2026-12-24 — D294: Each occasion says its own first day in System → Themes
+
+- **Decision (#679, D267):** the weekday a plan starts on when the guest hasn't chosen one belongs to the occasion: `theme.start_day` (0 Sunday to 6 Saturday), set in **System → Themes → Edit → Status** as **Plans start on**. A business trip starts on a Tuesday, the romantic and funeral weekends on a Friday and every other occasion on a Saturday, as before; a new occasion starts on a Saturday until someone chooses. Any weekday is allowed, and it is still never sooner than three days ahead.
+  - **Edited as everything else on an occasion is:** a draft, a preview, a review that names both days ("First day: Tuesday → Thursday"), then Publish, kept in the versions and the audit log (D121). That is this rule's guard in place of D267's reason and two-step sign-in, which the theme editor doesn't ask for.
+  - **Nothing moves on release:** migration 0084 gives each occasion the day System → Planner has for it now, changed or not. The four old settings leave System → Planner's last card, which keeps the deck's size; their stored values stay in the database, unread. A past change to one of them still lists in that card's history with its date, person and reason, but no longer says the days.
+  - **A draft or version from before** says no day: opened, previewed or published, it keeps the live one, so an old draft never moves a day by itself.
+  - **The seed** writes a first day only with a new occasion. On one already in the database it leaves the day alone, unlike its other fields before a first publish (D120), so it can't undo a day carried over by the migration.
+  - **Guests** get it with the occasion's page (`startDay` on `GET /api/themes/:slug`), no longer with `GET /api/planner-rules`. It is a starting point the guest changes freely, so bookings keep nothing of it.
+- **Why:** #661 could only name the four occasions the code named; #650's inventory asked for one per occasion.
+- **Replaces:** D275's four first-day settings in `rules.planner` (`businessTripStart`, `romanticWeekendStart`, `funeralWeekendStart`, `otherStart`).

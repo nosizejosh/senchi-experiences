@@ -115,6 +115,8 @@ try {
       `INSERT INTO product_save_day (id, organization_id, product_id, on_date, saves) VALUES ($1, $2, $3, current_date, 1)`,
       [id(), org, pid]
     )
+    // A treasure trail (#128, D306): the host's and the supplying partner's members read it, drafts included
+    await client.query(`INSERT INTO trail (id, organization_id, product_id, draft) VALUES ($1, $2, $3, '{}')`, [id(), org, pid])
   }
   // Organisation tables (#74): an invitation from A, P's request to become a
   // host, a file and an audit row of A's owner
@@ -178,6 +180,8 @@ try {
     await client.query(`INSERT INTO payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status) VALUES ($1, $2, $3, $4, 'start', 'sms', 'sent')`, [id(), org, bid, payer])
     // Receipts (#41)
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
+    await client.query(`INSERT INTO message_log (id, organization_id, booking_id, audience, kind, subject, channel) VALUES ($1, $2, $3, 'guest', 'payment_receipt', $4, 'whatsapp')`, [id(), org, bid, code])
+    await client.query(`INSERT INTO whatsapp_chat (id, organization_id, contact, contact_hash) VALUES ($1, $2, '+233200000001', $3)`, [id(), org, `rls-${code}`])
     // Today items that turned red (#397)
     await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
     // A partner check's reminders (#518)
@@ -211,6 +215,15 @@ try {
     )
   }
 
+  // In-stay ordering (#66, D309 to D311): a card, an order, its item and a tap each; host_push is the server's only
+  for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
+    const [unit, order, item] = [id(), id(), id()]
+    await client.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES ($1, $2, $3, 'F2', $4)`, [unit, org, pid, code])
+    await client.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, total_pesewas, hold_until) VALUES ($1, $2, $3, $4, $5, 'x', 1000, now())`, [order, org, bid, unit, id()])
+    await client.query(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas) VALUES ($1, $2, $3, $4, $5, $2, 'x', 'X', 'group', current_date, 1, 1, 'order', 1000, 1000)`, [item, org, order, bid, pid])
+    await client.query(`INSERT INTO stay_tap (id, organization_id, booking_id, item_id, kind, tapped_at, result) VALUES ($1, $2, $3, $4, 'seen', now(), 'applied')`, [id(), org, bid, item])
+  }
+
   // Payouts (#46): each host owes P one, with one stop on it
   for (const [org, pid, code] of [[A, prodAP, 'PO-RLS-A'], [B, prodB, 'PO-RLS-B']]) {
     const po = id()
@@ -220,6 +233,11 @@ try {
        VALUES ($1, $2, $3, $4, 'delivered', 'X', 'x', current_date, 1, 500, 500)`,
       [id(), org, po, lineOf[pid]]
     )
+    // Its share at checkout, counted on that payout (#67, D290)
+    const pay = (await client.query(`SELECT id FROM payment WHERE organization_id = $1 LIMIT 1`, [org])).rows[0]?.id
+    const share = id()
+    await client.query(`INSERT INTO payment_split (id, organization_id, payment_id, booking_line_id, partner_organization_id, subaccount_ref, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, 'ACCT_RLS', 100, 'settled')`, [share, org, pay, lineOf[pid], P])
+    await client.query(`INSERT INTO payout_credit (id, organization_id, payout_id, payment_split_id, amount_pesewas) VALUES ($1, $2, $3, $4, 100)`, [id(), org, po, share])
   }
 
   // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
@@ -240,7 +258,21 @@ try {
     await client.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES ($1, $2, $3, 1000, current_date, 'RLS-REF')`, [id(), org, bid])
     // A company's booking link (#585, D256): each host's own
     await client.query(`INSERT INTO company_link (id, organization_id, account_id, token_hash, expires_on) VALUES ($1, $2, $3, $4, current_date + 30)`, [id(), org, acct, `rls-${id()}`])
+    // Taps on Plan it with your group (#320, D293): each host's own
+    await client.query(`INSERT INTO group_share_tap (id, organization_id, on_date, theme_slug, count) VALUES ($1, $2, current_date, 'rls-check', 1)`, [id(), org])
   }
+
+  // The host brand add-on and its invoices (#142, D304): each host's own; never the partner
+  for (const [org, n] of [[A, 1], [B, 2]]) {
+    await client.query(`INSERT INTO host_brand (organization_id, accent, accent_ink, heading_font, radius) VALUES ($1, '#000000', '#FFFFFF', 'Outfit', '0rem')`, [org])
+    await client.query(`INSERT INTO brand_invoice (id, organization_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, 1999, $3, $4, '{}', 1000)`, [id(), org, n, `BRD-1999-${String(n).padStart(4, '0')}`])
+  }
+
+  // A business's own application (#68, D291): its members only
+  for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
+
+  // A partner's listings (#138, D292): both for the partner, only the sent one for the host
+  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [id(), A, P, partnershipAP, status])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -251,11 +283,14 @@ try {
 
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
+    ['org_application', 1, 1, 0, 0],
+    ['partner_listing', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],
     ['slot', 2, 1, 1, 0],
     ['product_save_day', 2, 1, 1, 0],
+    ['trail', 2, 1, 1, 0],
     ['partner_profile', 1, 0, 1, 0],
     ['partnership', 1, 0, 1, 0],
     ['interest_signup', 0, 0, 0, 0],
@@ -278,6 +313,12 @@ try {
     ['payment_refund', 1, 1, 0, 0],
     // Weather changes: each host's own; never the partner (it reads its asks through the server, #590)
     ['weather_change', 1, 1, 0, 0],
+    // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
+    ['stay_unit', 1, 1, 0, 0],
+    ['stay_order', 1, 1, 0, 0],
+    ['stay_order_item', 1, 1, 0, 0],
+    ['stay_tap', 1, 1, 0, 0],
+    ['host_push', 0, 0, 0, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)
@@ -285,6 +326,8 @@ try {
     // The host's payouts: the partner has no login yet (#64), so it sees none
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],
+    ['payment_split', 1, 1, 0, 0],
+    ['payout_credit', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
@@ -298,7 +341,14 @@ try {
     ['rate_card_price', 1, 1, 0, 0],
     ['invoice', 1, 1, 0, 0],
     ['bank_transfer', 1, 1, 0, 0],
-    ['company_link', 1, 1, 0, 0]
+    ['company_link', 1, 1, 0, 0],
+    ['host_brand', 1, 1, 0, 0],
+    ['brand_invoice', 1, 1, 0, 0]
+    // WhatsApp (#43, #61, D299, D302): the server's alone; hosts read chats through its own routes
+    ['message_log', 0, 0, 0, 0],
+    ['whatsapp_chat', 0, 0, 0, 0]
+    // Taps on Plan it with your group: each host's own counts (#320)
+    ['group_share_tap', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

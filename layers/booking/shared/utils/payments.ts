@@ -15,14 +15,18 @@ export interface PaymentRow {
   status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
   /** Owed back in full and left for a person to refund (D268): counts as nothing until it is refunded */
   refundHeldAt?: Date | string | null
+  /** Paid for an in-stay order (#66, D310): never part of what the trip owes */
+  stayOrderId?: string | null
 }
 
 export interface RefundRow {
   paymentId: string
   amountPesewas: number
   status: 'pending' | 'processed' | 'failed' | string
-  /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); `late_payment` and `overpaid` matter to `nextCharge` (#655) */
+  /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); `late_payment` and `overpaid` matter to `ownedPayments` (#655, #690) */
   reason?: string
+  /** A weather change lowered the payer's share by this much (#642, D288): see `ownedAmounts` */
+  weatherChangeId?: string | null
 }
 
 /**
@@ -66,11 +70,53 @@ export function bookingMoney(payments: PaymentRow[], refunds: RefundRow[]) {
   return { paidPesewas: paid, refundedPesewas: refunded, refundPendingPesewas: pending, netPesewas: paid - refunded }
 }
 
+/**
+ * The trip's own payments and refunds, without in-stay orders' (#66, D310).
+ * What the trip owes is compared with `total − in-stay`: an order's money
+ * never pays a balance, and what the host still owes back for one is never
+ * taken for an overpaid trip.
+ */
+export function tripMoney<P extends { id: string, stayOrderId?: string | null }, R extends { paymentId: string }>(payments: P[], refunds: R[]): { payments: P[], refunds: R[] } {
+  const orders = new Set(payments.filter(p => p.stayOrderId).map(p => p.id))
+  return { payments: payments.filter(p => !orders.has(p.id)), refunds: refunds.filter(r => !orders.has(r.paymentId)) }
+}
+/** A booking's total without its in-stay orders */
+export const tripTotal = (b: { totalPesewas: number | null, inStayPesewas?: number | null }) => b.totalPesewas == null ? null : b.totalPesewas - (b.inStayPesewas ?? 0)
+
 export interface PayerShare {
   id: string
   number: number
   sharePesewas: number | null
 }
+
+/** Refund reasons for money that never belonged to the booking (D279) */
+const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
+
+/**
+ * The payments that count toward what a booking or a share has paid (D279,
+ * D283): not one held for a person to refund (D268), nor one refunded in full
+ * (sent, or on its way) for a reason in NEVER_OWNED. `nextCharge()`
+ * starts from these; a split booking from `ownedAmounts()`.
+ */
+export function ownedPayments<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
+  const sentBack = (p: T) => refunds.filter(r => r.paymentId === p.id && neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
+  return payments.filter(p => !p.refundHeldAt && !sentBack(p))
+}
+
+/**
+ * The same for a split booking (#690, D283), each payment less what went back
+ * of it for such a reason: there a payer's extra goes back even when it is
+ * only part of a payment (their share rose between two checkouts, D178), and
+ * that part was never their share's. A weather change that lowered their share
+ * takes its refund off too, sent or not (#642, D288): the share it paid is gone.
+ */
+export function ownedAmounts<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
+  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && (neverOwned(r) || !!r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0)
+  return payments.filter(p => !p.refundHeldAt).map(p => ({ ...p, amountPesewas: Math.max(0, p.amountPesewas - back(p)) })).filter(p => p.amountPesewas > 0)
+}
+
+/** A refund (sent, or on its way) of money that never belonged to the booking */
+export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')
 
 /**
  * What to charge next, and why. One payer with no share: the deposit first
@@ -82,18 +128,17 @@ export interface PayerShare {
  * second payment for what was already paid), counts as nothing,
  * as one still held for a person to refund does (D268), so it never lowers what the guest is asked for. Pass the booking's refunds for it.
  */
-/** Refund reasons for money that never belonged to the booking (D279) */
-const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
-
 export function nextCharge(
-  b: { totalPesewas: number | null, depositPesewas: number | null, status: string },
+  booking: { totalPesewas: number | null, inStayPesewas?: number | null, depositPesewas: number | null, status: string },
   payer: PayerShare,
-  payments: PaymentRow[],
-  refunds: RefundRow[] = []
+  allPayments: PaymentRow[],
+  allRefunds: RefundRow[] = []
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
+  const b = { ...booking, totalPesewas: tripTotal(booking) }
+  const { payments, refunds } = tripMoney(allPayments, allRefunds)
   if (b.totalPesewas == null || b.depositPesewas == null) return null
-  const sentBack = (p: PaymentRow) => refunds.filter(r => r.paymentId === p.id && NEVER_OWNED.has(r.reason) && (r.status === 'processed' || r.status === 'pending')).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
-  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && !p.refundHeldAt && !sentBack(p) && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
+  const counted = ownedPayments(payments, refunds)
+  const paidBy = (pred: (p: PaymentRow) => boolean) => counted.filter(p => p.status === 'success' && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
   if (payer.sharePesewas != null) {
     const left = payer.sharePesewas - paidBy(p => p.payerId === payer.id)
     return left > 0 ? { amountPesewas: left, purpose: 'share' } : null

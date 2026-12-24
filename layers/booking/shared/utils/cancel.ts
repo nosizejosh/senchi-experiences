@@ -20,7 +20,7 @@ export const CANCELLABLE = new Set(['requested', 'quoted', 'awaiting_payment', '
 const TERMS_APPLY = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid'])
 const UNCOMMITTED = new Set(['requested', 'to_price', 'declined', 'cancelled'])
 
-export interface CancelLine { amountPesewas: number | null, status: string, refundTiers: RefundTier[] | null }
+export interface CancelLine { amountPesewas: number | null, status: string, refundTiers: RefundTier[] | null, /** Ordered in the flat (#66): paid at its own price, so an offer code never took anything off it */ inStay?: boolean }
 /** `payerId` names who paid it: with several payers (split payment, #101) each gets back their own part */
 export interface CancelPayment { id: string, reference: string, paidAt: Date | string | null, refundable: number, payerId?: string }
 
@@ -31,6 +31,8 @@ export interface CancelPlan {
   termsApply: boolean
   keptPesewas: number
   refundPesewas: number
+  /** What the terms keep whatever was paid: on credit, the charge the company owes (#632, D287) */
+  termsKeepPesewas: number
   /** The refund split over the payments, newest first, each up to what it still has */
   perPayment: Array<{ id: string, reference: string, amountPesewas: number }>
 }
@@ -51,7 +53,7 @@ export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
  * refund, everything still refundable goes back. Stops a partner hasn't
  * confirmed, and ones already declined or cancelled, keep nothing.
  */
-export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, /** The launch terms the booking was made under (#659); null for one made before: the terms as built */ launchTerms?: RefundTier[] | null, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], totalPesewas?: number | null, discountPesewas?: number, /** Kept already by stops swapped out for the weather (#590, D261): their terms were applied on the day of the swap, and their partners are paid it */ keptAlreadyPesewas?: number }): CancelPlan {
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, /** The launch terms the booking was made under (#659); null for one made before: the terms as built */ launchTerms?: RefundTier[] | null, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], /** The trip's total, without in-stay orders */ totalPesewas?: number | null, discountPesewas?: number, /** Kept already by stops swapped out for the weather (#590, D261): their terms were applied on the day of the swap, and their partners are paid it */ keptAlreadyPesewas?: number }): CancelPlan {
   const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
   const days = daysBetween(o.tripDate, o.today)
   const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
@@ -60,20 +62,22 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
   if (termsApply && !o.policy?.length && o.usesPartnerTerms && standing.some(l => l.amountPesewas && !l.refundTiers?.length)) {
     throw new CancelTermsMissing()
   }
+  // `keptPesewas` is the whole of what the terms keep; it is cut to what was paid below
   const { keptPesewas, refundPesewas } = termsApply
     ? cancellationRefund({
         daysBefore: days,
         paidPesewas: paid,
         // An offer code's discount (#275, D100) shrinks every stop alike, so the terms apply to what the guest paid
-        lines: standing.map(l => ({ amountPesewas: discounted(l.amountPesewas, o.totalPesewas, o.discountPesewas), terms: l.refundTiers })),
+        lines: standing.map(l => ({ amountPesewas: l.inStay ? l.amountPesewas : discounted(l.amountPesewas, o.totalPesewas, o.discountPesewas), terms: l.refundTiers })),
         // No policy scale: the launch terms the booking was made under (#659), the default every occasion is sold under (D9)
         policy: o.policy?.length ? o.policy : o.launchTerms?.length ? o.launchTerms : LAUNCH_TERMS
       })
     : { keptPesewas: 0, refundPesewas: paid }
   // A stop swapped out for the weather already kept its share: a guest's cancellation never gives that back (it's on the partner's payout list)
   const already = termsApply ? Math.max(0, o.keptAlreadyPesewas ?? 0) : 0
-  if (already > 0) return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas + already, paid), refundPesewas: Math.max(0, refundPesewas - already), perPayment: splitRefund(Math.max(0, refundPesewas - already), o.payments) }
-  return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
+  const termsKeepPesewas = Math.min(keptPesewas + already, Math.max(o.totalPesewas ?? 0, 0) + already)
+  if (already > 0) return { daysBefore: days, termsApply, termsKeepPesewas, keptPesewas: Math.min(keptPesewas + already, paid), refundPesewas: Math.max(0, refundPesewas - already), perPayment: splitRefund(Math.max(0, refundPesewas - already), o.payments) }
+  return { daysBefore: days, termsApply, termsKeepPesewas, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
 }
 
 /** A line's share of what was paid after an offer code: its amount × total ÷ (total + discount), rounded down */

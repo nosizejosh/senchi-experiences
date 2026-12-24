@@ -428,7 +428,7 @@ try {
   r = await put({ ...R0.settings, payHours: 73 })
   check(r.status === 422 && /1 hour to 72 hours/.test(r.text), `73 hours → 422 (${r.status})`)
   r = await put({ ...R0.settings, shares: 'on' })
-  check(r.status === 422 && /#642/.test(r.text), `shares on waits for #642 → 422 (${r.status})`)
+  check(r.status === 422, `groups paying in shares: only one of the choices → 422 (${r.status})`)
   r = await put({ ...R0.settings, payHours: 6 }, '')
   check(r.status === 400, `no reason → 400 (${r.status})`)
   r = await put({ ...R0.settings, payHours: 6 }, 'Weather check', '2020-01-01T00:00:00.000Z')

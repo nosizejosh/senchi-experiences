@@ -39,11 +39,11 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
     startTime: bookingLine.startTime, onDate: bookingLine.onDate, status: bookingLine.status, supplierId: bookingLine.supplierOrganizationId, arrival: bookingLine.arrival
-  }).from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))).map(l => ({ ...l, onDate: String(l.onDate) }))
+  }).from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))).map(l => ({ ...l, onDate: String(l.onDate) }))
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length
-    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes })
+    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff })
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
@@ -60,7 +60,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
   const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
     const p = byId.get(l.productId ?? '')
-    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at } : null }
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
   }))
   const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []
@@ -282,7 +282,7 @@ export interface PartnerTodayStop {
   contactOpen: boolean
   surprise: boolean
   /** An airport pick-up's flight and who's on it (#540, D262) */
-  arrival: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
+  arrival: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null
 }
 
 /** Each line's laid-out date and time (what the guest sees), for the bookings given */

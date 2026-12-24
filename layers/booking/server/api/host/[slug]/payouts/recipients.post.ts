@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { requireHostAccess, UUID } from '../../../../../../catalogue/server/utils/hostCatalogue'
+import { sql } from 'drizzle-orm'
+import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireMoneyAdmin } from '../../../../../../payments/server/utils/requireSysAdmin'
-import { PayoutError, registerRecipient } from '../../../../utils/payoutList'
+import { savePayoutAccount } from '../../../../utils/payoutDetails'
+import { PayoutError } from '../../../../utils/payoutList'
 
 const body = z.object({
   partnerId: z.string().regex(UUID),
@@ -15,7 +18,8 @@ const body = z.object({
  * POST /api/host/:slug/payouts/recipients — registers a partner's mobile
  * money with Paystack so pay now can reach them (#46). A sys-admin with
  * two-step sign-in, payouts switched on. The number goes to Paystack only:
- * we keep Paystack's recipient code, never the number (D12).
+ * we keep Paystack's codes and the last three digits, never the number (D12,
+ * D290). A partner sets its own at PUT /api/partner/:slug/payout-details.
  */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
@@ -23,7 +27,10 @@ export default defineEventHandler(async (event) => {
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Give the partner, the account name, its mobile-money number and network (MTN, Telecel or AT)' })
   try {
-    return await registerRecipient({ hostId: access.org.id, ...b.data, by: user.id })
+    const { partnerId, ...account } = b.data
+    const link = await getAdminDB().execute(sql`select 1 from partnership where host_organization_id = ${access.org.id}::uuid and partner_organization_id = ${partnerId}::uuid`)
+    if (!link.rows.length) throw new PayoutError(404, 'Not one of this host\'s partners')
+    return await savePayoutAccount({ partnerId, account, by: user.id, self: false })
   }
   catch (err) {
     if (err instanceof PayoutError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })

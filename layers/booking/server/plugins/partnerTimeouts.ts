@@ -2,7 +2,8 @@ import type { PgBoss } from 'pg-boss'
 import { PARTNER_TIMEOUT_QUEUE, sweepPartnerTimeouts } from '../utils/partnerAnswers'
 import { notifyPartnerAsks } from '../utils/partnerPortal'
 import { notifyPartnerMoves, tellMoveAnswers } from '../utils/weatherPlans'
-import { endChanges, notifyChangeAsks, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
+import { endOrders, tellHostOrders, tellLateOrders, tellPartnerOrders } from '../utils/inStayOrders'
+import { askPartPayers, endChanges, notifyChangeAsks, refundEndedParts, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
 
 /**
  * Partner timeouts (#38, D80): every minute, an asked line on a paid booking
@@ -38,12 +39,21 @@ export default defineNitroPlugin((nitroApp) => {
           console.error('[bookings] Could not tell guests about move answers (#536):', String((err as Error)?.message ?? err).slice(0, 160))
         }
         // Weather changes (#590, D261): ending first, so a change past its deadline is never told as held
-        for (const [what, job] of [['end weather changes', endChanges], ['tell suppliers of weather changes', notifyChangeAsks], ['tell guests of weather changes', tellChangeEvents], ['tell staff of weather refunds to send', tellRefundsToSend]] as const) {
+        for (const [what, job] of [['end weather changes', endChanges], ['refund parts of ended weather changes', refundEndedParts], ['ask payers for their part of weather changes', askPartPayers], ['tell suppliers of weather changes', notifyChangeAsks], ['tell guests of weather changes', tellChangeEvents], ['tell staff of weather refunds to send', tellRefundsToSend]] as const) {
           try {
             for (const line of await job()) console.log(`[bookings] weather change ${line}`)
           }
           catch (err) {
             console.error(`[bookings] Could not ${what} (#590):`, String((err as Error)?.message ?? err).slice(0, 160))
+          }
+        }
+        // In-stay orders (#66, D310, D311): unpaid ones let go; the host's phones, partners and, when nobody has looked, the host's owners told
+        for (const [what, job] of [['end unpaid in-stay orders', endOrders], ['tell the host of in-stay orders', tellHostOrders], ['tell partners of in-stay orders', tellPartnerOrders], ['tell owners of orders not seen', tellLateOrders]] as const) {
+          try {
+            for (const line of await job()) console.log(`[in-stay] ${line}`)
+          }
+          catch (err) {
+            console.error(`[in-stay] Could not ${what} (#66):`, String((err as Error)?.message ?? err).slice(0, 160))
           }
         }
         for (const line of await sweepPartnerTimeouts()) console.log(`[bookings] partner timeout ${line}`)

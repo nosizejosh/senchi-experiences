@@ -11,6 +11,9 @@ const sms = vi.fn()
 const audits: Record<string, unknown>[] = []
 vi.mock('../../../server/utils/drivers', () => ({ resendInstance: { emails: { send: (...a: unknown[]) => email(...a) } } }))
 vi.mock('../../../server/utils/sms', () => ({ sendSms: (...a: unknown[]) => sms(...a) }))
+const wa = { on: false, send: vi.fn(), covered: [] as Array<string | null> }
+vi.mock('../../../server/utils/whatsapp', () => ({ whatsappOn: () => wa.on }))
+vi.mock('../../../server/utils/messageLog', () => ({ sendTemplate: (...a: unknown[]) => wa.send(...a), markCovered: async (_t: unknown, c: string | null) => { wa.covered.push(c) }, auditMessage: async () => {} }))
 vi.mock('../../../server/utils/auditLogger', () => ({ logAuditEvent: async (e: Record<string, unknown>) => { audits.push(e) } }))
 
 
@@ -36,7 +39,7 @@ const content: GuestMessage['content'] = {
 type To = { email: string | null, phone: string | null }
 /** A message to a second payer (their own details); the organiser case is tested through payerContact */
 const msg = (to: To, l = ledger()) => ({
-  m: { kind: 'payment_receipt' as const, booking: { id: 'b-1', code: 'SNCH-1', contactEmail: 'organiser@gmail.com', contactPhone: '+233240000777' }, payer: { isOrganiser: false, ...to }, content, ledger: l } as GuestMessage,
+  m: { kind: 'payment_receipt' as const, subject: 'pay-1', booking: { id: 'b-1', code: 'SNCH-1', contactEmail: 'organiser@gmail.com', contactPhone: '+233240000777' }, payer: { isOrganiser: false, ...to }, content, ledger: l } as GuestMessage,
   l
 })
 
@@ -47,10 +50,15 @@ beforeEach(() => {
   email.mockReset().mockResolvedValue(SENT)
   sms.mockReset().mockResolvedValue({ status: 'sent', id: 'ark-1' })
   audits.length = 0
+  wa.on = false
+  wa.covered.length = 0
+  wa.send.mockReset().mockResolvedValue({ outcome: 'sent', retry: false })
 })
 
 describe('which channels a message tries (#401)', () => {
-  it('no WhatsApp until #43; SMS to the phone, then the email as the copy', () => {
+  it('WhatsApp only while it is on; SMS to the phone, then the email as the copy', () => {
+    expect(channelsFor({ email: 'a@b.test', phone: '+233240000001' }, true)).toEqual(['whatsapp', 'sms', 'email'])
+    expect(channelsFor({ email: 'a@b.test', phone: null }, true)).toEqual(['email'])
     expect(channelsFor({ email: 'a@b.test', phone: '+233240000001' })).toEqual(['sms', 'email'])
     expect(channelsFor({ email: 'a@b.test', phone: null })).toEqual(['email'])
     expect(channelsFor({ email: null, phone: '+233240000001' })).toEqual(['sms'])
@@ -207,5 +215,51 @@ describe('notifyGuest (#401, D148)', () => {
     email.mockResolvedValue(HELD)
     await notifyGuest(msg({ email: 'g@gmail.com', phone: null }).m)
     expect(audits[0]!.status).toBe('held')
+  })
+})
+
+describe('WhatsApp first while it is on (#43, D299)', () => {
+  const both = { email: 'g@gmail.com', phone: '+233240000001' }
+  beforeEach(() => { wa.on = true })
+
+  it('off: nothing asks for it, and the text goes as before', async () => {
+    wa.on = false
+    expect((await notifyGuest(msg(both).m)).outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'sent' })
+    expect(wa.send).not.toHaveBeenCalled()
+  })
+  it('there: no text beside it, the email still the copy, and the text\'s words go with it for later', async () => {
+    expect((await notifyGuest(msg(both).m)).outcomes).toEqual({ whatsapp: 'sent', email: 'sent' })
+    expect(sms).not.toHaveBeenCalled()
+    expect(wa.send.mock.calls[0]![3]).toBe('GHS 100.00 paid for SNCH-1')
+  })
+  it('held, unclear or skipped: held and unclear bring no text; skipped (no template, a STOP) does', async () => {
+    for (const [outcome, texts] of [['held', 0], ['unclear', 0], ['skipped', 1]] as const) {
+      sms.mockClear()
+      wa.send.mockResolvedValue({ outcome, retry: false })
+      await notifyGuest(msg(both).m)
+      expect(sms, outcome).toHaveBeenCalledTimes(texts)
+    }
+  })
+  it('refused: a text covers it, marked before it goes, and the job isn\'t run again', async () => {
+    wa.send.mockResolvedValue({ outcome: 'failed', retry: true })
+    expect((await notifyGuest(msg(both).m)).outcomes).toEqual({ whatsapp: 'failed', sms: 'sent', email: 'sent' })
+    expect(wa.covered).toEqual(['sending', 'sent'])
+  })
+  it('refused for now with no way to text: tried again; refused for good: not', async () => {
+    sms.mockResolvedValue({ status: 'not_configured', error: 'No SMS route outside Ghana yet' })
+    wa.send.mockResolvedValue({ outcome: 'failed', retry: true })
+    await expect(notifyGuest(msg({ email: null, phone: '+447700900123' }).m)).rejects.toBeInstanceOf(MessageRetry)
+    expect(wa.covered.at(-1)).toBeNull()
+    wa.send.mockResolvedValue({ outcome: 'failed', retry: false })
+    expect((await notifyGuest(msg({ email: null, phone: '+447700900123' }).m)).outcomes.whatsapp).toBe('failed')
+  })
+  it('our own trouble with it (the words, the database) still brings the text', async () => {
+    wa.send.mockRejectedValue(new Error('db down'))
+    expect((await notifyGuest(msg(both).m)).outcomes.sms).toBe('sent')
+  })
+  it('another job is sending it: come back, and no text meanwhile', async () => {
+    wa.send.mockResolvedValue({ outcome: 'sending', retry: false })
+    await expect(notifyGuest(msg(both).m)).rejects.toThrow('another job has it')
+    expect(sms).not.toHaveBeenCalled()
   })
 })

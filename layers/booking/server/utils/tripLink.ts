@@ -6,7 +6,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
  * contact details, amounts or payment state, and it can't pay or change
  * anything. Signed for its own purpose, so it can never stand in for the
  * booking's own link (bookingToken), and the other way round. Nothing is
- * stored; it stops working 60 days after the trip (checked on reading).
+ * stored; it stops working System → Guests and data's days after the trip (60 by default, checked on reading).
  */
 function key(): Buffer {
   const secret = String(useRuntimeConfig().betterAuthSecret || process.env.NUXT_BETTER_AUTH_SECRET || '')

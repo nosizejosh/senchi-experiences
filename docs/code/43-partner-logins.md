@@ -22,11 +22,13 @@ Migration `0046_partner_logins.sql` only adds.
 
 | Route | What |
 | --- | --- |
-| `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (payouts not paid), `canAnswer` |
+| `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (partner payouts not paid), `affiliateOwedPesewas` (its affiliate payouts not paid, null when it isn't an affiliate, #648, D284), `canAnswer` |
 | `GET /api/partner/:slug/trips?when=upcoming\|past` | Stops from today on (up to 300), or before today, newest first (100) |
-| `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement. `affiliate` is null unless an `affiliate` row has this organisation as its `partner_organization_id` (#610, D228); then it holds the affiliate payouts (`payout.affiliate_id`), apart from the partner payouts, with their own owed total, the earnings not yet on a payout (`waitingPesewas`) and each host's months with an affiliate statement |
+| `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement. `affiliate` is null unless an `affiliate` row has this organisation as its `partner_organization_id` (#610, D228); then it holds the affiliate payouts (`payout.affiliate_id`), apart from the partner payouts, with their own owed total, the earnings not yet on a payout (`waitingPesewas`), earnings marked paid by hand (`paidByHand`: one row per payment, on no payout; #648, D284) and each host's months with an affiliate statement |
 | `GET /api/partner/:slug/statement?host=&month=&format=` | `partnerStatement(host, partner, month)` (D124) as CSV or PDF; 404 for a host they don't supply. With `&affiliate=<id>`, `affiliateStatement()` (D228) for an affiliate that is this organisation (`ownAffiliate()`); 404 for any other |
 | `POST /api/partner/:slug/lines/:id/answer` | `{ answer: 'accept' }` or `{ answer: 'decline', reason, confirm: true }`; owners and admins |
+| `GET /api/partner/:slug/payout-details` | Where the partner is paid: network and last three digits, any wait after a change, `canEdit`, `twoStep` (#67, D290) |
+| `PUT /api/partner/:slug/payout-details` | Sets it: owners and admins with two-step sign-in, only while payouts are on (`38-payouts.md`) |
 
 ## Answering
 
@@ -37,6 +39,7 @@ The route finds the line by id among the partner's own (`partnerLine()`; 404 oth
 `notifyPartnerAsks()` runs at the start of the `bookings.partner-timeouts` job (every minute, `layers/booking/server/plugins/partnerTimeouts.ts`); a failure is logged and never stops the timeouts. It takes up to 50 asked lines on `awaiting_partner` bookings, supplied by a partner other than the host, whose deadline hasn't passed and that haven't been told. For each it claims the line (`update … set partner_notified_at = now() where … is null returning id`), so two instances tell once, then:
 
 - **Email** to the partner's owners' and admins' addresses through `resendInstance` (outbox, D88), idempotency key `partner-ask-<line id>`. Not sent without `NUXT_APP_NOTIFY_EMAIL`, `NUXT_APP_NAME`, `NUXT_PUBLIC_SELLER_NAME` and `NUXT_APP_URL` (`receiptSettings()`).
+- **WhatsApp** to `partner_profile.whatsapp_contact` first while it is on, with Yes and No (#507, D301, `docs/code/58-whatsapp.md`); the SMS below goes only if that didn't reach.
 - **SMS** to `partner_profile.whatsapp_contact` through `sendSms()` (outbox, D102), in GSM characters (`gsmText()`).
 
 The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their To answer page (`/admin/<partner>/partner`), and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. Nothing is retried: Today lists the ask for staff (D104).

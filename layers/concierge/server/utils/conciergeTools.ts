@@ -21,6 +21,8 @@ export interface ConciergeEffects {
   plan?: ConciergePlan & { labels: Record<string, string> }
   link?: { url: string, label: string }
   person?: boolean
+  /** WhatsApp only: the model couldn't tell what the guest meant (D302) */
+  notUnderstood?: boolean
 }
 
 export interface ToolContext {
@@ -30,6 +32,8 @@ export interface ToolContext {
   effects: ConciergeEffects
   /** The most days one availability look covers (System → Concierge, #665) */
   availabilityDays?: number
+  /** WhatsApp has no plan on a screen: a price names its occasion (D302) */
+  channel?: 'whatsapp'
 }
 
 const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'meal', day_pass: 'day pass', stay_night: 'stay', transfer: 'transfer', add_on: 'extra' }
@@ -76,6 +80,7 @@ export function quoteForModel(d: PlannedDay) {
     ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
     ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
     hostPricesIt: d.hostPrices,
+    ...(d.hostPrices && q.guests > d.quoteAboveGuests ? { whyHostPricesIt: `groups over ${d.quoteAboveGuests} are priced by the host` } : {}),
     canBook: q.bookable,
     cancellation: short(d.policy?.wording?.cancellation, 400)
   }
@@ -165,7 +170,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
       }
       case 'price_plan': {
-        const d = await priced(ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })
+        const d = await priced(ctx.channel === 'whatsapp' ? String(args.occasion ?? '') : ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })
         return JSON.stringify(quoteForModel(d))
       }
       case 'change_plan': {
@@ -193,7 +198,11 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
       }
       case 'ask_a_person':
         ctx.effects.person = true
+        if (ctx.channel === 'whatsapp') return JSON.stringify({ passedOn: 'A person will answer in this chat. Say so in one sentence; don\'t promise when.' })
         return JSON.stringify({ shown: 'A button to ask a person on WhatsApp is under your reply.' })
+      case 'not_understood':
+        ctx.effects.notUnderstood = true
+        return JSON.stringify({ noted: 'Ask the guest one short question about what they mean.' })
       default:
         return JSON.stringify({ refused: `There is no tool called ${name}.` })
     }

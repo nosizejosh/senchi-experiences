@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { organization, partnerCheck, partnerProfile, product } from '~~/server/database/schema'
 import { priceVaries } from '../../../shared/utils/stayRates'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const products = await db
     .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
-    .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), eq(product.status, 'published')))
+    .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.name))
 
   if (!products.length && !preview) throw createError({ statusCode: 404, statusMessage: 'Not found' })

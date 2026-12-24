@@ -19,6 +19,28 @@ How guest pages move, what an occasion's hero shows, and the guest's own Data an
 - `useBuzz()` (`layers/themes/app/composables/useGuestPrefs.ts`) vibrates with `buzzPattern(mood, kind)`: once for a pick or a keep, twice for a booking. Only where `navigator.vibrate` exists (Android; iPhones have none), only if the guest hasn't turned it off, never on Still pages. Browsers ignore a vibration without a recent tap, so the booking's buzz comes only when the guest got there by tapping.
 - **Booked moment:** `layers/booking/app/components/BookedMoment.vue`, over the trip hub's pass, the first time this phone sees the booking confirmed (`confirmed`, `balance_due`, `paid`; codes kept in local storage `senchi:celebrated`, the last 30). Decorative and `aria-hidden`; the pass's headline is what screen readers hear. Gone after 2.4 s; never shown with less motion.
 
+## A signature moment for each occasion (#360, D297)
+
+One small thing of the occasion's own, on top of its mood. `layers/themes/shared/utils/signature.ts` has the shapes; `BookedMoment.vue` moves them over the pass with the mood's moment, so they load only then and play once.
+
+| Occasion | Its moment | Where |
+| --- | --- | --- |
+| Lake day-out | rings on the water where the hero is tapped | the occasion page (`rippleOnTap()`, `tapWater()` in `[theme].vue`) |
+| Graduation | caps in the air | the pass, once booked (this and all below) |
+| Anniversary or birthday | balloons let go | |
+| Diaspora homecoming | a plane coming in | |
+| Romantic weekend | two hearts meeting | |
+| Honeymoon | two rings linking | |
+| A stay by the Volta | the moon and the first stars | |
+| Wellness reset | one slow breath (a leaf) | |
+| Team day-out | the team gathering at the stamp | |
+| Business trip | a case tag swinging by the stamp | |
+| Funeral weekend, and any quiet occasion | none | |
+
+- An occasion added in System → Themes has its mood's moment alone until it gets a line in `signature.ts` (the unit test asks for one for each seeded occasion).
+- Decoration only: `aria-hidden`, takes no taps, gone in under 2.4 s, off with less motion (the phone's or the guest's).
+- Write `animation-duration` and the rest out in full. The build's minifier turns an `animation` shorthand with no name into `none`, and the pieces sit still in the production build only.
+
 ## Moving between pages
 
 `experimental.viewTransition` adds Nuxt's client plugin. `app.viewTransition` is off; `app/middleware/shell-switch.global.ts` turns it on for a navigation from one guest page to another, so the back office changes page at once. Nuxt skips it when the phone asks for less motion. In `main.css` the transition takes the mood's time and ease, and has no animation with Data and motion's Less motion.
@@ -47,3 +69,4 @@ Where the files go: a theme's own media is `media` in its `seeds/themes.json` re
 - `tests/unit/themes/motion.test.ts`: moods, quiet is Still, every seeded theme names a mood `safeTokens` keeps, the variables, the buzz.
 - `tests/unit/themes/theme-media.test.ts`: unsafe or incomplete media leaves the drawing; the hero modes; stock heroes only for real themes, none for the funeral weekend.
 - `scripts/flow-check.mjs` (smoke test): a first visit sets no cookie; the funeral weekend is Still; the home page names no postcard at rest; a postcard grows into its page in one transition that ran (not skipped), with the same name and no second settle; the server draws `/lake-day-out`'s hero photo and, when it can't load, the drawing takes its place (skipped once stock heroes end); Data and motion's switches reach `<html>` and survive a reload.
+- `tests/unit/themes/signature.test.ts` and `scripts/signature-check.mjs` (smoke test): one moment for each seeded occasion and none for quiet ones; every piece moves, is seen and ends unseen; once only; none with less motion.

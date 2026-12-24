@@ -1,5 +1,5 @@
 {
-  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts. Each stay has two to five stock photos for the listing grid (#228); the seed adds the later ones to a test stay that still has only its earlier photos from this file.",
+  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts. Each stay has two to five stock photos for the listing grid (#228); the seed adds the later ones to a test stay that still has only its earlier photos from this file. walks (#128): a made-up guide with a published walk and its treasure trail, so the trail can be tried (Practise where you are works anywhere).",
   "stockUntil": "2027-02-08",
   "lodges": [
     {
@@ -240,7 +240,7 @@
       ]
     }
   ],
-  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
+  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D298), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
     {
       "slug": "test-airport-cars",
@@ -265,7 +265,367 @@
         "included": ["Meet and greet at arrivals", "Bottled water", "Up to 90 minutes' wait for a late flight"],
         "excluded": ["Tolls on another route"],
         "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
+      },
+      "dropoff": {
+        "slug": "test-kotoka-dropoff",
+        "name": "Senchi to Kotoka departures",
+        "description": "A driver takes you from Senchi to Kotoka in time for your flight home. Test data.",
+        "priceBasis": "car",
+        "bookingMode": "instant",
+        "netRatePesewas": 120000,
+        "markupPercent": 15,
+        "guestPricePesewas": 140800,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "bagsPerCar": 4,
+        "childSeats": 1,
+        "dropoffLeadMinutes": 180,
+        "meetingPoint": "Where you're staying, or your last stop",
+        "place": { "lat": 5.6052, "lng": -0.1668, "note": "Kotoka airport" },
+        "included": ["Help with bags", "Bottled water"],
+        "excluded": ["Tolls on another route"],
+        "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
       }
     }
-  ]
+  ],
+  "walks": [
+    {
+      "slug": "test-gorge-guides",
+      "name": "Test guide: Gorge Walks",
+      "partnerType": "other",
+      "product": {
+        "slug": "test-gorge-walk",
+        "name": "Guided gorge walk",
+        "description": "A guide walks you up through the hills, with stories and viewpoints hidden along the way. Test data.",
+        "priceBasis": "per_person",
+        "bookingMode": "on_request",
+        "netRatePesewas": 20000,
+        "markupPercent": 15,
+        "guestPricePesewas": 23500,
+        "minGuests": 1,
+        "maxGuests": 12,
+        "durationMinutes": 150,
+        "meetingPoint": "Atimpoku, by the bridge",
+        "place": { "lat": 6.24, "lng": 0.095, "note": "Made up for the test walk, in the hills east of Atimpoku" },
+        "included": ["A local guide", "Drinking water"],
+        "excluded": ["Lunch", "Transport to the start"],
+        "rules": [{"daysOfWeek": [0, 6], "startTimes": ["07:30"], "capacityPerSlot": 12}],
+        "photos": [
+          {
+            "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5",
+            "alt": "An empty road running through green bush",
+            "credit": "Yoel Winkler on Unsplash (stock photo)"
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+            "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+            "credit": "Ato Aikins on Unsplash (stock photo)"
+          }
+        ],
+        "trail": {
+          "mode": "walk",
+          "title": "Find what the gorge is hiding",
+          "intro": "Ten stories and viewpoints are pinned along this walk. This is a test trail: the places and the words are made up until the guide writes the real ones.",
+          "treasures": [
+            {
+              "id": "test00",
+              "kind": "viewpoint",
+              "name": "The first lookout",
+              "hint": "A gap in the trees",
+              "story": "Test viewpoint. The guide will say what you can see from here, and which way is Akosombo.",
+              "lat": 6.240507,
+              "lng": 0.095186,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5",
+                "alt": "An empty road running through green bush",
+                "credit": "Yoel Winkler on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test01",
+              "kind": "story",
+              "name": "Why the path bends here",
+              "hint": "Look down at the path",
+              "story": "Test story. The guide will tell why the path turns at this point and who made it.",
+              "lat": 6.240971,
+              "lng": 0.095853,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test02",
+              "kind": "history",
+              "name": "The old lookout",
+              "hint": "Something old, on your left",
+              "story": "Test history. A few true lines, checked with the community, about who used to keep watch here.",
+              "lat": 6.241782,
+              "lng": 0.096423,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test03",
+              "kind": "story",
+              "name": "Listen for this one",
+              "hint": "Stop and be quiet",
+              "story": "Test story. The guide will name the birds you are most likely to hear at this spot.",
+              "lat": 6.241914,
+              "lng": 0.097181,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test04",
+              "kind": "story",
+              "name": "By the water",
+              "hint": "Water ahead",
+              "story": "Test story by the water. The camera stays off near here; this one opens as a card.",
+              "lat": 6.241727,
+              "lng": 0.09825,
+              "byWater": true,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test05",
+              "kind": "viewpoint",
+              "name": "The long view",
+              "hint": "Climb a little further",
+              "story": "Test viewpoint. The widest view on the walk, best before ten in the morning.",
+              "lat": 6.242568,
+              "lng": 0.098399,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+                "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+                "credit": "Ato Aikins on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test06",
+              "kind": "history",
+              "name": "Names on the hills",
+              "hint": "Two hills, side by side",
+              "story": "Test history. The names of the hills in front of you, and what they mean.",
+              "lat": 6.243581,
+              "lng": 0.097811,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test07",
+              "kind": "story",
+              "name": "The tree that stayed",
+              "hint": "The biggest trunk",
+              "story": "Test story. What this tree is called here, and what it is used for.",
+              "lat": 6.24427,
+              "lng": 0.098393,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test08",
+              "kind": "offer",
+              "name": "Lunch with a view",
+              "hint": "Something to eat",
+              "story": "Test offer. Show this to the guide for a cold drink with your lunch. Between noon and three.",
+              "lat": 6.244547,
+              "lng": 0.099158,
+              "byWater": false,
+              "opens": "12:00",
+              "closes": "15:00",
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+                "alt": "Restaurant tables set beside a flowing river",
+                "credit": "Nadzeya Matskevich on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test09",
+              "kind": "viewpoint",
+              "name": "The way home",
+              "hint": "Look back",
+              "story": "Test viewpoint. Look back along the walk you have just done.",
+              "lat": 6.243955,
+              "lng": 0.098941,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "inStayComment": "What guests order from the QR card in a Senchi flat (#66, D309), as test items on the in-stay menu only, so no public page, plan or API shows them. Prices are the brief's add-ons (breakfast GH₵150 a person, chef dinner GH₵250 a person, celebration set-up from GH₵1,200, Accra transfer GH₵1,200 a car), marked estimates; notice and times are placeholders until the host is chosen. The flats named here get a card.",
+  "inStay": {
+    "units": [
+      {
+        "product": "senchi-f2",
+        "label": "F2"
+      },
+      {
+        "product": "senchi-f3",
+        "label": "F3"
+      }
+    ],
+    "menu": [
+      {
+        "slug": "in-flat-breakfast",
+        "kind": "meal",
+        "name": "Breakfast",
+        "description": "Brought to your porch: eggs, bread, fruit and tea or coffee.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 14700,
+        "markupPercent": 0,
+        "guestPricePesewas": 15000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "07:30",
+              "08:30",
+              "09:30"
+            ],
+            "capacityPerSlot": 8
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-chef-dinner",
+        "kind": "meal",
+        "name": "Chef dinner in your flat",
+        "description": "Cooked for you in your own kitchen.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 24500,
+        "markupPercent": 0,
+        "guestPricePesewas": 25000,
+        "noticeHours": 4,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "18:30",
+              "19:00",
+              "19:30"
+            ],
+            "capacityPerSlot": 4
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-celebration",
+        "kind": "add_on",
+        "name": "Celebration set-up",
+        "description": "Flowers, candles and a cake on the table.",
+        "priceBasis": "group",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 6,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "17:00",
+              "20:00"
+            ],
+            "capacityPerSlot": 1
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-car-to-accra",
+        "kind": "transfer",
+        "name": "Car back to Accra",
+        "description": "A car for up to 4, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 2
+          }
+        ]
+      }
+    ]
+  }
 }

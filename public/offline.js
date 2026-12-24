@@ -4,7 +4,7 @@
  * precaches offline.htm and this file, and serves the page when a guest page that
  * isn't kept can't load. It reads only what is on the phone: plans from IndexedDB
  * (the planner's own store, `senchi-planner`) and the pages in the `senchi-pages`
- * cache. It writes names with textContent, never as HTML.
+ * and `senchi-trails` caches. It writes names with textContent, never as HTML.
  */
 (function () {
   var $ = function (id) { return document.getElementById(id) }
@@ -80,11 +80,10 @@
     return step().catch(function () { return text })
   }
 
-  // The pages the worker kept, with the title each one had. Entries the worker would no longer serve (older than its 7 days) are left out
-  function pages() {
-    if (!('caches' in window)) return Promise.resolve([])
-    var WEEK = 7 * 24 * 3600 * 1000
-    return caches.open('senchi-pages').then(function (cache) {
+  // The pages the worker kept, with the title each one had. Entries the worker would no longer serve (older than the days it keeps them) are left out
+  function pagesIn(name, days) {
+    var LIFE = days * 24 * 3600 * 1000
+    return caches.open(name).then(function (cache) {
       return cache.keys().then(function (reqs) {
         var seen = {}
         return Promise.all(reqs.map(function (r) {
@@ -95,7 +94,7 @@
           return cache.match(r).then(function (res) {
             if (!res) return null
             var at = Date.parse(res.headers.get('date') || '')
-            if (at && Date.now() - at > WEEK) return null
+            if (at && Date.now() - at > LIFE) return null
             return head(res).then(function (html) {
               // DOMParser makes an inert document: no script runs, and the title comes out as text with its entities decoded
               var title = new DOMParser().parseFromString(html, 'text/html').title.replace(/\s+/g, ' ').trim()
@@ -107,6 +106,12 @@
     }).then(function (list) {
       return list.filter(Boolean)
     }).catch(function () { return [] })
+  }
+
+  // A treasure trail kept for a walk lasts longer (pwa-options.ts, #128)
+  function pages() {
+    if (!('caches' in window)) return Promise.resolve([])
+    return Promise.all([pagesIn('senchi-pages', 7), pagesIn('senchi-trails', 60)]).then(function (r) { return r[1].concat(r[0]) })
   }
 
   Promise.all([plans(), pages()]).then(function (r) {

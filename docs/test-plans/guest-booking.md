@@ -18,7 +18,7 @@ The guest's side of booking: Book in the planner, contact and terms, paying on P
 ### A1. Book shows for staff · 2 min · sysadmin
 **Steps:** With the plan from 0, look at the bar at the bottom.
 
-**Expected:** A **Book** button where "Tell me when booking opens" used to be (**Ask to book** if any stop still says "Price to confirm").
+**Expected:** A **Book** button where "Tell me when booking opens" used to be (**Ask to book** if any stop still says "Price to confirm", or the group is above the host's own size, 10 by default).
 
 ### A2. What you're booking · 4 min · sysadmin
 **Steps:** Tap Book.

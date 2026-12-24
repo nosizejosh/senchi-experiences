@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { organization, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
-    .where(and(eq(product.status, 'published'), inArray(product.kind, ['stay_night', ...FITS])))
+    .where(and(and(eq(product.status, 'published'), ne(product.inStay, 'only')), inArray(product.kind, ['stay_night', ...FITS])))
     .orderBy(asc(product.createdAt), asc(product.slug))
   // The public pages show the oldest published product with a slug; use the same one
   const bySlug = new Map<string, (typeof rows)[number]>()

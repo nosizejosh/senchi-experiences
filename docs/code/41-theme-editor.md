@@ -14,7 +14,7 @@ System → Themes → a theme: edit a platform theme in the back office, preview
 
 ## The record
 
-The editor works on a `ThemeRecord`: `name`, `status` (`bookable`, `interest`, `hidden`), `order`, `booking`, `policyPreset`, `groupSize`, `defaultBundle`, `addOns`, `upsell`, `tokens`, `photoSet` and `content` (tagline, summary, intro, faqs, seo, interest, needs, media, and theme-specific keys such as `wording`, kept as they are). `rowToRecord()` and `recordToRow()` map it to the `theme` row. The database reorders jsonb keys, so records are compared with `canonical()` (keys sorted), never `JSON.stringify`.
+The editor works on a `ThemeRecord`: `name`, `status` (`bookable`, `interest`, `hidden`), `order`, `booking`, `policyPreset`, `startDay` (missing in drafts and versions from before #679: `withStartDay()` keeps the live one), `groupSize`, `defaultBundle`, `addOns`, `upsell`, `tokens`, `photoSet` and `content` (tagline, summary, intro, faqs, seo, interest, needs, media, and theme-specific keys such as `wording`, kept as they are). `rowToRecord()` and `recordToRow()` map it to the `theme` row. The database reorders jsonb keys, so records are compared with `canonical()` (keys sorted), never `JSON.stringify`.
 
 ## API (sys-admins only: 401 signed out, 403 otherwise)
 

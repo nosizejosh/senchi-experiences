@@ -1,5 +1,5 @@
 {
-  "id": "2e10df00-2ab7-440a-936a-c8a4f492be00",
+  "id": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -1373,50 +1373,6 @@
           "notNull": true,
           "default": 1
         },
-        "weekend_rate_pesewas": {
-          "name": "weekend_rate_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weekend_guest_price_pesewas": {
-          "name": "weekend_guest_price_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "peak_rate_pesewas": {
-          "name": "peak_rate_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "peak_guest_price_pesewas": {
-          "name": "peak_guest_price_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weekend_nights": {
-          "name": "weekend_nights",
-          "type": "smallint[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{5,6}'::smallint[]"
-        },
-        "peak_dates": {
-          "name": "peak_dates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "peak_min_nights": {
-          "name": "peak_min_nights",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "partner_cancellation": {
           "name": "partner_cancellation",
           "type": "jsonb",
@@ -1644,14 +1600,6 @@
         "product_min_nights_check": {
           "name": "product_min_nights_check",
           "value": "\"product\".\"min_nights\" between 1 and 30"
-        },
-        "product_stay_rates_check": {
-          "name": "product_stay_rates_check",
-          "value": "(\"product\".\"weekend_rate_pesewas\" is null) = (\"product\".\"weekend_guest_price_pesewas\" is null) and (\"product\".\"peak_rate_pesewas\" is null) = (\"product\".\"peak_guest_price_pesewas\" is null)\n    and (\"product\".\"price_basis\" = 'night' or (\"product\".\"weekend_rate_pesewas\" is null and \"product\".\"peak_rate_pesewas\" is null and \"product\".\"peak_min_nights\" is null))\n    and (\"product\".\"weekend_guest_price_pesewas\" is null or (\"product\".\"guest_price_pesewas\" is not null and \"product\".\"weekend_rate_pesewas\" >= 0 and \"product\".\"weekend_guest_price_pesewas\" >= \"product\".\"guest_price_pesewas\"))\n    and (\"product\".\"peak_guest_price_pesewas\" is null or (\"product\".\"guest_price_pesewas\" is not null and \"product\".\"peak_rate_pesewas\" >= 0 and \"product\".\"peak_guest_price_pesewas\" >= \"product\".\"guest_price_pesewas\"))\n    and (\"product\".\"peak_min_nights\" is null or \"product\".\"peak_min_nights\" between 1 and 30)"
-        },
-        "product_weekend_nights_check": {
-          "name": "product_weekend_nights_check",
-          "value": "cardinality(\"product\".\"weekend_nights\") between 1 and 6 and \"product\".\"weekend_nights\" <@ array[0,1,2,3,4,5,6]::smallint[]"
         },
         "product_airport_pickup_check": {
           "name": "product_airport_pickup_check",
@@ -3067,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",
@@ -6214,12 +6168,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "night_rates": {
-          "name": "night_rates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -6331,12 +6279,6 @@
         },
         "unit_net_pesewas": {
           "name": "unit_net_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "net_pesewas": {
-          "name": "net_pesewas",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -6532,10 +6474,6 @@
         "booking_line_net_check": {
           "name": "booking_line_net_check",
           "value": "coalesce(\"booking_line\".\"unit_net_pesewas\", 0) >= 0"
-        },
-        "booking_line_nights_net_check": {
-          "name": "booking_line_nights_net_check",
-          "value": "\"booking_line\".\"net_pesewas\" is null or (\"booking_line\".\"net_pesewas\" >= 0 and \"booking_line\".\"unit_net_pesewas\" is not null)"
         }
       },
       "isRLSEnabled": false
