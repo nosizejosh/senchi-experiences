@@ -10,6 +10,7 @@ import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { bookingToken } from './bookingLink'
+import { receiptWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 
 export const RECEIPT_QUEUE = 'receipts.send'
 export type ReceiptKind = 'payment' | 'refund'
@@ -64,8 +65,8 @@ export function receiptLedger(organizationId: string, bookingId: string, kind: R
 /**
  * Sends one receipt (#41, D101) to the payer who paid (the organiser is
  * payer 1; their email and phone are the booking's contact) through the
- * guest message dispatcher (#401, D148): WhatsApp to the phone once it
- * exists, SMS to the phone until then (D102), and the email as the copy. Each channel is recorded once in `receipt`: a repeat does nothing.
+ * guest message dispatcher (#401, D148): WhatsApp to the phone while it is on
+ * (#43), else SMS (D102), and the email as the copy. Each channel is recorded once in `receipt`: a repeat does nothing.
  * Logs carry the booking code, kind and outcome only.
  */
 export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string> {
@@ -89,6 +90,7 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
 
   const { summary } = await notifyGuest({
     kind: kind === 'payment' ? 'payment_receipt' : 'refund_receipt',
+    subject: id,
     booking: msgBooking,
     payer: { isOrganiser: payer.isOrganiser, email: payer.email, phone: payer.phone },
     ledger: receiptLedger(b.organizationId, b.id, kind, id),
@@ -98,7 +100,8 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
         : { ...receiptMessage(input), from: `${s.appName} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
       sms: () => smsMissing.length || !input
         ? { missing: smsMissing }
-        : { text: gsmText(receiptSms(input)), label }
+        : { text: gsmText(receiptSms(input)), label },
+      whatsapp: () => smsMissing.length || !input ? null : receiptWhatsApp(input)
     }
   })
   return summary

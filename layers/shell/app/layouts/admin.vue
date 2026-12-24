@@ -104,7 +104,6 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
   to: `/admin/${tenantSlug.value}/inbox`,
-  badge: '4',
   onSelect: () => {
     open.value = false
   }

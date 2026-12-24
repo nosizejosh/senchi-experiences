@@ -1,16 +1,20 @@
 import { logAuditEvent } from './auditLogger'
 import { resendInstance } from './drivers'
+import { auditMessage, markCovered, sendTemplate, type LogTarget } from './messageLog'
 import { safeSubject } from './outbox'
 import { sendSms } from './sms'
+import { whatsappOn, type WhatsAppTemplate } from './whatsapp'
 
 /**
  * One dispatcher for every message to a guest (#401, D148, TRD T8).
  *
  * The channels, in order:
- * 1. **WhatsApp** to the phone, once it is approved. Until #29's number and
- *    #43's templates exist there is no WhatsApp sender, so it is skipped.
- * 2. **SMS** to the phone when WhatsApp didn't get through: not on WhatsApp,
- *    a refusal, or no WhatsApp sender yet (D102).
+ * 1. **WhatsApp** to the phone, an approved template (#43, D280). Skipped
+ *    while `NUXT_WHATSAPP_*` is off, for a kind with no template, and for a
+ *    number that replied STOP. Its ledger is `message_log`, not the caller's.
+ * 2. **SMS** to the phone when WhatsApp was skipped or refused (D102). When
+ *    Meta says only later that it wasn't delivered, the webhook's job sends
+ *    the same text (`coverBySms()`).
  * 3. **Email** to the address, as the copy, whatever the phone got.
  *
  * Each message goes once per channel: the caller's ledger claims a channel
@@ -24,9 +28,10 @@ import { sendSms } from './sms'
  * channels have had their turn, thrown as `MessageRetry` so the caller's
  * job tries again; a retry sends only the channels that failed. A channel
  * another job is sending (or a crash left `sending`) also ends in
- * `MessageRetry`, so the job looks again and reclaims it after 10 minutes. (When #43
- * adds WhatsApp, a WhatsApp refusal that an SMS then covered must not be
- * retried: the guest would get the message twice on one phone.)
+ * `MessageRetry`, so the job looks again and reclaims it after 10 minutes. A
+ * WhatsApp refusal that a text then covered is never retried: the guest
+ * would get the message twice on one phone. One that nothing covered is
+ * retried only if Meta says to wait (a rate limit).
  */
 
 export type Channel = 'whatsapp' | 'email' | 'sms'
@@ -34,14 +39,16 @@ export type Channel = 'whatsapp' | 'email' | 'sms'
 /**
  * What happened on one channel. `unclear`: the provider may have sent it, so
  * it counts as sent and is never resent (stored as sent with the reason).
- * `sending`: another job has it. `skipped`: no sender for the channel yet (WhatsApp until #43).
+ * `sending`: another job has it. `skipped`: WhatsApp is off, has no template for this, or was stopped.
  */
 export type Outcome = 'sent' | 'unclear' | 'held' | 'sending' | 'no_address' | 'not_configured' | 'failed' | 'skipped'
 
 /** A message's text per channel; `missing` names the settings a channel can't go without */
 export type EmailContent = { subject: string, text: string, from: string, idempotencyKey: string } | { missing: string[] }
 export type SmsContent = { text: string, label: string } | { missing: string[] }
-export interface Content { email: () => EmailContent, sms: () => SmsContent }
+/** WhatsApp's approved template for this message, or null when there is none */
+export type WhatsAppContentFor = () => WhatsAppTemplate | null
+export interface Content { email: () => EmailContent, sms: () => SmsContent, whatsapp?: WhatsAppContentFor }
 
 /** Where one message is recorded, once per channel (the receipt table for receipts) */
 export interface Ledger {
@@ -51,11 +58,14 @@ export interface Ledger {
   mark (channel: Exclude<Channel, 'whatsapp'>, status: 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed', extra?: { providerId?: string | null, error?: string | null, sentAt?: Date | null }): Promise<void>
 }
 
-/** The guest kinds this sends today; #43 adds the TRD's booking messages */
+/** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D281) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
+  | 'booking_received' | 'booking_confirmed' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
 
 export interface GuestMessage {
   kind: GuestMessageKind
+  /** What it is about, unique for its kind (a payment's id), so WhatsApp gets it once */
+  subject: string
   /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's */
   booking: { id: string, code: string, contactEmail: string | null, contactPhone: string | null }
   /** Who it is for: the organiser (payer 1) is reached on the booking's contact, any other payer on their own */
@@ -84,13 +94,12 @@ export class MessageRetry extends Error {}
 export const reached = (o: Outcome | undefined) => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending'
 
 /**
- * Which channels a message tries, in order, for the addresses it has.
- * WhatsApp has no sender until Meta's number (#29) and approved templates
- * (#43) exist, so it is never planned yet: #43 adds it before `sms`, with
- * SMS sent only when WhatsApp didn't reach.
+ * Which channels a message tries, in order, for the addresses it has:
+ * WhatsApp only while it is on, with SMS sent only when it didn't reach.
  */
-export function channelsFor (to: { email: string | null, phone: string | null }): Channel[] {
+export function channelsFor (to: { email: string | null, phone: string | null }, whatsapp = false): Channel[] {
   return [
+    ...(to.phone && whatsapp ? ['whatsapp' as const] : []),
     ...(to.phone ? ['sms' as const] : []),
     ...(to.email ? ['email' as const] : [])
   ]
@@ -171,7 +180,9 @@ async function attempt (m: GuestMessage, to: ReturnType<typeof payerContact>, ch
 export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
   const outcomes: DispatchResult['outcomes'] = {}
   const to = payerContact(m.booking, m.payer)
-  const plan = channelsFor(to)
+  const plan = channelsFor(to, whatsappOn())
+  const target: LogTarget = { bookingId: m.booking.id, code: m.booking.code, audience: 'guest', kind: m.kind, subject: m.subject }
+  let waitForMeta = false
 
   if (!plan.length) {
     // Neither an email nor a phone: recorded once on the email line so the booking shows why
@@ -183,13 +194,35 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
     }
     else outcomes.email = claim.status as Outcome
   }
-  // WhatsApp's sender comes with #43; until then a phone falls through to SMS
   if (to.phone) outcomes.whatsapp = 'skipped'
-  if (plan.includes('sms') && !reached(outcomes.whatsapp)) outcomes.sms = await attempt(m, to, 'sms')
+  if (plan.includes('whatsapp')) {
+    let r: Awaited<ReturnType<typeof sendTemplate>>
+    try {
+      // The text's words go with it, for if Meta says later that it wasn't delivered
+      const text = m.content.sms()
+      r = await sendTemplate(target, to.phone!, m.content.whatsapp?.() ?? null, 'text' in text ? text.text : null)
+    }
+    catch (err) {
+      // Our own trouble (the words, the database): the text goes instead, as before WhatsApp
+      const why = `Could not send by WhatsApp: ${safeSubject((err as Error).message)}`
+      r = { outcome: 'failed', retry: false, error: why }
+      await auditMessage(target, 'whatsapp', 'failed', why)
+    }
+    outcomes.whatsapp = r.outcome
+    waitForMeta = r.outcome === 'failed' && r.retry
+  }
+  if (plan.includes('sms') && !reached(outcomes.whatsapp)) {
+    // Marked before the text goes, so a crash in between can't bring a second message on WhatsApp
+    if (outcomes.whatsapp === 'failed') await markCovered(target, 'sending')
+    outcomes.sms = await attempt(m, to, 'sms')
+    if (outcomes.whatsapp === 'failed') await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
+  }
   if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
 
   const summary = `${m.kind} for ${m.booking.code}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
-  if (Object.values(outcomes).includes('failed')) throw new MessageRetry(`${summary}; retrying what failed`)
+  // A refusal on WhatsApp is only worth another try when Meta said to wait and no text covered it
+  const failed = (['sms', 'email'] as const).some(c => outcomes[c] === 'failed') || (waitForMeta && !reached(outcomes.sms))
+  if (failed) throw new MessageRetry(`${summary}; retrying what failed`)
   // Another job has a channel, or one crashed holding it: come back, so a crash is reclaimed after 10 minutes
   if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`)
   return { outcomes, summary }

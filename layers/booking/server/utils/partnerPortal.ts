@@ -9,7 +9,12 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { receiptSettings } from '../../shared/utils/receipt'
-import { askNotice, partnerTripState, toPartnerPesewas, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { askNotice, partnerTripState, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { sendTemplate } from '~~/server/utils/messageLog'
+import { reached as reachedBy } from '~~/server/utils/notify'
+import { askTemplate } from '../../../messaging/shared/utils/partnerMessages'
+import { answerLine } from './partnerAnswers'
+import { BookingError } from './submitBooking'
 
 /**
  * Partner logins (#64, D168, D169). The partner organisation comes from the
@@ -57,7 +62,7 @@ interface StopRow {
 }
 interface AskRow {
   id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
-  partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
+  partner_due_at: string | Date, product_slug: string, booking_id: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
 }
 
 /** Accra's date (GMT all year) */
@@ -247,11 +252,27 @@ export async function partnerLine(partnerId: string, lineId: string) {
 }
 
 /**
+ * A partner's own answer to one of their stops (#64, D168), from their Home
+ * or a tap in WhatsApp (#507, D282): the same rules either way. Their stop,
+ * still asked, on a paid booking; a no carries its reason, and the caller has
+ * already had it confirmed. `answerLine()` checks it all again under the lock.
+ */
+export async function answerAsPartner(partnerId: string, lineId: string, a: { answer: 'accept' } | { answer: 'decline', reason: PartnerReason }, by: { userId?: string, via?: 'whatsapp' }) {
+  const line = await partnerLine(partnerId, lineId)
+  if (!line) throw new BookingError(404, 'Not found')
+  if (line.status !== 'requested') throw new BookingError(409, `This stop was already answered (${line.status}).`)
+  if (line.booking_status !== 'awaiting_partner') throw new BookingError(409, line.booking_status === 'awaiting_payment' ? 'The guest hasn\'t paid for this yet, so there is nothing to answer.' : `The booking is ${line.booking_status}; there is nothing to answer.`)
+  const out = await answerLine(line.code, line.product_slug, a.answer, { userId: by.userId, via: by.via, supplierOrganizationId: partnerId, lineId, partnerReason: a.answer === 'decline' ? a.reason : undefined })
+  return { ...out, code: line.code }
+}
+
+/**
  * Tells partners about asks whose clock has started (D168): every minute,
  * asked lines on bookings waiting for their partners that haven't been told.
  * Each is claimed before it is sent, so a line is told once even when two
- * servers run the job. One email to the partner's owners and admins and one
- * SMS to their business WhatsApp number, both through the outbox (D88), with
+ * servers run the job. One email to the partner's owners and admins, and one
+ * WhatsApp message to their business number while it is on (#43), else a
+ * text, all through the outbox (D88), with
  * no guest details. Nothing to send to, or messages not set up: audited as
  * not sent; Today still lists the ask for staff (D104).
  */
@@ -259,7 +280,7 @@ export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
-      b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
+      b.id as booking_id, b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization p on p.id = l.supplier_organization_id
@@ -300,9 +321,17 @@ export async function notifyPartnerAsks(now = new Date()) {
     const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
     if (!profile?.phone) result.sms = 'no_address'
     else {
-      const sms = await sendSms(profile.phone, gsmText(msg.sms), `Ask for ${r.code}`)
-      // An unclear answer counts as sent: a second text is worse than a missing one
-      result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+      // WhatsApp first while it is on (#43), with Yes and No to tap (#507); a text when it doesn't get there, as before
+      const words = gsmText(msg.sms)
+      const ask = askTemplate({ lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: !!r.surprise, slug: r.partner_slug }, r.partner_due_at, now)
+      const wa = await sendTemplate({ bookingId: r.booking_id, code: r.code, audience: 'partner', kind: 'partner_ask', subject: r.id, lineId: r.id }, profile.phone, ask, words)
+        .catch((err: Error) => ({ outcome: 'failed' as const, error: safeSubject(err.message) }))
+      if (wa.outcome !== 'skipped') result.whatsapp = wa.outcome === 'unclear' ? 'sent' : wa.outcome
+      if (!reachedBy(wa.outcome)) {
+        const sms = await sendSms(profile.phone, words, `Ask for ${r.code}`)
+        // An unclear answer counts as sent: a second text is worse than a missing one
+        result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+      }
     }
     const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
     await logAuditEvent({ category: 'booking', action: 'partner.ask_told', targetType: 'booking', targetId: r.code, status: reached ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })

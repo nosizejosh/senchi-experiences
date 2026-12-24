@@ -19,6 +19,8 @@ const sections = computed(() => {
   const t = data.value
   if (!t) return []
   return [
+    // Only while someone waits (#61, D283): WhatsApp off, the page is as it was
+    ...(t.chats?.length ? [{ key: 'chats', title: 'Waiting on WhatsApp', icon: 'i-simple-icons-whatsapp', empty: '', items: t.chats }] : []),
     { key: 'partners', title: 'Waiting on a partner', icon: 'i-lucide-hourglass', empty: 'No stop is waiting for a partner.', items: t.partners },
     { key: 'quoteRequests', title: 'Quote requests', icon: 'i-lucide-file-question', empty: 'No one is waiting for a quote.', items: t.quoteRequests },
     { key: 'quotesOut', title: 'Quotes out', icon: 'i-lucide-file-signature', empty: 'No quote is waiting to be paid.', items: t.quotesOut },
@@ -55,10 +57,10 @@ const sections = computed(() => {
             <p v-if="!s.items.length" class="px-4 py-3 text-sm text-muted">{{ s.empty }}</p>
             <ul v-else class="divide-y divide-default">
               <li v-for="i in s.items" :key="`${i.code}-${i.title}`">
-                <NuxtLink :to="`/admin/${slug}/bookings/${i.code}`" class="flex items-start gap-3 px-4 py-3 hover:bg-elevated" :class="i.late ? 'bg-error/5' : ''">
+                <NuxtLink :to="s.key === 'chats' ? `/admin/${slug}/inbox?chat=${i.code}` : `/admin/${slug}/bookings/${i.code}`" class="flex items-start gap-3 px-4 py-3 hover:bg-elevated" :class="i.late ? 'bg-error/5' : ''">
                   <UIcon v-if="i.late" name="i-lucide-alarm-clock" class="mt-0.5 size-4 shrink-0 text-error" aria-label="Late" />
                   <div class="min-w-0">
-                    <p class="font-medium" :class="i.late ? 'text-error' : 'text-highlighted'">{{ i.title }} <span class="font-normal text-muted">{{ i.code }}</span></p>
+                    <p class="font-medium" :class="i.late ? 'text-error' : 'text-highlighted'">{{ i.title }} <span v-if="s.key !== 'chats'" class="font-normal text-muted">{{ i.code }}</span></p>
                     <p class="text-sm" :class="i.late ? 'text-error' : 'text-muted'">{{ i.detail }}</p>
                   </div>
                 </NuxtLink>

@@ -38,6 +38,7 @@ A group's review before a save says what follows a change: "New bookings and ask
 | Cards in the keep-or-skip deck (10); the day a plan starts on (business trip Tuesday, romantic and funeral weekends Friday, the rest Saturday) | `layers/catalogue/shared/utils/plannerDefaults.ts` `DECK_DEFAULTS`; `layers/catalogue/shared/utils/plannerRules.ts` `DECK_RULES` | System → Planner (`rules.planner`); owner platform (each occasion's own first day in System → Themes: #679) | D275 (#661) |
 | An album's limits: photos and clips one person may add (60), an album holds (300), a photographer's set holds (200); a clip's length (30 seconds); a photo and a clip as sent (10 and 40 MB); the guest of honour's invite (7 days) | `layers/memories/shared/utils/memoryLimits.ts` `MEMORY_DEFAULTS`; `layers/memories/shared/utils/memoryRules.ts` `MEMORY_RULES` | System → Groups and split payment (`rules.memories`); owner platform; an album keeps its own from its first item (`group_plan.memory_rules`) | D276 (#662) |
 | Shared plans: people a plan's list names (200); a surprise's stop opens before it starts (30 minutes) | `layers/groups/shared/utils/groupRules.ts` `GROUP_RULES` | System → Groups and split payment (`rules.groups`); owner platform | D276 (#662) |
+| WhatsApp's own messages: a guest's reminders before the trip (7 and 2 days), the morning message from (08:00), a balance's reminder before it is due (3 days, and on the day), a partner's reminder before a stop (24 hours), How was it? on or off and after (1 day), whether a partner's tap answers, messages the concierge may miss before a person (2), and hours between emails about one chat (1). A change applies from the next run | `layers/messaging/shared/utils/messageRules.ts` `MESSAGE_RULES` | System → Reminders (`rules.whatsapp_messages`); owner platform | D281 to D283 (#43) |
 | The concierge's limits: messages in a conversation (20), new conversations a phone (5) and an address (30) a day, model calls a message (6), a message's and a reply's characters (500, 1,200), tokens a call (500), seconds before the planner answers (20), days one availability look covers (14) | `layers/concierge/shared/utils/conciergeRules.ts` `CONCIERGE_LIMIT_RULES`, from `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (the values as built, which the blind model test runs on) and `CONCIERGE_TOOLS` (`conciergeTools()` with the days) | System → Concierge (`rules.concierge_limits`), beside the cap; owner platform | D277 (#665) |
 
 ## 2. Rules still in code: to become settings
@@ -64,6 +65,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | The concierge takes at most 10 messages a minute from one address | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`messagesPerMinute`) | abuse (D251, D277) |
 | Ask Help takes at most 6 questions a minute from one person | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`perMinute`) | abuse, under the daily limit that is a setting (D269, D278) |
 | Ask Help's questions and answers are kept 30 days, then deleted | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`keepDays`) | people's data: D269 fixed it with what is sent; #664 may reopen it beside the concierge's 30 days, with the privacy notice |
+| A person or the concierge may answer a guest on WhatsApp only for 24 hours after they last wrote; a conversation with the concierge starts afresh after a day without a word | `layers/messaging/shared/utils/webhookNotice.ts` `REPLY_HOURS`; `layers/concierge/server/utils/conciergeService.ts` `WHATSAPP_WINDOW_MS` | Meta's rule, not ours (D238, D283) |
 | A swap in a shared plan closes at least 10 minutes ahead | inline in `layers/groups/server/api/groups/[code]/act.post.ts` | a vote can't be closed before people see it |
 
 ## 4. Technical limits and units: not business rules
@@ -80,6 +82,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `MAX` | `layers/booking/server/utils/guestData.ts`, `layers/testlab/server/api/lab/evidence/index.post.ts` | rows in a search; bytes in a tester's evidence |
 | `MAX_BODY`, `RPC` | `layers/booking/server/routes/mcp.ts`, `layers/booking/server/mcp/protocol.ts` | the MCP protocol |
 | `RETRY_MS`, `PAYMENT_EVENT_RETRIES` | `layers/booking/server/utils/lateAlerts.ts`, `layers/booking/server/utils/themeBundleAlerts.ts`, `layers/catalogue/server/utils/checkReminders.ts`, `layers/booking/server/utils/paymentJobs.ts` | retrying a failed send or notice |
+| `STUCK_MS`, `RETRY_CODES`, `TRY_AGAIN_MS`, `MAX_ATTEMPTS`, `EVENT_HOURS`, `PER_RUN` | `server/utils/messageLog.ts`, `server/utils/whatsapp.ts`, `layers/messaging/server/utils/notices.ts`, `layers/messaging/server/utils/whatsappEvents.ts` | when a WhatsApp send with no answer gets its text (10 minutes), Meta's codes that pass by themselves, retries, how far back the notices look for what happened (2 hours) and rows a run |
+| `KEEP_MESSAGES`, `REVIEW_REPLY_DAYS` | `layers/messaging/server/utils/whatsappChats.ts` | lines kept on one chat (60); a reply this soon after How was it? is read as its answer (3 days) |
 | `REFERRAL_USES` | `layers/catalogue/server/utils/planQuote.ts` | "no limit" for a referral code in the quote engine |
 | `WEATHER_DAYS_AHEAD` | `layers/booking/shared/utils/weather.ts` | how far MET Norway forecasts |
 | `MAX_ROOMS_EACH`, `MAX_COMBOS` | `layers/catalogue/shared/utils/staySuggest.ts` | search size |
@@ -128,3 +132,9 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/themes/server/api/interest/index.post.ts` | 2 | sign-ups an address in 10 minutes (section 3); a late phone sign-up logged after 5 (technical) |
 | `layers/themes/server/utils/consentTime.ts` | 2 | section 3 |
 | `layers/themes/server/utils/consentToken.ts` | 1 | section 3 |
+| `layers/concierge/server/utils/conciergeService.ts` | 1 | `WHATSAPP_WINDOW_MS` (Meta's rule; section 3) |
+| `layers/messaging/server/api/admin/whatsapp/index.get.ts` | 2 | figures for the last 30 days (technical) |
+| `layers/messaging/server/utils/notices.ts` | 1 | `TRY_AGAIN_MS` (technical) |
+| `layers/messaging/server/utils/whatsappEvents.ts` | 1 | a notice not handled in a minute is queued again (technical) |
+| `layers/messaging/server/utils/whatsappChats.ts` | 1 | the setting's hours in milliseconds (unit) |
+| `server/utils/messageLog.ts` | 2 | `STUCK_MS`; a text's words kept for cover go after a day (technical) |

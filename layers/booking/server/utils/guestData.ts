@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { GUEST_RETENTION_MONTHS, memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { forgetWhatsApp, whatsAppHeld } from '../../../messaging/server/utils/whatsappForget'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
@@ -246,6 +247,8 @@ export async function exportGuest(q: string, by: string) {
     })),
     albums: await albumsOf(m.key),
     // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
+    // What they and we wrote on WhatsApp in the last 30 days, contact details already taken out (#61, D283)
+    whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,
@@ -283,7 +286,9 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
-  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !cards) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
+  // Their chat with the business number (#61, D283): held under the number, with or without a booking
+  const chats = 'phone' in key ? await whatsAppHeld(key.phone) : null
+  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !cards && !chats) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
   // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by }, m.surprises.map(p => p.id))
   if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length) await anonymise(m, { userId: by, reason: 'request' }, album)
@@ -292,6 +297,8 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
     await forgetCardContacts({ sendTo })
     await getAdminDB().insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.gift_cards_forgotten', targetType: 'guest', targetId: 'gift cards', status: 'success', details: JSON.stringify({ cards }) })
   }
+  // The chat's words and number go together, with what ties the message log to them (#61, D283)
+  if ('phone' in key) await forgetWhatsApp([key.phone], by)
   return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, alsoUsed: m.alsoUsed }
 }
 
@@ -463,6 +470,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       return { bookings: own.length, payers: ids('payer').length, signups: ids('signup').length }
     })
     if (!done) { out.keptCameBack++; continue }
+    await forgetWhatsApp(g.map(r => r.phone).filter((p): p is string => !!p), null)
     out.forgotten++
     out.bookings += done.bookings
     out.payers += done.payers

@@ -1,0 +1,52 @@
+---
+title: "WhatsApp: switching it on, the messages, and answering guests in the Inbox"
+order: 34
+audience: [sys-admin, host]
+---
+
+# 34 WhatsApp
+
+Once it is on, guests and partners hear from us on WhatsApp first. A text goes only when WhatsApp can't deliver, and the email still comes as the copy. Until it is on, nothing changes: texts and emails go as before.
+
+## Answering a guest
+
+**Who:** the host's owners and admins, on a phone or laptop.
+
+A guest who writes to the business number is answered by the concierge, if it is on for WhatsApp ([32 The concierge](32-concierge.md)). A person takes over when the guest asks for one, when the concierge can't make out what they need twice in a row (82Brands can change this), or when it can't answer. If it isn't on, every message comes to you.
+
+1. The chat shows on **Today** under **Waiting on WhatsApp**, and you get one email with a link.
+2. Open it in **Inbox**. You see their words with phone numbers, emails and booking codes taken out, and why it came to you.
+3. Type a reply and tap **Send**. It goes to them on WhatsApp, from the business number.
+4. Tap **Done** when it's finished. The next time they write, the concierge answers again if it is on.
+
+You can reply for 24 hours after their last message; that is WhatsApp's rule. After that, find their booking and call them, or wait for them to write again. Opening a chat and replying are recorded, without the words. A chat is deleted 30 days after its last message.
+
+## What partners see
+
+A partner who must confirm a stop gets the ask on their business number with **Yes** and **No**. Yes confirms it. No asks for a reason, then asks once more, because it cancels the guest's whole booking and refunds them in full. Partners need no login for this: **the number on the partner's page answers for that business**, so check it is right, and change it there when their phone changes hands. More: [23 For partners](23-partners.md).
+
+## The messages
+
+| To | When |
+| --- | --- |
+| Guest | Payment or refund, booking received, booking confirmed, a quote or booking you send, a share to pay, weather news |
+| Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the driver's number |
+| Guest | How was it?, the day after |
+| Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
+
+The days and hours are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+
+## Switching it on (82Brands) <!-- for: sys-admin -->
+
+It ships off. You need the verified business and its own number first (#29).
+
+1. **In Meta's developer site** (developers.facebook.com → My Apps → your app → WhatsApp): copy the **Phone number ID** and the **WhatsApp Business Account ID**. From App settings → Basic, copy the **App secret**.
+2. **A token that doesn't run out:** business.facebook.com → Settings → System users → your system user → Generate token, with `whatsapp_business_messaging` and `whatsapp_business_management`.
+3. **In Railway** → the service → Variables, set `NUXT_WHATSAPP_ACCESS_TOKEN`, `NUXT_WHATSAPP_PHONE_NUMBER_ID`, `NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID`, `NUXT_WHATSAPP_APP_SECRET`, `NUXT_WHATSAPP_VERIFY_TOKEN` (16 or more letters and numbers you make up) and `NUXT_WHATSAPP_ENABLED` = `true`. Do staging first: only people on the allowlist get messages there.
+4. **Back in Meta** → WhatsApp → Configuration → Webhook: the callback address is `https://<the site>/api/whatsapp/webhook`, with the same verify token. Subscribe to **messages**.
+5. **System → Reminders → WhatsApp** should say **On**. Open **Message templates** and tap **Send to Meta for approval**. Do this from the live site, because each button opens the site it was sent from. Wait until each says Approved; until then those messages go by text.
+6. **The concierge on WhatsApp** has its own switch: `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, once the model test has been run on its WhatsApp instructions too.
+
+To turn WhatsApp off, set `NUXT_WHATSAPP_ENABLED` to `false`. Texts and emails take over at once.
+
+**Cost:** Meta charges per delivered message. In December 2026 the rate for Ghana was about US$0.004 for each of our messages, against a text's price from Arkesel; check Meta's rate card before switching on. It is paid from 82Brands profit, not Senchi building money.

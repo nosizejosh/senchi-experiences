@@ -31,7 +31,7 @@ type Answer = 'accept' | 'decline' | 'timeout'
  * Answers only an asked line still waiting (409 otherwise), under a lock on
  * the booking so an answer and the timeout can't both land.
  */
-export async function answerLine(code: string, product: string, answer: Answer, by?: { userId?: string, organizationId?: string, supplierOrganizationId?: string, lineId?: string, partnerReason?: PartnerReason }) {
+export async function answerLine(code: string, product: string, answer: Answer, by?: { userId?: string, organizationId?: string, supplierOrganizationId?: string, lineId?: string, partnerReason?: PartnerReason, via?: 'whatsapp' }) {
   const db = getAdminDB()
   const result = await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: booking.id, organizationId: booking.organizationId }).from(booking).where(eq(booking.code, code)).limit(1)
@@ -82,7 +82,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
-  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product, line: result.lineId, ...(by?.supplierOrganizationId ? { by: 'partner', reason: by.partnerReason ?? null } : {}) }) })
+  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product, line: result.lineId, ...(by?.supplierOrganizationId ? { by: 'partner', reason: by.partnerReason ?? null, ...(by.via ? { through: by.via } : {}) } : {}) }) })
   if (result.kind === 'accepted') {
     let from = result.from
     for (const to of result.steps) {

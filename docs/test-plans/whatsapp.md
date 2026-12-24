@@ -1,0 +1,268 @@
+# Senchi test plan: WhatsApp
+
+Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D280 to D283). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
+
+## 0. Test data
+
+| What | Value |
+| --- | --- |
+| Guest's phone | a phone you hold with WhatsApp, on the staging allowlist |
+| Partner | **Test Partner Kitchen** from the partner logins plan, its business number a second phone with WhatsApp, on the allowlist |
+| Stop the partner confirms | **Test riverside lunch**, net GH₵200 a person, 12:30 |
+
+### 01. Switch it on for staging · 30 min · sysadmin
+**Steps:**
+1. Follow [Switching it on](../manual/34-whatsapp.md) with Meta's test number, on staging. Add both phones to Meta's list of test recipients.
+2. System → Reminders → WhatsApp → **Send to Meta for approval**, and wait until every template says Approved.
+3. For E1 to E4 also set `NUXT_CONCIERGE_WHATSAPP_ENABLED` = `true`, with the concierge on.
+
+### 02. The two phones · 5 min · guest
+**Steps:** Have both phones ready with WhatsApp open. Send `START` from each to the business number.
+
+## A. Off, as it ships
+
+With the variables in 01 not set.
+
+### A1. A payment still brings a text and an email · 8 min · guest
+**Steps:** Book and pay a trip on staging with your allowlisted phone and email.
+
+**Expected:** One text and one email receipt, as before. Nothing on WhatsApp, and no text saying "you're booked".
+
+### A2. Inbox says it is off · 2 min · backoffice
+**Steps:** As the host's owner, open **Inbox**.
+
+**Expected:** **WhatsApp is off**, and that guests' chats will show here once the business number is connected. No sample mail, and no number beside Inbox in the menu.
+
+### A3. Inbox is for owners and admins · 3 min · backoffice
+**Steps:** Open Inbox as a host **member**, then as a **partner's** owner.
+
+**Expected:** The member reads that only the host's owners and admins read and answer guests' chats. The partner reads that chats show in a host organisation.
+
+### A4. System says off and what it needs · 2 min · sysadmin
+**Steps:** System → Reminders, the **WhatsApp** card. Open **Message templates**.
+
+**Expected:** **Off**, so messages go by text and email as before; it names the verified number and the settings. 16 templates, each with example words, and no button to send them.
+
+### A5. Partners are asked as before · 6 min · backoffice
+**Steps:** Book and pay a stop the partner must confirm.
+
+**Expected:** The partner gets one text and one email with the link, and answers on their Home.
+
+## B. A guest's messages
+
+### B1. The receipt · 6 min · guest
+**Steps:** With WhatsApp on, book and pay a deposit for a day with **Test riverside lunch** for 3 people, with the guest's phone and an email.
+
+**Expected:** On WhatsApp: **Payment received:** the amount, the booking's code and the payment's reference, what is left and by when, and **Open my booking**, which opens the booking's page. The email comes too. No text.
+
+### B2. Waiting for the partner · 2 min · guest
+**Steps:** Wait two minutes.
+
+**Expected:** A second message, **We have your booking**, ends its middle line with "Your payment is in, and a partner is confirming your day." It comes once.
+
+### B3. Booked · 3 min · guest
+**Steps:** After C1's Yes, look at the guest's phone.
+
+**Expected:** **You're booked:** the occasion, the day, 3 people, where and when to meet if the day has a meeting place, and the code. One message.
+
+### B4. A phone that isn't on WhatsApp · 6 min · guest
+**Steps:** Book and pay with an allowlisted Ghana number that has no WhatsApp.
+
+**Expected:** The receipt arrives as one text, within a few minutes, and only once.
+
+### B5. A number not on the allowlist · 6 min · sysadmin
+**Steps:** Book and pay with a number not on the allowlist. Open System → Audit log and search the booking's code.
+
+**Expected:** Nothing arrives by WhatsApp or text. The row says **held**, with no phone number in it.
+
+### B6. STOP · 6 min · guest
+**Steps:** Reply `STOP`, then book and pay again.
+
+**Expected:** "Done: no more WhatsApp messages from us. Receipts and changes to a booking will come by text or email instead. Reply START to turn WhatsApp back on." The new receipt comes by text and email, not WhatsApp.
+
+### B7. START · 2 min · guest
+**Steps:** Send `start`.
+
+**Expected:** "WhatsApp messages are back on."
+
+### B8. The trip's reminders · 5 min · guest
+**Steps:** Have a booking 2 days away that was made at least 3 days ago. Look at the phone after 08:00.
+
+**Expected:** **Your trip is coming up:** the occasion, the day, where to meet and the code, once. On the morning of the trip, after 08:00 and before the first stop, **Today is the day:**, with the driver's name and number if there is a pick-up.
+
+### B9. The balance · 4 min · guest
+**Steps:** Have a booking with a balance due in 3 days, made earlier than that.
+
+**Expected:** "The rest of your booking …, GH₵…, is due by" the day. On the day itself another says it is due today. None once it is paid.
+
+### B10. How was it? · 5 min · guest
+**Steps:** The day after a trip, answer the message with a few words.
+
+**Expected:** The reply: "Thank you for telling us. A person reads every one, and will write back here if there's something to put right." It waits in the host's Inbox with why: they answered How was it?
+
+### B11. Nothing at night · 3 min · guest
+**Steps:** Look at when B8 to B10 arrived.
+
+**Expected:** All between 08:00 and 20:00 Ghana time.
+
+### B12. Old bookings stay quiet · 3 min · sysadmin
+**Steps:** Right after switching WhatsApp on (01), search the audit log for **booking_confirmed**.
+
+**Expected:** No rows for bookings confirmed more than two hours before.
+
+## C. A partner's Yes
+
+### C1. Yes · 4 min · backoffice
+**Steps:** On the partner's phone, read the ask from B1 and tap **Yes**.
+
+**Expected:** The ask names the lunch, the day and 12:30, 3 people, **You're paid GH₵600.00.**, and when to answer by. No guest's name or number. After Yes: "Thank you. Test riverside lunch on … is yours: 3 people, booking SNCH-…. You're paid GH₵600.00." The booking is confirmed.
+
+### C2. Yes again · 1 min · backoffice
+**Steps:** Tap **Yes** on the same message again.
+
+**Expected:** It says the stop was already answered, with the link to your bookings. Nothing changes.
+
+### C3. The history says how · 3 min · backoffice
+**Steps:** In Senchi's back office open the booking's history; as a sys-admin, open its audit row.
+
+**Expected:** The partner said yes; the audit row's details have `"through":"whatsapp"`.
+
+### C4. Typing Yes · 3 min · backoffice
+**Steps:** With another ask waiting, type `Yes` instead of tapping.
+
+**Expected:** "Only a tap on Yes or No answers a booking here." with the link, and that a person has the message. The booking is still waiting.
+
+### C5. From another phone · 4 min · backoffice
+**Steps:** Forward the ask to a phone that isn't the partner's number, and try to tap Yes there.
+
+**Expected:** Nothing about the booking changes.
+
+### C6. Answered on Home first · 4 min · backoffice
+**Steps:** Answer an ask on the partner's Home, then tap **No** in WhatsApp.
+
+**Expected:** "There is nothing left to answer on this one." with the link.
+
+### C7. Buttons turned into a link · 5 min · sysadmin
+**Steps:** System → Reminders → WhatsApp messages → **A partner's Yes or No in WhatsApp** → **Sends them to their page to answer**, save. Tap Yes on a new ask. Set it back.
+
+**Expected:** "Please answer on your bookings page:" and the link. The booking still waits.
+
+## D. A partner's No
+
+### D1. No asks why · 3 min · backoffice
+**Steps:** On a new ask tap **No**, then **Choose why**.
+
+**Expected:** "You can't do … Tell us why. Nothing is cancelled yet." and four reasons. The booking still waits.
+
+### D2. Go back · 2 min · backoffice
+**Steps:** Pick a reason, then tap **Go back**.
+
+**Expected:** Before: the reason, and "the guest's whole booking … is cancelled and refunded in full. This can't be undone." After: "Nothing changed." with Yes and No again.
+
+### D3. Say no · 4 min · backoffice
+**Steps:** Tap **No**, pick **We're full that day**, tap **Say no**.
+
+**Expected:** "You said no to …" and that the guest is being refunded. The booking is cancelled, a refund of everything paid starts, and staff see the reason. The guest gets the refund message, never the reason.
+
+### D4. After the deadline · 10 min · sysadmin
+**Steps:** Tap **Yes** on an ask whose time has passed.
+
+**Expected:** It says the stop was already answered or its time is up, with the link. The booking stays cancelled.
+
+### D5. The partner's other messages · 6 min · backoffice
+**Steps:** Book and pay a stop of theirs that is confirmed at once, then cancel the booking in the back office.
+
+**Expected:** "New booking, already confirmed:", then "Cancelled:" with the stop, the day and the code. The day before a trip they get "Coming up:" once.
+
+## E. A guest asks a question
+
+Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
+
+### E1. A price · 5 min · guest
+**Steps:** Ask `How much is a lake day out for 4 on Saturday week?` and answer what it asks.
+
+**Expected:** Short answers. Any price is the same as the planner shows for the same stops, day and group. A link opens the planner with them.
+
+### E2. Something else · 2 min · guest
+**Steps:** Ask `Who will win the league?`
+
+**Expected:** One short sentence that says what it can help with.
+
+### E3. A voice note · 2 min · guest
+**Steps:** Send a voice note.
+
+**Expected:** "I can't listen to voice notes yet. Please type your question."
+
+### E4. Two it can't make out · 3 min · guest
+**Steps:** Send `blurgh`, then `fnord`.
+
+**Expected:** After the second: "I've passed this to a person. They'll answer you here."
+
+### E5. Asking for a person · 2 min · guest
+**Steps:** From another phone, send `Can I talk to a person?`
+
+**Expected:** The same line, at once.
+
+### E6. The concierge off · 4 min · guest
+**Steps:** With `NUXT_CONCIERGE_WHATSAPP_ENABLED` not set, send a question.
+
+**Expected:** "Thanks for your message. A person will answer you here."
+
+## F. The host answers
+
+### F1. Told once · 4 min · backoffice
+**Steps:** After E4, read the owner's email and open **Today**.
+
+**Expected:** One email with a link and none of the guest's words. Today has **Waiting on WhatsApp** with the chat.
+
+### F2. Reading a chat · 3 min · backoffice
+**Steps:** From another phone, send `My number is 024 555 0177, call me` and have the chat passed to a person. Open it in **Inbox**.
+
+**Expected:** Their WhatsApp number at the top, why it came to you, any bookings they have here, and their words with **[number removed]** in place of the number they typed. The list shows no numbers.
+
+### F3. Reply · 3 min · backoffice
+**Steps:** Type a reply and send it.
+
+**Expected:** It arrives on the guest's phone from the business number; the chat says **Answered**. If the guest writes again, the concierge stays silent and it says **Waiting for you**.
+
+### F4. After 24 hours · 3 min · backoffice
+**Steps:** Open a chat whose guest last wrote more than 24 hours ago.
+
+**Expected:** No box to type in, and why. The server refuses a reply too.
+
+### F5. Done · 3 min · backoffice
+**Steps:** Tap **Done**, then have the guest ask a question.
+
+**Expected:** The chat leaves Today. The concierge answers the new question.
+
+### F6. On a phone · 4 min · backoffice
+**Steps:** Do F2 and F3 on a phone.
+
+**Expected:** The list, then one chat with **All chats** to go back. Nothing runs off the side.
+
+### F7. The guest's data · 6 min · sysadmin
+**Steps:** System → Guests and data: download the guest's copy, then forget them.
+
+**Expected:** The copy has the WhatsApp chat. After forgetting, the chat is gone from Inbox.
+
+## G. System
+
+### G1. Sending the templates · 5 min · sysadmin
+**Steps:** On a fresh set-up, **Send to Meta for approval** without two-step sign-in, then with it.
+
+**Expected:** Refused without it. With it, a window says what will happen; then 16 are sent and each says **With Meta**.
+
+### G2. The figures · 3 min · sysadmin
+**Steps:** After sections B to D, read the card.
+
+**Expected:** Delivered, on their way, not delivered, covered by a text and held add up to what you sent in the last 30 days.
+
+### G3. When messages go · 5 min · sysadmin
+**Steps:** In **WhatsApp messages**, set the second reminder to **7** days and the first to **7**. Save.
+
+**Expected:** Refused: "The second reminder must be closer to the trip than the first."
+
+### G4. Off again · 5 min · sysadmin
+**Steps:** Set `NUXT_WHATSAPP_ENABLED` to `false`, wait for the restart, and do A1 again.
+
+**Expected:** As A1.

@@ -1,0 +1,220 @@
+import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm'
+import { member, messageLog, organization, user as userTable, whatsappChat, whatsappEvent } from '~~/server/database/schema'
+import type { ChatReason, WhatsAppChatMessage } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { resendInstance } from '~~/server/utils/drivers'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { contactHash, sendWhatsApp, type WhatsAppResult } from '~~/server/utils/whatsapp'
+import { CONCIERGE_LIMITS, scrubContact } from '../../../concierge/shared/utils/concierge'
+import { conciergeWhatsAppTurn } from '../../../concierge/server/utils/conciergeService'
+import { attentionRecipients } from '../../../booking/server/utils/attention'
+import { receiptSettings } from '../../../booking/shared/utils/receipt'
+import { MESSAGE_RULES } from '../../shared/utils/messageRules'
+import { CHAT_LINES, canReply, wantsPerson } from '../../shared/utils/webhookNotice'
+
+/**
+ * Guests' chats with the business number (#61, D238, D283): the concierge
+ * answers while its WhatsApp switch is on, and a person when the guest asks
+ * for one, after two misses in a row, or when the concierge can't. Logs and
+ * audit rows carry the chat's id and what happened, never a word or number.
+ */
+
+/** The concierge's own switch on WhatsApp: off, every message goes to a person (D283) */
+export const conciergeOnWhatsApp = (env: Record<string, string | undefined> = process.env) => env.NUXT_CONCIERGE_WHATSAPP_ENABLED === 'true'
+
+/** Words kept on one chat: enough to read back, not a history */
+const KEEP_MESSAGES = 60
+/** A reply this soon after How was it? is about the trip, not a new question */
+const REVIEW_REPLY_DAYS = 3
+
+type Chat = typeof whatsappChat.$inferSelect
+const line = (from: WhatsAppChatMessage['from'], text: string): WhatsAppChatMessage => ({ from, text: text.slice(0, 2000), at: new Date().toISOString() })
+
+/** The guest's chat, made on their first message; their words are added by the job */
+export async function chatFor(contact: string): Promise<string> {
+  const now = new Date()
+  const [row] = await getAdminDB().insert(whatsappChat).values({ contact, contactHash: contactHash(contact), lastGuestAt: now })
+    .onConflictDoUpdate({ target: whatsappChat.contactHash, set: { contact, lastGuestAt: now, updatedAt: now } }).returning({ id: whatsappChat.id })
+  return row!.id
+}
+
+async function append(chatId: string, added: WhatsAppChatMessage[], set: Partial<typeof whatsappChat.$inferInsert> = {}) {
+  await getAdminDB().update(whatsappChat).set({
+    ...set,
+    messages: sql`(select coalesce(jsonb_agg(m order by n), '[]'::jsonb) from (select m, n from jsonb_array_elements(${whatsappChat.messages} || ${JSON.stringify(added)}::jsonb) with ordinality as x(m, n) order by n desc limit ${KEEP_MESSAGES}) last)`
+  }).where(eq(whatsappChat.id, chatId))
+}
+
+/** Says something in the chat and keeps it; a refusal is kept out, so the page never shows words that didn't go */
+async function say(chat: Chat, from: 'concierge' | 'person' | 'site', text: string, set: Partial<typeof whatsappChat.$inferInsert> = {}): Promise<WhatsAppResult> {
+  const r = await sendWhatsApp(chat.contact, { type: 'text', text }, 'Chat reply')
+  const went = r.status === 'sent' || r.status === 'unclear' || r.status === 'held'
+  if (went) await append(chat.id, [line(from, text)], set)
+  else console.error(`[whatsapp] chat ${chat.id}: reply ${r.status}${r.code ? ` (${r.code})` : ''}`)
+  return r
+}
+
+/** Whose people answer: the host of the guest's latest booking, else the first host */
+async function hostFor(contact: string): Promise<string | null> {
+  const rows = (await getAdminDB().execute(sql`
+    select organization_id as id, 0 as o, created_at from booking where contact_phone = ${contact}
+    union all select id, 1 as o, created_at from organization where is_host
+    order by o, created_at desc`)).rows as Array<{ id: string, o: number }>
+  // Bookings newest first; the hosts then run newest first too, so the first host is the last row
+  return rows.find(r => r.o === 0)?.id ?? rows.at(-1)?.id ?? null
+}
+
+/** The chat goes to a person: it shows on the host's Today and Inbox, and their owners and admins get one email about it (D129's way) */
+async function toPerson(chat: Chat, why: ChatReason, reply: string) {
+  const db = getAdminDB()
+  const organizationId = chat.organizationId ?? await hostFor(chat.contact)
+  await db.update(whatsappChat).set({ state: 'person', reason: why, organizationId, waitingSince: new Date(), misses: 0, toldAt: null }).where(eq(whatsappChat.id, chat.id))
+  await logAuditEvent({ category: 'messages', action: 'whatsapp.chat_to_person', targetType: 'whatsapp_chat', targetId: chat.id, details: JSON.stringify({ why }) })
+  await say(chat, 'site', reply)
+  await tellHost(chat.id).catch(err => console.error(`[whatsapp] chat ${chat.id}: host not told: ${String((err as Error)?.message ?? err).slice(0, 120)}`))
+}
+
+const WHY_WORDS: Record<ChatReason, string> = {
+  asked: 'They asked for a person.',
+  not_understood: 'The concierge couldn\'t make out what they need.',
+  review: 'They answered How was it?',
+  off: 'The concierge doesn\'t answer WhatsApp, so messages come to you.',
+  limit: 'The concierge has reached its limit.',
+  error: 'The concierge couldn\'t answer.'
+}
+
+/** One email a handover, claimed before it goes; the chat's address only, nothing the guest said */
+async function tellHost(chatId: string) {
+  const db = getAdminDB()
+  const [c] = await db.update(whatsappChat).set({ toldAt: new Date() }).where(and(eq(whatsappChat.id, chatId), isNull(whatsappChat.toldAt))).returning()
+  if (!c?.organizationId) return
+  const [org] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, c.organizationId)).limit(1)
+  const staff = (await db.select({ email: userTable.email, role: member.role }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(eq(member.organizationId, c.organizationId)))
+    .filter(m => m.role === 'owner' || m.role === 'admin').map(m => m.email).filter(Boolean)
+  const to = staff.length ? staff : attentionRecipients()
+  const s = receiptSettings()
+  if (!to.length || s.missing.length) return
+  const res = await resendInstance.emails.send({
+    from: `${s.appName} <${s.from}>`,
+    to,
+    subject: 'A guest is waiting for you on WhatsApp',
+    text: [`A guest's WhatsApp chat is waiting for a person. ${WHY_WORDS[c.reason ?? 'asked']}`, '', `Read it and answer: ${s.base}/admin/${org?.slug}/inbox?chat=${c.id}`, '', 'You can answer for 24 hours after they last wrote.', s.appName].join('\n')
+  }, { idempotencyKey: `whatsapp-chat-${c.id}-${c.waitingSince?.getTime() ?? 0}` })
+  if (res.error) console.error(`[whatsapp] chat ${chatId}: email not sent: ${(res.error as { name?: string }).name ?? 'refused'}`)
+}
+
+/** Whether this contact was asked How was it? in the last few days and hasn't written since */
+async function answersReview(chat: Chat, contextId: string | null): Promise<boolean> {
+  const [r] = await getAdminDB().select({ id: messageLog.providerId, at: messageLog.createdAt }).from(messageLog)
+    .where(and(eq(messageLog.toHash, chat.contactHash), eq(messageLog.kind, 'review_request'), eq(messageLog.channel, 'whatsapp'))).orderBy(desc(messageLog.createdAt)).limit(1)
+  if (!r || Date.now() - r.at.getTime() > REVIEW_REPLY_DAYS * 86_400_000) return false
+  if (contextId && contextId === r.id) return true
+  return !(chat.messages ?? []).some(m => m.from === 'guest' && new Date(m.at) > r.at)
+}
+
+/** One message from a guest, answered (or passed on). `partnerUrl` when the number is a partner's: their typed words go to a person */
+export async function answerGuest(chatId: string, m: { text: string | null, media: string | null, contextId: string | null }, partnerUrl: string | null, origin: string): Promise<string> {
+  const db = getAdminDB()
+  const [chat] = await db.select().from(whatsappChat).where(eq(whatsappChat.id, chatId)).limit(1)
+  if (!chat) return 'chat gone'
+  const rules = await rulesNow(MESSAGE_RULES)
+  const voice = m.media === 'audio' || m.media === 'voice'
+  const words = m.text ? scrubContact(m.text).text : `[${voice ? 'a voice note' : 'something that isn\'t words'}]`
+  const review = chat.state === 'concierge' && !partnerUrl && !!m.text && await answersReview(chat, m.contextId)
+  await append(chat.id, [line('guest', words)])
+
+  // With a person already: the page shows it; nothing answers over them
+  if (chat.state === 'person') {
+    const again = !chat.waitingSince && (!chat.toldAt || Date.now() - chat.toldAt.getTime() > rules.chatEmailGapHours * 3_600_000)
+    await db.update(whatsappChat).set({ waitingSince: chat.waitingSince ?? new Date(), ...(again ? { toldAt: null } : {}) }).where(eq(whatsappChat.id, chat.id))
+    if (again) await tellHost(chat.id).catch(err => console.error(`[whatsapp] chat ${chat.id}: host not told: ${String((err as Error)?.message ?? err).slice(0, 120)}`))
+    if (!m.text) await say(chat, 'site', voice ? CHAT_LINES.voice : CHAT_LINES.media)
+    return 'with a person'
+  }
+  if (!m.text) {
+    await say(chat, 'site', voice ? CHAT_LINES.voice : CHAT_LINES.media)
+    return voice ? 'voice note' : 'not words'
+  }
+  if (partnerUrl) {
+    await toPerson(chat, 'asked', CHAT_LINES.partner(partnerUrl))
+    return 'partner, to a person'
+  }
+  if (review) {
+    await toPerson(chat, 'review', CHAT_LINES.review)
+    return 'review'
+  }
+  if (!conciergeOnWhatsApp()) {
+    await toPerson(chat, 'off', CHAT_LINES.off)
+    return 'to a person'
+  }
+  if (wantsPerson(m.text)) {
+    await toPerson(chat, 'asked', CHAT_LINES.person)
+    return 'asked for a person'
+  }
+  const r = await conciergeWhatsAppTurn({ contactHash: chat.contactHash, conversationId: chat.conversationId, text: words }, origin)
+  if ('ended' in r) {
+    await toPerson(chat, r.ended, CHAT_LINES.off)
+    return r.ended === 'limit' ? 'limit, to a person' : 'concierge off, to a person'
+  }
+  const misses = r.missed ? chat.misses + 1 : 0
+  await db.update(whatsappChat).set({ conversationId: r.conversationId, misses }).where(eq(whatsappChat.id, chat.id))
+  if (r.reply) await say(chat, 'concierge', r.link && !r.reply.includes(r.link) ? `${r.reply}\n\n${r.link}` : r.reply)
+  if (r.person || misses >= rules.missesBeforePerson) {
+    await toPerson(chat, r.person ? 'asked' : r.reply ? 'not_understood' : 'error', CHAT_LINES.person)
+    return r.person ? 'passed on by the concierge' : 'missed, to a person'
+  }
+  if (!r.reply) await say(chat, 'site', CHAT_LINES.tryAgain)
+  return r.reply ? 'answered' : 'no answer'
+}
+
+/* ---- the host's Inbox ---- */
+
+/** A host's chats that are, or were, with a person: those waiting first. No numbers in the list */
+export async function hostChats(organizationId: string, limit = 100) {
+  const rows = await getAdminDB().select({ id: whatsappChat.id, state: whatsappChat.state, reason: whatsappChat.reason, waitingSince: whatsappChat.waitingSince, lastGuestAt: whatsappChat.lastGuestAt, last: sql<string | null>`${whatsappChat.messages} -> -1 ->> 'text'` })
+    .from(whatsappChat).where(eq(whatsappChat.organizationId, organizationId))
+    .orderBy(sql`(${whatsappChat.state} = 'person' and ${whatsappChat.waitingSince} is not null) desc`, asc(whatsappChat.waitingSince), desc(whatsappChat.lastGuestAt)).limit(limit)
+  return rows.map(r => ({ id: r.id, waiting: r.state === 'person' && !!r.waitingSince, withPerson: r.state === 'person', why: r.reason ? WHY_WORDS[r.reason] : null, waitingSince: r.waitingSince?.toISOString() ?? null, lastGuestAt: r.lastGuestAt.toISOString(), last: (r.last ?? '').slice(0, 120) }))
+}
+
+const own = async (organizationId: string, id: string) => (await getAdminDB().select().from(whatsappChat).where(and(eq(whatsappChat.id, id), eq(whatsappChat.organizationId, organizationId))).limit(1))[0] ?? null
+
+/** One chat for the host's owners and admins: the words, who it is and their bookings with this host */
+export async function hostChat(organizationId: string, id: string, by: string) {
+  const c = await own(organizationId, id)
+  if (!c) return null
+  const bookings = c.contact.startsWith('+')
+    ? (await getAdminDB().execute(sql`select code, status, on_date::text as date from booking where organization_id = ${organizationId}::uuid and contact_phone = ${c.contact} order by on_date desc limit 5`)).rows as Array<{ code: string, status: string, date: string }>
+    : []
+  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_read', targetType: 'whatsapp_chat', targetId: c.id })
+  return { id: c.id, phone: c.contact.startsWith('+') ? c.contact : null, withPerson: c.state === 'person', waiting: c.state === 'person' && !!c.waitingSince, why: c.reason ? WHY_WORDS[c.reason] : null, messages: c.messages, lastGuestAt: c.lastGuestAt.toISOString(), canReply: canReply(c.lastGuestAt), bookings }
+}
+
+/** A person's reply, through the outbox; the chat stays theirs until they hand it back */
+export async function replyToChat(organizationId: string, id: string, text: string, by: string) {
+  const c = await own(organizationId, id)
+  if (!c) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  if (!canReply(c.lastGuestAt)) throw createError({ statusCode: 409, statusMessage: 'More than 24 hours have passed since they wrote, so WhatsApp won\'t take a reply. Call them, or send a text or email.' })
+  const r = await say(c, 'person', text, { state: 'person', waitingSince: null })
+  const went = r.status === 'sent' || r.status === 'unclear' || r.status === 'held'
+  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_reply', targetType: 'whatsapp_chat', targetId: c.id, status: r.status === 'held' ? 'held' : went ? 'success' : 'failure', details: JSON.stringify({ result: r.status }) })
+  if (!went) throw createError({ statusCode: 502, statusMessage: `Not sent: ${r.error ?? r.status}` })
+  return { result: r.status }
+}
+
+/** Dealt with: the next message is the concierge's again (or comes back here while it is off) */
+export async function closeChat(organizationId: string, id: string, by: string) {
+  const [c] = await getAdminDB().update(whatsappChat).set({ state: 'concierge', reason: null, waitingSince: null, misses: 0, conversationId: null }).where(and(eq(whatsappChat.id, id), eq(whatsappChat.organizationId, organizationId))).returning({ id: whatsappChat.id })
+  if (!c) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_done', targetType: 'whatsapp_chat', targetId: c.id })
+  return { ok: true }
+}
+
+/** Chats and notices go 30 days after the last word, as the concierge's conversations do (D239) */
+export async function deleteOldChats(now = new Date()) {
+  const cutoff = new Date(now.getTime() - CONCIERGE_LIMITS.keepDays * 86_400_000)
+  const chats = await getAdminDB().delete(whatsappChat).where(lt(whatsappChat.lastGuestAt, cutoff)).returning({ id: whatsappChat.id })
+  const events = await getAdminDB().delete(whatsappEvent).where(lt(whatsappEvent.receivedAt, cutoff)).returning({ id: whatsappEvent.id })
+  return { chats: chats.length, events: events.length }
+}

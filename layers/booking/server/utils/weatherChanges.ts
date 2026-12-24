@@ -20,6 +20,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText, sendSms } from '~~/server/utils/sms'
+import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
@@ -819,12 +820,14 @@ export async function tellChangeEvents(): Promise<string[]> {
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
         kind: 'weather_change',
+        subject: `${c.id}:${e.key}`,
         booking: { id: b!.id, code: b!.code, contactEmail: b!.contactEmail, contactPhone: b!.contactPhone },
         payer: { isOrganiser: true, email: null, phone: null },
         ledger: changeLedger(c.id, e.key),
         content: {
           email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `change-${c.id}-${e.key}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b!.code}` }
+          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b!.code}` },
+          whatsapp: () => weatherWhatsApp(b!.code, msg.sms, s.appName || 'Senchi Experiences', link)
         }
       }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
       out.push(`${b!.code} ${e.key}: ${summary}`)

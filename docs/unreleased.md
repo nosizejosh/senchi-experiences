@@ -10,3 +10,12 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Inbox** <!-- for: tester, host -->
+- The sample mail is gone. Inbox will show guests' WhatsApp chats that need a person, once WhatsApp is switched on. Until then messages go by text and email as before. ([34 WhatsApp](manual/34-whatsapp.md))
+
+**Platform**
+- WhatsApp is built and switched off: booking messages, reminders, partners' Yes and No, and guests' chats (#43, #507, #61). System → Reminders shows its state, the templates and when messages go.
+
+**Retest**
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new)

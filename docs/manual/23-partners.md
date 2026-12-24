@@ -20,6 +20,8 @@ You usually have 4 hours between 07:00 and 20:00, and anything asked later waits
 
 A booking someone else in your team has answered, or whose time ran out, leaves your Home; **Trips** shows what happened to it.
 
+**On WhatsApp.** Once 82Brands has switched WhatsApp on, the same ask comes to your business number with **Yes** and **No** to tap, and you don't need to sign in. No asks for a reason and then once more, because it cancels and refunds the guest's booking. Only a tap from that number counts; typed words don't answer. You'll also hear there about a new booking, a reminder 24 hours before (by default) and a cancellation. Tell your host if the number changes. Reply STOP to get texts instead.
+
 **A surprise.** Some bookings are surprises (a birthday or a proposal). The text, the email and the booking on your Home and in **Trips** say so first: "It's a SURPRISE: don't contact the person it's for. Reply only through us." Don't ring or message anyone in the group about it; answer here, and call us if you need to.
 
 ## Moves because of the weather

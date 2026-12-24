@@ -45,6 +45,7 @@ Sys-admins also get **Visits and API calls** on the From AI assistants card. It 
 Under the cards, **Needs doing** lists what needs action, in six boxes. Each row opens the booking. Anything overdue is **red** and counted at the top. The lists look again every minute; the refresh button does it now.
 
 - **Waiting on a partner:** a stop the guest paid for that the partner hasn't confirmed, with the time left to answer. Partners have 4 hours between 07:00 and 20:00; anything asked later waits until 10:00 the next morning (D8), unless you set your own in [Booking rules](#booking-rules). When the time runs out, the site treats it as a no by itself; answer before then (see [Partner answers](#partner-answers)).
+- **Waiting on WhatsApp:** guests whose chat needs a person; tap to answer in the Inbox. Shown only while someone waits, once WhatsApp is on ([34 WhatsApp](34-whatsapp.md)).
 - **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours. Both numbers are set in System → Bookings.
 - **Quotes out:** quotes saved but not paid. Red on the last day to pay; after it, "past its last day" until the site lets it go.
 - **Balances due this week:** booked with a deposit, with the balance due in the next 7 days (System → Bookings sets how many). Red once the due date has passed.

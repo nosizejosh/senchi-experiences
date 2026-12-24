@@ -11,12 +11,17 @@ import { bookingMessage, bookingSms, messageKindFor, type BookingMessageKind } f
 import { bookingToken } from './bookingLink'
 import { bookingView } from './bookingView'
 import { BookingError } from './submitBooking'
+import { sendTemplate } from '~~/server/utils/messageLog'
+import { reached } from '~~/server/utils/notify'
+import { whatsappOn } from '~~/server/utils/whatsapp'
+import { staffMessageWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 
 /** The same message again within this long is taken as a double tap and refused */
 export const RESEND_GAP_MINUTES = 2
 
 /**
- * Sends the guest their quote or their booking again (#378, D146), by email
+ * Sends the guest their quote or their booking again (#378, D146), by
+ * WhatsApp while it is on and they gave a number (#43), else by email
  * when they gave one, else by SMS to a Ghana mobile, always through the
  * outbox (D88): until messages are live only the allowlist gets it and the
  * rest is held. Recorded in the history as `booking.message_sent` with the
@@ -80,6 +85,14 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   async function deliver() {
   let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'no_address'
   let error: string | null = null
+  if (b?.contactPhone && whatsappOn()) {
+    const w = await sendTemplate({ bookingId: b.id, code, audience: 'guest', kind: kind === 'quote' ? 'quote_ready' : 'booking_details', subject: `${b.id}:${Date.now()}` }, b.contactPhone, staffMessageWhatsApp(input), bookingSms(input))
+    if (reached(w.outcome)) {
+      const went = w.outcome === 'held' ? 'held' as const : 'sent' as const
+      await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.message_sent', targetType: 'booking', targetId: code, status: 'success', details: JSON.stringify({ kind, channel: 'whatsapp', result: went }) })
+      return { result: went, channel: 'whatsapp' as const }
+    }
+  }
   if (channel === 'sms') {
     const r = await sendSms(b.contactPhone!, gsmText(bookingSms(input)), `${kind === 'quote' ? 'Quote' : 'Booking'} for ${b.code}`)
     // An unclear answer counts as sent: a second text is worse than a missing one
