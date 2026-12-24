@@ -23,6 +23,13 @@ How to write it:
 **Hosts** <!-- for: host -->
 - **Paid at checkout, on Payouts.** Where 82Brands switches it on, Paystack sends a partner its share when the guest pays, close to the day. Payouts lists those shares and asks only for what's left. Off for now (#67).
 
+**Businesses can apply to sell** <!-- for: tester -->
+- When 82Brands opens sign-up, a business makes its own account and fills in **Your application**: what it sells, its licence and who to ring. It can't sell, or see any host page, until 82Brands approves it (#68).
+
+**Deciding who may sell** <!-- for: sys-admin -->
+- System → Organisations has **Applications**: approve with three checks ticked, send back or decline with a note, with two-step sign-in. A partner's request to become a host now always waits for you, even with sign-up open. Before you approve a host, agree how you'll pay it: the payout list pays partners only (#68, D291).
+
 **Retest** <!-- for: tester -->
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)

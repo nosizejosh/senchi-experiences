@@ -63,6 +63,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | A driver sees the guest's contact only from 2 hours before to 2 hours after the pick-up | `layers/booking/shared/utils/liveDay.ts` `CONTACT_BEFORE_MS`, `CONTACT_AFTER_MS` | guests' data (D205) |
 | A consent token lasts 8 days; a consent time may be at most 5 minutes ahead or 24 hours behind | `layers/themes/server/utils/consentToken.ts` `CONSENT_TOKEN_DAYS`; inline in `layers/themes/server/utils/consentToken.ts`, `layers/themes/server/utils/consentTime.ts` | the record of consent the law asks for |
 | Interest sign-ups: 5 an address in 10 minutes | inline in `layers/themes/server/api/interest/index.post.ts` | abuse |
+| A business applying to sell keeps at most 10 files until 82Brands approves it; its answer to what it sells has at least 40 characters | `layers/shared/shared/utils/orgApplication.ts` `APPLICANT_FILES_MAX`, `ABOUT_MIN` | abuse: anyone may sign up (D291) |
+| Whether an email or an address is free is answered 20 and 60 times a minute to one address | inline in `server/api/org/check-email.get.ts`, `server/api/org/check-slug.get.ts` | abuse (D291) |
 | The concierge takes at most 10 messages a minute from one address | `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (`messagesPerMinute`) | abuse (D251, D277) |
 | Ask Help takes at most 6 questions a minute from one person | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`perMinute`) | abuse, under the daily limit that is a setting (D269, D278) |
 | Ask Help's questions and answers are kept 30 days, then deleted | `layers/manual/shared/utils/askHelp.ts` `ASK_HELP_LIMITS` (`keepDays`) | people's data: D269 fixed it with what is sent; #664 may reopen it beside the concierge's 30 days, with the privacy notice |
@@ -77,6 +79,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
 | `MB` | `layers/memories/shared/utils/memoryLimits.ts` | bytes in a megabyte |
+| `APPLICATION_LIMITS` | `layers/shared/shared/utils/orgApplication.ts` | the longest answers an application takes |
 | `PAGE` | `layers/booking/server/utils/staffBookings.ts`, `layers/customers/server/utils/guestsQuery.ts` | rows a page |
 | `CAME_LIMIT` | `layers/booking/server/utils/staffBookings.ts` | rows read for a report |
 | `MAX` | `layers/booking/server/utils/guestData.ts`, `layers/testlab/server/api/lab/evidence/index.post.ts` | rows in a search; bytes in a tester's evidence |

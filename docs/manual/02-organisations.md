@@ -52,7 +52,23 @@ System → Organisations:
 - In the **Host request** column, click **Approve** or **Decline**.
 - The **⋯** menu on any row can also **Make host / Remove host** and **Make partner / Remove partner** directly. Every change is audited; the join history is never altered.
 
-When self sign-up is switched on (`NUXT_TENANT_SIGNUP_ENABLED=true`), requests are approved the moment they're made.
+Every request waits for you, whether or not self sign-up is switched on (D291).
+
+## Businesses that signed themselves up (82Brands) <!-- for: sys-admin -->
+
+With self sign-up on (`NUXT_TENANT_SIGNUP_ENABLED=true`), any business can make an account and apply ([33 Signing up to sell](33-signing-up-to-sell.md)). It is neither a host nor a partner until you approve it: it can only fill in its application, keep its licence in Files and read its help.
+
+System → Organisations → **Applications** lists the ones waiting for you, the longest wait first. The addresses in `NUXT_ATTENTION_EMAILS` get an email when one is sent. You need two-step sign-in to decide.
+
+1. Read what they sell, open the licence, and ring the contact.
+2. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. The audit log keeps which checks you ticked and when.
+3. **Send back** asks for a change. **Decline** closes the application. Both need a note, which they read in the app and by email.
+
+**Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. The payout list pays partners, not hosts for their own stays and experiences ([18 Payouts](18-payouts.md)), so agree how and when you'll pay them, and pay them by hand for now.
+
+**Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
+
+**To close sign-up again,** set the switch to `false`. Businesses already here keep their applications, and you can still decide them.
 
 ## Organisation settings
 
