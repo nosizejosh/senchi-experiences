@@ -439,7 +439,15 @@ try {
   const listingId = randomUUID()
   const emptyListing = { name: 'Taken over', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '', durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null }
   await q(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, 'net_rate', now())`, [listingId, senchi.id, sPartner, sDeal.id, JSON.stringify({ ...emptyListing, name: `XT listing ${suffix}` })])
-  const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`]]
+  // A product it supplies to Senchi, with a date it closed itself
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const pProductId = randomUUID()
+  const closedId = randomUUID()
+  await q(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis) VALUES ($1, $2, $3, $4, $5, 'experience', $6, 'per_person')`, [pProductId, senchi.id, sPartner, sDeal.id, `xt-days-${suffix}`, `XT listing ${suffix}`])
+  await q(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed, closed_by_organization_id) VALUES ($1, $2, $3, $4, true, $5)`, [closedId, senchi.id, pProductId, tomorrow, sPartner])
+  const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`], ['POST', `${p}/listings/${listingId}/photos`, {}],
+    // Its product's days and closed dates (#745, D325)
+    ['GET', `${p}/products/${pProductId}/schedule`], ['PUT', `${p}/products/${pProductId}/schedule`, { version: 'x', rules: [] }], ['POST', `${p}/products/${pProductId}/closed`, { from: tomorrow, to: tomorrow }], ['DELETE', `${p}/products/${pProductId}/closed/${closedId}`]]
   for (const [m, path, body] of listingCalls(pBase)) {
     r = await b.call(m, path, body); check(r.status === 403 && !r.text.includes('XT listing'), `${m} ${path.replace(pBase, 'Senchi\'s partner').replace(listingId, ':id')} as host B's owner → 403 (got ${r.status})`)
   }
@@ -455,6 +463,8 @@ try {
     r = await b.call('POST', `${p}/listings/${listingId}`, { action: 'decline', readAt: new Date().toISOString(), note: 'Taken over by host B' }); check(r.status === (p === base ? 404 : 403), `answer it ${p === base ? 'under host B\'s own address → 404' : 'as Senchi → 403'} (got ${r.status})`)
   }
   check((await one(`SELECT status FROM partner_listing WHERE id = $1`, [listingId])).status === 'submitted', `Senchi's partner's listing is as it was`)
+  check((await q(`SELECT 1 FROM schedule_exception WHERE product_id = $1`, [pProductId])).length === 1, 'and the date it closed is still closed, and no other')
+  await q(`DELETE FROM product WHERE id = $1`, [pProductId])
   await q(`DELETE FROM partner_listing WHERE id = $1`, [listingId])
 
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)

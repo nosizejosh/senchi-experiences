@@ -1043,6 +1043,14 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
 
+      - name: A product's price changes with two-step sign-in, a reason and its history; bookings keep theirs (#710, D326)
+        if: matrix.group == 'money'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/price-change-check.mjs http://localhost:3000
+
       - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D313)
         if: matrix.group == 'money'
         run: |
@@ -1417,6 +1425,15 @@ jobs:
           echo "== guides, cooks and makers: applying, writing, the host's answer, a booking and the payout"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
+
+      - name: Partners' own photos, days and closed dates (#744, #745, D324, D325)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== partners' photos drawn again and private until on sale; their days live at once, bookings kept"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/partner-photos-days-check.mjs http://localhost:3000
 
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
         if: matrix.group == 'admin'

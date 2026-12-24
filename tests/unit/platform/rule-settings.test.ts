@@ -16,6 +16,7 @@ import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules
 import { CHANNEL_RULES } from '../../../layers/booking/shared/utils/channels'
 import { HOST_BOOKING_RULES } from '../../../layers/booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { PARTNER_SCHEDULE_RULES } from '../../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
 import { IN_STAY_RULES } from '../../../layers/booking/shared/utils/inStayRules'
@@ -105,7 +106,7 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES].map(g => g.key).sort())
   })
   for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, IN_STAY_RULES, MESSAGE_RULES, RETENTION_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {

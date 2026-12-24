@@ -736,6 +736,13 @@
       "when": 1798139177248,
       "tag": "0107_product_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798139198402,
+      "tag": "0108_partner_closed_dates",
+      "breakpoints": true
     }
   ]
 }

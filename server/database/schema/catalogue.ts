@@ -554,6 +554,11 @@ export const scheduleException = pgTable('schedule_exception', {
   /** Capacity per slot that day, when not closed */
   capacity: integer('capacity'),
   note: text('note'),
+  /**
+   * The partner that closed the date itself (#745, D325); null when the host set it. The partner opens only
+   * its own again. A day the host had given other places keeps them in `capacity` while closed, and gets them back
+   */
+  closedByOrganizationId: uuid('closed_by_organization_id').references(() => organization.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, t => [
   foreignKey({
@@ -562,6 +567,7 @@ export const scheduleException = pgTable('schedule_exception', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('cascade'),
   uniqueIndex('schedule_exception_product_date_idx').on(t.productId, t.onDate),
+  check('schedule_exception_closed_by_check', sql`${t.closedByOrganizationId} is null or ${t.closed}`),
   check('schedule_exception_capacity_check', sql`${t.closed} or (${t.capacity} is not null and ${t.capacity} >= 0)`)
 ])
 

@@ -31,6 +31,7 @@ export const PARTNER_PAGES = [
 /** Pages the gate can't reach, with why */
 export const SKIPPED = {
   '/admin/[tenant_slug]/partner/experiences/[id]': 'needs a listing of the partner\'s own; scripts/creator-check.mjs runs axe on one it makes',
+  '/admin/[tenant_slug]/partner/experiences/days/[id]': 'needs a product with days of its own: scripts/partner-photos-days-check.mjs draws it at both widths with axe (#745)',
   '/admin/[tenant_slug]/apply': 'only for a business that signed itself up; scripts/host-signup-check.mjs runs axe on it, on a server with the switch on',
   '/admin': 'only for someone in no organisation; the sys-admin is in two'
 }

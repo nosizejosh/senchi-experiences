@@ -24,6 +24,8 @@ export async function syncSlots(productIds?: string[]) {
   const count = { products: 0, inserted: 0, updated: 0, removed: 0, closed: 0 }
   for (const p of products) {
     await db.transaction(async (tx) => {
+      // One at a time for a product: a run that read an older schedule must not write after a newer one (#745)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`slots:${p.id}`}))`)
       const rules = await tx.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id))
       const exceptions = await tx.select().from(scheduleException).where(and(eq(scheduleException.productId, p.id), gte(scheduleException.onDate, today), lt(scheduleException.onDate, until)))
       const have = await tx.select().from(slot).where(and(eq(slot.productId, p.id), gte(slot.onDate, today), lt(slot.onDate, until)))

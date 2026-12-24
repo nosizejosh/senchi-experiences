@@ -8,7 +8,7 @@ import { canEditListing, LISTING_BASES, LISTING_DESCRIPTION_MIN, LISTING_KINDS, 
 import type { ProductPhoto } from '../../../../../../shared/utils/photos'
 import { fetchProblem } from '../../../../../../../booking/shared/utils/staff'
 
-interface Listing { id: string, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
+interface Listing { id: string, productId: string | null, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.tenant_slug))
@@ -122,7 +122,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
           </div>
           <UButton v-if="data.status === 'submitted' && data.canEdit" label="Take it back" color="neutral" variant="outline" :loading="busy === 'back'" @click="takeBack" />
           <p v-if="!isNew && editable" class="text-sm text-muted">
-            Guests keep seeing it as it is until your host accepts your change. To change its days or times, message your host.
+            Guests keep seeing it as it is until your host accepts your change. Its days, times and closed dates are under <NuxtLink v-if="data.productId" :to="`${back}/days/${data.productId}`" class="text-primary underline">Days and times</NuxtLink>.
           </p>
         </section>
 

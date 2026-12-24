@@ -11,7 +11,7 @@ const id = computed(() => route.params.id as string)
 const toast = useToast()
 
 interface Rule { id: string, daysOfWeek: number[], startTimes: string[], capacityPerSlot: number, validFrom: string, validTo: string | null, minNights: number | null }
-interface Exception { id: string, onDate: string, closed: boolean, capacity: number | null, note: string | null }
+interface Exception { id: string, onDate: string, closed: boolean, capacity: number | null, note: string | null, closedByOrganizationId: string | null }
 interface Detail {
   canEdit: boolean
   product: Record<string, any>
@@ -778,8 +778,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             <h3 class="font-medium mt-6 mb-2">Closed dates and changes</h3>
             <ul class="divide-y divide-default mb-4">
               <li v-for="x in data.exceptions" :key="x.id" class="flex items-center justify-between gap-3 py-2 text-sm">
-                <span>{{ x.onDate }} · {{ x.closed ? 'Closed' : `${x.capacity} places` }}<span v-if="x.note" class="text-muted"> · {{ x.note }}</span></span>
-                <UButton v-if="canEdit" icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" aria-label="Remove date" @click="removeException(x.id)" />
+                <span>{{ x.onDate }} · {{ x.closed ? 'Closed' : `${x.capacity} places` }}<span v-if="x.closedByOrganizationId" class="text-muted"> by {{ data.supplier.name }}</span><span v-if="x.note" class="text-muted"> · {{ x.note }}</span></span>
+                <UButton v-if="canEdit" icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" :aria-label="x.closedByOrganizationId ? `Open ${x.onDate} again, though ${data.supplier.name} closed it` : 'Remove date'" @click="removeException(x.id)" />
               </li>
               <li v-if="!data.exceptions.length" class="py-2 text-sm text-muted">None.</li>
             </ul>
