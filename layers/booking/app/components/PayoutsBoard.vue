@@ -19,7 +19,7 @@ const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPer
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
 interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
 /** The host's own stops (#730): whether the list pays them, where to, and the ones whose money isn't settled */
-interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, owingPesewas: number, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
+interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, chargeChanged: boolean, owingPesewas: number, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
 interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 /** `own`: only what 82Brands owes the host for its own stops, for System → Hosts' payouts, where a sys-admin pays a host whose pages it doesn't have (#730) */
@@ -45,8 +45,10 @@ const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:0
 /** Only 82Brands marks an affiliate's payout, or a host's own, paid */
 const mayMark = (p: Payout) => p.payeeKind === 'partner' ? !!data.value?.canMarkPaid : !!data.value?.canTransfer
 const WAITS = { not_paid_up: 'the guest hasn\'t paid all of it yet', refund_open: 'a refund hasn\'t reached the guest yet', on_credit: 'the company hasn\'t paid the cancellation charge', not_done: 'it isn\'t marked done on Today' }
-// Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself
-const late = computed(() => open.value.filter(p => p.payeeKind !== 'affiliate' && waited(p) > 7).length)
+// Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself. One with nothing to send waits for its next stops (#731)
+const isLate = (p: Payout) => p.payeeKind !== 'affiliate' && waited(p) > 7 && toPay(p) > 0
+const late = computed(() => open.value.filter(p => isLate(p)).length)
+const toSend = computed(() => open.value.filter(p => toPay(p) > 0).length)
 const busy = ref('')
 
 async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
@@ -207,7 +209,7 @@ async function register() {
     <PartnerPayoutAccount v-if="data.own.on && !data.canTransfer" :slug="slug" host class="mb-4 max-w-xl" @saved="refresh" />
     <!-- What 82Brands charges it, in its own words (#731, D329) -->
     <p v-if="data.own.on" class="mb-4 text-sm text-muted" data-own-charge>
-      {{ hostChargeWords(data.own.charge) }}<template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
+      {{ hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
     </p>
     <div v-if="data.canMarkPaid" class="mb-4">
       <UButton label="Build the list now" icon="i-lucide-list-restart" color="neutral" variant="outline" :loading="building" @click="build" />
@@ -217,7 +219,7 @@ async function register() {
         {{ staffCedis(owedTotal) }}
       </p>
       <p class="text-sm text-muted">
-        owed on {{ open.length }} {{ open.length === 1 ? 'payout' : 'payouts' }}. The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>. The list builds itself every Monday morning.
+        owed on {{ toSend }} {{ toSend === 1 ? 'payout' : 'payouts' }}. The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>. The list builds itself every Monday morning.
       </p>
       <p v-if="late" class="text-sm font-medium text-error">
         {{ late }} {{ late === 1 ? 'payout has' : 'payouts have' }} a stop waiting more than 7 days.
@@ -280,7 +282,7 @@ async function register() {
             </p>
             <p class="text-xs text-muted">
               {{ p.code }} · {{ p.stops }} {{ p.payeeKind === 'affiliate' ? (p.stops === 1 ? 'booking' : 'bookings') : (p.stops === 1 ? 'stop' : 'stops') }}<template v-if="p.oldestOn">
-                · <span :class="waited(p) > 7 && p.payeeKind !== 'affiliate' ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
+                · <span :class="isLate(p) ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
               </template>
             </p>
           </div>
