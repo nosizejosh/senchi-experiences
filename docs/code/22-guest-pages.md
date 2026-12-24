@@ -89,7 +89,7 @@ The stay's page groups what's open by day ("Saturday", "Sunday, the day you leav
 
 ## Who runs this (#194, #136)
 
-Experience pages have a **Who runs this** box under what's included: the partner (linked) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
+Experience pages have a **Who runs this** box under what's included: the partner (linked, except a host's own product, D322) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
 
 - the day the host tried it in person (`product.tested_on`, a publishing check): "I tried it in person on 12 January 2027";
 - each partner check the product's host keeps that is in date (`partner_check`, D166), required ones first, in its kind's own sentence with the month it runs to ("Boat registered with the Ghana Maritime Authority, until June 2027"); a check that ran out is not shown;
@@ -114,7 +114,7 @@ Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show 
 | --- | --- |
 | `/` | `Organization` (82Brands), `TravelAgency` (logo `/icons/icon-512.png`, Accra address; no `contactPoint` until the business line, #189, since `NUXT_PUBLIC_SUPPORT_WHATSAPP` defaults to Josh's number), `WebSite` |
 | `/<theme>` | `TouristTrip` with the day's stops as `itinerary` (an `ItemList`; published stops link to their page), `FAQPage` from the theme's seeded questions, `BreadcrumbList` |
-| `/experiences/<product>` | An experience or day pass is `TouristTrip`, a stay `Accommodation` with `occupancy`, a meal, transfer or add-on a plain product; `Product` is added only with a price (search engines want an offer on every `Product`; an unpriced meal or transfer is a `Service`); `provider` only on trips and services, `brand` on products; `Offer` with a `UnitPriceSpecification` (person, group, car, night) once priced; `FAQPage` from `productFaqs()`; `BreadcrumbList` (Home, the partner, the product; for a stay, Home, Stays, the stay) |
+| `/experiences/<product>` | An experience or day pass is `TouristTrip`, a stay `Accommodation` with `occupancy`, a meal, transfer or add-on a plain product; `Product` is added only with a price (search engines want an offer on every `Product`; an unpriced meal or transfer is a `Service`); `provider` only on trips and services, `brand` on products; `Offer` with a `UnitPriceSpecification` (person, group, car, night) once priced; `FAQPage` from `productFaqs()`; `BreadcrumbList` (Home, the partner, the product; no partner step for a host's own product, D322; for a stay, Home, Stays, the stay) |
 | `/partners/<partner>` | `LocalBusiness` with what it offers, `BreadcrumbList` |
 
 Every question in a FAQPage is on the page too (a `<details>` list): search engines require it, and `scripts/flow-check.mjs` checks it from the server's HTML. `productFaqs()` (`layers/catalogue/shared/utils/productFaqs.ts`, tests in `tests/unit/catalogue/product-faqs.test.ts`) answers only from the product's fields and leaves out a question whose fact is missing. To check a page by hand: Google's Rich Results Test or the Schema Markup Validator with the page's address.
