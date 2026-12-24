@@ -325,7 +325,7 @@ try {
     ['bank_transfer', 1, 1, 0, 0],
     ['company_link', 1, 1, 0, 0],
     ['host_brand', 1, 1, 0, 0],
-    ['brand_invoice', 1, 1, 0, 0]
+    ['brand_invoice', 1, 1, 0, 0],
     // WhatsApp (#43, #61, D299, D302): the server's alone; hosts read chats through its own routes
     ['message_log', 0, 0, 0, 0],
     ['whatsapp_chat', 0, 0, 0, 0],
