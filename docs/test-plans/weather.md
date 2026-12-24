@@ -406,7 +406,7 @@ Worked out with `scripts/weather-shares-check.mjs`, `tests/unit/booking/weather-
 ### I3. Each pays their part · 12 min · guest
 **Steps:** (82Brands sets **Offered: each pays their part of what is more** first.) As S2's organiser, ask for the class; Senchi says yes. Read the text the other two get. One of them opens the plan and pays. Look at the booking page and the plan. The other pays, then the organiser.
 
-**Expected:** The choice says "GH₵300 more · each of you pays a part once they say yes; yours is GH₵100". The text: "… Your part is GH₵100 by <time>, or nothing changes." The plan shows who has paid, with only your own amount (the organiser sees all). After one part the day hasn't changed, and their receipt says it is their part of a weather change. After the third: the class is in, GH₵363 each, GH₵1,089 in all.
+**Expected:** The choice says "GH₵300 more · each of you pays a part once they say yes; yours is GH₵100". The text: "… Your part is GH₵100 by <time>, or nothing changes." The plan shows who has paid, with only your own amount (the organiser sees all); the booking page says "1 of 3 parts are in" and names nobody. After one part the day hasn't changed, and their receipt says it is their part of a weather change. After the third: the class is in, GH₵363 each, GH₵1,089 in all.
 
 ### I4. The organiser pays what is left · 6 min · guest
 **Steps:** On another group like S2, after one member has paid, tap **Pay everything left, GH₵200** as the organiser and pay.
