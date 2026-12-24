@@ -4,7 +4,7 @@
  * sends it to the host when nothing is missing. Read only while the host
  * reads it. docs/manual/34-your-experiences.md
  */
-import { canEditListing, LISTING_BASES, LISTING_DESCRIPTION_MIN, LISTING_KINDS, LISTING_LIMITS as MAX, LISTING_WORDS, listingProblems, WEEKDAYS, type ListingDetails, type ListingKind, type ListingStatus } from '../../../../../../shared/utils/partnerListing'
+import { canEditListing, LISTING_BASES, LISTING_DESCRIPTION_MIN, LISTING_KINDS, LISTING_LIMITS as MAX, LISTING_WORDS, listingProblems, LISTING_WEEKDAYS, type ListingDetails, type ListingKind, type ListingStatus } from '../../../../../../shared/utils/partnerListing'
 import { fetchProblem } from '../../../../../../../booking/shared/utils/staff'
 
 interface Listing { id: string, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
@@ -168,7 +168,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
                   Which days do you run it?
                 </legend>
                 <div class="flex flex-wrap gap-x-5 gap-y-2">
-                  <UCheckbox v-for="d in [1, 2, 3, 4, 5, 6, 0]" :key="d" :model-value="f.days.includes(d)" :label="WEEKDAYS[d]" :disabled="!editable" @update:model-value="v => toggleDay(d, v === true)" />
+                  <UCheckbox v-for="d in [1, 2, 3, 4, 5, 6, 0]" :key="d" :model-value="f.days.includes(d)" :label="LISTING_WEEKDAYS[d]" :disabled="!editable" @update:model-value="v => toggleDay(d, v === true)" />
                 </div>
                 <p v-if="problem('days')" id="days-problem" class="mt-1 text-sm text-error">
                   {{ problem('days') }}
