@@ -173,10 +173,10 @@ try {
 
     const inserted = await client.query(
       `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
-         confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+         cancellation_scale, guest_data_days, rates_are_estimates)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true)
        ON CONFLICT (host_organization_id, partner_organization_id) DO NOTHING`,
-      [randomUUID(), host.id, org.id, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+      [randomUUID(), host.id, org.id, a.rateBasis, a.ratesFixedUntil, json(a.cancellationScale), a.guestDataDays]
     )
     count.partnershipsCreated += inserted.rowCount
     const { rows: [deal] } = await client.query(
@@ -212,9 +212,9 @@ try {
       const dealId = randomUUID()
       await client.query(
         `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
-           confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)`,
-        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+           cancellation_scale, guest_data_days, rates_are_estimates)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
+        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, json(a.cancellationScale), a.guestDataDays]
       )
       const p = lodge.product
       const productId = randomUUID()
@@ -254,9 +254,9 @@ try {
       const dealId = randomUUID()
       await client.query(
         `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
-           confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)`,
-        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+           cancellation_scale, guest_data_days, rates_are_estimates)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
+        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, json(a.cancellationScale), a.guestDataDays]
       )
       const p = driver.product
       const productId = randomUUID()

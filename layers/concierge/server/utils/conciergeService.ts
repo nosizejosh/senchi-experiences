@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
 import { CONCIERGE_LIMIT_RULES } from '../../shared/utils/conciergeRules'
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
@@ -292,9 +293,18 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
   }
 }
 
-/** Conversations past 30 days from their last message go (D239); the daily job calls this */
+/** Conversations past their days from the last message go (D239), the days in force when each began (#664, D282); the daily job calls this */
 export async function deleteOldConversations(now = new Date()) {
-  const cutoff = new Date(now.getTime() - CONCIERGE_LIMITS.keepDays * 86_400_000)
-  const gone = await getAdminDB().delete(conciergeConversation).where(lt(conciergeConversation.lastAt, cutoff)).returning({ id: conciergeConversation.id })
-  return { deleted: gone.length, cutoff: cutoff.toISOString() }
+  let deleted = 0
+  let cutoff = now
+  for (const e of await retentionEras()) {
+    cutoff = new Date(now.getTime() - e.rules.conciergeDays * 86_400_000)
+    const gone = await getAdminDB().delete(conciergeConversation).where(and(
+      lt(conciergeConversation.lastAt, cutoff),
+      e.from ? gte(conciergeConversation.startedAt, e.from) : undefined,
+      e.to ? lt(conciergeConversation.startedAt, e.to) : undefined
+    )).returning({ id: conciergeConversation.id })
+    deleted += gone.length
+  }
+  return { deleted, cutoff: cutoff.toISOString() }
 }

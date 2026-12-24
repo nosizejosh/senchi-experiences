@@ -3,7 +3,7 @@
  * System → Concierge (#61, D251): whether the AI concierge is on for guests
  * and why not, this month's spend against the cap, the cap and the rates it is
  * counted at (two-step sign-in and a reason to change), and the conversations
- * kept for 30 days; then Ask Help's own switch, cap, settings and questions
+ * kept (System → Guests and data says how long); then Ask Help's own switch, cap, settings and questions
  * (#666, D269, `AdminAskHelpCard`). Sys-admins only (server middleware refuses everyone else,
  * D27; the API checks again). Reading a conversation is audited.
  */
@@ -63,7 +63,7 @@ async function read(id: string) {
     open.value = await $fetch<Transcript>(`/api/admin/concierge/${id}`)
   }
   catch {
-    toast.add({ title: 'That conversation didn\'t load', description: 'It may have been deleted after 30 days.', color: 'error' })
+    toast.add({ title: 'That conversation didn\'t load', description: 'It may have been deleted since: conversations are kept only for a while.', color: 'error' })
   }
 }
 </script>
@@ -143,10 +143,10 @@ async function read(id: string) {
       <AdminRuleSettings group="concierge_limits" />
 
       <section class="space-y-2" aria-labelledby="concierge-recent">
-        <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Last 30 days</h2>
-        <p class="text-sm text-muted">Kept 30 days from the last message, with phone numbers, emails and codes already taken out, then deleted. Reading one is recorded in the audit log.</p>
+        <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Conversations kept</h2>
+        <p class="text-sm text-muted">Kept {{ data.keepDays }} {{ data.keepDays === 1 ? 'day' : 'days' }} from the last message (System → Guests and data; ones begun before a change keep theirs), with phone numbers, emails and codes already taken out, then deleted. Reading one is recorded in the audit log.</p>
         <p v-if="!data.conversations.length" class="text-sm text-muted">No conversations yet.</p>
-        <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Conversations in the last 30 days">
+        <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Conversations kept">
           <table class="w-full text-sm">
             <thead class="text-left text-muted">
               <tr><th class="p-2">Last message</th><th class="p-2">Occasion</th><th class="p-2">Messages</th><th class="p-2">How it ended</th><th class="p-2">Cost</th><th class="p-2"><span class="sr-only">Read</span></th></tr>
