@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
-import { organization, partnerProfile, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule, theme, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -51,9 +51,12 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
-      partnerType: partnerProfile.partnerType
+      partnerType: partnerProfile.partnerType,
+      /** It has a published treasure trail (#128), so /trail/<slug> is a page */
+      trail: sql<boolean>`${trail.live} is not null`
     })
     .from(product)
+    .leftJoin(trail, eq(trail.productId, product.id))
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
     .where(eq(product.status, 'published'))

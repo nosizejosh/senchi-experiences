@@ -22,6 +22,9 @@ interface Experience {
   included: string[]
   excluded: string[]
   photos: Array<{ src: string, alt: string, credit?: string }>
+  /** Places to look around (#137), and how many treasures its trail has (#128) */
+  scenes: Array<{ name: string, src: string, alt: string, credit?: string, spread: number }>
+  trail: { title: string, count: number, boat: boolean } | null
   meetingPoint: string | null
   durationMinutes: number | null
   minGuests: number
@@ -140,6 +143,16 @@ useHead(() => ({
 
     <!-- What's included, who runs it and when: plain reading, drawn on the server and never hydrated (#248) -->
     <LazyExperienceDetails hydrate-never :experience="e" />
+
+    <!-- Look around first (#137): small cards here; the viewer loads on a tap -->
+    <LookAround v-if="e.scenes?.length" :scenes="e.scenes" :label="e.name" />
+
+    <!-- The treasure trail (#128): a link; the camera and place are asked for only on its own page, on a tap -->
+    <section v-if="e.trail" class="mt-8 rounded-ds-l bg-ds-surface-tint p-4 text-ds-ink" aria-labelledby="trail-h">
+      <h2 id="trail-h" class="font-heading text-2xl">{{ e.trail.title }}</h2>
+      <p class="mt-1">{{ e.trail.count }} {{ e.trail.count === 1 ? 'story or viewpoint is' : 'stories and viewpoints are' }} hidden along the way. {{ e.trail.boat ? 'Open them on your phone as the boat passes.' : 'Hold up your phone to find them.' }}</p>
+      <NuxtLink :to="`/trail/${e.slug}`" class="mt-3 inline-flex min-h-11 items-center rounded-full bg-ds-primary px-5 font-bold text-ds-on-primary">See the trail</NuxtLink>
+    </section>
 
     <p v-if="e.meetingPoint" class="mt-6 text-sm">
       <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}.

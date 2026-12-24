@@ -61,6 +61,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     onSelect: () => {
       open.value = false
     }
+  }, {
+    // The stories and viewpoints they pin along a walk or a boat trip (#128, D285)
+    label: 'Treasure trails',
+    icon: 'i-lucide-gem',
+    to: `/admin/${tenantSlug.value}/partner/trails`,
+    onSelect: () => {
+      open.value = false
+    }
   }] : []), ...(isHostOrg.value ? [{
   // Home is the host's Today (#45, D104); then every booking
   label: 'Bookings',

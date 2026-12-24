@@ -15,7 +15,7 @@ export const BACKOFFICE_PAGES = [
 ]
 
 /** Pages for one record each, found in the database when the gate runs */
-export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[tenant_slug]/catalogue/products/[id]', '/admin/[tenant_slug]/catalogue/partners/[id]', '/admin/[tenant_slug]/companies/[id]']
+export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[tenant_slug]/catalogue/products/[id]', '/admin/[tenant_slug]/catalogue/trails/[id]', '/admin/[tenant_slug]/catalogue/partners/[id]', '/admin/[tenant_slug]/companies/[id]']
 
 /**
  * Partner mode (#592): a partner-only organisation's pages, checked signed in as
@@ -24,7 +24,7 @@ export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[te
  */
 export const PARTNER_ORG = 'dodi-world'
 export const PARTNER_PAGES = [
-  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`,
+  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`, `/admin/${PARTNER_ORG}/partner/trails`,
   `/admin/${PARTNER_ORG}/files`, `/admin/${PARTNER_ORG}/help`, `/admin/${PARTNER_ORG}/settings`, `/admin/${PARTNER_ORG}/settings/members`
 ]
 

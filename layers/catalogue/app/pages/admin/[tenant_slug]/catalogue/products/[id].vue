@@ -87,6 +87,20 @@ const photosChanged = computed(() => {
   return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
 })
 
+// Places to look around before booking (#137, D287): kept with the form on Save, sent only when changed, as photos are
+const scenes = ref<Scene[]>([])
+watch(data, () => { scenes.value = (data.value?.product.scenes ?? []).map(s => ({ ...s })) }, { immediate: true })
+const newScene = reactive({ name: '', src: '', alt: '', credit: '', spread: 360 })
+const sceneError = ref('')
+function addScene() {
+  const checked = cleanScenes([...scenes.value, { ...newScene }])
+  if ('error' in checked) { sceneError.value = checked.error; return }
+  scenes.value = checked.scenes
+  Object.assign(newScene, { name: '', src: '', alt: '', credit: '', spread: 360 })
+  sceneError.value = ''
+}
+const scenesChanged = computed(() => JSON.stringify(scenes.value.map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])) !== JSON.stringify((data.value?.product.scenes ?? []).map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])))
+
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
 /* Where it is (#135, #131): "lat, lng" as Google Maps copies it */
@@ -208,7 +222,7 @@ async function save(extra: Record<string, unknown> = {}) {
       body: {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
-        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, bagsPerCar: f.airportPickup ? f.bagsPerCar || null : null, childSeats: f.airportPickup ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null } : { airportPickup: false }),
@@ -300,6 +314,7 @@ const KIND_ITEMS = [
   { label: 'Night\'s stay', value: 'stay_night' }, { label: 'Transfer', value: 'transfer' }, { label: 'Add-on', value: 'add_on' }
 ]
 const BASIS_ITEMS = [{ label: 'Per person', value: 'per_person' }, { label: 'Per group', value: 'group' }, { label: 'Per car', value: 'car' }, { label: 'Per night', value: 'night' }]
+const SCENE_ITEMS = SCENE_SPREADS.map(s => ({ label: s.label, value: s.value }))
 const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request', value: 'on_request' }, { label: 'By quote', value: 'quote' }]
 </script>
 
@@ -414,6 +429,46 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <p v-else-if="photosChanged" class="text-sm text-muted">Save to keep the photo changes.</p>
               </div>
             </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Look around</h2>
+              <p class="text-sm text-muted">Places guests can turn round in before they book: a 360 photo, a phone panorama or a wide photo, by link. The page says which it is. The photo's host must let other sites read it, or guests see it flat.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <ul v-if="scenes.length" class="space-y-2" aria-label="Places to look around">
+                <li v-for="(s, i) in scenes" :key="s.src" class="flex items-center gap-3 rounded-md border border-default p-2">
+                  <img :src="photoSrc(s.src, 160)" alt="" class="size-16 shrink-0 rounded object-cover bg-elevated" loading="lazy">
+                  <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium text-highlighted">{{ s.name }}</p>
+                    <p class="text-muted">{{ sceneKind(s.spread) }} · {{ s.alt }}</p>
+                  </div>
+                  <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${s.name}`" @click="scenes.splice(i, 1)">Remove</UButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">None yet, so guests don't see Look around.</p>
+              <template v-if="scenes.length < MAX_SCENES">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <UFormField label="Name of the place"><UInput v-model="newScene.name" :maxlength="40" placeholder="The top deck" class="w-full" /></UFormField>
+                  <UFormField label="Kind of photo"><USelect v-model="newScene.spread" :items="SCENE_ITEMS" class="w-full" /></UFormField>
+                  <UFormField label="Link to the photo"><UInput v-model="newScene.src" placeholder="https://…" class="w-full" /></UFormField>
+                  <UFormField label="What you can see there"><UInput v-model="newScene.alt" :maxlength="200" placeholder="Chairs in rows under a white canopy" class="w-full" /></UFormField>
+                  <UFormField label="Who took it" hint="Optional"><UInput v-model="newScene.credit" :maxlength="120" class="w-full" /></UFormField>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <UButton color="neutral" variant="outline" icon="i-lucide-rotate-3d" :disabled="!newScene.src.trim()" @click="addScene">Add place</UButton>
+                  <p v-if="sceneError" class="text-sm text-error" role="alert">{{ sceneError }}</p>
+                  <p v-else-if="scenesChanged" class="text-sm text-muted">Save to keep these changes.</p>
+                </div>
+              </template>
+            </fieldset>
+            <!-- The treasure trail (#128) has a page of its own -->
+            <USeparator class="my-4" />
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm text-muted">Stories and viewpoints pinned along the way, found on a phone.</p>
+              <UButton color="neutral" variant="outline" icon="i-lucide-gem" :to="`/admin/${slug}/catalogue/trails/${id}`" label="Treasure trail" />
+            </div>
           </UCard>
 
           <UCard>
