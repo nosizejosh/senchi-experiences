@@ -234,8 +234,11 @@ export const bookingLine = pgTable('booking_line', {
   startTime: text('start_time').notNull().default(''),
   units: integer('units'),
   unitLabel: text('unit_label'),
+  /** Null on a stay whose nights cost different rates: `nightRates` has each (#209) */
   unitPricePesewas: integer('unit_price_pesewas'),
   amountPesewas: integer('amount_pesewas'),
+  /** A stay's nights by rate, as priced (#209, D280): guest prices only; null when every night was the weekday rate */
+  nightRates: jsonb('night_rates').$type<{ rate: 'weekday' | 'weekend' | 'peak', nights: number, unitPricePesewas: number }[]>(),
   /** held (space kept) | requested (the partner confirms) | to_price (quote path) | quoted (priced by a quote, #39) | accepted | declined | cancelled */
   status: text('status').notNull(),
   /** The partner is asked to confirm this line: on request, or past the day's instant allotment (D8, #38) */
@@ -275,6 +278,11 @@ export const bookingLine = pgTable('booking_line', {
    * guest price less our commission. Null for the host's own products and for lines booked before #46
    */
   unitNetPesewas: integer('unit_net_pesewas'),
+  /**
+   * What the partner is paid for the whole line, copied at submit, when its nights have different rates (#209,
+   * D280): `unitNetPesewas` is then the average a unit, for show. Null: units × `unitNetPesewas`
+   */
+  netPesewas: integer('net_pesewas'),
   /** What the partner keeps when the guest cancels, copied at submit (D9 scale or the product's Schedule A row, #46) */
   partnerTerms: jsonb('partner_terms').$type<CancellationTier[]>(),
   /** Swapped out for an indoor stop because of the weather (#590, D261): the line is cancelled, and its partner keeps what its terms keep, from this day (D84) */
@@ -307,7 +315,8 @@ export const bookingLine = pgTable('booking_line', {
   index('booking_line_supplier_idx').on(t.supplierOrganizationId, t.onDate),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
-  check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`)
+  check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`),
+  check('booking_line_nights_net_check', sql`${t.netPesewas} is null or (${t.netPesewas} >= 0 and ${t.unitNetPesewas} is not null)`)
 ])
 
 /**
