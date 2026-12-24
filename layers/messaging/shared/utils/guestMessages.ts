@@ -1,5 +1,5 @@
 /**
- * What guests are told by WhatsApp (#43, D300, D301), with the text and
+ * What guests are told by WhatsApp (#43, D299, D300), with the text and
  * email that stand in for it. Pure and unit-tested. Amounts, dates and the
  * booking code; never a guest's name or another person's details.
  */
@@ -48,7 +48,7 @@ export function staffMessageWhatsApp(m: BookingMessageInput): WhatsAppTemplate {
   return template('booking_details', [m.code, m.occasion, dayWords(m.date), peopleWords(m.guests), left > 0 ? `Still to pay: ${cedis(left)}${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'], { link })
 }
 
-/* ---- the messages that came with WhatsApp (D301) ---- */
+/* ---- the messages that came with WhatsApp (D300) ---- */
 
 export type NoticeKind = 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
 

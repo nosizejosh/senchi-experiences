@@ -10,7 +10,7 @@ import { MESSAGE_RULES } from '../../shared/utils/messageRules'
 import { answerThere, askReason, cantAnswer, confirmNo, readTap, saidNo, saidYes, askStillOpen, type PartnerStopWords } from '../../shared/utils/partnerMessages'
 
 /**
- * A partner's tap in WhatsApp (#507, D302). Who may answer: the business
+ * A partner's tap in WhatsApp (#507, D301). Who may answer: the business
  * number the host keeps for that partner, on a notice Meta signed. What an
  * answer does is `answerAsPartner()`, the same as on their Home: their own
  * stop, after payment, before its deadline; a no with a reason and a second

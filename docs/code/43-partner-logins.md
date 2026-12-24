@@ -37,7 +37,7 @@ The route finds the line by id among the partner's own (`partnerLine()`; 404 oth
 `notifyPartnerAsks()` runs at the start of the `bookings.partner-timeouts` job (every minute, `layers/booking/server/plugins/partnerTimeouts.ts`); a failure is logged and never stops the timeouts. It takes up to 50 asked lines on `awaiting_partner` bookings, supplied by a partner other than the host, whose deadline hasn't passed and that haven't been told. For each it claims the line (`update … set partner_notified_at = now() where … is null returning id`), so two instances tell once, then:
 
 - **Email** to the partner's owners' and admins' addresses through `resendInstance` (outbox, D88), idempotency key `partner-ask-<line id>`. Not sent without `NUXT_APP_NOTIFY_EMAIL`, `NUXT_APP_NAME`, `NUXT_PUBLIC_SELLER_NAME` and `NUXT_APP_URL` (`receiptSettings()`).
-- **WhatsApp** to `partner_profile.whatsapp_contact` first while it is on, with Yes and No (#507, D302, `docs/code/58-whatsapp.md`); the SMS below goes only if that didn't reach.
+- **WhatsApp** to `partner_profile.whatsapp_contact` first while it is on, with Yes and No (#507, D301, `docs/code/58-whatsapp.md`); the SMS below goes only if that didn't reach.
 - **SMS** to `partner_profile.whatsapp_contact` through `sendSms()` (outbox, D102), in GSM characters (`gsmText()`).
 
 The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their To answer page (`/admin/<partner>/partner`), and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. Nothing is retried: Today lists the ask for staff (D104).

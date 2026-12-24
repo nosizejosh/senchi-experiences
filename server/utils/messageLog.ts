@@ -8,7 +8,7 @@ import { gsmText, sendSms } from './sms'
 import { contactHash, sendWhatsApp, whatsappAddress, whatsappOn, type WhatsAppTemplate } from './whatsapp'
 
 /**
- * WhatsApp's own ledger (#43, D300): each message is claimed in
+ * WhatsApp's own ledger (#43, D299): each message is claimed in
  * `message_log` before it is sent, so it goes once however often a job
  * runs. When Meta refuses it, or says later that it wasn't delivered, a text
  * covers it, once. docs/code/58-whatsapp.md
@@ -28,7 +28,7 @@ export type WhatsAppOutcome = 'sent' | 'unclear' | 'held' | 'sending' | 'no_addr
 /** Left `sending` this long, a send crashed; an unclear one with no word from Meta gets its text */
 const STUCK_MS = 10 * 60_000
 
-/** Replied STOP: nothing by WhatsApp (D300); a text or email still carries what they need */
+/** Replied STOP: nothing by WhatsApp (D299); a text or email still carries what they need */
 export async function hasStopped (phone: string): Promise<boolean> {
   const [r] = await getAdminDB().select({ h: whatsappStop.contactHash }).from(whatsappStop).where(eq(whatsappStop.contactHash, contactHash(phone))).limit(1)
   return !!r

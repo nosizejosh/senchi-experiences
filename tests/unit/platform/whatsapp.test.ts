@@ -1,5 +1,5 @@
 /**
- * WhatsApp's sender (#43, D300): off unless every setting is there; the
+ * WhatsApp's sender (#43, D299): off unless every setting is there; the
  * outbox before Meta; what Meta's answers mean; the webhook's signature.
  */
 import { createHmac } from 'node:crypto'
@@ -16,7 +16,7 @@ const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 beforeEach(() => { log.mockClear() })
 afterEach(() => { vi.unstubAllGlobals() })
 
-describe('WhatsApp is off unless it is all there (D300)', () => {
+describe('WhatsApp is off unless it is all there (D299)', () => {
   it('needs the switch and every setting', () => {
     expect(whatsappOn(env)).toBe(true)
     expect(whatsappOn({})).toBe(false)

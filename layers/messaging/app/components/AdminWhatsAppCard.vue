@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * WhatsApp in System → Reminders (#43, D300): on or off and what is still
+ * WhatsApp in System → Reminders (#43, D299): on or off and what is still
  * missing, how the last 30 days' messages did, and each template with Meta's
  * word on it. Sys-admins only (the page and the API); sending templates to
  * Meta needs two-step sign-in. docs/manual/34-whatsapp.md

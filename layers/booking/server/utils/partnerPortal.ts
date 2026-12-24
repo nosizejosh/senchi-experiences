@@ -253,7 +253,7 @@ export async function partnerLine(partnerId: string, lineId: string) {
 
 /**
  * A partner's own answer to one of their stops (#64, D168), from their Home
- * or a tap in WhatsApp (#507, D302): the same rules either way. Their stop,
+ * or a tap in WhatsApp (#507, D301): the same rules either way. Their stop,
  * still asked, on a paid booking; a no carries its reason, and the caller has
  * already had it confirmed. `answerLine()` checks it all again under the lock.
  */

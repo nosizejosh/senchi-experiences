@@ -9,7 +9,7 @@ const body = z.object({ confirm: z.literal(true) })
 
 /**
  * POST /api/admin/whatsapp/templates — sends Meta the templates it hasn't
- * got, for approval (#43, D300): a sys-admin with two-step sign-in and
+ * got, for approval (#43, D299): a sys-admin with two-step sign-in and
  * `confirm`. Nothing reaches a guest. The buttons open this environment's
  * address, so send them from where they will be used.
  */

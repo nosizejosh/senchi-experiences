@@ -1,6 +1,6 @@
 /**
  * What partners are told by WhatsApp and what their taps mean (#43, #507,
- * D302). Pure and unit-tested. The stop, day, numbers, what they're paid and
+ * D301). Pure and unit-tested. The stop, day, numbers, what they're paid and
  * the booking code: never the guest's name or number (D169).
  */
 import { cedis, ghs } from '../../../booking/shared/utils/receipt'

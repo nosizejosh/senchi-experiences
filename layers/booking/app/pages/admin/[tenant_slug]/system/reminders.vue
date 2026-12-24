@@ -20,7 +20,7 @@
     </div>
     <AdminRuleSettings group="reminders" />
     <AdminRuleSettings group="live_day" />
-    <!-- WhatsApp's switch, templates and its own messages' timings (#43, D300, D301) -->
+    <!-- WhatsApp's switch, templates and its own messages' timings (#43, D299, D300) -->
     <AdminWhatsAppCard />
     <AdminRuleSettings group="whatsapp_messages" />
   </div>

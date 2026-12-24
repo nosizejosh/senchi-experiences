@@ -193,7 +193,7 @@ try {
   check(r.status === 404, `note on Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('GET', `${base}/bookings/${made.bookingCode}/move?date=2031-02-01`)
   check(r.status === 404, `preview a move of Senchi's booking under host B's address → 404 (got ${r.status})`)
-  // Guests' WhatsApp chats (#61, D303): each host's own, under either address
+  // Guests' WhatsApp chats (#61, D302): each host's own, under either address
   const chatId = randomUUID()
   await db.query(`INSERT INTO whatsapp_chat (id, contact, contact_hash, organization_id, state, reason, waiting_since, messages) VALUES ($1, '+233200000000', $2, (SELECT id FROM organization WHERE slug = 'senchi'), 'person', 'asked', now(), '[{"from":"guest","text":"XT words","at":"2026-01-01T00:00:00Z"}]')`, [chatId, `xt-${chatId}`])
   for (const [m, path, body] of [['GET', '/chats'], ['GET', `/chats/${chatId}`], ['POST', `/chats/${chatId}/reply`, { text: 'cross-tenant' }], ['POST', `/chats/${chatId}/done`, {}]]) {

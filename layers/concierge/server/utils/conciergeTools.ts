@@ -21,7 +21,7 @@ export interface ConciergeEffects {
   plan?: ConciergePlan & { labels: Record<string, string> }
   link?: { url: string, label: string }
   person?: boolean
-  /** WhatsApp only: the model couldn't tell what the guest meant (D303) */
+  /** WhatsApp only: the model couldn't tell what the guest meant (D302) */
   notUnderstood?: boolean
 }
 
@@ -32,7 +32,7 @@ export interface ToolContext {
   effects: ConciergeEffects
   /** The most days one availability look covers (System → Concierge, #665) */
   availabilityDays?: number
-  /** WhatsApp has no plan on a screen: a price names its occasion (D303) */
+  /** WhatsApp has no plan on a screen: a price names its occasion (D302) */
   channel?: 'whatsapp'
 }
 

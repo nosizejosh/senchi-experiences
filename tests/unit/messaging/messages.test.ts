@@ -1,4 +1,4 @@
-/** WhatsApp's templates, notices, partners' taps and Meta's payloads (#43, #507, #61, D300 to D303) */
+/** WhatsApp's templates, notices, partners' taps and Meta's payloads (#43, #507, #61, D299 to D302) */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
@@ -12,7 +12,7 @@ import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 const LINE = '01a2a756-5a23-7351-9b0e-462e2ce6f42e'
 const LINK = 'https://site.test/booking/SNCH-7KQ2MD?token=abc.def'
 
-describe('templates, as Meta approves them (D300)', () => {
+describe('templates, as Meta approves them (D299)', () => {
   it.each(TEMPLATE_NAMES)('%s follows Meta\'s rules', (name) => {
     const d = templateDefinition(name)
     const slots = [...d.body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]))
@@ -73,7 +73,7 @@ describe('guests\' messages', () => {
   })
 })
 
-describe('which reminder is due (D301)', () => {
+describe('which reminder is due (D300)', () => {
   const due = (today: string, bookedOn = '2027-01-01') => reminderDue({ today, on: '2027-02-13', bookedOn, first: 7, second: 2 })
   it('a week before, then two days before, caught up after a day down, never on the day', () => {
     expect(['2027-02-05', '2027-02-06', '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13'].map(d => due(d))).toEqual([null, 'first', 'first', 'second', 'second', null])
@@ -85,7 +85,7 @@ describe('which reminder is due (D301)', () => {
   })
 })
 
-describe('the morning message, and the day\'s hours (D301)', () => {
+describe('the morning message, and the day\'s hours (D300)', () => {
   const due = (hhmm: string, starts: string | null) => morningDue({ minute: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)), starts, from: 480, lead: 90, until: 1200 })
   it('goes from 08:00, or 90 minutes before an earlier start, and never once the day has started', () => {
     expect([due('07:59', '10:00'), due('08:00', '10:00'), due('10:00', '10:00')]).toEqual([false, true, false])
@@ -98,7 +98,7 @@ describe('the morning message, and the day\'s hours (D301)', () => {
   })
 })
 
-describe('partners (#507, D302)', () => {
+describe('partners (#507, D301)', () => {
   const stop = { lineId: LINE, code: 'SNCH-7KQ2MD', label: 'Lake cruise', onDate: '2027-02-13', startTime: '10:00', units: 4, unitLabel: '4 people', toPartnerPesewas: 80000, surprise: false, slug: 'dodi-world' }
   it('a tap is read only in the exact shape we sent; typed words never are', () => {
     for (const t of [{ kind: 'yes', lineId: LINE }, { kind: 'no', lineId: LINE }, { kind: 'keep', lineId: LINE }, { kind: 'reason', lineId: LINE, reason: 'full' }, { kind: 'confirm', lineId: LINE, reason: 'closed' }] as const) expect(readTap(tapPayload(t))).toEqual(t)

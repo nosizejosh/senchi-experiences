@@ -218,7 +218,7 @@ describe('notifyGuest (#401, D148)', () => {
   })
 })
 
-describe('WhatsApp first while it is on (#43, D300)', () => {
+describe('WhatsApp first while it is on (#43, D299)', () => {
   const both = { email: 'g@gmail.com', phone: '+233240000001' }
   beforeEach(() => { wa.on = true })
 

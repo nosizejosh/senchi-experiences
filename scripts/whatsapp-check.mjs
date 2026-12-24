@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WhatsApp end to end (#43, #507, #61, D300 to D303), with stand-ins for
+ * WhatsApp end to end (#43, #507, #61, D299 to D302), with stand-ins for
  * Meta's Cloud API, Paystack, Arkesel and the model. Starts its own copy of
  * the production build with WhatsApp on: no other server may run on this
  * database, since its jobs would take messages and send them by SMS.

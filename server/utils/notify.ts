@@ -9,7 +9,7 @@ import { whatsappOn, type WhatsAppTemplate } from './whatsapp'
  * One dispatcher for every message to a guest (#401, D148, TRD T8).
  *
  * The channels, in order:
- * 1. **WhatsApp** to the phone, an approved template (#43, D300). Skipped
+ * 1. **WhatsApp** to the phone, an approved template (#43, D299). Skipped
  *    while `NUXT_WHATSAPP_*` is off, for a kind with no template, and for a
  *    number that replied STOP. Its ledger is `message_log`, not the caller's.
  * 2. **SMS** to the phone when WhatsApp was skipped or refused (D102). When
@@ -58,7 +58,7 @@ export interface Ledger {
   mark (channel: Exclude<Channel, 'whatsapp'>, status: 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed', extra?: { providerId?: string | null, error?: string | null, sentAt?: Date | null }): Promise<void>
 }
 
-/** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D301) */
+/** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
   | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
 

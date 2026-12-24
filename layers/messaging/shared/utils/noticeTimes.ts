@@ -1,4 +1,4 @@
-/** Which of a trip's reminders is due (#43, D301). Pure and unit-tested; days are Ghana days */
+/** Which of a trip's reminders is due (#43, D300). Pure and unit-tested; days are Ghana days */
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
 /**

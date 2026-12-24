@@ -1,4 +1,4 @@
-## 2026-12-24 — D301: Booking notices and reminders start with WhatsApp, and never look back
+## 2026-12-24 — D300: Booking notices and reminders start with WhatsApp, and never look back
 
 - **Decision (#43):** These messages are new and are sent only while WhatsApp is on: booking received and confirmed, can't go ahead (a partner's no or silence), the balance, two trip reminders, the morning of the trip and How was it? for guests; a new booking, a reminder a day before and a cancellation for partners. When WhatsApp can't deliver one a guest's falls back to SMS and email like the rest, and a partner's to SMS, except How was it?, which is worth no text. Events are read from the booking's audit rows of the last two hours, not sent by the code that moves money. The days and hours are settings (D267). The morning message goes 90 minutes before an early start, by default, so a 07:00 pick-up hears who is driving.
 - **Why:** #43 says until the number exists messages go as today, so new texts and emails can't start before it. Reading recent audit rows means switching on writes to nobody about an old booking, and a slow or failing message can never hold up a payment.

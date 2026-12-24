@@ -1,6 +1,6 @@
 # Senchi test plan: WhatsApp
 
-Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D300 to D303). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
+Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D299 to D302). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
 
 ## 0. Test data
 

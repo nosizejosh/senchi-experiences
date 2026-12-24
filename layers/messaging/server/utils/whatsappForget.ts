@@ -5,14 +5,14 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { forgetWhatsAppConversations } from '../../../concierge/server/utils/conciergeService'
 import { contactHash } from '~~/server/utils/whatsapp'
 
-/** The chat we hold under a number, for the guest's own copy (#47, D303); null when there is none */
+/** The chat we hold under a number, for the guest's own copy (#47, D302); null when there is none */
 export async function whatsAppHeld(phone: string) {
   const [c] = await getAdminDB().select({ messages: whatsappChat.messages, lastWrote: whatsappChat.lastGuestAt }).from(whatsappChat).where(eq(whatsappChat.contactHash, contactHash(phone))).limit(1)
   return c ? { lastWrote: c.lastWrote, messages: c.messages } : null
 }
 
 /**
- * Forgets numbers on WhatsApp (D125, D134, D303): the chat goes, words and
+ * Forgets numbers on WhatsApp (D125, D134, D302): the chat goes, words and
  * number together, with what the concierge kept of it, and the message log no longer points at them. A STOP
  * stays, as a keyed hash: forgetting it would start messages again.
  */

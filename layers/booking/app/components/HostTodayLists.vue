@@ -19,7 +19,7 @@ const sections = computed(() => {
   const t = data.value
   if (!t) return []
   return [
-    // Only while someone waits (#61, D303): WhatsApp off, the page is as it was
+    // Only while someone waits (#61, D302): WhatsApp off, the page is as it was
     ...(t.chats?.length ? [{ key: 'chats', title: 'Waiting on WhatsApp', icon: 'i-simple-icons-whatsapp', empty: '', items: t.chats }] : []),
     { key: 'partners', title: 'Waiting on a partner', icon: 'i-lucide-hourglass', empty: 'No stop is waiting for a partner.', items: t.partners },
     { key: 'quoteRequests', title: 'Quote requests', icon: 'i-lucide-file-question', empty: 'No one is waiting for a quote.', items: t.quoteRequests },

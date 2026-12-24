@@ -1,5 +1,5 @@
 /**
- * When WhatsApp's own messages go (#43, D267, D301), as settings: System →
+ * When WhatsApp's own messages go (#43, D267, D300), as settings: System →
  * Reminders. They apply only while WhatsApp is on; the hours they may go in
  * are the push reminders' (`reminderRules.ts`).
  */
@@ -21,7 +21,7 @@ export interface MessageRules {
   /** How was it?, days after the trip ends */
   reviewDays: number
   reviews: 'on' | 'off'
-  /** Whether a tap on Yes or No in WhatsApp answers the ask, or only links to it (#507, D302) */
+  /** Whether a tap on Yes or No in WhatsApp answers the ask, or only links to it (#507, D301) */
   partnerAnswers: 'buttons' | 'link'
   /** An urgent message WhatsApp took but hasn't delivered gets its text after this long; any other after `undeliveredHours` */
   urgentTextMinutes: number

@@ -5,7 +5,7 @@ import { requireSysAdmin } from '../../../../../payments/server/utils/requireSys
 import { conciergeOnWhatsApp } from '../../../utils/whatsappChats'
 import { TEMPLATE_NAMES, templateDefinition, templatePreview } from '../../../../shared/utils/templates'
 
-/** GET /api/admin/whatsapp — sys-admins only (#43, D300): on or off and what is missing (names, never values), each template with Meta's word on it, and the last 30 days by outcome */
+/** GET /api/admin/whatsapp — sys-admins only (#43, D299): on or off and what is missing (names, never values), each template with Meta's word on it, and the last 30 days by outcome */
 export default defineEventHandler(async (event) => {
   await requireSysAdmin(event)
   const s = whatsappSettings()

@@ -1,4 +1,4 @@
-# 58 WhatsApp: templates, partners' Yes and No, and chats (#43, #507, #61, D300 to D303)
+# 58 WhatsApp: templates, partners' Yes and No, and chats (#43, #507, #61, D299 to D302)
 
 Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until `NUXT_WHATSAPP_ENABLED=true` and the four settings after it are there, no code path here sends, the webhook answers 404, no job runs but the 30-day clear-out, and messages go by SMS and email exactly as before. Switching it on: [the manual](../manual/34-whatsapp.md).
 
@@ -14,9 +14,9 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 | `NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID` | Only to submit templates and read their state |
 | `NUXT_WHATSAPP_API_VERSION` | `v25.0` by default |
 | `NUXT_WHATSAPP_API_BASE` | Tests only: a stand-in on localhost, ignored when messages are live or in production |
-| `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write in (D303); its own switch, off by default |
+| `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write in (D302); its own switch, off by default |
 
-## Sending (D300)
+## Sending (D299)
 
 - **`sendWhatsApp()`** (`server/utils/whatsapp.ts`) is the only code that calls Meta. The outbox comes first (D88): unless messages are live, only the allowlist's numbers are sent to. It answers `sent`, `held`, `no_address`, `not_configured`, `failed` (with Meta's code, and whether to try again) or `unclear` (no answer or a 5xx: it may have gone, so it is never sent again blindly).
 - **`sendTemplate()`** (`server/utils/messageLog.ts`) claims a `message_log` row (unique kind, subject and channel) before it sends, so a message goes once however often its job runs. The row holds the outcome, Meta's id and a keyed hash of the number, never the number.
@@ -48,7 +48,7 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_reconfirm` | partner | Coming up: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest. | Before the stop starts: 24 hours by default |
 | `partner_cancelled` | partner | Cancelled: {{1}}, {{2}}, booking {{3}}. The guests won't be coming, so please let their places go. | A booking the partner was told about is cancelled |
 
-## Messages that came with WhatsApp (D301)
+## Messages that came with WhatsApp (D300)
 
 `runNotices()` (`layers/messaging/server/utils/notices.ts`) runs each minute, only while WhatsApp is on. Received, confirmed and cancelled are read from the booking's audit rows of the last two hours, so the money code sends nothing itself and switching on never writes about old bookings. A partner's no, or no answer, brings the guest `booking_cancelled`. The rest go by date, inside the push reminders' hours: two trip reminders, the balance (not split bookings, D218, nor a company's credit, D254), How was it? (WhatsApp only), and a partner's reminder before the stop. The morning message, with the driver's number, goes from 08:00, or 90 minutes before the day starts when that is earlier (defaults). Each part runs on its own, so trouble in one doesn't stop the others. A guest's fall back to SMS with the email as the copy (not How was it?); a partner's to SMS only, so a partner with no business number hears of an ask by email (D168) and of nothing else. The days and hours are settings: System → Reminders → **WhatsApp messages** (`messageRules.ts`, D267).
 
@@ -58,11 +58,11 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 
 Someone who hides their number arrives with Meta's id for them (`from_user_id`) and no `from`; chats answer to that id. A partner is known only by number.
 
-## Partners' Yes and No (#507, D302)
+## Partners' Yes and No (#507, D301)
 
 The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from the partner's business number (`partner_profile.whatsapp_contact`), and only for that partner's own stop. It goes through `answerAsPartner()`, the same function as their Home: after payment, before the deadline, under the booking's lock, audited `through: "whatsapp"`. **No** asks for one of the reasons in a list, then says what it does (the whole booking is cancelled and refunded in full) and needs a second tap. Typed words never answer an ask: they get the page's link and go to a person. When a tap arrives without its button (WhatsApp Web can lose it), the reply is the page's link. While WhatsApp is on, a host changes a partner's number only with two-step sign-in, since that number can refund a guest. The setting **A partner's Yes or No in WhatsApp** turns the buttons into a link.
 
-## Chats (#61, D303)
+## Chats (#61, D302)
 
 - A guest's words go to `answerGuest()`: a person if one has the chat, if they ask for one, or if the concierge is off; else `conciergeWhatsAppTurn()` ([53](53-concierge.md)), under the same monthly cap and limits, with each reply counted at Meta's rate from System → Concierge. Before the first answer in a chat a fixed line says an AI answers, whose and in which country, and how to get a person (D239). Every line carries its notice's id, so a job run again after a crash says nothing twice.
 - A person gets it after two misses in a row (a setting), at a limit, or on an error. It shows on the host's Today and Inbox, and their owners and admins get one email with the link and no words of the guest's; another when the guest writes again and still waits, once an hour at most by default.

@@ -211,7 +211,7 @@ interface AnswerInput {
   whatsappMessages?: number
 }
 
-/** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D303), so one cap covers both */
+/** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D302), so one cap covers both */
 export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number }> {
   const { c, isNew, month, settings, lim, env } = o
   const db = getAdminDB()
@@ -291,7 +291,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0) }
 }
 
-/** What the concierge did with one WhatsApp message (D303) */
+/** What the concierge did with one WhatsApp message (D302) */
 export type WhatsAppTurn =
   | { ended: 'off' | 'limit' }
   | { conversationId: string, reply: string | null, link: string | null, person: boolean, missed: boolean }
@@ -299,7 +299,7 @@ export type WhatsAppTurn =
 /** What a number's conversations are found by; the number itself is never kept with them */
 const whatsAppDevice = (contactHash: string) => sha(`concierge-whatsapp:${contactHash}`)
 
-/** Forgets these numbers' WhatsApp conversations with the concierge (D125, D303); what they cost stays counted */
+/** Forgets these numbers' WhatsApp conversations with the concierge (D125, D302); what they cost stays counted */
 export async function forgetWhatsAppConversations(contactHashes: string[]) {
   if (contactHashes.length) await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, contactHashes.map(whatsAppDevice)))
 }
@@ -311,7 +311,7 @@ export function conciergeWhatsAppIntro(): string {
 }
 
 /**
- * One guest message from WhatsApp (#61, D238, D303): the same limits, cap,
+ * One guest message from WhatsApp (#61, D238, D302): the same limits, cap,
  * tools and record as the planner's chat, with no plan on a screen, so a
  * day comes back as a link. `contactHash` stands for the guest's phone in
  * the 5 conversations a day; the caller has already checked the switch.

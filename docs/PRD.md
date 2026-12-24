@@ -152,7 +152,7 @@ Josh runs Phase 0 from one admin area that works on a phone. The site does the a
 | Guests and data | Find a guest; export or delete their data on request; see consent history | Deletion keeps the financial records the law requires, without personal details |
 | Interest list | See sign-ups by theme; export | Contact only those who ticked consent |
 
-In Phase 0 the site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, and a reconfirm reminder 24 hours before. Partners reply to Josh (or, once WhatsApp is on, tap Yes or No: D302), who records accept or decline; tap-to-confirm buttons come in Phase 1.
+In Phase 0 the site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, and a reconfirm reminder 24 hours before. Partners reply to Josh (or, once WhatsApp is on, tap Yes or No: D301), who records accept or decline; tap-to-confirm buttons come in Phase 1.
 
 ## Policies, payments, compliance and quality
 

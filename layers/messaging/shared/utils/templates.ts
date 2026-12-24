@@ -1,5 +1,5 @@
 /**
- * WhatsApp's templates (#43, D300): the words Meta approves once, with
+ * WhatsApp's templates (#43, D299): the words Meta approves once, with
  * {{1}}, {{2}}… filled in when each is sent. The one place they are written:
  * System → Reminders shows and submits them, and docs/code/58-whatsapp.md
  * lists them (a unit test keeps the list in step). To change a sent
