@@ -100,3 +100,13 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - **Rules:** `layers/booking/shared/utils/companyReminder.ts`: `companyReminderDue()` (which is due today, from the four `company…` fields of `rules.reminders`), `companyReminderEmail()`, `companyReminderWords()` (the Company card's line).
 - **Job:** `companies.remind`, every minute (`layers/booking/server/plugins/companyReminders.ts` → `remindCompanies()`, `companyReminders.ts`). Claims under the booking's lock, builds the owner's PDF with `invoiceDocument()`, sends through `resendInstance`; a claim whose booking turns out paid is taken off again, so a transfer reversed within the days still gets its reminder.
 - **Checks:** the reminders section of `scripts/credit-check.mjs`, `tests/unit/booking/company-reminder.test.ts`.
+
+## Cancelling a booking on credit (D282, #632)
+
+- **The switch:** `rules.companies` `cancelCharge`: `by_hand` (default) or `invoice`. Read before the transaction (`creditCancelMode()`).
+- **Tables (migration 0084):** `booking.cancel_charge_pesewas` (null: standing, or settled by hand; 0: nothing charged; a check allows it only on a cancelled or refunded booking on credit) and `bank_transfer.direction` (`in`, `out` for money paid back). `credit_due_on` becomes the charge's day.
+- **Rules:** `layers/booking/shared/utils/credit.ts`: `creditCancelMoney()` (charge, refund by Paystack, back by bank, left), `chargeDueOn()`, `owedInAll()` (a booking's total, or an ended one's charge), `paybackRefusal()`; `chargeInvoice()` in `corporate.ts`; `planCancel()` gives `termsKeepPesewas`, what the terms keep whatever was paid.
+- **Server:** `cancelBooking()` → `settleCreditCancel()` (`corporate.ts`) in the cancellation's own transaction: keeps the charge and its day, voids or replaces the invoice (`placeInvoice()`), clears the trip's reminders. `answerLine()` does the same with 0 on a partner's no. `recordPayback()` (`credit.ts`). `transfersPesewas()` takes paybacks off, and so do the SQL sums in `creditOwed()`, `tripsOf()` and `netSql`: a new sum of `bank_transfer` must read `direction`.
+- **Paying it:** `startCheckout()` asks for what is left of the charge; `advanceAfterPayment()` leaves the booking cancelled; `refundIfOwed()` gives back what came in above the charge. An invoice's `content.cancellation` is what keeps it open on an ended booking.
+- **Route:** `POST /api/host/:slug/bookings/:code/paybacks` (sys-admin, two-step, `sent: true`); `cancel` takes `expectChargePesewas`.
+- **Checks:** `scripts/credit-cancel-check.mjs` (smoke step "Cancelling a booking on credit", money group), `tests/unit/booking/credit-cancel.test.ts`, the payback line in `api-cross-tenant.mjs`.

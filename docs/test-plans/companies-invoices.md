@@ -377,7 +377,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 ### I1. See the bounds · 2 min · sysadmin
 **Steps:** Open **System → Bookings** and scroll to **Companies and credit**.
 
-**Expected:** Six fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**. The intro says a change applies the next time a company, card or budget is saved, and that each can be set lower, not higher.
+**Expected:** Seven fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**; when a booking on credit is cancelled, **Finance invoices the charge and pays transfers back by hand**. The intro says a change applies the next time a company, card or budget is saved, and that each bound can be set lower, not higher.
 
 ### I2. Nothing past today's numbers · 3 min · sysadmin
 **Steps:** On the card, set the rate card to **13** months and save with a reason. Then put it back to 12, set credit's longest terms to **61** days and save.
@@ -416,3 +416,52 @@ The bounds of what each company and team trip can be given are settings in Syste
 **Steps:** On the card, set each field back to I1's numbers (GH₵1, GH₵1,000,000, 12, 60, GH₵1, GH₵1,000,000) and save with a reason. Then take the test company's credit off (**No credit**) if F's tests come later.
 
 **Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
+
+## J. Cancelling a booking on credit
+
+What a company owes when a booking on credit is cancelled (#632, D282). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
+
+### J1. By hand, the default · 4 min · sysadmin
+**Steps:** System → Bookings, **Companies and credit**: check **When a booking on credit is cancelled**. Open the booking, **Cancel the booking**, **The guest asked to cancel**, read the window, then confirm.
+
+**Expected:** The setting says "Finance invoices the charge and pays transfers back by hand". The window: "Refund GH₵0.00 · kept GH₵0.00" and "On credit, settled by hand: the terms keep GH₵7,920.00. Finance invoices what is left of it and pays back any bank transfer above it." After: **Cancelled**; the invoice says **Booking ended**; no new invoice.
+
+### J2. Switch it on · 2 min · sysadmin
+**Steps:** Set it to **Invoice the charge, and list what to pay back by bank**, with a reason.
+
+**Expected:** Saved, with the change in its history. Refused without two-step sign-in or without a reason.
+
+### J3. Nothing paid · 5 min · sysadmin
+**Steps:** On a fresh booking, open the cancel window, read it, and confirm. Open the new invoice and the company's page.
+
+**Expected:** The window: "The company is charged GH₵7,920.00", "A new invoice replaces the one for the trip: GH₵7,920.00 left to pay by <30 days from today>." After: the new invoice is **Unpaid**, GH₵7,920.00; the old one is **Void**, "Replaced: the booking was cancelled." The PDF has one line, **Cancellation charge**, the due day and the pay link. The company's **Credit** card owes GH₵7,920.00.
+
+### J4. The company pays it · 6 min · guest
+**Steps:** Record a bank transfer of GH₵2,000 on it (Josh). Open the booking's own link on a phone and pay with a Paystack test card.
+
+**Expected:** The page says **Cancelled**, "Pay the cancellation charge by <day>", "The booking terms keep GH₵7,920; GH₵5,920 is left to pay." and **Pay the charge, GH₵5,920**, with no gift card. After paying: "The cancellation charge, GH₵7,920, is paid. Nothing more is due." The invoice is **Paid**; the booking is still **Cancelled**.
+
+### J5. More came in than the charge · 6 min · sysadmin
+**Steps:** On a fresh booking, record a transfer of GH₵10,000 and pay the other GH₵5,840 by the link. Cancel it as the guest asked.
+
+**Expected:** The window: charged GH₵7,920.00, "paid from what is in", "GH₵5,840.00 goes back through Paystack." and "GH₵2,080.00 of its bank transfers is to be paid back from 82Brands' account." After: the refund starts, the charge's invoice is **Paid**, and the Company card says "GH₵2,080.00 to pay back to Test Company Ltd by bank."
+
+### J6. Record the payback · 4 min · sysadmin
+**Steps:** On J5's card, type GH₵2,081 and record it; then GH₵2,080, today, "GCB OUT 1", ticked. Then **Reverse** it with a reason. Then record it again.
+
+**Expected:** The first: "That is more than is to be paid back (GH₵2,080.00)." The second: **Payback recorded**, listed as "Paid back by bank GCB OUT 1" with −GH₵2,080.00. Reversed: GH₵2,080.00 to pay back again. The history has each step.
+
+### J7. A full refund · 4 min · sysadmin
+**Steps:** On a fresh booking with a transfer of GH₵5,000 recorded, cancel with **Full refund** and a reason. Record the GH₵5,000 paid back.
+
+**Expected:** "Nothing is charged", "The trip's invoice becomes void." After: the invoice is **Void**, GH₵5,000.00 to pay back; once recorded, the booking is **Refunded**.
+
+### J8. A host's owner · 3 min · backoffice
+**Steps:** As Senchi Retreat's owner (not a sys-admin), open J5's booking before the payback is recorded.
+
+**Expected:** The card says how much is to be paid back; there is no form to record it.
+
+### J9. Put it back · 1 min · sysadmin
+**Steps:** Set the setting back to **Finance invoices the charge and pays transfers back by hand**.
+
+**Expected:** Saved. The bookings cancelled in J3 to J7 keep their charges and invoices.

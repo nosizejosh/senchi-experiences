@@ -81,7 +81,10 @@ Some companies pay only against an invoice, after the trip, by bank transfer. **
 - **Reverse** a transfer recorded by mistake, with a reason: it's kept, crossed out, and no longer counts; a booking it had paid goes back to Booked.
 - **Overdue:** the due day is the booking's balance day, so **Today** lists it, and the late alerts tell you when it passes. The company's page and the Company card say **Overdue**, and the company gets no more credit until it's paid.
 - **Reminders to the company** go by themselves while money is left: its invoice again, to its billing email, a week before the due day and the day after it, once each (82Brands sets the days in System → Reminders). The Company card says when each went. If one couldn't go, the card says why (no billing email, no invoice in force, or an invoice that no longer says the booking's total); put it right and it goes within the hour. Until messages are live, they're held in the outbox.
-- **Cancelling** a booking on credit ends its invoice as for any booking. A cancellation charge the terms allow is invoiced by hand for now, and a bank transfer is paid back by Finance outside the app.
+- **Cancelling** a booking on credit shows what its cancellation terms keep. What happens next is 82Brands' choice in System → Bookings:
+  - **By hand** (the default): the trip's invoice ends, and Finance invoices the charge and pays any bank transfer back outside the app.
+  - **Invoiced by the app:** a new invoice for the **cancellation charge** replaces the trip's, due by the company's net days from today. Email it as any invoice. The company pays it by its link or by bank transfer, it counts as credit owed until then, and the booking stays cancelled. Card and mobile money payments above the charge go back by themselves. If the company's bank transfers come to more than the charge, the Company card says how much **to pay back by bank**: a sys-admin sends it from 82Brands' account, then records the day and the bank's reference.
+  - **Full refund** charges nothing either way.
 
 ## A company's booking link
 
