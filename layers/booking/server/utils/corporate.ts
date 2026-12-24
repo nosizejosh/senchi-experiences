@@ -10,6 +10,7 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
@@ -454,7 +455,7 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
   const stale = nowShare != null && nowShare !== i.totalPesewas
   const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
-  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
+  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate, await linkKeep()))}` : null
   return {
     number: i.number,
     status: i.status,

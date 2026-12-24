@@ -15,9 +15,9 @@ import { transfersPesewas } from './transfers'
  * share), the amount the booking page's Pay shows; otherwise `nextCharge()`.
  * Null when there is nothing to pay.
  */
-export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof nextCharge>[3] = []) {
+export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof splitDueNow>[4]) {
   if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds)
-  const now = await splitDueNow(tx, b, payer.number, payments)
+  const now = await splitDueNow(tx, b, payer.number, payments, refunds)
   return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
 }
 

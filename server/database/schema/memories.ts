@@ -11,7 +11,7 @@
  * store under memories/<group id>/, never in the `file` table), when each was
  * taken, and which album member added, hearted or hid it. memory_member holds
  * no name or number: the credit's first name is read from group_member while
- * D160 keeps it, then reads "a friend". Everything is destroyed 13 months
+ * D160 keeps it, then reads "a friend". Everything is destroyed 13 months (by default)
  * after the trip's last day (D210), and an item only ever by destroyMemory().
  * See docs/code/49-memories.md.
  */
@@ -84,7 +84,7 @@ export const memoryInvite = pgTable('memory_invite', {
  * One phone's album key (D210, D243), kept hashed: 32 random bytes only that
  * phone holds. A person may open the album on several phones (up to
  * MEMBER_MAX_KEYS); a new phone adds a key and never stops another's. Works
- * until the album is destroyed, so it outlives D160's 60-day forgetting of
+ * until the album is destroyed, so it outlives D160's forgetting of
  * group tokens.
  */
 export const memoryKey = pgTable('memory_key', {
