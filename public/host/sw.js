@@ -6,8 +6,9 @@
  * - The page and its build files are kept so Today opens with no signal. The
  *   page itself holds nothing about anyone; Today's data is in IndexedDB,
  *   written by the page (layers/booking/app/utils/hostStore.ts).
- * - A new page takes the old one's place only once every file it needs is
- *   kept, so a signal lost halfway never leaves a page that can't start.
+ * - A new page takes the old one's place only once every file it names is
+ *   kept, so a signal lost halfway, or a new version that arrived while the
+ *   old page was showing, never leaves a page that can't start.
  * - Taps waiting on the phone are sent when the browser says the signal is
  *   back, even with the app closed (Background Sync; elsewhere the page
  *   sends them when it is next open). Only taps: nothing here moves money.
@@ -56,6 +57,12 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'keep') event.waitUntil(keep(event.data.page, event.data.files))
 })
 
+/** The build files a page can't start without: its scripts, and the styles and modules it loads first */
+const named = html => [...html.matchAll(/<(?:script|link)\b[^>]*>/g)].map(m => m[0])
+  .filter(t => t.startsWith('<script') || /rel="(?:stylesheet|modulepreload)"/.test(t))
+  .map(t => (t.match(/(?:src|href)="([^"]+)"/) || [])[1]).filter(Boolean)
+  .map(u => new URL(u, self.location.origin)).filter(u => u.origin === self.location.origin && isBuild(u)).map(u => u.href)
+
 /** The page says which files it is made of: keep them all, then the page, then drop what no longer belongs */
 async function keep(pageUrl, files) {
   const kept = await caches.open(KEPT)
@@ -71,6 +78,8 @@ async function keep(pageUrl, files) {
   }
   const now = fresh || await fetch(key, { credentials: 'same-origin' })
   if (!now.ok) return
+  // The page asking may be older than the one that just arrived: that one is kept when it runs and names its own files
+  if (named(await now.clone().text()).some(u => !wanted.includes(u))) return
   await kept.put(key, now)
   await next.delete(key)
   for (const r of await kept.keys()) if (isBuild(new URL(r.url)) && !wanted.includes(r.url)) await kept.delete(r)

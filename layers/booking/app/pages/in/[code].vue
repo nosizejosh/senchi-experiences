@@ -13,7 +13,8 @@ import type { GuestOrder, MenuItem } from '../../../server/utils/inStayOrders'
 definePageMeta({ layout: 'guest', auth: false })
 
 interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, items: MenuItem[], orders: GuestOrder[] }
-interface Pick { people: number, date: string, time: string }
+/** One thing picked: for how many, on which days, at one time ('' any time; null once that time has gone, until they choose again) */
+interface Pick { people: number, days: string[], time: string | null }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
@@ -43,8 +44,10 @@ let pass = ''
 const picks = ref<Record<string, Pick>>({})
 const note = ref('')
 let orderKey = ''
-const saveDraft = () => write(DRAFT, Object.keys(picks.value).length ? JSON.stringify({ picks: picks.value, note: note.value }) : null)
-watch([picks, note], () => { orderKey = ''; saveDraft() }, { deep: true })
+/** The order these picks became: once it's paid they are done with, however they came back */
+let became = ''
+const saveDraft = () => write(DRAFT, Object.keys(picks.value).length ? JSON.stringify({ picks: picks.value, note: note.value, became }) : null)
+watch([picks, note], () => { orderKey = ''; became = ''; saveDraft() }, { deep: true, flush: 'sync' })
 
 type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean } } }
 const NO_SIGNAL = 'No signal, so nothing was ordered or paid. Your choices are still here. Join the flat\'s Wi-Fi and try again.'
@@ -57,12 +60,16 @@ async function load(check = false): Promise<boolean> {
     if ((e as Failed).statusCode === 401) { pass = ''; write(PASS, null); menu.value = null; step.value = 'open' }
     return false
   }
-  // Only what can still be ordered stays picked
+  if (became && menu.value.orders.some(o => o.id === became && o.status === 'paid')) { picks.value = {}; note.value = '' }
+  // Only what can still be ordered stays picked; a time that went is theirs to choose again, never moved for them
+  const gone: string[] = []
   for (const [slug, p] of Object.entries(picks.value)) {
     const i = menu.value.items.find(x => x.product === slug)
-    if (!i || !i.times.length) { const { [slug]: _gone, ...rest } = picks.value; picks.value = rest }
-    else if (!i.times.some(t => t.date === p.date && t.time === p.time)) picks.value = { ...picks.value, [slug]: { ...p, date: i.times[0]!.date, time: i.times[0]!.time } }
+    const days = i ? p.days.filter(d => i.times.some(t => t.date === d)) : []
+    if (!i || !days.length || p.people > mostPeople(i)) { gone.push(i?.name ?? 'Something'); const { [slug]: _gone, ...rest } = picks.value; picks.value = rest }
+    else if (days.length < p.days.length || (p.time !== null && !timesFor(i, { ...p, days }).includes(p.time))) picks.value = { ...picks.value, [slug]: { ...p, days, time: null } }
   }
+  if (gone.length) problem.value = `${gone.join(' and ')} can't be ordered any more, so I took it off. Nothing was paid.`
   if (step.value === 'open') step.value = 'menu'
   if (!look.value) $fetch<Array<{ slug: string, tokens: ThemeTokens }>>('/api/themes').then((all) => { const t = all.find(x => x.slug === menu.value?.theme); if (t) look.value = { slug: t.slug, tokens: t.tokens } }).catch(() => {})
   return true
@@ -102,7 +109,11 @@ onMounted(async () => {
   if (paid) history.replaceState(history.state, '', location.pathname)
   try {
     const d = JSON.parse(read(DRAFT) ?? 'null')
-    if (d?.picks && !paid) { picks.value = d.picks; note.value = typeof d.note === 'string' ? d.note : '' }
+    if (d?.picks && !paid && Object.values(d.picks as Record<string, Pick>).every(p => Array.isArray(p.days))) {
+      picks.value = d.picks
+      note.value = typeof d.note === 'string' ? d.note : ''
+      became = typeof d.became === 'string' ? d.became : ''
+    }
   }
   catch { /* an old draft: start again */ }
   if (paid) saveDraft()
@@ -136,52 +147,68 @@ function whenWords(i: MenuItem) {
   return `${dayName(first.date)}, ${hours}.${i.noticeHours ? ` Order ${i.noticeHours} ${i.noticeHours === 1 ? 'hour' : 'hours'} ahead.` : ''}${that.length === 1 && first.left < 6 && first.time ? ` ${first.left} left.` : ''}`
 }
 const groups = computed(() => MENU_GROUPS.map(g => ({ key: g, title: MENU_TITLE[g], items: (menu.value?.items ?? []).filter(i => i.group === g) })).filter(g => g.items.length))
-const amountOf = (i: MenuItem, p: Pick) => i.perPerson ? i.unitPricePesewas * p.people : i.unitPricePesewas
+const amountOf = (i: MenuItem, p: Pick) => (i.perPerson ? i.unitPricePesewas * p.people : i.unitPricePesewas) * p.days.length
+/** The most people any one time still has room for */
+function mostPeople(i: MenuItem) { return i.perPerson ? Math.min(i.maxPeople, Math.max(0, ...i.times.map(t => t.left))) : Infinity }
+/** The times with room for them on every day they chose */
+function timesFor(i: MenuItem, p: Pick) {
+  const ok = (d: string, time: string) => i.times.some(t => t.date === d && t.time === time && (!i.perPerson || t.left >= p.people))
+  return [...new Set(i.times.map(t => t.time))].filter(time => p.days.every(d => ok(d, time))).sort()
+}
+const namePick = (i: MenuItem, p: Pick) => `${forPeople(i.name, i.perPerson ? 'per_person' : '', p.people)}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
+const toChoose = computed(() => chosen.value.filter(c => c.p.time === null))
 const chosen = computed(() => (menu.value?.items ?? []).filter(i => picks.value[i.product]).map(i => ({ i, p: picks.value[i.product]!, amount: amountOf(i, picks.value[i.product]!) })))
 const total = computed(() => chosen.value.reduce((n, c) => n + c.amount, 0))
-const summary = computed(() => chosen.value.map(c => forPeople(c.i.name, c.i.perPerson ? 'per_person' : '', c.p.people)).join(', '))
+const summary = computed(() => chosen.value.map(c => namePick(c.i, c.p)).join(', '))
 
 function add(i: MenuItem) {
-  const t = i.times[0]!
-  picks.value = { ...picks.value, [i.product]: { people: i.perPerson ? Math.min(Math.max(menu.value!.guests, i.minPeople), i.maxPeople) : menu.value!.guests, date: t.date, time: t.time } }
+  const people = i.perPerson ? Math.min(Math.max(menu.value!.guests, i.minPeople), mostPeople(i)) : menu.value!.guests
+  const t = i.times.find(x => !i.perPerson || x.left >= people) ?? i.times[0]!
+  picks.value = { ...picks.value, [i.product]: { people, days: [t.date], time: t.time } }
 }
 function change(i: MenuItem, by: number) {
   const p = picks.value[i.product]!
   const people = p.people + by
   if (!i.perPerson || people < i.minPeople) { const { [i.product]: _off, ...rest } = picks.value; picks.value = rest }
-  else if (people <= i.maxPeople) picks.value = { ...picks.value, [i.product]: { ...p, people } }
+  else if (people <= mostPeople(i)) set(i, { ...p, people })
 }
-const setTime = (i: MenuItem, date: string, time: string) => { picks.value = { ...picks.value, [i.product]: { ...picks.value[i.product]!, date, time } } }
+/** Keeps their time while it still has room; otherwise they choose again */
+function set(i: MenuItem, p: Pick) { picks.value = { ...picks.value, [i.product]: { ...p, time: p.time !== null && timesFor(i, p).includes(p.time) ? p.time : null } } }
 const datesOf = (i: MenuItem) => [...new Set(i.times.map(t => t.date))]
-function setDate(i: MenuItem, date: string) {
-  const same = i.times.find(t => t.date === date && t.time === picks.value[i.product]!.time) ?? i.times.find(t => t.date === date)!
-  setTime(i, date, same.time)
+function toggleDay(i: MenuItem, date: string) {
+  const p = picks.value[i.product]!
+  const days = p.days.includes(date) ? p.days.filter(d => d !== date) : [...p.days, date].sort()
+  if (days.length) set(i, { ...p, days })
 }
 
 const orderTitle = ref<HTMLElement | null>(null)
 const menuTitle = ref<HTMLElement | null>(null)
-async function go(to: 'menu' | 'order') {
-  problem.value = null
+async function go(to: 'menu' | 'order', keepProblem = false) {
+  if (!keepProblem) problem.value = null
   step.value = to
   await nextTick()
   window.scrollTo({ top: 0 })
   ;(to === 'order' ? orderTitle.value : menuTitle.value)?.focus({ preventScroll: true })
 }
-watch(() => chosen.value.length, (n) => { if (!n && step.value === 'order') go('menu') })
+watch(() => chosen.value.length, (n) => { if (!n && step.value === 'order') go('menu', true) })
 
 async function pay() {
   problem.value = null
+  if (toChoose.value.length) { problem.value = `Choose a time for ${toChoose.value.map(c => c.i.name).join(' and ')}.`; return }
   busy.value = true
   orderKey ||= crypto.randomUUID()
   try {
-    const r = await $fetch<{ authorizationUrl: string }>(`/api/in-stay/${code}/orders`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { items: chosen.value.map(c => ({ product: c.i.product, date: c.p.date, time: c.p.time, people: c.p.people })), note: note.value.trim() || undefined, idempotencyKey: orderKey, expectedTotalPesewas: total.value } })
+    const r = await $fetch<{ order: string, authorizationUrl: string }>(`/api/in-stay/${code}/orders`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { items: chosen.value.flatMap(c => c.p.days.map(date => ({ product: c.i.product, date, time: c.p.time, people: c.p.people }))), note: note.value.trim() || undefined, idempotencyKey: orderKey, expectedTotalPesewas: total.value } })
+    became = r.order
+    saveDraft()
     window.location.assign(r.authorizationUrl)
     return
   }
   catch (e) {
     const err = e as Failed
-    problem.value = err.statusCode ? err.data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL
+    const said = err.statusCode ? err.data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL
     if (err.data?.data?.menuChanged || err.statusCode === 409) { orderKey = ''; await load() }
+    problem.value = said
   }
   busy.value = false
 }
@@ -203,7 +230,8 @@ const STEP_WORDS = ['Paid', 'Seen', 'On its way', 'Done']
 /** The orders to show: this stay's paid things, the soonest first, done ones last */
 const shownItems = computed(() => (menu.value?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items).sort((a, b) => Number(['done', 'cant'].includes(a.status)) - Number(['done', 'cant'].includes(b.status)) || `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)))
 const lead = computed(() => shownItems.value.find(i => i.status !== 'done') ?? null)
-const letGo = computed(() => { const o = menu.value?.orders[0]; return o?.status === 'ended' ? o : null })
+const letGo = computed(() => { const o = menu.value?.orders[0]; return o?.status === 'ended' && !o.moneyBack ? o : null })
+const cameBack = computed(() => (menu.value?.orders ?? []).filter(o => o.moneyBack))
 
 useSeoMeta({ title: `In ${unit} · ${appName}`, robots: 'noindex, nofollow' })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
@@ -241,8 +269,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p class="hint">{{ waitingPay.items.map(i => i.label).join(', ') }}. I'm keeping it until {{ waitingPay.holdUntil?.slice(11, 16) }}.</p>
           <button type="button" class="btn is-main mt-3 w-full" :disabled="busy" @click="payAgain(waitingPay.id)">Pay {{ money(waitingPay.totalPesewas) }}</button>
         </section>
-        <p v-else-if="letGo" class="card mt-4 text-sm">{{ letGo.endedReason === 'full' ? 'That filled up before your payment came through, so it wasn\'t ordered. Anything you paid is on its way back.' : 'The time to pay ran out, so that order was let go. Order it again below.' }}</p>
+        <p v-else-if="letGo" class="card mt-4 text-sm">{{ letGo.endedReason === 'full' ? 'That filled up before you paid, so it wasn\'t ordered.' : 'The time to pay ran out, so that order was let go. Order it again below.' }}</p>
       </div>
+      <p v-for="o in cameBack" :key="o.id" class="card mt-4 text-sm font-semibold">Your payment of {{ money(o.totalPesewas) }} for {{ o.items.map(i => i.label).join(', ') }} came in too late to order it. All of it is on its way back to you.</p>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
       <section v-if="shownItems.length" class="mt-4" aria-label="Your orders">
@@ -276,14 +305,14 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <div v-if="picks[i.product]" class="qty" role="group" :aria-label="i.name">
                 <button type="button" :aria-label="!i.perPerson || picks[i.product]!.people <= i.minPeople ? `Take ${i.name} off` : 'One fewer'" @click="change(i, -1)">−</button>
                 <span aria-live="polite">{{ i.perPerson ? picks[i.product]!.people : 1 }}</span>
-                <button v-if="i.perPerson" type="button" aria-label="One more" :disabled="picks[i.product]!.people >= i.maxPeople" @click="change(i, 1)">+</button>
+                <button v-if="i.perPerson" type="button" aria-label="One more" :disabled="picks[i.product]!.people >= mostPeople(i)" @click="change(i, 1)">+</button>
               </div>
               <button v-else type="button" class="add" :aria-label="`Add ${i.name}`" @click="add(i)">+</button>
             </template>
           </li>
         </ul>
       </template>
-      <p v-if="!menu.items.length" class="card mt-4 text-sm">Nothing is on the menu just now. Ask a person and we'll sort it out.</p>
+      <p v-if="!menu.items.length" class="card mt-4 text-sm">Nothing is on the menu just now. Ask a person if there's something you'd like.</p>
       <p v-if="ask" class="mt-4 text-sm">Not here? <a :href="ask" class="link">Ask a person on WhatsApp</a></p>
       <div v-if="chosen.length" class="bar">
         <p class="flex items-baseline justify-between gap-3 text-sm"><span class="min-w-0 truncate">{{ summary }}</span><b class="text-base">{{ money(total) }}</b></p>
@@ -296,14 +325,16 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <h1 ref="orderTitle" class="h1 font-heading" tabindex="-1">Your order for {{ unit }}</h1>
       <div class="card mt-4">
         <section v-for="c in chosen" :key="c.i.product" class="osec" :aria-label="c.i.name">
-          <p class="flex justify-between gap-3 text-base font-bold"><span>{{ forPeople(c.i.name, c.i.perPerson ? 'per_person' : '', c.p.people) }}</span><span>{{ money(c.amount) }}</span></p>
-          <fieldset v-if="datesOf(c.i).length > 1" class="mt-2"><legend class="hint">Day</legend>
-            <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.date === d }"><input type="radio" class="sr-only" :name="`d-${c.i.product}`" :checked="c.p.date === d" @change="setDate(c.i, d)">{{ dayName(d) }}</label></div>
+          <p class="flex justify-between gap-3 text-base font-bold"><span>{{ namePick(c.i, c.p) }}</span><span>{{ money(c.amount) }}</span></p>
+          <fieldset v-if="datesOf(c.i).length > 1" class="mt-2"><legend class="hint">Which days</legend>
+            <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.days.includes(d) }"><input type="checkbox" class="sr-only" :checked="c.p.days.includes(d)" :disabled="c.p.days.length === 1 && c.p.days[0] === d" @change="toggleDay(c.i, d)">{{ dayName(d) }}</label></div>
           </fieldset>
-          <fieldset v-if="c.i.times.some(t => t.time)" class="mt-2"><legend class="hint">{{ dayName(c.p.date) }} at</legend>
-            <div class="chips"><label v-for="t in c.i.times.filter(x => x.date === c.p.date)" :key="t.time" class="chip" :class="{ 'is-on': c.p.time === t.time }"><input type="radio" class="sr-only" :name="`t-${c.i.product}`" :checked="c.p.time === t.time" @change="setTime(c.i, t.date, t.time)">{{ t.time }}</label></div>
+          <fieldset v-if="c.i.times.some(t => t.time)" class="mt-2"><legend class="hint">{{ c.p.days.length > 1 ? 'Each day' : dayName(c.p.days[0]!) }} at</legend>
+            <div v-if="timesFor(c.i, c.p).length" class="chips"><label v-for="t in timesFor(c.i, c.p)" :key="t" class="chip" :class="{ 'is-on': c.p.time === t }"><input type="radio" class="sr-only" :name="`t-${c.i.product}`" :checked="c.p.time === t" @change="set(c.i, { ...c.p, time: t })">{{ t || 'Any time' }}</label></div>
+            <p v-else class="hint">No time has room for {{ c.p.people }} on {{ c.p.days.length > 1 ? 'all those days' : 'that day' }}. Choose {{ c.p.days.length > 1 ? 'fewer days' : 'another day' }} or fewer people.</p>
+            <p v-if="c.p.time === null && timesFor(c.i, c.p).length" class="problem">Choose a time.</p>
           </fieldset>
-          <p v-else-if="datesOf(c.i).length === 1" class="hint mt-1">{{ dayName(c.p.date) }}, any time</p>
+          <p v-else-if="datesOf(c.i).length === 1" class="hint mt-1">{{ dayName(c.p.days[0]!) }}, any time</p>
         </section>
         <label class="field mt-3">Anything your host should know?<input v-model="note" name="note" maxlength="300" autocomplete="off" placeholder="No fish, please"></label>
         <p class="mt-4 flex justify-between text-lg font-extrabold"><span>Total</span><span>{{ money(total) }}</span></p>

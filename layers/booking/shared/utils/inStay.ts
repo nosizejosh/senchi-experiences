@@ -95,8 +95,9 @@ export const CANT_WORDS: Record<CantReason, string> = { cook: 'the cook isn\'t f
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** What the guest reads about one item (canvas "after paying"): the host's last tap, with its time */
-export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string }, o: { host: string, unseenMinutes: number, now: Date }): { title: string, line: string | null, askPerson: boolean } {
+export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string }, o: { host: string, unseenMinutes: number, now: Date, /** The whole booking was cancelled: that decided what goes back */ ended?: boolean }): { title: string, line: string | null, askPerson: boolean } {
   const at = i.statusAt ? i.statusAt.slice(11, 16) : ''
+  if (o.ended && i.status !== 'done') return { title: 'Cancelled with your booking', line: null, askPerson: false }
   if (i.status === 'cant') return { title: 'Not this time, sorry', line: `${capital(o.host)} can't do it: ${CANT_WORDS[i.cantReason ?? 'other']}. ${i.amount} ${i.refundSent ? 'is on its way back to you.' : 'is coming back to you; your host is sending it.'}`, askPerson: true }
   if (i.status === 'done') return { title: 'Done. Enjoy it', line: at ? `From ${o.host}'s tap at ${at}.` : null, askPerson: false }
   if (i.status === 'on_way') return { title: 'On its way', line: `From ${o.host}'s tap at ${at}.`, askPerson: false }
@@ -118,6 +119,13 @@ export interface HostDay { user: string, at: string, today: string, keepDays: nu
 /** A tap waiting on the phone */
 export interface QueuedTap { id: string, kind: StayTapKind, item?: string, line?: string, at: string }
 
+/**
+ * The kept Today on a later day: a phone with no signal past midnight still
+ * works its day, from what it kept for tomorrow. Never earlier than the
+ * server's, whatever the phone's clock says.
+ */
+export const onDay = (day: HostDay, phoneDay: string): HostDay => /^\d{4}-\d{2}-\d{2}$/.test(phoneDay) && phoneDay > day.today ? { ...day, today: phoneDay } : day
+
 /** Today as the phone shows it: the server's copy with this phone's waiting taps on top */
 export function withTaps(day: HostDay, taps: QueuedTap[]): HostDay {
   const out: HostDay = structuredClone(day)
@@ -136,11 +144,12 @@ export function withTaps(day: HostDay, taps: QueuedTap[]): HostDay {
 
 export type HostRow = { key: string, time: string, unit: string | null, title: string, sub: string | null, item?: HostItem, tap?: { kind: StayTapKind, label: string, item?: string, line?: string } }
 /** The chosen host layout (A, by the clock): new orders, what's next today, tomorrow, done */
-export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomorrow: HostRow[], done: HostRow[], owed: HostItem[] } {
+export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomorrow: HostRow[], later: HostRow[], done: HostRow[], owed: HostItem[] } {
   const tomorrow = addDaysIso(d.today, 1)
   const fresh: HostRow[] = []
   const next: HostRow[] = []
   const later: HostRow[] = []
+  const after: HostRow[] = []
   const done: HostRow[] = []
   for (const i of d.items) {
     if (i.status === 'cant') continue
@@ -151,6 +160,7 @@ export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomor
     else if (i.status === 'done') { if (i.date === d.today || i.statusAt?.slice(0, 10) === d.today) done.push(row) }
     else if (i.date <= d.today) next.push(row)
     else if (i.date === tomorrow) later.push(row)
+    else after.push(row)
   }
   for (const s of d.stays) {
     const people = `${s.guests} ${s.guests === 1 ? 'person' : 'people'}`
@@ -166,5 +176,5 @@ export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomor
   }
   const byTime = (a: HostRow, b: HostRow) => (a.time || '99').localeCompare(b.time || '99') || a.key.localeCompare(b.key)
   fresh.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`))
-  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), done: done.sort(byTime), owed: d.items.filter(i => i.owed) }
+  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), later: after.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`)), done: done.sort(byTime), owed: d.items.filter(i => i.owed) }
 }

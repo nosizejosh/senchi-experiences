@@ -27,14 +27,17 @@ const fresh = shallowRef<HostItem[]>([])
 const state = ref<'loading' | 'ok' | 'offline' | 'signed-out' | 'not-yours'>('loading')
 const sending = ref(false)
 const said = ref('')
-const shown = computed(() => day.value ? withTaps(day.value, taps.value.map(t => t.tap)) : null)
+/** The phone's own date (Ghana is on GMT), looked at each minute: midnight passes with no signal too */
+const phoneDay = ref('')
+const shown = computed(() => day.value ? withTaps(onDay(day.value, phoneDay.value), taps.value.map(t => t.tap)) : null)
+const today = computed(() => shown.value?.today ?? '')
 const rows = computed(() => shown.value ? hostRows(shown.value) : null)
 const waitingFor = (r: HostRow) => taps.value.filter(t => (r.item && t.tap.item === r.item.id) || (t.tap.line && r.key.endsWith(t.tap.line))).at(-1)?.tap ?? null
 const money = (p: number) => formatCedis(p) ?? ''
 const clock = (iso: string) => iso.slice(11, 16)
-const dayLine = computed(() => day.value ? formatDate(new Date(`${day.value.today}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '')
+const dayLine = computed(() => today.value ? formatDate(new Date(`${today.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '')
 const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
-const dayWord = (d: string) => d === day.value?.today ? 'Today' : day.value && d === plus(day.value.today, 1) ? 'Tomorrow' : formatDate(new Date(`${d}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const dayWord = (d: string) => d === today.value ? 'Today' : today.value && d === plus(today.value, 1) ? 'Tomorrow' : formatDate(new Date(`${d}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const TAP_WORDS: Record<StayTapKind, string> = { seen: 'Seen', on_way: 'On its way', done: 'Done', arrived: 'They\'re in', left: 'They\'ve left' }
 
 type Failed = { statusCode?: number, data?: { statusMessage?: string } }
@@ -68,13 +71,13 @@ async function refresh(): Promise<void> {
   const was = day.value
   const wasOffline = state.value === 'offline'
   try {
-    if (was && taps.value.length) await flush(was.user)
+    // 409: someone else is signed in now. Reading Today says who, and what isn't theirs is cleared below
+    if (was && taps.value.length) await flush(was.user).catch((e) => { if ((e as Failed).statusCode !== 409) throw e })
     const now = await $fetch<HostDay & { host: string }>(`${API}/day`)
-    if (was && was.user !== now.user) {
-      // Someone else signed in on this phone: nothing of the last person's stays or is sent as theirs
-      await hostStore.settle(taps.value.filter(t => t.user !== now.user).map(t => t.id), [])
-      await hostStore.clearMissed()
-    }
+    // Someone else signed in on this phone: nothing of the last person's stays or is sent as theirs
+    const notMine = (await hostStore.taps(slug)).filter(t => t.user !== now.user).map(t => t.id)
+    if (notMine.length) await hostStore.settle(notMine, [])
+    if (was && was.user !== now.user) await hostStore.clearMissed()
     else if (was && wasOffline) fresh.value = [...fresh.value, ...now.items.filter(i => i.status === 'new' && !was.items.some(x => x.id === i.id) && !fresh.value.some(x => x.id === i.id))]
     day.value = now
     await hostStore.keepDay(slug, now)
@@ -127,7 +130,7 @@ async function refuse() {
   acting.value = true
   try {
     const r = await $fetch<{ refund: string, amountPesewas: number }>(`${API}/items/${refusing.value.id}/cant`, { method: 'POST', body: { reason: reason.value, confirm: true } })
-    said.value = r.refund === 'sent' ? `${money(r.amountPesewas)} is on its way back to the guest.` : `The guest knows. An owner or admin sends ${money(r.amountPesewas)} back.`
+    said.value = r.refund === 'unclear' ? `The guest knows. Paystack didn't answer clearly about ${money(r.amountPesewas)}, so 82Brands is checking it. Don't send it again.` : r.refund === 'sent' ? `${money(r.amountPesewas)} is on its way back to the guest.` : `The guest knows. An owner or admin sends ${money(r.amountPesewas)} back.`
     dialog.value?.close()
     await refresh()
   }
@@ -159,12 +162,16 @@ async function setUpPhone() {
     await navigator.serviceWorker.register('/host/sw.js', { scope: '/host/' })
     const reg = await navigator.serviceWorker.ready
     const keep = () => reg.active?.postMessage({ type: 'keep', page: location.href, files: [...new Set([...performance.getEntriesByType('resource').map(r => r.name), ...[...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=modulepreload],link[rel=preload]')].map(l => l.href), ...[...document.querySelectorAll<HTMLScriptElement>('script[src]')].map(s => s.src)])] })
-    if (state.value === 'ok') setTimeout(keep, 1500)
+    // Each time Today is up to date, not only when the page opened with signal
+    watch(state, (s) => { if (s === 'ok') setTimeout(keep, 1500) }, { immediate: true })
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'sent') reread().then(refresh)
       if (e.data?.type === 'order') refresh()
     })
-    if (pushKey && 'PushManager' in window && 'Notification' in window) push.value = Notification.permission === 'denied' ? 'blocked' : Notification.permission === 'granted' && await reg.pushManager.getSubscription() ? 'on' : 'off'
+    if (pushKey && 'PushManager' in window && 'Notification' in window) push.value = Notification.permission === 'denied' ? 'blocked' : 'off'
+    // "On" only when the server has this phone for this host and this person: sent again each time it opens
+    const sub = push.value === 'off' && Notification.permission === 'granted' ? await reg.pushManager.getSubscription() : null
+    if (sub) push.value = await $fetch(`${API}/push`, { method: 'POST', body: sub.toJSON() }).then(() => 'on' as const, () => 'off' as const)
   }
   catch { /* a browser that keeps nothing still shows Today while there is signal */ }
 }
@@ -203,8 +210,9 @@ async function signOut() {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
-const wake = () => { if (document.visibilityState === 'visible') refresh() }
+const wake = () => { phoneDay.value = new Date().toISOString().slice(0, 10); if (document.visibilityState === 'visible') refresh() }
 onMounted(async () => {
+  phoneDay.value = new Date().toISOString().slice(0, 10)
   const kept = await hostStore.day(slug).catch(() => null)
   // Kept for the host's own number of days, then cleared (System → Bookings, Settings → Booking rules)
   if (kept && Date.now() - Date.parse(kept.at) > kept.keepDays * 86_400_000) await hostStore.dropDay(slug)
@@ -237,7 +245,7 @@ async function gotIt() {
   await reread()
 }
 const signIn = `/signin?redirect=${encodeURIComponent(`/host/${slug}`)}`
-const sections = computed(() => rows.value ? [{ key: 'new', title: `New · ${rows.value.fresh.length}`, list: rows.value.fresh }, { key: 'next', title: 'Next', list: rows.value.next }, { key: 'tomorrow', title: 'Tomorrow', list: rows.value.tomorrow }, { key: 'done', title: `Done today · ${rows.value.done.length}`, list: rows.value.done }].filter(s => s.list.length) : [])
+const sections = computed(() => rows.value ? [{ key: 'new', title: `New · ${rows.value.fresh.length}`, list: rows.value.fresh }, { key: 'next', title: 'Next', list: rows.value.next }, { key: 'tomorrow', title: 'Tomorrow', list: rows.value.tomorrow }, { key: 'later', title: 'Later', list: rows.value.later }, { key: 'done', title: `Done today · ${rows.value.done.length}`, list: rows.value.done }].filter(s => s.list.length) : [])
 
 useSeoMeta({ title: 'Today for hosts', robots: 'noindex, nofollow' })
 useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/manifest.webmanifest`, tagPriority: 'critical' }], meta: [{ name: 'theme-color', content: '#ad3d14' }] })
@@ -251,7 +259,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
     </header>
     <p v-if="state === 'offline'" class="net" role="status">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 4.2-2.5M10.7 5.1A15 15 0 0 1 22 8.8M5 12.9a10 10 0 0 1 5.2-2.7M16.8 11.1a10 10 0 0 1 2.2 1.8M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M3 3l18 18" /></svg>
-      <span><b>No signal.</b> {{ day ? `This is Today as it was at ${clock(day.at)}${day.today === new Date().toISOString().slice(0, 10) ? '' : ` on ${dayLine}`}.` : 'Today opens once this phone has had signal.' }}</span>
+      <span><b>No signal.</b> {{ day ? `This is Today as it was at ${clock(day.at)}${day.today === today ? '' : ` on ${formatDate(new Date(`${day.today}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })}`}.` : 'Today opens once this phone has had signal.' }}</span>
     </p>
     <p v-if="taps.length" class="net is-wait" role="status">{{ sending ? `Sending ${taps.length} ${taps.length === 1 ? 'tap' : 'taps'}` : `${taps.length} ${taps.length === 1 ? 'tap' : 'taps'} waiting to send` }}</p>
 
@@ -319,7 +327,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
           <button v-else-if="install === 'prompt'" type="button" class="small wide mt" @click="pwa?.install?.()">Add to home screen</button>
         </section>
         <p class="foot"><a :href="`/admin/${slug}`">Quotes, partners and money</a> open in the back office and need signal.</p>
-        <p class="foot">This phone keeps today and tomorrow only: flats, first names, orders and their times. Signing out clears it. <button type="button" @click="signOut">Sign out</button></p>
+        <p class="foot">This phone keeps today, tomorrow and orders still to do: flats, first names, orders and their times. Signing out clears it. <button type="button" @click="signOut">Sign out</button></p>
       </template>
     </main>
 

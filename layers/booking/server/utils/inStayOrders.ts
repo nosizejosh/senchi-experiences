@@ -164,6 +164,8 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
 
 export interface GuestOrder {
   id: string, status: string, endedReason: string | null, totalPesewas: number, holdUntil: string | null, paying: boolean
+  /** Paid, but not kept: all of it goes back (D285) */
+  moneyBack: boolean
   items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: ItemStatus, refundSent: boolean, title: string, line: string | null, askPerson: boolean }>
 }
 
@@ -174,20 +176,23 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
   const orders = await db.select().from(stayOrder).where(and(eq(stayOrder.bookingId, bookingId), unitId ? eq(stayOrder.unitId, unitId) : undefined, sql`(${stayOrder.status} <> 'ended' or ${stayOrder.updatedAt} > now() - interval '1 hour')`)).orderBy(desc(stayOrder.createdAt))
   if (!orders.length) return []
   const ids = orders.map(o => o.id)
-  const [items, taps, pays] = await Promise.all([
+  const [items, taps, pays, trip] = await Promise.all([
     db.select().from(stayOrderItem).where(inArray(stayOrderItem.orderId, ids)).orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime), asc(stayOrderItem.createdAt)),
     db.select({ item: stayTap.itemId, name: userTable.name }).from(stayTap).innerJoin(stayOrderItem, eq(stayOrderItem.id, stayTap.itemId)).leftJoin(userTable, eq(userTable.id, stayTap.byUserId)).where(and(inArray(stayOrderItem.orderId, ids), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)),
-    db.select({ order: payment.stayOrderId, status: payment.status }).from(payment).where(inArray(payment.stayOrderId, ids))
+    db.select({ order: payment.stayOrderId, status: payment.status }).from(payment).where(inArray(payment.stayOrderId, ids)),
+    db.select({ status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   ])
+  const ended = ['cancelled', 'refunded'].includes(trip[0]!.status)
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, orders[0]!.organizationId)
   const who = new Map(taps.map(t => [t.item, t.name?.split(' ')[0]]))
   return orders.map(o => ({
     id: o.id, status: o.status, endedReason: o.endedReason, totalPesewas: o.totalPesewas,
     holdUntil: o.status === 'awaiting_payment' ? o.holdUntil.toISOString() : null,
     paying: o.status === 'awaiting_payment' && pays.some(p => p.order === o.id && p.status === 'initialized'),
+    moneyBack: o.status === 'ended' && pays.some(p => p.order === o.id && p.status === 'success'),
     items: items.filter(i => i.orderId === o.id).map((i) => {
       const status = i.status as ItemStatus
-      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: o.paidAt?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas) }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now })
+      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: o.paidAt?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas) }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
       return { id: i.id, label: forPeople(i.label, i.priceBasis, i.people), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, ...words }
     })
   }))
@@ -252,7 +257,7 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
     const [twin] = await tx.select().from(stayOrder).where(eq(stayOrder.idempotencyKey, input.idempotencyKey)).limit(1)
     if (twin) return replay(twin)
     const waiting = await tx.select({ id: stayOrder.id }).from(stayOrder).where(and(eq(stayOrder.bookingId, b!.id), eq(stayOrder.status, 'awaiting_payment')))
-    for (const w of waiting) await letGo(tx, w.id, 'unpaid')
+    for (const w of waiting) await letGo(tx, w.id, 'replaced')
     const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${rules.payMinutes}) as until`)).rows as Array<{ until: Date | string }>
     const holdUntil = new Date(until)
     const [o] = await tx.insert(stayOrder).values({ organizationId: unit.organizationId, bookingId: b!.id, unitId: unit.id, idempotencyKey: input.idempotencyKey, requestHash: hash, totalPesewas: total, note: input.note?.trim() || null, holdUntil }).returning({ id: stayOrder.id })
@@ -294,7 +299,7 @@ async function freePlaces(tx: Tx, slotId: string): Promise<number> {
 }
 
 /** Ends an unpaid order: its places go back */
-async function letGo(tx: Tx, orderId: string, reason: 'unpaid' | 'full' | 'booking_ended') {
+async function letGo(tx: Tx, orderId: string, reason: 'unpaid' | 'full' | 'replaced' | 'booking_ended') {
   const held = (await tx.execute(sql`select h.id, h.slot_id, h.quantity from hold h join stay_order_item i on i.id = h.stay_order_item_id where i.order_id = ${orderId}::uuid and h.status = 'active' order by h.slot_id`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
   for (const h of held) {
     await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
@@ -487,31 +492,41 @@ export async function tellLateOrders(now = new Date()): Promise<string[]> {
   return told
 }
 
-/** A partner is told, once, of what a guest ordered from it (D285, D168's way): one email and one SMS, with no guest details */
-export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
+type PartnerLine = { id: string, label: string, on_date: string, start_time: string, unit_label: string | null, units: number, code: string, partner_id: string, slug: string, host: string }
+/** One email to a partner's owners and admins and one SMS, with no guest details */
+async function tellPartner(r: PartnerLine, m: { key: string, action: string, subject: string, body: string[], sms: string }) {
   const db = getAdminDB()
-  const rows = (await db.execute(sql`
+  const s = receiptSettings()
+  const result: Record<string, string> = {}
+  const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
+  if (!emails.length) result.email = 'no_address'
+  else if (s.missing.length) result.email = 'not_configured'
+  else {
+    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: m.subject, text: [...m.body, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, s.appName].join('\n') }, { idempotencyKey: `${m.key}-${r.id}` })
+      .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
+    result.email = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
+  }
+  const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+  result.sms = profile?.phone ? (await sendSms(profile.phone, gsmText(m.sms), `In-stay order for ${r.code}`)).status : 'no_address'
+  await logAuditEvent({ category: 'messages', action: m.action, targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => ['sent', 'held', 'unclear'].includes(v)) ? 'success' : 'failure', details: JSON.stringify({ line: r.id, ...result }) })
+}
+const whatOf = (r: PartnerLine, now: Date) => `${r.label} (${r.unit_label ?? r.units}), ${when(r.on_date, r.start_time.slice(0, 5), now)}`
+
+/** A partner is told, once, of what a guest ordered from it (D285, D168's way) */
+export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
+  const rows = (await getAdminDB().execute(sql`
     update booking_line l set partner_notified_at = now() from booking b, organization p, organization h
     where l.stay_order_id is not null and l.status = 'accepted' and l.partner_notified_at is null and l.supplier_organization_id <> l.organization_id and b.id = l.booking_id and p.id = l.supplier_organization_id and h.id = l.organization_id
-    returning l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host`)).rows as unknown as Array<{ id: string, label: string, on_date: string, start_time: string, unit_label: string | null, units: number, code: string, partner_id: string, slug: string, host: string }>
-  const s = receiptSettings()
-  const told: string[] = []
-  for (const r of rows) {
-    const what = `${r.label} (${r.unit_label ?? r.units}), ${when(r.on_date, r.start_time.slice(0, 5), now)}`
-    const result: Record<string, string> = {}
-    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-    if (!emails.length) result.email = 'no_address'
-    else if (s.missing.length) result.email = 'not_configured'
-    else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: `Booked and paid: ${r.label} (${r.code})`, text: [`A guest staying at ${r.host} has booked and paid for ${what}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, s.appName].join('\n') }, { idempotencyKey: `in-stay-partner-${r.id}` })
-        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-      result.email = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
-    }
-    const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
-    if (!profile?.phone) result.sms = 'no_address'
-    else result.sms = (await sendSms(profile.phone, gsmText(`Booked and paid: ${what}. ${r.code}, a guest at ${r.host}. Nothing to answer.`), `In-stay order for ${r.code}`)).status
-    await logAuditEvent({ category: 'messages', action: 'partner.in_stay_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => ['sent', 'held', 'unclear'].includes(v)) ? 'success' : 'failure', details: JSON.stringify({ line: r.id, ...result }) })
-    told.push(`${r.code} ${r.label}`)
-  }
-  return told
+    returning l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host`)).rows as unknown as PartnerLine[]
+  for (const r of rows) await tellPartner(r, { key: 'in-stay-partner', action: 'partner.in_stay_told', subject: `Booked and paid: ${r.label} (${r.code})`, body: [`A guest staying at ${r.host} has booked and paid for ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`], sms: `Booked and paid: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
+  return rows.map(r => `${r.code} ${r.label}`)
+}
+
+/** A partner who was told to come is told not to, when the host said no to it (D287) */
+export async function tellPartnerRefused(lineId: string, now = new Date()) {
+  const [r] = (await getAdminDB().execute(sql`
+    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
+    from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
+    where l.id = ${lineId}::uuid and l.status = 'declined' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
+  if (r) await tellPartner(r, { key: 'in-stay-partner-off', action: 'partner.in_stay_off', subject: `Not needed: ${r.label} (${r.code})`, body: [`${r.host} has called off ${whatOf(r, now)}. Please don't go.`, '', `Booking ${r.code}. The guest is being refunded for it.`], sms: `Not needed: ${whatOf(r, now)}. ${r.code}, called off by ${r.host}. Please don't go.` })
 }

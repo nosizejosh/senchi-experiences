@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, theme } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -190,16 +190,17 @@ export async function exportGuest(q: string, by: string) {
   const m = await matches(key)
   const db = getAdminDB()
   const ids = m.bookings.map(b => b.id)
-  const [lines, payers, payments, refunds, receipts, flatOrders] = ids.length
+  const [lines, payers, payments, refunds, receipts, flatOrders, inOut] = ids.length
     ? await Promise.all([
         db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status, arrival: bookingLine.arrival }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
         db.select({ id: bookingPayer.id, bookingId: bookingPayer.bookingId, number: bookingPayer.number, organiser: bookingPayer.isOrganiser, name: bookingPayer.name, phone: bookingPayer.phone, email: bookingPayer.email }).from(bookingPayer).where(inArray(bookingPayer.bookingId, ids)),
         db.select({ id: payment.id, bookingId: payment.bookingId, payerId: payment.payerId, reference: payment.reference, purpose: payment.purpose, amountPesewas: payment.amountPesewas, status: payment.status, channel: payment.channel, paidAt: payment.paidAt }).from(payment).where(inArray(payment.bookingId, ids)),
         db.select({ bookingId: paymentRefund.bookingId, paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, reason: paymentRefund.reason, status: paymentRefund.status, at: paymentRefund.processedAt }).from(paymentRefund).where(inArray(paymentRefund.bookingId, ids)),
         db.select({ bookingId: receipt.bookingId, kind: receipt.kind, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(inArray(receipt.bookingId, ids)),
-        db.select({ bookingId: stayOrder.bookingId, what: stayOrderItem.label, people: stayOrderItem.people, date: stayOrderItem.onDate, time: stayOrderItem.startTime, amountPesewas: stayOrderItem.amountPesewas, status: stayOrderItem.status, note: stayOrder.note, orderedAt: stayOrder.createdAt }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).where(inArray(stayOrder.bookingId, ids)).orderBy(stayOrder.createdAt, stayOrderItem.onDate)
+        db.select({ bookingId: stayOrder.bookingId, what: stayOrderItem.label, people: stayOrderItem.people, date: stayOrderItem.onDate, time: stayOrderItem.startTime, amountPesewas: stayOrderItem.amountPesewas, status: stayOrderItem.status, note: stayOrder.note, orderedAt: stayOrder.createdAt }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).where(inArray(stayOrder.bookingId, ids)).orderBy(stayOrder.createdAt, stayOrderItem.onDate),
+        db.select({ bookingId: stayTap.bookingId, what: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.bookingId, ids), inArray(stayTap.kind, ['arrived', 'left']), eq(stayTap.result, 'applied'))).orderBy(stayTap.tappedAt)
       ])
-    : [[], [], [], [], [], []]
+    : [[], [], [], [], [], [], []]
   const memberIds = m.plans.map(p => p.id)
   const [comments, places] = memberIds.length
     ? await Promise.all([
@@ -230,6 +231,8 @@ export async function exportGuest(q: string, by: string) {
         stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, ...l }) => b.organiser && arrival ? { ...l, arrival } : l),
         // What they ordered in their flat (#66), on their own bookings only
         orderedInTheFlat: b.organiser ? flatOrders.filter(o => o.bookingId === b.id).map(({ bookingId: _b, ...o }) => o) : [],
+        // When the host marked them in and out of the flat (#66)
+        arrivedAndLeft: b.organiser ? inOut.filter(o => o.bookingId === b.id).map(({ bookingId: _b, ...o }) => o) : [],
         payers: payers.filter(p => p.bookingId === b.id && mine(p.id)).map(({ id: _i, bookingId: _b, ...p }) => p),
         payments: pays.map(({ id: _i, bookingId: _b, payerId: _p, ...p }) => p),
         refunds: refunds.filter(r => r.bookingId === b.id && payIds.has(r.paymentId)).map(({ bookingId: _b, paymentId: _p, ...r }) => r),

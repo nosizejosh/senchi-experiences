@@ -54,10 +54,3 @@ export const hostStore = {
   missed: async (slug: string) => ((await run(['missed'], 'readonly', tx => tx.objectStore('missed').getAll() as IDBRequest<StoredTap[]>)) ?? []).filter(t => t.slug === slug),
   clearMissed: () => run(['missed'], 'readwrite', (tx) => { tx.objectStore('missed').clear(); return undefined })
 }
-
-/** Everything goes when someone signs out, from the host app or the back office */
-export const clearHostPhone = () => new Promise<void>((resolve) => {
-  if (typeof indexedDB === 'undefined') return resolve()
-  const r = indexedDB.deleteDatabase(HOST_DB)
-  r.onsuccess = r.onerror = r.onblocked = () => resolve()
-})

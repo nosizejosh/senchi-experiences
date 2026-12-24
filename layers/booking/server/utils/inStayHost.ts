@@ -5,7 +5,7 @@
  * cards and menu. docs/code/56-in-stay.md
  */
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import { booking, bookingLine, moneyAttention, organization, product, stayOrder, stayOrderItem, stayTap, stayUnit, theme } from '~~/server/database/schema'
+import { booking, bookingLine, moneyAttention, organization, paymentRefund, payoutItem, product, stayOrder, stayOrderItem, stayTap, stayUnit, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -14,6 +14,7 @@ import { CANT_WORDS, clampTap, forPeople, stayWindow, tapItem, type CantReason, 
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { raiseAttention } from './attention'
 import { refreshBookingTaxes } from './bookingTaxes'
+import { tellPartnerRefused } from './inStayOrders'
 import { newUnitCode } from './inStayPass'
 import { prepareRefund, sendRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
@@ -128,6 +129,9 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
     const [i] = await tx.select().from(stayOrderItem).where(eq(stayOrderItem.id, itemId)).for('update')
     if (!['new', 'seen', 'on_way'].includes(i!.status)) throw new BookingError(409, i!.status === 'done' ? 'This is done, so it can\'t be refused.' : 'This one is already refused.')
     if (b!.status !== 'paid') throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
+    // Its partner has been paid for it: the money is settled between people, not by a tap weeks later
+    const [settled] = await tx.select({ id: payoutItem.id }).from(payoutItem).where(eq(payoutItem.bookingLineId, i!.bookingLineId!)).limit(1)
+    if (settled) throw new BookingError(409, 'Its partner\'s payout has been made up, so ask 82Brands to refund it.')
     await tx.update(stayOrderItem).set({ status: 'cant', statusAt: now, cantReason: reason }).where(eq(stayOrderItem.id, itemId))
     await tx.execute(sql`insert into stay_tap (id, organization_id, booking_id, item_id, kind, tapped_at, result, by_user_id) values (gen_random_uuid(), ${organizationId}::uuid, ${b!.id}::uuid, ${itemId}::uuid, 'cant', ${now.toISOString()}::timestamptz, 'applied', ${by.userId}::uuid)`)
     await tx.update(bookingLine).set({ status: 'declined', declineReason: 'partner' }).where(eq(bookingLine.id, i!.bookingLineId!))
@@ -138,15 +142,17 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
     }
     await tx.update(booking).set({ totalPesewas: b!.totalPesewas! - i!.amountPesewas, inStayPesewas: b!.inStayPesewas - i!.amountPesewas }).where(eq(booking.id, b!.id))
     await refreshBookingTaxes(tx, b!.id)
-    return { code: b!.code, amount: i!.amountPesewas, label: i!.label }
+    return { code: b!.code, amount: i!.amountPesewas, label: i!.label, line: i!.bookingLineId! }
   })
   await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.in_stay_refused', targetType: 'booking', targetId: done.code, details: JSON.stringify({ item: itemId, product: done.label, reason, amountPesewas: done.amount }) })
+  await tellPartnerRefused(done.line, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   if (by.mayRefund) {
     try {
       await refundItem(organizationId, itemId, { userId: by.userId })
       return { code: done.code, amountPesewas: done.amount, refund: 'sent' as const }
     }
     catch (err) {
+      if ((err as { statusCode?: number }).statusCode === 502) return { code: done.code, amountPesewas: done.amount, refund: 'unclear' as const }
       console.error(`[in-stay] Refund for ${done.code} did not start: ${String((err as Error).message).slice(0, 160)}`)
     }
   }
@@ -154,15 +160,23 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
   return { code: done.code, amountPesewas: done.amount, refund: 'owed' as const }
 }
 
+/** A booking still owes a refused item's money while it stands or is over; once cancelled, the cancellation sent it (`planCancel()`) */
+const OWES = ['paid', 'completed'] as const
+
 /** Sends an item's money back (D287): exactly what was paid for it, from the payment that paid it, once. The route asks for an owner or admin with two-step sign-in */
 export async function refundItem(organizationId: string, itemId: string, by: { userId: string }) {
   const db = getAdminDB()
+  const [found] = await db.select({ bookingId: stayOrderItem.bookingId }).from(stayOrderItem).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.organizationId, organizationId))).limit(1)
+  if (!found) throw new BookingError(404, 'Order not found')
   const claimed = await db.transaction(async (tx) => {
+    // The booking first, as cancelling does: a cancellation counts what is owed here, so it must not go back twice
+    await tx.execute(sql`select id from booking where id = ${found.bookingId}::uuid for update`)
     const [i] = await tx.select().from(stayOrderItem).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.organizationId, organizationId))).for('update')
     if (!i) throw new BookingError(404, 'Order not found')
     if (i.status !== 'cant') throw new BookingError(409, 'Only something the host can\'t do is refunded here.')
     if (i.refundId) throw new BookingError(409, 'This is already on its way back.')
-    const [o] = await tx.select({ paid: stayOrder.appliedPaymentId, code: booking.code }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
+    const [o] = await tx.select({ paid: stayOrder.appliedPaymentId, code: booking.code, status: booking.status }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
+    if (!(OWES as readonly string[]).includes(o!.status)) throw new BookingError(409, 'This booking was cancelled, which already decided what goes back, this included.')
     const prepared = await prepareRefund(tx, o!.paid!, { amountPesewas: i.amountPesewas, reason: 'partner_declined', userId: by.userId })
     await tx.update(stayOrderItem).set({ refundId: prepared.refundId }).where(eq(stayOrderItem.id, i.id))
     return { prepared, code: o!.code }
@@ -171,6 +185,13 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
     await sendRefund(claimed.prepared, { reason: 'partner_declined', userId: by.userId })
   }
   catch (err) {
+    const status = (err as { statusCode?: number }).statusCode
+    if (!(err instanceof BookingError) && !(status && status >= 400 && status < 500)) {
+      // No clear answer: Paystack may have sent it. Kept as on its way, and a person checks before anyone sends it again
+      await db.update(paymentRefund).set({ status: 'pending' }).where(eq(paymentRefund.id, claimed.prepared.refundId))
+      await raiseAttention({ kind: 'refund_not_started', key: `in_stay_unclear:${claimed.prepared.refundId}`, bookingCode: claimed.code, reference: claimed.prepared.reference, amountPesewas: claimed.prepared.amount, detail: 'Paystack gave no clear answer to this refund for an in-stay order. Look for it in Paystack before sending it again.' })
+      throw new BookingError(502, 'Paystack didn\'t answer clearly, so it may have gone. 82Brands is checking; don\'t send it again.')
+    }
     // Paystack refused: owed again, so it can be sent once that is sorted out
     await db.update(stayOrderItem).set({ refundId: null }).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.refundId, claimed.prepared.refundId)))
     throw err
@@ -184,7 +205,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, organizationId)
   const rows = await getAdminDB().select({ i: stayOrderItem, paidAt: stayOrder.paidAt, unit: stayUnit.label, code: booking.code, who: booking.contactName }).from(stayOrderItem)
     .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId))
-    .where(and(eq(stayOrderItem.organizationId, organizationId), eq(booking.status, 'paid'), sql`(${stayOrderItem.status} in ('new', 'seen', 'on_way') or (${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null))`))
+    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`((${booking.status} = 'paid' and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null))`))
     .orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime)).limit(100)
   const today = isoDay(now)
   const STATE: Record<string, string> = { new: 'not seen yet', seen: 'seen', on_way: 'on its way' }
