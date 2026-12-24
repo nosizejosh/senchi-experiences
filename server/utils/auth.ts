@@ -266,6 +266,8 @@ export const createBetterAuth = () => betterAuth({
       if (ctx.path === '/admin/remove-user') {
         throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
       }
+      // No address of one's own at sign-up either (#501): it would load in teammates' browsers
+      if (ctx.path === '/sign-up/email' && ctx.body?.image != null) throw new APIError('BAD_REQUEST', { message: 'Add your photo in Settings → Profile once you\'re in' })
       if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return

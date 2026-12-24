@@ -28,13 +28,14 @@ export default defineEventHandler(async (event) => {
   }
   const [row] = await db.select({ image: userTable.image }).from(userTable).where(eq(userTable.id, userId)).limit(1)
   if (row?.image !== address) throw notFound()
+  // The browser asks again each time, so signing out, or a photo taken off, ends it at once; the same photo isn't sent twice
+  setHeaders(event, { 'cache-control': 'private, no-cache', 'etag': `"${key.split('/').pop()}"` })
+  if (getHeader(event, 'if-none-match') === `"${key.split('/').pop()}"`) return sendNoContent(event, 304)
   const bytes = await (await orgFileStorage()).read(key)
   if (!bytes) throw notFound()
   setHeaders(event, {
     'content-type': 'image/webp',
-    'x-content-type-options': 'nosniff',
-    // A new photo is a new address, so this one never changes; an hour, so one taken off goes from browsers too
-    'cache-control': 'private, max-age=3600'
+    'x-content-type-options': 'nosniff'
   })
   return bytes
 })

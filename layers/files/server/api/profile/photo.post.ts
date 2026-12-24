@@ -15,6 +15,8 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
   setHeader(event, 'cache-control', 'private, no-store')
   if (!allowRequest(`staff-photo:${user.id}`, 10, 60_000)) throw createError({ statusCode: 429, statusMessage: STAFF_PHOTO_WORDS.often })
+  // A body that doesn't say its size can't be refused before it's all in memory; every browser says it
+  if (!getHeader(event, 'content-length')) throw createError({ statusCode: 411, statusMessage: STAFF_PHOTO_WORDS.size })
   // Refuse a big body before reading it into memory (the form adds a little around the file)
   if (Number(getHeader(event, 'content-length') ?? 0) > STAFF_PHOTO_MAX_BYTES + 64 * 1024) throw createError({ statusCode: 413, statusMessage: STAFF_PHOTO_WORDS.size })
   const files = ((await readMultipartFormData(event)) ?? []).filter(p => p.filename && p.data?.length)

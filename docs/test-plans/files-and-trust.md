@@ -324,7 +324,7 @@ Signed in to Senchi Retreat, with a teammate signed in on another browser. Have 
 ### H4. Change it, then remove it · 3 min · backoffice
 **Steps:** **Change photo** to the PNG. Then **Remove**.
 
-**Expected:** The new one shows at once. After Remove: "Photo removed", and your initials show here and in the menu. (Your teammate may see the old one for up to an hour.)
+**Expected:** The new one shows at once. After Remove: "Photo removed", and your initials show here and in the menu. Your teammate sees the change when they reload.
 
 ### H5. Someone outside your organisations · 3 min · sysadmin
 **Steps:** With a photo on, copy its address (right-click → Copy image address). Open it signed out, then signed in as someone in no organisation you're in.

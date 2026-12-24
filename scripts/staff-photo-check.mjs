@@ -114,6 +114,8 @@ try {
   check(s.status === 400, `no file → 400 (${s.status})`)
   s = await as(ama, '/api/auth/update-user', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: 'https://tracker.example/x.png' }) })
   check(s.status === 400, `an address of one's own through update-user is still refused (${s.status})`)
+  s = await as(null, '/api/auth/sign-up/email', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: `photo-${randomUUID().slice(0, 6)}@example.com`, password: randomUUID(), name: 'Photo check', image: `/api/people/${ama.id}/photo/${randomUUID()}` }) })
+  check(s.status === 400 && /Settings → Profile/.test(await s.text()), `nor through sign-up (${s.status})`)
   check(await imageOf(ama.id) === null && kept(ama.id).length === 0, 'nothing was saved by any of them')
 
   console.log('== a photo: drawn again, small, upright, nothing hidden')
@@ -124,6 +126,13 @@ try {
   const bytes = Buffer.from(await seen.arrayBuffer())
   const m = await sharp(bytes).metadata()
   check(seen.status === 200 && seen.headers.get('content-type') === 'image/webp' && seen.headers.get('x-content-type-options') === 'nosniff' && /private/.test(seen.headers.get('cache-control') ?? ''), `a teammate sees it: WebP, nosniff, private (${seen.status} ${seen.headers.get('content-type')})`)
+  const again = await as(kofi, first, { headers: { 'if-none-match': seen.headers.get('etag') } })
+  const gone = await as(null, first, { headers: { 'if-none-match': seen.headers.get('etag') } })
+  check(/no-cache/.test(seen.headers.get('cache-control')) && again.status === 304 && gone.status === 401, `the browser asks each time: not sent twice, and refused once signed out (${again.status} ${gone.status})`)
+  // Somebody else's address on your record (as sign-up once allowed) never deletes their copy
+  await db.query('UPDATE "user" SET image = $2 WHERE id = $1', [kofi.id, first])
+  await as(kofi, '/api/profile/photo', { method: 'DELETE' })
+  check((await as(kofi, first)).status === 200 && kept(ama.id).length === 1, 'removing a photo never deletes someone else\'s copy')
   check(m.format === 'webp' && m.width === 256 && m.height === 256 && bytes.length < 40_000, `256 × 256, ${bytes.length} bytes`)
   check(!m.exif && !m.orientation && !bytes.includes('HIDDEN-NAME'), 'no hidden data: no place, no name, no turn left to apply')
   const px = async (x, y) => [...await sharp(bytes).extract({ left: x, top: y, width: 1, height: 1 }).removeAlpha().raw().toBuffer()]

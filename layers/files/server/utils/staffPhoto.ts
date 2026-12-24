@@ -61,18 +61,29 @@ async function swapStaffPhoto(userId: string, photo: Buffer | null): Promise<str
     if (key) await storage!.delete(key).catch(() => {})
     throw err
   }
-  await deleteStaffPhoto(row?.image)
+  await deleteStaffPhoto(userId, row?.image)
   return image
 }
 
-/** Deletes a photo's stored copy; nothing for no photo or a Google one. Never throws: what's left behind is unreachable, and logged by key only */
-export async function deleteStaffPhoto(image: string | null | undefined): Promise<void> {
+/**
+ * Deletes a person's own stored photo; nothing for no photo, a Google one, or
+ * an address that names somebody else's (only this person's copies are theirs
+ * to lose). Tried three times. Never throws: what's left behind is
+ * unreachable, and logged by its key so it can be cleared by hand.
+ */
+export async function deleteStaffPhoto(userId: string, image: string | null | undefined): Promise<void> {
   const key = staffPhotoKey(image)
-  if (!key) return
-  try {
-    await (await orgFileStorage()).delete(key)
-  }
-  catch (e) {
-    console.warn(`[staff-photo] ${key} not deleted: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+  if (!key?.startsWith(`people/${userId}/`)) return
+  for (let tries = 1; ; tries++) {
+    try {
+      return await (await orgFileStorage()).delete(key)
+    }
+    catch (e) {
+      if (tries < 3) {
+        await new Promise(r => setTimeout(r, 250 * tries))
+        continue
+      }
+      return console.warn(`[staff-photo] ${key} not deleted: ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
   }
 }
