@@ -61,9 +61,11 @@ try {
   const twoStep = on => q(`UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1`, [me.id, on])
   const host = await one(`SELECT id FROM organization WHERE slug = 'senchi'`)
   await admin('POST', '/api/auth/admin/create-user', { email: memberEmail, password: PASSWORD, name: 'Price member', role: 'user' }, from())
-  await q(`UPDATE "user" SET email_verified = true, two_factor_enabled = true WHERE email = $1`, [memberEmail])
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [memberEmail])
   await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), $1, id, 'member', now() FROM "user" WHERE email = $2`, [host.id, memberEmail])
   await member('POST', '/api/auth/sign-in/email', { email: memberEmail, password: PASSWORD }, from())
+  // Turned on once signed in: there is no app behind it to answer with
+  await q(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [memberEmail])
 
   console.log('== a draft\'s first price asks for nothing')
   await twoStep(false)
