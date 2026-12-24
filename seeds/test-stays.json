@@ -248,5 +248,149 @@
         "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
       }
     }
-  ]
+  ],
+  "inStayComment": "What guests order from the QR card in a Senchi flat (#66, D284), as test items on the in-stay menu only, so no public page, plan or API shows them. Prices are the brief's add-ons (breakfast GH₵150 a person, chef dinner GH₵250 a person, celebration set-up from GH₵1,200, Accra transfer GH₵1,200 a car), marked estimates; notice and times are placeholders until the host is chosen. The flats named here get a card.",
+  "inStay": {
+    "units": [
+      {
+        "product": "senchi-f2",
+        "label": "F2"
+      },
+      {
+        "product": "senchi-f3",
+        "label": "F3"
+      }
+    ],
+    "menu": [
+      {
+        "slug": "in-flat-breakfast",
+        "kind": "meal",
+        "name": "Breakfast",
+        "description": "Brought to your porch: eggs, bread, fruit and tea or coffee.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 14700,
+        "markupPercent": 0,
+        "guestPricePesewas": 15000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "07:30",
+              "08:30",
+              "09:30"
+            ],
+            "capacityPerSlot": 8
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-chef-dinner",
+        "kind": "meal",
+        "name": "Chef dinner in your flat",
+        "description": "Cooked for you in your own kitchen.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 24500,
+        "markupPercent": 0,
+        "guestPricePesewas": 25000,
+        "noticeHours": 4,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "18:30",
+              "19:00",
+              "19:30"
+            ],
+            "capacityPerSlot": 4
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-celebration",
+        "kind": "add_on",
+        "name": "Celebration set-up",
+        "description": "Flowers, candles and a cake on the table.",
+        "priceBasis": "group",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 6,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "17:00",
+              "20:00"
+            ],
+            "capacityPerSlot": 1
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-car-to-accra",
+        "kind": "transfer",
+        "name": "Car back to Accra",
+        "description": "A car for up to 4, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 2
+          }
+        ]
+      }
+    ]
+  }
 }
