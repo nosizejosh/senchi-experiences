@@ -20,9 +20,16 @@ function formatDate (date: Date | string | undefined) {
   return new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-const error = useRoute().query?.error
+// Google brings them back here, linked or refused (#367); Better-Auth adds ?error= when it refused
+const route = useRoute()
+const linkGoogle = () => client.linkSocial({ provider: 'google', callbackURL: route.path, errorCallbackURL: route.path })
 onMounted(() => {
-  if (error) toast.add({ color: 'error', title: `${error}` })
+  if (!route.query.error) return
+  toast.add({
+    color: 'error',
+    title: t('profile.linkFailed'),
+    description: route.query.error === 'email_does_not_match' ? t('profile.linkOtherEmail', { email: user.value?.email ?? '' }) : t('profile.linkTryAgain')
+  })
 })
 </script>
 
@@ -95,7 +102,7 @@ onMounted(() => {
             <UButton v-if="hasGoogle" color="neutral" variant="outline" icon="i-simple-icons-google" trailing-icon="i-lucide-check" disabled>
               {{ t('profile.linkedGoogle') }}
             </UButton>
-            <UButton v-else color="neutral" icon="i-simple-icons-google" @click="client.linkSocial({ provider: 'google' })">
+            <UButton v-else color="neutral" icon="i-simple-icons-google" @click="linkGoogle()">
               {{ t('profile.linkGoogle') }}
             </UButton>
           </div>
