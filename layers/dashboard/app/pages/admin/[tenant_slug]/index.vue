@@ -106,8 +106,11 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
           <HomePlatformLatest :figures="platformFigures" />
         </template>
       </template>
-      <PartnerHome v-else-if="partnerOnly" :slug="String(tenantSlug)" />
-      <HomeApplication v-else-if="applying" :slug="String(tenantSlug)" :status="profile!.application!.status" />
+      <template v-else-if="partnerOnly">
+        <HomeFirstSteps v-if="profile?.application" :slug="String(tenantSlug)" partner />
+        <PartnerHome :slug="String(tenantSlug)" />
+      </template>
+      <HomeApplication v-else-if="applying" :slug="String(tenantSlug)" :status="profile!.application!.status" :kind="profile!.application!.kind" />
       <UCard v-else>
         <p class="text-sm text-muted">
           {{ isPlatform ? "82Brands' figures across all hosts show here for sys-admins." : "Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages." }}
