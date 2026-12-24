@@ -16,6 +16,8 @@ export interface StayCalendarSpan {
   /** A booking here: its code, and whether the guest is still paying */
   code?: string
   paying?: boolean
+  /** More than one room for it, in a stay that sells several */
+  rooms?: number
   /** A night there: a booking, a date closed by hand, or a channel that doesn't say */
   kind?: NightKind
 }
@@ -52,7 +54,7 @@ export function joinNights<T extends { key: string, date: string }>(nights: T[])
 
 /**
  * A stay's rows for a table, a cell to a run of nights. One row is enough
- * while each night has one party; a night sold twice gets a row for each, so
+ * while each night has one party; a night with two gets a row for each, so
  * neither hides the other, ours first when they start together. The first row says why its empty nights are empty.
  */
 export function stayRows(spans: StayCalendarSpan[], states: Record<string, StayNightState>, from: string, days: number): StayCalendarCell[][] {
@@ -63,10 +65,12 @@ export function stayRows(spans: StayCalendarSpan[], states: Record<string, StayN
     if (free) free.push(s)
     else rows.push([s])
   }
+  // A night someone is in, on any row, isn't "open" on another
+  const inUse = (d: string) => rows.some(r => r.some(s => s.from <= d && s.to > d))
   return (rows.length ? rows : [[]]).map((row, i) => {
     const cells: StayCalendarCell[] = []
     const empty = (until: string, d: string) => {
-      for (; d < until; d = addDays(d, 1)) cells.push({ from: d, nights: 1, ...(i === 0 ? { state: states[d] ?? 'open' } : {}) })
+      for (; d < until; d = addDays(d, 1)) cells.push({ from: d, nights: 1, ...(i === 0 && !inUse(d) ? { state: states[d] ?? 'open' } : {}) })
     }
     let at = from
     for (const s of row) {
@@ -84,7 +88,7 @@ export function stayRows(spans: StayCalendarSpan[], states: Record<string, StayN
 /** The whole of a cell in words, for its label and a pointer resting on it */
 export function spanWords(s: StayCalendarSpan, day: (iso: string) => string): string {
   const when = `${day(s.from)} to ${day(s.to)}`
-  if (s.via === 'here') return `${s.label}, ${s.code}, ${when}${s.paying ? ', paying now' : ''}`
+  if (s.via === 'here') return `${s.label}, ${s.code}, ${when}${s.rooms ? `, ${s.rooms} rooms` : ''}${s.paying ? ', held until they pay' : ''}`
   const what = s.kind === 'booking' ? `Booked on ${s.label}` : s.kind === 'closed' ? `Closed by hand on ${s.label}` : `Booked or closed on ${s.label}`
   return `${what}, ${when}`
 }

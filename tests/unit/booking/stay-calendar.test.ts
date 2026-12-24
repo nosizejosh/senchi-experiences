@@ -16,9 +16,9 @@ describe('the stay calendar (#145, D324)', () => {
     expect(shape(rows)).toEqual(['open closed SNCH-A×2 Airbnb×2 shared'])
     expect(rows[0]!.reduce((n, c) => n + c.nights, 0)).toBe(7)
   })
-  it('shows a night sold twice as two rows, neither hidden', () => {
+  it('shows a night with two parties as two rows, neither hidden and never read out as open', () => {
     const rows = stayRows([here('2028-04-02', '2028-04-04'), air('2028-04-03', '2028-04-05')], {}, '2028-04-01', 5)
-    expect(shape(rows)).toEqual(['open SNCH-A×2 open open', '- - Airbnb×2 -'])
+    expect(shape(rows)).toEqual(['open SNCH-A×2 - open', '- - Airbnb×2 -'])
   })
   it('cuts what starts before and goes on after, and leaves out what is outside', () => {
     expect(shape(stayRows([here('2028-03-20', '2028-04-20')], {}, '2028-04-01', 5))).toEqual(['<SNCH-A×5>'])
@@ -26,7 +26,8 @@ describe('the stay calendar (#145, D324)', () => {
   })
   it('says who and when in words, and what a channel can\'t say', () => {
     const d = (x: string) => x
-    expect(spanWords({ ...here('2028-04-02', '2028-04-04'), paying: true }, d)).toBe('Ama, SNCH-A, 2028-04-02 to 2028-04-04, paying now')
+    expect(spanWords({ ...here('2028-04-02', '2028-04-04'), paying: true }, d)).toBe('Ama, SNCH-A, 2028-04-02 to 2028-04-04, held until they pay')
+    expect(spanWords({ ...here('2028-04-02', '2028-04-04'), rooms: 2 }, d)).toBe('Ama, SNCH-A, 2028-04-02 to 2028-04-04, 2 rooms')
     expect(spanWords({ ...air('2028-04-02', '2028-04-03'), label: 'Booking.com', via: 'booking', kind: 'unclear' }, d)).toBe('Booked or closed on Booking.com, 2028-04-02 to 2028-04-03')
   })
 })

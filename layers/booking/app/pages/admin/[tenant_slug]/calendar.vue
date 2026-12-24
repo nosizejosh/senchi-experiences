@@ -24,10 +24,11 @@ const toast = useToast()
 const slug = computed(() => route.params.tenant_slug as string)
 useHead({ title: 'Calendar' })
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A real date: 31 February in the address would leave the page with nothing to show */
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
 /** The table's width in the template is the first column and this many nights of 2.75rem */
 const DAYS = 28
-const from = ref(typeof route.query.from === 'string' && DAY.test(route.query.from) ? route.query.from : undefined)
+const from = ref(isDay(route.query.from) ? route.query.from : undefined)
 watch(from, v => router.replace({ query: v ? { from: v } : {} }))
 const { data, error, status, refresh } = await useFetch<Answer>(() => `/api/host/${slug.value}/calendar`, { query: computed(() => ({ days: DAYS, ...(from.value ? { from: from.value } : {}) })) })
 
@@ -48,7 +49,7 @@ const months = computed(() => {
 const weekend = (iso: string) => [5, 6].includes(new Date(`${iso}T00:00:00Z`).getUTCDay())
 const range = computed(() => data.value ? `${words(data.value.from, { day: 'numeric', month: 'short' })} to ${words(plus(data.value.from, data.value.days - 1), { day: 'numeric', month: 'short', year: 'numeric' })}` : '')
 const go = (n: number) => { from.value = plus(data.value!.from, n) }
-const jump = computed({ get: () => data.value?.from ?? '', set: (v: string) => { if (DAY.test(v)) from.value = v } })
+const jump = computed({ get: () => data.value?.from ?? '', set: (v: string) => { if (isDay(v)) from.value = v } })
 
 const open = computed(() => data.value?.clashes.filter(c => !c.handled) ?? [])
 /** Every party in the night is in the picture, so red goes on the nights, not on one of the two */
@@ -127,7 +128,7 @@ async function handled(id: string) {
         <p v-if="!data.stays.length" class="rounded-lg border border-default p-4 text-sm text-muted">No stays yet. Add one in Catalogue, priced by the night.</p>
         <div v-else class="relative overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" :aria-label="`Stays by night, ${range}`">
           <table class="w-[85rem] table-fixed border-separate border-spacing-0 text-xs sm:w-[90rem]">
-            <caption class="sr-only">Each row is a stay, each column a night. A stay with a night sold twice has a row for each party.</caption>
+            <caption class="sr-only">Each row is a stay, each column a night. A stay with two parties on one night has a row for each.</caption>
             <colgroup>
               <col class="w-32 sm:w-52">
               <col v-for="n in nights" :key="n" class="w-11">
@@ -161,7 +162,7 @@ async function handled(id: string) {
                     class="flex h-8 items-center gap-1 overflow-hidden px-1.5 font-medium" :class="[look(c), c.before ? 'rounded-l-none' : 'rounded-l-md', c.after ? 'rounded-r-none' : 'rounded-r-md', isTwice(s.id, c) ? 'outline-2 -outline-offset-2 outline-error' : '']"
                   >
                     <UIcon v-if="isTwice(s.id, c)" name="i-lucide-triangle-alert" class="size-3.5 shrink-0" />
-                    <span class="truncate">{{ c.span.label }}</span>
+                    <span class="truncate">{{ c.span.label }}{{ c.span.rooms ? ` · ${c.span.rooms} rooms` : '' }}</span>
                   </NuxtLink>
                   <template v-else-if="c.state">
                     <span class="sr-only">{{ STATE[c.state] }}</span>
@@ -175,7 +176,7 @@ async function handled(id: string) {
 
         <ul class="flex flex-wrap gap-x-4 gap-y-2 text-xs" aria-label="What the colours mean">
           <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.here" /> Booked here</li>
-          <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.paying" /> Paying now</li>
+          <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.paying" /> Held until they pay</li>
           <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.airbnb" /> Airbnb</li>
           <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.booking" /> Booking.com, booked or closed</li>
           <li class="flex items-center gap-1.5"><span class="h-4 w-6 rounded" :class="LOOK.other" /> Another channel</li>
