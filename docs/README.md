@@ -44,10 +44,13 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 25. [Taxes: what's in a price, what guests see, and withholding on payouts](manual/30-taxes.md)
 26. [Companies: rate cards and invoices](manual/31-companies-and-invoices.md) (hosts)
 27. [The concierge: switching it on, its budget, and reading what it said](manual/32-concierge.md)
-28. [Your brand on your pages](manual/36-host-brand.md) (hosts)
-28. [WhatsApp: switching it on, the messages, and answering guests in the Inbox](manual/35-whatsapp.md)
-28. [In-stay ordering and the host app: the card in each flat, orders, no signal](manual/37-in-stay-ordering.md) (hosts)
-29. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+28. [Signing up to sell your stays and experiences](manual/33-signing-up-to-sell.md) (applicants, hosts, partners)
+29. [Writing and changing your experiences](manual/34-your-experiences.md) (partners, hosts)
+30. [WhatsApp: switching it on, the messages, and answering guests in the Inbox](manual/35-whatsapp.md)
+31. [Your brand on your pages](manual/36-host-brand.md) (hosts)
+32. [In-stay ordering and the host app: the card in each flat, orders, no signal](manual/37-in-stay-ordering.md) (hosts)
+33. [Treasure trails and Look around](manual/38-treasure-trails.md) (hosts, partners)
+34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
