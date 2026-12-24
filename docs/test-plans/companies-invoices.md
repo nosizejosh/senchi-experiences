@@ -287,6 +287,11 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** No email. The Company card says "Reminder before the due day not sent: the company has no billing email." Add the address again: the reminder goes within the hour.
 
+### F13. Put on credit late · 4 min · sysadmin
+**Steps:** On another booking on credit with money left, set its due day (`credit_due_on` and `balance_due_date`) to 2 days from today and `on_credit_at` to yesterday, in staging's Supabase table editor. After 08:00, wait two minutes and open the booking.
+
+**Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
