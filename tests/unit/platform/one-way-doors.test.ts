@@ -357,3 +357,20 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
   })
 })
+
+describe('the guard knows what sends and what moves money (#715, #723)', () => {
+  it('every function in server/utils that sends a message is one the docs guard labels', () => {
+    const { lines } = (DOORS as Array<{ door: string, lines: RegExp }>).find(d => d.door === 'Messages to real people')!
+    const senders = readdirSync(join(root, 'server/utils')).filter(f => f.endsWith('.ts')).flatMap(f =>
+      readFileSync(join(root, 'server/utils', f), 'utf8').split(/^export async function /m).slice(1)
+        .filter(fn => /\b(sendSms|sendWhatsApp|sendPush|sendTemplate|sendToPhone|coverBySms|sendEmail)\s?\(|emails\.send\(/.test(fn.split(/^\}/m)[0]!))
+        .map(fn => /^\w+/.exec(fn)![0]))
+    // If the scan finds none, it is broken, not the code
+    expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
+    expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
+  })
+  it('in-stay orders, their refunds and cancelling a booking are money', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
+  })
+})
