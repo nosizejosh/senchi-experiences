@@ -256,7 +256,7 @@ try {
   check(rem?.before?.status === 'held' && !rem.after, `with one added, it goes within the hour, held in the outbox here (${JSON.stringify(rem)})`)
   check(await runs() && (await reminders(c.code))?.before?.at === rem?.before?.at, 'a later run sends no second one')
   await db.query('UPDATE booking SET credit_due_on = current_date - 1, balance_due_date = current_date - 1 WHERE code = $1', [c.code])
-  rem = await until(c.code, x => x?.after)
+  rem = await until(c.code, x => x?.after && x.after.status !== 'sending')
   check(rem?.after?.status === 'held' && !!rem.before, `the day after the due day: the second one (${JSON.stringify(rem?.after)})`)
   check(await reminders(a.code) === null, 'a paid booking gets none')
   const told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 AND created_at > $2 ORDER BY created_at`, [c.code, since])).rows
