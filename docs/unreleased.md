@@ -10,3 +10,12 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Weekday, weekend and peak prices for stays** <!-- for: tester, host, partner -->
+- A stay can cost more on weekend nights and on peak dates. Set the rates, the nights and the dates in Catalogue → the stay → Weekend and peak nights; guests see "from" and what each night costs, and their price adds up night by night ([Catalogue](manual/09-catalogue.md)).
+- F2 and F3 (test listings) now cost GH₵704 a night, GH₵880 on Friday and Saturday nights and GH₵1,115 on peak dates.
+- Partners are paid each night at the rate it had when the guest booked.
+
+**Retest**
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B
