@@ -40,6 +40,13 @@ How to write it:
 **System → Bookings: a booking on credit is cancelled**
 - A new setting: Finance settles it by hand (the default, as today), or the app invoices the cancellation charge its terms keep, due by the company's net days, and lists the bank transfers to pay back, which a sys-admin records once sent. Agree the invoice and its taxes with Finance before switching it on (#632, D293). Plan: companies and invoices, J new.
 
+**Weather changes for groups** <!-- for: tester, host -->
+- A group paying in shares can keep its day dry too, once 82Brands switches it on: the organiser asks, and either pays what is more or each person pays their part on the group's plan. If a part is missing in time, nothing changes and every part goes back; a cheaper change gives each their own money back (#642, D294).
+
+**System → Weather**
+- **Groups paying in shares** now has its choices: not offered (the default, as today), the organiser pays what is more, or each pays their part. Plan: weather, I new; H1 and H3 changed (sys-admin).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
+- [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)

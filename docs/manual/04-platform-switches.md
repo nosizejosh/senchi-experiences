@@ -108,12 +108,14 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Setting | Default | Range |
 | --- | --- | --- |
 | A payment after the deadline, or a second one for the same change | Refund it in full by itself | Refund by itself, or raise it for the host to refund |
-| Groups paying in shares | Not offered: ask a person | Offered waits for #642 |
+| Groups paying in shares | Not offered: ask a person | Not offered; offered, with the organiser paying what is more; or offered, with each paying their part by their share (#642, D294) |
 | Time to pay a dearer change after the last yes | 24 hours | 1 to 72 hours |
 | …but never later than this before the stop | 2 hours | 0 to 24 hours |
 | What a swap gives back for the dropped stop | Its own terms on the day | Its own terms, always in full (the host bears it), or a set percentage (0 to 100%) |
 | Indoor swaps offered | 3 | 0 (off) to 5 |
 | Times a stop can move to the next day | 1 | 0 (off) to 2 |
+
+**Groups paying in shares:** when each pays their part, the change goes ahead only once every part is in. If one is missing at the deadline, nothing changes and every part goes back by itself. A cheaper change always gives each payer back their own part, whichever you choose.
 
 **Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
 

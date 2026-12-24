@@ -291,7 +291,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 **Steps:**
 1. In the platform organisation, open **System → Weather**.
 
-**Expected:** a **Weather changes** card with seven settings, each with "Default …" under it: **A payment after the deadline, or a second one for the same change**: Refund it in full by itself; **Groups paying in shares**: Not offered: ask a person (**Offered** greyed out, "waits for #642"); **Time to pay a dearer change after the last yes**: 24 hours (1 hour to 72 hours); **…but never later than this before the stop**: 2 hours (0 hours to 24 hours); **What a swap gives back for the dropped stop**: Its own terms on the day; **Indoor swaps offered**: 3 (0 to 5); **Times a stop can move to the next day**: 1 (0 to 2). **Review and save** is greyed out and it says "Nothing changed". **History (0)** opens to "No changes yet: these are the defaults."
+**Expected:** a **Weather changes** card with seven settings, each with "Default …" under it: **A payment after the deadline, or a second one for the same change**: Refund it in full by itself; **Groups paying in shares**: Not offered: ask a person (or **Offered: the organiser pays what is more**, or **Offered: each pays their part of what is more**); **Time to pay a dearer change after the last yes**: 24 hours (1 hour to 72 hours); **…but never later than this before the stop**: 2 hours (0 hours to 24 hours); **What a swap gives back for the dropped stop**: Its own terms on the day; **Indoor swaps offered**: 3 (0 to 5); **Times a stop can move to the next day**: 1 (0 to 2). **Review and save** is greyed out and it says "Nothing changed". **History (0)** opens to "No changes yet: these are the defaults."
 
 ### H2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -300,7 +300,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 
 **Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". The audit log has **rules.settings_changed** for rules.weather.
 
-### H3. Bounds, and choices not open yet · 3 min · sysadmin
+### H3. Bounds, and a choice that shows a field · 3 min · sysadmin
 **Steps:**
 1. Try to type 73 in **Time to pay**, 6 in **Indoor swaps offered** and 3 in **Times a stop can move**.
 2. Pick **What a swap gives back** → **A set percentage**.
@@ -380,3 +380,50 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 3. Mark it over the line again (or wait for the next run with the low line), and open **Keep <day> dry**.
 
 **Expected:** after the first move the next day is offered again, on the trip's last day with one more night at the stay. Set back to 1: "It has moved once already." and no next day.
+
+## I. A group paying in shares (#642, D294)
+
+Worked out with `scripts/weather-shares-check.mjs`, `tests/unit/booking/weather-shares.test.ts` and the production build, 24 Dec 2026. Expected amounts are for a cruise at GH₵263 a person and an indoor class at GH₵100 a person, for three people.
+
+### I0. A group's booking · 20 min · sysadmin
+**Steps:**
+1. In Catalogue, set the test cruise (0) to GH₵263 a person and the test cooking class (01) to GH₵100, both at 14:00.
+2. As in the groups plan, share a plan of 3 people for a day trip 5 days ahead with only the cruise, have the other two join and tap **I'm coming** (Ghana numbers on the allowlist get the texts), then book it, split it equally and pay all three shares of GH₵263.
+3. Wait for the next hour's run so the cruise shows its forecast over the line. Do this for three groups, **S1**, **S2** and **S3**.
+
+**Expected:** each booking is **Paid in full**, GH₵789.
+
+### I1. Not offered by default · 2 min · guest
+**Steps:** Open S1's booking page as the organiser.
+
+**Expected:** The cruise's forecast, with no **Keep <day> dry**.
+
+### I2. The organiser pays · 8 min · sysadmin
+**Steps:** Set System → Weather, **Groups paying in shares** to **Offered: the organiser pays what is more**. As S1's organiser, pick the class, ask, and record Senchi's yes on the booking's page. Open S1's plan as another member. Then pay as the organiser.
+
+**Expected:** The choice says "GH₵300 more · you pay it once they say yes". Once held: **Pay GH₵300**. The other member has nothing to pay. After paying: the class is in place of the cruise, the total is GH₵1,089, and the plan shows shares of GH₵563, GH₵263 and GH₵263, all **Paid**, and "Changed for the weather: …".
+
+### I3. Each pays their part · 12 min · guest
+**Steps:** (82Brands sets **Offered: each pays their part of what is more** first.) As S2's organiser, ask for the class; Senchi says yes. Read the text the other two get. One of them opens the plan and pays. Look at the booking page and the plan. The other pays, then the organiser.
+
+**Expected:** The choice says "GH₵300 more · each of you pays a part once they say yes; yours is GH₵100". The text: "… Your part is GH₵100 by <time>, or nothing changes." The plan shows who has paid, with only your own amount (the organiser sees all). After one part the day hasn't changed, and their receipt says it is their part of a weather change. After the third: the class is in, GH₵363 each, GH₵1,089 in all.
+
+### I4. The organiser pays what is left · 6 min · guest
+**Steps:** On another group like S2, after one member has paid, tap **Pay everything left, GH₵200** as the organiser and pay.
+
+**Expected:** The change goes ahead at once. The shares: GH₵463 for the organiser, GH₵363 for the one who paid, GH₵263 for the one paid for.
+
+### I5. A part missing · 10 min · sysadmin
+**Steps:** On another group like S2, have one member pay their part. In staging's Supabase table editor, set the change's `hold_until` to a minute ago. Wait three minutes.
+
+**Expected:** The cruise stays, the total and the shares are as they were, and that member's GH₵100 is refunded by itself, once. The organiser is told "Not every part came in time …". Staff see nothing to refund.
+
+### I6. A cheaper change · 8 min · sysadmin
+**Steps:** Set **What a swap gives back** to **Always in full**. As S3's organiser, ask for the class, record the yes, then tap **Send** on the booking's **Weather changes** card.
+
+**Expected:** "GH₵489 less · back to each of you by your share". On the yes it applies at once: GH₵300 in all, GH₵100 each, still **Paid in full**. Sending gives GH₵163 back to each of the three, on their own payment, once.
+
+### I7. Put it back · 1 min · sysadmin
+**Steps:** Set both settings back to their defaults.
+
+**Expected:** Saved. Changes already asked keep the choice they were asked under.
