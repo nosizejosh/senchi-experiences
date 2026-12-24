@@ -2011,7 +2011,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas and first days** (10 cards; Tuesday, Friday, Friday, Saturday). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas** (10 cards). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**
@@ -2036,7 +2036,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 ### AM5. An occasion's first day · 3 min · guest
 **Steps:**
-1. Set **A business trip starts on** to Thursday (reason "AM5").
+1. In **System → Themes**, Edit **Business trip**, open **Status**, set **Plans start on** to Thursday, then **Review and publish**.
 2. Open `/plan/business-trip` in a private window (no plan saved on the phone).
 
 **Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday".
