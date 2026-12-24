@@ -156,6 +156,17 @@ describe('launch partners seed (#23)', () => {
     }
   })
 
+  it('no theme\'s wording promises an add-on that is waiting for a partner (#94)', () => {
+    const words: Record<string, RegExp> = { 'photographer': /photograph/i, 'branded-banner': /banner/i, 'food-trays': /food.?trays?/i, 'laundry': /laundry/i }
+    for (const key of partnersFile.addOnsWithoutPartner as string[]) {
+      expect(words[key], `say what words mean ${key}`).toBeDefined()
+      for (const t of themes) {
+        const { addOns: _a, upsell: _u, ...said } = t
+        expect(JSON.stringify(said), `${t.slug}: ${key}`).not.toMatch(words[key]!)
+      }
+    }
+  })
+
   it('every theme preset exists', () => {
     const slugs = new Set(presets.map(p => p.slug))
     for (const t of themes.filter(x => x.policyPreset)) expect(slugs.has(t.policyPreset), t.slug).toBe(true)

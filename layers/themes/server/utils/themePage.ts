@@ -63,6 +63,11 @@ export async function buildThemePage(row: ThemePageRow) {
   const kindOf = new Map<string, string>()
   for (const k of kinds) if (!kindOf.has(k.slug)) kindOf.set(k.slug, k.kind)
 
+  // An add-on is named only once someone sells it: the API never offers one still waiting for a partner (#94)
+  const sold = row.addOns?.length
+    ? new Set((await getAdminDB().select({ slug: product.slug }).from(product).where(and(inArray(product.slug, row.addOns), eq(product.status, 'published')))).map(p => p.slug))
+    : new Set<string>()
+
   return {
     slug: row.slug,
     name: row.name,
@@ -90,7 +95,7 @@ export async function buildThemePage(row: ThemePageRow) {
         safety: trustOf.get(item.product)?.safety ?? null
       }
     }),
-    addOns: row.addOns,
+    addOns: (row.addOns ?? []).filter(a => sold.has(a)),
     upsell: row.upsell,
     photoSet: row.photoSet,
     // The hero's photo and clip (#113), checked; none means the drawn postcard
