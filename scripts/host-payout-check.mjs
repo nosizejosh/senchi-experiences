@@ -6,13 +6,15 @@
  * With NUXT_PAYOUTS_ENABLED=true:
  * - a host's own stop joins the host's own payout at its whole price, apart
  *   from its partner's; a stay only once its guests have left;
+ * - nothing until 82Brands switches the host on, and then never a stop that was
+ *   over before that day: it was paid another way;
  * - nothing while the guest still owes a balance: it shows as waiting, and
  *   joins once the balance is in;
  * - an offer code never lowers it, a founding guest's offer does; the taxes in
  *   it are taken off;
  * - a late cancellation: what the terms kept, cut to what is in;
- * - money sent back to a guest after the list was built stops the payment (409)
- *   and comes off at the next build;
+ * - money sent back to a guest after the list was built stops the payment (409),
+ *   and the next build takes it off in proportion;
  * - only a sys-admin with two-step sign-in marks it paid or sends it; the host's
  *   owner can do neither, nor change what 82Brands set for it;
  * - the host's owner sets where it is paid, with two-step sign-in; the number is
@@ -20,7 +22,7 @@
  * - paid another way (Paying hosts: off): nothing joins and nothing is paid;
  * - the statement and the monthly totals name no guest and keep the host apart
  *   from partners.
- * With payouts off: nothing joins the list, no account can be set, and a payout
+ * With payouts off: no host can be switched on, nothing joins the list, no account can be set, and a payout
  * already there can't be marked paid. Run it on both (`docs/code/38-payouts.md`).
  *
  * Usage: node scripts/host-payout-check.mjs http://localhost:3000
@@ -104,6 +106,9 @@ const rule = async (payOwn) => {
   return await admin('PUT', `${base}/rules/host-pay`, { settings: { ...now.settings, payOwn }, reason: 'Own stops check', basedOn: now.updatedAt })
 }
 
+/** The host was switched on this many days ago, not today */
+const onSince = days => q(`UPDATE setting_change SET created_at = now() - make_interval(days => $2) WHERE key = $1`, [`rules.host-pay@${host}`, days])
+
 try {
   host = randomUUID()
   partner = randomUUID()
@@ -144,6 +149,11 @@ try {
 
   if (!on) {
     console.log('== payouts switched off: hosts aren\'t paid from the list')
+    r = await rule('on')
+    check(r.status === 409, `the host can't be switched on (409, got ${r.status})`)
+    // Switched on once, before payouts were switched off again
+    await q(`INSERT INTO platform_setting (key, value) VALUES ($1, '{"payOwn":"on"}')`, [`rules.host-pay@${host}`])
+    await q(`INSERT INTO setting_change (id, key, before, after, reason, created_at) VALUES (gen_random_uuid(), $1, '{"payOwn":"off"}', '{"payOwn":"on"}', 'x', now() - interval '60 days')`, [`rules.host-pay@${host}`])
     r = await build()
     check(r.status === 200 && (await items()).length === 0, `the build takes none of the host's own stops (${r.status}, ${(await items()).length})`)
     check(!!(await itemOf(b1, slugs.partner)), 'its partner\'s stop joins as before')
@@ -161,6 +171,12 @@ try {
   else {
     console.log('== a host\'s own stop joins its own payout, at its whole price')
     check((await build(member)).status === 403, 'a member can\'t build the list (403)')
+    r = await build()
+    check(r.status === 200 && (await items()).length === 0 && (await member('GET', `${base}/payouts`)).json.own.on === false, 'off to begin with: nothing of the host\'s own joins')
+    check((await rule('on')).status === 200, '82Brands switches it on, today')
+    await build()
+    check((await items()).length === 0 && (await member('GET', `${base}/payouts`)).json.own.waiting.length === 0, 'yesterday\'s stop was over before that day: paid another way, so it never joins')
+    await onSince(60)
     r = await build(owner)
     let po = await own()
     let i = await itemOf(b1)
@@ -244,9 +260,12 @@ try {
     r = await admin('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
     check(r.status === 409 && paystack.state.transfers.size === 0, `Pay now refuses too, and nothing is sent (${r.status})`)
     r = await build()
-    check(r.json.hostStopsTakenOff === 1 && !(await itemOf(b2)), 'the next build takes it off')
-    r = await member('GET', `${base}/payouts`)
-    check(r.json.own.waiting.some(w => w.bookingCode === b2.code), 'and says it waits')
+    check(r.json.hostStopsTakenOff === 1 && (await itemOf(b2))?.amount_pesewas === 49900, `the next build takes the 1.00 off: 499.00 (${(await itemOf(b2))?.amount_pesewas})`)
+    await q(`UPDATE payment_refund SET amount_pesewas = (SELECT amount_pesewas FROM payment WHERE id = $1) WHERE payment_id = $1`, [pay2.id])
+    const bal = await one(`SELECT id, amount_pesewas FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' AND id <> $2`, [b2.code, pay2.id])
+    await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, status, reason) SELECT gen_random_uuid(), organization_id, booking_id, id, amount_pesewas, 'processed', 'admin' FROM payment WHERE id = $1`, [bal.id])
+    await build()
+    check(!(await itemOf(b2)), 'all of it sent back: nothing is owed')
 
     console.log('== only 82Brands pays it, and only 82Brands sets it')
     po = await own()
@@ -270,8 +289,12 @@ try {
     check((await member('GET', `${base}/payouts`)).json.payouts.every(x => x.payeeKind !== 'host'), 'an empty one isn\'t shown')
     await rule('on')
     await build()
+    check((await items()).every(x => x.booking_code === b4.code), 'on again today: only what happened from today joins')
+    await onSince(60)
+    await q(`DELETE FROM setting_change WHERE key = $1 AND after->>'payOwn' = 'off'`, [`rules.host-pay@${host}`])
+    await build()
     po = await own()
-    check(po.amount_pesewas === (await items()).reduce((n, x) => n + x.amount_pesewas, 0) && po.amount_pesewas > 0, `on again: they join again (${po.amount_pesewas})`)
+    check(po.amount_pesewas === (await items()).reduce((n, x) => n + x.amount_pesewas, 0) && po.amount_pesewas > 0, `on since before their day: they join (${po.amount_pesewas})`)
 
     console.log('== where the host is paid')
     await twoStep(staff.owner.id, false)
