@@ -146,8 +146,10 @@ export const partnership = pgTable('partnership', {
   commissionPercent: integer('commission_percent'),
   /** Rates fixed until this date (31 July 2027 in the launch agreement) */
   ratesFixedUntil: date('rates_fixed_until'),
-  /** Hours the partner has to accept an on-request ask (D8: 4, 7am to 8pm) */
+  /** Unused since #677 (D280): nothing ever read it; `answerHours` replaced it. Kept because migrations only add (D29) */
   confirmationWindowHours: integer('confirmation_window_hours').notNull().default(4),
+  /** Hours this partner has to answer an ask made in the day, when its agreement says so (#677, D280); null follows the host's window (D271) */
+  answerHours: integer('answer_hours'),
   /**
    * What the partner keeps when a guest cancels (D9), longest notice first:
    * [{ minDaysBefore, partnerKeepsPercent }]. Guest terms may never refund

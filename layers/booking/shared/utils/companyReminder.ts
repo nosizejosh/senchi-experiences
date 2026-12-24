@@ -1,6 +1,6 @@
 /**
  * Reminders to a company before and after a booking on credit falls due
- * (#633, D281). Pure: the job, the back office and the tests share these.
+ * (#633, D283). Pure: the job, the back office and the tests share these.
  * Days are ISO dates; Ghana is on GMT, so today there is today in UTC.
  */
 import type { ReminderRules } from './reminderRules'

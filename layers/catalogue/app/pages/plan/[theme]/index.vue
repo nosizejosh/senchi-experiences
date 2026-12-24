@@ -416,7 +416,7 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   too_short: { label: 'More nights needed', tone: 'no' }
 }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
-/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D280); not for a group's shared plan */
+/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D282); not for a group's shared plan */
 const agreed = useCompanyPrices(date, computed(() => ready.value && !groupCode.value))
 const optionPrice = (o: Option) => {
   const price = agreed.priceOf(o.slug, o.guestPricePesewas)
@@ -656,7 +656,7 @@ async function suggest() {
     const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
     type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
-    // Through a company's link (#641, D280): its stays at its prices; the token goes in the body, never the address. A link that has ended: the usual prices
+    // Through a company's link (#641, D282): its stays at its prices; the token goes in the body, never the address. A link that has ended: the usual prices
     const company = groupCode.value ? undefined : companyToken()
     const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch(usual) : await usual()
     if (n === asked) {

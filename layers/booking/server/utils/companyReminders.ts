@@ -22,7 +22,7 @@ const NOT_ASKED = ['cancelled', 'refunded', 'expired', 'paid', 'awaiting_partner
  * Every minute from the hour System → Reminders sets (08:00 by default):
  * a company with a booking on credit is emailed its invoice again a week
  * before the due day and the day after it, once each, while money is left
- * (#633, D281). Through the outbox (D88): held unless messages are live or
+ * (#633, D283). Through the outbox (D88): held unless messages are live or
  * the address is allowed. Each is claimed in `booking.credit_reminders`
  * under the booking's row before anything is sent, so two servers send one,
  * and one left `sending` by a crash is never sent again: a missed reminder

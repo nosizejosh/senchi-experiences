@@ -115,6 +115,17 @@ export function dueWords(iso: string): string {
   return `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
+/**
+ * When the partners asked must answer (#658, #677): "By Sat 26 Dec, 14:30",
+ * or each stop with its own time when they differ, since a no or no answer to
+ * any one of them ends the booking. Null while nobody's time is known.
+ */
+export function partnerByWords(lines: Array<{ label: string, partnerDueAt: string }>): string | null {
+  const asks = [...lines].sort((a, b) => a.partnerDueAt.localeCompare(b.partnerDueAt)).map(l => ({ label: l.label, by: dueWords(l.partnerDueAt) }))
+  if (!asks.length) return null
+  return new Set(asks.map(a => a.by)).size === 1 ? `By ${asks[0]!.by}` : asks.map(a => `${a.label} by ${a.by}`).join('; ')
+}
+
 export interface NextUp { title: string, line: string | null, action: 'pay' | 'directions' | 'plan-again' | 'plan-another' | null }
 
 /**
@@ -162,7 +173,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? o.partnerBy : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':
