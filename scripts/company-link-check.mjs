@@ -12,7 +12,10 @@
  *   others at the catalogue, and take no offer code on top; an ended link
  *   is refused (410) so the phone forgets it;
  * - a booking through the link is named for the company at the card's price,
- *   from the server, whatever the request says.
+ *   from the server, whatever the request says;
+ * - the planner's lists (#641): the card's unit prices by slug on the day, only
+ *   for the link's host's published products, never the token in an address;
+ *   the stays that fit are ranked and priced at the card.
  *
  * Usage: node scripts/company-link-check.mjs http://localhost:3000. Removes
  * what it made. Refuses to run when NODE_ENV=production.
@@ -43,6 +46,8 @@ const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
 const SLUG = `test-company-link-${suffix}`
 const OTHER = `test-company-link-other-${suffix}`
+const STAY = `test-company-link-stay-${suffix}`
+const DRAFT = `test-company-link-draft-${suffix}`
 const CODE = `LINK${suffix.toUpperCase()}`
 const PRICE = 41_100
 const CARD = 30_000
@@ -64,6 +69,14 @@ try {
     productIds.push(id)
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [host, id])
   }
+  // The host's own stay at GH₵411 a night, and a draft cruise, both to go on the card (#641)
+  for (const [slug, kind, basis, status] of [[STAY, 'stay_night', 'night', 'published'], [DRAFT, 'experience', 'per_person', 'draft']]) {
+    const id = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, $3, $4, $5, $6, 2, 'instant', $7, true, true, current_date) RETURNING id`, [host, slug, kind, `Company link ${kind}`, basis, PRICE, status])).rows[0].id
+    productIds.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 2, current_date)`, [host, id, kind === 'stay_night' ? [] : ['10:00']])
+  }
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const email = `link-member-${suffix}@example.com`
@@ -77,7 +90,7 @@ try {
   const name = `Link Company ${suffix} Ltd`
   r = await admin('POST', `${B}/companies`, { name })
   accountId = r.json?.id
-  r = await admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), prices: [{ productId: productIds[0], unitPricePesewas: CARD }] })
+  r = await admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), prices: [0, 2, 3].map(i => ({ productId: productIds[i], unitPricePesewas: CARD })) })
   check(r.status === 200, `a card prices the cruise at GH₵300 a person (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== making a link')
@@ -117,6 +130,27 @@ try {
   // A day outside the card's dates: the link still names the company, at the usual prices
   r = await anon('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', date: inDays(250), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
   check(r.status === 200 && r.json.totalPesewas === 2 * PRICE && r.json.company?.carded === false, `a day outside the card: the usual prices, the company still named (${r.json?.totalPesewas}, ${r.json?.company?.carded})`)
+  console.log('== the lists beside the total (#641)')
+  const listed = body => anon('POST', '/api/plan/company-prices', body, `10.93.3.${++ip}`)
+  r = await listed({ company: first, date: inDays(30) })
+  check(r.status === 200 && r.json.prices?.[SLUG] === CARD && r.json.prices[STAY] === CARD && !(OTHER in r.json.prices) && !(DRAFT in r.json.prices) && Object.keys(r.json).join() === 'prices', `the card's prices by slug: the cruise and the stay, not the walk, the draft or the company's details (${JSON.stringify(r.json)})`)
+  r = await listed({ company: first, date: inDays(250) })
+  check(r.status === 200 && !Object.keys(r.json.prices ?? { x: 1 }).length, `none on a day outside the card (${JSON.stringify(r.json)})`)
+  r = await listed({ company: 'y'.repeat(32), date: inDays(30) })
+  check(r.status === 410 && r.json?.data?.companyLink === 'ended', `an ended link is refused (${r.status})`)
+  r = await listed({ date: inDays(30) })
+  check(r.status === 400, `no link: nothing to say (${r.status})`)
+  const trip = { date: inDays(30), nights: 2, guests: 2 }
+  const stayIn = x => x.json?.options?.find(o => o.key === STAY)
+  r = await anon('GET', `/api/stays/suggest?date=${trip.date}&nights=2&guests=2`, undefined, `10.93.3.${++ip}`)
+  check(r.status === 200 && stayIn(r)?.totalPesewas === 2 * PRICE && stayIn(r).agreed === false, `stays that fit, for anyone: the usual price (${stayIn(r)?.totalPesewas})`)
+  r = await anon('POST', '/api/stays/suggest', { ...trip, company: first }, `10.93.3.${++ip}`)
+  check(r.status === 200 && stayIn(r)?.totalPesewas === 2 * CARD && stayIn(r).agreed === true && r.json.options.some(o => o.agreed === false), `through the link: the card's price for its stay, others as usual (${stayIn(r)?.totalPesewas})`)
+  const line = (await anon('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', ...trip, stops: [STAY], company: first }, `10.93.3.${++ip}`)).json?.totalPesewas
+  check(line === stayIn(r)?.totalPesewas, `the same as the total the quote gives (${line})`)
+  r = await anon('POST', '/api/stays/suggest', { ...trip, company: 'y'.repeat(32) }, `10.93.3.${++ip}`)
+  check(r.status === 410, `an ended link is refused there too (${r.status})`)
+
   // An AI agent's quote doesn't take a company's link (#585: guest site only)
   r = await anon('POST', '/api/v1/quotes', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
   check(r.status < 300 && JSON.stringify(r.json).includes(String(2 * PRICE)) && !JSON.stringify(r.json).includes(name), `the agent API ignores it: the usual price, no company (${r.status})`)
