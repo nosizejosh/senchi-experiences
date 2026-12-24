@@ -1952,7 +1952,7 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 
 ## AL. Who a stay suits, set in the back office (#208)
 
-A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast**: Senchi's own flats are published with estimated rates, so saving them is refused until their rates are in writing (#618). Put the room back as each test says, so other sections keep their results.
+A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast** for AL1 to AL9, and Senchi's own F2 for AL11. Put the room back as each test says, so other sections keep their results.
 
 ### AL1. What the riverside room suits · 3 min · backoffice
 **Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
@@ -2003,6 +2003,14 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 **Steps:** On the riverside room, look at "Keys your other stays use".
 
 **Expected:** Nothing listed: `senchi-retreat` belongs to Senchi Retreat's own flats, a different supplier. Typing it anyway and saving is accepted, but the planner never puts the room together with the flats.
+
+### AL11. Senchi's own flat, still at an estimated rate, can be edited · 4 min · backoffice
+**Steps:**
+1. Catalogue → Products → **F2, a flat for two**. **This rate is an estimate** is on. Add " Garden view." to the end of its description and press **Save**. Reload.
+2. Set the markup to 20 and press **Save**. Reload.
+3. Turn off **Partner's terms are on file** and press **Save**. Reload, then take " Garden view." out again and save.
+
+**Expected:** 1: "Saved"; after the reload the words are there and it still says **Published**. 2: "Not ready to publish", with "The rate is still marked as an estimate"; the markup reloads as 15. 3: "Not ready to publish", with "The partner's terms are not on file"; the switch reloads on. Taking the words out saves.
 
 ## AM. System → Planner: the day's rules as settings (#661, D275)
 
