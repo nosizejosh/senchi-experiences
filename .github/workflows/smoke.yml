@@ -773,6 +773,15 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W0 $G0)" $P; [ "$code" = 200 ]
+          # The add-on partner types (#94): added as each, saved as each, anything else refused. "Zz" sorts after the partners the steps above and below take first
+          for t in photographer banner food_trays laundry; do
+            check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"name\":\"Zz Smoke $t\",\"slug\":\"zz-smoke-${t/_/-}\",\"partnerType\":\"$t\"}" $H/api/host/senchi/partners; [ "$code" = 200 ]
+            KP=$H/api/host/senchi/partners/$(jq -r .partnershipId /tmp/body)
+            check -b /tmp/cj $KP; [ "$code" = 200 ]; [ "$(jq -r .profile.partnerType /tmp/body)" = "$t" ]
+          done
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"partnerType":"photographer"}}' $KP; [ "$code" = 200 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"partnerType":"florist"}}' $KP; [ "$code" = 400 ]
+          check -b /tmp/cj $KP; [ "$(jq -r .profile.partnerType /tmp/body)" = photographer ]
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
