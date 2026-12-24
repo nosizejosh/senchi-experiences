@@ -9,5 +9,6 @@
 - **Public API 1.5.0, additive:** `fullTimes` and `soldOut` on a quote's lines and on availability. `startTimes` lists departures with room for the group, or all of them on a full day.
 - **Why:** #734. Guests chose a time, typed their details and learned at the last step that it had gone.
 - **Replaces:** D314's "departures are still counted only at booking".
+- **A day the host prices** is refused on a sold-out departure too, as it is on a closed day or a full stay: the page already says it can't be booked, and a request holds no places. The host can still add one to a quote.
 - **Weather changes** price a swap with the same engine, so one is offered only where the departure has room for the group. **Staff** can still add a sold-out departure to a quote, as they can a closed day: partners hear of it as before.
 - Not a setting (D267): what is sold is a fact, and the only number in it, how far ahead the page lists, is one already.
