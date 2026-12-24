@@ -141,7 +141,7 @@ export function guestWhatsApp(phone: string | null | undefined, text: string): s
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`
 }
 
-export interface StaffQuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null }
+export interface StaffQuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null, /** A stay's nights by rate (#209) */ nightRates?: Array<{ rate: 'weekday' | 'weekend' | 'peak', nights: number, unitPricePesewas: number }> | null }
 
 /**
  * The quote builder's starting price for each stop, in pesewas: what the

@@ -3,15 +3,17 @@ import { z } from 'zod'
 import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
 import { getTaxSettings } from './taxSettings'
+import { stayRateColumns } from './stayRateColumns'
 import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
-import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
+import { nightsNet, partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
+import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteLine, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { stayRatesOf } from '../../shared/utils/stayRates'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
@@ -83,6 +85,8 @@ export interface PlannedProduct {
   ownTerms: RefundTier[] | null
   /** What the partner is paid per unit, copied onto the line at submit (#46, D124); null for the host's own products */
   unitNetPesewas: number | null
+  /** What the partner is paid for all its nights here, when their rates differ (#209); null: units × unitNetPesewas */
+  netPesewas: number | null
   /** What the partner keeps when a guest cancels (the product's Schedule A row, else the agreement's scale), copied at submit */
   partnerTerms: CancellationTier[] | null
   /** Picks up from the airport (#540, D262): booked on the guest site only with its arrivals */
@@ -179,6 +183,9 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         dailyInstantAllotment: product.dailyInstantAllotment,
         partnerCancellation: product.partnerCancellation,
         netRatePesewas: product.netRatePesewas,
+        ...stayRateColumns,
+        weekendRatePesewas: product.weekendRatePesewas,
+        peakRatePesewas: product.peakRatePesewas,
         commissionPercent: product.commissionPercent,
         rateBasis: partnership.rateBasis,
         agreementCommission: partnership.commissionPercent,
@@ -205,6 +212,11 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
   const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
   const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
+  // A company's agreed price is for any night (D256, D280): its card price replaces the weekend and peak prices too
+  const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
+    const rates = stayRatesOf(p)
+    return rates && company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
+  }
   // The link counts only when a stop is its host's: another host's day keeps its own prices and codes
   const companyHere = company && wanted.some(slug => bySlug.get(slug)?.organizationId === company.organizationId) ? company : null
   const stops: QuoteStop[] = wanted.map((slug) => {
@@ -222,6 +234,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       minGuests: p.minGuests,
       maxGuests: p.maxGuests,
       minNights: p.minNights,
+      rates: ratesOf(p),
       bookingMode: item?.booking ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
       exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
@@ -302,7 +315,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       dailyInstantAllotment: p.dailyInstantAllotment,
       ownTerms: ownTerms(p.partnerCancellation),
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
-      ...partnerSide(p)
+      ...partnerSide(p, quote.lines.find(l => l.product === slug), quote.nights)
     })
   }
 
@@ -387,11 +400,28 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
   return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: null, minSpendPesewas: null, affiliateId: row.id }
 }
 
-/** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */
-function partnerSide(p: { organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }) {
-  if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, partnerTerms: null }
+/**
+ * What the partner is paid per unit and keeps on a cancellation, from its
+ * agreement (#46, D124); nothing for the host's own products. A stay's nights
+ * are paid at their own rates (#209, D280), whatever the guest or a company's
+ * card paid: with more than one rate the line has a total, and the unit rate
+ * is its average, for show.
+ */
+function partnerSide(p: Parameters<typeof stayRatesOf>[0] & { weekendRatePesewas: number | null, peakRatePesewas: number | null, organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }, line: QuoteLine | undefined, nights: number) {
+  if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, netPesewas: null, partnerTerms: null }
+  const unitAt = (netRatePesewas: number | null, guestPricePesewas: number | null) => partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas, guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission })
+  const weekday = unitAt(p.netRatePesewas, p.guestPricePesewas)
+  const stayNights = line ? Math.max(1, nights - line.day) : 0
+  const paid = line && p.priceBasis === 'night'
+    ? nightsNet(
+        { weekday, weekend: unitAt(p.weekendRatePesewas, p.weekendGuestPricePesewas), peak: unitAt(p.peakRatePesewas, p.peakGuestPricePesewas) },
+        stayRatesOf(p),
+        Array.from({ length: stayNights }, (_, n) => addDaysIso(line.date, n)),
+        line.units == null ? null : line.units / stayNights
+      )
+    : { unitNetPesewas: weekday, netPesewas: null }
   return {
-    unitNetPesewas: partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas: p.netRatePesewas, guestPricePesewas: p.guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission }),
+    ...paid,
     partnerTerms: p.partnerCancellation?.length ? p.partnerCancellation : (p.agreementScale ?? null)
   }
 }

@@ -1,8 +1,10 @@
 import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from './stayRateColumns'
 
 const DAY_MS = 86_400_000
 
@@ -40,6 +42,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
@@ -47,7 +50,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .where(and(eq(product.status, 'published'), eq(product.kind, 'stay_night')))
-    .orderBy(asc(product.createdAt))
+    .orderBy(asc(product.createdAt), asc(product.slug))
   // The public pages show the oldest published product with a slug; use the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
@@ -70,17 +73,20 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
 
+  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
   const candidates: StayCandidate[] = chosen.map(p => ({
     slug: p.slug,
     name: p.name,
     sleeps: p.maxGuests!,
     roomsFree: roomsFree(stopOf(p), date, nights),
-    pricePesewas: p.guestPricePesewas!,
+    // What a night costs on these dates, on average (#209): weekend and peak nights count at their own rates
+    pricePesewas: Math.round(nightsTotal(nightGroups(p.guestPricePesewas!, stayRatesOf(p), stayDates)) / stayDates.length),
     onRequest: p.bookingMode !== 'instant',
     own: p.supplierOrganizationId === p.organizationId,
     // A together key joins units of one supplier only (#208, D263): two places typing the same key never meet
@@ -115,6 +121,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
           guests: pk.guests,
           amountPesewas: line.amountPesewas,
           unitLabel: line.unitLabel,
+          nightRates: line.nightRates ?? null,
           availability: line.availability
         }
       })
