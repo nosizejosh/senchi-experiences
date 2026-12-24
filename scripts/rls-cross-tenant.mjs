@@ -250,6 +250,9 @@ try {
   // A business's own application (#68, D291): its members only
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
 
+  // A partner's listings (#138, D292): both for the partner, only the sent one for the host
+  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details) VALUES ($1, $2, $3, $4, 'new', $5, '{}')`, [id(), A, P, partnershipAP, status])
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -260,6 +263,7 @@ try {
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
     ['org_application', 1, 1, 0, 0],
+    ['partner_listing', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],

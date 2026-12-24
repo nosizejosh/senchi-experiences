@@ -391,6 +391,78 @@ export const scheduleRule = pgTable('schedule_rule', {
   check('schedule_rule_dates_check', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`)
 ])
 
+/** What a partner writes for one experience (#138, D292); checked by `listingProblems()` (partnerListing.ts) */
+export interface ListingDetails {
+  name: string
+  description: string
+  kind: 'experience' | 'meal' | 'add_on'
+  priceBasis: 'per_person' | 'group'
+  /** The partner's own price per unit: its net rate, or its public price when the agreement is a commission */
+  pricePesewas: number | null
+  included: string[]
+  excluded: string[]
+  meetingPoint: string
+  durationMinutes: number | null
+  minGuests: number
+  maxGuests: number | null
+  noticeHours: number
+  outdoors: boolean
+  photos: { src: string, alt: string, credit?: string }[]
+  /** When it runs, for a new one: 0 = Sunday … 6 = Saturday, 'HH:MM', and places at each time. A change to one on sale leaves its days alone */
+  days: number[]
+  times: string[]
+  places: number | null
+}
+
+/**
+ * A partner's own listing (#138, D292): a new experience, or a change to one
+ * of its products, written by the partner and decided by the host. It is
+ * never on sale itself: accepting it writes the host's product, which is
+ * published only through the usual checks. Owned by the host
+ * (organization_id); the partner reads its own through the server.
+ */
+export const partnerListing = pgTable('partner_listing', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  partnerOrganizationId: uuid('partner_organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  partnershipId: uuid('partnership_id').notNull(),
+  /** The product it changes; null for a new one until it is accepted, then the product it became */
+  productId: uuid('product_id'),
+  /** new | change */
+  kind: text('kind').notNull(),
+  /** draft | submitted | changes | accepted | declined */
+  status: text('status').notNull().default('draft'),
+  details: jsonb('details').$type<ListingDetails>().notNull(),
+  /** A change: the product as it was when the partner started it, so accepting it writes only what the partner changed */
+  base: jsonb('base').$type<ListingDetails>(),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  /** The host's decision and the note the partner reads */
+  decisionNote: text('decision_note'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  // The agreement must link this host and this partner, and the product must be this host's
+  foreignKey({
+    name: 'partner_listing_partnership_match_fk',
+    columns: [t.partnershipId, t.organizationId, t.partnerOrganizationId],
+    foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'partner_listing_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  index('partner_listing_host_idx').on(t.organizationId, t.status),
+  index('partner_listing_partner_idx').on(t.partnerOrganizationId, t.status),
+  // One change to a product at a time
+  uniqueIndex('partner_listing_open_change_idx').on(t.productId).where(sql`${t.status} in ('draft', 'submitted', 'changes')`),
+  check('partner_listing_kind_check', sql`${t.kind} in ('new', 'change') and (${t.kind} = 'new' or ${t.productId} is not null)`),
+  check('partner_listing_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'accepted', 'declined')`)
+])
+
 /** Schedule exception: a closed date or changed capacity for one product */
 export const scheduleException = pgTable('schedule_exception', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),

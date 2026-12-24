@@ -603,6 +603,13 @@
       "when": 1798105124540,
       "tag": "0085_org_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798109691879,
+      "tag": "0086_partner_listings",
+      "breakpoints": true
     }
   ]
 }
