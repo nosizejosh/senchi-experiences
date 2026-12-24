@@ -25,6 +25,8 @@ You can reply for 24 hours after their last message; that is WhatsApp's rule. Af
 
 A partner who must confirm a stop gets the ask on their business number with **Yes** and **No**. Yes confirms it. No asks for a reason, then asks once more, because it cancels the guest's whole booking and refunds them in full. Partners need no login for this: **the number on the partner's page answers for that business**, so check it is right, and change it there when their phone changes hands. Changing it needs two-step sign-in, because that number can refund a guest. More: [23 For partners](23-partners.md).
 
+When a guest asks to move or change a stop because of the weather, the partner gets that with **Yes** and **No** too. A no there keeps everything as it was, so it takes one tap.
+
 ## The messages
 
 | To | When |
@@ -33,9 +35,25 @@ A partner who must confirm a stop gets the ask on their business number with **Y
 | Guest | A partner couldn't confirm, so the booking can't go ahead and is refunded |
 | Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the driver's number: from 08:00, or 90 minutes before an earlier start |
 | Guest | How was it?, the day after |
+| Someone waiting | An occasion they asked to hear about can be booked: an hour after it opens, once |
+| Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
+| Partner | A guest asks to move or change their stop for the weather, with Yes and No |
+| Your team | Alerts, to the numbers 82Brands sets |
 
-When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+
+## When an occasion opens <!-- for: sys-admin -->
+
+People who tapped **Tell me when** are told when it can be booked, whether WhatsApp is on or not: by WhatsApp, or a text, or by email if that is what they gave.
+
+- It goes **an hour after** the occasion is Bookable and booking is open. Publish one by mistake? Set it back to Interest list within the hour and nobody hears.
+- Nobody is told while something in its bundle is off sale, at night, after STOP, or twice.
+- Change the wait, or switch it off, in System → Reminders → **WhatsApp messages**.
+
+## Alerts on your phone <!-- for: sys-admin -->
+
+In Railway set `NUXT_ATTENTION_PHONES` to up to five numbers, like `+233200000000`, comma separated. They get the alerts that are emailed now: money that needs a person, something turning red on Today, a partner's licence running out, an occasion losing a product. By WhatsApp when it is on, by text otherwise. The emails carry on.
 
 ## Switching it on (82Brands) <!-- for: sys-admin -->
 

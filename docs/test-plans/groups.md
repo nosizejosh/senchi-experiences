@@ -33,7 +33,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 1. Repeat A1, type 000000 (or any wrong code) and tap **Share the plan**.
 2. Wait 11 minutes after a code arrives and use it.
 
-**Expected:** both times: "That code didn't work. Check the text, or ask for a new code." and nothing is shared. **Change the number, or send a new code** goes back to the first step.
+**Expected:** both times: "That code didn't work. Check the message, or ask for a new code." and nothing is shared. **Change the number, or send a new code** goes back to the first step.
 
 ### A4. Invite · 2 min · guest
 **Steps:**
@@ -378,7 +378,7 @@ A plan made a surprise for its guest of honour (#134, D180). Use the plan from A
 **Steps:**
 1. On Phone C tap **Join**, type Kojo and Phone C's number, and go on.
 
-**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the text, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
+**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the message, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
 
 ### H5. A clue, and opening a stop early · 3 min · guest
 **Steps:**

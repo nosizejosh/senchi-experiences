@@ -61,7 +61,7 @@ When WhatsApp is switched on (it ships off; [35 WhatsApp](35-whatsapp.md)), a gu
 
 ## Planning together
 
-A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, texts a 6-digit code to a Ghana mobile (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
+A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, sends a 6-digit code to a Ghana mobile, by WhatsApp when it is on and by text otherwise (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
 
 - **Anyone with the link** sees the day with times and prices, who's in (first names only) and how people voted. No account. The page isn't shown to search engines.
 - **To take part**, a friend gives a first name and number (and the code). They vote on what the group is choosing (a quick card for each open question the first time), comment on any stop, and **Suggest something** from what's on sale.
@@ -133,7 +133,7 @@ A guest staying in a flat with a card can order from their phone and pay there a
 
 ## Sign-ups
 
-A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.
+A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. When the occasion can be booked, each of them is told once ([35 WhatsApp](35-whatsapp.md#when-an-occasion-opens)). The list itself is in the database table `interest_signup`.
 
 ## Products and partners
 

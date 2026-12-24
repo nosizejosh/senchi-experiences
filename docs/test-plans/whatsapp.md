@@ -1,6 +1,6 @@
 # Senchi test plan: WhatsApp
 
-Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D299 to D302). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
+Messages, partners' Yes and No, and guests' chats on WhatsApp (#43, #507, #61, D299 to D302), an occasion that opens, shared plans' codes, partners' weather answers and the team's alerts (#715, D339). It ships off: section A runs as it is; the rest need WhatsApp switched on for staging with a Meta test number (0). The words below were taken from the code and from `scripts/whatsapp-check.mjs`. Report failures by number (C2, F4).
 
 ## 0. Test data
 
@@ -286,3 +286,63 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 **Steps:** Set `NUXT_WHATSAPP_ENABLED` to `false`, wait for the restart, and do A1 again.
 
 **Expected:** As A1.
+
+## H. An occasion opens, and a shared plan's code
+
+H1 to H4 run with WhatsApp off too: the message comes by text then. They need booking open on staging and, for the wait, System → Reminders → **WhatsApp messages** → **…this long after it opens** set to 15 minutes.
+
+### H1. Asked, then told · 25 min · sysadmin
+**Steps:**
+1. On the guest's phone open an occasion that only collects names and leave your number under **Tell me when**.
+2. In System → Themes set it to **Bookable** and publish. Wait 20 minutes, in the day.
+
+**Expected:** nothing in the first 15 minutes. Then one message: "You asked us to tell you: <the occasion> is open to book. …This is the only message we'll send you about it.", with a button that opens its page.
+
+### H2. Closed again in time · 25 min · sysadmin
+**Steps:** Do H1 with another occasion, but set it back to **Interest list** within 15 minutes.
+
+**Expected:** no message, then or later.
+
+### H3. Once · 20 min · sysadmin
+**Steps:** Set H1's occasion back to **Interest list**, wait 2 minutes, publish it as **Bookable** again and wait 20 minutes.
+
+**Expected:** no second message.
+
+### H4. After STOP · 25 min · sysadmin
+**Steps:** Leave the number for a third occasion, send `STOP` from it, publish the occasion as **Bookable** and wait 20 minutes. Send `START` afterwards.
+
+**Expected:** no WhatsApp message and no text about it.
+
+### H5. A shared plan's code · 3 min · guest
+**Steps:** In the planner tap **Plan it together**, give your name and number, and tap **Next**.
+
+**Expected:** the page says to look in WhatsApp first. WhatsApp has the 6-digit code with a button that copies it, and it works.
+
+### H6. A second code · 2 min · guest
+**Steps:** Before typing a code, tap **Change the number, or send a new code** and **Next** again.
+
+**Expected:** the new code comes by text, not WhatsApp, and works. The first one doesn't any more.
+
+## I. Partners and the weather, and alerts
+
+Set up a paid booking whose stop crosses its weather line, as in the Weather plan's section 0, supplied by a partner with a login and your second phone as its business number.
+
+### I1. Yes to a move · 5 min · backoffice
+**Steps:** From the booking's page ask to move the stop to another time that day. On the partner's phone tap **Yes**.
+
+**Expected:** the message names the stop, both times and the booking, never the guest. After Yes: "Thank you. … is now at …". The guest's page shows the new time, and the booking's history says it came through WhatsApp.
+
+### I2. No to a change · 5 min · backoffice
+**Steps:** On another booking ask to swap the stop for something the partner runs indoors. Tap **No**.
+
+**Expected:** one tap is enough: "Everything on booking … stays as it was". The guest is told no, and pays nothing.
+
+### I3. Too late to answer · 3 min · backoffice
+**Steps:** Tap **No** on I1's message.
+
+**Expected:** "There is no move waiting for an answer on this stop." Nothing changes.
+
+### I4. Alerts · 6 min · sysadmin
+**Steps:** Set `NUXT_ATTENTION_PHONES` to your number on staging. As the partner, say no to an ask (D3).
+
+**Expected:** "An alert from the site: A partner said no: booking cancelled and refunded. SNCH-…" with a button to System → Payments, once, beside the email. No guest's name or number in it.

@@ -11,6 +11,17 @@ How to write it:
 
 ## Unreleased
 
+**Tell me when** <!-- for: everyone -->
+- Asked to hear when an occasion opens? You're told once it can be booked: on WhatsApp when that's on, or by text or email (#715, D339).
+
+**Weather answers on WhatsApp** <!-- for: tester, host, partner -->
+- When WhatsApp is on, a partner answers a guest's move or change for the weather with one tap on Yes or No (#715).
+- A shared plan's code comes by WhatsApp when it's on; a second one always comes by text (#715).
+
+**Alerts and openings**
+- Set `NUXT_ATTENTION_PHONES` to get the money, Today, licence and occasion alerts on your phone, by WhatsApp or text. Nothing goes until it is set (#715).
+- An hour after an occasion becomes Bookable with booking open, everyone waiting for it is told. System → Reminders → WhatsApp messages has the wait and the switch (#715).
+
 **Ordering in your flat** <!-- for: everyone -->
 - Changed your mind? Move or cancel what you ordered yourself, until 2 hours before by default. Your money goes back by itself (#724, D338).
 - A gift card can pay for an order, if it covers all of it (#724, D337).
@@ -24,6 +35,7 @@ How to write it:
 
 **Retest**
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 
 **Splitting a booking** <!-- for: tester, host -->
 - Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
