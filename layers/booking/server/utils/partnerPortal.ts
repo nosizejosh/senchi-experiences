@@ -117,10 +117,10 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
 
 /** Payouts not paid yet, across every host the partner supplies (D124) */
 async function unpaid(partnerId: string) {
-  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas })
+  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas, splitPesewas: payout.splitPesewas })
     .from(payout).where(and(eq(payout.partnerOrganizationId, partnerId), inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))
   // What they'll receive: what's due less withholding tax (D216), as the Money page shows
-  return rows.reduce((n, r) => n + r.amountPesewas - r.withheldPesewas, 0)
+  return rows.reduce((n, r) => n + r.amountPesewas - r.withheldPesewas - r.splitPesewas, 0)
 }
 
 /** Home: what to answer first, then the next 7 days, then what they're owed */
@@ -160,6 +160,8 @@ export async function partnerMoney(partnerId: string) {
     /** Withholding tax held back for GRA (#549, D216): they're sent amount - withheld */
     whtRateBp: payout.whtRateBp,
     withheldPesewas: payout.withheldPesewas,
+    /** Theirs already, from checkout (#67) */
+    splitPesewas: payout.splitPesewas,
     method: payout.method,
     reference: payout.reference,
     paidAt: payout.paidAt,
@@ -178,8 +180,8 @@ export async function partnerMoney(partnerId: string) {
     ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })
   const aff = await affiliateMoney(partnerId)
   return {
-    // What they'll be sent: due less withholding tax (#549, D216)
-    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas, 0),
+    // What they'll be sent: due less withholding tax (#549, D216) and what they had at checkout (#67)
+    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas - p.splitPesewas, 0),
     payouts: payouts.map(shape),
     statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month })),
     // Only when an affiliate is this organisation (#610); null for every other partner, so the page shows no such section

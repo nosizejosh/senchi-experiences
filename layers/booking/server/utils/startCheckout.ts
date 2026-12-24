@@ -6,7 +6,9 @@ import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { bookingMoney, nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
+import { keepShares, planShares } from './splitCheckout'
 import { transfersPesewas } from './transfers'
+import { bySubaccount } from '../../shared/utils/splitCheckout'
 
 /**
  * What a payer is charged now, by Paystack or a gift card (#600): on a split
@@ -32,7 +34,8 @@ export const CHECKOUT_REUSE_MINUTES = 30
  * open checkout instead of starting another, so a guest can't be charged
  * twice by tapping twice. Each new attempt is a `payment` row with its own
  * reference (`<code>-<attempt>`, or `-P<n>-` for other payers, D70) made
- * before Paystack is asked.
+ * before Paystack is asked. Partners' shares, when they are paid at checkout
+ * (#67, D290), are worked out here from the booking and kept with the payment.
  */
 export async function startCheckout(code: string, opts: { payer: number, callbackUrl: string }) {
   const db = getAdminDB()
@@ -99,9 +102,11 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     // Inside the lock, so two taps at once can't open two checkouts. If Paystack refuses, nothing is kept
     const email = receiptEmail(payer.isOrganiser ? b!.contactEmail : payer.email, String(config.public.appContactEmail || process.env.NUXT_APP_CONTACT_EMAIL || ''), b!.code)
     if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
-    const res = await initializeCheckout({ amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl }, secretKey)
+    const shares = await planShares(tx, b!, { chargePesewas: charge.amountPesewas, completes: charge.purpose === 'full' || charge.purpose === 'balance' })
+    await keepShares(tx, b!.organizationId, row!.id, shares)
+    const res = await initializeCheckout({ amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl, split: bySubaccount(shares) }, secretKey)
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose }) })
+    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) }) })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }
   })
 }

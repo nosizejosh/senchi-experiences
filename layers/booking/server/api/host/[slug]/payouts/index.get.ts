@@ -4,8 +4,10 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
 import { usePayoutService } from '../../../../../../payments/server/utils/payouts'
 import { listPayouts, stopsWithoutRate } from '../../../../utils/payoutList'
+import { openShares } from '../../../../utils/splitCheckout'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
+import { PARTNER_PAYOUT_RULES } from '../../../../../shared/utils/partnerPayoutRules'
 
 /**
  * GET /api/host/:slug/payouts — the payout list (#46, D124): open and failed
@@ -17,11 +19,13 @@ import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event)
   setHeader(event, 'cache-control', 'private, no-store')
-  const [payouts, noRate, partners, affiliates] = await Promise.all([
+  const [payouts, noRate, partners, affiliates, shares] = await Promise.all([
     listPayouts(access.org.id),
     stopsWithoutRate(access.org.id),
     getAdminDB().execute(sql`
-      select o.id, o.name, (pp.payout_recipient_ref is not null) as "canTransfer"
+      select o.id, o.name, (pp.payout_recipient_ref is not null) as "canTransfer",
+        case when pp.payout_recipient_ref is not null then pp.payout_hint end as hint, (pp.payout_subaccount_ref is not null) as "canSplit",
+        case when pp.payout_usable_from > now() then pp.payout_usable_from end as "usableFrom"
       from partnership pa join organization o on o.id = pa.partner_organization_id
       left join partner_profile pp on pp.organization_id = o.id
       where pa.host_organization_id = ${access.org.id}::uuid order by o.name`),
@@ -29,17 +33,22 @@ export default defineEventHandler(async (event) => {
     getAdminDB().execute(sql`
       select a.id, a.name, (a.payout_recipient_ref is not null) as "canTransfer"
       from affiliate a where exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = a.id and b.organization_id = ${access.org.id}::uuid)
-      order by a.name`)
+      order by a.name`),
+    openShares(access.org.id)
   ])
   const sysAdmin = isSystemAdmin(access.user.role)
   return {
     payouts,
     noRate,
-    partners: partners.rows as { id: string, name: string, canTransfer: boolean }[],
+    partners: partners.rows as { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[],
+    /** Paid to partners at checkout and on no payout yet (#67, D290) */
+    shares,
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],
     transfersOn: usePayoutService().enabled,
     /** Pay now's largest single transfer, System → Payments (#659, D12) */
     transferCapPesewas: (await rulesNow(PAYSTACK_RULES)).transferCapPesewas,
+    /** System → Payments (#67): shares go out at checkout, while payouts are on */
+    splitOn: usePayoutService().enabled && (await rulesNow(PARTNER_PAYOUT_RULES)).splitAtCheckout === 'on',
     // Marking paid: the host's owners and admins, or a sys-admin. Sending money from Paystack: a sys-admin (D12, D61)
     canMarkPaid: access.canEdit,
     canTransfer: sysAdmin

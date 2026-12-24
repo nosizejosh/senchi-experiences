@@ -20,6 +20,7 @@ import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { transfersPesewas } from './transfers'
+import { settleShares } from './splitCheckout'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -140,6 +141,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       from = to
     }
   }
+  // Partners' shares at checkout (#67, D290): counted only as Paystack's own record shows them. Safe on a retry
+  await settleShares(p.id, { reference, bookingCode: 'code' in result && result.code ? result.code : reference.replace(/-(P\d+-)?\d+$/, ''), shares: verified.splitShares })
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
   const back = await refundIfOwed(p.id)
