@@ -17,7 +17,7 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 | `layers/groups/server/api/groups/[code]/act.post.ts` | `POST /api/groups/:code/act`: everything people do, one body per action (`do`): vote, comment, uncomment, suggest, leave, and the list (coming, add, choose, note, drop); and for organisers ask, settle, withdraw, decide, organiser, plan |
 | `layers/groups/server/api/groups/[code]/split.post.ts` | `POST /api/groups/:code/split` (#101, D177, D178): organisers preview and start a split, cover a share, take someone out, `remind` a payer or `all` and show or hide the `amounts` (#102); a payer takes themselves out. A money door, and a messages door for `remind` |
 | `layers/groups/server/api/groups/[code]/pay.post.ts` | `POST /api/groups/:code/pay`: a member pays their own share (the server's amount, their own reference). A money door |
-| `layers/groups/server/plugins/groupForget.ts` | Nightly 03:41 Accra: forget members 60 days after the trip |
+| `layers/groups/server/plugins/groupForget.ts` | Nightly 03:41 Accra: forget members System → Guests and data's days after the trip (60 by default, those in force when the plan was shared, D282) |
 | `layers/groups/app/pages/g/[code].vue` | The group page |
 | `layers/groups/app/components/GroupMoney.vue` | The group's booking for members: status, who has paid (amounts for organisers and each payer's own, unless shown, #102), Pay my share, and for organisers pay it all or split it, cover, take out, remind, show amounts (#101, #102) |
 | `layers/groups/shared/utils/groupMoney.ts` | The payment tracker (#102, D217): `payState()`, `trackPayers()` (amounts hidden from members unless shown), `paidCount()`. Unit tests: `tests/unit/groups/group-money.test.ts` |

@@ -35,7 +35,7 @@ Answers 201 (new) or 200 (retry) with the booking view and `token`.
 
 ## Reading a booking: `GET /api/bookings/:code?token=…`
 
-The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed by a value derived from `NUXT_BETTER_AUTH_SECRET`, valid until 60 days after the trip. A bad code and a bad token both answer 404. The view (`bookingView()`) has status, amounts, terms and lines, and no contact details, net rates or partner contacts. The page polls this after checkout; it never changes anything.
+The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed by a value derived from `NUXT_BETTER_AUTH_SECRET`, valid until 60 days after the trip and at least 14 from now, by default (`linkKeep()`, System → Guests and data, #664). A bad code and a bad token both answer 404. The view (`bookingView()`) has status, amounts, terms and lines, and no contact details, net rates or partner contacts. The page polls this after checkout; it never changes anything.
 
 ## Holds and the sweep
 

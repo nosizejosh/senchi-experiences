@@ -17,5 +17,12 @@ How to write it:
 **Editing products on sale** <!-- for: tester, host -->
 - A product on sale whose rate is still an estimate, like Senchi's own test flats, can be edited again: its photos, words and who it suits save. A new rate still marked as an estimate is refused (#618).
 
+**How long data is kept**
+- System → Guests and data: how long guests' details, albums, shared plans, links, the AI helper's conversations and testers' screenshots are kept are settings, each defaulting to today's. What was given before a change keeps its period. The privacy notice says the numbers, and a change publishes a new version of it (#664, D282). Plan: Reports and guest data, E new (sys-admin).
+- System's rule cards: the save box says what a change applies to again, instead of "current.applies" (#704).
+
+**For guests** <!-- for: everyone -->
+- The privacy notice now says how long your booking's link works, that a changed period never touches what you gave before it, and which version you are reading (#664).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
