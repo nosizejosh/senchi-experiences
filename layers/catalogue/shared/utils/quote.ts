@@ -26,7 +26,7 @@
  * you leave). Each stop is checked on its own day's date; a stay is checked
  * on every night it covers, and the worst night wins.
  *
- * Rates by night (#209, D320): a stay's nights may cost a weekday, weekend or
+ * Rates by night (#209, D313): a stay's nights may cost a weekday, weekend or
  * peak rate (stayRates.ts). The amount adds each night at its own rate; with
  * more than one rate the line's unit price is null and `nightRates` says how
  * many nights cost what. A stay on a later day pays for the nights from its

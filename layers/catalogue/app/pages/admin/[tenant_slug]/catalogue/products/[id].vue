@@ -410,7 +410,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>
-              <!-- Weekend and peak nights (#209, D320): settings of this stay -->
+              <!-- Weekend and peak nights (#209, D313): settings of this stay -->
               <div v-if="byNight" class="space-y-3 rounded-md border border-default p-3">
                 <div>
                   <h3 class="text-sm font-semibold">Weekend and peak nights</h3>
