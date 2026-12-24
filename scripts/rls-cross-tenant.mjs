@@ -220,6 +220,11 @@ try {
        VALUES ($1, $2, $3, $4, 'delivered', 'X', 'x', current_date, 1, 500, 500)`,
       [id(), org, po, lineOf[pid]]
     )
+    // Its share at checkout, counted on that payout (#67, D290)
+    const pay = (await client.query(`SELECT id FROM payment WHERE organization_id = $1 LIMIT 1`, [org])).rows[0]?.id
+    const share = id()
+    await client.query(`INSERT INTO payment_split (id, organization_id, payment_id, booking_line_id, partner_organization_id, subaccount_ref, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, 'ACCT_RLS', 100, 'settled')`, [share, org, pay, lineOf[pid], P])
+    await client.query(`INSERT INTO payout_credit (id, organization_id, payout_id, payment_split_id, amount_pesewas) VALUES ($1, $2, $3, $4, 100)`, [id(), org, po, share])
   }
 
   // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
@@ -285,6 +290,8 @@ try {
     // The host's payouts: the partner has no login yet (#64), so it sees none
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],
+    ['payment_split', 1, 1, 0, 0],
+    ['payout_credit', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],

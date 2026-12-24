@@ -1176,6 +1176,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
+      - name: Partners paid at checkout, and their own payout accounts (#67)
+        if: matrix.group == 'money'
+        run: |
+          echo "== partners paid at checkout, and their own payout accounts"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/split-payout-check.mjs http://localhost:3000
+
       - name: Gift cards, referral codes, affiliates and offer codes in the dashboard (#62)
         if: matrix.group == 'money'
         run: |
