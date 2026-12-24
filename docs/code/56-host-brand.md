@@ -1,10 +1,10 @@
 # 56 — The host brand add-on
 
-Decision [D304](../decisions/D304-host-brand-add-on.md) (#142). Manual page: [33 Your brand](../manual/33-host-brand.md). Test plan: `docs/test-plans/host-brand.md`.
+Decision [D304](../decisions/D304-host-brand-add-on.md) (#142). Manual page: [36 Your brand](../manual/36-host-brand.md). Test plan: `docs/test-plans/host-brand.md`.
 
 | What | Where |
 | --- | --- |
-| Tables `host_brand` (one row a host, `enabled` false by default) and `brand_invoice` | `server/database/schema/hostBrand.ts`, migration 0083; RLS: members read their own, only the server writes |
+| Tables `host_brand` (one row a host, `enabled` false by default) and `brand_invoice` | `server/database/schema/hostBrand.ts`, migration 0096; RLS: members read their own, only the server writes |
 | Rules: colours and contrast, logo link, fonts, corners, invoice bounds, PDF lines | `layers/themes/shared/utils/hostBrand.ts` |
 | Which pages: `p:<product slug>`, `h:<host slug>`, `o:<occasion slug>` | `layers/themes/shared/utils/storefront.ts`, `liveBrands()` in `layers/themes/server/utils/hostBrand.ts` |
 | Guest side | `GET /api/brands` (public: name, logo, four tokens; nothing about billing), the `host-brand` middleware on `experiences/[slug]` (and `/stays/:slug`) and `[theme]`, `useHostBrand()`, the header in `layouts/guest.vue` |

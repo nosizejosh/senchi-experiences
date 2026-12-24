@@ -44,7 +44,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 25. [Taxes: what's in a price, what guests see, and withholding on payouts](manual/30-taxes.md)
 26. [Companies: rate cards and invoices](manual/31-companies-and-invoices.md) (hosts)
 27. [The concierge: switching it on, its budget, and reading what it said](manual/32-concierge.md)
-28. [Your brand on your pages](manual/33-host-brand.md) (hosts)
+28. [Your brand on your pages](manual/36-host-brand.md) (hosts)
 28. [WhatsApp: switching it on, the messages, and answering guests in the Inbox](manual/35-whatsapp.md)
 28. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 

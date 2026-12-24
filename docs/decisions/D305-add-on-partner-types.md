@@ -4,7 +4,7 @@
 
 **Nothing promised before it's sold:** the Romantic weekend and Team day out FAQs no longer offer a photographer or a branded banner, and the public theme API names an add-on only once its product is published. Put the words back with the product.
 
-**Migration:** the check is dropped and added back with the longer list (`0083_addon_partner_kinds.sql`, one transaction, 5 s lock timeout). It only widens what is accepted, so code from before it keeps working. The migration guard flags any dropped constraint (D173), so the pull request needs Josh's `destructive-migration-approved` label.
+**Migration:** the check is dropped and added back with the longer list (`0097_addon_partner_kinds.sql`, one transaction, 5 s lock timeout). It only widens what is accepted, so code from before it keeps working. The migration guard flags any dropped constraint (D173), so the pull request needs Josh's `destructive-migration-approved` label.
 
 **Why:** the themes already offer these add-ons; recording a signed supplier as "Other" would leave guests reading "Partner" and the host unable to tell them apart.
 

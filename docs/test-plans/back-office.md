@@ -770,69 +770,6 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
 
-## O. Partner types for add-ons (#94)
-
-### O1. Add a partner of each new type · 5 min · sysadmin
-**Steps:** (Once per database: if a name is taken, add a number.) Catalogue → **Partners** → **+ Partner**. Add "Test Lens" with **Type** Photographer, then "Test Print" (Branded banner), "Test Trays" (Food trays) and "Test Wash" (Laundry).
-**Expected:** **Type** lists, in order: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry, Other. Each partner opens on its own page with that type, and the Partners tab shows it under the name (Photographer, Branded banner, Food trays, Laundry).
-
-### O2. Change a partner's type · 3 min · backoffice
-**Steps:** Open a partner, note its **Type**, choose **Food trays** and **Save**. Reload. Then put the type back and **Save**.
-**Expected:** after the reload it says Food trays, on the page and on the Partners tab; after putting it back, the old type.
-
-### O3. A new partner with nothing published stays hidden · 4 min · sysadmin
-**Steps:** After O1. Signed out, open /partners/test-lens and /experiences, then go through Romantic weekend's plan.
-**Expected:** /partners/test-lens is a 404, Test Lens is listed nowhere, and the plan offers no photographer.
-
-### O4. Occasions promise no add-on that isn't sold yet · 3 min · guest
-**Steps:** Open Romantic weekend and read **Can we add something special?**. Open Team day out and read **Can we add our logo?**.
-**Expected:** the first offers a cake or a simple room set-up, the second your company logo on the quote page. Neither mentions a photographer or a banner.
-
-## O. Light or dark (#143, D303)
-
-As the owner of the test host, on a laptop unless a test says otherwise.
-
-### O1. Light until you choose · 3 min · backoffice
-**Steps:** Set the laptop to dark mode. Sign in and open Bookings.
-
-**Expected:** The back office is light: white cards on an off-white page.
-
-### O2. Choose Dark · 3 min · backoffice
-**Steps:** Menu under your name → **Appearance** → **Dark**. Open Home, Bookings, one booking, Catalogue, Payouts and Settings.
-
-**Expected:** Each page turns dark at once: near-black page, cards the same or slightly lighter with a thin border, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
-
-### O3. It is remembered · 2 min · backoffice
-**Steps:** Reload the page. Sign out, sign in again and open Bookings.
-
-**Expected:** Dark both times, with no light flash on reload. The sign-in page itself is light.
-
-### O4. The public site stays light · 2 min · backoffice
-**Steps:** With Dark chosen, open the site's home page and an occasion in the same browser.
-
-**Expected:** Both are light, as before.
-
-### O5. Phone size · 3 min · backoffice
-**Steps:** On a phone, sign in, choose **Dark** and open the menu and a booking.
-
-**Expected:** Dark, readable, nothing hidden.
-
-### O6. Back to Light · 1 min · backoffice
-**Steps:** Menu under your name → **Appearance** → **Light**.
-
-**Expected:** The back office is light again at once.
-
-### O7. A partner's pages · 3 min · backoffice
-**Steps:** Sign in as the owner of a partner organisation (not also a host). Menu under your name → **Appearance** → **Dark**. Open their pages: Home, Trips and Your money.
-
-**Expected:** Dark, with teal main buttons and every badge readable.
-
-### O8. Theme previews stay light · 4 min · sysadmin
-**Steps:** (sys-admin). Choose **Dark**, then open System → Themes and then one theme's editor.
-
-**Expected:** The page around is dark. Each theme's whole card stays in the guest's light colours, and its badges can be read.
-
-
 ### N7. One partner's own time to answer · 4 min · sysadmin
 **Steps:**
 1. In Senchi Retreat as its owner, with two-step sign-in on, open **Catalogue → Partners → Dodi World** and find **Time to answer**.
@@ -848,6 +785,7 @@ As the owner of the test host, on a laptop unless a test says otherwise.
 3. On Dodi World's page switch **its own time to answer** off, with a reason, and save. Look at the booking again, then book and pay the same day once more. Put both products back as they were.
 
 **Expected:** 2: Dodi World's is 8 hours after you paid; Senchi's own is 4 hours after. (Paid after 12:00, Dodi World's is 10:00 the next morning.) The guest's booking page names both stops, each with its own time. 3: the first booking's times don't move; on the new one both are 4 hours after you paid (paid after 16:00: both 10:00 the next morning).
+
 
 
 
@@ -884,3 +822,65 @@ Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 
 **Steps:** Tap **Use the platform's**, give a reason, confirm, and wait 15 seconds. Open Home and the planner for 5 people again.
 
 **Expected:** The dialog says the same line as O2's review. The card says **The platform's**. The request is no longer red (until 24 hours) but still a request; the balance is gone from Home until 7 days before; 5 people can **Book**.
+
+## P. Light or dark (#143, D303)
+
+As the owner of the test host, on a laptop unless a test says otherwise.
+
+### P1. Light until you choose · 3 min · backoffice
+**Steps:** Set the laptop to dark mode. Sign in and open Bookings.
+
+**Expected:** The back office is light: white cards on an off-white page.
+
+### P2. Choose Dark · 3 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Dark**. Open Home, Bookings, one booking, Catalogue, Payouts and Settings.
+
+**Expected:** Each page turns dark at once: near-black page, cards the same or slightly lighter with a thin border, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
+
+### P3. It is remembered · 2 min · backoffice
+**Steps:** Reload the page. Sign out, sign in again and open Bookings.
+
+**Expected:** Dark both times, with no light flash on reload. The sign-in page itself is light.
+
+### P4. The public site stays light · 2 min · backoffice
+**Steps:** With Dark chosen, open the site's home page and an occasion in the same browser.
+
+**Expected:** Both are light, as before.
+
+### P5. Phone size · 3 min · backoffice
+**Steps:** On a phone, sign in, choose **Dark** and open the menu and a booking.
+
+**Expected:** Dark, readable, nothing hidden.
+
+### P6. Back to Light · 1 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Light**.
+
+**Expected:** The back office is light again at once.
+
+### P7. A partner's pages · 3 min · backoffice
+**Steps:** Sign in as the owner of a partner organisation (not also a host). Menu under your name → **Appearance** → **Dark**. Open their pages: Home, Trips and Your money.
+
+**Expected:** Dark, with teal main buttons and every badge readable.
+
+### P8. Theme previews stay light · 4 min · sysadmin
+**Steps:** (sys-admin). Choose **Dark**, then open System → Themes and then one theme's editor.
+
+**Expected:** The page around is dark. Each theme's whole card stays in the guest's light colours, and its badges can be read.
+
+## Q. Partner types for add-ons (#94)
+
+### Q1. Add a partner of each new type · 5 min · sysadmin
+**Steps:** (Once per database: if a name is taken, add a number.) Catalogue → **Partners** → **+ Partner**. Add "Test Lens" with **Type** Photographer, then "Test Print" (Branded banner), "Test Trays" (Food trays) and "Test Wash" (Laundry).
+**Expected:** **Type** lists, in order: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry, Other. Each partner opens on its own page with that type, and the Partners tab shows it under the name (Photographer, Branded banner, Food trays, Laundry).
+
+### Q2. Change a partner's type · 3 min · backoffice
+**Steps:** Open a partner, note its **Type**, choose **Food trays** and **Save**. Reload. Then put the type back and **Save**.
+**Expected:** after the reload it says Food trays, on the page and on the Partners tab; after putting it back, the old type.
+
+### Q3. A new partner with nothing published stays hidden · 4 min · sysadmin
+**Steps:** After O1. Signed out, open /partners/test-lens and /experiences, then go through Romantic weekend's plan.
+**Expected:** /partners/test-lens is a 404, Test Lens is listed nowhere, and the plan offers no photographer.
+
+### Q4. Occasions promise no add-on that isn't sold yet · 3 min · guest
+**Steps:** Open Romantic weekend and read **Can we add something special?**. Open Team day out and read **Can we add our logo?**.
+**Expected:** the first offers a cake or a simple room set-up, the second your company logo on the quote page. Neither mentions a photographer or a banner.

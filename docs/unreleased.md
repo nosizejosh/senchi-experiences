@@ -120,7 +120,7 @@ How to write it:
 - A partner's **Type** in Catalogue now offers Photographer, Branded banner, Food trays and Laundry, for the occasions' add-ons.
 - The Romantic weekend and Team day out questions no longer offer a photographer or a branded banner: no partner supplies them yet.
 - **Retest:**
-  - [Senchi test plan: back office](test-plans/back-office.md): O (new)
+  - [Senchi test plan: back office](test-plans/back-office.md): Q (new)
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
@@ -132,5 +132,5 @@ How to write it:
 
 **Retest**
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new)
-- [Senchi test plan: back office](test-plans/back-office.md): O (new)
+- [Senchi test plan: back office](test-plans/back-office.md): P (new)
 - [Senchi test plan: host brand](test-plans/host-brand.md): A, B, C (new)

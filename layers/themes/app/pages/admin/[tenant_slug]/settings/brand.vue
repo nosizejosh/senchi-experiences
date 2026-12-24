@@ -4,7 +4,7 @@
  * corners for its own pages, with a preview and their contrast, who 82Brands
  * bills, and the invoices. Owners and admins edit the brand; only a sys-admin
  * with two-step sign-in switches it on, raises invoices and records them paid.
- * docs/manual/33-host-brand.md
+ * docs/manual/36-host-brand.md
  */
 import { BRAND_RADII, BRAND_START, brandContrast, type BrandInput } from '../../../../../shared/utils/hostBrand'
 import { THEME_FONTS } from '../../../../../shared/utils/themeRules'
