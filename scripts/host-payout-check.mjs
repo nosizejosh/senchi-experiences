@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+/**
+ * Paying hosts for their own stays and experiences (#730, D328), against a
+ * running server, its database and a stand-in Paystack (scripts/lib).
+ *
+ * With NUXT_PAYOUTS_ENABLED=true:
+ * - a host's own stop joins the host's own payout at its whole price, apart
+ *   from its partner's; a stay only once its guests have left;
+ * - nothing while the guest still owes a balance: it shows as waiting, and
+ *   joins once the balance is in;
+ * - an offer code never lowers it, a founding guest's offer does; the taxes in
+ *   it are taken off;
+ * - a late cancellation: what the terms kept, cut to what is in;
+ * - money sent back to a guest after the list was built stops the payment (409)
+ *   and comes off at the next build;
+ * - only a sys-admin with two-step sign-in marks it paid or sends it; the host's
+ *   owner can do neither, nor change what 82Brands set for it;
+ * - the host's owner sets where it is paid, with two-step sign-in; the number is
+ *   kept nowhere; a change waits;
+ * - paid another way (Paying hosts: off): nothing joins and nothing is paid;
+ * - the statement and the monthly totals name no guest and keep the host apart
+ *   from partners.
+ * With payouts off: nothing joins the list, no account can be set, and a payout
+ * already there can't be marked paid. Run it on both (`docs/code/38-payouts.md`).
+ *
+ * Usage: node scripts/host-payout-check.mjs http://localhost:3000
+ * Needs what scripts/payout-check.mjs needs. Removes what it made. Refuses to
+ * run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+const on = process.env.NUXT_PAYOUTS_ENABLED === 'true'
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const q = async (sql, args = []) => (await db.query(sql, args)).rows
+const one = async (sql, args) => (await q(sql, args))[0]
+const admin = person(H)
+const s = randomUUID().slice(0, 6)
+const HOST = `test-own-host-${s}`
+const base = `/api/host/${HOST}`
+const slugs = { own: `test-own-day-${s}`, other: `test-own-other-${s}`, partner: `test-own-partner-stop-${s}` }
+const GUEST = 'Own stops guest'
+const codes = []
+const eventKeys = []
+const userIds = []
+let host = null
+let partner = null
+let deal = null
+let adminId = null
+let ip = 0
+
+const day = d => new Date(d).toISOString().slice(0, 10)
+const plus = (date, n) => day(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000)
+const today = day(Date.now())
+const yesterday = plus(today, -1)
+
+async function book(stops, { date = inDays(3), guests = 2 } = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops, idempotencyKey: randomUUID(), contact: { name: GUEST, phone: '024 000 0017' }, acceptTerms: true }, `10.90.0.${++ip}`)
+  if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 300)}`)
+  codes.push(r.json.code)
+  return r.json
+}
+async function pay(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.91.0.${++ip}`)
+  if (c.status !== 200) throw new Error(`checkout returned ${c.status}: ${c.text.slice(0, 300)}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+  return c.json.amountPesewas
+}
+const move = async (b, to) => {
+  await q(`UPDATE booking SET on_date = $2 WHERE code = $1`, [b.code, to])
+  await q(`UPDATE booking_line SET on_date = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code, to])
+}
+const statusOf = async b => (await one(`SELECT status FROM booking WHERE code = $1`, [b.code])).status
+const build = (who = admin) => who('POST', `${base}/payouts/build`)
+const own = () => one(`SELECT * FROM payout WHERE organization_id = $1 AND partner_organization_id = $1 AND status <> 'paid' ORDER BY created_at DESC LIMIT 1`, [host])
+const items = async () => q(`SELECT i.* FROM payout_item i JOIN payout p ON p.id = i.payout_id WHERE p.organization_id = $1 AND p.partner_organization_id = $1`, [host])
+const itemOf = async (b, slug = slugs.own) => (await q(`SELECT i.* FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id WHERE i.booking_code = $1 AND l.product_slug = $2`, [b.code, slug]))[0]
+const left = p => p.amount_pesewas - p.withheld_pesewas - p.split_pesewas
+const paid = (who, p, reference = 'MOMO-OWN-1', expectPesewas = left(p)) => who('POST', `${base}/payouts/${p.id}/paid`, { reference, expectPesewas })
+const twoStep = (id, v) => q(`UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1`, [id, v])
+const rule = async (payOwn) => {
+  const now = (await admin('GET', `${base}/rules/host-pay`)).json
+  return await admin('PUT', `${base}/rules/host-pay`, { settings: { ...now.settings, payOwn }, reason: 'Own stops check', basedOn: now.updatedAt })
+}
+
+try {
+  host = randomUUID()
+  partner = randomUUID()
+  deal = randomUUID()
+  await q(`INSERT INTO organization (id, name, slug, is_host, joined_as, joined_via, host_since) VALUES ($1, $2, $3, true, 'host', 'platform', now())`, [host, `Own stops host ${s}`, HOST])
+  await q(`INSERT INTO organization (id, name, slug, is_partner, joined_as) VALUES ($1, $2, $3, true, 'partner')`, [partner, `Own stops partner ${s}`, `test-own-partner-${s}`])
+  await q(`INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis) VALUES ($1, $2, $3, 'net_rate')`, [deal, host, partner])
+  await q(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES (gen_random_uuid(), $1, 'cruise')`, [partner])
+  for (const [slug, supplier, net, pship] of [[slugs.own, host, null, null], [slugs.other, host, null, null], [slugs.partner, partner, 20000, deal]]) {
+    const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', $5, 'per_person', $6, 25000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, supplier, pship, slug, `Own stops ${slug.split('-').slice(2, -1).join(' ')}`, net])
+    await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 40, current_date)`, [host, id, [slug === slugs.own ? '10:00' : slug === slugs.other ? '13:00' : '15:30']])
+  }
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  adminId = (await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).id
+  await twoStep(adminId, true)
+  const staff = {}
+  for (const role of ['owner', 'member']) {
+    const email = `own-${role}-${s}@example.com`
+    const password = `Ow-${s}-Passw0rd!`
+    r = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Own stops ${role}`, role: 'user' })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const { id } = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
+    userIds.push(id)
+    await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), host, id, role])
+    staff[role] = { id, call: person(H) }
+    r = await staff[role].call('POST', '/api/auth/sign-in/email', { email, password }, `10.92.0.${role === 'owner' ? 1 : 2}`)
+    if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
+  }
+  const owner = staff.owner.call
+  const member = staff.member.call
+
+  // Paid in full 3 days ahead, and its day was yesterday
+  const b1 = await book([slugs.own, slugs.partner])
+  await pay(b1)
+  await move(b1, yesterday)
+
+  if (!on) {
+    console.log('== payouts switched off: hosts aren\'t paid from the list')
+    r = await build()
+    check(r.status === 200 && (await items()).length === 0, `the build takes none of the host's own stops (${r.status}, ${(await items()).length})`)
+    check(!!(await itemOf(b1, slugs.partner)), 'its partner\'s stop joins as before')
+    r = await member('GET', `${base}/payouts`)
+    check(r.json?.own?.on === false && r.json.own.waiting.length === 0, 'the page says nothing of its own stops')
+    await twoStep(staff.owner.id, true)
+    r = await owner('PUT', `${base}/payouts/account`, { name: 'Own Host', phone: '0240000117', network: 'MTN' })
+    check(r.status === 409, `no payout account can be set (409, got ${r.status})`)
+    const line = await one(`SELECT l.id FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [b1.code, slugs.own])
+    const { id } = await one(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas) VALUES (gen_random_uuid(), $1, $1, $2, current_date, 50000) RETURNING id`, [host, `PO-OWN-${s}`])
+    await q(`INSERT INTO payout_item (id, organization_id, payout_id, booking_line_id, kind, booking_code, label, on_date, units, unit_net_pesewas, amount_pesewas, gross_pesewas, taxes_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, 'delivered', $4, 'x', $5, 2, 25000, 50000, 50000, 0)`, [host, id, line.id, b1.code, yesterday])
+    r = await paid(admin, await own())
+    check(r.status === 409 && (await own()).status === 'owed', `one left from before can't be marked paid (409, got ${r.status})`)
+  }
+  else {
+    console.log('== a host\'s own stop joins its own payout, at its whole price')
+    check((await build(member)).status === 403, 'a member can\'t build the list (403)')
+    r = await build(owner)
+    let po = await own()
+    let i = await itemOf(b1)
+    check(r.status === 200 && r.json.hostStops === 1 && po?.amount_pesewas === 50000 && i.payout_id === po.id, `2 × 250.00 = 500.00 on the host's own payout (${r.json?.hostStops} ${po?.amount_pesewas})`)
+    const pi = await itemOf(b1, slugs.partner)
+    check(pi.payout_id !== po.id && pi.amount_pesewas === 40000 && pi.gross_pesewas === null, `the partner's stop is on the partner's payout at its rate, as before (${pi.amount_pesewas})`)
+    r = await build(owner)
+    check(r.json.hostStops === 0 && r.json.hostStopsTakenOff === 0 && (await items()).length === 1, `building again changes nothing (${r.json.hostStops} new, ${r.json.hostStopsTakenOff} off)`)
+    r = await member('GET', `${base}/payouts`)
+    const shown = r.json.payouts.find(p => p.id === po.id)
+    check(shown?.payeeKind === 'host' && r.json.own.on === true && r.json.canTransfer === false, `a member sees it as the host's own (${shown?.payeeKind})`)
+
+    const anon = person(H)
+    check((await anon('GET', '/api/admin/host-payouts')).status === 401 && (await owner('GET', '/api/admin/host-payouts')).status === 403, 'the hosts\' list is 82Brands\' own: signed out 401, a host\'s owner 403')
+    r = await admin('GET', '/api/admin/host-payouts')
+    const mine = r.json?.hosts?.find(h => h.id === host)
+    check(r.status === 200 && r.json.on === true && mine?.leftPesewas === 50000 && mine.accountSet === false && !r.json.hosts.some(h => h.slug === '82brands'), `82Brands sees what it owes each host, never itself (${JSON.stringify(mine)})`)
+
+    console.log('== nothing until the guest has paid it all, and a stay only once its guests have left')
+    const b2 = await book([slugs.own], { date: inDays(30) })
+    const deposit = await pay(b2)
+    await move(b2, yesterday)
+    await build()
+    check(deposit < 50000 && !(await itemOf(b2)), `a deposit of ${deposit / 100} in, the day over: not owed yet`)
+    r = await member('GET', `${base}/payouts`)
+    check(r.json.own.waiting.some(w => w.bookingCode === b2.code && w.why === 'not_paid_up'), 'the page says it waits for the guest\'s money')
+    await pay(b2)
+    check(await statusOf(b2) === 'paid', 'the balance is in')
+    await build()
+    check((await itemOf(b2))?.amount_pesewas === 50000, 'now it joins, whole')
+    const b3 = await book([slugs.own])
+    await pay(b3)
+    await move(b3, plus(today, -3))
+    await q(`UPDATE booking SET nights = 3 WHERE code = $1`, [b3.code])
+    await q(`UPDATE booking_line SET price_basis = 'night' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])
+    await build()
+    check(!(await itemOf(b3)), 'a 3-night stay whose guests leave today isn\'t owed yet')
+    await move(b3, plus(today, -4))
+    await build()
+    check(!!(await itemOf(b3)), 'the day after they leave, it is')
+
+    console.log('== codes and taxes')
+    const setCode = (b, off, founding) => q(`UPDATE booking SET promo_code = 'OWNCHECK', discount_pesewas = $2, total_pesewas = total_pesewas - $2, code_terms = $3 WHERE code = $1`, [b.code, off, founding ? { kind: 'founding' } : { kind: 'offer' }])
+    await setCode(b3, 5000, false)
+    await build()
+    check((await itemOf(b3))?.amount_pesewas === 50000, `an offer code is 82Brands' cost: still 500.00 (${(await itemOf(b3))?.amount_pesewas})`)
+    await q(`UPDATE booking SET code_terms = '{"kind":"founding"}' WHERE code = $1`, [b3.code])
+    r = await build()
+    check((await itemOf(b3))?.amount_pesewas === 45000 && r.json.hostStopsTakenOff === 1, `a founding guest's offer is the host's own: 450.00 (${(await itemOf(b3))?.amount_pesewas})`)
+    const tax = (await admin('GET', '/api/admin/taxes')).json?.settings
+    if (!tax?.lines) throw new Error('GET /api/admin/taxes gave no settings')
+    for (const k of ['vat', 'nhil', 'getfund', 'tourism']) tax.lines[k].on = true
+    await q(`UPDATE booking SET tax_terms = $2 WHERE code = $1`, [b1.code, tax])
+    await build()
+    i = await itemOf(b1)
+    check(i.gross_pesewas === 50000 && i.taxes_pesewas === 8677 && i.amount_pesewas === 41323, `21% taxes in 500.00 are 86.77, which 82Brands pays: 413.23 to the host (${i.taxes_pesewas}, ${i.amount_pesewas})`)
+
+    console.log('== a late cancellation: what was kept')
+    const b4 = await book([slugs.own, slugs.partner], { date: inDays(10) })
+    await pay(b4)
+    let p = await admin('GET', `${base}/bookings/${b4.code}/cancel?why=guest`)
+    r = await admin('POST', `${base}/bookings/${b4.code}/cancel`, { why: 'guest', expectRefundPesewas: p.json.refundPesewas })
+    if (r.status !== 200) throw new Error(`cancel returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const kept = p.json.keptPesewas
+    await build()
+    i = await itemOf(b4)
+    check(i?.kind === 'late_cancel' && i.keeps_percent === 50 && i.amount_pesewas <= 25000 && i.amount_pesewas === Math.floor(25000 * Math.min(1, kept / 50000)), `10 days before: half of 500.00, cut to what was kept of the booking (${kept} kept, ${i?.amount_pesewas} to the host)`)
+    const b5 = await book([slugs.own], { date: inDays(10) })
+    await pay(b5)
+    p = await admin('GET', `${base}/bookings/${b5.code}/cancel?why=full_refund`)
+    r = await admin('POST', `${base}/bookings/${b5.code}/cancel`, { why: 'full_refund', reason: 'The weather stopped the day', expectRefundPesewas: p.json.refundPesewas })
+    await build()
+    check(r.status === 200 && !(await itemOf(b5)), `a full refund owes nothing (${r.status} ${r.status === 200 ? '' : r.text.slice(0, 120)})`)
+
+    console.log('== money that went back since the list was built stops the payment')
+    po = await own()
+    const pay2 = await one(`SELECT id, reference FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' ORDER BY paid_at LIMIT 1`, [b2.code])
+    await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, status, reason) SELECT gen_random_uuid(), organization_id, booking_id, id, 100, 'pending', 'admin' FROM payment WHERE id = $1`, [pay2.id])
+    r = await paid(admin, po)
+    check(r.status === 409 && r.text.includes(b2.code) && (await own()).status === 'owed', `a refund on its way: refused, naming the booking (${r.status})`)
+    r = await admin('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
+    check(r.status === 409 && paystack.state.transfers.size === 0, `Pay now refuses too, and nothing is sent (${r.status})`)
+    r = await build()
+    check(r.json.hostStopsTakenOff === 1 && !(await itemOf(b2)), 'the next build takes it off')
+    r = await member('GET', `${base}/payouts`)
+    check(r.json.own.waiting.some(w => w.bookingCode === b2.code), 'and says it waits')
+
+    console.log('== only 82Brands pays it, and only 82Brands sets it')
+    po = await own()
+    await twoStep(staff.owner.id, true)
+    r = await paid(owner, po)
+    check(r.status === 403 && (await own()).status === 'owed', `the host's owner can't mark itself paid (403, got ${r.status})`)
+    r = await owner('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
+    check(r.status === 403, `nor send it (403, got ${r.status})`)
+    r = await owner('GET', `${base}/rules/host-pay`)
+    check(r.status === 200 && r.json.canEdit === false && r.json.history.length === 0, `the owner reads what 82Brands set, without the reasons (${r.status} ${r.json?.canEdit})`)
+    r = await owner('PUT', `${base}/rules/host-pay`, { settings: r.json.settings, reason: 'Mine now', basedOn: r.json.updatedAt })
+    check(r.status === 403, `and can't change it (403, got ${r.status})`)
+    r = await owner('DELETE', `${base}/rules/host-pay`, { reason: 'Mine now', basedOn: 'x' })
+    check(r.status === 403, `nor clear it (403, got ${r.status})`)
+    r = await rule('off')
+    check(r.status === 200, `82Brands pays this host another way (${r.status})`)
+    r = await paid(admin, po)
+    check(r.status === 409 && (await own()).status === 'owed', `then its payout can't be marked paid (409, got ${r.status})`)
+    r = await build()
+    check((await items()).length === 0, 'and the next build takes its stops off')
+    check((await member('GET', `${base}/payouts`)).json.payouts.every(x => x.payeeKind !== 'host'), 'an empty one isn\'t shown')
+    await rule('on')
+    await build()
+    po = await own()
+    check(po.amount_pesewas === (await items()).reduce((n, x) => n + x.amount_pesewas, 0) && po.amount_pesewas > 0, `on again: they join again (${po.amount_pesewas})`)
+
+    console.log('== where the host is paid')
+    await twoStep(staff.owner.id, false)
+    const account = { name: 'Own Host', phone: '0240000117', network: 'MTN' }
+    check((await owner('PUT', `${base}/payouts/account`, account)).status === 403, 'setting it needs two-step sign-in (403)')
+    check((await member('PUT', `${base}/payouts/account`, account)).status === 403, 'a member can\'t (403)')
+    check((await admin('PUT', `${base}/payouts/account`, account)).status === 403, 'a sys-admin doesn\'t set it as the host (403)')
+    await twoStep(staff.owner.id, true)
+    r = await owner('PUT', `${base}/payouts/account`, account)
+    check(r.status === 200 && r.json.hint === 'MTN ••• 117' && r.json.usableFrom === null && !/RCP_|0240000117/.test(r.text), `the first one is ready at once, by its last three digits (${r.status} ${r.json?.hint})`)
+    r = await owner('PUT', `${base}/payouts/account`, { ...account, phone: '0240000118' })
+    check(r.status === 200 && !!r.json.usableFrom, 'a change waits')
+    r = await admin('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
+    check(r.status === 409 && paystack.state.transfers.size === 0, `Pay now waits with it (409, got ${r.status})`)
+    r = await admin('POST', `${base}/payouts/recipients`, { partnerId: host, ...account, phone: '0240000119' })
+    check(r.status === 200 && r.json.usableFrom === null, `82Brands registers it for them, ready at once (${r.status})`)
+    const kept3 = (await one(`SELECT (SELECT string_agg(row_to_json(h)::text, '') FROM host_payout_account h WHERE organization_id = $1) || coalesce((SELECT string_agg(coalesce(details::text, ''), '') FROM audit_log WHERE target_id = $1::text), '') AS t`, [host])).t
+    check(!/024000011[789]/.test(kept3) && !kept3.includes('Own Host'), 'neither the number nor the name is kept, in the account or the audit log')
+
+    console.log('== paid by transfer, on Paystack\'s own record')
+    r = await paid(admin, po, 'MOMO-OWN-2', left(po) + 1)
+    check(r.status === 409, `a different amount from the one shown is refused (409, got ${r.status})`)
+    r = await admin('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
+    const t = [...paystack.state.transfers.values()][0]
+    check(r.status === 200 && r.json.status === 'awaiting_otp' && t.amount === left(po) && t.recipient === paystack.state.recipients.at(-1).code, `the exact amount, to the host's account (${r.status} ${r.json?.status} ${t?.amount})`)
+    r = await admin('POST', `${base}/payouts/${po.id}/otp`, { otp: '123456' })
+    const done = await one(`SELECT * FROM payout WHERE id = $1`, [po.id])
+    check(done.status === 'paid' && done.method === 'paystack', `paid once Paystack says so (${r.status} ${done.status})`)
+    const before = JSON.stringify(await q(`SELECT booking_code, amount_pesewas FROM payout_item WHERE payout_id = $1 ORDER BY 1`, [po.id]))
+    await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, status, reason) SELECT gen_random_uuid(), organization_id, booking_id, id, 100, 'processed', 'admin' FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' LIMIT 1`, [b1.code])
+    r = await build()
+    check(JSON.stringify(await q(`SELECT booking_code, amount_pesewas FROM payout_item WHERE payout_id = $1 ORDER BY 1`, [po.id])) === before && r.json.hostStops === 0, 'a paid payout never changes, and its stops are never paid twice')
+
+    console.log('== by hand, by a sys-admin with two-step sign-in')
+    const b6 = await book([slugs.other])
+    await pay(b6)
+    await move(b6, yesterday)
+    await build()
+    po = await own()
+    await twoStep(adminId, false)
+    check((await paid(admin, po)).status === 403, 'without two-step sign-in it is refused (403)')
+    await twoStep(adminId, true)
+    r = await paid(admin, po, 'MOMO-OWN-3')
+    check(r.status === 200 && (await one(`SELECT status FROM payout WHERE id = $1`, [po.id])).status === 'paid', `with it, marked paid (${r.status})`)
+
+    console.log('== the statement and the monthly totals')
+    const month = yesterday.slice(0, 7)
+    r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
+    const row = r.text.split('\r\n').find(l => l.includes(b1.code))
+    check(r.status === 200 && r.text.split('\r\n')[0].endsWith(',your_price_ghs,taxes_ghs') && row?.endsWith(',500.00,86.77') && row.includes(',413.23,'), `its statement gives the price, the taxes and what it got (${row})`)
+    check(!r.text.includes(GUEST) && !r.text.includes('0000017') && !r.text.includes(slugs.partner), 'no guest, and none of the partner\'s stops')
+    r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=pdf`)
+    check(r.status === 200 && r.text.startsWith('%PDF') && r.text.includes('From: 82Brands'), 'the PDF is from 82Brands')
+    r = await member('GET', `${base}/reports/monthly?from=${month}&to=${month}`)
+    const all = r.json.rows.find(x => x.theme === 'all')
+    const sums = await one(`SELECT coalesce(sum(i.amount_pesewas) FILTER (WHERE i.gross_pesewas IS NOT NULL), 0)::int AS own, coalesce(sum(i.amount_pesewas) FILTER (WHERE i.gross_pesewas IS NULL), 0)::int AS partners FROM payout_item i WHERE i.organization_id = $1 AND to_char(i.on_date, 'YYYY-MM') = $2`, [host, month])
+    check(all.hostOwedPesewas === sums.own && all.partnersOwedPesewas === sums.partners && sums.own > 0, `the host's own (${all.hostOwedPesewas}) is apart from partners' (${all.partnersOwedPesewas})`)
+  }
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err))
+}
+finally {
+  const quiet = (sql, args) => q(sql, args).catch(err => failures.push(`cleaning up: ${err.message}`))
+  await quiet(`DELETE FROM payout_item WHERE organization_id = $1`, [host])
+  await quiet(`DELETE FROM money_attention WHERE booking_code = ANY($1) OR reference IN (SELECT code FROM payout WHERE organization_id = $2)`, [codes, host])
+  await quiet(`DELETE FROM payout WHERE organization_id = $1`, [host])
+  await quiet(`DELETE FROM host_payout_account WHERE organization_id = $1`, [host])
+  await quiet(`DELETE FROM setting_change WHERE key = $1`, [`rules.host-pay@${host}`])
+  await quiet(`DELETE FROM platform_setting WHERE key = $1`, [`rules.host-pay@${host}`])
+  await quiet(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+  await quiet(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+  await quiet(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+  await quiet(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+  await quiet(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (adminId) await twoStep(adminId, false)
+  for (const id of userIds) {
+    await quiet(`DELETE FROM member WHERE user_id = $1`, [id])
+    await quiet(`DELETE FROM session WHERE user_id = $1`, [id])
+    await quiet(`DELETE FROM "user" WHERE id = $1`, [id])
+  }
+  for (const t of ['schedule_rule', 'slot']) await quiet(`DELETE FROM ${t} WHERE product_id IN (SELECT id FROM product WHERE organization_id = $1)`, [host])
+  await quiet(`DELETE FROM product WHERE organization_id = $1`, [host])
+  await quiet(`DELETE FROM partner_profile WHERE organization_id = $1`, [partner])
+  await quiet(`DELETE FROM partnership WHERE id = $1`, [deal])
+  await quiet(`DELETE FROM organization WHERE id = ANY($1)`, [[host, partner]])
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} host payout check(s) failed`)
+  process.exit(1)
+}
+console.log(`\nAll host payout checks passed (payouts ${on ? 'on' : 'off'})`)

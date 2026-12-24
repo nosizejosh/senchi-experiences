@@ -54,6 +54,8 @@ export const COVERED = [
   'host/[slug]/guests/index.get.ts',
   'host/[slug]/bookings/[code]/index.get.ts',
   'host/[slug]/payouts/index.get.ts',
+  'host/[slug]/payouts/account.get.ts',
+  'host/[slug]/payouts/account.put.ts',
   'partner/[slug]/home.get.ts',
   'partner/[slug]/trips.get.ts',
   'partner/[slug]/money.get.ts',

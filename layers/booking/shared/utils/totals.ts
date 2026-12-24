@@ -17,6 +17,9 @@ export interface TotalsCell {
   /** Affiliates' shares of 82Brands' margin on trips that fell in the month (#609, D228); paid, by the day they were paid */
   affiliatesOwedPesewas?: number
   affiliatesPaidPesewas?: number
+  /** What 82Brands owes the host for its own stops that month, and paid it (#730, D328) */
+  hostOwedPesewas?: number
+  hostPaidPesewas?: number
   /** The taxes in what came in, less the taxes in refunds (#549, D215): each payment's share of its booking's taxes */
   taxesPesewas?: number
 }
@@ -24,11 +27,13 @@ export interface TotalsCell {
 export interface TotalsRow extends TotalsCell {
   /** Paystack's fee on what came in (1.95% in Ghana): an estimate until the settlement statement */
   feesPesewas: number
-  /** Takings less refunds, fees, taxes and what partners and affiliates are owed for that month's trips (#609) */
+  /** Takings less refunds, fees, taxes and what partners, affiliates and the host itself are owed for that month's trips (#609, #730) */
   keptPesewas: number
   taxesPesewas: number
   affiliatesOwedPesewas: number
   affiliatesPaidPesewas: number
+  hostOwedPesewas: number
+  hostPaidPesewas: number
 }
 
 const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
@@ -42,6 +47,8 @@ const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
   partnersPaidPesewas: a.partnersPaidPesewas + b.partnersPaidPesewas,
   affiliatesOwedPesewas: (a.affiliatesOwedPesewas ?? 0) + (b.affiliatesOwedPesewas ?? 0),
   affiliatesPaidPesewas: (a.affiliatesPaidPesewas ?? 0) + (b.affiliatesPaidPesewas ?? 0),
+  hostOwedPesewas: (a.hostOwedPesewas ?? 0) + (b.hostOwedPesewas ?? 0),
+  hostPaidPesewas: (a.hostPaidPesewas ?? 0) + (b.hostPaidPesewas ?? 0),
   taxesPesewas: (a.taxesPesewas ?? 0) + (b.taxesPesewas ?? 0)
 })
 const zero = (month: string, theme: string): TotalsCell => ({ month, theme, bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0 })
@@ -50,7 +57,9 @@ const finish = (c: TotalsCell, fee: number): TotalsRow => {
   const taxesPesewas = c.taxesPesewas ?? 0
   const affiliatesOwedPesewas = c.affiliatesOwedPesewas ?? 0
   const affiliatesPaidPesewas = c.affiliatesPaidPesewas ?? 0
-  return { ...c, feesPesewas, taxesPesewas, affiliatesOwedPesewas, affiliatesPaidPesewas, keptPesewas: c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas - affiliatesOwedPesewas }
+  const hostOwedPesewas = c.hostOwedPesewas ?? 0
+  const hostPaidPesewas = c.hostPaidPesewas ?? 0
+  return { ...c, feesPesewas, taxesPesewas, affiliatesOwedPesewas, affiliatesPaidPesewas, hostOwedPesewas, hostPaidPesewas, keptPesewas: c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas - affiliatesOwedPesewas - hostOwedPesewas }
 }
 
 /** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
@@ -75,8 +84,8 @@ export function monthSpan(from: string, to: string): { from: string, to: string 
 /** The totals as CSV for Money OS: one row per month and occasion, `all` the month's total, amounts in cedis */
 export function totalsCsv(rows: TotalsRow[]): string {
   return [
-    // taxes_ghs, then the affiliates' two, are last, so a sheet reading the first ten (or eleven) columns by position still reads them (#549, #609)
-    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs', 'affiliates_owed_ghs', 'affiliates_paid_ghs']),
-    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas), plainCedis(r.affiliatesOwedPesewas), plainCedis(r.affiliatesPaidPesewas)]))
+    // taxes_ghs, then the affiliates' two, then the host's two, are last, so a sheet reading the earlier columns by position still reads them (#549, #609, #730)
+    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs', 'affiliates_owed_ghs', 'affiliates_paid_ghs', 'host_owed_ghs', 'host_paid_ghs']),
+    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas), plainCedis(r.affiliatesOwedPesewas), plainCedis(r.affiliatesPaidPesewas), plainCedis(r.hostOwedPesewas), plainCedis(r.hostPaidPesewas)]))
   ].join('\r\n') + '\r\n'
 }

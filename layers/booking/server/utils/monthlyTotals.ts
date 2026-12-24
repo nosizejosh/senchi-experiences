@@ -16,6 +16,8 @@ import { feeInMonth, feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFee
  * - partners owed: stops on a payout whose trip day fell that month (#46):
  *   the Monday list adds a month's last days on the following Monday;
  * - partners paid: payout stops on payouts paid that month;
+ * - the host owed and paid (#730, D328): the same two for its own stops, which
+ *   82Brands pays it for; apart from partners, and off what is kept;
  * - affiliates owed: affiliates' earnings whose trip day fell that month,
  *   whether or not they are on a payout yet (#609, D228); they come off kept;
  * - affiliates paid: those earnings by the day they were paid (an earning
@@ -65,12 +67,22 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     owed as (
       select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
       from payout_item i join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
-      where i.organization_id = ${orgId}::uuid
+      where i.organization_id = ${orgId}::uuid and i.gross_pesewas is null
       group by 1, 2),
     paid as (
       select to_char(po.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
       from payout_item i join payout po on po.id = i.payout_id join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
-      where i.organization_id = ${orgId}::uuid and po.status = 'paid'
+      where i.organization_id = ${orgId}::uuid and po.status = 'paid' and i.gross_pesewas is null
+      group by 1, 2),
+    host_owed as (
+      select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
+      from payout_item i join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
+      where i.organization_id = ${orgId}::uuid and i.gross_pesewas is not null
+      group by 1, 2),
+    host_paid as (
+      select to_char(po.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
+      from payout_item i join payout po on po.id = i.payout_id join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
+      where i.organization_id = ${orgId}::uuid and po.status = 'paid' and i.gross_pesewas is not null
       group by 1, 2),
     aff_owed as (
       select to_char(e.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(e.amount_pesewas)::bigint as pesewas
@@ -85,16 +97,18 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     keys as (
       select month, theme from made union select month, theme from taken union select month, theme from refunded
       union select month, theme from owed union select month, theme from paid union select month, theme from taxed
-      union select month, theme from aff_owed union select month, theme from aff_paid)
+      union select month, theme from aff_owed union select month, theme from aff_paid union select month, theme from host_owed union select month, theme from host_paid)
     select k.month, k.theme,
       coalesce(made.bookings, 0) as bookings, coalesce(made.guests, 0) as guests,
       coalesce(taken.pesewas, 0) as takings, coalesce(refunded.pesewas, 0) as refunds,
       coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid, coalesce(taxed.pesewas, 0) as taxes,
-      coalesce(aff_owed.pesewas, 0) as aff_owed, coalesce(aff_paid.pesewas, 0) as aff_paid
+      coalesce(aff_owed.pesewas, 0) as aff_owed, coalesce(aff_paid.pesewas, 0) as aff_paid,
+      coalesce(host_owed.pesewas, 0) as host_owed, coalesce(host_paid.pesewas, 0) as host_paid
     from keys k join months using (month)
       left join made using (month, theme) left join taken using (month, theme) left join refunded using (month, theme)
       left join owed using (month, theme) left join paid using (month, theme) left join taxed using (month, theme)
       left join aff_owed using (month, theme) left join aff_paid using (month, theme)
+      left join host_owed using (month, theme) left join host_paid using (month, theme)
     order by k.month, k.theme`)
   const cells: TotalsCell[] = (r.rows as Record<string, unknown>[]).map(x => ({
     month: String(x.month),
@@ -107,7 +121,9 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     partnersPaidPesewas: Number(x.paid),
     taxesPesewas: Number(x.taxes),
     affiliatesOwedPesewas: Number(x.aff_owed),
-    affiliatesPaidPesewas: Number(x.aff_paid)
+    affiliatesPaidPesewas: Number(x.aff_paid),
+    hostOwedPesewas: Number(x.host_owed),
+    hostPaidPesewas: Number(x.host_paid)
   }))
   const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
   // Paystack's fee in force in each month (#659): a change never restates a month already copied into Money OS
