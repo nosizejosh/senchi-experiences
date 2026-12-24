@@ -32,10 +32,10 @@ How to write it:
 - The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
 
 **Companies on credit** <!-- for: tester, host -->
-- While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D283).
+- While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D292).
 
 **System → Reminders**
-- Four new settings: how many days before and after the due day a company on credit is reminded (7 and 1; 0 for never), from what time (08:00) and up to how many days late (3) (#633, D283). Plan: companies and invoices, F10 to F13 new; reminders and offline, F1 changed (sys-admin only).
+- Four new settings: how many days before and after the due day a company on credit is reminded (7 and 1; 0 for never), from what time (08:00) and up to how many days late (3) (#633, D292). Plan: companies and invoices, F10 to F13 new; reminders and offline, F1 changed (sys-admin only).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)

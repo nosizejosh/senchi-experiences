@@ -94,7 +94,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - **Routes:** `PUT /api/host/:slug/companies/:id/credit` (sys-admin, two-step), `POST /api/host/:slug/bookings/:code/credit` (owners and admins, two-step, `confirm: true`, `expectPesewas`), `POST /api/host/:slug/bookings/:code/transfers` (sys-admin, two-step, `seen: true`), `POST /api/host/:slug/transfers/:id/reverse` (sys-admin, two-step, a reason).
 - **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", money group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
 
-## Reminders to a company on credit (D283, #633)
+## Reminders to a company on credit (D292, #633)
 
 - `booking.credit_reminders` (migration 0084): `{ before?, after? }`, each `{ status, at, invoice?, why? }`, `status` one of `sending`, `sent`, `held`, `failed`, `not_sent`.
 - **Rules:** `layers/booking/shared/utils/companyReminder.ts`: `companyReminderDue()` (which is due today, from the four `company…` fields of `rules.reminders`), `companyReminderEmail()`, `companyReminderWords()` (the Company card's line).

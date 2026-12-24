@@ -27,7 +27,7 @@ export interface ReminderRules {
   checkCatchUpDays: number
   /** A bookable occasion's missing bundle item is emailed again after this many days (D265) */
   themeBundleAgainDays: number
-  /** A company is reminded of a booking on credit this many days before it falls due (#633, D283); 0 for never */
+  /** A company is reminded of a booking on credit this many days before it falls due (#633, D292); 0 for never */
   companyBeforeDays: number
   /** …and this many days after, while money is left; 0 for never */
   companyAfterDays: number

@@ -2,7 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { COMPANY_REMINDER_QUEUE, remindCompanies } from '../utils/companyReminders'
 
 /**
- * Reminders to companies whose booking on credit falls due (#633, D283):
+ * Reminders to companies whose booking on credit falls due (#633, D292):
  * every minute from System → Reminders' hour, each once (`remindCompanies()`),
  * through the outbox (D88). Logs carry booking codes and results only.
  */
