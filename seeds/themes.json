@@ -85,6 +85,7 @@
     },
     {
       "slug": "romantic-weekend",
+      "startDay": 5,
       "name": "Romantic weekend",
       "status": "bookable",
       "order": 2,
@@ -422,6 +423,7 @@
     },
     {
       "slug": "funeral-weekend",
+      "startDay": 5,
       "name": "Funeral weekend",
       "status": "bookable",
       "order": 6,
@@ -528,6 +530,7 @@
     },
     {
       "slug": "business-trip",
+      "startDay": 2,
       "name": "Business trip",
       "status": "bookable",
       "order": 7,

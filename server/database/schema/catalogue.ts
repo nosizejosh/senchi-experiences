@@ -60,6 +60,8 @@ export const theme = pgTable('theme', {
   policyPresetSlug: text('policy_preset_slug'),
   /** How a group's split is paid (#548, D192): 'full' (all at once by the deadline, the default when null) or 'deposit' (each share's deposit part by the deadline, the rest by the balance date) */
   splitPays: text('split_pays'),
+  /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D296) */
+  startDay: integer('start_day').notNull().default(6),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
   /** [{ product, partner, label, booking }] by slug */
@@ -76,6 +78,7 @@ export const theme = pgTable('theme', {
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   check('theme_split_pays_check', sql`${t.splitPays} is null or ${t.splitPays} in ('full', 'deposit')`),
+  check('theme_start_day_check', sql`${t.startDay} between 0 and 6`),
   check('theme_status_check', sql`${t.status} in ('bookable', 'interest', 'hidden')`),
   check('theme_booking_mode_check', sql`${t.bookingMode} is null or ${t.bookingMode} in ('instant', 'on_request', 'quote', 'mixed')`)
 ])

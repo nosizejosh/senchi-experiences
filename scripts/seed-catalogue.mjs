@@ -71,14 +71,15 @@ try {
   // System → Themes (#124, D120): once it has a version there, the back office owns it
   const stockLive = stock && new Date().toISOString().slice(0, 10) < stock.stockUntil
   for (const t of themes) {
-    const { slug, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
+    const { slug, name, status, order, booking, startDay, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
     // A stock hero photo for testing (#113), only where the theme names none of its own and only until
     // stockUntil; content is rewritten from the repository on every seed, so it goes by itself after that
     const stockHero = stockLive && !own.media?.photo ? stock.themeHeroes?.[slug] : null
     const content = stockHero ? { ...own, media: { ...(own.media ?? {}), photo: stockHero } } : own
+    // The first day (#679, D296) is written only with a new theme: one already here keeps its own, which 0084 took from System → Planner
     const upsert = await client.query(
-      `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content, start_day)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name, status = EXCLUDED.status, sort_order = EXCLUDED.sort_order,
          booking_mode = EXCLUDED.booking_mode, policy_preset_slug = EXCLUDED.policy_preset_slug,
@@ -88,7 +89,7 @@ try {
        WHERE NOT EXISTS (SELECT 1 FROM theme_version v WHERE v.theme_id = theme.id)
        RETURNING id`,
       [randomUUID(), slug, name, status, order ?? 0, booking ?? null, policyPreset ?? null, json(groupSize),
-        json(defaultBundle ?? []), json(addOns ?? []), json(upsell), json(tokens ?? {}), photoSet ?? null, json(content)]
+        json(defaultBundle ?? []), json(addOns ?? []), json(upsell), json(tokens ?? {}), photoSet ?? null, json(content), startDay ?? 6]
     )
     if (upsert.rowCount) count.themes++
     else count.themesKept++
