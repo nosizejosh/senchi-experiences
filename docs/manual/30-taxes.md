@@ -47,7 +47,7 @@ Where the taxes show for staff:
 
 - **A booking:** the total, the amount before taxes and every tax, even ones hidden from guests.
 - **Catalogue, a product's price:** the guest price, each tax in it, Paystack's fee, the partner's rate and what we keep.
-- **Reports:** a **Taxes in it** column; **Kept** is takings less refunds, fees, partners and taxes. The CSV's last column is `taxes_ghs`.
+- **Reports:** a **Taxes in it** column; **Kept** is takings less refunds, fees, partners and taxes. In the CSV, `taxes_ghs` comes after `partners_paid_ghs`.
 - **Payouts:** each payout shows what's due, the withholding tax at its rate and what to pay. Pay now, the transfer and Mark paid use what's left to pay. While a payout is owed it follows today's settings; once sent or paid it never changes. The partner's Money page and statement show the same three figures.
 - **Affiliates:** an affiliate's earning shows the margin with its taxes taken out; marking them paid withholds at the individuals' rate (or the partner's, if the affiliate is a partner) and says what was withheld and what to send.
 - **One threshold per payee:** a partner that is also an affiliate has one year: its payouts from every host and its affiliate earnings count together against the threshold, on the payout list and when its earnings are paid (D225).
