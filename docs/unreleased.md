@@ -40,6 +40,10 @@ How to write it:
 **System → Bookings: a booking on credit is cancelled**
 - A new setting: Finance settles it by hand (the default, as today), or the app invoices the cancellation charge its terms keep, due by the company's net days, and lists the bank transfers to pay back, which a sys-admin records once sent. Agree the invoice and its taxes with Finance before switching it on (#632, D293). Plan: companies and invoices, J new.
 
+**System → Bookings: companies and credit**
+- The bounds of what a company can be given can now be raised, not only lowered: an allowance, team budget or credit limit up to GH₵10,000,000, a rate card for up to 24 months, credit up to 120 days after the trip. The defaults are as before, and raising one grants nothing by itself (#687, D295). Plan: companies and invoices, I9 and I10 new, I2 changed (sys-admin).
+- On credit, an invoice's pay link works until 60 days after the due day, not after the trip, when the due day is later.
+
 **Weather changes for groups** <!-- for: tester, host -->
 - A group paying in shares can keep its day dry too, once 82Brands switches it on: the organiser asks, and either pays what is more or each person pays their part on the group's plan. If a part is missing in time, nothing changes and every part goes back; a cheaper change gives each their own money back (#642, D294).
 
