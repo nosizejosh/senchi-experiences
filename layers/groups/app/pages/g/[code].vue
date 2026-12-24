@@ -69,7 +69,7 @@ async function refresh(full = false) {
     const known = new Set(view.value.questions.map(q => q.id))
     view.value = r
     // A new question comes up: a member gets the cards for it, unless a sheet is open (D160)
-    if (r.me && !joining.value && !stopOpen.value && !people.value && !roster.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
+    if (r.me && !joining.value && !stopOpen.value && !people.value && !roster.value && !flightsOpen.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
   }
   catch { /* no signal: the page shows what it last had */ }
 }
@@ -102,6 +102,10 @@ const stopOpen = ref<GroupStopView | null>(null)
 const people = ref<null | 'people' | 'suggest'>(null)
 const surpriseOpen = ref(false)
 const roster = ref(false)
+/** My flights, and everyone's for organisers (#644, D300); until the trip is booked, when the cars are too */
+const flightsOpen = ref(false)
+const flightsOn = computed(() => !!view.value.flights && !view.value.booking && (view.value.flights.ways.in || view.value.flights.ways.out || !!view.value.flights.mine.in || !!view.value.flights.mine.out))
+const flightMoved = computed(() => (['in', 'out'] as const).some(w => view.value.flights?.mine[w]?.day === null))
 /** How many go on a stop when people skip it (D176); null when it's the whole group */
 const goingOn = (slug: string) => view.value.skippable.includes(slug) ? (view.value.plan.stops.find(x => x.product === slug)?.guests ?? null) : null
 const comingBusy = ref(false)
@@ -248,6 +252,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <div class="mt-5 flex flex-wrap gap-2">
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="roster = true">Who's coming · {{ view.roster.length }} of {{ view.guests }}</button>
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
+        <button v-if="flightsOn" type="button" class="chip" @click="flightsOpen = true">{{ flightMoved ? 'Check your flight' : 'Flights' }}{{ view.flights!.added ? ` · ${view.flights!.added} added` : '' }}</button>
         <button v-if="me" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
         <!-- The group's album (#133, D208): a plain link for the people on the trip, from its first day -->
         <NuxtLink v-if="me && albumOpen" :to="`/g/${code}/memories`" class="chip">Memories</NuxtLink>
@@ -271,6 +276,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupStopSheet v-if="stopOpen" :view="view" :stop="stopOpen" :code="code" @changed="refresh(true)" @join="stopOpen = null; joining = true" @close="stopOpen = null" />
     <LazyGroupSurpriseSheet v-if="surpriseOpen" :view="view" :code="code" @changed="refresh(true)" @close="surpriseOpen = false" />
     <LazyGroupRosterSheet v-if="roster" :view="view" :code="code" @changed="refresh(true)" @close="roster = false" />
+    <LazyGroupFlightSheet v-if="flightsOpen && view.flights" :view="view" :code="code" @changed="refresh(true)" @close="flightsOpen = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
 </template>

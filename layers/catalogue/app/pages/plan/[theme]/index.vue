@@ -59,6 +59,8 @@ interface Option {
   place?: { lat: number, lng: number } | null
   /** An airport pick-up (#540, D262): big bags a car and children's seats */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
+  /** An airport drop-off for the flight home (#644, D300) */
+  dropoff?: { bagsPerCar: number, childSeats: number | null, leadMinutes: number } | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The host prices it first, so booking asks (#674); and its own group size */ hostPrices?: boolean, quoteAboveGuests?: number, /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
@@ -126,7 +128,9 @@ const setNights = (n: number) => {
   // A stop on a day the trip no longer has moves to the day you leave (#201)
   if (stops.value.some(s => (s.day ?? 0) > nights.value)) stops.value = stops.value.map(s => (s.day ?? 0) > nights.value ? { ...s, day: nights.value } : s)
   // An arrival on a day the trip no longer has lands on the last one (#540)
-  if (stops.value.some(s => s.arrivals?.some(a => (a.day ?? 0) > nights.value))) stops.value = stops.value.map(s => s.arrivals ? { ...s, arrivals: s.arrivals.map(a => (a.day ?? 0) > nights.value ? { ...a, day: nights.value } : a) } : s)
+  // A flight home may be the morning after (#644)
+  const latest = (a: Arrival) => nights.value + (a.out ? 1 : 0)
+  if (stops.value.some(s => s.arrivals?.some(a => (a.day ?? 0) > latest(a)))) stops.value = stops.value.map(s => s.arrivals ? { ...s, arrivals: s.arrivals.map(a => (a.day ?? 0) > latest(a) ? { ...a, day: nights.value } : a) } : s)
 }
 /* What matters for the stay (#207): taps, never a form; tap again to clear */
 type Spend = 'light' | 'middle' | 'treat'
@@ -230,6 +234,17 @@ const groupNote = ref<string | null>(null)
 const groupStart = ref(false)
 /** How many are on the group's list of who's coming (#100, D176): the size can't go below it, and each stop's count follows their choices */
 const groupNamed = ref(0)
+/** The flights members gave on the shared plan, for the organisers (#644, D300): the pick-up and the drop-off start with them */
+const groupFlights = ref<{ in: Arrival[], out: Arrival[] }>({ in: [], out: [] })
+/** What a pick-up or a drop-off starts with: the group's own flights, else everyone on one */
+function startingFlights(out: boolean): Arrival[] {
+  const given = groupFlights.value[out ? 'out' : 'in']
+  if (!given.length) return [out ? firstDeparture(guests.value, lastDay.value) : firstArrival(guests.value)]
+  const r = plannerRules.value.pickup
+  const { arrivals, left } = flightsTogether(given, { guests: guests.value, max: r.maxArrivals, maxBags: r.maxBags })
+  if (left) groupNote.value = `${left === 1 ? '1 person' : `${left} people`} with a flight ${out ? 'home' : 'in'} didn't fit: check the group's size and each flight's people.`
+  return arrivals
+}
 async function fromGroup(): Promise<SavedPlan | null> {
   const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
   if (!g || !readGroupToken(g)) return null
@@ -239,6 +254,9 @@ async function fromGroup(): Promise<SavedPlan | null> {
   groupCode.value = g
   groupRev.value = v.planRev
   groupNamed.value = v.roster?.length ?? 0
+  // One the trip's dates no longer take in is the member's to put right: the shared plan tells them and the organisers
+  const given = (way: 'in' | 'out') => (v.flights?.all ?? []).flatMap((f): Arrival[] => f[way] && f[way]!.day != null ? [{ flight: f[way]!.flight, at: f[way]!.at, day: f[way]!.day!, people: f[way]!.people, childSeats: f[way]!.childSeats, bags: f[way]!.bags, ...(way === 'out' ? { out: true as const } : {}) }] : [])
+  groupFlights.value = { in: given('in'), out: given('out') }
   // The planner's own counts, not the list's (D176): the server works those out again on save
   return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
 }
@@ -305,7 +323,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 function planRequest(flights = false): Record<string, unknown> {
   const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
   // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
-  body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests || s.arrivals?.length ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ ...a, day: hasStay.value ? a.day ?? 0 : 0 })) } : {}) } : s.product)
+  body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests || s.arrivals?.length ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => a.out ? { ...a, day: homeDay(a), ...(carOf(s.product, a) ? { carDay: Math.min(Math.max(0, carOf(s.product, a)!.day), lastDay.value) } : {}) } : { ...a, day: hasStay.value ? a.day ?? 0 : 0 }) } : {}) } : s.product)
   if (hasStay.value) body.nights = nights.value
   // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
   const company = groupCode.value ? undefined : companyToken()
@@ -345,7 +363,7 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}`).join('+') ?? ''}`).join()], () => {
+watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}/${a.out ? a.at : ''}`).join('+') ?? ''}`).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
@@ -384,10 +402,18 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   at: s.at,
   day: s.day,
   place: optionFor(s.product)?.place ?? null,
-  ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ at: a.at, day: hasStayStops.value ? a.day ?? 0 : 0 })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null } : {})
+  ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0 })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
 })))
 /** How the day is laid out: the trip's nights and System → Planner's rules */
-const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes }))
+const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
+/* The flight home (#644, D300): its own day, and the car it needs, as the server works it out */
+const lastDay = computed(() => hasStayStops.value ? nights.value : 0)
+const homeDay = (a: Arrival) => Math.min(a.day ?? lastDay.value, lastDay.value + 1)
+function carOf(product: string, a: Arrival) {
+  if (!a.out || !isClock(a.at)) return null
+  const r = plannerRules.value
+  return carHome(layoutStops.value, { at: a.at, day: homeDay(a) }, optionFor(product)?.dropoff?.leadMinutes ?? r.pickup.leadMinutes, lastDay.value, r.day, r.road)
+}
 const day = computed(() => layoutDay(layoutStops.value, layoutOpts.value))
 /** A stay makes it a trip, with nights and a day you leave (#173, #174) */
 const hasStay = computed(() => layoutStops.value.some(s => kindOf(s) === 'stay_night'))
@@ -1040,7 +1066,10 @@ function pickupFrom(list: unknown, groupSize: number, tripNights?: number): { ar
   return kept.length ? { arrivals: kept } : {}
 }
 const pickupOption = computed(() => (options.value ?? []).find(o => o.pickup && o.kind === 'transfer') ?? null)
-const pickupStop = computed(() => stops.value.find(s => !!s.arrivals?.length) ?? null)
+const pickupStop = computed(() => stops.value.find(s => !!s.arrivals?.length && !s.arrivals[0]!.out) ?? null)
+/** The drive back for the flight home (#644, D300) */
+const dropoffOption = computed(() => (options.value ?? []).find(o => o.dropoff && o.kind === 'transfer') ?? null)
+const dropoffStop = computed(() => stops.value.find(s => !!s.arrivals?.[0]?.out) ?? null)
 /** Where the guest starts, as Home keeps it on the phone (#131); read after the page loads */
 const atAirport = ref(false)
 onMounted(() => {
@@ -1052,17 +1081,24 @@ onMounted(() => {
   atAirport.value = startsAtAirport(typeof chosen?.slug === 'string' ? chosen.slug : null, !!chosen, slug.value)
 })
 /** Landing at Kotoka with no pick-up yet: offer one */
-const offerPickup = computed(() => atAirport.value && bookable.value && !!pickupOption.value && !pickupStop.value && !chatting.value && !groupCode.value)
+const offerPickup = computed(() => (atAirport.value || groupFlights.value.in.length > 0) && bookable.value && !!pickupOption.value && !pickupStop.value && !chatting.value)
+/** Someone who flew in may fly home: offered, never added, since not everyone leaves when the trip ends */
+const offerDropoff = computed(() => (atAirport.value || !!pickupStop.value || groupFlights.value.out.length > 0) && bookable.value && !!dropoffOption.value && !dropoffStop.value && !chatting.value && !offerPickup.value)
+function addDropoff() {
+  const o = dropoffOption.value
+  if (!o || dropoffStop.value) return
+  shape([...stops.value.filter(s => s.product !== o.slug), { product: o.slug, label: o.name, arrivals: startingFlights(true) }], groupFlights.value.out.length ? 'Your drive to the airport is last, with the flights your group gave.' : 'Your drive to the airport is last. Add your flight number and when it leaves, and I\'ll work out when the car has to go.')
+}
 /** The occasion's drive from Accra: a guest landing at Kotoka is picked up at the airport instead */
-const fromAccraStop = (s: PlanStop) => kindOf({ product: s.product, label: s.label, kind: infoFor(s.product).kind }) === 'transfer' && /accra/i.test(`${s.product} ${s.label}`) && !optionFor(s.product)?.pickup
+const fromAccraStop = (s: PlanStop) => kindOf({ product: s.product, label: s.label, kind: infoFor(s.product).kind }) === 'transfer' && /accra/i.test(`${s.product} ${s.label}`) && !optionFor(s.product)?.pickup && !optionFor(s.product)?.dropoff
 function addPickup(say = true): string | null {
   const o = pickupOption.value
   if (!o || pickupStop.value) return null
   const swapped = stops.value.find(fromAccraStop)
   // First on the day: the layout puts it there; the whole group on one flight until the guest says otherwise
-  const next = [{ product: o.slug, label: o.name, arrivals: [firstArrival(guests.value)] }, ...stops.value.filter(s => s.product !== o.slug && !fromAccraStop(s))]
+  const next = [{ product: o.slug, label: o.name, arrivals: startingFlights(false) }, ...stops.value.filter(s => s.product !== o.slug && !fromAccraStop(s))]
   const why = swapped ? ` I took out ${lc(swapped.label)}, since you're starting from the airport.` : ''
-  if (say) shape(next, `Your airport pick-up is first.${why} Add your flight number and when it lands, and I'll time the day from there.`)
+  if (say) shape(next, `Your airport pick-up is first.${why} ${groupFlights.value.in.length ? 'It has the flights your group gave.' : 'Add your flight number and when it lands, and I\'ll time the day from there.'}`)
   else stops.value = next
   return why
 }
@@ -1077,8 +1113,8 @@ watch([ready, pickupOption, atAirport], () => {
 })
 /* However it got into the plan (a door, the chat, Add by kind), a pick-up asks for its flight: it starts with one arrival */
 watch([stops, options], () => {
-  const bare = stops.value.find(s => !s.arrivals?.length && !!optionFor(s.product)?.pickup)
-  if (bare) stops.value = stops.value.map(s => s === bare ? { ...s, arrivals: [firstArrival(guests.value)] } : s)
+  const bare = stops.value.find(s => !s.arrivals?.length && !!(optionFor(s.product)?.pickup || optionFor(s.product)?.dropoff))
+  if (bare) stops.value = stops.value.map(s => s === bare ? { ...s, arrivals: startingFlights(!!optionFor(s.product)?.dropoff) } : s)
 })
 function setArrival(product: string, i: number, a: Arrival) {
   stops.value = stops.value.map(s => s.product === product && s.arrivals ? { ...s, arrivals: s.arrivals.map((x, n) => n === i ? a : x) } : s)
@@ -1087,30 +1123,32 @@ function addArrival(product: string) {
   const s = stops.value.find(x => x.product === product)
   if (!s?.arrivals) return
   if (s.arrivals.length >= plannerRules.value.pickup.maxArrivals) {
-    reply.value = `That's ${plannerRules.value.pickup.maxArrivals} arrivals, the most one pick-up takes. Use Ask a person at the top for more.`
+    reply.value = `That's ${plannerRules.value.pickup.maxArrivals} flights, the most one ${s.arrivals[0]!.out ? 'drop-off' : 'pick-up'} takes. Use Ask a person at the top for more.`
     return
   }
   const taken = s.arrivals.reduce((n, a) => n + a.people, 0)
   if (taken >= guests.value) {
     // Everyone is already on a flight: the newcomer makes the group bigger
     if (guests.value >= maxGuests.value) {
-      reply.value = 'Everyone in the group is already on a flight. Take someone off another arrival first.'
+      reply.value = 'Everyone in the group is already on a flight. Take someone off another flight first.'
       return
     }
     setGuests(guests.value + 1)
   }
-  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day ?? 0)] } : x), 'Another arrival: add their flight and when it lands. They get their own car.')
+  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day ?? 0, x.arrivals[0]!.out)] } : x), s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
 }
 function removeArrival(product: string, i: number) {
   const s = stops.value.find(x => x.product === product)
   if (!s?.arrivals) return
   if (s.arrivals.length <= 1) return remove(product)
-  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: x.arrivals.filter((_, n) => n !== i) } : x), 'Took that arrival off the pick-up.')
+  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: x.arrivals.filter((_, n) => n !== i) } : x), s.arrivals[0]!.out ? 'Took that flight off the drop-off.' : 'Took that arrival off the pick-up.')
 }
 /* A smaller group: the arrivals keep within it, the last ones giving way first */
 watch(guests, (n) => {
-  const s = pickupStop.value
-  if (!s?.arrivals) return
+  for (const s of [pickupStop.value, dropoffStop.value]) if (s) keepWithin(s, n)
+})
+function keepWithin(s: PlanStop, n: number) {
+  if (!s.arrivals) return
   let over = s.arrivals.reduce((t, a) => t + a.people, 0) - n
   if (over <= 0) return
   const list = [...s.arrivals]
@@ -1126,7 +1164,7 @@ watch(guests, (n) => {
     over -= cut
   }
   stops.value = stops.value.map(x => x.product === s.product ? { ...x, arrivals: list } : x)
-})
+}
 /** How many more one arrival can take: the group less everyone on the other arrivals */
 const roomOn = (product: string, i: number) => {
   const list = stops.value.find(x => x.product === product)?.arrivals ?? []
@@ -1135,6 +1173,12 @@ const roomOn = (product: string, i: number) => {
 const arrivalOf = (item: StopItem) => item.arrival != null ? stops.value.find(x => x.product === item.product)?.arrivals?.[item.arrival] ?? null : null
 /** The add-another button goes under the last arrival on the day, whichever it is */
 const lastArrival = (item: StopItem) => item.arrival != null && [...day.value].reverse().find((i): i is StopItem => i.type === 'stop' && i.product === item.product && i.arrival != null)?.arrival === item.arrival
+/** A flight home can be the morning after the last day (#644) */
+const homeDays = computed(() => Array.from({ length: lastDay.value + 2 }, (_, d) => ({ day: d, label: d > lastDay.value ? `${dateAfter(d)}, the morning after` : dateAfter(d) })))
+const homeProblem = (product: string, a: Arrival) => {
+  const car = carOf(product, a)
+  return car ? departureProblem(car, lastDay.value) : null
+}
 const arrivalDays = computed(() => hasStay.value ? Array.from({ length: nights.value + 1 }, (_, d) => ({ day: d, label: dateAfter(d) })) : null)
 /** The landing time on the guest's own clock, when it isn't Ghana's */
 const zone = ref<string | null>(null)
@@ -1152,7 +1196,7 @@ function theirClock(a: Arrival): string | null {
   return h ? toClock(toMinutes(a.at) + h * 60) : null
 }
 /** What's still missing before the pick-up can be booked */
-const pickupMissing = computed(() => pickupStop.value?.arrivals?.some(a => arrivalMissing(a)) ?? false)
+const pickupMissing = computed(() => [pickupStop.value, dropoffStop.value].some(s => s?.arrivals?.some(a => arrivalMissing(a) || homeProblem(s.product, a))))
 
 /*
  * Book (#311): the sheet loads only when tapped. Guests see Book once booking opens;
@@ -1305,6 +1349,10 @@ useHead({ titleTemplate: null })
         <span><b>Landing at Kotoka?</b> I'll put your pick-up first and time the day from your flight.</span>
         <button type="button" class="chip is-main" @click="addPickup()">Add the pick-up</button>
       </div>
+      <div v-if="offerDropoff" class="pick-offer mt-4" role="region" aria-label="Airport drop-off">
+        <span><b>Flying home after?</b> I'll put the drive to the airport last and leave in time for your flight.</span>
+        <button type="button" class="chip is-main" @click="addDropoff()">Add the drop-off</button>
+      </div>
       <p v-if="quote?.company" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm" role="status">Booking for <b>{{ quote.company.name }}</b>: {{ quote.company.carded ? 'the total has its agreed prices for the stops it agreed, and' : 'none of these stops has an agreed price that day, but' }} the booking is in its name.</p>
       <p v-if="stops.length" class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
@@ -1328,19 +1376,21 @@ useHead({ titleTemplate: null })
                   :label="item.label"
                   :partner-name="infoFor(item.product).partnerName"
                   :max-people="roomOn(item.product, item.arrival)"
-                  :child-seats-max="optionFor(item.product)?.pickup?.childSeats ?? null"
+                  :child-seats-max="(optionFor(item.product)?.pickup ?? optionFor(item.product)?.dropoff)?.childSeats ?? null"
                   :amount-pesewas="lineFor(item.product, item.arrival)?.amountPesewas ?? null"
                   :note="lineFor(item.product, item.arrival)?.note ?? null"
                   :pricing="pricing"
-                  :days="arrivalDays"
+                  :days="arrivalOf(item)!.out ? homeDays : arrivalDays"
+                  :car-at="carOf(item.product, arrivalOf(item)!)?.at ?? null"
+                  :problem="homeProblem(item.product, arrivalOf(item)!)"
                   :max-bags="plannerRules.pickup.maxBags"
                   :their-time="theirClock(arrivalOf(item)!)"
                   @change="a => setArrival(item.product, item.arrival!, a)"
                   @remove="removeArrival(item.product, item.arrival!)"
                 />
                 <button v-if="lastArrival(item)" type="button" class="add-arrival mt-2" @click="addArrival(item.product)">
-                  <span class="block font-bold">+ Someone else lands at another time</span>
-                  <span class="block text-[0.8125rem] text-theme-muted">Each arrival gets its own car and its own line on the plan.</span>
+                  <span class="block font-bold">+ Someone else {{ arrivalOf(item)!.out ? 'flies home on another flight' : 'lands at another time' }}</span>
+                  <span class="block text-[0.8125rem] text-theme-muted">Each {{ arrivalOf(item)!.out ? 'flight' : 'arrival' }} gets its own car and its own line on the plan.</span>
                 </button>
               </div>
             </template>
@@ -1675,7 +1725,7 @@ useHead({ titleTemplate: null })
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
-            <p v-if="pickupMissing && quote" class="mt-1 text-[0.8125rem] font-semibold">Add each flight number and landing time to book.</p>
+            <p v-if="pickupMissing && quote" class="mt-1 text-[0.8125rem] font-semibold">Add each flight's number and time to book.</p>
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
           <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>

@@ -118,7 +118,7 @@ describe('the planner\'s rules (#661, D275)', () => {
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, pickup: 425 })).toEqual({ error: 'A transfer from Accra picks up at: in 15-minute steps.' })
   })
   it('a booking lays out with the rules it kept; one made before reads the defaults', () => {
-    expect(layoutRulesOf(null)).toEqual({ rules: DAY_DEFAULTS, road: ROAD_DEFAULTS, airportWait: 45 })
+    expect(layoutRulesOf(null)).toEqual({ rules: DAY_DEFAULTS, road: ROAD_DEFAULTS, airportWait: 45, airportLead: 180 })
     expect(layoutRulesOf({ planner_day: { ...DAY_DEFAULTS, driveMinutes: 120 }, airport_pickup: { waitMinutes: 60 } })).toMatchObject({ rules: { driveMinutes: 120 }, airportWait: 60 })
     expect(ruleValueWords(ROAD_RULES.fields[1]!, 60)).toBe('60 km/h')
   })

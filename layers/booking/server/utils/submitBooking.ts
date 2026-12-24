@@ -118,12 +118,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
   // On the guest site it must have its arrivals; an assistant's is one car count for the group (the v1 spec has no flights)
   if (who.via !== 'agent') {
-    const bare = plan.stops.find(s => plan.products.get(s.product)?.airportPickup && !plan.arrivals.has(s.product))
-    if (bare) throw new BookingError(400, `Add the flight number and when it lands for ${bare.label}.`, { arrival: bare.product })
+    const bare = plan.stops.find(s => (plan.products.get(s.product)?.airportPickup || plan.products.get(s.product)?.airportDropoff) && !plan.arrivals.has(s.product))
+    if (bare) throw new BookingError(400, `Add the flight number and when it ${plan.products.get(bare.product)?.airportDropoff ? 'leaves' : 'lands'} for ${bare.label}.`, { arrival: bare.product })
   }
   for (const [slug, list] of plan.arrivals) {
     const gap = list.map(arrivalMissing).find(Boolean)
-    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport pick-up'}.`, { arrival: slug })
+    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport car'}.`, { arrival: slug })
   }
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
@@ -239,9 +239,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
-            // A pick-up starts when its flight lands (#540)
-            startTime: a?.at ?? '',
-            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags } : null,
+            // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
+            startTime: a?.carAt ?? a?.at ?? '',
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}) } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,

@@ -54,13 +54,14 @@ export const ROAD_RULES: RuleGroup<RoadRules> = {
 
 export const PICKUP_RULES: RuleGroup<PickupRules> = {
   key: 'airport_pickup',
-  title: 'Airport pick-ups',
-  intro: 'Defaults and limits for a pick-up from Kotoka (#540, D262). A product\'s own wait and big bags a car win where the partner set them.',
+  title: 'Airport pick-ups and drop-offs',
+  intro: 'Defaults and limits for a pick-up from Kotoka and the drive back for the flight home. A product\'s own minutes and big bags a car win where the partner set them.',
   fields: [
     { key: 'waitMinutes', kind: 'number', label: 'From landing to the car leaving', help: 'Immigration, bags and customs, when the partner doesn\'t say.', unit: 'minutes', min: 15, max: 120 },
+    { key: 'leadMinutes', kind: 'number', label: 'At the airport before the flight home', help: 'The car leaves early enough for this, when the partner doesn\'t say. Airlines ask for about 3 hours for a flight abroad.', unit: 'minutes', min: 60, max: 360 },
     { key: 'bagsPerCar', kind: 'number', label: 'Big bags a car, when the product doesn\'t say', unit: 'count', min: 1, max: 10 },
-    { key: 'maxArrivals', kind: 'number', label: 'Arrivals one pick-up takes', help: 'More is a quote: the guest is told to ask a person.', unit: 'count', min: 1, max: 20 },
-    { key: 'maxBags', kind: 'number', label: 'Big bags one arrival can bring', unit: 'count', min: 1, max: 100 }
+    { key: 'maxArrivals', kind: 'number', label: 'Flights one pick-up or drop-off takes', help: 'More is a quote: the guest is told to ask a person.', unit: 'count', min: 1, max: 20 },
+    { key: 'maxBags', kind: 'number', label: 'Big bags on one flight', unit: 'count', min: 1, max: 100 }
   ],
   defaults: PICKUP_DEFAULTS
 }
@@ -84,7 +85,8 @@ export interface BookingRuleSnapshot { planner_day?: unknown, near_you?: unknown
  * for a booking made before they were settings (none kept), the defaults,
  * which were the code's values then.
  */
-export function layoutRulesOf(snapshot: unknown): { rules: DayRules, road: RoadRules, airportWait: number } {
+export function layoutRulesOf(snapshot: unknown): { rules: DayRules, road: RoadRules, airportWait: number, airportLead: number } {
   const r = (snapshot && typeof snapshot === 'object' ? snapshot : {}) as BookingRuleSnapshot
-  return { rules: rulesAsMade(DAY_RULES, r.planner_day), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: rulesAsMade(PICKUP_RULES, r.airport_pickup).waitMinutes }
+  const airport = rulesAsMade(PICKUP_RULES, r.airport_pickup)
+  return { rules: rulesAsMade(DAY_RULES, r.planner_day), road: rulesAsMade(ROAD_RULES, r.near_you), airportWait: airport.waitMinutes, airportLead: airport.leadMinutes }
 }

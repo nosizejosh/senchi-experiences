@@ -46,7 +46,7 @@ interface View {
   lines: Array<{
     product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
-    arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
+    arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
     weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
     weatherKept?: boolean
@@ -186,8 +186,10 @@ const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(
   // An airport pick-up's arrival: its place among its product's arrival lines (#540)
   ...(l.arrival ? { arrival: v.value.lines.slice(0, i).filter(x => x.product === l.product && x.arrival).length } : {}) })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
-/** Each airport pick-up's flight (#540, D262): the driver tracks it */
-const arrivals = computed(() => v.value.lines.filter(l => l.arrival).sort((a, b) => `${a.date}${a.arrival!.at}`.localeCompare(`${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, words: arrivalWords(l.arrival!) })))
+/** Each airport pick-up's flight (#540, D262), the driver tracks it; and each flight home with when its car leaves (#644) */
+const flightsOf = (out: boolean) => v.value.lines.filter(l => l.arrival && !!l.arrival.out === out).sort((a, b) => (out ? `${a.date}${a.startTime}` : `${a.date}${a.arrival!.at}`).localeCompare(out ? `${b.date}${b.startTime}` : `${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, car: out ? l.startTime?.slice(0, 5) ?? null : null, words: arrivalWords(l.arrival!) }))
+const arrivals = computed(() => flightsOf(false))
+const departures = computed(() => flightsOf(true))
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
 const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your trip')
 
@@ -435,6 +437,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <p class="font-bold">{{ arrivals.length === 1 ? 'Your airport pick-up' : 'Your airport pick-ups' }}</p>
             <p v-for="(a, i) in arrivals" :key="i" class="mt-0.5">{{ dayDates.length > 1 ? `${day(a.date, true)}: ` : '' }}{{ a.words }}</p>
             <p class="mt-0.5 text-[0.8125rem] text-theme-muted">Your driver tracks the flight. If it changes, use Help to tell your host.</p>
+          </div>
+          <div v-if="departures.length" class="mt-4 text-sm">
+            <p class="font-bold">Your drive to the airport</p>
+            <p v-for="(a, i) in departures" :key="i" class="mt-0.5"><template v-if="a.car">{{ dayDates.length > 1 ? `${day(a.date, true)}, the` : 'The' }} car leaves at <b>{{ a.car }}</b>. </template>{{ a.words }}</p>
+            <p class="mt-0.5 text-[0.8125rem] text-theme-muted">If your flight changes, use Help to tell your host.</p>
           </div>
           <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
           <div v-if="trip" class="mt-3 flex flex-wrap gap-2">

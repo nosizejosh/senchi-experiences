@@ -258,11 +258,15 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
 }
 
 /** The booking's stops as the planner sends them: one stop a product, a pick-up's arrivals together on it (#540, D262) */
-export function stopsOfLines(lines: LineRow[]): Array<{ product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }> {
-  const by = new Map<string, { product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }>()
+export function stopsOfLines(lines: LineRow[]): Array<{ product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }> {
+  const by = new Map<string, { product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }>()
   for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day }
-    if (l.arrival) s.arrivals = [...(s.arrivals ?? []), { ...l.arrival, day: l.day }]
+    // A departure's day is its flight's, which may be the one after its car's (#644)
+    if (l.arrival) {
+      const { nextDay, ...a } = l.arrival
+      s.arrivals = [...(s.arrivals ?? []), { flight: '', ...a, day: l.day + (nextDay ? 1 : 0) }]
+    }
     by.set(l.productSlug, s)
   }
   return [...by.values()]

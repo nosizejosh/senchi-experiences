@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody } from '~~/server/database/schema'
+import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
@@ -300,6 +300,22 @@ export interface GroupViewQuestion {
   settledOption: string | null
   mine: string | null
 }
+/** A member's flight as the page and the planner read it: `day` of the trip, or null when the trip's dates no longer take it in */
+export type MemberFlightView = MemberFlight & { day: number | null, out?: true }
+export interface MemberFlightsView { in: MemberFlightView | null, out: MemberFlightView | null }
+
+/** Days from the trip's first to a date */
+const tripDay = (first: string, date: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000)
+/** A flight in lands on one of the trip's days; a flight home may leave the morning after */
+export function flightDay(plan: Pick<GroupPlanBody, 'date' | 'nights'>, way: 'in' | 'out', date: string): number | null {
+  const day = tripDay(plan.date, date)
+  return day >= 0 && day <= (plan.nights ?? 0) + (way === 'out' ? 1 : 0) ? day : null
+}
+const flightsView = (plan: GroupPlanBody, f: MemberFlights | null): MemberFlightsView => ({
+  in: f?.in ? { ...f.in, day: flightDay(plan, 'in', f.in.date) } : null,
+  out: f?.out ? { ...f.out, day: flightDay(plan, 'out', f.out.date), out: true } : null
+})
+
 export interface GroupView {
   code: string
   version: number
@@ -355,6 +371,19 @@ export interface GroupView {
   surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
   /** Minutes a surprise's stop opens before it starts, revealed one at a time (System → Groups and split payment, #662, D276) */
   surpriseOpensBefore: number
+  /**
+   * Flights on the plan (#644, D300), for members: which ways the site has a
+   * car for, my own, how many gave one, and, for organisers only, everyone's.
+   * Another member never sees whose flight or when.
+   */
+  flights: {
+    ways: { in: boolean, out: boolean }
+    /** Big bags one flight can have: System → Planner's */
+    maxBags: number
+    mine: MemberFlightsView
+    added: number
+    all: Array<{ memberId: string, firstName: string } & MemberFlightsView> | null
+  } | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -372,6 +401,12 @@ export async function linkedCompany(groupId: string): Promise<string | null> {
     where b.group_plan_id = ${groupId}::uuid and b.status not in ('cancelled', 'refunded', 'expired')
     order by b.created_at desc limit 1`)
   return (r.rows[0] as { name?: string } | undefined)?.name ?? null
+}
+
+/** The group has a booking that still stands, a held one included */
+export async function linkedBooking(tx: Pick<Db, 'execute'>, groupId: string): Promise<boolean> {
+  const r = await tx.execute(sql`select 1 from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') and not (status = 'awaiting_payment' and hold_expires_at < now()) limit 1`)
+  return r.rows.length > 0
 }
 
 export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
@@ -422,7 +457,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
-    db.select({ id: groupMember.id, firstName: groupMember.firstName, role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
+    db.select({ id: groupMember.id, firstName: groupMember.firstName, role: groupMember.role, flights: groupMember.flights }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
     db.select().from(groupQuestion).where(eq(groupQuestion.groupId, g.id)).orderBy(asc(groupQuestion.createdAt)),
     db.select({ id: groupComment.id, target: groupComment.target, memberId: groupComment.memberId, body: groupComment.body, at: groupComment.createdAt }).from(groupComment).where(and(eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).orderBy(desc(groupComment.createdAt)).limit(300),
     db.select({ id: groupSuggestion.id, product: groupSuggestion.product, label: groupSuggestion.label, memberId: groupSuggestion.memberId }).from(groupSuggestion).where(and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).orderBy(asc(groupSuggestion.createdAt)),
@@ -466,6 +501,17 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
+  // Cars to and from the airport that can be booked now (#644)
+  const cars = me ? await db.selectDistinct({ pickup: product.airportPickup, dropoff: product.airportDropoff }).from(product).where(and(eq(product.status, 'published'), or(product.airportPickup, product.airportDropoff))) : []
+  const flights = me
+    ? {
+        ways: { in: cars.some(c => c.pickup), out: cars.some(c => c.dropoff) },
+        maxBags: (await rulesNow(PICKUP_RULES)).maxBags,
+        mine: flightsView(plan, me.flights),
+        added: members.filter(m => m.flights?.in || m.flights?.out).length,
+        all: me.role === 'organiser' ? members.filter(m => m.flights?.in || m.flights?.out).map(m => ({ memberId: m.id, firstName: m.firstName, ...flightsView(plan, m.flights) })) : null
+      }
+    : null
   // A team budget (#103, D219): members see the company and the allowance; the record's name once the host links the trip (#614, D253)
   const linkedTo = g.budget && me ? await linkedCompany(g.id) : null
   const budget = g.budget && me ? { ...g.budget, company: linkedTo ?? g.budget.company, allowancePesewas: allowanceOf(g.budget, plan.guests), linked: !!linkedTo } : null
@@ -521,6 +567,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
       canEdit: !!me && mayEdit(r, me)
     })),
     budget,
+    flights,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
@@ -568,6 +615,7 @@ function lockedView(g: GroupRow): GroupView {
     booking: null,
     surprise: null,
     surpriseOpensBefore: 0,
+    flights: null,
     locked: true
   }
 }
@@ -586,7 +634,7 @@ export const GROUP_FORGET_QUEUE = 'groups.forget'
 
 /**
  * Every group whose trip ended more than 60 days ago: members and the people
- * on the list become "Guest" with no phone, token, choices or note, comments
+ * on the list become "Guest" with no phone, token, flights, choices or note, comments
  * are emptied, codes older than a
  * day go. The plan's stops stay (no personal data). Counts only.
  */
@@ -597,7 +645,7 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   let members = 0
   for (const g of old) {
     await db.transaction(async (tx) => {
-      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
+      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
       members += m.length
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
       // The list too (D176): names, choices and notes go; the stops stay
@@ -637,7 +685,7 @@ export async function leaveGroup(groupId: string, memberId: string) {
       if ('error' in next) next = applyRoster(g.plan, after, stays)
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
-    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
     if (me?.role === 'organiser') {

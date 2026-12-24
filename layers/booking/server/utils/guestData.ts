@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, theme } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, theme, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -41,7 +41,7 @@ const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves 60 days after the trip (D160) */
 export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone and link key (shared trip plans, #515)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
+export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -98,11 +98,11 @@ async function matches(key: Key) {
   // Shared trip plans they joined (#515, D231): members give a phone only. Never the plan's link code
   const plans = 'phone' in key
     ? (await db.execute(sql`
-        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt",
+        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights,
           (select count(*)::int from group_comment c where c.member_id = m.id and c.deleted_at is null) as comments
         from group_member m join group_plan gp on gp.id = m.group_id
         where m.phone = ${key.phone} and gp.forgotten_at is null
-        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, comments: number }>
+        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, comments: number }>
     : []
   // Surprises for them (#604, D266): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
   const surprises = 'phone' in key
@@ -147,7 +147,7 @@ export async function findGuest(q: string) {
   return {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
-    plans: m.plans.map(({ id: _id, endsOn: _e, ...p }) => p),
+    plans: m.plans.map(({ id: _id, endsOn: _e, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
@@ -241,6 +241,8 @@ export async function exportGuest(q: string, by: string) {
       firstName: p.firstName,
       role: p.role,
       joinedAt: p.joinedAt,
+      // Their own flights in and home (#644, D300)
+      flights: p.flights ?? null,
       onTheList: places.filter(x => x.memberId === p.id).map(({ memberId: _m, ...x }) => x)[0] ?? null,
       comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
     })),
@@ -325,7 +327,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     // their name, number and link key, their comments' words, and their own place on the list's name and note
     const members = m.plans.map(p => p.id)
     if (members.length) {
-      await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null }).where(inArray(groupMember.id, members))
+      await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(inArray(groupMember.id, members))
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
     }

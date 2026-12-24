@@ -48,6 +48,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       bagsPerCar: product.bagsPerCar,
       childSeats: product.childSeats,
       pickupWaitMinutes: product.pickupWaitMinutes,
+      airportDropoff: product.airportDropoff,
+      dropoffLeadMinutes: product.dropoffLeadMinutes,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
@@ -75,11 +77,13 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const schedules = await productSchedules(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
-  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, ...p } of listed) {
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, airportDropoff, dropoffLeadMinutes, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
-    experiences.push({ ...p, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    // The drive back for the flight home (#644, D300)
+    const dropoff = airportDropoff && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, leadMinutes: dropoffLeadMinutes ?? pickupRules.leadMinutes } : null
+    experiences.push({ ...p, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt

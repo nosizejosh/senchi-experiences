@@ -89,6 +89,8 @@ export interface PickupRules {
   [k: string]: number | string
   /** Minutes from landing to the car leaving, when the partner doesn't say */
   waitMinutes: number
+  /** A drop-off gets to the airport this long before the flight, when the partner doesn't say (#644) */
+  leadMinutes: number
   /** Big bags a car, when the product doesn't say */
   bagsPerCar: number
   /** Arrivals one pick-up takes */
@@ -97,7 +99,7 @@ export interface PickupRules {
   maxBags: number
 }
 
-export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
+export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, leadMinutes: 180, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
 
 /** The keep-or-skip deck (`deck.ts`). Each occasion's first day is the theme's own, set in System → Themes (#679, D296) */
 export interface DeckRules {

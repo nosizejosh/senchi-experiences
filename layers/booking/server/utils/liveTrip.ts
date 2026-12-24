@@ -60,7 +60,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
   const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
     const p = byId.get(l.productId ?? '')
-    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at } : null }
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
   }))
   const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []
@@ -282,7 +282,7 @@ export interface PartnerTodayStop {
   contactOpen: boolean
   surprise: boolean
   /** An airport pick-up's flight and who's on it (#540, D262) */
-  arrival: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
+  arrival: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null
 }
 
 /** Each line's laid-out date and time (what the guest sees), for the bookings given */

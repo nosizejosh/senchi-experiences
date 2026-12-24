@@ -3,7 +3,9 @@
  * One arrival on an airport pick-up (#540, D262; canvas "Near you, next
  * (#540)", A): the flight number, when it lands (Ghana time), people,
  * children's seats and big bags, and the car or cars the quote engine priced
- * for it. The planner shows one per arrival as the day's first stops.
+ * for it. The planner shows one per arrival as the day's first stops, and one
+ * per flight home on a drop-off (#644, D300), with when its car leaves. The
+ * shared plan's own flight sheet uses the same fields without a price.
  * Guest page: no Nuxt UI; loaded only when a pick-up is in the plan.
  */
 import type { Arrival } from '../../shared/utils/pickup'
@@ -28,7 +30,14 @@ const props = defineProps<{
   days: Array<{ day: number, label: string }> | null
   /** The landing time on the guest's own clock, e.g. "17:20"; null when it's Ghana's */
   theirTime: string | null
+  /** A flight home: when its car leaves ("17:10"), once the time is known (#644) */
+  carAt?: string | null
+  /** Why the flight home doesn't fit the trip */
+  problem?: string | null
+  /** A member's own flight on a shared plan: no price, driver or remove (#644) */
+  own?: boolean
 }>()
+const out = computed(() => !!props.arrival.out)
 const emit = defineEmits<{ change: [Arrival], remove: [] }>()
 
 const id = useId()
@@ -71,22 +80,23 @@ const seatsLine = computed(() => props.childSeatsMax === 0 ? 'This driver has no
 
 <template>
   <div class="pk" role="group" :aria-labelledby="`${id}-h`">
-    <p class="pk-eyebrow">Airport pick-up<template v-if="partnerName"> · {{ partnerName }}</template><template v-if="index > 0"> · arrival {{ index + 1 }}</template></p>
+    <p class="pk-eyebrow">{{ own ? (out ? 'Your flight home' : 'Your flight in') : out ? 'Airport drop-off' : 'Airport pick-up' }}<template v-if="partnerName"> · {{ partnerName }}</template><template v-if="index > 0"> · {{ out ? 'flight' : 'arrival' }} {{ index + 1 }}</template></p>
     <p :id="`${id}-h`" class="mt-0.5 font-bold">{{ label }}</p>
-    <p class="text-[0.8125rem] text-theme-muted">Your driver tracks the flight and meets you at arrivals.</p>
+    <p class="text-[0.8125rem] text-theme-muted"><template v-if="own">You and the organisers see it, nobody else on the plan. The organisers book the cars from it.</template><template v-else-if="!out">Your driver tracks the flight and meets you at arrivals.</template><template v-else-if="carAt && !problem">The car leaves at <b>{{ carAt }}</b>, in time to check in.</template><template v-else>Tell me when your flight leaves, and I'll work out when the car has to go.</template></p>
+    <p v-if="problem" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
     <div class="pk-row mt-3">
       <label class="pk-field">
         <span class="pk-label">Flight number</span>
         <input v-model="flight" type="text" class="pk-input" placeholder="KL 589" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-invalid="!!flightProblem" :aria-describedby="flightProblem ? `${id}-fp` : undefined" @blur="setFlight" @keydown.enter.prevent="setFlight">
       </label>
       <label class="pk-field">
-        <span class="pk-label">Lands, Ghana time</span>
+        <span class="pk-label">{{ out ? 'Leaves' : 'Lands' }}, Ghana time</span>
         <input type="time" class="pk-input" :value="arrival.at" step="300" @change="setAt">
       </label>
     </div>
     <p v-if="flightProblem" :id="`${id}-fp`" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ flightProblem }}</p>
     <p v-if="theirTime && arrival.at" class="mt-1 text-[0.8125rem] text-theme-muted">That's {{ theirTime }} on your phone's clock.</p>
-    <div v-if="days" class="mt-2 flex flex-wrap gap-2" role="group" :aria-label="`Which day arrival ${index + 1} lands`">
+    <div v-if="days" class="mt-2 flex flex-wrap gap-2" role="group" :aria-label="out ? `Which day flight ${index + 1} leaves` : `Which day arrival ${index + 1} lands`">
       <button v-for="d in days" :key="d.day" type="button" class="pk-chip" :aria-pressed="(arrival.day ?? 0) === d.day" @click="setDay(d.day)">{{ d.label }}</button>
     </div>
     <ul class="pk-steps mt-3">
@@ -100,13 +110,13 @@ const seatsLine = computed(() => props.childSeatsMax === 0 ? 'This driver has no
       </li>
     </ul>
     <p v-if="seatsLine" class="mt-2 text-[0.8125rem]">{{ seatsLine }}</p>
-    <p class="mt-3 text-sm">
+    <p v-if="!own" class="mt-3 text-sm">
       <template v-if="amountPesewas != null"><b>{{ formatCedis(amountPesewas) }}</b><template v-if="note"> · {{ note }}</template></template>
       <span v-else-if="pricing" class="text-theme-muted">Pricing…</span>
       <template v-else-if="note">{{ note }}</template>
     </p>
-    <p v-if="missing" class="mt-1 text-sm font-semibold">{{ missing }} to book.</p>
-    <button type="button" class="mt-2 text-sm font-semibold underline" @click="emit('remove')">{{ index > 0 ? 'Remove this arrival' : 'Remove the pick-up' }}</button>
+    <p v-if="missing" class="mt-1 text-sm font-semibold">{{ missing }} {{ own ? 'to save it' : 'to book' }}.</p>
+    <button v-if="!own" type="button" class="mt-2 text-sm font-semibold underline" @click="emit('remove')">{{ index > 0 ? (out ? 'Remove this flight' : 'Remove this arrival') : out ? 'Remove the drop-off' : 'Remove the pick-up' }}</button>
   </div>
 </template>
 

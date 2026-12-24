@@ -15,7 +15,7 @@ import { fetchProblem } from '../../shared/utils/staff'
 export interface TodayStop {
   lineId: string, code: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, transfer: boolean
   /** An airport pick-up's flight (#540) */
-  arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
+  arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null
   taps: PartnerKind[]
   latest: { kind: EventKind, minutes: number | null, at: string, source: 'partner' | 'guest' } | null
   undo: { id: string, until: string } | null

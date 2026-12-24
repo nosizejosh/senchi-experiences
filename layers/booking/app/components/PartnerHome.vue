@@ -11,7 +11,7 @@ import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, 
 import { fetchProblem } from '../../shared/utils/staff'
 import type { TodayStop } from './PartnerToday.vue'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null }
 /** A move a guest asked for because of the weather (#135, D181) */
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
 /** A weather change a guest asked for (#590, D261): the next day, one more night, or a swap; the roles this partner answers for */

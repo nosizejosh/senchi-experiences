@@ -14,8 +14,9 @@ import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
-import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
-import { PICKUP_RULES } from '../../shared/utils/plannerRules'
+import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
+import { carHome, type LayoutStop, type StopKind } from '../../shared/utils/dayLayout'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
@@ -29,11 +30,11 @@ export const HOST_PRICES_CODE = 'Your host prices this day for your group, so a 
  * anything the request says about money. Throws the same 400/404/409
  * errors the quote route always gave.
  */
-/** One arrival on an airport pick-up (#540, D262); the flight and time may be blank while planning, and are needed to book */
+/** One arrival on an airport pick-up (#540, D262) or departure on a drop-off (#644, D300); the flight and time may be blank while planning, and are needed to book */
 const arrivalBody = z.object({
   flight: z.string().max(12).optional(),
   at: z.string().max(5).optional(),
-  day: z.number().int().min(0).max(30).optional(),
+  day: z.number().int().min(0).max(31).optional(),
   people: z.number().int().min(1).max(200),
   childSeats: z.number().int().min(0).max(200).default(0),
   // System → Planner's limit is checked in planDay; this is its highest bound
@@ -88,6 +89,8 @@ export interface PlannedProduct {
   partnerTerms: CancellationTier[] | null
   /** Picks up from the airport (#540, D262): booked on the guest site only with its arrivals */
   airportPickup: boolean
+  /** Drops off at the airport (#644, D300): booked on the guest site only with its departures */
+  airportDropoff: boolean
 }
 
 export interface PolicySnapshot {
@@ -111,7 +114,7 @@ export interface PlannedDay {
   today: string
   /** The offer code's outcome (#275, D100); null when none was given */
   promo: (PromoOutcome & { applied: boolean, message: string | null }) | null
-  /** An airport pick-up's arrivals by product, flights normalised (#540, D262): what submit copies onto each line */
+  /** An airport pick-up's arrivals, or a drop-off's departures (#644), by product, flights normalised (#540, D262): what submit copies onto each line */
   arrivals: Map<string, Arrival[]>
   /** The company whose link priced this (#585, D256), or null; `carded`: a stop is on its card that day */
   company: (LinkedCompany & { carded: boolean }) | null
@@ -198,6 +201,10 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         maxGuests: product.maxGuests,
         minNights: product.minNights,
         airportPickup: product.airportPickup,
+        airportDropoff: product.airportDropoff,
+        dropoffLeadMinutes: product.dropoffLeadMinutes,
+        lat: product.lat,
+        lng: product.lng,
         bagsPerCar: product.bagsPerCar,
         childSeats: product.childSeats,
         bookingMode: product.bookingMode,
@@ -257,21 +264,40 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
 
   // Airport pick-ups (#540, D262): arrivals only on a published pick-up, within the group, the trip and the partner's children's seats
   const arrivals = new Map<string, Arrival[]>()
-  const pickupRules = asked.some(x => x.arrivals) ? await rulesNow(PICKUP_RULES) : null
+  const flights = asked.some(x => x.arrivals)
+  const [pickupRules, dayRules, roadRules] = flights ? await Promise.all([rulesNow(PICKUP_RULES), rulesNow(DAY_RULES), rulesNow(ROAD_RULES)]) : [null, null, null]
+  // Where each stop is, for the drive to the airport (#644), as the planner lays the day out
+  const dayStops: LayoutStop[] = flights ? wanted.map((slug) => { const p = bySlug.get(slug); return { product: slug, label: fromBundle.get(slug)?.label ?? p?.name ?? slug, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: null, day: dayOf.get(slug) ?? 0, out: p?.airportDropoff ?? false, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null } }) : []
   for (const x of asked) {
     if (!x.arrivals) continue
     // System → Planner's limits (#661, D275)
-    if (x.arrivals.length > pickupRules!.maxArrivals) throw createError({ statusCode: 400, statusMessage: `One pick-up takes at most ${pickupRules!.maxArrivals} arrivals. For more, use Ask a person at the top.` })
-    if (x.arrivals.some(a => a.bags > pickupRules!.maxBags)) throw createError({ statusCode: 400, statusMessage: `At most ${pickupRules!.maxBags} big bags on one arrival. For more, use Ask a person at the top.` })
+    if (x.arrivals.length > pickupRules!.maxArrivals) throw createError({ statusCode: 400, statusMessage: `One pick-up or drop-off takes at most ${pickupRules!.maxArrivals} flights. For more, use Ask a person at the top.` })
+    if (x.arrivals.some(a => a.bags > pickupRules!.maxBags)) throw createError({ statusCode: 400, statusMessage: `At most ${pickupRules!.maxBags} big bags on one flight. For more, use Ask a person at the top.` })
     const p = bySlug.get(x.product)
-    if (!p?.airportPickup || p.priceBasis !== 'car') throw createError({ statusCode: 400, statusMessage: 'Flights go only on an airport pick-up.' })
-    if (x.arrivals.reduce((n, a) => n + a.people, 0) > input.guests) throw createError({ statusCode: 400, statusMessage: 'More people land than are in the group. Make the group bigger, or take someone off an arrival.' })
+    if (!(p?.airportPickup || p?.airportDropoff) || p.priceBasis !== 'car') throw createError({ statusCode: 400, statusMessage: 'Flights go only on an airport pick-up or drop-off.' })
+    const out = p.airportDropoff
+    if (x.arrivals.reduce((n, a) => n + a.people, 0) > input.guests) throw createError({ statusCode: 400, statusMessage: `More people ${out ? 'fly home' : 'land'} than are in the group. Make the group bigger, or take someone off a flight.` })
     const list: Arrival[] = []
     for (const a of x.arrivals) {
-      if (a.childSeats > a.people) throw createError({ statusCode: 400, statusMessage: 'More children\'s seats than people on an arrival.' })
+      if (a.childSeats > a.people) throw createError({ statusCode: 400, statusMessage: 'More children\'s seats than people on a flight.' })
       const seats = childSeatsProblem(a.childSeats, p.childSeats)
       if (seats) throw createError({ statusCode: 400, statusMessage: seats })
-      list.push({ flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', day: Math.min(a.day ?? x.day, lastDay), people: a.people, childSeats: a.childSeats, bags: a.bags })
+      const at = isClock(a.at) ? a.at : ''
+      const said = { flight: normaliseFlight(a.flight) ?? '', at, people: a.people, childSeats: a.childSeats, bags: a.bags }
+      if (!out) {
+        list.push({ ...said, day: Math.min(a.day ?? x.day, lastDay) })
+        continue
+      }
+      // A flight home (#644): the line is for the day its car leaves, at the time the car does
+      const flightDay = Math.min(a.day ?? lastDay, lastDay + 1)
+      if (!at) {
+        list.push({ ...said, day: Math.min(flightDay, lastDay), out: true })
+        continue
+      }
+      const car = carHome(dayStops, { at, day: flightDay }, p.dropoffLeadMinutes ?? pickupRules!.leadMinutes, lastDay, dayRules!, roadRules!)
+      const wrong = departureProblem(car, lastDay)
+      if (wrong) throw createError({ statusCode: 400, statusMessage: wrong })
+      list.push({ ...said, day: car.day, out: true, carAt: car.at, ...(flightDay > car.day ? { nextDay: true as const } : {}) })
     }
     arrivals.set(x.product, list)
   }
@@ -328,6 +354,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       dailyInstantAllotment: p.dailyInstantAllotment,
       ownTerms: ownTerms(p.partnerCancellation),
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
+      airportDropoff: !!p.airportDropoff && p.priceBasis === 'car',
       ...partnerSide(p)
     })
   }

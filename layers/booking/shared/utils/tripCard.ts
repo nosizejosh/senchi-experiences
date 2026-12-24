@@ -30,7 +30,7 @@ export interface LineForLayout {
   durationMinutes: number | null
   place?: { lat: number, lng: number } | null
   waitMinutes?: number | null
-  arrival?: { at: string } | null
+  arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean } | null
 }
 
 /**
@@ -43,12 +43,13 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
   const pickups = new Map<string, LayoutStop>()
   for (const l of lines) {
     if (l.arrival) {
+      const flight = { at: l.arrival.at, day: l.day, ...(l.arrival.out && l.startTime ? { carAt: l.startTime.slice(0, 5), nextDay: !!l.arrival.nextDay } : {}) }
       const had = pickups.get(l.slug)
       if (had) {
-        had.arrivals!.push({ at: l.arrival.at, day: l.day })
+        had.arrivals!.push(flight)
         continue
       }
-      const s: LayoutStop = { product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, day: l.day, place: l.place ?? null, waitMinutes: l.waitMinutes ?? null, arrivals: [{ at: l.arrival.at, day: l.day }] }
+      const s: LayoutStop = { product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, day: l.day, place: l.place ?? null, waitMinutes: l.waitMinutes ?? null, arrivals: [flight], ...(l.arrival.out ? { out: true } : {}) }
       pickups.set(l.slug, s)
       out.push(s)
       continue
