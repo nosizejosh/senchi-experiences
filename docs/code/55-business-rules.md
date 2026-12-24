@@ -75,7 +75,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | Constant | Where it lives | What it is |
 | --- | --- | --- |
 | `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
-| `HORIZON_DAYS`, `ECHO_HOURS` | `layers/booking/shared/utils/channels.ts` | channel calendars are read and written 730 days ahead, past the furthest a guest can book (`horizonDays`); a channel has 24 hours to drop a night we freed before its copy counts as its own. Fixed: how the two calendars are told apart, not a business choice (D283) |
+| `HORIZON_DAYS`, `ECHO_MINUTES` | `layers/booking/shared/utils/channels.ts` | channel calendars are read and written 730 days ahead, past the furthest a guest can book (`horizonDays`); a channel has 10 minutes after reading that a night is free to stop showing it, before it counts as its own. Fixed: how the two calendars are told apart, not a business choice (D283) |
 | `EVENTS_MAX` | `layers/booking/shared/utils/ical.ts` | 3,000 events is more than one room's calendar |
 | `BYTES_MAX`, `REDIRECTS_MAX` | `layers/booking/server/utils/channelFetch.ts` | a calendar is at most 1 MB and three redirects away (security) |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |

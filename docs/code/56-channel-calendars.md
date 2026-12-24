@@ -34,9 +34,12 @@ An echo counts for none of these.
 
 A channel that imports our calendar closes those dates, then exports them back. `channel_served` keeps, per feed and night, when we first told the channel (`first_served_at`) and when we stopped (`dropped_at`). `channel_night.first_seen_at` is when we **asked** for the calendar that first had the night.
 
-- First told, then seen: an echo, while we still say so and for `ECHO_HOURS` after, unless it was first seen after we stopped.
+- First told, then seen: an echo, while we still say so. When the channel reads that a night is free, its own calendar has `ECHO_MINUTES` to stop showing it; a read after that which still has it means it is theirs, because they may have sold it since.
 - Seen, then told: theirs. A real double booking.
-- The channel says it's a booking: theirs, always.
+- The channel says it's a booking: theirs, always. When that becomes a closed date, the booking was cancelled and it counts as first seen then.
+- Another link for the same feed starts `channel_served` again: it may be another listing.
+- Someone opening our link in a browser is not the channel reading it: they get the calendar and nothing is noted (`Sec-Fetch-Mode: navigate`).
+- What can't be told: Booking.com cancels a booking on a night that is also sold here, and keeps it closed because we say so. Its night looks the same, so the clash stays until **Dealt with**.
 
 `calendarFor()` reads their calendar before answering with ours, so a booking they took just before they fetched ours is seen first. If that read fails, new nights are told but not noted: a real clash then still shows, at the cost of a false one.
 

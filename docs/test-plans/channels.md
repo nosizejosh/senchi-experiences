@@ -63,7 +63,7 @@ A stay's calendars on Airbnb, Booking.com and other channels, both ways, and nig
 ### C1. Our calendar · 5 min · backoffice
 **Steps:** Copy **Our calendar, for Test channel** and open it in the browser.
 
-**Expected:** A calendar file whose events all say **Not available** and nothing else: no guest, code or price. Tonight is in it. C1 isn't: it's the channel's own night. On F2's page the badge now says **Both ways**.
+**Expected:** A calendar file whose events all say **Not available** and nothing else: no guest, code or price. Tonight is in it. C1 isn't: it's the channel's own night. On F2's page the badge still says **Not reading ours yet**: you looked, the channel didn't.
 
 ### C2. A booking here appears in it · 6 min · sysadmin
 **Steps:** Book F2 for C2 and open the link again before paying. Pay with the test card, then open it once more.
@@ -79,6 +79,11 @@ A stay's calendars on Airbnb, Booking.com and other channels, both ways, and nig
 **Steps:** **New link of ours** → **Make a new link**. Open the old one, then the new one.
 
 **Expected:** The question says the old one stops at once. The old link says it isn't found; the new one opens.
+
+### C5. The channel reads ours · 5 min · backoffice
+**Steps:** Copy our newest link for Test channel. In Google Calendar on a computer: **Other calendars** → **+** → **From URL**, paste it, **Add calendar**. Reload F2's page.
+
+**Expected:** The badge says **Both ways**, with when it last read ours. Google shows the taken nights as **Not available** (it can take a while to draw them).
 
 ## D. When something is wrong
 
