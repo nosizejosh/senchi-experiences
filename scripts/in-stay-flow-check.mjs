@@ -223,8 +223,10 @@ try {
   await eggs.locator('button', { hasText: 'I\'ve seen it' }).click()
   await other.waitForSelector('text=waiting to send')
   // Their session ended and a second member signed in, without the first person signing out
-  await c3.setOffline(false)
+  // Ended while there is still no signal: with signal first, the tap would rightly go as the first person's own
   await c3.clearCookies()
+  await c3.setOffline(false)
+  await sleep(2000)
   const second = await c3.request.post(`${H}/api/auth/sign-in/email`, { data: S.second, headers: { origin: H } })
   check(second.ok(), `a second member signs in (got ${second.status()})`)
   await other.reload({ waitUntil: 'domcontentloaded' })
