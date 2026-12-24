@@ -129,7 +129,7 @@ A published product's photos show on its Near you card, its ticket on occasion p
 
 ## Motion, photos and Data and motion
 
-Each occasion moves in its own way (#113): birthdays, graduations and homecomings are lively, lake and romantic trips glide, team days and business trips are quick and crisp, and the funeral weekend stays still. Tapping an occasion's postcard on the home page grows it into the occasion's page. When a booking is confirmed, the trip hub plays the occasion's moment once on that phone: confetti, a ripple, a stamped check, or, on the funeral weekend, just the words.
+Each occasion moves in its own way (#113): birthdays, graduations and homecomings are lively, lake and romantic trips glide, team days and business trips are quick and crisp, and the funeral weekend stays still. Tapping an occasion's postcard on the home page grows it into the occasion's page. When a booking is confirmed, the trip hub plays the occasion's moment once on that phone: confetti, a ripple, a stamped check, or, on the funeral weekend, just the words. On top of it the occasion adds something of its own (#360): caps in the air for a graduation, balloons for a birthday or anniversary, a plane for a homecoming, two hearts, two rings, a moon and stars, a leaf, the team, a case tag. The lake day-out's is on its own page: tap the postcard and the water answers.
 
 An occasion page shows a photo behind its name when the occasion has one, drifting very slowly. If it also has a short clip, **See it move** plays it, silent, only when tapped; **Pause** stops it. Until real photos come in, eight occasions use a stock photo (the same rule and date as the products' stock photos); the funeral weekend, business trip and homecoming keep their drawn postcards.
 

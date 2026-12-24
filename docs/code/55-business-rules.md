@@ -74,6 +74,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | --- | --- | --- |
 | `HOUR`, `DAY`, `DAY_MS` | `layers/booking/shared/utils/partner.ts`, `layers/booking/shared/utils/split.ts`, `layers/booking/shared/utils/splitReminders.ts`, `layers/booking/shared/utils/weatherChange.ts`, `layers/catalogue/server/api/stays.get.ts`, `layers/catalogue/server/utils/planQuote.ts`, `layers/catalogue/server/utils/stayOptions.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/catalogue/shared/utils/stayDates.ts` | units |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |
+| `SIGNATURES` | `layers/themes/shared/utils/signature.ts` | how the signature moments are drawn: sizes, places and starts in pixels and milliseconds (design, D299) |
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
 | `MB` | `layers/memories/shared/utils/memoryLimits.ts` | bytes in a megabyte |
