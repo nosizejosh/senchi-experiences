@@ -8,7 +8,7 @@
  * booking box beside it (StayBooking) so a guest can book the stay alone.
  * Photos open as a grid on laptops and a swipe strip on phones (#228).
  */
-definePageMeta({ layout: 'guest', auth: false, alias: ['/stays/:slug'] })
+definePageMeta({ layout: 'guest', auth: false, alias: ['/stays/:slug'], middleware: ['host-brand'] })
 
 interface Experience {
   /** The product's own cancellation terms (D62, D75) */
@@ -50,7 +50,9 @@ if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage:
 // /stays/<slug> is for stays only; an experience lives at /experiences/<slug>
 if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
-useThemeSkin(null)
+// The site's own look, or the host's colours, font and corners with the brand add-on on (#142, D284)
+const brand = useHostBrand()
+useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens } : null))
 const e = computed(() => x.value!)
 const seller = useRuntimeConfig().public.sellerName as string
 const price = computed(() => formatCedis(e.value.guestPricePesewas))

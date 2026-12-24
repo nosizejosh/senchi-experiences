@@ -10,7 +10,8 @@
  * there's a clip, or the drawn postcard (#113). Interest-list themes, and every theme until booking opens, show
  * the "tell me when" sign-up. Server-rendered.
  */
-definePageMeta({ layout: 'guest', auth: false })
+// The occasion's look stays on top of a host's brand (the design system's Surfaces): only the header changes (#142)
+definePageMeta({ layout: 'guest', auth: false, middleware: ['host-brand'] })
 
 interface ThemePage {
   slug: string

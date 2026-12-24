@@ -4,6 +4,8 @@
  * theme (useThemeSkin on <html>). Phone first. No back-office chrome.
  * Ask a person on WhatsApp sits in the header on every page (#189), and on
  * wide screens the two doors, Experiences and Stays, sit in its middle (#196).
+ * On a host's own pages with the brand add-on on, its logo stands where the
+ * site's name does, over a small Booked through mark (#142, D284).
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
@@ -11,6 +13,8 @@ const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 
+// A host's brand on its own storefront pages (#142, D284): its logo, and a small Booked through mark
+const brand = useHostBrand()
 // Data and motion (#113): the guest's choices for this phone, on <html> from the first paint
 const prefs = useGuestPrefs()
 useHead(() => {
@@ -49,8 +53,14 @@ onNuxtReady(() => { toastWanted.value = true })
   <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
       <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-        <NuxtLink to="/" class="font-heading whitespace-nowrap text-base font-semibold sm:text-lg">
+        <NuxtLink v-if="!brand" to="/" class="font-heading whitespace-nowrap text-base font-semibold sm:text-lg">
           {{ appName }}
+        </NuxtLink>
+        <NuxtLink v-else to="/" class="flex min-w-0 flex-col justify-center leading-none" data-host-brand>
+          <!-- A set box, so the header doesn't move when the logo arrives -->
+          <img v-if="brand.logo" :src="brand.logo" :alt="brand.name" width="128" height="28" class="h-6 w-32 object-contain object-left sm:h-7">
+          <span v-else class="font-heading truncate text-base font-semibold sm:text-lg">{{ brand.name }}</span>
+          <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ appName }}</span>
         </NuxtLink>
         <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
         <div class="hidden md:block">

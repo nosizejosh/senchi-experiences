@@ -148,7 +148,9 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
                     v-if="!o.isPlatform"
                     :items="[[
                       { label: o.isHost ? 'Remove host' : 'Make host', onSelect: () => toggle(o, 'isHost') },
-                      { label: o.isPartner ? 'Remove partner' : 'Make partner', onSelect: () => toggle(o, 'isPartner') }
+                      { label: o.isPartner ? 'Remove partner' : 'Make partner', onSelect: () => toggle(o, 'isPartner') },
+                      // The host brand add-on: switch it and invoice for it (#142, D284)
+                      ...(o.isHost ? [{ label: 'Brand add-on', onSelect: () => navigateTo(`/admin/${o.slug}/settings/brand`) }] : [])
                     ]]"
                   >
                     <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" :loading="busy === o.id" :aria-label="`Actions for ${o.name}`" />
