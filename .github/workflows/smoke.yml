@@ -78,10 +78,11 @@ jobs:
       fail-fast: false
       matrix:
         # admin: smoke lines, security, back office, partners and the restart
-        # money: bookings, payments, quotes, receipts, payouts, gift cards, taxes, splits
+        # money: bookings, payments, quotes, receipts, payouts, gift cards, splits
+        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633)
         # guest: public API and agents, axe, and every real-browser check
         # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
-        group: [admin, money, guest, lighthouse]
+        group: [admin, money, company, guest, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
     services:
@@ -219,7 +220,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "company", "guest", "lighthouse"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -1071,7 +1072,7 @@ jobs:
           NODE_ENV=test node scripts/terms-fees-check.mjs http://localhost:3000
 
       - name: Companies and credit bounds as settings (#663, D273)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/company-rules-check.mjs http://localhost:3000
@@ -1190,35 +1191,35 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
 
       - name: Taxes as settings, itemised on every bill, withholding on payouts (#549)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== taxes: settings, quotes, bookings, what guests see, Kept, withholding"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/tax-check.mjs http://localhost:3000
 
       - name: Companies, annual rate cards and invoices (#63)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== companies, rate cards and invoices"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corporate-check.mjs http://localhost:3000
 
       - name: Credit terms and bank transfers (#583)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== credit terms and bank transfers"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/credit-check.mjs http://localhost:3000
 
       - name: Cancelling a booking on credit (#632)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== the cancellation charge of a booking on credit"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/credit-cancel-check.mjs http://localhost:3000
 
       - name: Company booking links (#585)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== company booking links"
           sleep 11  # let the sign-in rate-limit window pass (#126)
