@@ -52,6 +52,8 @@ const adminEmail = adminEmails.split(',')[0].trim()
 const codes = []
 const groups = []
 const talks = []
+const signups = []
+const cards = []
 let adminId = null
 let twoStepWas = null
 let signupId = null
@@ -168,6 +170,23 @@ try {
   check(r.status === 200 && await phoneOf(newGuest.code) === null, 'a trip 13 months ago, booked after the change: forgotten')
   check(await phoneOf(oldGuest.code) === '+233240000081', 'the same, booked before the change: kept its 24 months')
 
+  // Sign-ups 13 months old by the notice they agreed to: one page opened before the change, one after (D174); cards by when they were bought
+  const signUp = async (phone, version) => signups.push((await db.query(`INSERT INTO interest_signup (id, theme_id, phone, consent_at, consent_version) VALUES (gen_random_uuid(), (SELECT id FROM theme WHERE slug = 'lake-day-out'), $1, now() - interval '13 months', $2) RETURNING id`, [phone, version])).rows[0].id)
+  await signUp('+233240000087', P0.version)
+  await signUp('+233240000089', P1.version)
+  const giftCard = async (bought) => {
+    const [c] = (await db.query(`INSERT INTO gift_card (id, amount_pesewas, valid_until, extend_days, send_to, created_at) VALUES (gen_random_uuid(), 30000, current_date - interval '13 months', 30, '+233240000080', now() - $1::interval) RETURNING id`, [bought])).rows
+    cards.push(c.id)
+    return c.id
+  }
+  const oldCard = await giftCard('2 months')
+  const newCard = await giftCard('1 day')
+  r = await admin('POST', '/api/admin/guests/retention', { confirm: true })
+  const phones = (await db.query('SELECT phone FROM interest_signup WHERE id = ANY($1) ORDER BY array_position($1, id)', [signups])).rows.map(x => x.phone)
+  check(phones[0] === '+233240000087' && phones[1] === null, `sign-ups 13 months old: kept under the notice that said 24, forgotten under the one that said 12 (${JSON.stringify(phones)})`)
+  const to = async id => (await db.query('SELECT send_to FROM gift_card WHERE id = $1', [id])).rows[0].send_to
+  check(await to(oldCard) !== null && await to(newCard) === null, 'gift cards 13 months past their use-by date: the contact kept when bought before the change, cleared when after')
+
   console.log('== shared plans, albums and conversations')
   check(await runJob('groups.forget') && await forgotten(newPlan) && !await forgotten(oldPlan), 'a plan 45 days after its trip: forgotten when shared after the change, kept when before')
   check(await runJob('memories.retention') && await albumLeft(newAlbum) && !await albumLeft(oldAlbum), 'an album 13 months and 5 days on: ended at its 13 months, though now they last 14; one shared since is kept')
@@ -180,8 +199,8 @@ try {
   const oldTrip = await booking('+233240000086', '2 months', '45 days')
   const newTrip = await booking('+233240000086', '1 day', '45 days')
   const nearTrip = await booking('+233240000086', '1 day', '20 days')
-  const cards = [await card(oldTrip), await card(newTrip), await card(nearTrip)]
-  check(cards.join() === '200,404,200', `45 days on: open when booked before the change, closed when after; 20 days on: open (${cards})`)
+  const opened = [await card(oldTrip), await card(newTrip), await card(nearTrip)]
+  check(opened.join() === '200,404,200', `45 days on: open when booked before the change, closed when after; 20 days on: open (${opened})`)
 
   console.log('== longer periods never keep what was given before them')
   r = await save({ guestMonths: 36, conciergeDays: 60 }, 'Rules check: longer')
@@ -211,6 +230,8 @@ finally {
     await db.query('DELETE FROM group_member WHERE group_id = ANY($1)', [groups])
     await db.query('DELETE FROM group_plan WHERE id = ANY($1)', [groups])
   }
+  if (signups.length) await db.query('DELETE FROM interest_signup WHERE id = ANY($1)', [signups])
+  if (cards.length) await db.query('DELETE FROM gift_card WHERE id = ANY($1)', [cards])
   if (talks.length) await db.query('DELETE FROM concierge_conversation WHERE id = ANY($1)', [talks])
   if (signupId) await db.query('DELETE FROM interest_signup WHERE id = $1', [signupId])
   await db.end()

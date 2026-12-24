@@ -61,3 +61,14 @@ export const privacyVersion = (r: RetentionRules): string => versionFor(PRIVACY_
 
 /** "24 months", "1 day" */
 export const periodWords = (n: number, unit: 'month' | 'day') => `${n} ${unit}${n === 1 ? '' : 's'}`
+
+/**
+ * The periods the notice named `version` said, from the periods there have
+ * been; null when it isn't one of them (a sign-up from before versions). The
+ * words' own fingerprint doesn't matter: only the periods' does.
+ */
+export function periodsOfVersion(eras: Array<{ rules: RetentionRules }>, version: string | null): RetentionRules | null {
+  const own = /^privacy-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(-[0-9a-f]{8})?$/.exec(version ?? '')
+  if (!own) return null
+  return eras.find(e => privacyVersion(e.rules).slice(PRIVACY_VERSION.length) === (own[1] ?? ''))?.rules ?? null
+}

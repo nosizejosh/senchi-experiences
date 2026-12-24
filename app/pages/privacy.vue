@@ -11,8 +11,7 @@
  * D282): the notice reads the periods, and a change to one is a new version
  * of it (`privacyVersion()`).
  */
-import { PRIVACY_VERSION } from '~~/layers/themes/shared/utils/wording'
-import { periodWords, privacyPeriods, RETENTION_DEFAULTS } from '~~/layers/booking/shared/utils/retentionRules'
+import { periodWords } from '~~/layers/booking/shared/utils/retentionRules'
 
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
@@ -23,14 +22,17 @@ const linkDays = useState<number>('link-days', () => 30)
 // The AI helper's provider (#61, D239): named from the setting in use, so the notice stays true if the model test picks another
 const { data: conciergeStatus } = await useFetch<{ provider: { name: string, country: string, keeps: string } }>('/api/concierge/status', { key: 'concierge-status-privacy' })
 const concierge = computed(() => conciergeStatus.value?.provider ?? { name: 'the AI provider', country: 'another country', keeps: 'keeps it only as its own terms say' })
-const { data: periods } = await useFetch('/api/privacy-periods', { key: 'privacy-periods', default: () => ({ ...privacyPeriods(RETENTION_DEFAULTS), version: PRIVACY_VERSION }) })
+const { data: periods } = await useFetch('/api/privacy-periods', { key: 'privacy-periods' })
+// Never the defaults in their place: after a change they would be untrue
+const words = (n: number | undefined, unit: 'month' | 'day') => n == null ? '(reload the page to see how long)' : periodWords(n, unit)
 const kept = computed(() => ({
-  guest: periodWords(periods.value.guestMonths, 'month'),
-  album: periodWords(periods.value.albumMonths, 'month'),
-  plan: periodWords(periods.value.planDays, 'day'),
-  link: periodWords(periods.value.linkDays, 'day'),
-  linkLeast: periodWords(periods.value.linkMinDays, 'day'),
-  concierge: periodWords(periods.value.conciergeDays, 'day')
+  guest: words(periods.value?.guestMonths, 'month'),
+  album: words(periods.value?.albumMonths, 'month'),
+  plan: words(periods.value?.planDays, 'day'),
+  link: words(periods.value?.linkDays, 'day'),
+  linkLeast: words(periods.value?.linkMinDays, 'day'),
+  concierge: words(periods.value?.conciergeDays, 'day'),
+  version: periods.value?.version ?? '(reload the page to see it)'
 }))
 </script>
 
@@ -78,7 +80,7 @@ const kept = computed(() => ({
     <p>If you join a list or save something with no signal, your phone keeps it for up to a day and sends it when the signal returns.</p>
     <h2 class="font-heading text-xl">How long we keep it</h2>
     <p>We keep your name, phone number and email, and the flight numbers of your airport pick-ups, for {{ kept.guest }} after your last trip or sign-up with us, then remove them at our next monthly clear-out. The bookings and payments stay without them, as the law on accounts requires. If you book or sign up again, that time starts again from then, and we keep them while a trip is still to come or we still owe you a refund. You can ask us to remove them sooner (below). A group's album of photos and clips follows its own rule, in Memories above: {{ kept.album }} after the trip, then deleted for good.</p>
-    <p>We may change how long we keep things; this notice then says the new time. What you gave us before the change keeps the time it was given under. This is version {{ periods.version }} of the notice.</p>
+    <p>We may change how long we keep things; this notice then says the new time. What you gave us before the change keeps the time it was given under: a booking the one in force when it was made, a sign-up the one its page showed, a shared plan and its album the one in force when the plan was first shared (for everyone in it, whenever they join), and a conversation with the AI helper the one in force when it began. We keep your name, phone number and email until the last of your bookings and sign-ups has had its time. This is version {{ kept.version }} of the notice.</p>
 
     <h2 class="font-heading text-xl">Your choices</h2>
     <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>

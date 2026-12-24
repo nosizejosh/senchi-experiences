@@ -35,7 +35,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | `layers/memories/app/pages/admin/[tenant_slug]/partner/photos.vue` | Photos for the group, in the partner's portal (linked from Trips) |
 | `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after their last: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
 | `layers/memories/server/utils/zip.ts` | Save everything's zip: stored, one item at a time, parts of 2 GB |
-| `layers/memories/server/plugins/memoryJobs.ts` | Nightly 03:57 Accra the 13-month job; 09:07 the anniversary note |
+| `layers/memories/server/plugins/memoryJobs.ts` | Nightly 03:57 Accra the job that ends albums (13 months by default); 09:07 the anniversary note |
 | `layers/memories/server/api/memories/[code]/key.post.ts` | `POST /api/memories/:code/key`: a key with the group's token, or the cookie again with the key |
 | `layers/memories/server/api/memories/[code]/index.get.ts` | `GET /api/memories/:code`: the album; `?since=<stamp>` answers `{ same: true }` |
 | `layers/memories/server/api/memories/[code]/items/index.post.ts` | `POST /api/memories/:code/items`: add one (multipart) |

@@ -5,7 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
-import type { RetentionRules } from '../../shared/utils/retentionRules'
+import { periodsOfVersion, type RetentionRules } from '../../shared/utils/retentionRules'
 import { retentionEras } from './retentionPeriods'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
@@ -326,7 +326,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     if (m.signups.length) {
       await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(interestSignup.id, m.signups.map(s => s.id)))
     }
-    // Shared trip plans whose trips are over (#515, D231), as the 60-day clear-out does for everyone (D160):
+    // Shared trip plans whose trips are over (#515, D231), as the nightly clear-out does for everyone (D160):
     // their name, number and link key, their comments' words, and their own place on the list's name and note
     const members = m.plans.map(p => p.id)
     if (members.length) {
@@ -363,7 +363,7 @@ export async function forgetCardContacts(by: { sendTo: string } | { endedBefore:
 export const RETENTION_QUEUE = 'guests.retention'
 
 /** One row that carries a guest's contact, for the retention job */
-interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: string | null, email: string | null, day: string, live: boolean, code: string | null, made: Date }
+interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: string | null, email: string | null, day: string, live: boolean, code: string | null, made: Date, version: string | null }
 
 /**
  * Everything not yet forgotten that carries a phone or email: organisers'
@@ -372,7 +372,8 @@ interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: 
  * booking's last night or stop, a sign-up's latest consent); `live` is D125's
  * "still to come or money still owed": an open booking whose last day is
  * today or later, or a refund pending or failed. `made` is when it was given,
- * which says how many months it is kept (#664). `where` narrows it to one
+ * which says how many months it is kept (#664), and `version` the notice a
+ * sign-up agreed to. `where` narrows it to one
  * group's contacts inside the forgetting transaction.
  */
 async function contactRows(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, today: string, contacts?: { phones: string[], emails: string[] }) {
@@ -385,14 +386,14 @@ async function contactRows(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, t
     ? sql`and (${inList(phone, contacts.phones)} or ${inList(sql`lower(${email})`, contacts.emails)})`
     : sql``
   const rows = await db.execute(sql`
-    select 'booking' as kind, b.id::text as id, b.contact_phone as phone, lower(b.contact_email) as email, ${lastDay}::text as day, ${live} as live, b.code, b.created_at as made
+    select 'booking' as kind, b.id::text as id, b.contact_phone as phone, lower(b.contact_email) as email, ${lastDay}::text as day, ${live} as live, b.code, b.created_at as made, null::text as version
       from booking b where b.forgotten_at is null and (b.contact_phone is not null or b.contact_email is not null) ${only(sql`b.contact_phone`, sql`b.contact_email`)}
     union all
-    select 'payer', p.id::text, p.phone, lower(p.email), ${lastDay}::text, ${live}, b.code, p.created_at
+    select 'payer', p.id::text, p.phone, lower(p.email), ${lastDay}::text, ${live}, b.code, p.created_at, null
       from booking_payer p join booking b on b.id = p.booking_id
       where p.forgotten_at is null and not p.is_organiser and (p.phone is not null or p.email is not null) ${only(sql`p.phone`, sql`p.email`)}
     union all
-    select 'signup', s.id::text, s.phone, lower(s.email), s.consent_at::date::text, false, null, s.consent_at
+    select 'signup', s.id::text, s.phone, lower(s.email), s.consent_at::date::text, false, null, s.consent_at, s.consent_version
       from interest_signup s where s.forgotten_at is null and (s.phone is not null or s.email is not null) ${only(sql`s.phone`, sql`s.email`)}`)
   return rows.rows.map(r => r as unknown as ContactRow).map(r => ({ ...r, live: Boolean(r.live), made: new Date(r.made) }))
 }
@@ -417,9 +418,9 @@ const contactsOf = (rows: ContactRow[]) => ({
   phones: [...new Set(rows.map(r => r.phone).filter((x): x is string => !!x))],
   emails: [...new Set(rows.map(r => r.email).filter((x): x is string => !!x))]
 })
-/** Each thing they gave is kept the months it was given under, so a guest goes only once the last of them is past (#664, D282) */
+/** Each thing they gave is kept the months it was given under (a sign-up, those of the notice its page showed), so a guest goes only once the last of them is past (#664, D282) */
 const decide = (rows: ContactRow[], today: string, eras: RuleEra<RetentionRules>[]) =>
-  rows.some(r => r.live) ? 'live' as const : oldEnough(rows.map(r => ({ day: r.day, live: r.live, months: eraAt(eras, r.made).guestMonths })), today) ? 'forget' as const : 'back' as const
+  rows.some(r => r.live) ? 'live' as const : oldEnough(rows.map(r => ({ day: r.day, live: r.live, months: (periodsOfVersion(eras, r.version) ?? eraAt(eras, r.made)).guestMonths })), today) ? 'forget' as const : 'back' as const
 
 /**
  * The monthly retention job (#433, D134): forgets every guest whose last
