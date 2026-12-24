@@ -7,7 +7,7 @@ export const RESERVED_SLUGS = [
   'accept-invitation', 'admin', 'api', 'app', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'lab', 'live', 'login', 'logout', 'mcp',
   'memories',
   'near', 'official', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
-  'trip', 'upgrade', 'www', '82brands', '82-brands'
+  'trip', 'upgrade', 'www'
 ]
 
 /**
@@ -17,7 +17,7 @@ export const RESERVED_SLUGS = [
  */
 export async function slugProblem(slug: string): Promise<string | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 48) return 'Use 2 to 48 lowercase letters, numbers and dashes for the address.'
-  if (RESERVED_SLUGS.includes(slug)) return 'That address is reserved. Choose another.'
+  if (RESERVED_SLUGS.includes(slug) || slug.replaceAll('-', '').includes('82brand')) return 'That address is reserved. Choose another.'
   const db = getAdminDB()
   const [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1)
   const [occasion] = org ? [] : await db.select({ id: theme.id }).from(theme).where(eq(theme.slug, slug)).limit(1)

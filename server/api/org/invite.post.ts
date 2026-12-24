@@ -11,6 +11,7 @@ import { invitation, organization } from '../../database/schema'
 import { eq, and } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 import { checkOrgPermission, getActiveOrgId } from '../../utils/orgHelpers'
+import { escapeText } from '../../utils/plainText'
 import { refuseWhileApplying } from '../../utils/orgApplications'
 import { resendInstance } from '../../utils/drivers'
 import { runtimeConfig } from '../../utils/runtimeConfig'
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
       subject: `You've been invited to join ${orgs[0].name}`,
       html: `
         <h2>You've been invited!</h2>
-        <p>${session.user.name || session.user.email} has invited you to join <strong>${orgs[0].name}</strong> as a ${role}.</p>
+        <p>${escapeText(session.user.name || session.user.email)} has invited you to join <strong>${escapeText(orgs[0].name)}</strong> as a ${role}.</p>
         <p><a href="${inviteLink}" style="background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Accept Invitation</a></p>
         <p>Or copy this link: ${inviteLink}</p>
         <p><small>This invitation expires on ${expiresAt.toLocaleDateString()}</small></p>

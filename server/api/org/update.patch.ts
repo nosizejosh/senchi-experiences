@@ -9,7 +9,7 @@ import { useDB } from '../../utils/db'
 import { organization } from '../../database/schema'
 import { eq } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
-import { slugProblem } from '../../utils/orgSlug'
+import { orgChangeProblem } from '../../utils/orgApplications'
 
 export default defineEventHandler(async (event) => {
   // Check if current user is an owner
@@ -19,13 +19,10 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { name, slug, logo } = body
   
-  // A new address follows the same rule as at sign-up (#68)
-  if (slug) {
-    const [current] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, activeOrgId)).limit(1)
-    const problem = slug === current?.slug ? null : await slugProblem(String(slug))
-    if (problem) throw createError({ statusCode: 400, statusMessage: problem })
-  }
-  
+  // The same rules for a name and an address as at sign-up (#68)
+  const problem = await orgChangeProblem(activeOrgId, { name: name || undefined, slug: slug || undefined, logo })
+  if (problem) throw createError({ statusCode: 400, statusMessage: problem })
+
   // Update organization
   const updateData: Partial<typeof organization.$inferInsert> = {}
   if (name) updateData.name = name

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { file, member, organization, orgApplication, user as userTable } from '../database/schema'
 import { applicationProblems, APPLICATION_WORDS, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
@@ -8,6 +8,8 @@ import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { resendInstance } from './drivers'
 import { setOrgKinds } from './orgKinds'
+import { slugProblem } from './orgSlug'
+import { businessNameProblem } from './plainText'
 import { safeSubject, sendStatus } from './outbox'
 
 /**
@@ -34,18 +36,37 @@ export async function applicationOf(orgId: string): Promise<ApplicationRow | nul
   return a ?? null
 }
 
-/** Someone with an application still open finishes it before starting another business */
-export async function hasOpenApplication(userId: string): Promise<boolean> {
-  const [row] = await getAdminDB().select({ id: orgApplication.id }).from(orgApplication)
+/** The state of an application this person still has open or declined, or null: one business at a time until it is approved */
+export async function openApplication(userId: string): Promise<ApplicationStatus | null> {
+  const [row] = await getAdminDB().select({ status: orgApplication.status }).from(orgApplication)
     .innerJoin(member, and(eq(member.organizationId, orgApplication.organizationId), eq(member.role, 'owner')))
     .where(and(eq(member.userId, userId), inArray(orgApplication.status, ['draft', 'submitted', 'changes', 'declined']))).limit(1)
-  return !!row
+  return (row?.status as ApplicationStatus | undefined) ?? null
 }
 
-/** Is this a business 82Brands hasn't approved: a stranger still, so nothing goes out in its name */
+/**
+ * Is this a business 82Brands hasn't taken on: a stranger still, so nothing
+ * goes out in its name. Anything that is no platform, host or partner counts,
+ * so one whose application was never written is no exception.
+ */
 export async function isApplying(orgId: string): Promise<boolean> {
-  const a = await applicationOf(orgId)
-  return !!a && a.status !== 'approved'
+  const [o] = await getAdminDB().select({ isPlatform: organization.isPlatform, isHost: organization.isHost, isPartner: organization.isPartner }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  return !o || !(o.isPlatform || o.isHost || o.isPartner)
+}
+
+/** The longest logo address an organisation keeps */
+const LOGO_MAX = 500
+
+/** Why an organisation can't be renamed or readdressed like this, or null: the same rules as at sign-up, and nothing moves while 82Brands reads its application (#68) */
+export async function orgChangeProblem(orgId: string, change: { name?: unknown, slug?: unknown, logo?: unknown, metadata?: unknown }): Promise<string | null> {
+  const [now] = await getAdminDB().select({ name: organization.name, slug: organization.slug, isPlatform: organization.isPlatform }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  const name = change.name != null && change.name !== now?.name
+  const slug = change.slug != null && change.slug !== now?.slug
+  if ((name || slug) && (await applicationOf(orgId))?.status === 'submitted') return 'You can change its name and address once 82Brands has answered your application.'
+  if (change.metadata != null) return 'That can\'t be set here.'
+  if (change.logo && (typeof change.logo !== 'string' || change.logo.length > LOGO_MAX)) return 'That logo address is too long.'
+  const problem = name && !now?.isPlatform ? businessNameProblem(change.name) : null
+  return problem ?? (slug ? await slugProblem(String(change.slug)) : null)
 }
 
 /** Until approved it can't email people an invitation in the site's name (#68): anyone may sign up and call itself anything */
@@ -123,15 +144,18 @@ export async function applicationsToReview() {
 
 export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string } | { action: 'changes' | 'decline', note: string }
 
-/** 82Brands' decision on a submitted application; an approval makes the organisation a host */
-export async function decideApplication(orgId: string, d: Decision, by: string) {
+/** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes the organisation a host */
+export async function decideApplication(orgId: string, d: Decision, readAt: string | null, by: string) {
   const status: ApplicationStatus = d.action === 'approve' ? 'approved' : d.action === 'changes' ? 'changes' : 'declined'
   const db = getAdminDB()
   const [org] = await db.select({ id: organization.id, name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, orgId)).limit(1)
   const [row] = await db.update(orgApplication).set({ status, decisionNote: d.note?.trim() || null, decidedBy: by, decidedAt: new Date() })
-    .where(and(eq(orgApplication.organizationId, orgId), eq(orgApplication.status, 'submitted'))).returning()
+    .where(and(eq(orgApplication.organizationId, orgId),
+      // Only the one that was read: a business may have sent another since. One declined can be opened again for a change
+      or(and(eq(orgApplication.status, 'submitted'), sql`date_trunc('milliseconds', ${orgApplication.submittedAt}) = ${readAt}::timestamptz`), d.action === 'changes' ? eq(orgApplication.status, 'declined') : undefined))).returning()
   if (!row || !org) {
     const now = await applicationOf(orgId)
+    if (now?.status === 'submitted') throw fail(409, 'They sent it again since you opened it. Reload the page and read it first.')
     throw now ? fail(409, `This application isn't waiting for a decision (${APPLICATION_WORDS[now.status as ApplicationStatus].label.toLowerCase()}).`) : fail(404, 'No application from this organisation')
   }
   if (status === 'approved') {
