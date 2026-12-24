@@ -62,6 +62,8 @@ export const theme = pgTable('theme', {
   splitPays: text('split_pays'),
   /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D294) */
   startDay: integer('start_day').notNull().default(6),
+  /** Guests could book it from here (#715, D339): bookable with booking open, seen by the minute job; null while they can't. People waiting for it are told from this */
+  openedAt: timestamp('opened_at', { withTimezone: true }),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
   /** [{ product, partner, label, booking }] by slug */

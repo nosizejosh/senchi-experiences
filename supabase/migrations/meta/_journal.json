@@ -736,6 +736,13 @@
       "when": 1798140982732,
       "tag": "0113_in_stay_credit_and_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1798145730358,
+      "tag": "0114_messages_about_no_booking",
+      "breakpoints": true
     }
   ]
 }
