@@ -15,7 +15,10 @@
       "connectedAccounts": "Sign in with Google",
       "connectedText": "Link your Google account to sign in with it as well as your email and password.",
       "linkedGoogle": "Linked with Google",
-      "linkGoogle": "Link Google"
+      "linkGoogle": "Link Google",
+      "linkFailed": "Google wasn't linked",
+      "linkOtherEmail": "That Google account has a different email address. Choose the one for {email}.",
+      "linkTryAgain": "Please try again. If it keeps happening, ask 82Brands."
     }
   }
 }
