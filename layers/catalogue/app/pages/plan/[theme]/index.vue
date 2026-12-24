@@ -33,6 +33,8 @@ interface ThemePage {
   name: string
   status: 'bookable' | 'interest'
   groupSize: { min: number, max: number } | null
+  /** The weekday its plans start on, 0 Sunday to 6 Saturday (#679) */
+  startDay: number
   bundle: BundleStop[]
   tokens: ThemeTokens
   content: { tagline?: string, nights?: number }
@@ -103,8 +105,8 @@ const bookingWords = useBookingWords()
 const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-/* Each occasion starts on its own day (#167): a business trip midweek, a romantic weekend on a Friday, the rest on a Saturday */
-const date = ref(defaultStartDate(slug.value, todayIso(), plannerRules.value.deck))
+/* Each occasion starts on its own day (#167), set in System → Themes (#679) */
+const date = ref(defaultStartDate(t.value.startDay, todayIso()))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
@@ -874,7 +876,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), slug.value, plannerRules.value.deck).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -937,7 +939,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), slug.value, plannerRules.value.deck)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay)[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()

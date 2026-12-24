@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import seed from '../../../seeds/themes.json'
-import { bookableBlockers, canonical, contrastPairs, recordToRow, rowToRecord, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
+import { bookableBlockers, canonical, contrastPairs, recordToRow, rowToRecord, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, withStartDay, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
 
 /**
  * System → Themes (#124, D121): the rules a theme must pass before it is
@@ -13,10 +13,10 @@ import { bookableBlockers, canonical, contrastPairs, recordToRow, rowToRecord, s
 /** A seed record as the seed loader writes the row (scripts/seed-catalogue.mjs), read back by the editor's own rowToRecord() */
 type SeedTheme = Record<string, unknown> & { slug: string }
 function toRecord(t: SeedTheme): ThemeRecord {
-  const { slug: _s, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
+  const { slug: _s, name, status, order, booking, startDay, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
   return rowToRecord({
     name: name as string, status: status as string, sortOrder: (order as number) ?? 0, bookingMode: (booking as string) ?? null,
-    policyPresetSlug: (policyPreset as string) ?? null, groupSize: groupSize ?? null, defaultBundle: defaultBundle ?? [], addOns: (addOns as string[]) ?? [],
+    policyPresetSlug: (policyPreset as string) ?? null, startDay: (startDay as number) ?? 6, groupSize: groupSize ?? null, defaultBundle: defaultBundle ?? [], addOns: (addOns as string[]) ?? [],
     upsell: upsell ?? null, tokens: tokens ?? {}, photoSet: (photoSet as string) ?? null, content: own
   })
 }
@@ -25,7 +25,7 @@ const seeded = (slug: string) => structuredClone(toRecord(themes.find(t => t.slu
 const lake = () => seeded('lake-day-out')
 
 describe('how a group\'s split is paid, per occasion (#548, D192)', () => {
-  const row = { name: 'Lake day-out', status: 'bookable', sortOrder: 1, bookingMode: 'instant', policyPresetSlug: 'day-trip', groupSize: { min: 1, max: 12 }, defaultBundle: [], addOns: [], upsell: null, tokens: {}, photoSet: null, content: {} }
+  const row = { name: 'Lake day-out', status: 'bookable', sortOrder: 1, bookingMode: 'instant', policyPresetSlug: 'day-trip', startDay: 6, groupSize: { min: 1, max: 12 }, defaultBundle: [], addOns: [], upsell: null, tokens: {}, photoSet: null, content: {} }
   it('all at once is the default and leaves no key, so it never shows as a change', () => {
     const live = rowToRecord({ ...row, splitPays: null })
     expect('splitPays' in live).toBe(false)
@@ -39,6 +39,27 @@ describe('how a group\'s split is paid, per occasion (#548, D192)', () => {
     expect(rowToRecord({ ...row, splitPays: 'deposit' }).splitPays).toBe('deposit')
     expect(themeChanges(live, next)).toEqual(['How a split is paid'])
     expect(themeRecordSchema.safeParse({ ...lake(), splitPays: 'weekly' }).success).toBe(false)
+  })
+})
+
+describe('an occasion\'s own first day (#679, D296)', () => {
+  it('round-trips through the row, and a change says both days', () => {
+    const live = lake()
+    expect(live.startDay).toBe(6)
+    const next = { ...live, startDay: 0 }
+    expect(recordToRow(next).startDay).toBe(0)
+    expect(themeChanges(live, next)).toEqual(['First day: Saturday → Sunday'])
+    expect(themeProblems(next)).toEqual([])
+  })
+  it('refuses anything that isn\'t a weekday, under Status', () => {
+    for (const startDay of [7, -1, 2.5, '2']) expect(themeProblems({ ...lake(), startDay })[0]?.section).toBe('status')
+  })
+  it('a draft or version from before keeps the live day, so publishing it changes nothing', () => {
+    const { startDay: _none, ...old } = seeded('business-trip')
+    expect(themeRecordSchema.safeParse(old).success).toBe(true)
+    expect(withStartDay(old as ThemeRecord, { startDay: 2 }).startDay).toBe(2)
+    expect(themeChanges(seeded('business-trip'), withStartDay(old as ThemeRecord, { startDay: 2 }))).toEqual([])
+    expect(withStartDay({ ...lake(), startDay: 0 }, { startDay: 2 }).startDay).toBe(0)
   })
 })
 

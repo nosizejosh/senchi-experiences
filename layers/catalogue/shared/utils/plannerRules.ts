@@ -65,18 +65,13 @@ export const PICKUP_RULES: RuleGroup<PickupRules> = {
   defaults: PICKUP_DEFAULTS
 }
 
-const WEEKDAYS = [{ value: '0', label: 'Sunday' }, { value: '1', label: 'Monday' }, { value: '2', label: 'Tuesday' }, { value: '3', label: 'Wednesday' }, { value: '4', label: 'Thursday' }, { value: '5', label: 'Friday' }, { value: '6', label: 'Saturday' }]
 
 export const DECK_RULES: RuleGroup<DeckRules> = {
   key: 'planner',
-  title: 'Ideas and first days',
-  intro: 'The keep-or-skip deck, and the day a plan starts on when the guest hasn\'t chosen one (always three or more days ahead, so partners have notice).',
+  title: 'Ideas',
+  intro: 'The keep-or-skip deck. The day each occasion\'s plan starts on is in System → Themes, on the occasion\'s Status section.',
   fields: [
-    { key: 'deckMax', kind: 'number', label: 'Cards in the keep-or-skip deck', help: 'At most 12: a day is priced with up to 12 stops.', unit: 'count', min: 3, max: 12 },
-    { key: 'businessTripStart', kind: 'choice', label: 'A business trip starts on', help: 'Midweek nights.', options: WEEKDAYS },
-    { key: 'romanticWeekendStart', kind: 'choice', label: 'A romantic weekend starts on', options: WEEKDAYS },
-    { key: 'funeralWeekendStart', kind: 'choice', label: 'A funeral weekend starts on', options: WEEKDAYS },
-    { key: 'otherStart', kind: 'choice', label: 'Every other occasion starts on', options: WEEKDAYS }
+    { key: 'deckMax', kind: 'number', label: 'Cards in the keep-or-skip deck', help: 'At most 12: a day is priced with up to 12 stops.', unit: 'count', min: 3, max: 12 }
   ],
   defaults: DECK_DEFAULTS
 }
