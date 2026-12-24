@@ -325,3 +325,37 @@ With #428 on staging. As the sys-admin, and as an owner of Senchi Retreat for H3
 **Steps:** After H4, wait about two minutes and read the attention addresses' inbox (the Test Lab outbox when email is held). Leave P unpublished for three days if you can, then read it again. Publish P again (H5) and wait another few minutes.
 
 **Expected:** One email "Senchi: Lake day-out is bookable but \<P's label> is not on sale" naming the occasion, the item and why, with a link to System → Themes, and no guest or partner contact. Three days later, if P is still unpublished, one more email headed "Still not on sale 3 days after the last email"; never a third. Nothing is sent when P comes back, and unpublishing it again starts a new first email.
+
+## I. Each occasion's own first day (#679, D294)
+
+As the sys-admin, on Business trip. Open guest pages in a private window, so no plan is saved on the phone. Put Business trip back to Tuesday at the end (I5).
+
+### I1. Every occasion has the day it had · 4 min · sysadmin
+**Steps:** Open Edit → Status on Business trip, Romantic weekend, Funeral weekend and Lake day-out.
+
+**Expected:** **Plans start on** says Tuesday, Friday, Friday and Saturday (or the day you had set in System → Planner before this release).
+
+### I2. A draft changes nothing for guests · 4 min · sysadmin
+**Steps:** On Business trip choose **Thursday**. Wait until it says the draft is saved. Open `/plan/business-trip`.
+
+**Expected:** The boarding pass still shows a Tuesday, three to nine days from today.
+
+### I3. The review names both days, and publishing moves it · 4 min · sysadmin
+**Steps:** Press **Review and publish**, read the changes, publish, and open `/plan/business-trip` in a new private window.
+
+**Expected:** The changes list "First day: Tuesday → Thursday". After publishing, the pass shows a Thursday three to nine days ahead, and "Which day?" offers "This Thursday" and "Next Thursday". `/plan/business-trip/ideas` shows a Thursday too.
+
+### I4. The other occasions don't move · 2 min · sysadmin
+**Steps:** Open `/plan/lake-day-out` and `/plan/romantic-weekend` in private windows.
+
+**Expected:** A Saturday and a Friday, as before.
+
+### I5. Sunday works, and an earlier version comes back · 5 min · sysadmin
+**Steps:** Choose **Sunday** and publish; open the planner. Then in History copy version 1 into the draft, set **Plans start on** to Tuesday and publish.
+
+**Expected:** The planner opens on a Sunday, then on a Tuesday again.
+
+### I6. System → Planner no longer asks · 1 min · sysadmin
+**Steps:** Open System → Planner.
+
+**Expected:** The last card is **Ideas** with one setting, **Cards in the keep-or-skip deck**, and says where the first days are now.

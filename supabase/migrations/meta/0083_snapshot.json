@@ -1,5 +1,5 @@
 {
-  "id": "a8d0febe-faab-4efa-8797-77baa38639d2",
+  "id": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -1182,12 +1182,6 @@
         },
         "photos": {
           "name": "photos",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "scenes": {
-          "name": "scenes",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -2433,160 +2427,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.trail": {
-      "name": "trail",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft": {
-          "name": "draft",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "live": {
-          "name": "live",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_by": {
-          "name": "published_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "trail_organization_id_organization_id_fk": {
-          "name": "trail_organization_id_organization_id_fk",
-          "tableFrom": "trail",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "trail_updated_by_user_id_fk": {
-          "name": "trail_updated_by_user_id_fk",
-          "tableFrom": "trail",
-          "tableTo": "user",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "trail_published_by_user_id_fk": {
-          "name": "trail_published_by_user_id_fk",
-          "tableFrom": "trail",
-          "tableTo": "user",
-          "columnsFrom": [
-            "published_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "trail_product_same_org_fk": {
-          "name": "trail_product_same_org_fk",
-          "tableFrom": "trail",
-          "tableTo": "product",
-          "columnsFrom": [
-            "product_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "trail_product_unique": {
-          "name": "trail_product_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "product_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "trail_version_check": {
-          "name": "trail_version_check",
-          "value": "\"trail\".\"version\" >= 1"
-        },
-        "trail_published_check": {
-          "name": "trail_published_check",
-          "value": "(\"trail\".\"live\" is null) = (\"trail\".\"published_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.file": {
       "name": "file",
       "schema": "",
@@ -3175,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",

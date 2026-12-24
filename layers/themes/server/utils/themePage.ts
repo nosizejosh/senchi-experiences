@@ -13,7 +13,7 @@ import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
  * and by System → Themes' draft preview (#124), which passes the draft laid
  * onto the live row, so the preview is the page guests would get.
  */
-export type ThemePageRow = Pick<typeof theme.$inferSelect, 'slug' | 'name' | 'status' | 'bookingMode' | 'policyPresetSlug' | 'groupSize' | 'defaultBundle' | 'addOns' | 'upsell' | 'photoSet' | 'tokens' | 'content'>
+export type ThemePageRow = Pick<typeof theme.$inferSelect, 'slug' | 'name' | 'status' | 'bookingMode' | 'policyPresetSlug' | 'startDay' | 'groupSize' | 'defaultBundle' | 'addOns' | 'upsell' | 'photoSet' | 'tokens' | 'content'>
 
 export async function buildThemePage(row: ThemePageRow) {
   // The policy the theme sells under, as guests read it (PRD Policies)
@@ -63,6 +63,11 @@ export async function buildThemePage(row: ThemePageRow) {
   const kindOf = new Map<string, string>()
   for (const k of kinds) if (!kindOf.has(k.slug)) kindOf.set(k.slug, k.kind)
 
+  // An add-on is named only once someone sells it: the API never offers one still waiting for a partner (#94)
+  const sold = row.addOns?.length
+    ? new Set((await getAdminDB().select({ slug: product.slug }).from(product).where(and(inArray(product.slug, row.addOns), eq(product.status, 'published')))).map(p => p.slug))
+    : new Set<string>()
+
   return {
     slug: row.slug,
     name: row.name,
@@ -70,6 +75,8 @@ export async function buildThemePage(row: ThemePageRow) {
     bookingMode: row.bookingMode,
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
+    /** The weekday its plans start on when the guest hasn't chosen (#679, D294) */
+    startDay: row.startDay,
     groupSize: row.groupSize,
     bundle: bundleItems.map((item) => {
       const p = bySlug.get(item.product)
@@ -90,7 +97,7 @@ export async function buildThemePage(row: ThemePageRow) {
         safety: trustOf.get(item.product)?.safety ?? null
       }
     }),
-    addOns: row.addOns,
+    addOns: (row.addOns ?? []).filter(a => sold.has(a)),
     upsell: row.upsell,
     photoSet: row.photoSet,
     // The hero's photo and clip (#113), checked; none means the drawn postcard

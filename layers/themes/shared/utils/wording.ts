@@ -42,17 +42,20 @@ function shortHash(text: string): string {
  * version with the values' fingerprint, so a guest's agreement names the
  * numbers they read. At most 34 characters (the routes take 40).
  */
-export function termsVersionFor(quoted: Record<string, number | string>, defaults: Record<string, number | string>): string {
+export const termsVersionFor = (quoted: Record<string, number | string>, defaults: Record<string, number | string>): string => versionFor(BOOKING_TERMS_VERSION, quoted, defaults)
+
+/** The same for any page whose words quote settings: the privacy notice's periods too (#664, D282) */
+export function versionFor(base: string, quoted: Record<string, number | string>, defaults: Record<string, number | string>): string {
   const keys = Object.keys(quoted).sort()
-  if (keys.every(k => quoted[k] === defaults[k])) return BOOKING_TERMS_VERSION
-  return `${BOOKING_TERMS_VERSION}-${shortHash(keys.map(k => `${k}=${quoted[k]}`).join(';'))}`
+  if (keys.every(k => quoted[k] === defaults[k])) return base
+  return `${base}-${shortHash(keys.map(k => `${k}=${quoted[k]}`).join(';'))}`
 }
 
 /** Said when a page sends an older version than the server's (a release came in between, or a setting the terms quote changed) */
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
 /** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
-export const PRIVACY_VERSION = 'privacy-2026-12-24-d817eacf'
+export const PRIVACY_VERSION = 'privacy-2026-12-24-492a4fdb'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list

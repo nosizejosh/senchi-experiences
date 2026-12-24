@@ -13,6 +13,8 @@ const localePath = useLocalePath()
 const auth = useAuth()
 
 const tenantSlug = computed(() => route.params.tenant_slug || 'demo')
+// Light or dark (#143, D303). The colours themselves come from the design system (D36)
+const { appearance, setAppearance } = useBackofficeAppearance()
 
 async function handleLogout() {
   await auth.signOut({ redirectTo: localePath('/signin') })
@@ -56,8 +58,21 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   icon: 'i-lucide-settings',
   to: `/admin/${tenantSlug.value}/settings`
 },
-  // No Theme or Appearance choices: colours come from the design system (D36),
-  // and the back office is light only until it has a dark theme (#143, D111)
+{
+  // No Theme choice: colours come from the design system (D36). Light or dark is the only choice (D303)
+  label: t('user.appearance'),
+  icon: 'i-lucide-sun-moon',
+  children: (['light', 'dark'] as const).map(value => ({
+    label: t(`user.${value}`),
+    icon: value === 'light' ? 'i-lucide-sun' : 'i-lucide-moon',
+    type: 'checkbox' as const,
+    checked: appearance.value === value,
+    onSelect(e: Event) {
+      e.preventDefault()
+      setAppearance(value)
+    }
+  }))
+},
   ...(availableLocales.value.length > 1 ? [{
   // Shown again when there's more than one language (#130; English only in Phase 0, D53)
   label: t('user.language'),

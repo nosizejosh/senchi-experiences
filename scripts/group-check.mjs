@@ -412,6 +412,7 @@ try {
   const nightly = new PgBoss({ connectionString: url })
   nightly.on('error', () => {})
   await nightly.start()
+  await db.query('UPDATE group_member SET flights = $2 WHERE group_id = (SELECT id FROM group_plan WHERE code = $1)', [groupCode, JSON.stringify({ in: { flight: 'KL 589', at: '08:10', date: day, people: 1, childSeats: 0, bags: 1 } })])
   await db.query("UPDATE group_plan SET ends_on = current_date - 61 WHERE code = $1", [groupCode])
   await nightly.send('groups.forget', {})
   let gone = false
@@ -420,9 +421,9 @@ try {
     gone = (await db.query('SELECT forgotten_at FROM group_plan WHERE code = $1', [groupCode])).rows[0]?.forgotten_at != null
   }
   await nightly.stop({ graceful: false })
-  const left = (await db.query("SELECT count(*)::int AS n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND (m.first_name <> 'Guest' OR m.phone IS NOT NULL OR m.token_hash IS NOT NULL)", [groupCode])).rows[0].n
+  const left = (await db.query("SELECT count(*)::int AS n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND (m.first_name <> 'Guest' OR m.phone IS NOT NULL OR m.token_hash IS NOT NULL OR m.flights IS NOT NULL)", [groupCode])).rows[0].n
   const said = (await db.query("SELECT count(*)::int AS n FROM group_comment c JOIN group_plan g ON g.id = c.group_id WHERE g.code = $1 AND c.body <> ''", [groupCode])).rows[0].n
-  check(gone && left === 0 && said === 0, `the nightly job forgot everyone and every comment (forgotten ${gone}, names or numbers left ${left}, comments left ${said})`)
+  check(gone && left === 0 && said === 0, `the nightly job forgot everyone and every comment (forgotten ${gone}, names, numbers or flights left ${left}, comments left ${said})`)
   const listed = (await db.query("SELECT count(*)::int AS n FROM group_traveller t JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND (t.first_name <> 'Guest' OR t.note IS NOT NULL OR t.skips <> '[]'::jsonb)", [groupCode])).rows[0].n
   check(listed === 0, `and everyone on the list: no names, notes or choices left (${listed})`)
   r = await call('GET', `/api/groups/${groupCode}`)

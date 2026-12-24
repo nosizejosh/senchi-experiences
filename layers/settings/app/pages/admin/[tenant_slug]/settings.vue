@@ -4,7 +4,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const { t } = useI18n()
 const route = useRoute()
 const tenantSlug = route.params.tenant_slug
-// A host's own business rules (#658, D267): only a host has them
+// A host's own business rules (#658, D267) and its brand add-on (#142): only a host has them
 const { profile } = useOrgProfile()
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
@@ -34,6 +34,10 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       label: t('settings.bookingRules'),
       icon: 'i-lucide-calendar-clock',
       to: `/admin/${tenantSlug}/settings/booking-rules`
+    }, {
+      label: t('settings.brand'),
+      icon: 'i-lucide-palette',
+      to: `/admin/${tenantSlug}/settings/brand`
     }]
   : [])], [{
   // Our in-app manual (D92), not the starter's (#371)

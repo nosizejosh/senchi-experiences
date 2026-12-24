@@ -286,3 +286,35 @@ The trip hub plays the occasion's moment once on each phone, the first time it s
 **Steps:** Laptop, Less motion on in the sheet, do F1 with the mouse and then with the keyboard only.
 
 **Expected:** Nothing moves, every step still works, and the sheet opens and closes from the keyboard (D11).
+
+## G. A signature moment for each occasion
+
+### G1. The lake answers a tap · 2 min · guest
+**Steps:** Open the Lake day-out page and tap the blue postcard at the top, in two or three places. Then tap **See it move** if it shows.
+
+**Expected:** Two rings open where you tapped and fade within about a second. Nothing else on the page moves or opens. See it move plays the clip and opens no ring.
+
+### G2. No other hero does · 2 min · guest
+**Steps:** Tap the postcard on the Graduation page, then on the Funeral weekend page.
+
+**Expected:** Nothing happens on either.
+
+### G3. Graduation: caps in the air · 10 min · sysadmin
+**Steps:** Book and pay a Graduation, and press Partner said yes for its stops as in E2, with its trip page open.
+
+**Expected:** When the pass says "You're booked", three caps fly up and fall with the confetti, for about 2 seconds. Reload: they don't play again.
+
+### G4. Each occasion's own · 30 min · sysadmin
+**Steps:** Do the same for the other occasions, one booking each (or press **Partner said yes** on bookings you already have; each phone plays a booking's moment once).
+
+**Expected:** Anniversary or birthday: three balloons rise. Diaspora homecoming: a plane comes in. Romantic weekend: two hearts meet. Honeymoon: two rings link. A stay by the Volta: a moon and three stars. Wellness reset: a leaf grows and fades, once. Team day-out: two people come to the check mark. Business trip: a case tag swings beside the check mark. Lake day-out: the ripple alone.
+
+### G5. Funeral weekend: none · 10 min · sysadmin
+**Steps:** Do the same with a Funeral weekend.
+
+**Expected:** Nothing moves.
+
+### G6. Less motion: none · 5 min · sysadmin
+**Steps:** Turn on **Less motion** (Data and motion, at the foot of the page). Tap the Lake day-out postcard, then open a booking that has just been confirmed.
+
+**Expected:** No rings, and nothing plays on the pass. The whole trip page shows as usual (it was blank before #727).

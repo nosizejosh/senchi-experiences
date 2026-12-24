@@ -4,7 +4,7 @@
  * connection reads or writes them, and sys-admins read them through
  * /api/admin/concierge.
  *
- * - `concierge_conversation`: one chat in the planner. Kept 30 days from its
+ * - `concierge_conversation`: one chat in the planner. Kept 30 days (by default) from its
  *   last message, then deleted by the daily job (D239). The guest's words are
  *   stored as sent to the model, so with phone numbers, emails and booking
  *   codes already removed (`scrubContact()`); never a name, contact or IP.

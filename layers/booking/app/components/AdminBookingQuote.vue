@@ -144,7 +144,7 @@ async function send() {
     <div class="space-y-3">
       <div v-for="l in rows" :key="l.product" class="grid grid-cols-[1fr_9rem_auto] items-center gap-3">
         <label :for="`price-${l.product}`" class="text-sm" :class="{ 'text-muted line-through': removed.includes(l.product) }">
-          {{ l.label }}<template v-if="l.arrivals > 1"> ({{ l.arrivals }} arrivals)</template>
+          {{ l.label }}<template v-if="l.arrivals > 1"> ({{ l.arrivals }} flights)</template>
           <span v-if="l.units" class="text-muted"> · {{ l.units }} × {{ l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet' }}</span>
         </label>
         <span v-if="removed.includes(l.product)" class="text-sm text-muted">Comes off when saved</span>

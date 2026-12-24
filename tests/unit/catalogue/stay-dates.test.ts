@@ -1,36 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { addDays, arrivalFor, defaultStartDate, nextWeekday, startDayOf, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
-import { DECK_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+import { addDays, arrivalFor, defaultStartDate, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { startDayOf } from '../../../layers/themes/shared/utils/startDay'
 
-const NAMED = ['business-trip', 'romantic-weekend', 'funeral-weekend']
+const seeded = JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string, startDay?: number }>
 
-describe('each occasion\'s default day (#167)', () => {
+describe('each occasion\'s default day (#167, #679)', () => {
   // Wednesday 2 December 2026: three days on is Saturday the 5th
-  it('starts a business trip midweek, the two-night weekends on a Friday and the rest on a Saturday', () => {
-    expect(defaultStartDate('business-trip', '2026-12-02')).toBe('2026-12-08') // Tuesday
-    expect(defaultStartDate('romantic-weekend', '2026-12-02')).toBe('2026-12-11') // Friday
-    expect(defaultStartDate('lake-day-out', '2026-12-02')).toBe('2026-12-05')
-    expect(defaultStartDate(undefined, '2026-12-02')).toBe('2026-12-05')
+  it('starts on the theme\'s own day, and on a Saturday where it says none', () => {
+    expect(defaultStartDate(2, '2026-12-02')).toBe('2026-12-08') // Tuesday
+    expect(defaultStartDate(5, '2026-12-02')).toBe('2026-12-11') // Friday
+    expect(defaultStartDate(0, '2026-12-02')).toBe('2026-12-06') // Sunday, not "none"
+    for (const none of [undefined, null, 7, -1, 1.5]) expect(defaultStartDate(none, '2026-12-02')).toBe('2026-12-05')
   })
   it('never starts sooner than three days from today', () => {
-    for (const slug of [...NAMED, 'lake-day-out']) {
+    for (let day = 0; day < 7; day++) {
       for (let i = 0; i < 14; i++) {
         const today = addDays('2026-12-01', i)
-        const d = defaultStartDate(slug, today)
+        const d = defaultStartDate(day, today)
         expect(d >= addDays(today, 3) && d <= addDays(today, 9)).toBe(true)
-        expect(new Date(`${d}T00:00:00Z`).getUTCDay()).toBe(startDayOf(slug))
+        expect(new Date(`${d}T00:00:00Z`).getUTCDay()).toBe(day)
       }
     }
   })
-  it('names only occasions that are seeded', () => {
-    const slugs = (JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string }>).map(t => t.slug)
-    expect(NAMED.filter(s => !slugs.includes(s))).toEqual([])
-  })
-  it('follows System → Planner (#661, D275)', () => {
-    // Wednesday 2 December 2026
-    expect(defaultStartDate('business-trip', '2026-12-02', { ...DECK_DEFAULTS, businessTripStart: '4' })).toBe('2026-12-10') // Thursday
-    expect(defaultStartDate('lake-day-out', '2026-12-02', { ...DECK_DEFAULTS, otherStart: '0' })).toBe('2026-12-06') // Sunday
+  it('the seeded occasions keep the days they had: a business trip on a Tuesday, the two-night weekends on a Friday, the rest on a Saturday', () => {
+    expect(seeded.filter(t => startDayOf(t.startDay) !== 6).map(t => [t.slug, t.startDay]).sort()).toEqual([['business-trip', 2], ['funeral-weekend', 5], ['romantic-weekend', 5]])
   })
 })
 

@@ -221,7 +221,7 @@
       ]
     }
   ],
-  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
+  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D298), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
     {
       "slug": "test-airport-cars",
@@ -244,6 +244,26 @@
         "meetingPoint": "Kotoka International Airport, Terminal 3 arrivals",
         "place": { "lat": 5.6052, "lng": -0.1668, "note": "Kotoka airport" },
         "included": ["Meet and greet at arrivals", "Bottled water", "Up to 90 minutes' wait for a late flight"],
+        "excluded": ["Tolls on another route"],
+        "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
+      },
+      "dropoff": {
+        "slug": "test-kotoka-dropoff",
+        "name": "Senchi to Kotoka departures",
+        "description": "A driver takes you from Senchi to Kotoka in time for your flight home. Test data.",
+        "priceBasis": "car",
+        "bookingMode": "instant",
+        "netRatePesewas": 120000,
+        "markupPercent": 15,
+        "guestPricePesewas": 140800,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "bagsPerCar": 4,
+        "childSeats": 1,
+        "dropoffLeadMinutes": 180,
+        "meetingPoint": "Where you're staying, or your last stop",
+        "place": { "lat": 5.6052, "lng": -0.1668, "note": "Kotoka airport" },
+        "included": ["Help with bags", "Bottled water"],
         "excluded": ["Tolls on another route"],
         "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
       }

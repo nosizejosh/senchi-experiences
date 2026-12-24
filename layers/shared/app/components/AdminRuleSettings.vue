@@ -64,7 +64,7 @@ async function usePlatform() {
   busy.value = true
   try {
     await $fetch(url.value, { method: 'DELETE', body: { reason: reason.value, basedOn: current.value?.updatedAt } })
-    toast.add({ title: `${current.value?.title ?? 'Rules'}: the platform's again`, description: 'New asks follow the platform\'s; earlier ones keep theirs.' })
+    toast.add({ title: `${current.value?.title ?? 'Rules'}: the platform's again`, description: current.value?.appliesTo ?? current.value?.applies })
     clearing.value = false
     reason.value = ''
     await refresh()
@@ -121,7 +121,7 @@ async function usePlatform() {
       </template>
     </div>
 
-    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.noun}?`" :description="current.appliesTo ?? 'current.applies'" @update:open="v => reviewing = v">
+    <UModal :open="reviewing" :title="`Save ${current.inSentence ?? current.noun}?`" :description="current.appliesTo ?? current.applies" @update:open="v => reviewing = v">
       <template #body>
         <p v-if="current.reviewNote" class="mb-3 rounded-md bg-warning/10 p-2 text-sm text-warning" data-review-note>{{ current.reviewNote }}</p>
         <ul class="mb-3 space-y-1 text-sm">
@@ -136,7 +136,7 @@ async function usePlatform() {
         </div>
       </template>
     </UModal>
-    <UModal :open="clearing" :title="`Use the platform's ${current.inSentence ?? current.title.toLowerCase()}?`" description="New asks follow the platform's; earlier ones keep theirs." @update:open="v => clearing = v">
+    <UModal :open="clearing" :title="`Use the platform's ${current.inSentence ?? current.title.toLowerCase()}?`" :description="current.appliesTo ?? current.applies" @update:open="v => clearing = v">
       <template #body>
         <ul class="mb-3 space-y-1 text-sm">
           <li v-for="f in current.fields.filter(x => current!.settings[x.key] !== current!.defaults[x.key])" :key="f.key">{{ f.label }}: {{ ruleValueWords(f, current.settings[f.key]) }} → <b>{{ ruleValueWords(f, current.defaults[f.key]) }}</b></li>

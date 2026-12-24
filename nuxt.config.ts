@@ -27,6 +27,7 @@ export default defineNuxtConfig({
     './layers/memories',
     './layers/trails',
     './layers/concierge',
+    './layers/messaging',
     './layers/manual',
     './layers/auth'
   ],
@@ -57,9 +58,9 @@ export default defineNuxtConfig({
   // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
   ui: {
     experimental: { componentDetection: true },
-    // Light only (D111): the design system has no dark theme yet (#143), and
-    // Nuxt UI's dark mode, which followed the device's setting, showed its own
-    // colours instead of ours. Also drops the colour-mode script from every page
+    // Nuxt UI's colour mode stays off (D111, D303): it followed the device's
+    // setting and put its script on every page. The back office's own Light or
+    // Dark choice (useBackofficeAppearance) sets the .dark class itself
     colorMode: false
   },
 

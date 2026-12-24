@@ -12,13 +12,17 @@
  *   others at the catalogue, and take no offer code on top; an ended link
  *   is refused (410) so the phone forgets it;
  * - a booking through the link is named for the company at the card's price,
- *   from the server, whatever the request says.
+ *   from the server, whatever the request says;
+ * - the planner's lists (#641): the card's unit prices by slug on the day, only
+ *   for the link's host's published products, never the token in an address;
+ *   the stays that fit are ranked and priced at the card.
  *
  * Usage: node scripts/company-link-check.mjs http://localhost:3000. Removes
  * what it made. Refuses to run when NODE_ENV=production.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { chromium } from 'playwright-core'
 import { checker, inDays, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -43,12 +47,15 @@ const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
 const SLUG = `test-company-link-${suffix}`
 const OTHER = `test-company-link-other-${suffix}`
+const STAY = `test-company-link-stay-${suffix}`
+const DRAFT = `test-company-link-draft-${suffix}`
 const CODE = `LINK${suffix.toUpperCase()}`
 const PRICE = 41_100
 const CARD = 30_000
 const codes = new Set()
 const userIds = []
 let accountId = null
+let browser = null
 const productIds = []
 let ip = 0
 const B = '/api/host/senchi'
@@ -64,6 +71,14 @@ try {
     productIds.push(id)
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [host, id])
   }
+  // The host's own stay at GH₵411 a night, and a draft cruise, both to go on the card (#641)
+  for (const [slug, kind, basis, status] of [[STAY, 'stay_night', 'night', 'published'], [DRAFT, 'experience', 'per_person', 'draft']]) {
+    const id = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, $3, $4, $5, $6, 2, 'instant', $7, true, true, current_date) RETURNING id`, [host, slug, kind, `Company link ${kind}`, basis, PRICE, status])).rows[0].id
+    productIds.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, 2, current_date)`, [host, id, kind === 'stay_night' ? [] : ['10:00']])
+  }
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const email = `link-member-${suffix}@example.com`
@@ -77,7 +92,7 @@ try {
   const name = `Link Company ${suffix} Ltd`
   r = await admin('POST', `${B}/companies`, { name })
   accountId = r.json?.id
-  r = await admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), prices: [{ productId: productIds[0], unitPricePesewas: CARD }] })
+  r = await admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), prices: [0, 2, 3].map(i => ({ productId: productIds[i], unitPricePesewas: CARD })) })
   check(r.status === 200, `a card prices the cruise at GH₵300 a person (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== making a link')
@@ -117,6 +132,27 @@ try {
   // A day outside the card's dates: the link still names the company, at the usual prices
   r = await anon('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', date: inDays(250), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
   check(r.status === 200 && r.json.totalPesewas === 2 * PRICE && r.json.company?.carded === false, `a day outside the card: the usual prices, the company still named (${r.json?.totalPesewas}, ${r.json?.company?.carded})`)
+  console.log('== the lists beside the total (#641)')
+  const listed = body => anon('POST', '/api/plan/company-prices', body, `10.93.3.${++ip}`)
+  r = await listed({ company: first, date: inDays(30) })
+  check(r.status === 200 && r.json.prices?.[SLUG] === CARD && r.json.prices[STAY] === CARD && !(OTHER in r.json.prices) && !(DRAFT in r.json.prices) && Object.keys(r.json).join() === 'prices', `the card's prices by slug: the cruise and the stay, not the walk, the draft or the company's details (${JSON.stringify(r.json)})`)
+  r = await listed({ company: first, date: inDays(250) })
+  check(r.status === 200 && !Object.keys(r.json.prices ?? { x: 1 }).length, `none on a day outside the card (${JSON.stringify(r.json)})`)
+  r = await listed({ company: 'y'.repeat(32), date: inDays(30) })
+  check(r.status === 410 && r.json?.data?.companyLink === 'ended', `an ended link is refused (${r.status})`)
+  r = await listed({ date: inDays(30) })
+  check(r.status === 400, `no link: nothing to say (${r.status})`)
+  const trip = { date: inDays(30), nights: 2, guests: 2 }
+  const stayIn = x => x.json?.options?.find(o => o.key === STAY)
+  r = await anon('GET', `/api/stays/suggest?date=${trip.date}&nights=2&guests=2`, undefined, `10.93.3.${++ip}`)
+  check(r.status === 200 && stayIn(r)?.totalPesewas === 2 * PRICE && stayIn(r).agreed === false, `stays that fit, for anyone: the usual price (${stayIn(r)?.totalPesewas})`)
+  r = await anon('POST', '/api/stays/suggest', { ...trip, company: first }, `10.93.3.${++ip}`)
+  check(r.status === 200 && stayIn(r)?.totalPesewas === 2 * CARD && stayIn(r).agreed === true && r.json.options.some(o => o.agreed === false), `through the link: the card's price for its stay, others as usual (${stayIn(r)?.totalPesewas})`)
+  const line = (await anon('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', ...trip, stops: [STAY], company: first }, `10.93.3.${++ip}`)).json?.totalPesewas
+  check(line === stayIn(r)?.totalPesewas, `the same as the total the quote gives (${line})`)
+  r = await anon('POST', '/api/stays/suggest', { ...trip, company: 'y'.repeat(32) }, `10.93.3.${++ip}`)
+  check(r.status === 410, `an ended link is refused there too (${r.status})`)
+
   // An AI agent's quote doesn't take a company's link (#585: guest site only)
   r = await anon('POST', '/api/v1/quotes', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
   check(r.status < 300 && JSON.stringify(r.json).includes(String(2 * PRICE)) && !JSON.stringify(r.json).includes(name), `the agent API ignores it: the usual price, no company (${r.status})`)
@@ -135,11 +171,46 @@ try {
   r = await admin('POST', `${B}/companies/${accountId}/link`)
   const second = r.json?.url?.split('/c/')[1]
   check((await anon('GET', `/api/company-links/${first}`)).status === 404 && (await anon('GET', `/api/company-links/${second}`)).status === 200, 'a new link ends the old one')
+
+  console.log('== what the person planning sees (#641)')
+  // A phone that opened the link: the planner's swap list, its night offer and the Keep or skip list carry the card's prices, marked; once the link has ended they don't
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'x-forwarded-for': '10.93.4.1' } })).newPage()
+  const MARK = /GH₵300 a person \(your company's price\)/
+  const swaps = async () => {
+    await phone.getByRole('button', { name: /Company link walk/ }).first().click()
+    const text = await phone.locator('dialog[open]').innerText()
+    await phone.keyboard.press('Escape')
+    return text.split('\n').filter(l => /GH₵/.test(l)).join(' | ')
+  }
+  const seen = async (read, want) => {
+    let text = ''
+    for (let i = 0; i < 20 && !want(text = await read()); i++) await phone.waitForTimeout(500)
+    return text
+  }
+  await phone.goto(`${H}/c/${second}`, { waitUntil: 'networkidle' })
+  await phone.goto(`${H}/plan/anniversary-or-birthday/ideas`, { waitUntil: 'networkidle' })
+  await phone.getByRole('button', { name: /as a list/i }).first().click()
+  let text = await seen(() => phone.locator('main').innerText(), t => MARK.test(t))
+  check(MARK.test(text), 'the ideas list marks the cruise at the card\'s price')
+  await phone.goto(`${H}/plan/anniversary-or-birthday?with=${OTHER}&guests=2&date=${inDays(30)}`, { waitUntil: 'networkidle' })
+  text = await seen(swaps, t => MARK.test(t))
+  check(MARK.test(text), `the planner's swap list too (${text.slice(0, 160)})`)
+  await admin('DELETE', `${B}/companies/${accountId}/link`)
+  await phone.getByRole('button', { name: 'One more person' }).first().click()
+  text = await seen(swaps, t => t && !/your company/.test(t))
+  check(/GH₵411 a person/.test(text) && !/your company/.test(text), `the link ended while planning: the next price check says so and the list goes back to the usual price (${text.slice(0, 160)})`)
+  check(await phone.evaluate(() => !JSON.stringify(localStorage).includes('Link Company')), 'and the phone has forgotten the link')
+  await browser.close()
+  browser = null
+  r = await admin('POST', `${B}/companies/${accountId}/link`)
+  const live = r.json?.url?.split('/c/')[1]
+
   r = await member('DELETE', `${B}/companies/${accountId}/link`)
   check(r.status === 403, `a member can't end it (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
-  check(r.status === 200 && (await anon('GET', `/api/company-links/${second}`)).status === 404 && (await quote({ company: second })).status === 410, 'ended: the look-up and quotes refuse it at once')
-  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: second, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true }, `10.93.2.${++ip}`)
+  check(r.status === 200 && (await anon('GET', `/api/company-links/${live}`)).status === 404 && (await quote({ company: live })).status === 410, 'ended: the look-up and quotes refuse it at once')
+  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: live, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true }, `10.93.2.${++ip}`)
   if (r.json?.code) codes.add(r.json.code)
   check(r.status === 410 && r.json?.data?.companyLink === 'ended', `booking with an ended link is refused, so the sheet can price it again (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
@@ -160,6 +231,7 @@ catch (err) {
   check(false, `crashed: ${err.stack ?? err}`)
 }
 finally {
+  await browser?.close()
   const ids = [...codes]
   if (ids.length) {
     for (const t of ['hold', 'payment', 'booking_line', 'booking_payer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})

@@ -31,6 +31,7 @@ What each section checks:
 - **Add-ons:** extras offered with the plan, and whether extras are offered at all.
 - **Questions and search:** questions and answers on the page, and the search title (up to 70) and description (up to 170).
 - **Status:** Hidden, Interest list or Bookable, the order on the home page, how it books, the policy, **When a group splits the bill** (*All at once*: each share by the deadline; or *Deposit first*: the deposit part by the deadline and the rest by the balance date. It does nothing when the policy takes everything up front, such as a day trip, D192; bookings keep the choice they were made with) and the group size. **History** lists every version published here.
+- **Plans start on** (in Status): the weekday the planner opens on when the guest hasn't chosen a day, always three or more days ahead. By default a business trip starts on a Tuesday, the romantic and funeral weekends on a Friday and the rest on a Saturday; a new occasion starts on a Saturday. Guests can pick any day. Plans already started on a phone keep their date (#679).
 
 ## Bookable needs every item published
 

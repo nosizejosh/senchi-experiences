@@ -1,6 +1,6 @@
 import { loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
 import { buildThemePage } from '../../../../utils/themePage'
-import { recordToRow, themeRecordSchema } from '../../../../../shared/utils/themeRules'
+import { recordToRow, themeRecordSchema, withStartDay } from '../../../../../shared/utils/themeRules'
 
 /**
  * GET /api/admin/themes/:slug/page — sys-admins only (#124). The theme page's
@@ -14,6 +14,6 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const { row, draft } = await loadTheme(getRouterParam(event, 'slug') ?? '')
   const parsed = themeRecordSchema.safeParse(draft?.data)
-  const source = parsed.success ? { ...row, ...recordToRow(parsed.data) } : row
+  const source = parsed.success ? { ...row, ...recordToRow(withStartDay(parsed.data, row)) } : row
   return buildThemePage(source)
 })

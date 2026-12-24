@@ -8,7 +8,6 @@
   "agreement": {
     "rateBasis": "net_rate",
     "ratesFixedUntil": "2027-07-31",
-    "confirmationWindowHours": 4,
     "guestDataDays": 30,
     "cancellationScale": [
       { "minDaysBefore": 14, "partnerKeepsPercent": 0 },

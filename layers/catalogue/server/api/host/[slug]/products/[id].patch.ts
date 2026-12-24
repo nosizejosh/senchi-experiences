@@ -13,7 +13,8 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
  * (guestPricePesewas, shared/utils/pricing.ts); the request can't set it.
  * Ticking "tested" records today's date and who ticked it. Publishing is
  * refused with reasons until every check passes; the database enforces the
- * same rule.
+ * same rule. Saving one already on sale is refused only for what the save
+ * itself would break (saveBlockers(), #618, D281).
  */
 const money = z.number().int().min(0).max(100_000_000).nullable()
 const lines = z.array(z.string().trim().min(1).max(160)).max(20)
@@ -55,6 +56,9 @@ const body = z.object({
   childSeats: z.number().int().min(0).max(20).nullable().optional(),
   /** The partner's minutes from landing to the car leaving (45 when null) */
   pickupWaitMinutes: z.number().int().min(0).max(180).nullable().optional(),
+  /** A car transfer to the airport for the flight home (#644, D298), and how long before the flight it gets there */
+  airportDropoff: z.boolean().optional(),
+  dropoffLeadMinutes: z.number().int().min(60).max(360).nullable().optional(),
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
@@ -75,7 +79,9 @@ const body = z.object({
     together: z.string().max(60).nullable().optional(),
     comfortableFor: z.number().int().nullable().optional()
   }).optional(),
-  status: z.enum(['draft', 'published', 'unpublished']).optional()
+  status: z.enum(['draft', 'published', 'unpublished']).optional(),
+  /** When the product the page loaded was last saved: another save since (a partner's change taken on, #138) is never undone by an old page */
+  seenAt: z.iso.datetime().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -83,7 +89,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, ...input } = parsed.data
+  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, seenAt, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
@@ -105,6 +111,7 @@ export default defineEventHandler(async (event) => {
 
   const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
   const [deal] = p.partnershipId
     ? await db.select({ rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
     : []
@@ -123,6 +130,8 @@ export default defineEventHandler(async (event) => {
   if (next.maxGuests != null && next.maxGuests < next.minGuests) throw createError({ statusCode: 400, statusMessage: 'Maximum guests is below the minimum' })
   if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
   if (next.airportPickup && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can pick up from the airport' })
+  if (next.airportDropoff && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can drop off at the airport' })
+  if (next.airportPickup && next.airportDropoff) throw createError({ statusCode: 400, statusMessage: 'A pick-up and a drop-off are two products, so each has its own price and flight' })
 
   // Paystack's fee from System → Payments (#659): a change reaches a product's guest price when it is saved
   next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent }, feeRate(await rulesNow(PAYSTACK_RULES)))
@@ -135,7 +144,9 @@ export default defineEventHandler(async (event) => {
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
   if (next.status === 'published') {
-    const blockers = [...publishBlockers({ ...next, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...checkProblems]
+    // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
+    const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
@@ -144,7 +155,7 @@ export default defineEventHandler(async (event) => {
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
-    airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes,
+    airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit

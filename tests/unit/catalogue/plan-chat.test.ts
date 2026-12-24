@@ -33,10 +33,10 @@ describe('tiles', () => {
     expect(whenTiles('2026-12-11')[0]!.date).toBe('2026-12-12') // a Friday
   })
   it('offers the occasion\'s own day: Tuesday for a business trip, Friday for a romantic weekend (#167)', () => {
-    expect(whenTiles('2026-12-06', 'business-trip').map(x => [x.label, x.date])).toEqual([['This Tuesday', '2026-12-08'], ['Next Tuesday', '2026-12-15'], ['Pick a date', null]])
-    expect(whenTiles('2026-12-06', 'romantic-weekend').map(x => [x.label, x.date])).toEqual([['This Friday', '2026-12-11'], ['Next Friday', '2026-12-18'], ['Pick a date', null]])
-    expect(whenTiles('2026-12-06', 'funeral-weekend')[0]!.date).toBe('2026-12-11')
-    expect(whenTiles('2026-12-06', 'lake-day-out')[0]!.label).toBe('This Saturday')
+    expect(whenTiles('2026-12-06', 2).map(x => [x.label, x.date])).toEqual([['This Tuesday', '2026-12-08'], ['Next Tuesday', '2026-12-15'], ['Pick a date', null]])
+    expect(whenTiles('2026-12-06', 5).map(x => [x.label, x.date])).toEqual([['This Friday', '2026-12-11'], ['Next Friday', '2026-12-18'], ['Pick a date', null]])
+    expect(whenTiles('2026-12-06', 5)[0]!.date).toBe('2026-12-11')
+    expect(whenTiles('2026-12-06', undefined)[0]!.label).toBe('This Saturday')
   })
   it('fits group tiles to the occasion', () => {
     expect(groupTiles(1, 10).map(x => x.label)).toEqual(['Just me', 'Two of us', '3 to 5', '6 to 10'])
