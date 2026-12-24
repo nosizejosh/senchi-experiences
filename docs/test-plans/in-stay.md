@@ -1,0 +1,223 @@
+# Senchi test plan: in-stay ordering
+
+Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D284 to D287). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
+
+## 0. Test data
+
+One stay in flat F2 that starts today, paid in full, and two people on the host's team.
+
+### 0. Cards and menu · 5 min · backoffice
+**Steps:**
+1. As the host's owner, open **In-stay ordering**. Check F2 and F3 are on; if not, **Turn on** each.
+2. Check **Breakfast**, **Chef dinner in your flat**, **Celebration set-up** and **Car back to Accra** say **Only on the menu**.
+3. **Print card** for F2 and print it, or leave it open on the laptop to scan.
+
+### 01. A stay today · 10 min · backoffice
+**Steps:**
+1. On the guest site book flat F2 for 2 people and 2 nights, starting tomorrow, with your own phone number. Pay it in full on Paystack's test page. Keep the booking link and code.
+2. As the owner: Bookings → the booking → **Move**, choose today, keep today's prices, confirm.
+
+### 02. Two people on the team · 5 min · backoffice
+**Steps:**
+1. Give the test host an owner with two-step sign-in on, and a member (Settings → Members).
+
+## A. Opening the menu
+
+### A1. Scan and type the code · 3 min · guest
+**Steps:**
+1. On a phone that didn't make the booking, scan F2's card.
+2. Type the booking code in small letters and the last four digits of the phone that booked. **Open the menu**.
+
+**Expected:** before opening, "What would you like?" with two boxes. After, "What would you like, `<first name>`?" and "F2 · until `<day they leave>`". No surname, phone number or price of the stay anywhere.
+
+### A2. The phone that booked · 2 min · guest
+**Steps:**
+1. On the phone that booked, open the booking link and tap **See the menu** under **In your flat**.
+
+**Expected:** the menu opens with nothing to type.
+
+### A3. Wrong details · 3 min · guest
+**Steps:**
+1. In a private window, scan the card and try the right code with wrong digits, then a code that doesn't exist.
+2. Scan F3's card and use the right code and digits.
+
+**Expected:** each time the same message: "I can't match that to someone staying in `<flat>` now. Check the code and the four digits."
+
+### A4. Not staying today · 3 min · guest
+**Steps:**
+1. Scan the card with the code and digits of a booking for F2 on another date.
+
+**Expected:** the same message as A3.
+
+## B. Ordering and paying
+
+### B1. The menu by when · 2 min · guest
+**Steps:**
+1. Read the menu from A1.
+
+**Expected:** groups in this order, each only if it has something: Evenings (Celebration set-up GH₵1,200, Chef dinner GH₵250 a person), Mornings (Breakfast GH₵150 a person), Out and about (Car back to Accra GH₵1,200 a car). Each says when it's next offered and how far ahead to order. Something too late or full for the whole stay says so and has no plus.
+
+### B2. Order for two · 5 min · guest
+**Steps:**
+1. Tap plus on **Breakfast**, then **See my order**.
+2. Choose 08:30, write "No fish, please", and tap **Pay GH₵300**.
+3. Pay with Paystack's test card.
+
+**Expected:** the bar says Breakfast for 2 and GH₵300. After paying you come back to the menu. Within a few seconds: "Paid. I'm letting your host know", with Paid, Seen, On its way, Done and only Paid filled. Nothing is still picked.
+
+### B3. Leave without paying · 4 min · guest
+**Steps:**
+1. Order the **Car back to Accra** and tap **Pay GH₵1,200**. On Paystack's page go back.
+
+**Expected:** "Not paid yet: GH₵1,200", with how long I'm keeping it (15 minutes from the order by default) and **Pay GH₵1,200**. After that time: "The time to pay ran out, so that order was let go. Order it again below."
+
+### B4. No signal while paying · 3 min · guest
+**Steps:**
+1. Pick something, open the order, turn on flight mode and tap **Pay**.
+2. Turn flight mode off and reload the page.
+
+**Expected:** it says nothing was ordered or paid. After the reload your choices are still there and no code is asked for.
+
+### B5. On the booking · 2 min · guest
+**Steps:**
+1. Open the booking link.
+
+**Expected:** **In your flat** lists Breakfast for 2 with its day, time, price and step. The total has gone up by GH₵300. The day's stops don't include breakfast.
+
+## C. What the guest sees next
+
+### C1. Each tap · 4 min · guest
+**Steps:**
+1. Keep the menu open. Ask the host to tap **I've seen it** on breakfast.
+
+**Expected:** within half a minute the page says "`<Host's first name>` has your order" and "From `<name>`'s tap at `<time>`."
+
+### C2. Nobody has seen it · 17 min · guest
+**Steps:**
+1. Order and pay for something, and ask the host not to touch it for 15 minutes.
+
+**Expected:** at first "Not seen yet. If it's still like this at `<15 minutes after paying>`, ask a person." After that time, "Your host hasn't seen it yet. Ask a person, so it isn't missed." with a WhatsApp button.
+
+### C3. The host can't do it · 3 min · guest
+**Steps:**
+1. Ask the member (not the owner) to say they can't do an order because the cook isn't free. Look at the menu page.
+2. Ask the owner to send the money back. Look again.
+
+**Expected:** first "Not this time, sorry", the reason, and "GH₵… is coming back to you; your host is sending it." Then "… is on its way back to you." It never says refunded before the owner sends it.
+
+## D. The host app with signal
+
+### D1. Open it · 3 min · backoffice
+**Steps:**
+1. On a phone, sign in as the member and open `/host/<the test host>`. Add it to the home screen.
+
+**Expected:** "Today" with the date and "Up to date". New orders on top with the flat, what, for how many, the first name and the note. No booking code, surname or phone number.
+
+### D2. Take an order through · 3 min · backoffice
+**Steps:**
+1. On an order for today tap **I've seen it**, **On its way**, **Done**.
+
+**Expected:** it moves from New to Next to Done today. An order for tomorrow offers **I've seen it** but not **On its way**.
+
+### D3. Arrivals · 2 min · backoffice
+**Steps:**
+1. Tap **They're in** on the stay that starts today.
+
+**Expected:** it moves to Done today as "`<first name>` is in", with the time.
+
+### D4. A notification · 4 min · backoffice
+**Steps:**
+1. Tap **Tell me about new orders** and allow it (on an iPhone, open the app from the home screen first). Close the app.
+2. Order something as the guest.
+
+**Expected:** within about a minute and a half, "New order for F2" with what and when, and no guest's name. Tapping it opens Today. If the button isn't there, push isn't set up on this site: report blocked.
+
+## E. The host app with no signal
+
+### E1. Tap with no signal · 4 min · backoffice
+**Steps:**
+1. Open the host app, wait for "Up to date", then turn on flight mode.
+2. Close the app and open it again.
+3. Tap **I've seen it** on an order.
+
+**Expected:** Today still shows, with "No signal. This is Today as it was at `<time>`." The order says "Seen `<time>`, waiting to send" and a line says 1 tap is waiting. "I can't do this" says it needs signal and can't be tapped.
+
+### E2. The signal returns · 2 min · backoffice
+**Steps:**
+1. After E1, turn flight mode off with the app open.
+
+**Expected:** "Up to date", nothing waiting, and the guest's page shows the time you tapped, not the time it was sent.
+
+### E3. With the app closed · 5 min · backoffice
+**Steps:**
+1. On an Android phone with Chrome: flight mode on, tap an order, close the app, flight mode off. Don't open the app. Look at the guest's page after a few minutes.
+
+**Expected:** the guest sees the tap. On an iPhone it goes when you next open the app instead.
+
+### E4. It changed meanwhile · 5 min · backoffice
+**Steps:**
+1. On the member's phone turn on flight mode and tap **I've seen it** on a new order.
+2. On another phone, as the owner, say you can't do that order.
+3. Turn the member's flight mode off.
+
+**Expected:** "While you had no signal": the order had changed, and your "Seen" came too late, so the guest wasn't shown it. **OK** clears it.
+
+### E5. Sign out · 2 min · backoffice
+**Steps:**
+1. Tap **Sign out** in the host app and confirm. Turn on flight mode and open `/host/<the test host>` again.
+
+**Expected:** nobody's name or order shows.
+
+## F. Can't do it, and refunds
+
+### F1. A member says no · 4 min · backoffice
+**Steps:**
+1. As the member tap **I can't do this** on a paid order. Tap **Tell the guest** without a reason, then choose **The cook isn't free** and tap it again.
+2. As the owner open Home.
+
+**Expected:** without a reason, "Say why first." With one, the order goes from the member's list. The owner's Home has a red row "Send GH₵… back · F2" with **Send it back**.
+
+### F2. The owner sends it · 3 min · backoffice
+**Steps:**
+1. As the owner with two-step sign-in, tap **Send it back** and confirm.
+
+**Expected:** "On its way back to the guest", the row goes, and the booking's Money lists a refund of exactly that item's price.
+
+### F3. An owner without two-step sign-in · 3 min · backoffice
+**Steps:**
+1. Turn the owner's two-step sign-in off and try F2 on another owed order. Turn it on again after.
+
+**Expected:** refused, saying two-step sign-in is needed. Nothing is sent.
+
+### F4. An owner says no · 2 min · backoffice
+**Steps:**
+1. As the owner with two-step sign-in, say you can't do a paid order.
+
+**Expected:** "GH₵… is on its way back to the guest." Nothing is left to send.
+
+## G. Cards and the menu
+
+### G1. A new code · 4 min · backoffice
+**Steps:**
+1. Tap **New code** for F2 and confirm. On the guest's phone with the menu open, reload. Scan the old card.
+
+**Expected:** both stop working. The newly printed card works with the code and digits.
+
+### G2. Only on the menu · 4 min · backoffice
+**Steps:**
+1. Put a published thing that sells without asking first on **Only on the menu**. Look for it on the guest site and open its page's address.
+2. Set it back.
+
+**Expected:** it's gone from the site's lists and its page isn't found, and it's on F2's menu. After, it's back on the site.
+
+### G3. Something that can't go on · 2 min · backoffice
+**Steps:**
+1. Look at things that aren't published, have no price, or ask the partner first.
+
+**Expected:** each says why instead of offering a choice.
+
+### G4. A stay with orders can't move · 2 min · backoffice
+**Steps:**
+1. Try to move the booking from 01 to another date.
+
+**Expected:** refused: "This guest has ordered in the flat, so the stay's day can't change."

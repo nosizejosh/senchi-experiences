@@ -1,0 +1,9 @@
+## 2026-12-24 — D285: An in-stay order is paid by itself, then becomes lines on the booking
+
+- **Decision (#66):** an order (`stay_order`, `stay_order_item`) is priced by the server and holds its places while the guest pays Paystack (15 minutes by default). The request says what, when and for how many; it carries the total the guest saw only to refuse the order when the price has changed. The payment is a row of its own (`payment.stay_order_id`). Once Paystack's record agrees, `settleOrderPayment()` turns each item into a booking line and raises `booking.total_pesewas` and `booking.in_stay_pesewas`; taxes are worked out again.
+  - **Kept or returned, whole:** paid in time but the notice came late, an order is kept if its places are still free. Paid after its time, with a place gone, twice, or on a booking that has ended, the payment goes back in full (`late_payment`) and nothing joins the booking.
+  - **The trip's own money stays apart:** what the trip owes or is owed is worked out without order payments and without `in_stay_pesewas`, so an order never pays a balance and its refund never touches the trip's.
+  - **One open order at a time** for a booking: a new one lets the unpaid one go.
+  - A stay with orders can't be moved to other dates (#724). Order lines are on the bill and under "In your flat", never on the trip card others can open or the day's live steps. They count as part of the booking in reports, payouts and an affiliate's share.
+- **Why:** pay first means the host never cooks for someone who doesn't pay, and there is no bill to chase at check-out. Lines on the booking keep one place for payouts, taxes, reports and refunds.
+- **Replaces:** nothing. A checkout is now reused only for the same purpose (#721): a balance no longer reopens a weather change's checkout of the same amount.

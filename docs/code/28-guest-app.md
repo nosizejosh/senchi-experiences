@@ -13,6 +13,7 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 | `layers/themes/app/components/InstallApp.vue` | **Get the app** in the guest footer: the browser's install prompt where there is one, the iPhone steps on iOS, otherwise where to look |
 | `server/sw-self-destroy.ts` | The kill switch's `/sw.js` (only registered when `NUXT_PWA_SELF_DESTROY=true`) |
 | `public/push/sw.js` | The reminders' own service worker, scope `/push/` (no page lives there): shows each push and opens its link (this site only) when tapped (#246, D149) |
+| `public/host/sw.js` | The host app's own service worker, scope `/host/` (#66, D286, `docs/code/56-in-stay.md`). This worker leaves `/host` alone |
 | `layers/booking/app/components/PushReminders.vue` | **Remind me on this phone** on the booking page (#246, D149) |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Asks once for persistent storage (`navigator.storage.persist()`) the first time a plan is saved |
 | `public/offline.htm`, `public/offline.js` | The offline page and its list (#235, D185): precached, shown for a guest page that isn't kept and can't load. Named `.htm` because the module strips `.html` from precached URLs |

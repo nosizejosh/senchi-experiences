@@ -211,7 +211,7 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 | Corporate accounts, invoicing, annual rate cards | Phase 1: built in #63 (D223, D224). Still later: credit terms (#583), emailing invoices (#584), company staff booking for themselves (#585) |
 | Partners confirming by tapping WhatsApp buttons; price-list photo to catalogue | Phase 1 |
 | Senchi's own flats, channel manager (Airbnb, Booking.com), founding-guest codes | Phase 2, about three months before opening |
-| In-stay QR ordering, offline host app | Phase 2 |
+| In-stay QR ordering, offline host app | Phase 2: built in #66 (D284 to D287), off until a flat's card is turned on. Still later: orders on a company's credit (#723), gift cards and moving or cancelling an order yourself (#724) |
 | Automatic partner payouts by Paystack split, partner self-service page | Phase 3, after opening |
 | Dynamic pricing, membership, other hosts on the platform | Phase 3 |
 | MCP server for AI agents (D34, #120) | Phase 1 |

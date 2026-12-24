@@ -10,3 +10,13 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**In the flats** <!-- for: tester, host -->
+
+- **Order from a QR card.** Guests staying in a flat scan its card and order breakfast, dinner, a celebration or a car, and pay there and then. They see each step until it's done, and get their money back for anything you can't do. Turn on a flat's card and choose the menu in **In-stay ordering** (#66).
+- **The host app.** Today on your phone at `/host/<your organisation>`: new orders, arrivals and departures. It opens with no signal, keeps your taps and sends them when the signal returns (#66).
+- **Orders from the flats** on Home: what guests ordered, red when nobody has seen it, and money to send back.
+
+**Retest** <!-- for: tester -->
+
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): A, B, C, D, E, F, G (new)

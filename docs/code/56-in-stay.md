@@ -1,0 +1,48 @@
+# 56 In-stay ordering and the host app (#66)
+
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D284 (cards, who may order, the menu), D285 (money), D286 (the host app), D287 (can't do it). For hosts: `docs/manual/33-in-stay-ordering.md`.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `server/database/schema/inStay.ts` | `stay_unit` (a flat's card), `stay_order`, `stay_order_item`, `stay_tap`, `host_push`. Also `product.in_stay`, `booking.in_stay_pesewas`, `booking_line.stay_order_id`, `hold.stay_order_item_id`, `payment.stay_order_id` |
+| `layers/booking/shared/utils/inStay.ts` | Pure: who is staying, which times can be ordered, the menu's groups, what a tap does, the host's rows |
+| `layers/booking/shared/utils/inStayRules.ts` | The settings group `in-stay` |
+| `layers/booking/server/utils/inStayPass.ts` | The card's code and the phone's signed pass |
+| `layers/booking/server/utils/inStayOrders.ts` | The menu, placing and paying an order, settling it, telling the host and partners |
+| `layers/booking/server/utils/inStayHost.ts` | Today for the phone, taps, can't do it, refunds, set-up |
+| `layers/booking/app/pages/in/[code].vue` | The guest's menu, order and progress |
+| `layers/booking/app/pages/host/[slug].vue`, `app/layouts/host.vue`, `app/utils/hostStore.ts`, `public/host/sw.js` | The host app, what it keeps, its worker |
+| `layers/booking/app/pages/admin/[tenant_slug]/in-stay.vue` | Cards and the menu |
+
+## The pass
+
+`<booking code>.<expiry>.<signature>` in the `x-stay-pass` header. It signs the card's code and the booking's id, so a new code ends every pass made from the old card. The stay is looked up again on every request: it must still be there today.
+
+## An order
+
+`awaiting_payment` → `paid`, or `ended` (`unpaid`, `full`, `booking_ended`). Its holds hang from the stay's own line (`hold.booking_line_id`) with `stay_order_item_id` set, until its items have lines of their own.
+
+`settleCharge()` marks the payment paid on Paystack's record, then calls `settleOrderPayment()`, which books the places, writes the lines and raises `total_pesewas` and `in_stay_pesewas` together. When it can't keep the order it changes nothing, and `orderPaymentRefund()` gives the payment back in full. `refundIfOwed()` compares the trip's payments (those without `stay_order_id`) with `total − in_stay`, so **anything new that adds up a booking's money must decide whether orders belong in it**.
+
+Minute jobs (in `partnerTimeouts.ts`): let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
+
+## Items and taps
+
+`waiting` (not paid) → `new` → `seen` → `on_way` → `done`, or `cant`. A tap carries the phone's own id and time. `applyTaps()` takes them in time order under a lock on each: a known id answers as it did the first time, `tapItem()` never moves an item back, `clampTap()` keeps the time between paid and now.
+
+## The host app offline
+
+- The page is served with no data, so its worker keeps it (`senchi-host-v1`). A new page replaces it only once every file it needs is kept.
+- IndexedDB `senchi-host`: `day`, `taps`, `missed`. The worker opens the same stores: **change them in `hostStore.ts` and `sw.js` together.**
+- `refresh()` sends waiting taps, then reads Today. A tap made while it runs asks for another run.
+- The body of `taps` names the person who made them; the server refuses (409) when someone else is signed in.
+- `pwa-options.ts` leaves `/host` to this worker.
+
+## Checks
+
+- `tests/unit/booking/in-stay.test.ts`: the rules, taps in any order, what the guest reads.
+- `scripts/in-stay-check.mjs`: the card, passes, prices, holds, paying, late and double payments, taps, refunds, roles, nothing about the guest in logs. `KEEP_IN_STAY=1` leaves a stay for the next one and the page gates.
+- `scripts/in-stay-flow-check.mjs`: a real browser, guest and host, offline and sync, axe in every state. It runs after the first with `KEEP_IN_STAY=1`.
+- `scripts/rls-cross-tenant.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/guest-data-check.mjs`.

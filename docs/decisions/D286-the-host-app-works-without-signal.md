@@ -1,0 +1,9 @@
+## 2026-12-24 — D286: The host app keeps Today on the phone and sends taps when the signal returns
+
+- **Decision (#66):** `/host/<organisation>` is the host's Today as an installable page, by the clock (Josh's pick, 24 Dec), for owners, admins and members. On D149's pattern it has a service worker of its own (`public/host/sw.js`, scope `/host/`), so the guest app's worker, caches and kill switch are untouched.
+  - **On the phone:** the page the server sends holds nothing about anyone, so the worker can keep it. Today and tomorrow (flat, first name, people, orders, notes, times; no booking code, surname or number) are in IndexedDB, cleared at sign-out, when someone else signs in, or after the set number of days without signal (3 by default, 7 at most) the next time it opens.
+  - **Taps** (seen, on its way, done, they're in, they've left) are kept on the phone first, with an id the phone makes and the time they were made. They go at once, when the page next has signal, or by the browser's background sync with the app closed (Chrome on Android; an iPhone sends them when the app is next opened). The server counts each id once, never moves an item back, keeps the time between paid and now, and answers "too late" for an item refused meanwhile; the phone says so. Taps are sent only as the person who made them.
+  - **Never queued:** "I can't do this" and refunds need signal, since they move money.
+  - **New orders** reach phones that turned notifications on by push ("F2: Breakfast for 2, tomorrow 08:30", no name), and an email to the owners and admins when nobody has seen one after the set minutes.
+- **Why:** signal at the flats is patchy and the caregiver is on their feet. A tap that can fail is a tap nobody trusts.
+- **Replaces:** D150's "only sign-ups and saves are queued", for these taps: they change no money and hold nothing. "Offline host app" in the PRD's later list.

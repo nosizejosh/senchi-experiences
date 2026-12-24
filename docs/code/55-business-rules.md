@@ -39,6 +39,7 @@ A group's review before a save says what follows a change: "New bookings and ask
 | An album's limits: photos and clips one person may add (60), an album holds (300), a photographer's set holds (200); a clip's length (30 seconds); a photo and a clip as sent (10 and 40 MB); the guest of honour's invite (7 days) | `layers/memories/shared/utils/memoryLimits.ts` `MEMORY_DEFAULTS`; `layers/memories/shared/utils/memoryRules.ts` `MEMORY_RULES` | System → Groups and split payment (`rules.memories`); owner platform; an album keeps its own from its first item (`group_plan.memory_rules`) | D276 (#662) |
 | Shared plans: people a plan's list names (200); a surprise's stop opens before it starts (30 minutes) | `layers/groups/shared/utils/groupRules.ts` `GROUP_RULES` | System → Groups and split payment (`rules.groups`); owner platform | D276 (#662) |
 | The concierge's limits: messages in a conversation (20), new conversations a phone (5) and an address (30) a day, model calls a message (6), a message's and a reply's characters (500, 1,200), tokens a call (500), seconds before the planner answers (20), days one availability look covers (14) | `layers/concierge/shared/utils/conciergeRules.ts` `CONCIERGE_LIMIT_RULES`, from `layers/concierge/shared/utils/concierge.ts` `CONCIERGE_LIMITS` (the values as built, which the blind model test runs on) and `CONCIERGE_TOOLS` (`conciergeTools()` with the days) | System → Concierge (`rules.concierge_limits`), beside the cap; owner platform | D277 (#665) |
+| In-stay ordering: 15 minutes to pay, late when unseen for 15, 10 people at most, meals and extras until 11:00 on the last day, the host app keeps Today 3 days | `layers/booking/shared/utils/inStayRules.ts` `IN_STAY_DEFAULTS`, `IN_STAY_RULES` | System → Bookings (`rules.in-stay`), and each host's own in Settings → Booking rules (`rules.in-stay@<host>`): a host rule | D284 to D286 |
 
 ## 2. Rules still in code: to become settings
 
@@ -89,6 +90,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `MAX_LISTS`, `MAX_ITEMS`, `MAX_PHOTOS`, `ORG_FILE_MAX_BYTES` | `layers/catalogue/shared/utils/savedLists.ts`, `layers/catalogue/shared/utils/photos.ts`, `layers/files/shared/utils/orgFiles.ts` | lists kept on a phone; a product's photos; a file's size |
 | `START_PLACES` | `layers/catalogue/shared/utils/nearYou.ts` | the places a guest can start from, with their positions: data, changed by pull request with the /near pages (D275) |
 | `PHOTO_LONG_EDGE`, `SMALL_EDGE`, `SMALL_MAX_BYTES`, `QUEUE_MAX_DAYS`, `MEMORY_POLL_MS`, `GROUP_POLL_MS`, `CRC_TABLE`, `ZIP_PART_BYTES` | `layers/memories/shared/utils/memories.ts`, `layers/groups/shared/utils/groupPlan.ts`, `layers/memories/server/utils/zip.ts` | image sizes, offline queue, polling, downloads |
+| `NO_LIMIT`, `RANK` | `layers/booking/server/utils/inStayOrders.ts`, `layers/booking/shared/utils/inStay.ts` | places on a thing with no schedule (it holds none); the order of an item's steps |
 
 ## 5. Spans of time written inline
 
@@ -106,6 +108,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/withheld.ts` | 3 | the same |
 | `layers/booking/server/utils/giftCards.ts` | 1 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting) |
 | `layers/booking/server/utils/referrals.ts` | 1 | rewards a year (the year of `referrerCapPerYear`, a setting) |
+| `layers/booking/server/utils/inStayOrders.ts` | 2 | an order let go is listed for an hour; an open checkout is asked about for a day (technical) |
 | `layers/booking/server/utils/lateAlerts.ts` | 1 | `RETRY_MS` (technical) |
 | `layers/booking/server/utils/themeBundleAlerts.ts` | 1 | the same |
 | `layers/catalogue/server/utils/checkReminders.ts` | 1 | the same |
