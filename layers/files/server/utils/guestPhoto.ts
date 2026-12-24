@@ -23,7 +23,7 @@ export async function drawGuestPhoto(bytes: Uint8Array, widths: readonly number[
     const raw = { width: info.width, height: info.height, channels: info.channels }
     const out: DrawnPhoto[] = []
     // One at a time: a phone's photo is large in memory
-    for (const width of widths) out.push({ width, bytes: await sharp(data, { raw }).resize({ width, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 78 }).toBuffer() })
+    for (const width of widths) out.push({ width, bytes: await sharp(data, { raw }).resize({ width, withoutEnlargement: true }).flatten({ background: '#ffffff' }).webp({ quality: 72, effort: 5 }).toBuffer() })
     return out
   })
 }

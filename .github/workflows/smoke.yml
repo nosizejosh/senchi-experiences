@@ -1573,6 +1573,7 @@ jobs:
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
+          [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done

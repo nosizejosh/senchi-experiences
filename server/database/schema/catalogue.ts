@@ -521,7 +521,7 @@ export const partnerListing = pgTable('partner_listing', {
 
 /**
  * A photo a partner uploaded for one of its listings (#744, D324). The
- * picture is drawn again by the server at three widths and kept in the
+ * picture is drawn again by the server at four widths and kept in the
  * private store under this id; `/api/photos/<id>/<width>.webp` serves it, to
  * guests only while a product on sale shows it. What it shows, its order and
  * whether it is used are the listing's and the product's, never here: a row

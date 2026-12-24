@@ -10,8 +10,8 @@ export interface ProductPhoto { src: string, alt: string, credit?: string }
 
 export const MAX_PHOTOS = 6
 
-/** The widths an uploaded photo is kept at: a card on a phone, a page on a phone or a card on a sharp screen, and full screen */
-export const OWN_PHOTO_WIDTHS = [480, 960, 1600] as const
+/** The widths an uploaded photo is kept at: a card, a page on a mid-range phone, a page on a sharp one or a laptop, and full screen */
+export const OWN_PHOTO_WIDTHS = [480, 750, 1080, 1600] as const
 const OWN_PHOTO = /^\/api\/photos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(\d+)\.webp$/
 /** An uploaded photo's id from its address on this site; null for a link to anywhere else */
 export const ownPhotoId = (src: string): string | null => OWN_PHOTO.exec(src)?.[1] ?? null

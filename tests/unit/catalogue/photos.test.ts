@@ -49,8 +49,8 @@ describe('a partner\'s uploaded photo (#744)', () => {
   })
 
   it('comes at the nearest width kept, never one that isn\'t there', () => {
-    expect([160, 480, 640, 1280, 4096].map(w => photoSrc(src, w).split('/').at(-1))).toEqual(['480.webp', '480.webp', '960.webp', '1600.webp', '1600.webp'])
-    expect(photoSrcset(src, [320, 640])).toBe(`/api/photos/${id}/480.webp 480w, /api/photos/${id}/960.webp 960w, /api/photos/${id}/1600.webp 1600w`)
+    expect([160, 480, 640, 1280, 4096].map(w => photoSrc(src, w).split('/').at(-1))).toEqual(['480.webp', '480.webp', '750.webp', '1600.webp', '1600.webp'])
+    expect(photoSrcset(src, [320, 640])).toBe(`/api/photos/${id}/480.webp 480w, /api/photos/${id}/750.webp 750w, /api/photos/${id}/1080.webp 1080w, /api/photos/${id}/1600.webp 1600w`)
   })
 
   it('has the site in front for anyone outside it; a link stays a link', () => {
