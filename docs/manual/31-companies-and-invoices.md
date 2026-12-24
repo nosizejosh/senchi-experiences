@@ -80,6 +80,7 @@ Some companies pay only against an invoice, after the trip, by bank transfer. **
 - **Record a bank transfer** (sys-admins, only once you've seen it in 82Brands' account): on the booking's Company card, the amount, the day it reached the account and the bank's reference, and tick that you've seen it. It can't be more than is left. When transfers and card payments together make the total, the booking is paid.
 - **Reverse** a transfer recorded by mistake, with a reason: it's kept, crossed out, and no longer counts; a booking it had paid goes back to Booked.
 - **Overdue:** the due day is the booking's balance day, so **Today** lists it, and the late alerts tell you when it passes. The company's page and the Company card say **Overdue**, and the company gets no more credit until it's paid.
+- **Reminders to the company** go by themselves while money is left: its invoice again, to its billing email, a week before the due day and the day after it, once each (82Brands sets the days in System → Reminders). The Company card says when each went. If one couldn't go, the card says why (no billing email, no invoice in force, or an invoice that no longer says the booking's total); put it right and it goes within the hour. Until messages are live, they're held in the outbox.
 - **Cancelling** a booking on credit ends its invoice as for any booking. A cancellation charge the terms allow is invoiced by hand for now, and a bank transfer is paid back by Finance outside the app.
 
 ## A company's booking link

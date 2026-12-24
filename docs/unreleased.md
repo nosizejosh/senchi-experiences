@@ -14,5 +14,11 @@ How to write it:
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D280).
 
+**Companies on credit** <!-- for: tester, host -->
+- While money is left on a booking on credit, the company gets its invoice again by email a week before the due day and the day after it, once each. The booking's Company card says when each went, or why it couldn't (#633, D281).
+
+**System → Reminders**
+- Four new settings: how many days before and after the due day a company on credit is reminded (7 and 1; 0 for never), from what time (08:00) and up to how many days late (3) (#633, D281). Plan: companies and invoices, F10 to F12 new; reminders and offline, F1 changed (sys-admin only).
+
 **Retest**
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new)

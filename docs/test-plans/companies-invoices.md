@@ -272,6 +272,21 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** The move: "This booking is on credit with its company, so its day can't change here. Cancel it and book the new day, or ask 82Brands." The company: "This booking is on credit with its company, so the company can't change." The second booking: "The invoice in force says GH₵15,840.00, not the booking's GH₵…: issue it again first."
 
+### F10. A reminder a week before · 5 min · sysadmin
+**Steps:** With an address of your own that gets mail from staging (yours, on the allowlist) as the test company's billing email, take a booking on credit with money left. In staging's Supabase table editor set its `credit_due_on` and `balance_due_date` to 7 days from today and `on_credit_at` to yesterday. Wait two minutes (after 08:00 Ghana time). Then wait two more.
+
+**Expected:** One email: "Invoice INV-… is due on <that day>", with what is left, the pay link and the PDF attached, and no guest's name. No second one. The Company card says "Reminder before the due day emailed <today>." and the history has **Company reminded**.
+
+### F11. The day after · 3 min · sysadmin
+**Steps:** On the same booking set `credit_due_on` and `balance_due_date` to yesterday. Wait two minutes. Then record the rest as a bank transfer (F6) and set the days 7 days ahead on another paid booking on credit.
+
+**Expected:** One email: "Invoice INV-… was due on <yesterday>", saying the full payment isn't in yet. Nothing for the paid booking.
+
+### F12. No billing email · 4 min · sysadmin
+**Steps:** Take the billing email off the test company. On another booking on credit with money left, set the days as in F10 and wait two minutes. Open the booking.
+
+**Expected:** No email. The Company card says "Reminder before the due day not sent: the company has no billing email." Add the address again: the reminder goes within the hour.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).

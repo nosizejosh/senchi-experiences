@@ -93,3 +93,10 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).
 - **Routes:** `PUT /api/host/:slug/companies/:id/credit` (sys-admin, two-step), `POST /api/host/:slug/bookings/:code/credit` (owners and admins, two-step, `confirm: true`, `expectPesewas`), `POST /api/host/:slug/bookings/:code/transfers` (sys-admin, two-step, `seen: true`), `POST /api/host/:slug/transfers/:id/reverse` (sys-admin, two-step, a reason).
 - **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", money group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+
+## Reminders to a company on credit (D281, #633)
+
+- `booking.credit_reminders` (migration 0083): `{ before?, after? }`, each `{ status, at, invoice?, why? }`, `status` one of `sending`, `sent`, `held`, `failed`, `not_sent`.
+- **Rules:** `layers/booking/shared/utils/companyReminder.ts`: `companyReminderDue()` (which is due today, from the four `company…` fields of `rules.reminders`), `companyReminderEmail()`, `companyReminderWords()` (the Company card's line).
+- **Job:** `companies.remind`, every minute (`layers/booking/server/plugins/companyReminders.ts` → `remindCompanies()`, `companyReminders.ts`). Claims under the booking's lock, builds the owner's PDF with `invoiceDocument()`, sends through `resendInstance`; a claim whose booking turns out paid is taken off again, so a transfer reversed within the days still gets its reminder.
+- **Checks:** the reminders section of `scripts/credit-check.mjs`, `tests/unit/booking/company-reminder.test.ts`.
