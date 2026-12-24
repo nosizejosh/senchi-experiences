@@ -30,7 +30,7 @@ export const aiTraffic = pgTable('ai_traffic', {
 ])
 
 /**
- * Taps on Plan it with your group (#320, D295): how many in a day, for each
+ * Taps on Plan it with your group (#320, D293): how many in a day, for each
  * host's occasion. A day, an occasion and a number: no booking, person, phone
  * or address. The host's own (organization_id, RLS for its members); only the
  * server writes it, when the button asks for the trip card's link.

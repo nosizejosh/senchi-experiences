@@ -7,7 +7,7 @@ const query = z.object({ from: z.string(), to: z.string() })
 
 /**
  * GET /api/host/:slug/reports/group-taps?from=YYYY-MM&to=YYYY-MM — how often
- * guests tapped Plan it with your group, by month and occasion (#320, D295).
+ * guests tapped Plan it with your group, by month and occasion (#320, D293).
  * Counts only: which booking or who tapped was never kept. At most 24 months.
  * The host's members, or a sys-admin.
  */

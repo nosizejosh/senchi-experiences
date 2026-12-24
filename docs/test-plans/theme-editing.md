@@ -326,7 +326,7 @@ With #428 on staging. As the sys-admin, and as an owner of Senchi Retreat for H3
 
 **Expected:** One email "Senchi: Lake day-out is bookable but \<P's label> is not on sale" naming the occasion, the item and why, with a link to System → Themes, and no guest or partner contact. Three days later, if P is still unpublished, one more email headed "Still not on sale 3 days after the last email"; never a third. Nothing is sent when P comes back, and unpublishing it again starts a new first email.
 
-## I. Each occasion's own first day (#679, D296)
+## I. Each occasion's own first day (#679, D294)
 
 As the sys-admin, on Business trip. Open guest pages in a private window, so no plan is saved on the phone. Put Business trip back to Tuesday at the end (I5).
 

@@ -42,7 +42,7 @@ describe('how a group\'s split is paid, per occasion (#548, D192)', () => {
   })
 })
 
-describe('an occasion\'s own first day (#679, D296)', () => {
+describe('an occasion\'s own first day (#679, D294)', () => {
   it('round-trips through the row, and a change says both days', () => {
     const live = lake()
     expect(live.startDay).toBe(6)

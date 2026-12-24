@@ -1236,7 +1236,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
 
-      - name: Each occasion's own first day, and the migration that carried them over (#679, D296)
+      - name: Each occasion's own first day, and the migration that carried them over (#679, D294)
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

@@ -1,6 +1,6 @@
 /**
  * The weekday an occasion's plan starts on when the guest hasn't chosen a day
- * (#167, D187, #679, D296): 0 Sunday to 6 Saturday, the theme's own
+ * (#167, D187, #679, D294): 0 Sunday to 6 Saturday, the theme's own
  * `start_day`, set in System → Themes. A business trip is "midweek nights"
  * (Tuesday as seeded), the romantic and funeral weekends are two nights
  * (Friday to Sunday); a new occasion starts on a Saturday until someone says
