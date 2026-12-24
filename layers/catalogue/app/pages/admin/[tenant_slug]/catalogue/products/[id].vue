@@ -206,6 +206,7 @@ async function save(extra: Record<string, unknown> = {}) {
     const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
+        seenAt: data.value?.product.updatedAt,
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),

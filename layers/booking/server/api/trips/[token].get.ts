@@ -6,6 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../../catalogue/shared/utils/dayLayout'
 import { TRIP_STATUSES, linesToLayout, tripStops } from '../../../shared/utils/tripCard'
+import { retentionOf } from '../../utils/retentionPeriods'
 import { checkTripToken, tripCode } from '../../utils/tripLink'
 
 /**
@@ -15,7 +16,7 @@ import { checkTripToken, tripCode } from '../../utils/tripLink'
  * picked one, else the planner's layout), the meeting point of each stop,
  * and the cover. No names, contact details, amounts, payment state or
  * group size. A wrong code or token, a booking that isn't booked (or no
- * longer is), a trip more than 60 days past and a surprise (D180) all
+ * longer is), a trip past the link's days (60 by default) and a surprise (D180) all
  * answer 404.
  */
 export default defineEventHandler(async (event) => {
@@ -27,9 +28,10 @@ export default defineEventHandler(async (event) => {
   const code = tripCode(token)
   if (!code) throw notFound()
   const db = getAdminDB()
-  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, groupPlanId: booking.groupPlanId, rules: booking.rules }).from(booking).where(eq(booking.code, code)).limit(1)
+  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, groupPlanId: booking.groupPlanId, rules: booking.rules, createdAt: booking.createdAt }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkTripToken(token, b.id) || !TRIP_STATUSES.has(b.status)) throw notFound()
-  if (Date.parse(`${b.onDate}T23:59:59Z`) + 60 * 86_400_000 < Date.now()) throw notFound()
+  // System → Guests and data's days, as they were when it was booked (#664)
+  if (Date.parse(`${b.onDate}T23:59:59Z`) + (await retentionOf(b.createdAt)).linkDays * 86_400_000 < Date.now()) throw notFound()
   // A surprise's day is never shown on a link that can be forwarded (#134, D180): the guest of honour has their own
   if (b.groupPlanId && await isSurprisePlan(b.groupPlanId)) throw notFound()
 

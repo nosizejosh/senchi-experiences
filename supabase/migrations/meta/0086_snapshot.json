@@ -1,6 +1,6 @@
 {
-  "id": "c57a23cd-b8e2-41a0-8939-5bde71e9632a",
-  "prevId": "81107b31-6b44-49c6-9844-286240ec5e5c",
+  "id": "d65ea541-6eea-4103-8084-b721f3dbfcb5",
+  "prevId": "73f55438-17d9-41b9-a620-52f3bbb6e2d9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1353,19 +1353,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "airport_dropoff": {
-          "name": "airport_dropoff",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "dropoff_lead_minutes": {
-          "name": "dropoff_lead_minutes",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "show_places": {
           "name": "show_places",
           "type": "boolean",
@@ -1613,10 +1600,6 @@
         "product_min_nights_check": {
           "name": "product_min_nights_check",
           "value": "\"product\".\"min_nights\" between 1 and 30"
-        },
-        "product_airport_dropoff_check": {
-          "name": "product_airport_dropoff_check",
-          "value": "(not \"product\".\"airport_dropoff\" or (\"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car' and not \"product\".\"airport_pickup\")) and (\"product\".\"dropoff_lead_minutes\" is null or \"product\".\"dropoff_lead_minutes\" between 60 and 360)"
         },
         "product_airport_pickup_check": {
           "name": "product_airport_pickup_check",
@@ -2191,13 +2174,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "start_day": {
-          "name": "start_day",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 6
-        },
         "group_size": {
           "name": "group_size",
           "type": "jsonb",
@@ -2276,10 +2252,6 @@
         "theme_split_pays_check": {
           "name": "theme_split_pays_check",
           "value": "\"theme\".\"split_pays\" is null or \"theme\".\"split_pays\" in ('full', 'deposit')"
-        },
-        "theme_start_day_check": {
-          "name": "theme_start_day_check",
-          "value": "\"theme\".\"start_day\" between 0 and 6"
         },
         "theme_status_check": {
           "name": "theme_status_check",
@@ -3043,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",
@@ -5365,6 +5343,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'in'"
+        },
         "received_on": {
           "name": "received_on",
           "type": "date",
@@ -5493,6 +5478,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "bank_transfer_direction_check": {
+          "name": "bank_transfer_direction_check",
+          "value": "\"bank_transfer\".\"direction\" in ('in', 'out')"
+        },
         "bank_transfer_amount_check": {
           "name": "bank_transfer_amount_check",
           "value": "\"bank_transfer\".\"amount_pesewas\" > 0 and \"bank_transfer\".\"amount_pesewas\" <= 100000000"
@@ -5815,6 +5804,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "cancel_charge_pesewas": {
+          "name": "cancel_charge_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_reminders": {
+          "name": "credit_reminders",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "corporate_account_id": {
           "name": "corporate_account_id",
           "type": "uuid",
@@ -6070,6 +6071,10 @@
         "booking_cancel_reason_check": {
           "name": "booking_cancel_reason_check",
           "value": "\"booking\".\"cancel_reason\" is null or \"booking\".\"cancel_reason\" in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')"
+        },
+        "booking_cancel_charge_check": {
+          "name": "booking_cancel_charge_check",
+          "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
         },
         "booking_split_check": {
           "name": "booking_split_check",
@@ -7528,6 +7533,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "covers_rest": {
+          "name": "covers_rest",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "refund_held_at": {
           "name": "refund_held_at",
           "type": "timestamp with time zone",
@@ -7701,6 +7713,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "weather_change_id": {
+          "name": "weather_change_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -9582,6 +9600,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "parts": {
+          "name": "parts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "backs": {
+          "name": "backs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "refund_sent_at": {
           "name": "refund_sent_at",
           "type": "timestamp with time zone",
@@ -9849,97 +9879,6 @@
         "ai_traffic_count_check": {
           "name": "ai_traffic_count_check",
           "value": "\"ai_traffic\".\"count\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.group_share_tap": {
-      "name": "group_share_tap",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_date": {
-          "name": "on_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "theme_slug": {
-          "name": "theme_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "group_share_tap_org_day_theme_unique": {
-          "name": "group_share_tap_org_day_theme_unique",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "on_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "theme_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "group_share_tap_organization_id_organization_id_fk": {
-          "name": "group_share_tap_organization_id_organization_id_fk",
-          "tableFrom": "group_share_tap",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "group_share_tap_count_check": {
-          "name": "group_share_tap_count_check",
-          "value": "\"group_share_tap\".\"count\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -10579,12 +10518,6 @@
         "token_hash": {
           "name": "token_hash",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "flights": {
-          "name": "flights",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

@@ -177,7 +177,12 @@ const listView = ref(false)
 const kindGroups = computed(() => KIND_ORDER.map(k => ({ kind: k, word: KIND_WORD[k], items: cards.value.filter(c => (c.kind ?? 'experience') === k) })).filter(g => g.items.length))
 
 /* Words on a card */
-const priceWords = (c: DeckCard) => c.guestPricePesewas != null ? `${formatCedis(c.guestPricePesewas)} ${priceBasisLabel(c.priceBasis ?? '')}`.trim() : 'Price to confirm'
+// Through a company's booking link, its agreed prices, as the total below has (#641, D285)
+const agreed = useCompanyPrices(date, ready)
+const priceWords = (c: DeckCard) => {
+  const price = agreed.priceOf(c.slug, c.guestPricePesewas)
+  return price != null ? `${formatCedis(price)} ${priceBasisLabel(c.priceBasis ?? '')}`.trim() + (agreed.isAgreed(c.slug) ? ' (your company\'s price)' : '') : 'Price to confirm'
+}
 const byLine = (c: DeckCard) => [c.partnerName ?? 'Partner to confirm', durationWords(c.durationMinutes)].filter(Boolean).join(', ')
 
 /* The total for what's kept: only from the quote engine */

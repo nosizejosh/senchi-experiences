@@ -4,7 +4,9 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { buildThemePage } from '../../utils/themePage'
 import { consentToken } from '../../utils/consentToken'
 import { groupSizeOf } from '../../../../catalogue/server/utils/planQuote'
-import { interestConsentSentence, PRIVACY_VERSION } from '../../../shared/utils/wording'
+import { interestConsentSentence } from '../../../shared/utils/wording'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { privacyVersion, RETENTION_RULES } from '../../../../booking/shared/utils/retentionRules'
 
 /**
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
@@ -40,5 +42,5 @@ export default defineEventHandler(async (event) => {
   const page = await themePage(slug)
   if (!page) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
   const { sentence, ...rest } = page
-  return { ...rest, consentToken: consentToken(slug, sentence, PRIVACY_VERSION) }
+  return { ...rest, consentToken: consentToken(slug, sentence, privacyVersion(await rulesNow(RETENTION_RULES))) }
 })

@@ -18,9 +18,8 @@ export type OrgKindFlags = { isHost?: boolean, isPartner?: boolean }
 export type JoinedAs = 'platform' | 'host' | 'partner'
 export type JoinedVia = 'bootstrap' | 'platform' | 'self_signup'
 
-/** Set kind flags, stamping host_since / partner_since the first time, and audit it. */
-export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string) {
-  const db = getAdminDB()
+/** Set kind flags, stamping host_since / partner_since the first time, and audit it. `db`: a transaction it must stand or fall with */
+export async function setOrgKinds(orgId: string, flags: OrgKindFlags, actorId: string | null, reason: string, db: Pick<ReturnType<typeof getAdminDB>, 'select' | 'update'> = getAdminDB()) {
   const [org] = await db.select().from(organization).where(eq(organization.id, orgId)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'Organisation not found' })
   const now = new Date()

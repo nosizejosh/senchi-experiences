@@ -13,7 +13,8 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
  * (guestPricePesewas, shared/utils/pricing.ts); the request can't set it.
  * Ticking "tested" records today's date and who ticked it. Publishing is
  * refused with reasons until every check passes; the database enforces the
- * same rule.
+ * same rule. Saving one already on sale is refused only for what the save
+ * itself would break (saveBlockers(), #618, D281).
  */
 const money = z.number().int().min(0).max(100_000_000).nullable()
 const lines = z.array(z.string().trim().min(1).max(160)).max(20)
@@ -76,7 +77,9 @@ const body = z.object({
     together: z.string().max(60).nullable().optional(),
     comfortableFor: z.number().int().nullable().optional()
   }).optional(),
-  status: z.enum(['draft', 'published', 'unpublished']).optional()
+  status: z.enum(['draft', 'published', 'unpublished']).optional(),
+  /** When the product the page loaded was last saved: another save since (a partner's change taken on, #138) is never undone by an old page */
+  seenAt: z.iso.datetime().optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -84,7 +87,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, licenceOnFile: _ticked, stayFit, ...input } = parsed.data
+  const { tested, photos, licenceOnFile: _ticked, stayFit, seenAt, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
@@ -101,6 +104,7 @@ export default defineEventHandler(async (event) => {
 
   const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
   const [deal] = p.partnershipId
     ? await db.select({ rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
     : []
@@ -133,7 +137,9 @@ export default defineEventHandler(async (event) => {
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
   if (next.status === 'published') {
-    const blockers = [...publishBlockers({ ...next, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...checkProblems]
+    // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
+    const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 

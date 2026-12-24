@@ -13,7 +13,7 @@
  *
  * Personal data is the first name and phone of each member, and the words
  * of their comments. Phones are never returned by any route and never
- * logged; a member who leaves, and every member 60 days after the trip, is
+ * logged; a member who leaves, and every member 60 days (by default) after the trip, is
  * forgotten (name "Guest", phone gone, comments emptied). See docs/code/44-groups.md.
  */
 
@@ -67,7 +67,7 @@ export const groupPlan = pgTable('group_plan', {
   code: text('code').notNull().unique(),
   themeSlug: text('theme_slug').notNull(),
   plan: jsonb('plan').$type<GroupPlanBody>().notNull(),
-  /** The trip's first day and last day, for forgetting members 60 days after (D160) */
+  /** The trip's first day and last day, for forgetting members 60 days (by default) after (D160) */
   onDate: date('on_date').notNull(),
   endsOn: date('ends_on').notNull(),
   /** Goes up by one on every change anyone makes, so open pages know to refresh */
@@ -219,7 +219,7 @@ export const groupJoinCode = pgTable('group_join_code', {
  * Personal data: a first name, the choices and the note. No phone is kept
  * here (a member's is on group_member). Someone dropping out is forgotten at
  * once (name "Guest", note and choices emptied, `removed_at` set), and the
- * whole list 60 days after the trip with the rest of the plan.
+ * whole list 60 days (by default) after the trip with the rest of the plan.
  */
 export const groupTraveller = pgTable('group_traveller', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),

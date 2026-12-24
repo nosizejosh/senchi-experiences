@@ -42,7 +42,7 @@ It lists:
 - **Shared trip plans** (#515): each plan they joined with that phone number (members give no email): the occasion, its date, the first name they used, whether they are an organiser, when they joined and how many comments they left, and whether its trip is still to come. Never the plan's link or the other members.
 - **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers. Under each, the exact sentence they ticked (and the offers sentence if they ticked that) and the version of the privacy notice it went with (like `privacy-2026-12-15-3c0accd7`). Sign-ups from before versions were kept say "Words not recorded".
 
-**Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, each sign-up with its consent, each shared plan with their first name, their place on the list and their comments, each surprise organisers made for them by their number (the first name and words the organisers gave, never the friends),  and each group trip's album their number opened (the trip, how many items they added, the day it is deleted and on how many phones the anniversary note waits; never a photo or push address: the guest saves photos from the album with **Save all**, #133). Albums are found by number only while the group keeps it, 60 days after the trip. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
+**Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, each sign-up with its consent, each shared plan with their first name, their place on the list and their comments, each surprise organisers made for them by their number (the first name and words the organisers gave, never the friends),  and each group trip's album their number opened (the trip, how many items they added, the day it is deleted and on how many phones the anniversary note waits; never a photo or push address: the guest saves photos from the album with **Save all**, #133). Albums are found by number only while the group keeps it, 60 days (by default) after the trip. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
 **Forget this guest** needs two-step sign-in and typing FORGET, and can't be undone.
 
@@ -55,4 +55,23 @@ Below, **Archived files** is how a partner's or host's request to have their doc
 - **When it can't run:** while a booking is still to come (until its last night or stop has passed) or has a refund on its way, while a shared plan they're in is still to come (before the trip they can tap **Leave this plan** themselves, which removes their name, number and comments at once, D260), while a surprise for them is still to come (forget them after the trip, or the organisers turn the surprise off), and when what matches has changed since the search.
 - Reasons typed for a price change or a full refund stay in the audit log: never write a guest's name in them.
 
-**After 24 months, by itself.** On the 1st of each month the site forgets, the same way, every guest whose last trip and last "Tell me when" sign-up were more than 24 months ago. A guest is everything that shares a phone number or an email: their bookings, shares they paid on other people's bookings, and their sign-ups. One who booked, paid a share or signed up again since, under any of those numbers or emails, is kept, and so is anyone with a trip still to come or a refund pending or failed. The line under this page's heading says the date it counts from and how many guests are that old now. Each guest forgotten this way has its own `guest.forgotten` entry in the audit log, with no user and the reason "retention". The 24 months are the TRD's proposal, waiting for the accountant to confirm them for tax records; a different period is a change to the site.
+**After 24 months by default, by itself.** On the 1st of each month the site forgets, the same way, every guest whose last trip and last "Tell me when" sign-up were longer ago than the months they were given under. A guest is everything that shares a phone number or an email: their bookings, shares they paid on other people's bookings, and their sign-ups. One who booked, paid a share or signed up again since, under any of those numbers or emails, is kept, and so is anyone with a trip still to come or a refund pending or failed. The line under this page's heading says the date it counts from and how many guests are that old now. Each guest forgotten this way has its own `guest.forgotten` entry in the audit log, with no user and the reason "retention". The 24 months are a proposal, waiting for the accountant to confirm them for tax records.
+
+### How long data is kept
+
+The last card on the page (#664, D282). A change needs two-step sign-in and a reason, and is in the history and the audit log.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Guests' names, phones and emails, after their last trip or sign-up | 24 months | 12 to 36 months |
+| A group's album, after the trip | 13 months | 13 to 24 months |
+| A shared plan's names, numbers and comments, after the trip | 60 days | 30 to 180 days |
+| A booking's link and trip card work after the trip (for a company on credit, the link works that long after the due day) | 60 days | 30 to 180 days |
+| A booking's link works for at least | 14 days | 7 to 60 days |
+| The AI helper's conversations, after the last message | 30 days | 7 to 60 days |
+| A tester's screenshot not sent with a report | 2 days | 1 to 14 days |
+| A tester's screenshots, after the report is reviewed | 60 days | 30 to 180 days |
+
+- **What was given before a change keeps its period.** A booking made under 24 months keeps its 24, whether you shorten or lengthen it; bookings, sign-ups, plans, conversations and screenshots from then on follow the new one. So a shorter period frees nothing at once.
+- **The privacy notice changes with it.** It says these numbers (all but testers' screenshots), so saving publishes a new version of it. Ask the lawyer first if the period gets longer.
+- What is removed can't be brought back.

@@ -10,7 +10,7 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
-import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
+import { COMPANY_LINK_FORGOTTEN, companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
@@ -79,7 +79,7 @@ type PlanStop = {
 }
 /** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
 interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
-interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
+interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -216,10 +216,18 @@ function backOnline() {
   offline.value = false
   // Price the plan again the moment the signal is back, with no tap (#255)
   if (ready.value && (quoteError.value || !quote.value)) requote()
+  // The stays that fit may have failed to load, or be priced as usual, while there was no signal (#641)
+  if (ready.value) suggest()
+}
+/* The company's link was forgotten, here or while booking (#641): the stays, and once the sheet has it, the total, go back to the usual prices */
+function linkForgotten() {
+  suggest()
+  if (bookOpen.value) requote()
 }
 onBeforeUnmount(() => {
   window.removeEventListener('offline', wentOffline)
   window.removeEventListener('online', backOnline)
+  window.removeEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
 })
 
 /*
@@ -290,6 +298,7 @@ onMounted(async () => {
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
+  window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
   const fromG = await fromGroup()
   const door = fromG ? false : await fromStaysDoor()
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
@@ -450,7 +459,12 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   too_short: { label: 'More nights needed', tone: 'no' }
 }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
-const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(o.guestPricePesewas)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() : 'Price to confirm'
+/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D285); not for a group's shared plan */
+const agreed = useCompanyPrices(date, computed(() => ready.value && !groupCode.value))
+const optionPrice = (o: Option) => {
+  const price = agreed.priceOf(o.slug, o.guestPricePesewas)
+  return price != null ? `${formatCedis(price)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() + (agreed.isAgreed(o.slug) ? ' (your company\'s price)' : '') : 'Price to confirm'
+}
 
 /* The sheet: one stop, or a free gap */
 const sheet = ref<HTMLDialogElement | null>(null)
@@ -682,7 +696,15 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const res = await $fetch<{ options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
+    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
+    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }
+    const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
+    // Through a company's link (#641, D285): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
+    const company = groupCode.value ? undefined : companyToken()
+    const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch((e: { data?: { data?: { companyLink?: string } } }) => {
+      if (e.data?.data?.companyLink !== 'ended') throw e
+      return usual()
+    }) : await usual()
     if (n === asked) {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
@@ -861,7 +883,7 @@ const personHref = computed(() => whatsappLink(config.supportWhatsapp as string 
 /** The first-use line, in the sky and in the chat start alike; once it has been on screen a message may go (D239) */
 const noticeOnScreen = computed(() => concierge.available.value && !concierge.noticeSeen.value)
 watch(noticeOnScreen, (on) => { if (on) nextTick(() => concierge.shown()) })
-const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for 30 days. Please don't type names or phone numbers.` : '')
+const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for ${concierge.status.value.keepDays} ${concierge.status.value.keepDays === 1 ? 'day' : 'days'}. Please don't type names or phone numbers.` : '')
 async function askConcierge(text: string, say: (reply: string) => void) {
   // Whether it's on is asked when the talk box gets focus; a quick sender may get here first
   await concierge.wake()
@@ -1545,7 +1567,7 @@ useHead({ titleTemplate: null })
               <p class="text-theme-muted">{{ p.partnerName }}<template v-if="p.amountPesewas != null">, {{ formatCedis(p.amountPesewas) }}</template></p>
             </div>
           </div>
-          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}.<template v-if="roomierLine(nightOffer)"> {{ roomierLine(nightOffer) }}</template></p>
+          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}{{ nightOffer.agreed ? ' (with your company\'s prices)' : '' }}.<template v-if="roomierLine(nightOffer)"> {{ roomierLine(nightOffer) }}</template></p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="night-btn" @click="nightDeclined = true">Keep it a day</button>
             <button type="button" class="night-btn is-main" @click="stayTheNight">Stay the night</button>
@@ -1621,7 +1643,7 @@ useHead({ titleTemplate: null })
             <li v-for="o in otherStays" :key="o.key">
               <button type="button" class="stay-alt" @click="chooseStay(o)">
                 <span class="block font-bold">{{ names(o) }}</span>
-                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all</template></span>
+                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all<template v-if="o.agreed"> (with your company's prices)</template></template></span>
                 <span class="mt-0.5 block text-[0.8125rem]">{{ why(o).replace(/^./, c => c.toUpperCase()) }}</span>
               </button>
             </li>
