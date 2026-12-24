@@ -12,7 +12,7 @@ import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
-import { bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
+import { bookedDay, bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -126,7 +126,7 @@ export default defineEventHandler(async (event) => {
       const body = a.body.replace(/\s+\n/g, '\n').trim()
       if (!body || body.length > 500) throw bad('Write up to 500 characters.')
       const [kind, ref] = a.target.split(':') as [string, string | undefined]
-      if (kind === 'stop' ? !g.plan.stops.some(s => s.product === ref) : kind === 'question' ? !(ref && ID.safeParse(ref).success && await question(ref)) : true) throw bad('Comment on a stop or a question in this plan.')
+      if (kind === 'stop' ? !g.plan.stops.some(s => s.product === ref) && !(await bookedDay(g.id))?.lines.some(l => l.slug === ref) : kind === 'question' ? !(ref && ID.safeParse(ref).success && await question(ref)) : true) throw bad('Comment on a stop or a question in this plan.')
       if (!allowRequest(`group-comment:${me.id}`, 20, 600_000)) throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of comments. Wait a few minutes.' })
       await db.insert(groupComment).values({ groupId: g.id, memberId: me.id, target: a.target, body })
       return await done()
@@ -261,10 +261,12 @@ export default defineEventHandler(async (event) => {
     }
     case 'clue':
     case 'open': {
+      // Booked: a stop the weather swapped in is one of the day's too (#753)
+      const booked = (await bookedDay(g.id))?.lines.map(l => l.slug) ?? []
       await db.transaction(async (tx) => {
         const [row] = await tx.select({ surprise: groupPlan.surprise, plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         if (!row?.surprise) throw conflict('This plan isn\'t a surprise.')
-        if (a.stop !== 'all' && !row.plan.stops.some(x => x.product === a.stop)) throw bad('That stop isn\'t in the plan.')
+        if (a.stop !== 'all' && !row.plan.stops.some(x => x.product === a.stop) && !booked.includes(a.stop)) throw bad('That stop isn\'t in the plan.')
         let next = row.surprise
         if (a.do === 'clue') {
           if (a.stop === 'all') throw bad('A clue is for one stop.')

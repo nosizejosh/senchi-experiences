@@ -1,13 +1,13 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
-import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { linesToLayout, meetPoint, TRIP_STATUSES, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
@@ -433,17 +433,65 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
 }
 
-/** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
-export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<TripStop[]> {
+/** A booked group's day: its booking's lines, and what a weather change did to them (#753) */
+export interface BookedDay {
+  id: string
+  onDate: string
+  nights: number | null
+  rules: unknown
+  lines: Array<{ productId: string | null, slug: string, label: string, day: number, startTime: string | null, arrival: { at: string, out?: boolean, nextDay?: boolean } | null, amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string | null }>
+  /** A stop swapped for the weather: the one it was, and the one it is now */
+  swaps: Array<{ from: string, to: string }>
+  /** A weather change moved the price, so the plan's own total isn't the trip's any more */
+  repriced: boolean
+}
+
+/** The group's booking as it stands, once it is booked as the trip page counts it; null while it is planned, held or ended */
+export async function bookedDay(groupId: string): Promise<BookedDay | null> {
+  const db = getAdminDB()
+  const [b] = await db.select({ id: booking.id, onDate: booking.onDate, nights: booking.nights, rules: booking.rules }).from(booking)
+    .where(and(eq(booking.groupPlanId, groupId), inArray(booking.status, [...TRIP_STATUSES] as Array<typeof booking.$inferSelect.status>))).orderBy(desc(booking.createdAt)).limit(1)
+  if (!b) return null
+  const [lines, changes] = await Promise.all([
+    db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units, unitLabel: bookingLine.unitLabel }).from(bookingLine)
+      // What a guest ordered in their flat isn't a stop of the trip (#66)
+      .where(and(eq(bookingLine.bookingId, b.id), notInArray(bookingLine.status, ['cancelled', 'declined']), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder)),
+    db.select({ kind: weatherChange.kind, to: weatherChange.swapProductSlug, difference: weatherChange.differencePesewas, from: bookingLine.productSlug }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
+      .where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'))).orderBy(asc(weatherChange.appliedAt))
+  ])
+  return { ...b, lines, swaps: changes.flatMap(c => c.kind === 'swap' && c.to ? [{ from: c.from, to: c.to }] : []), repriced: changes.some(c => c.difference !== 0) }
+}
+
+/** A booked day as the trip page lays it out (`/api/trips/:token`): the lines as they are now, so a stop the weather moved or swapped shows where it went */
+async function bookedStops(b: BookedDay): Promise<TripStop[]> {
+  const ids = b.lines.map(l => l.productId).filter((x): x is string => !!x)
+  const products = ids.length ? await getAdminDB().select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, waitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.id, ids), eq(product.status, 'published'))) : []
+  const byId = new Map(products.map(p => [p.id, p]))
+  const layout = linesToLayout(b.lines.map((l) => {
+    const p = byId.get(l.productId ?? '')
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.waitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
+  }))
+  return tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(b.rules) }), b.onDate, Object.fromEntries(b.lines.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+}
+
+/**
+ * The plan's stops laid out on the day, each with its date, time and meeting
+ * point: as the planner would until the group is booked, then from the
+ * booking's lines as the trip page does (#753), so a stop a weather change
+ * moved or swapped is never listed where it was.
+ */
+export async function planStops(plan: GroupPlanBody, groupId?: string, day?: BookedDay | null): Promise<TripStop[]> {
+  const booked = day === undefined ? (groupId ? await bookedDay(groupId) : null) : day
+  if (booked) return bookedStops(booked)
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
   const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
   const bySlug = new Map(products.map(p => [p.slug, p]))
-  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
-  const booked = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
-  // The drive to the airport (#644) ends the trip: once booked, when its first car leaves; until then after the last day's stops, with no flight said
-  const cars = booked && products.some(p => p.airportDropoff)
-    ? (await db.select({ slug: bookingLine.productSlug, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival }).from(bookingLine).where(and(eq(bookingLine.bookingId, booked.id), notInArray(bookingLine.status, ['cancelled', 'declined'])))).filter(l => l.arrival?.out && l.startTime)
+  // Held while its shares come in: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
+  const held = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
+  // The drive to the airport (#644) ends the trip: once held, when its first car leaves; until then after the last day's stops, with no flight said
+  const cars = held && products.some(p => p.airportDropoff)
+    ? (await db.select({ slug: bookingLine.productSlug, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival }).from(bookingLine).where(and(eq(bookingLine.bookingId, held.id), notInArray(bookingLine.status, ['cancelled', 'declined'])))).filter(l => l.arrival?.out && l.startTime)
         .sort((x, y) => x.day - y.day || x.startTime.localeCompare(y.startTime))
     : []
   const layout: LayoutStop[] = plan.stops.map((s) => {
@@ -459,8 +507,8 @@ export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<
       ...(p?.airportDropoff ? { out: true, arrivals: [car ? { at: car.arrival!.at, day: car.day, carAt: car.startTime.slice(0, 5), nextDay: !!car.arrival!.nextDay } : { at: '', day: s.day ?? plan.nights ?? 0 }] } : {})
     }
   })
-  const opts = booked
-    ? layoutRulesOf(booked.rules)
+  const opts = held
+    ? layoutRulesOf(held.rules)
     : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
   return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
@@ -497,9 +545,18 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
 
-  const laid = await planStops(plan, g.id)
+  // Booked: the list is the booking's own lines (#753)
+  const booked = await bookedDay(g.id)
+  const laid = await planStops(plan, g.id, booked)
+  // A stop swapped in for the weather was never in the plan's quote: its price is its line's
+  const swappedIn = (slug: string) => {
+    const l = booked?.swaps.some(x => x.to === slug) ? booked.lines.find(x => x.slug === slug) : null
+    return l ? { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel ?? '', availability: 'open', startTimes: [] as string[] } : undefined
+  }
+  // The plan's price isn't the trip's once a weather change moved it: what was paid is under the group's booking
+  if (booked?.repriced) total = null
   const stops: GroupViewStop[] = laid.map(s => {
-    const l = quoteLines.get(s.product)
+    const l = quoteLines.get(s.product) ?? swappedIn(s.product)
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
   })
 
@@ -508,7 +565,9 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     const swapped = q.kind === 'swap' && q.settledOption ? q.options.find(o => o.id === q.settledOption)?.product : null
     return [q.id, swapped ?? q.stop]
   }))
-  const commentStop = (target: string) => target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null)
+  // …and after a weather swap, with the stop that took its place (#753)
+  const nowAt = (slug: string | null) => booked && slug ? booked.swaps.reduce((at, x) => at === x.from ? x.to : at, slug) : slug
+  const commentStop = (target: string) => nowAt(target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null))
 
   // Each person's part, from the same quote lines the page shows (D176); unpriced stops are left out
   const people: RosterPerson[] = roster.map(r => ({ id: r.id, skips: r.skips }))
