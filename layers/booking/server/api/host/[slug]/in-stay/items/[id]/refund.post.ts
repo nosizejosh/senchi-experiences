@@ -11,7 +11,7 @@ import { requireTwoStep } from '../../../../../../utils/twoStep'
 /**
  * POST /api/host/:slug/in-stay/items/:id/refund — the host's owners and
  * admins, or a sys-admin, with two-step sign-in (D61, D104): sends back what
- * was paid for an item the host couldn't do (#66, D313), once. The amount is
+ * was paid for an item the host couldn't do (#66, D312), once. The amount is
  * the item's own; { confirm: true } only.
  */
 export default defineEventHandler(async (event) => {

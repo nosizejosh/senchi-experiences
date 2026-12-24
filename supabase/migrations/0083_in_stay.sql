@@ -137,7 +137,7 @@ CREATE UNIQUE INDEX "stay_unit_product_idx" ON "stay_unit" USING btree ("product
 CREATE INDEX "hold_stay_order_item_idx" ON "hold" USING btree ("stay_order_item_id") WHERE "hold"."stay_order_item_id" is not null;--> statement-breakpoint
 ALTER TABLE "product" ADD CONSTRAINT "product_in_stay_check" CHECK ("product"."in_stay" in ('no', 'also', 'only') and ("product"."in_stay" = 'no' or "product"."kind" <> 'stay_night'));--> statement-breakpoint
 ALTER TABLE "booking" ADD CONSTRAINT "booking_in_stay_check" CHECK ("booking"."in_stay_pesewas" >= 0 and ("booking"."in_stay_pesewas" = 0 or "booking"."in_stay_pesewas" <= "booking"."total_pesewas"));--> statement-breakpoint
--- In-stay ordering belongs to the host (D24): its members read it; only the server writes (#66, D310 to D313)
+-- In-stay ordering belongs to the host (D24): its members read it; only the server writes (#66, D309 to D312)
 ALTER TABLE "stay_unit" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "stay_unit_select_member" ON "stay_unit" FOR SELECT TO authenticated USING (rls.is_org_member(organization_id::text));--> statement-breakpoint
 GRANT ALL ON "stay_unit" TO postgres;--> statement-breakpoint

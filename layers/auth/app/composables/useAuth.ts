@@ -77,7 +77,7 @@ export function useAuth() {
           onSuccess: async () => {
             session.value = null
             user.value = null
-            // What the host app kept on this phone goes with the sign-in (#66, D312; layers/shared/app/utils/hostPhone.ts)
+            // What the host app kept on this phone goes with the sign-in (#66, D311; layers/shared/app/utils/hostPhone.ts)
             if (import.meta.client) await clearHostPhone()
             if (redirectTo) await reloadNuxtApp({ path: redirectTo.toString() })
           }

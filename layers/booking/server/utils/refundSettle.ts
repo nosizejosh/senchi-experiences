@@ -20,7 +20,7 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
     await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
-    // An in-stay item's refund that failed is owed again (#66, D313): Today asks for it, and the guest isn't told it's on its way
+    // An in-stay item's refund that failed is owed again (#66, D312): Today asks for it, and the guest isn't told it's on its way
     if (status === 'failed') await tx.update(stayOrderItem).set({ refundId: null }).where(eq(stayOrderItem.refundId, r.id))
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))

@@ -3,7 +3,7 @@ import { hostDay } from '../../../../utils/inStayHost'
 
 /**
  * GET /api/host/:slug/in-stay/day — the host's members, or a sys-admin (#66,
- * D312): today and tomorrow for the host app, which keeps this answer on the
+ * D311): today and tomorrow for the host app, which keeps this answer on the
  * phone. First names, flats, what and when; no phone, email or booking code.
  */
 export default defineEventHandler(async (event) => {

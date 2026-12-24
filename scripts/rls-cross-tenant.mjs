@@ -211,7 +211,7 @@ try {
     )
   }
 
-  // In-stay ordering (#66, D310 to D312): a card, an order, its item and a tap each; host_push is the server's only
+  // In-stay ordering (#66, D309 to D311): a card, an order, its item and a tap each; host_push is the server's only
   for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
     const [unit, order, item] = [id(), id(), id()]
     await client.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES ($1, $2, $3, 'F2', $4)`, [unit, org, pid, code])

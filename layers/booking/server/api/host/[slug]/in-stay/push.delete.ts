@@ -4,7 +4,7 @@ import { hostPush } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
 
-/** DELETE /api/host/:slug/in-stay/push — the host's members (#66, D312): this phone, the caller's own, is told no more; its address and keys are cleared */
+/** DELETE /api/host/:slug/in-stay/push — the host's members (#66, D311): this phone, the caller's own, is told no more; its address and keys are cleared */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event)
   const parsed = z.object({ endpoint: z.string().max(1000) }).safeParse(await readBody(event).catch(() => null))

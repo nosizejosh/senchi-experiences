@@ -9,7 +9,7 @@ const body = z.object({ endpoint: z.string().max(1000), keys: z.object({ p256dh:
 
 /**
  * POST /api/host/:slug/in-stay/push — the host's members, or a sys-admin
- * (#66, D312): this phone is told of new orders. The same guards as the
+ * (#66, D311): this phone is told of new orders. The same guards as the
  * guest's reminders (D149): this site's page, a known push service over
  * https (our server sends to it, so no other address is taken) and a real key.
  */

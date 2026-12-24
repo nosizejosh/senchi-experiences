@@ -1,5 +1,5 @@
 /**
- * GET /host/:slug/manifest.webmanifest — public (#66, D312): the host app's
+ * GET /host/:slug/manifest.webmanifest — public (#66, D311): the host app's
  * own manifest, so it installs beside the guest app and opens on this host's
  * Today. Built from the address alone: it says nothing about the host.
  */

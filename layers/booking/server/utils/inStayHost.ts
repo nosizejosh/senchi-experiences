@@ -1,5 +1,5 @@
 /**
- * The host's side of in-stay ordering (#66, D310 to D313): the day the host
+ * The host's side of in-stay ordering (#66, D309 to D312): the day the host
  * app keeps on the phone, the taps it sends (now or when the signal
  * returns), an item the host can't do and its money back, and the flats' QR
  * cards and menu. docs/code/62-in-stay.md
@@ -25,7 +25,7 @@ const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimum
 const GOING = ['awaiting_partner', 'confirmed', 'balance_due', 'paid'] as const
 
 /**
- * Today and tomorrow for one host, as its app keeps them on the phone (D312):
+ * Today and tomorrow for one host, as its app keeps them on the phone (D311):
  * flats, first names, how many, what and when, and what was paid for each
  * item. No phone number, email, booking code or total ever goes in here.
  */
@@ -78,7 +78,7 @@ export interface TapIn { id: string, kind: StayTapKind, item?: string, line?: st
 export type TapResult = { id: string, result: 'ok' | 'too_late' | 'gone' }
 
 /**
- * The host app's taps (D312), in the order they were made. Each has the
+ * The host app's taps (D311), in the order they were made. Each has the
  * phone's own id, so one sent twice (no answer, then again) counts once, and
  * its time is the phone's, kept between when it could first have been made
  * and now. No tap here moves money.
@@ -113,7 +113,7 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
 }
 
 /**
- * The host can't do an item (D313): any member says so, with signal and a
+ * The host can't do an item (D312): any member says so, with signal and a
  * reason. Its line is declined, its place goes back, and the booking's total
  * comes down by it, so its money is owed back to the guest. Sending it is
  * for owners and admins with two-step sign-in (D104), at once when one of
@@ -163,7 +163,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
 /** A booking still owes a refused item's money while it stands or is over; once cancelled, the cancellation sent it (`planCancel()`) */
 const OWES = ['paid', 'completed'] as const
 
-/** Sends an item's money back (D313): exactly what was paid for it, from the payment that paid it, once. The route asks for an owner or admin with two-step sign-in */
+/** Sends an item's money back (D312): exactly what was paid for it, from the payment that paid it, once. The route asks for an owner or admin with two-step sign-in */
 export async function refundItem(organizationId: string, itemId: string, by: { userId: string }) {
   const db = getAdminDB()
   const [found] = await db.select({ bookingId: stayOrderItem.bookingId }).from(stayOrderItem).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.organizationId, organizationId))).limit(1)
@@ -200,7 +200,7 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
   return { code: claimed.code, amountPesewas: claimed.prepared.amount }
 }
 
-/** What Today says about orders (D312): not seen yet (late after the host's minutes) and money to send back. No guest contact */
+/** What Today says about orders (D311): not seen yet (late after the host's minutes) and money to send back. No guest contact */
 export async function todayOrders(organizationId: string, now = new Date()) {
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, organizationId)
   const rows = await getAdminDB().select({ i: stayOrderItem, paidAt: stayOrder.paidAt, unit: stayUnit.label, code: booking.code, who: booking.contactName }).from(stayOrderItem)

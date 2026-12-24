@@ -318,7 +318,7 @@ export const product = pgTable('product', {
    * keeps licence_on_file in step with them.
    */
   requiredChecks: text('required_checks').array().notNull().default(sql`'{}'::text[]`),
-  /** On the in-stay menu (#66, D310): no | also (sold on the site too) | only (never on the public site, its API or a plan) */
+  /** On the in-stay menu (#66, D309): no | also (sold on the site too) | only (never on the public site, its API or a plan) */
   inStay: text('in_stay').notNull().default('no'),
   /** draft | published | unpublished */
   status: text('status').notNull().default('draft'),

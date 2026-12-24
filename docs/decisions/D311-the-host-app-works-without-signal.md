@@ -1,4 +1,4 @@
-## 2026-12-24 — D312: The host app keeps Today on the phone and sends taps when the signal returns
+## 2026-12-24 — D311: The host app keeps Today on the phone and sends taps when the signal returns
 
 - **Decision (#66):** `/host/<organisation>` is the host's Today as an installable page, by the clock (Josh's pick, 24 Dec), for owners, admins and members. On D149's pattern it has a service worker of its own (`public/host/sw.js`, scope `/host/`), so the guest app's worker, caches and kill switch are untouched.
   - **On the phone:** the page the server sends holds nothing about anyone, not even who is signed in, so the worker can keep it. Today, tomorrow and orders still to do (flat, first name, people, orders, notes, times; no booking code, surname or number) are in IndexedDB. All of it goes at sign-out from the app or the back office, when someone else signs in, or after the set number of days without signal (3 by default, 7 at most) the next time it opens.

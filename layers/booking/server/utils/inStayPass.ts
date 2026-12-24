@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 
 /**
- * A phone's pass to order from one flat (#66, D310): signed, nothing stored.
+ * A phone's pass to order from one flat (#66, D309): signed, nothing stored.
  * It names the booking and works only with that flat's own QR code, until the
  * end of the day they leave, so a new code stops every pass with the old card.
  * It orders and pays for orders; it never opens or changes the booking.

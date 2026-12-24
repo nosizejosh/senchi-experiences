@@ -1,4 +1,4 @@
-## 2026-12-24 — D310: A QR card in each flat opens a menu; only a stay that is paid in full can order
+## 2026-12-24 — D309: A QR card in each flat opens a menu; only a stay that is paid in full can order
 
 - **Decision (#66):** each of the host's own flats can have a card with a QR code, `/in/<code>` (12 random characters). Josh chose the screens on the canvas on 24 Dec: the guest's menu by when (evenings, mornings, any time, out and about), pay first, and the booking code with the last four digits of the phone that booked for any other phone.
   - **Who can order:** the phone comes from the booking's own page, or types the code and digits once. The booking must have that flat today (from the day they arrive to the day they leave) and be paid in full, not on a company's credit. Every mismatch gets the same answer. Ten tries an hour for one booking and 40 for one flat, whatever the address.

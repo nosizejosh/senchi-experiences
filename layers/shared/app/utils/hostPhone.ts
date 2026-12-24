@@ -1,5 +1,5 @@
 /**
- * What the host app keeps on a phone (#66, D312), all of it gone when someone
+ * What the host app keeps on a phone (#66, D311), all of it gone when someone
  * signs out, from the host app or the back office: Today and waiting taps
  * (layers/booking/app/utils/hostStore.ts), the kept page (public/host/sw.js)
  * and this phone's notifications, whose address the push service then ends.

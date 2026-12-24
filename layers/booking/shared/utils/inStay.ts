@@ -1,5 +1,5 @@
 /**
- * In-stay ordering (#66, D310 to D313), pure and unit-tested
+ * In-stay ordering (#66, D309 to D312), pure and unit-tested
  * (tests/unit/booking/in-stay.test.ts): who is staying, which times a thing
  * can still be ordered for, where it sits on the menu, and how the host's
  * taps move an order along, in whatever order they reach the server. Ghana

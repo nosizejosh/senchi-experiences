@@ -1,5 +1,5 @@
 /*
- * The host app's own service worker (#66, D312, the pattern of D149): scoped
+ * The host app's own service worker (#66, D311, the pattern of D149): scoped
  * to /host/, so the guest app's worker, its caches and its kill switch stay
  * as they are. Plain JavaScript: the browser loads it as it is.
  *

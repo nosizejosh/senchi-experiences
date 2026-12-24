@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * In-stay ordering (#66, D310): each flat's QR card (on or off, its short
+ * In-stay ordering (#66, D309): each flat's QR card (on or off, its short
  * name, print it, a new code), and which published things are on the menu
  * guests order from. The host's owners and admins; the server refuses
  * everyone else. docs/manual/37-in-stay-ordering.md

@@ -5,7 +5,7 @@ import { said } from '../../../../../utils/inStayRoute'
 
 const body = z.object({ active: z.boolean(), label: z.string().trim().min(1).max(12) }).strict()
 
-/** PUT /api/host/:slug/in-stay/units/:product — owners and admins (#66, D310): a flat's card on or off, and what it's called */
+/** PUT /api/host/:slug/in-stay/units/:product — owners and admins (#66, D309): a flat's card on or off, and what it's called */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
   const id = routeId(event, 'product')

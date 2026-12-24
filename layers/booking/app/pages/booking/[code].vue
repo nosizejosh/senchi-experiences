@@ -64,7 +64,7 @@ interface View {
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
-  /** In-stay orders, and the menu of a flat they are staying in now (#66, D311) */
+  /** In-stay orders, and the menu of a flat they are staying in now (#66, D310) */
   inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
@@ -408,7 +408,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
 
-      <!-- In your flat (#66, D311): orders during the stay -->
+      <!-- In your flat (#66, D310): orders during the stay -->
       <section v-if="flatMenus.length || flatOrders.length" class="card mt-3" aria-labelledby="flat-h">
         <h2 id="flat-h" class="text-base font-extrabold">In your flat</h2>
         <ul v-if="flatOrders.length" class="mt-2 space-y-2 text-sm">

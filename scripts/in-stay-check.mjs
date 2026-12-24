@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * In-stay ordering end to end (#66, D310 to D313), against a running server,
+ * In-stay ordering end to end (#66, D309 to D312), against a running server,
  * its database and a stand-in Paystack (scripts/lib).
  *
  * - The card: a flat's page answers its label only; an unknown or switched-off code is 404.

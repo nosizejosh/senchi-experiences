@@ -1,5 +1,5 @@
 /**
- * @fileoverview In-stay ordering and the host app (#66, D310 to D313)
+ * @fileoverview In-stay ordering and the host app (#66, D309 to D312)
  *
  * A QR card in each flat opens a menu; a guest staying there orders and pays,
  * and the order becomes lines on their booking once Paystack has confirmed
@@ -16,7 +16,7 @@ import { organization, type CancellationTier } from './organization'
 import { product, type RefundTier } from './catalogue'
 import { booking, bookingLine } from './booking'
 
-/** A flat's QR card (D310): `code` is in the address /in/<code>; a new code stops the old card at once */
+/** A flat's QR card (D309): `code` is in the address /in/<code>; a new code stops the old card at once */
 export const stayUnit = pgTable('stay_unit', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
@@ -38,7 +38,7 @@ export const stayUnit = pgTable('stay_unit', {
 ])
 
 /**
- * One order (D311): priced by the server, paid by itself on top of the stay.
+ * One order (D310): priced by the server, paid by itself on top of the stay.
  * awaiting_payment (places held until hold_until) | paid (its items are lines
  * on the booking) | ended (not paid in time, or its places went).
  */
@@ -109,7 +109,7 @@ export const stayOrderItem = pgTable('stay_order_item', {
   statusAt: timestamp('status_at', { withTimezone: true }),
   /** Why the host can't: cook | time | stock | other */
   cantReason: text('cant_reason'),
-  /** Its money going back (D313): the refund's row once an owner or admin sent it */
+  /** Its money going back (D312): the refund's row once an owner or admin sent it */
   refundId: uuid('refund_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -127,7 +127,7 @@ export const stayOrderItem = pgTable('stay_order_item', {
 ])
 
 /**
- * Every tap on the host app (D312), by the phone's own id, so one sent twice
+ * Every tap on the host app (D311), by the phone's own id, so one sent twice
  * counts once. `result`: applied, or too_late (it changed meanwhile: kept,
  * never shown to the guest). Rows are never changed.
  */
@@ -155,7 +155,7 @@ export const stayTap = pgTable('stay_tap', {
   check('stay_tap_result_check', sql`${t.result} in ('applied', 'too_late')`)
 ])
 
-/** A host phone told of new orders by web push (D312, D149's pattern): one per person and phone; address and keys are cleared when it ends */
+/** A host phone told of new orders by web push (D311, D149's pattern): one per person and phone; address and keys are cleared when it ends */
 export const hostPush = pgTable('host_push', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),

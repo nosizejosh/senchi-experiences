@@ -142,7 +142,7 @@ describe('a change payment refunded by itself lowers nothing the guest is asked 
   })
 })
 
-describe('in-stay orders and the trip\'s balance (#66, D311)', () => {
+describe('in-stay orders and the trip\'s balance (#66, D310)', () => {
   const payer = { id: 'p1', number: 1, sharePesewas: null }
   const trip = { id: 'a', payerId: 'p1', amountPesewas: 50_000, status: 'success' }
   const order = { id: 'o', payerId: 'p1', amountPesewas: 30_000, status: 'success', stayOrderId: 'x' }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * In your flat, /in/<code> (#66, D310, D311; canvas "In your flat", A chosen
+ * In your flat, /in/<code> (#66, D309, D310; canvas "In your flat", A chosen
  * 24 Dec): where the QR card in a flat leads. The phone that booked goes
  * straight in with its booking's link; any other gives the booking code and
  * the last four digits of the phone that booked, once. Then a menu by when

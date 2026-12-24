@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The host app's own shell (#66, D312): back-office colours with none of the back office's code, so Today opens fast and with no signal */
+/** The host app's own shell (#66, D311): back-office colours with none of the back office's code, so Today opens fast and with no signal */
 useHead({ htmlAttrs: { 'data-mode': 'backoffice' } })
 </script>
 

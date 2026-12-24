@@ -1,5 +1,5 @@
 /**
- * In-stay orders (#66, D310 to D313): the menu, placing and paying for an
+ * In-stay orders (#66, D309 to D312): the menu, placing and paying for an
  * order, putting it on the booking once Paystack's own record agrees, and
  * telling the host and the partner who supplies it. docs/code/62-in-stay.md
  *
@@ -66,7 +66,7 @@ async function stayOf(unit: { organizationId: string, productId: string }, code:
 
 const notHere = (unit: Unit) => new BookingError(404, `I can't match that to someone staying in ${unit.label} now. Check the code and the four digits.`)
 
-/** Opens the menu for a phone (D310): with the booking's own link, or its code and the last four digits of the phone that booked */
+/** Opens the menu for a phone (D309): with the booking's own link, or its code and the last four digits of the phone that booked */
 export async function openStay(unit: Unit, by: { booking: string, token: string } | { booking: string, last4: string }, now = new Date()) {
   const stay = await stayOf(unit, by.booking)
   const known = !!stay && ('token' in by ? checkBookingToken(stay.b.id, by.token) : lastFour(stay.b.contactPhone) !== null && lastFour(stay.b.contactPhone) === by.last4)
@@ -164,7 +164,7 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
 
 export interface GuestOrder {
   id: string, status: string, endedReason: string | null, totalPesewas: number, holdUntil: string | null, paying: boolean
-  /** Paid, but not kept: all of it goes back (D311) */
+  /** Paid, but not kept: all of it goes back (D310) */
   moneyBack: boolean
   items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: ItemStatus, refundSent: boolean, title: string, line: string | null, askPerson: boolean }>
 }
@@ -198,7 +198,7 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
   }))
 }
 
-/** For the booking's own page (D311): its orders, and while it is staying in a flat whose card is on, that flat's menu */
+/** For the booking's own page (D310): its orders, and while it is staying in a flat whose card is on, that flat's menu */
 export async function bookingInStay(b: BookingRow, now = new Date()) {
   const orders = await ordersOf(b.id, undefined, now)
   if (b.status !== 'paid') return { orders, menus: [] }
@@ -216,7 +216,7 @@ export async function bookingInStay(b: BookingRow, now = new Date()) {
 export interface OrderInput { items: Array<{ product: string, date: string, time: string, people: number }>, note?: string, idempotencyKey: string, expectedTotalPesewas: number }
 
 /**
- * Places an order (D311): each thing priced and checked again by the server,
+ * Places an order (D310): each thing priced and checked again by the server,
  * its places held under the slots' locks for the time to pay, and an earlier
  * order of this booking still waiting to be paid let go. Nothing is on the
  * booking yet. The same key again gives the same order.
@@ -357,7 +357,7 @@ export async function checkOrderPayments(bookingId: string) {
 /* ---------------------------------------------------------------- settling */
 
 /**
- * A paid order joins the booking (D311), inside `settleCharge()`'s
+ * A paid order joins the booking (D310), inside `settleCharge()`'s
  * transaction, which holds the booking's lock and has marked the payment
  * paid: its held places become booked (one that ran out needs its place
  * still free), each item becomes a line, and the booking's total and in-stay
@@ -435,7 +435,7 @@ const orderWhat = async (orderId: string) => (await getAdminDB().select().from(s
 const when = (date: string, time: string, now: Date) => `${date === today(now) ? 'today' : date === addDaysIso(today(now), 1) ? 'tomorrow' : new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}${time ? ` ${time}` : ''}`
 
 /**
- * Tells the host's phones about each paid order, once (D312, D149's push):
+ * Tells the host's phones about each paid order, once (D311, D149's push):
  * claimed before it is sent. The flat, what and when; never the guest's name
  * or note. Held by the outbox like every message (D88). A phone the push
  * service says is gone, or whose person left the host, is ended.
@@ -465,7 +465,7 @@ export async function tellHostOrders(now = new Date()): Promise<string[]> {
   return told
 }
 
-/** An order nobody has seen in time is emailed to the host's owners and admins, once (D312), through the outbox */
+/** An order nobody has seen in time is emailed to the host's owners and admins, once (D311), through the outbox */
 export async function tellLateOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
   const open = (await db.execute(sql`
@@ -512,7 +512,7 @@ async function tellPartner(r: PartnerLine, m: { key: string, action: string, sub
 }
 const whatOf = (r: PartnerLine, now: Date) => `${r.label} (${r.unit_label ?? r.units}), ${when(r.on_date, r.start_time.slice(0, 5), now)}`
 
-/** A partner is told, once, of what a guest ordered from it (D311, D168's way) */
+/** A partner is told, once, of what a guest ordered from it (D310, D168's way) */
 export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
   const rows = (await getAdminDB().execute(sql`
     update booking_line l set partner_notified_at = now() from booking b, organization p, organization h
@@ -522,7 +522,7 @@ export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
   return rows.map(r => `${r.code} ${r.label}`)
 }
 
-/** A partner who was told to come is told not to, when the host said no to it (D313) */
+/** A partner who was told to come is told not to, when the host said no to it (D312) */
 export async function tellPartnerRefused(lineId: string, now = new Date()) {
   const [r] = (await getAdminDB().execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host

@@ -15,7 +15,7 @@ export interface PaymentRow {
   status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
   /** Owed back in full and left for a person to refund (D268): counts as nothing until it is refunded */
   refundHeldAt?: Date | string | null
-  /** Paid for an in-stay order (#66, D311): never part of what the trip owes */
+  /** Paid for an in-stay order (#66, D310): never part of what the trip owes */
   stayOrderId?: string | null
 }
 
@@ -69,7 +69,7 @@ export function bookingMoney(payments: PaymentRow[], refunds: RefundRow[]) {
 }
 
 /**
- * The trip's own payments and refunds, without in-stay orders' (#66, D311).
+ * The trip's own payments and refunds, without in-stay orders' (#66, D310).
  * What the trip owes is compared with `total − in-stay`: an order's money
  * never pays a balance, and what the host still owes back for one is never
  * taken for an overpaid trip.

@@ -60,7 +60,7 @@ const sections = computed(() => {
           {{ data.late ? `${data.late} ${data.late === 1 ? 'thing is' : 'things are'} late.` : 'Nothing is late.' }}
           <NuxtLink :to="`/admin/${slug}/bookings`" class="ml-1 text-primary underline">All bookings</NuxtLink>
         </p>
-        <!-- In-stay orders (#66, D312): only while there are some; the host app taps them along -->
+        <!-- In-stay orders (#66, D311): only while there are some; the host app taps them along -->
         <UCard v-if="data.orders.length" class="mb-4" :ui="{ body: 'p-0 sm:p-0' }">
           <template #header>
             <div class="flex flex-wrap items-center gap-2">

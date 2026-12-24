@@ -321,7 +321,7 @@ try {
     }
   }
 
-  // The in-stay menu and the flats' cards for testing (#66, D310): each made once, only on the menu, until stockUntil
+  // The in-stay menu and the flats' cards for testing (#66, D309): each made once, only on the menu, until stockUntil
   if (testStays?.inStay && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
     for (const p of testStays.inStay.menu) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])

@@ -156,7 +156,7 @@ describe('planCancel after a weather swap (#590, D261)', () => {
 })
 
 
-describe('an in-stay order when the booking is cancelled (#66, D311)', () => {
+describe('an in-stay order when the booking is cancelled (#66, D310)', () => {
   it('keeps its own price: an offer code took nothing off it', () => {
     // GH₵1,000 stay with GH₵100 off, and a GH₵300 dinner; everything is kept on the day
     const keepAll = [{ minDaysBefore: 0, refundPercent: 0 }]

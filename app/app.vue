@@ -12,7 +12,7 @@ useHead({
 // its stylesheet: leaving BackofficeShell out keeps reka-ui, tailwind-merge
 // and 140 KB of CSS off their first download (#243, D53).
 const route = useRoute()
-// The host app (#66, D312) does without it too, so Today opens with no signal
+// The host app (#66, D311) does without it too, so Today opens with no signal
 const light = computed(() => route.meta.layout === 'guest' || route.meta.layout === 'host')
 // "A new version is ready" waits until the browser is idle after the first page load (#259):
 // it only checks for a release now and then, so it needn't add work while the page settles
