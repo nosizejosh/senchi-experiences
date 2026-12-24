@@ -7,7 +7,7 @@
  * beyond what was paid.
  */
 import { describe, expect, it } from 'vitest'
-import { askNow, paysWhenSplit, checkSplitSettings, coverShare, customShares, depositParts, dropShare, effectiveShare, equalShares, overpaidBy, refundByPayer, splitDeadline, splitDue, splitSettingsFrom, SPLIT_DEFAULTS, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { askNow, paysWhenSplit, checkSplitSettings, coverShare, customShares, depositParts, dropShare, effectiveShare, equalShares, overpaidBy, refundByPayer, splitDeadline, splitPaidInFull, splitDue, splitSettingsFrom, SPLIT_DEFAULTS, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 describe('the settings (D191)', () => {
   it('the defaults are D178\'s numbers', () => {
@@ -85,6 +85,36 @@ function rng(seed: number) {
 }
 
 describe('the fixed rules hold over many random groups (D193)', () => {
+  it('extra money sent back or held never changes what anyone is asked (#690, D283)', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = rng(seed)
+      const n = 2 + r(6)
+      const total = 100 * n + r(500_000)
+      const made = equalShares(total, n)
+      if ('error' in made) continue
+      const ps: SplitPayer[] = made.shares.map((x, i) => ({ id: `p${i + 1}`, number: i + 1, status: 'due', sharePesewas: x }))
+      const b = { status: 'confirmed', depositPesewas: null, totalPesewas: total }
+      const honest: SplitPayment[] = ps.filter(() => r(2)).map((p, i) => ({ id: `h${i}`, payerId: p.id, amountPesewas: 1 + r(effectiveShare(p)), status: 'success' }))
+      const extras: SplitPayment[] = []
+      const refunds: Array<{ paymentId: string, amountPesewas: number, status: string, reason: string }> = []
+      const real = [...honest]
+      for (let i = 0; i < 1 + r(3); i++) {
+        const amount = 100 + r(100_000)
+        const kind = r(3)
+        const x: SplitPayment = { id: `x${i}`, payerId: ps[r(n)]!.id, amountPesewas: amount, status: 'success', refundHeldAt: kind === 0 ? '2026-12-24T08:00:00Z' : null }
+        extras.push(x)
+        if (kind === 1) refunds.push({ paymentId: x.id, amountPesewas: amount, status: r(2) ? 'processed' : 'pending', reason: r(2) ? 'late_payment' : 'overpaid' })
+        // Part of it was theirs: the rest went back
+        if (kind === 2) {
+          const back = 1 + r(amount - 1)
+          refunds.push({ paymentId: x.id, amountPesewas: back, status: 'processed', reason: 'overpaid' })
+          real.push({ ...x, id: `r${i}`, amountPesewas: amount - back, refundHeldAt: null })
+        }
+      }
+      expect(splitDue(b, 'full', ps, [...honest, ...extras], refunds)).toEqual(splitDue(b, 'full', ps, real, []))
+      expect(splitPaidInFull(b, ps, [...honest, ...extras], refunds)).toBe(splitPaidInFull(b, ps, real, []))
+    }
+  })
   it('shares always add up to the total; nobody but the organiser is asked again once paid in full; refunds never exceed what was paid', () => {
     for (let seed = 1; seed <= 400; seed++) {
       const r = rng(seed)

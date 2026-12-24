@@ -297,7 +297,7 @@ try {
   check(b.status === 'awaiting_payment' && fake.state.refunds.length === refundsBefore + 1 && fake.state.refunds.at(-1).transaction === p.id, `her second payment never stands in for Ama's share: refunded in full, the booking still waits (${b.status}, ${p.row?.note})`)
 
   // Kwame's late payment went back in full, then his share rose by the same (#690, D283): he is asked for it, not told he has paid.
-  // Weather changes on split bookings are off until #642, so the rows are written here as they will leave them
+  // This one stands in for a weather change (#642, not built for splits yet); Ama paying twice, below, is the case that happens today
   const owes = async () => (await view(A.code, A.tokens[1])).booking.payers.find(x => x.number === 2)
   await db.query(`WITH b AS (SELECT id, organization_id FROM booking WHERE code = $1),
     pay AS (INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at)
@@ -347,10 +347,25 @@ try {
   r = await call('POST', `/api/bookings/${codeP}/pay`, { token: tokenP })
   check(seen?.netPesewas === PRICE && seen.splitDuePesewas === PRICE && r.json?.amountPesewas === PRICE, `with Kwame's share in, Ama's booking page has her own share due, as her checkout charges (${seen?.splitDuePesewas}, ${r.json?.amountPesewas})`)
   check(pg.title === 'Pay GH₵411 to keep your places' && pg.label === 'Pay GH₵411', `and her page says Pay GH₵411, with a button for it (${pg.title}; ${pg.label})`)
-  // Her share in while Esi still owes: no "Pay GH₵0" and no Pay (#600, fresh review)
-  await paid(r.json.reference)
+  // Her share in while Esi still owes: no "Pay GH₵0" and no Pay (#600, fresh review). Two of her checkouts are open
+  const ama1 = r.json.reference
+  await db.query("UPDATE payment SET created_at = now() - interval '31 minutes' WHERE reference = $1", [ama1])
+  const ama2 = (await call('POST', `/api/bookings/${codeP}/pay`, { token: tokenP })).json?.reference
+  await paid(ama1)
+  // An open checkout reads "Checking your payment…": set aside for this one look
+  await db.query("UPDATE payment SET status = 'abandoned' WHERE reference = $1", [ama2])
   pg = await bookingPage(codeP, tokenP)
   check((await bookingRow(codeP)).status === 'awaiting_payment' && pg.title === 'You\'ve paid your part' && pg.label === 'no Pay button', `once Ama has paid her share, her page says so while Esi still owes, with no Pay (${pg.title}; ${pg.label})`)
+
+  // Her second checkout goes through too and is refunded in full; then she takes on Esi's share: that is asked for,
+  // and the booking never confirms on money that went back (#690, D283)
+  await db.query("UPDATE payment SET status = 'initialized' WHERE reference = $1", [ama2])
+  const amaTwice = await paid(ama2)
+  await sleep(1500)
+  r = await split(P.code, P.tokens[0], { do: 'cover', payer: 3 })
+  const took = (await call('GET', `/api/bookings/${codeP}?token=${encodeURIComponent(tokenP)}`)).json
+  const more = await call('POST', `/api/bookings/${codeP}/pay`, { token: tokenP })
+  check(ama2 !== ama1 && fake.state.refunds.some(x => x.transaction === amaTwice.id) && r.status === 200 && took?.splitDuePesewas === PRICE && more.json?.amountPesewas === PRICE && (await bookingRow(codeP)).status === 'awaiting_payment', `paid twice, one refunded, then covering Esi: Ama is asked for Esi's share and the booking waits for it (${took?.splitDuePesewas}, ${more.status} ${more.json?.amountPesewas})`)
 
   console.log('== dropping out, a share that rose, covering, and the deadline (D178)')
   const B = await group(['Yaa', 'Kojo', 'Efua', 'Kofi', 'Adjoa', 'Ekow'], 2)

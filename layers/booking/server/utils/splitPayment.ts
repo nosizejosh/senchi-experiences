@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { ownedPayments, paymentNet } from '../../shared/utils/payments'
+import { neverOwned, paymentNet } from '../../shared/utils/payments'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
@@ -276,9 +276,8 @@ export async function splitView(groupId: string, memberId: string | null) {
   const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, reason: paymentRefund.reason }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const progress = splitProgress(payers, payments, refunds)
   const due = splitDue(b, splitPaysOf(b), payers, payments, refunds, (await getSplitSettings()).minSharePesewas)
-  // What the group has in: the payments that count (an extra one refunded in full doesn't, #690) less what went back of them
-  const counted = new Set(ownedPayments(payments, refunds).map(p => p.id))
-  const kept = refunds.filter(r => r.status !== 'failed' && counted.has(r.paymentId)).reduce((n, r) => n + r.amountPesewas, 0)
+  // What the group has in: what counts toward the shares (extra money sent back is off it already, #690) less every other refund
+  const kept = refunds.filter(r => r.status !== 'failed' && !neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
   // What the total and each share include (#568, D215): the guest-visible taxes, a share's part in proportion
   const taxes = guestTaxes(b.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show)

@@ -78,13 +78,27 @@ const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
 /**
  * The payments that count toward what a booking or a share has paid (D279,
  * D283): not one held for a person to refund (D268), nor one refunded in full
- * (sent, or on its way) for a reason in NEVER_OWNED. Everything that asks
- * someone for money, whole or split, starts from these.
+ * (sent, or on its way) for a reason in NEVER_OWNED. `nextCharge()`
+ * starts from these; a split booking from `ownedAmounts()`.
  */
 export function ownedPayments<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
-  const sentBack = (p: T) => refunds.filter(r => r.paymentId === p.id && NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
+  const sentBack = (p: T) => refunds.filter(r => r.paymentId === p.id && neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0) >= p.amountPesewas
   return payments.filter(p => !p.refundHeldAt && !sentBack(p))
 }
+
+/**
+ * The same for a split booking (#690, D283), each payment less what went back
+ * of it for such a reason: there a payer's extra goes back even when it is
+ * only part of a payment (their share rose between two checkouts, D178), and
+ * that part was never their share's.
+ */
+export function ownedAmounts<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
+  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0)
+  return payments.filter(p => !p.refundHeldAt).map(p => ({ ...p, amountPesewas: Math.max(0, p.amountPesewas - back(p)) })).filter(p => p.amountPesewas > 0)
+}
+
+/** A refund (sent, or on its way) of money that never belonged to the booking */
+export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')
 
 /**
  * What to charge next, and why. One payer with no share: the deposit first
