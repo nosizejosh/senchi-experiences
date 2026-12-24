@@ -214,9 +214,11 @@ describe('hard blocks in the code (D88)', () => {
     expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
     const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
     // Every refusal, then the stored copies, then the rows, in one locked transaction
-    expect(util).toMatch(/db\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
-    expect(util).toMatch(/const REMOVED = \['file', 'invitation', 'member', 'org_application', 'session'\]/)
+    expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // The audit row stands or falls with it
+    expect(util).toMatch(/tx\.insert\(auditLog\)\.values\(\{ userId: by, category: 'organization', action: 'application\.removed'/)
   })
 })
 
