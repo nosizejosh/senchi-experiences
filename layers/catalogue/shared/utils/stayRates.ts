@@ -85,8 +85,11 @@ export function nightRateWords(groups: NightRateGroup[] | null | undefined, cedi
   return groups.map(g => `${g.nights} ${g.rate} ${g.nights === 1 ? 'night' : 'nights'} × ${cedis(g.unitPricePesewas)}`).join(' + ')
 }
 
-/** Whether a stay's price changes by night, so a page says "from" */
-export const priceVaries = (p: { weekendGuestPricePesewas?: number | null, peakGuestPricePesewas?: number | null }) => p.weekendGuestPricePesewas != null || p.peakGuestPricePesewas != null
+const todayIso = () => new Date().toISOString().slice(0, 10)
+
+/** Whether a stay's price changes by night, so a page says "from": a weekend price, or a peak price with dates still to come */
+export const priceVaries = (p: { weekendGuestPricePesewas?: number | null, peakGuestPricePesewas?: number | null, peakDates?: PeakDates[] | null }, today = todayIso()) =>
+  p.weekendGuestPricePesewas != null || (p.peakGuestPricePesewas != null && (p.peakDates ?? []).some(d => d.to >= today))
 
 /** The product's columns as the quote engine reads them; null for a product with one price */
 export function stayRatesOf(p: { priceBasis: string | null, weekendNights: number[] | null, weekendGuestPricePesewas: number | null, peakGuestPricePesewas: number | null, peakDates: PeakDates[] | null, peakMinNights: number | null }): StayRates | null {

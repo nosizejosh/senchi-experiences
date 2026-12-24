@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
+    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
     .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), eq(product.status, 'published')))
     .orderBy(asc(product.name))
@@ -44,6 +44,6 @@ export default defineEventHandler(async (event) => {
     ...publicPartner,
     checks,
     draft: !products.some(p => p.status === 'published'),
-    products: products.map(({ status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas }), draft: status !== 'published' }))
+    products: products.map(({ status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published' }))
   }
 })

@@ -42,7 +42,7 @@ const reasons = reactive<Record<string, string>>({})
 const removed = ref<string[]>([])
 interface Added { product: string, label: string, day: number, hint: string | null }
 const added = ref<Added[]>([])
-interface Product { slug: string, name: string, status: string, priceBasis: string | null, guestPricePesewas: number | null, supplierName: string }
+interface Product { slug: string, name: string, status: string, priceBasis: string | null, guestPricePesewas: number | null, priceFrom?: boolean, supplierName: string }
 const catalogue = ref<Product[] | null>(null)
 const picking = ref(false)
 const pick = ref<string | undefined>()
@@ -66,7 +66,7 @@ async function openPicker() {
 function addStop() {
   const p = catalogue.value?.find(x => x.slug === pick.value)
   if (!p) return
-  added.value.push({ product: p.slug, label: p.name, day: pickDay.value, hint: p.guestPricePesewas != null && p.priceBasis ? `${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}`.trim() : null })
+  added.value.push({ product: p.slug, label: p.name, day: pickDay.value, hint: p.guestPricePesewas != null && p.priceBasis ? `${p.priceFrom ? 'from ' : ''}${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}${p.priceFrom ? '; weekend and peak nights cost more' : ''}`.trim() : null })
   prices[p.slug] = null
   pick.value = undefined
   picking.value = false

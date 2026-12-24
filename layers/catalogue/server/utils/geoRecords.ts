@@ -84,7 +84,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
     // Weekend and peak nights (#209): the price is then the lowest, "from"
     const rates = stayRatesOf({ priceBasis: p.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights })
-    experiences.push({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas }), rates, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    experiences.push({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt

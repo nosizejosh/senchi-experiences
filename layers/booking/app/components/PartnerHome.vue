@@ -176,7 +176,7 @@ async function no() {
         </div>
         <p class="text-sm text-muted">
           <template v-if="s.toPartnerPesewas != null && s.units">
-            {{ s.ratesVary ? `${s.units} nights at your weekday, weekend and peak rates` : `${s.units} × ${formatCedis(s.unitNetPesewas)}` }}.
+            {{ s.ratesVary ? `${s.units} ${s.units === 1 ? 'room night' : 'room nights'} at your weekday, weekend and peak rates` : `${s.units} × ${formatCedis(s.unitNetPesewas)}` }}.
           </template>
           {{ why(s) }} Booking <span class="whitespace-nowrap">{{ s.code }}</span><template v-if="hosts > 1">
             for {{ s.host }}

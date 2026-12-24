@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cleanPeakDates, cleanWeekendNights, nightGroups, nightRateWords, peakDatesLine, rateRows, stayRatesOf, stayRatesProblem, weekendWords, type StayRates } from '../../../layers/catalogue/shared/utils/stayRates'
+import { cleanPeakDates, cleanWeekendNights, nightGroups, nightRateWords, peakDatesLine, priceVaries, rateRows, stayRatesOf, stayRatesProblem, weekendWords, type StayRates } from '../../../layers/catalogue/shared/utils/stayRates'
 import { minNightsOn, quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 import { formatCedis, unitPriceWords } from '../../../layers/catalogue/shared/utils/money'
 import { productFaqs } from '../../../layers/catalogue/shared/utils/productFaqs'
@@ -102,6 +102,13 @@ describe('what guests read', () => {
     expect(unitPriceWords({ guestPricePesewas: 70_400, priceBasis: 'night', priceFrom: true })).toBe('from GH₵704 a night')
     expect(unitPriceWords({ guestPricePesewas: 41_100, priceBasis: 'per_person' })).toBe('GH₵411 a person')
     expect(unitPriceWords({ guestPricePesewas: null, priceBasis: 'night', priceFrom: true })).toBeNull()
+  })
+  it('stops saying "from" when a peak-only stay\'s dates have passed', () => {
+    const p = { weekendGuestPricePesewas: null, peakGuestPricePesewas: 111_500, peakDates: [{ from: '2027-03-26', to: '2027-03-28', name: 'Easter' }] }
+    expect(priceVaries(p, '2027-03-28')).toBe(true)
+    expect(priceVaries(p, '2027-03-29')).toBe(false)
+    expect(priceVaries({ ...p, weekendGuestPricePesewas: 88_000 }, '2027-03-29')).toBe(true)
+    expect(priceVaries({ weekendGuestPricePesewas: null, peakGuestPricePesewas: null, peakDates: [] })).toBe(false)
   })
   it('words the nights', () => {
     expect(nightRateWords(nightGroups(70_400, rates, ['2027-03-11', '2027-03-12', '2027-03-13']), formatCedis)).toBe('1 weekday night × GH₵704 + 2 weekend nights × GH₵880')

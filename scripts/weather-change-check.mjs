@@ -205,7 +205,10 @@ try {
   await stormOn(bb.code, WX)
   v = await view(bb)
   const totalB = v.totalPesewas
+  // The room now takes two nights or more: that's for arrivals, so the guest already there can still have one more (#209)
+  await db.query(`UPDATE product SET min_nights = 2 WHERE slug = $1`, [STAY])
   r = await offers(bb, 1)
+  await db.query(`UPDATE product SET min_nights = 1 WHERE slug = $1`, [STAY])
   const ob = r.json
   check(r.status === 200 && ob.nextDay?.extraNight === true && ob.nextDay.toDate === inDays(7) && ob.nextDay.differencePesewas === 60000 && ob.nextDay.stayLabel, `the next day with one more night: GH₵600 more (${JSON.stringify(ob?.nextDay)} ${ob?.nextDayWhy} ${ob?.why})`)
   check(ob.nextDay?.suppliers?.length === 2 && ob.nextDay.suppliers.includes(deal.name) && ob.nextDay.suppliers.includes(host.name), `both ${deal.name} and ${host.name} must say yes (${ob.nextDay?.suppliers})`)

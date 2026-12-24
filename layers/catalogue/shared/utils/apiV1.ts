@@ -102,10 +102,14 @@ interface ExperienceIn {
 
 /** A stay's weekend and peak prices a night (#209); null with one price every night */
 function v1NightRates(r: StayRates | null | undefined) {
-  if (!r || (r.weekendPricePesewas == null && r.peakPricePesewas == null)) return null
+  if (!r) return null
+  // Only peak dates still to come: a run that has passed is no use to an assistant
+  const today = new Date().toISOString().slice(0, 10)
+  const dates = r.peakPricePesewas != null ? r.peakDates.filter(d => d.to >= today) : []
+  if (r.weekendPricePesewas == null && !dates.length) return null
   return {
     weekend: r.weekendPricePesewas != null ? { nights: [...r.weekendNights], pricePesewas: r.weekendPricePesewas } : null,
-    peak: r.peakPricePesewas != null ? { dates: r.peakDates.map(d => ({ from: d.from, to: d.to, name: d.name })), pricePesewas: r.peakPricePesewas, minNights: r.peakMinNights } : null
+    peak: dates.length ? { dates: dates.map(d => ({ from: d.from, to: d.to, name: d.name })), pricePesewas: r.peakPricePesewas!, minNights: r.peakMinNights } : null
   }
 }
 

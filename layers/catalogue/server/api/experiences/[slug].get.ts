@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...rest,
     // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each
-    priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas }),
+    priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
     rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),
     photos: rest.photos ?? [],
     // Who runs this (#194): only facts on file, worked out here
