@@ -26,7 +26,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText } from '~~/server/utils/sms'
-import { sendToPhone } from '~~/server/utils/messageLog'
+import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -890,9 +890,31 @@ async function emailOwners(orgId: string, msg: { subject: string, text: string }
 }
 
 /**
+ * A change ask to a partner's business number (#715, D339): WhatsApp with Yes
+ * and No while it is on; a text when it is off or refused, to a partner with
+ * a login, since the text's link needs one. Never throws: the email has gone.
+ */
+async function askByPhone(c: ChangeRow, r: { code: string, surprise: boolean }, orgId: string, p: { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }): Promise<string> {
+  const [profile] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, orgId)).limit(1)
+  if (!profile?.phone) return `${p.slug} sms no_address`
+  const target = { bookingId: c.bookingId, code: r.code, audience: 'partner' as const, kind: 'partner_change', subject: `${c.id}:${orgId}`, lineId: c.lineId }
+  const words = changeTemplate({ changeId: c.id, partnerId: orgId, what: p.asks.map(a => a.what).join(', and '), code: r.code, surprise: r.surprise, slug: p.slug })
+  try {
+    const got = p.login
+      ? await sendToPhone(target, profile.phone, words, p.asks[0]!.sms.replace(p.asks[0]!.short, p.asks.map(a => a.short).join(' and ')))
+      : { channel: 'whatsapp', ...await sendTemplate(target, profile.phone, words, null) }
+    return `${p.slug} ${got.channel} ${got.outcome === 'unclear' ? 'sent' : got.outcome}`
+  }
+  catch (err) {
+    return `${p.slug} failed: ${safeSubject((err as Error).message).slice(0, 80)}`
+  }
+}
+
+/**
  * Every minute: each supplier of a new ask is told once (D261), as a move is
- * (D181, D229). A partner with a login, by email to its owners and admins and
- * SMS to its business number, with the link to its Home; otherwise the
+ * (D181, D229). A partner with a login, by email to its owners and admins,
+ * with the link to its Home; any partner on its business number
+ * (`askByPhone()`); without a login the
  * host's owners and admins by email (else the attention addresses), to call
  * the partner or answer for their own stop on the booking's page. No guest details.
  */
@@ -912,26 +934,28 @@ export async function notifyChangeAsks(): Promise<string[]> {
     const [c] = await db.select().from(weatherChange).where(eq(weatherChange.id, r.id)).limit(1)
     const change = summaryOf(c!, r.label)
     const results: string[] = []
+    // One answer is for everything a partner supplies, so its phone gets one message that names it all
+    const phones = new Map<string, { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }>()
     for (const sup of c!.suppliers) {
       const [org] = (await db.execute(sql`
-        select o.slug, o.is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
+        select o.slug, (o.is_partner and o.id <> ${c!.organizationId}::uuid) as is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
         from organization o where o.id = ${sup.organizationId}::uuid`)).rows as Array<{ slug: string, is_partner: boolean, has_login: boolean }>
+      if (org?.is_partner) {
+        const p = phones.get(sup.organizationId) ?? { slug: org.slug, login: org.has_login, asks: [] }
+        p.asks.push(changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise }))
+        phones.set(sup.organizationId, p)
+      }
       if (org?.has_login) {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise })
         const email = await emailOwners(sup.organizationId, msg, `change-ask-${c!.id}-${sup.role}`, false)
-        const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, sup.organizationId)).limit(1)
-        // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there. One answer is for everything they supply, so one message
-        const got = !profile?.phone
-          ? { channel: 'sms', outcome: 'no_address' }
-          : await sendToPhone({ bookingId: c!.bookingId, code: r.code, audience: 'partner', kind: 'partner_change', subject: `${c!.id}:${sup.organizationId}:${sup.role}`, lineId: c!.lineId }, profile.phone, changeTemplate({ changeId: c!.id, what: msg.what, code: r.code, surprise: r.surprise, slug: org.slug }), msg.sms)
-              .catch((err: Error) => ({ channel: 'sms', outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
-        results.push(`${sup.role} email ${email}, ${got.channel} ${got.outcome === 'unclear' ? 'sent' : got.outcome}`)
+        results.push(`${sup.role} email ${email}`)
       }
       else {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })
         results.push(`${sup.role} staff email ${await emailOwners(c!.organizationId, msg, `change-ask-staff-${c!.id}-${sup.role}`, true)}`)
       }
     }
+    for (const [orgId, p] of phones) results.push(await askByPhone(c!, r, orgId, p))
     await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, details: JSON.stringify({ change: r.id, told: results }) })
     out.push(`${r.code}: ${results.join('; ')}`)
   }

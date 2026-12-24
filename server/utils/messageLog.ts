@@ -27,6 +27,9 @@ export interface LogTarget {
 
 export type WhatsAppOutcome = 'sent' | 'unclear' | 'held' | 'sending' | 'no_address' | 'not_configured' | 'failed' | 'skipped'
 
+/** Meta's code for someone who turned off our marketing in WhatsApp itself: as a STOP, so nothing goes in its place (#715) */
+const OPTED_OUT = 131050
+
 /** Left `sending` this long, a send crashed; an unclear one with no word from Meta gets its text */
 const STUCK_MS = 10 * 60_000
 
@@ -97,6 +100,7 @@ export async function sendTemplate (t: LogTarget, phone: string, template: Whats
       retry = ${!!r.retry}, cover_text = ${went ? sql`cover_text` : sql`null`}, sent_at = ${went ? sql`now()` : sql`null`}, updated_at = now()
     where id = ${claim.claimed}::uuid`)
   await auditMessage(t, 'whatsapp', r.status, r.error)
+  if (r.code === OPTED_OUT) return { outcome: 'held', retry: false, error: r.error }
   return { outcome: r.status, retry: !!r.retry, error: r.error }
 }
 
@@ -174,7 +178,9 @@ export async function coverBySms (logId: string): Promise<string> {
     await db.update(messageLog).set({ cover: 'failed' }).where(eq(messageLog.id, logId))
     throw err
   }
-  const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed or was removed' }
+  // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
+  if (phone && row.kind === 'occasion_open' && await hasStopped(phone)) phone = null
+  const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)
   return `${nameOf(row)}: covered by SMS, ${r.status}`
@@ -196,7 +202,12 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
     await db.update(messageLog).set({ status: 'failed', retry: false, providerId: e.id, errorCode: e.code, error: safeSubject(e.title ?? 'Not delivered') }).where(eq(messageLog.id, row.id))
     const [b] = (await db.execute(sql`select code from booking where id = ${row.bookingId}::uuid`)).rows as Array<{ code: string }>
     await auditMessage({ bookingId: row.bookingId, code: b?.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'whatsapp', 'failed', `Not delivered (${e.code ?? 'no code'})`)
-    return coverBySms(row.id)
+    if (e.code === OPTED_OUT) {
+      await db.update(messageLog).set({ coverText: null }).where(eq(messageLog.id, row.id))
+      return `${row.kind}: they turned these off`
+    }
+    // An occasion that opened can wait for the sweep, which checks that it still may go (#715)
+    return row.kind === 'occasion_open' ? `${row.kind}: not delivered` : coverBySms(row.id)
   }
   const rank: Record<string, number> = { sending: 0, unclear: 0, failed: 1, sent: 1, delivered: 2, read: 3 }
   if (!(e.status in rank) || e.status === 'failed' || rank[e.status]! <= (rank[row.status] ?? 9)) {
@@ -240,11 +251,13 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       (m.cover is null and m.status = 'unclear' and m.updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}))
       or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
       or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
+      or (m.cover is null and m.status = 'failed' and m.kind = 'occasion_open')
       or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
       and (m.kind <> 'partner_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
-      and (m.kind <> 'partner_move' or exists (select 1 from booking_line l where l.id = m.line_id and l.move_answer is null and l.move_asked_at is not null and l.on_date > current_date))
+      and (m.kind <> 'partner_move' or exists (select 1 from booking_line l join booking b on b.id = l.booking_id where l.id = m.line_id and l.move_answer is null and l.on_date > current_date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
+        and floor(extract(epoch from l.move_asked_at))::bigint::text = split_part(m.subject, ':', 2)))
       and (m.kind <> 'partner_change' or exists (select 1 from weather_change c, jsonb_array_elements(c.suppliers) s where c.id::text = split_part(m.subject, ':', 1) and c.status = 'asked' and s->>'organizationId' = split_part(m.subject, ':', 2) and s->>'answer' is null))
-      and (m.kind <> 'occasion_open' or exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
+      and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []
   for (const r of rows) out.push(await coverBySms(r.id))

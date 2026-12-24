@@ -9,10 +9,13 @@ import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/s
 import { gsmText } from '../../../server/utils/sms'
 import { whatsappBody } from '../../../server/utils/whatsapp'
 import { attentionPhones } from '../../../server/utils/attentionPhones'
-import { openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
+import { agreedToTexts, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
+import { interestConsentSentence } from '../../../layers/themes/shared/utils/wording'
+import { keepCode, settleCode } from '../../../server/utils/codeCover'
 import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
 const LINE = '01a2a756-5a23-7351-9b0e-462e2ce6f42e'
+const OTHER = '01a2a756-5a23-7351-9b0e-462e2ce6f42f'
 const LINK = 'https://site.test/booking/SNCH-7KQ2MD?token=abc.def'
 
 describe('templates, as Meta approves them (D299)', () => {
@@ -148,10 +151,10 @@ describe('weather moves and changes, openings and alerts (#715, D339)', () => {
     expect(t.body).toEqual(['Lake cruise', 'Sat 13 Feb', '14:00', '10:00', 'The guests and your pay stay the same.', 'SNCH-7KQ2MD'])
     expect(t.replies!.map(readWeatherTap)).toEqual([{ kind: 'move', answer: 'yes', lineId: LINE, askedAt: 1798140000 }, { kind: 'move', answer: 'no', lineId: LINE, askedAt: 1798140000 }])
     expect(moveTemplate({ ...move, surprise: true }).body[4]).toContain('SURPRISE')
-    expect(changeTemplate({ changeId: LINE, what: 'one more night', code: 'SNCH-1', surprise: false, slug: 'x' }).replies!.map(readWeatherTap)).toEqual([{ kind: 'change', answer: 'yes', changeId: LINE }, { kind: 'change', answer: 'no', changeId: LINE }])
+    expect(changeTemplate({ changeId: LINE, partnerId: OTHER, what: 'one more night', code: 'SNCH-1', surprise: false, slug: 'x' }).replies!.map(readWeatherTap)).toEqual([{ kind: 'change', answer: 'yes', changeId: LINE, partnerId: OTHER }, { kind: 'change', answer: 'no', changeId: LINE, partnerId: OTHER }])
   })
   it('only the exact shape we sent is an answer, and never the other kind\'s', () => {
-    for (const bad of ['yes', null, `move:yes:${LINE}`, `move:maybe:${LINE}:1798140000`, `change:yes:${LINE}:1`, `move:yes:${LINE}:1798140000 x`, `ask:yes:${LINE}`]) expect(readWeatherTap(bad)).toBeNull()
+    for (const bad of ['yes', null, `move:yes:${LINE}`, `move:maybe:${LINE}:1798140000`, `change:yes:${LINE}`, `change:yes:${LINE}:1`, `move:yes:${LINE}:1798140000 x`, `ask:yes:${LINE}`]) expect(readWeatherTap(bad)).toBeNull()
     expect(readTap(moveTemplate(move).replies![0])).toBeNull()
   })
   it('a yes to a change never says it is made before it is', () => {
@@ -162,6 +165,22 @@ describe('weather moves and changes, openings and alerts (#715, D339)', () => {
     expect(m.template).toMatchObject({ name: 'occasion_open', body: ['Lake day-out'], link: 'lake-day-out' })
     expect(m.sms).toContain('https://site.test/lake-day-out')
     expect(m.text).toContain('the only message')
+  })
+  it('a yes to WhatsApp isn\'t a yes to texts', () => {
+    expect(agreedToTexts('Email or WhatsApp me when Honeymoon trips open. I can stop these messages at any time.')).toBe(false)
+    expect(agreedToTexts(interestConsentSentence({ name: 'Lake day-out', status: 'bookable' }))).toBe(true)
+    // The offers sentence under it is another yes
+    expect([agreedToTexts(null), agreedToTexts('Email me.\nAlso send me texts')]).toEqual([false, false])
+  })
+  it('a code that isn\'t delivered goes by text once, while it still works', async () => {
+    let texts = 0
+    const send = async () => { texts++ }
+    keepCode('wamid.a', 10, send, 0)
+    expect([await settleCode('wamid.a', 'sent', 1), await settleCode('wamid.a', 'failed', 2), await settleCode('wamid.a', 'failed', 3), texts]).toEqual([true, true, false, 1])
+    keepCode('wamid.b', 10, send, 0)
+    expect([await settleCode('wamid.b', 'delivered', 1), await settleCode('wamid.b', 'failed', 2), texts]).toEqual([true, false, 1])
+    keepCode('wamid.c', 10, send, 0)
+    expect([await settleCode('wamid.c', 'failed', 11 * 60_000), texts]).toEqual([true, 1])
   })
   it('alerts go to the numbers set, five at most, and to none by default', () => {
     expect(attentionPhones({})).toEqual([])

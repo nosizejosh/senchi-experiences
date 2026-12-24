@@ -15,7 +15,7 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText } from '~~/server/utils/sms'
-import { sendToPhone } from '~~/server/utils/messageLog'
+import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -266,6 +266,11 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   return { asked: true, to: choice.to }
 }
 
+interface MoveRow { id: string, booking_id: string, label: string, on_date: string, start_time: string, move_to: string, code: string, partner_slug: string, asked: string, surprise: boolean }
+/** A move ask on WhatsApp (#715): once for each time it is asked */
+const moveTarget = (r: MoveRow) => ({ bookingId: r.booking_id, code: r.code, audience: 'partner' as const, kind: 'partner_move', subject: `${r.id}:${r.asked}`, lineId: r.id })
+const moveWords = (r: MoveRow) => moveTemplate({ lineId: r.id, askedAt: Number(r.asked), label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, surprise: !!r.surprise, slug: r.partner_slug })
+
 /**
  * Every minute: whoever answers a move is told once (D181). A partner with a
  * login, by email to its owners and admins and SMS to its business number;
@@ -291,6 +296,12 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     if (!claimed) continue
     if (!r.has_login) {
       told.push(await tellStaffOfMove(r, s))
+      // No login, but Yes and No in WhatsApp need none (#715, as the ask, D301). No text in its place: its link would need one
+      const [p] = r.partner_id === r.host_id ? [] : await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+      if (p?.phone) {
+        const w = await sendTemplate(moveTarget(r), p.phone, moveWords(r), null).catch((err: Error) => ({ outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
+        if (w.outcome !== 'skipped') told.push(`${r.code} ${r.product_slug}: whatsapp ${w.outcome}`)
+      }
       continue
     }
     const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
@@ -308,8 +319,7 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     if (!profile?.phone) result.sms = 'no_address'
     else {
       // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there
-      const words = moveTemplate({ lineId: r.id, askedAt: Number(r.asked), label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, surprise: !!r.surprise, slug: r.partner_slug })
-      const got = await sendToPhone({ bookingId: r.booking_id, code: r.code, audience: 'partner', kind: 'partner_move', subject: `${r.id}:${r.asked}`, lineId: r.id }, profile.phone, words, msg.sms)
+      const got = await sendToPhone(moveTarget(r), profile.phone, moveWords(r), msg.sms)
         .catch((err: Error) => ({ channel: 'sms' as const, outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
       result[got.channel] = got.outcome === 'unclear' ? 'sent' : got.outcome
     }

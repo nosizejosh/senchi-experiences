@@ -2,6 +2,9 @@
 import type { WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 import { template } from './templates'
 
+/** The words someone ticked name texts: a yes to WhatsApp isn't a yes to those (D339) */
+export const agreedToTexts = (wording: string | null) => /\b(texts?|sms)\b/i.test((wording ?? '').split('\n')[0]!)
+
 export function openingMessage(a: { occasion: string, slug: string, base: string, appName: string }): { template: WhatsAppTemplate, sms: string, subject: string, text: string } {
   const link = `${a.base}/${a.slug}`
   return {
