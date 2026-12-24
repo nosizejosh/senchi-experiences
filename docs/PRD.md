@@ -355,15 +355,15 @@ Goal: features Airbnb Experiences doesn't offer in our markets, built in order o
 | Weather-aware plans | I suggest moving outdoor stops before rain or wind, one tap under the change terms | Phase 1 | S–M | #135 |
 | Trip companion | On the day: live timeline, pick-up and boarding status, arrival check-in, share-my-trip with family | Phase 1 | M, then L | #132 |
 | Memories | A shared album for the group, then a short story to share and a reminder a year later. Private to the people on the trip, kept 13 months, a public link only as a one-way door (D208 to D211, `docs/code/49-memories.md`) | Phase 1 (album), Phase 2 (story) | M + M | #133 |
-| AR treasure trail | Hidden stories and viewpoints overlaid on a hike or boat trip, collected as you go | Phase 2 (one pilot route) | L | #128 |
-| Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2 | M | #129 |
-| VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2 | S–M | #137 |
+| AR treasure trail | Hidden stories and viewpoints overlaid on a hike or boat trip, collected as you go | Phase 2: built 24 Dec 2026, waiting for the Akwamu Gorge site visit (D285) | L | #128 |
+| Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2: built 24 Dec 2026 (D286) | M | #129 |
+| VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2: built 24 Dec 2026, waiting for real 360 photos (D287) | S–M | #137 |
 | Guides and creators | Local guides publish their own experiences and AR treasures and get paid | Phase 3 | L | #138 |
 
 Already planned elsewhere and part of the same story: the conversational planner and voice (#111), group trips and split payment (#98), agent booking (#116), vouchers and gifting (Phase 1).
 
 **AR and VR on today's phones (checked 30 November 2026).**
-- **WebXR AR runs in Chrome on Android.** It does not run in Safari on iPhone, or in any iPhone browser, since they all use Safari's engine.
+- **WebXR AR runs in Chrome on Android** (not used in the first version, D285). It does not run in Safari on iPhone, or in any iPhone browser, since they all use Safari's engine.
 - **The first AR trail needs no WebXR.** It places markers with the camera, GPS and compass, which works on both. Precise anchoring on iPhone needs a native app shell with ARKit; that's a decision for when the pilot proves the idea.
 - **We build on open web APIs.** 8th Wall, the usual hosted WebAR platform, closed its hosted service in February 2026 and is now open source.
 - **VR is ready in headsets.** WebXR VR works in the Meta Quest browser and on Apple Vision Pro, so VR previews can open full screen there.
