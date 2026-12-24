@@ -780,8 +780,8 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 
 ### N8. Its asks get its time; the host's own don't · 6 min · sysadmin
 **Steps:**
-1. After N7, between 07:00 and 12:00, book and pay a day with an on-request stop of Dodi World's and one of Senchi's own.
+1. In Catalogue, make sure one published Dodi World experience and one of Senchi's own are **On request** (note what each was). After N7, between 07:00 and 12:00, book and pay a day with an on-request stop of Dodi World's and one of Senchi's own.
 2. Look at both stops' **answer by** times on the booking.
-3. On Dodi World's page switch **its own time to answer** off, with a reason, and save. Look at the booking again, then book and pay the same day once more.
+3. On Dodi World's page switch **its own time to answer** off, with a reason, and save. Look at the booking again, then book and pay the same day once more. Put both products back as they were.
 
-**Expected:** 2: Dodi World's is 8 hours after you paid; Senchi's own is 4 hours after. (Paid after 12:00, Dodi World's is 10:00 the next morning.) 3: the first booking's times don't move; on the new one both are 4 hours after you paid (paid after 16:00: both 10:00 the next morning).
+**Expected:** 2: Dodi World's is 8 hours after you paid; Senchi's own is 4 hours after. (Paid after 12:00, Dodi World's is 10:00 the next morning.) The guest's booking page names both stops, each with its own time. 3: the first booking's times don't move; on the new one both are 4 hours after you paid (paid after 16:00: both 10:00 the next morning).

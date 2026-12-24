@@ -3,7 +3,7 @@ import { organization, partnerProfile, partnership, product } from '~~/server/da
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { PARTNER_ANSWER_RULES, PARTNER_HOURS_MAX, PARTNER_HOURS_MIN } from '~~/layers/booking/shared/utils/partnerAnswerRules'
+import { PARTNER_ANSWER_RULES, PARTNER_HOURS_MIN, partnerHoursMax } from '~~/layers/booking/shared/utils/partnerAnswerRules'
 import { partnerHoursHistory } from '~~/layers/booking/server/utils/partnerHours'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     },
     // How long this partner has to answer an ask (#677, D280): its own hours, or the host's while it has none
     answer: {
-      own: deal.answerHours, host: window.answerHours, min: PARTNER_HOURS_MIN, max: PARTNER_HOURS_MAX,
+      own: deal.answerHours, host: window.answerHours, min: PARTNER_HOURS_MIN, max: partnerHoursMax(window),
       openHour: window.openHour, closeHour: window.closeHour, nextMorningHour: window.nextMorningHour,
       canEdit: isSystemAdmin(user.role) || role === 'owner', history: await partnerHoursHistory(deal.id)
     },

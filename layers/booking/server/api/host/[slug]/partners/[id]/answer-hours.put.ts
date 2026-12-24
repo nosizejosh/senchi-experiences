@@ -1,7 +1,8 @@
 import { z } from '../../../../../../../shared/app/utils/zod'
 import { requireHostAccess, routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { PARTNER_HOURS_MAX, PARTNER_HOURS_MIN } from '../../../../../../shared/utils/partnerAnswerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PARTNER_ANSWER_RULES, PARTNER_HOURS_MAX, PARTNER_HOURS_MIN, partnerHoursMax } from '../../../../../../shared/utils/partnerAnswerRules'
 import { savePartnerHours } from '../../../../../utils/partnerHours'
 import { requireTwoStep } from '../../../../../utils/twoStep'
 
@@ -26,6 +27,8 @@ export default defineEventHandler(async (event) => {
       ? { statusCode: 422, statusMessage: `Time to answer: a whole number from ${PARTNER_HOURS_MIN} to ${PARTNER_HOURS_MAX} hours, or none for your own window.` }
       : { statusCode: 400, statusMessage: 'Send the hours, the hours you read and a reason (3 to 300 characters)' })
   }
+  const most = partnerHoursMax(await rulesNow(PARTNER_ANSWER_RULES, org.id))
+  if (b.data.hours != null && b.data.hours > most) throw createError({ statusCode: 422, statusMessage: `Time to answer must fit between the opening and closing hours: at most ${most} hours.` })
   await savePartnerHours(org.id, routeId(event), b.data.hours, { was: b.data.was, reason: b.data.reason, userId: user.id })
   return { ok: true, hours: b.data.hours }
 })

@@ -34,8 +34,16 @@ const f = reactive({
   scale: [] as Tier[],
   partnerType: 'other', whatsappContact: '', payoutMethod: 'none' as string, payoutRecipientRef: '', profileStatus: 'onboarding'
 })
+/** The time to answer is saved on its own (#677): reading it back keeps what's typed in the form */
+let keepForm = false
+async function hoursSaved() {
+  keepForm = true
+  await refresh()
+  await nextTick()
+  keepForm = false
+}
 watch(data, (d) => {
-  if (!d) return
+  if (!d || keepForm) return
   Object.assign(f, {
     name: d.partner.name,
     rateBasis: d.agreement.rateBasis, commissionPercent: d.agreement.commissionPercent, ratesFixedUntil: d.agreement.ratesFixedUntil ?? '',
@@ -206,7 +214,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
             </fieldset>
           </UCard>
 
-          <PartnerAnswerHours :slug="slug" :partner-id="id" :answer="data.answer" @saved="refresh" />
+          <PartnerAnswerHours :slug="slug" :partner-id="id" :answer="data.answer" @saved="hoursSaved" />
 
           <!-- Licences and checks (#136, D166) -->
           <UCard id="checks">

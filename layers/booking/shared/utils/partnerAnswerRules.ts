@@ -49,6 +49,9 @@ const answerField = PARTNER_ANSWER_RULES.fields.find(f => f.key === 'answerHours
 export const PARTNER_HOURS_MIN = answerField.min
 export const PARTNER_HOURS_MAX = answerField.max
 
+/** The most hours that fit in the host's day, as the host's own must (D271) */
+export const partnerHoursMax = (host: PartnerAnswerRules) => Math.min(PARTNER_HOURS_MAX, host.closeHour - host.openHour)
+
 export const partnerWindow = (host: PartnerAnswerRules, ownHours: number | null | undefined): PartnerAnswerRules =>
   ownHours == null ? host : { ...host, answerHours: ownHours }
 
