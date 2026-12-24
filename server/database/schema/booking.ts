@@ -705,7 +705,9 @@ export const payout = pgTable('payout', {
   whtKind: text('wht_kind'),
   whtRateBp: integer('wht_rate_bp').notNull().default(0),
   withheldPesewas: integer('withheld_pesewas').notNull().default(0),
-  /** manual (mobile money by hand) | paystack (pay now) */
+  /** Already with the partner: what Paystack split to it at checkout for these stops (#67, D290; the sum of its payout_credit rows). Left to pay = amount − withheld − split */
+  splitPesewas: integer('split_pesewas').notNull().default(0),
+  /** manual (mobile money by hand) | paystack (pay now); null while owed, and for one paid whole at checkout (#67) */
   method: text('method'),
   /** The mobile-money reference typed by hand, or our Paystack transfer reference */
   reference: text('reference'),
@@ -733,6 +735,7 @@ export const payout = pgTable('payout', {
   check('payout_method_check', sql`${t.method} is null or ${t.method} in ('manual', 'paystack')`),
   check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
   check('payout_withheld_check', sql`${t.withheldPesewas} >= 0 and ${t.withheldPesewas} <= ${t.amountPesewas} and ${t.whtRateBp} between 0 and 3000`),
+  check('payout_split_check', sql`${t.splitPesewas} >= 0 and ${t.splitPesewas} <= ${t.amountPesewas} - ${t.withheldPesewas}`),
   check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
 ])
 
@@ -776,6 +779,83 @@ export const payoutItem = pgTable('payout_item', {
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
   check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+])
+
+/**
+ * A partner's share of one guest payment, split to its Paystack subaccount
+ * at checkout (#67, D290): one row per payment and stop, made before Paystack
+ * is asked. It counts as money the partner has only once Paystack's own record
+ * of the payment shows the share (`settled`).
+ */
+export const paymentSplit = pgTable('payment_split', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host whose booking it is */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  paymentId: uuid('payment_id').notNull(),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  partnerOrganizationId: uuid('partner_organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** Paystack's subaccount code the share went to, as it was then */
+  subaccountRef: text('subaccount_ref').notNull(),
+  /** The share sent: units × rate, less the withholding tax worked out that day */
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** pending (the guest hasn't paid) | settled (Paystack's record shows it) | unclear (paid, but the record doesn't show it: a person checks) | not_made (checked: no split) | returned (the partner or Paystack gave it back) */
+  status: text('status').notNull().default('pending'),
+  /** What Paystack's record said, or why a person settled it; no personal data */
+  note: text('note'),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('payment_split_id_org_unique').on(t.id, t.organizationId),
+  unique('payment_split_payment_line_unique').on(t.paymentId, t.bookingLineId),
+  index('payment_split_line_idx').on(t.bookingLineId),
+  index('payment_split_partner_idx').on(t.organizationId, t.partnerOrganizationId),
+  foreignKey({
+    name: 'payment_split_payment_same_org_fk',
+    columns: [t.paymentId, t.organizationId],
+    foreignColumns: [payment.id, payment.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_split_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('restrict'),
+  check('payment_split_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_split_status_check', sql`${t.status} in ('pending', 'settled', 'unclear', 'not_made', 'returned')`)
+])
+
+/**
+ * How much of a settled split a payout has counted as already paid (#67,
+ * D290). A payout's rows are worked out again on every build while it is
+ * owed, and stand once it is sent or paid.
+ */
+export const payoutCredit = pgTable('payout_credit', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  payoutId: uuid('payout_id').notNull(),
+  paymentSplitId: uuid('payment_split_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('payout_credit_once_unique').on(t.payoutId, t.paymentSplitId),
+  index('payout_credit_split_idx').on(t.paymentSplitId),
+  foreignKey({
+    name: 'payout_credit_payout_same_org_fk',
+    columns: [t.payoutId, t.organizationId],
+    foreignColumns: [payout.id, payout.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payout_credit_split_same_org_fk',
+    columns: [t.paymentSplitId, t.organizationId],
+    foreignColumns: [paymentSplit.id, paymentSplit.organizationId]
+  }).onDelete('restrict'),
+  check('payout_credit_amount_check', sql`${t.amountPesewas} > 0`)
 ])
 
 /**

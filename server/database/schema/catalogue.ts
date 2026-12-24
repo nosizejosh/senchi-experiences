@@ -209,6 +209,13 @@ export const partnerProfile = pgTable('partner_profile', {
   payoutMethod: text('payout_method'),
   /** The payout gateway's recipient code. Never an account or phone number */
   payoutRecipientRef: text('payout_recipient_ref'),
+  /** Paystack's subaccount code for the same account (#67, D290): a guest's payment is split to it at checkout. Never an account or phone number */
+  payoutSubaccountRef: text('payout_subaccount_ref'),
+  /** How a person recognises the account: the network and the number's last three digits ("MTN ••• 567"), never more (#67) */
+  payoutHint: text('payout_hint'),
+  /** When the account was last set, and from when it can be paid: an account the partner changed itself waits (System → Payments, #67) */
+  payoutChangedAt: timestamp('payout_changed_at', { withTimezone: true }),
+  payoutUsableFrom: timestamp('payout_usable_from', { withTimezone: true }),
   /** onboarding | active | paused | ended */
   status: text('status').notNull().default('onboarding'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
