@@ -51,7 +51,7 @@ export const stayOrder = pgTable('stay_order', {
   idempotencyKey: uuid('idempotency_key').notNull().unique(),
   requestHash: text('request_hash').notNull(),
   status: text('status').notNull().default('awaiting_payment'),
-  /** unpaid | full | booking_ended */
+  /** unpaid | full | replaced (they ordered again before paying) | booking_ended */
   endedReason: text('ended_reason'),
   totalPesewas: integer('total_pesewas').notNull(),
   /** The guest's words for the cook or the host. Cleared when the guest is forgotten (D125); never logged */
@@ -73,7 +73,7 @@ export const stayOrder = pgTable('stay_order', {
   index('stay_order_booking_idx').on(t.bookingId),
   index('stay_order_waiting_idx').on(t.holdUntil).where(sql`${t.status} = 'awaiting_payment'`),
   check('stay_order_status_check', sql`${t.status} in ('awaiting_payment', 'paid', 'ended') and (${t.status} = 'ended') = (${t.endedReason} is not null)`),
-  check('stay_order_ended_check', sql`${t.endedReason} is null or ${t.endedReason} in ('unpaid', 'full', 'booking_ended')`),
+  check('stay_order_ended_check', sql`${t.endedReason} is null or ${t.endedReason} in ('unpaid', 'full', 'replaced', 'booking_ended')`),
   check('stay_order_paid_check', sql`(${t.status} = 'paid') = (${t.appliedPaymentId} is not null)`),
   check('stay_order_money_check', sql`${t.totalPesewas} > 0`),
   check('stay_order_note_check', sql`char_length(coalesce(${t.note}, '')) <= 300`)

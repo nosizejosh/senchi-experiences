@@ -1,5 +1,5 @@
 {
-  "id": "f7f3e5b8-3eb8-4b38-be6e-876ed7786770",
+  "id": "b3db8874-90bd-4ff3-9dbc-412887c79820",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -13760,7 +13760,7 @@
         },
         "stay_order_ended_check": {
           "name": "stay_order_ended_check",
-          "value": "\"stay_order\".\"ended_reason\" is null or \"stay_order\".\"ended_reason\" in ('unpaid', 'full', 'booking_ended')"
+          "value": "\"stay_order\".\"ended_reason\" is null or \"stay_order\".\"ended_reason\" in ('unpaid', 'full', 'replaced', 'booking_ended')"
         },
         "stay_order_paid_check": {
           "name": "stay_order_paid_check",

@@ -32,7 +32,7 @@ CREATE TABLE "stay_order" (
 	CONSTRAINT "stay_order_idempotency_key_unique" UNIQUE("idempotency_key"),
 	CONSTRAINT "stay_order_id_org_unique" UNIQUE("id","organization_id"),
 	CONSTRAINT "stay_order_status_check" CHECK ("stay_order"."status" in ('awaiting_payment', 'paid', 'ended') and ("stay_order"."status" = 'ended') = ("stay_order"."ended_reason" is not null)),
-	CONSTRAINT "stay_order_ended_check" CHECK ("stay_order"."ended_reason" is null or "stay_order"."ended_reason" in ('unpaid', 'full', 'booking_ended')),
+	CONSTRAINT "stay_order_ended_check" CHECK ("stay_order"."ended_reason" is null or "stay_order"."ended_reason" in ('unpaid', 'full', 'replaced', 'booking_ended')),
 	CONSTRAINT "stay_order_paid_check" CHECK (("stay_order"."status" = 'paid') = ("stay_order"."applied_payment_id" is not null)),
 	CONSTRAINT "stay_order_money_check" CHECK ("stay_order"."total_pesewas" > 0),
 	CONSTRAINT "stay_order_note_check" CHECK (char_length(coalesce("stay_order"."note", '')) <= 300)
