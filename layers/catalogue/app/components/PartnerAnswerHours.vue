@@ -13,7 +13,7 @@ const own = ref(props.answer.own != null)
 const hours = ref(props.answer.own ?? props.answer.host)
 const reason = ref('')
 const busy = ref(false)
-watch(() => props.answer, (a) => { own.value = a.own != null; hours.value = a.own ?? a.host })
+watch(() => [props.answer.own, props.answer.host], () => { own.value = props.answer.own != null; hours.value = props.answer.own ?? props.answer.host })
 const next = computed(() => own.value ? hours.value : null)
 const changed = computed(() => next.value !== props.answer.own)
 const words = (h: number) => `${h} ${h === 1 ? 'hour' : 'hours'}`
