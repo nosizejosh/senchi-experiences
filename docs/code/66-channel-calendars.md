@@ -1,6 +1,6 @@
-# 56 Channel calendars
+# 66 Channel calendars
 
-Airbnb, Booking.com and other channels for a stay, by iCal (#65, D283). The host's guide is [09 Catalogue](../manual/09-catalogue.md#channels).
+Airbnb, Booking.com and other channels for a stay, by iCal (#65, D323). The host's guide is [09 Catalogue](../manual/09-catalogue.md#channels).
 
 ## Where things are
 

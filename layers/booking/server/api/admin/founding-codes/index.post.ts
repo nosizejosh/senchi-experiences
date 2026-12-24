@@ -4,7 +4,7 @@ import { makeFounding } from '../../../utils/founding'
 
 const body = z.object({ count: z.number().int().min(1).max(50), reason: z.string().trim().min(3).max(300) })
 
-/** POST /api/admin/founding-codes — makes invitations, each good for one booking (#65, D282). A sys-admin with two-step sign-in and a reason; sends nothing */
+/** POST /api/admin/founding-codes — makes invitations, each good for one booking (#65, D322). A sys-admin with two-step sign-in and a reason; sends nothing */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
   const b = body.safeParse(await readBody(event).catch(() => null))

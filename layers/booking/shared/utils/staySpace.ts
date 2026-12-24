@@ -1,6 +1,6 @@
 /**
  * What's taken on each night of a stay, with the rooms that share its space
- * (#274, D63, D281). Pure and unit-tested (tests/unit/booking/stay-space.test.ts);
+ * (#274, D63, D321). Pure and unit-tested (tests/unit/booking/stay-space.test.ts);
  * `readStaySpace()` (server/utils/staySpace.ts) reads it from the database.
  *
  * F5 is sold whole, or as its parts F5a and F5b. On any night:

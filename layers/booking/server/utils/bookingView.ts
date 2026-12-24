@@ -65,7 +65,7 @@ export async function bookingView(id: string) {
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
     promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
-    /** What we ask of a founding guest in return (#65, D282), as it was when they booked */
+    /** What we ask of a founding guest in return (#65, D322), as it was when they booked */
     foundingAsks: b.codeTerms?.kind === 'founding' ? String(b.codeTerms.asks ?? '') || null : null,
     /** The taxes in the total, as guests may see them (#549, D215): null when it carries none */
     taxes: guestTaxes(b.taxBreakdown as TaxBreakdown | null, taxShow),

@@ -5,7 +5,7 @@ import { scanClashes, tellHosts } from '../utils/stayClashes'
 const QUEUE = 'channels.sync'
 
 /**
- * Every five minutes (#65, D283): read the channel calendars that are due
+ * Every five minutes (#65, D323): read the channel calendars that are due
  * (each host's `readMinutes`), look for nights with more parties than rooms,
  * whatever sold them, and tell each host once.
  */

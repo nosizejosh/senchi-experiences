@@ -1,6 +1,6 @@
 /**
  * Selling a stay on Airbnb, Booking.com and other channels as well as here
- * (#65, D283): each gives a calendar link we read and reads one of ours. Pure
+ * (#65, D323): each gives a calendar link we read and reads one of ours. Pure
  * and unit-tested (tests/unit/booking/channels.test.ts); the reading, the
  * link and the alerts are in server/utils/channel*.ts. No guest details are
  * ever kept from a channel: which nights, and whether a booking took them.
@@ -40,7 +40,7 @@ export interface ChannelRules {
   unreadHours: number
 }
 
-/** First values, estimates until a season says otherwise (D283): Airbnb reads our calendar about every 3 hours */
+/** First values, estimates until a season says otherwise (D323): Airbnb reads our calendar about every 3 hours */
 export const CHANNEL_DEFAULTS: ChannelRules = { readMinutes: 15, bookMinutes: 5, noticeDays: 1, alertHours: 6, unreadHours: 24 }
 
 export const CHANNEL_RULES: RuleGroup<ChannelRules> = {

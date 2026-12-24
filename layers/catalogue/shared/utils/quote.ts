@@ -26,13 +26,13 @@
  * you leave). Each stop is checked on its own day's date; a stay is checked
  * on every night it covers, and the worst night wins.
  *
- * Rates by night (#209, D280): a stay's nights may cost a weekday, weekend or
+ * Rates by night (#209, D320): a stay's nights may cost a weekday, weekend or
  * peak rate (stayRates.ts). The amount adds each night at its own rate; with
  * more than one rate the line's unit price is null and `nightRates` says how
  * many nights cost what. A stay on a later day pays for the nights from its
  * day, the ones it holds.
  *
- * Places taken (#274, D281): a stay's nights already sold or held, with what
+ * Places taken (#274, D321): a stay's nights already sold or held, with what
  * the rooms sharing its space have sold, come in as `taken` by date, so a sold
  * night reads as full. Departures are still checked only when booking.
  *

@@ -42,7 +42,7 @@ export interface AffiliateSettings {
   linkDays: number
   minPayoutPesewas: number
 }
-/** Founding guests (#65, D282): invitations to a host's own rooms in its first weeks */
+/** Founding guests (#65, D322): invitations to a host's own rooms in its first weeks */
 export interface FoundingSettings {
   enabled: boolean
   /** Percent off the room rate, whole */
@@ -55,7 +55,7 @@ export interface FoundingSettings {
   maxStays: number
   /** Hosts whose own rooms it is for; null = every host */
   hostIds: string[] | null
-  /** What we ask in return, said before they book. Never a review: Google bars reviews given for a discount (D282) */
+  /** What we ask in return, said before they book. Never a review: Google bars reviews given for a discount (D322) */
   asks: string
 }
 export interface CodeSettings { giftCards: GiftCardSettings, referral: ReferralSettings, affiliate: AffiliateSettings, founding: FoundingSettings }
@@ -78,7 +78,7 @@ export const DEFAULT_CODE_SETTINGS: CodeSettings = {
   },
   referral: { enabled: false, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'completed_trip' },
   affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000 },
-  // The launch playbook's offer (D282): 25% off the room for the first 10 weeks, 24 stays
+  // The launch playbook's offer (D322): 25% off the room for the first 10 weeks, 24 stays
   founding: { enabled: false, percentOff: 25, startsOn: null, weeks: 10, maxStays: 24, hostIds: null, asks: 'After your stay, a 10-minute call with us about how it went, and photos only if you say yes on the day.' }
 }
 
@@ -366,7 +366,7 @@ export function offerProblem(o: OfferInput, themes: string[]): string | null {
 export const affiliateCodeOf = (slug: string) => `AFF${slug.toUpperCase().replace(/[^A-Z0-9]/g, '')}`.slice(0, 24)
 
 // ---------------------------------------------------------------------------
-// Founding guests (#65, D282)
+// Founding guests (#65, D322)
 // ---------------------------------------------------------------------------
 
 /** The last night a founding guest can arrive: the first night plus the weeks, less a day */

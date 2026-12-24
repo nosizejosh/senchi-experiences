@@ -6,7 +6,7 @@ import { BookingError } from '../../../../../../utils/submitBooking'
 
 const body = z.object({ importUrl: z.string().trim().min(1).max(2000).optional(), closedCounts: z.boolean().optional(), newLink: z.literal(true).optional(), read: z.literal(true).optional() })
 
-/** PATCH /api/host/:slug/products/:id/channels/:feedId — reads it now, changes its link, gives the channel a new link of ours, or stops counting its closed dates (#65, D283). Owners and admins */
+/** PATCH /api/host/:slug/products/:id/channels/:feedId — reads it now, changes its link, gives the channel a new link of ours, or stops counting its closed dates (#65, D323). Owners and admins */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
   const stay = await hostStay(org.id, routeId(event))

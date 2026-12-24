@@ -1,5 +1,5 @@
 /**
- * @fileoverview Channel calendars (#65, D283)
+ * @fileoverview Channel calendars (#65, D323)
  *
  * A stay sold on Airbnb, Booking.com or another channel as well as here:
  * the calendar link the channel gives us, the nights it shows as taken, the
@@ -9,7 +9,7 @@
  * Nothing about a guest is kept from a channel.
  *
  * RLS on with no policy: only the server reads and writes. The rules are in
- * layers/booking/shared/utils/channels.ts. See docs/code/56-channel-calendars.md.
+ * layers/booking/shared/utils/channels.ts. See docs/code/66-channel-calendars.md.
  */
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'

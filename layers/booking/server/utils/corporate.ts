@@ -58,7 +58,7 @@ async function productCosts(orgId: string, ids: string[] | null) {
         when coalesce(pa.rate_basis, 'net_rate') = 'commission'
           then p.guest_price_pesewas - round(p.guest_price_pesewas * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
         else p.net_rate_pesewas end as partner_pesewas,
-      -- A card's price is for any night (#209, D280), so a stay's floor covers its dearest night's partner rate
+      -- A card's price is for any night (#209, D320), so a stay's floor covers its dearest night's partner rate
       case when p.supplier_organization_id = p.organization_id then 0
         when coalesce(pa.rate_basis, 'net_rate') = 'commission'
           then greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) - round(greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)

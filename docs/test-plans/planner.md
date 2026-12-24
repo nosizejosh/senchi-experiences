@@ -2068,7 +2068,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 **Expected:** each card says "Nothing changed" at the defaults, and History lists every change with its reason.
 
-## AN. Weekday, weekend and peak rates for a stay (#209, D280)
+## AN. Weekday, weekend and peak rates for a stay (#209, D320)
 
 F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Saturday nights, GH₵1,115 on peak dates (Easter, 26 to 28 March 2027; Christmas and New Year, 15 December 2027 to 5 January 2028; Easter, 14 to 16 April 2028). A night is the day it starts on: Friday night is Friday into Saturday. Unless a test says otherwise, use a Thursday at least three weeks ahead whose weekend isn't a peak date, 2 guests.
 
@@ -2137,7 +2137,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 
 **Expected:** GH₵1,950: 3 × GH₵650, no weekend or peak price and no line of nights.
 
-## AO. A suite and its rooms (#274, D281)
+## AO. A suite and its rooms (#274, D321)
 
 F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay by the Volta, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
 

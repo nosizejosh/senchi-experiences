@@ -3,7 +3,7 @@ import { requireHostAccess, routeId } from '../../../../../../../../catalogue/se
 import { hostStay, removeChannel } from '../../../../../../utils/hostChannels'
 import { BookingError } from '../../../../../../utils/submitBooking'
 
-/** DELETE /api/host/:slug/products/:id/channels/:feedId — disconnects a channel: its nights stop counting here and our link stops working (#65, D283). Owners and admins */
+/** DELETE /api/host/:slug/products/:id/channels/:feedId — disconnects a channel: its nights stop counting here and our link stops working (#65, D323). Owners and admins */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
   const stay = await hostStay(org.id, routeId(event))

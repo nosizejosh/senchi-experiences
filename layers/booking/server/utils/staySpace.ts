@@ -28,11 +28,11 @@ const takenSql = (i: SpaceIgnore) => sql`(s.booked
 
 /**
  * What's taken on each night, `from` to `to` inclusive, for the stays named
- * and every room that shares their space (#274, D281). The one place this is
+ * and every room that shares their space (#274, D321). The one place this is
  * worked out: quotes, the Stays door, suggestions, the public API, submit,
  * late payments, moves, weather changes and the calendars we give channels
  * all read it here. A night taken on Airbnb, Booking.com or another channel
- * (#65, D283) is a room taken like one sold here. Products not priced by the
+ * (#65, D323) is a room taken like one sold here. Products not priced by the
  * night are left out: their departures share nothing.
  */
 export async function readStaySpace(db: Db, productIds: string[], from: string, to: string, ignore: SpaceIgnore = {}): Promise<StaySpace> {

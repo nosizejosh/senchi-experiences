@@ -59,7 +59,7 @@ export function listWeek(today: string) {
 }
 
 /**
- * What a partner is paid for a line (#209, D280): the total copied at submit
+ * What a partner is paid for a line (#209, D320): the total copied at submit
  * when a stay's nights had different rates, else units × the rate per unit.
  * Every sum of partner pay goes through here. Null with no rate or no units.
  */

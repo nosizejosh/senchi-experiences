@@ -4,7 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { requireHostAccess, routeId } from '../../../../../../catalogue/server/utils/hostCatalogue'
 
-/** PATCH /api/host/:slug/clashes/:id — someone has seen to a night sold twice (#65, D283): it leaves the list, and comes back only if who is booked changes. Owners and admins */
+/** PATCH /api/host/:slug/clashes/:id — someone has seen to a night sold twice (#65, D323): it leaves the list, and comes back only if who is booked changes. Owners and admins */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
   const [row] = await getAdminDB().update(stayClash).set({ handled: true, handledBy: user.id })

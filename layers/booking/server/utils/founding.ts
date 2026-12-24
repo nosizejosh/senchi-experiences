@@ -9,7 +9,7 @@ import { getCodeSettings } from './codeSettings'
 import { BookingError } from './submitBooking'
 
 /**
- * Founding guests' invitations (#65, D282): codes on the offer-code table,
+ * Founding guests' invitations (#65, D322): codes on the offer-code table,
  * one booking each, whose money off comes from the settings. Nothing is kept
  * about who was invited: that list is Josh's own.
  */

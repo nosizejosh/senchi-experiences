@@ -17,7 +17,7 @@ type Feed = typeof channelFeed.$inferSelect
 const reading = new Map<string, Promise<boolean>>()
 
 /**
- * Reads one channel's calendar and keeps its nights (#65, D283). True when it
+ * Reads one channel's calendar and keeps its nights (#65, D323). True when it
  * was read. A calendar that can't be read, or isn't whole, changes nothing:
  * the nights from the last good read still stand.
  */
@@ -110,7 +110,7 @@ export async function freshenFeeds(which: { slugs?: string[], productIds?: strin
 }
 
 /**
- * The nights a channel is told are taken (#65, D283): sold here, on another
+ * The nights a channel is told are taken (#65, D323): sold here, on another
  * channel, or to a room sharing the space; not on sale by the stay's
  * schedule; and the nearest `noticeDays` nights, because channels read this
  * only every few hours. Never that channel's own nights, or a cancellation

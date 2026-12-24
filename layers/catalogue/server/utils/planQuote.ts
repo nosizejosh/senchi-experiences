@@ -216,7 +216,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
   const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
   const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
-  // A company's agreed price is for any night (D256, D280): its card price replaces the weekend and peak prices too
+  // A company's agreed price is for any night (D256, D320): its card price replaces the weekend and peak prices too
   const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
     const rates = stayRatesOf(p)
     return rates && company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
@@ -276,7 +276,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
   }
 
   const stays = stops.filter(s => s.priceBasis === 'night')
-  // Nights already sold or held, and those the rooms sharing a stay's space have taken (#274, D281). One after another,
+  // Nights already sold or held, and those the rooms sharing a stay's space have taken (#274, D321). One after another,
   // so a whole and its own part on one trip can't both be open: the second is full
   if (stays.some(s => s.rules.length)) {
     let space = await readStaySpace(db, stays.map(s => bySlug.get(s.product)!.id), input.date, lastDate, ignore)
@@ -311,7 +311,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
   // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
   // a day the host prices keeps its own message, since spending more wouldn't help
   if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
-  // A founding guest's invitation (#65, D282): its percent of what the host's own rooms cost on this trip
+  // A founding guest's invitation (#65, D322): its percent of what the host's own rooms cost on this trip
   if (promo?.ok && promo.founding) {
     const { percentOff, hostIds } = promo.founding
     const rooms = quote.lines.reduce((n, l) => {
@@ -417,7 +417,7 @@ export async function checkPromo(code: string, themeSlug: string, today: string,
 }
 
 /**
- * A founding guest's invitation (#65, D282): one booking each, while the
+ * A founding guest's invitation (#65, D322): one booking each, while the
  * offer is on, for an arrival in its first weeks, and only until the stays
  * it is capped at are taken. The amount follows once the day is priced.
  */
@@ -454,7 +454,7 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
 /**
  * What the partner is paid per unit and keeps on a cancellation, from its
  * agreement (#46, D124); nothing for the host's own products. A stay's nights
- * are paid at their own rates (#209, D280), whatever the guest or a company's
+ * are paid at their own rates (#209, D320), whatever the guest or a company's
  * card paid: with more than one rate the line has a total, and the unit rate
  * is its average, for show.
  */

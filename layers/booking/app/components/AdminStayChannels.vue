@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Catalogue → a stay → Airbnb, Booking.com and other channels (#65, D283).
+ * Catalogue → a stay → Airbnb, Booking.com and other channels (#65, D323).
  * Each channel gives a calendar link we read, and gets one of ours to read.
  * The channel's link is never shown again once saved: it opens that calendar
  * to anyone. docs/manual/09-catalogue.md#channels
@@ -79,7 +79,7 @@ async function copy(text: string) {
   <UCard id="channels">
     <template #header>
       <h2 class="font-semibold">Airbnb, Booking.com and other channels</h2>
-      <p class="text-sm text-muted">Connect the calendars of the same room listed elsewhere (D283). A night sold there closes here, and a night sold here closes there.</p>
+      <p class="text-sm text-muted">Connect the calendars of the same room listed elsewhere (D323). A night sold there closes here, and a night sold here closes there.</p>
     </template>
     <p v-if="error" class="text-sm text-error" role="alert">The channels couldn't be loaded. Reload the page.</p>
     <div v-else-if="data" class="space-y-4">

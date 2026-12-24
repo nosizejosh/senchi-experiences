@@ -133,7 +133,7 @@ jobs:
       # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_WEATHER_API_BASE: http://localhost:4012
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
-      # Channel calendars (#65, D283): a stand-in Airbnb that scripts/channel-check.mjs runs on this port; honoured only on localhost outside production
+      # Channel calendars (#65, D323): a stand-in Airbnb that scripts/channel-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
       # The AI concierge (#61, D250): on, so guest pages are measured as guests will get them; its model is a
       # stand-in that scripts/concierge-check.mjs runs on this port, honoured only on localhost outside production.
@@ -1006,19 +1006,19 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
 
-      - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D280)
+      - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D320)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/stay-rates-check.mjs http://localhost:3000
 
-      - name: A suite and its studios share their nights, on every page, at the same moment, paid late, moved and quoted (#274, D281)
+      - name: A suite and its studios share their nights, on every page, at the same moment, paid late, moved and quoted (#274, D321)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/room-inventory-check.mjs http://localhost:3000
 
-      - name: Airbnb, Booking.com and other channels' calendars, and nights sold twice (#65, D283)
+      - name: Airbnb, Booking.com and other channels' calendars, and nights sold twice (#65, D323)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1168,7 +1168,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/promo-check.mjs http://localhost:3000
 
-      - name: Founding guests' invitations, one booking each and a cap on stays (#65, D282)
+      - name: Founding guests' invitations, one booking each and a cap on stays (#65, D322)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

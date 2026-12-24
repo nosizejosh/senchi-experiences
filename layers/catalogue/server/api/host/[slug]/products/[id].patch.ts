@@ -47,14 +47,14 @@ const body = z.object({
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
   /** Stays: the fewest nights, whatever the arrival day (#215) */
   minNights: z.number().int().min(1).max(30).optional(),
-  /** Stays: weekend and peak rates over the product's own, which is the weekday rate (#209, D280), in the same basis; null takes a rate off */
+  /** Stays: weekend and peak rates over the product's own, which is the weekday rate (#209, D320), in the same basis; null takes a rate off */
   weekendRatePesewas: money.optional(),
   peakRatePesewas: money.optional(),
   /** Checked by cleanWeekendNights and cleanPeakDates below */
   weekendNights: z.array(z.number()).max(20).optional(),
   peakDates: z.array(z.unknown()).max(200).optional(),
   peakMinNights: z.number().int().min(1).max(30).nullable().optional(),
-  /** Stays: the whole this one is a part of (#274, D281), or null for a stay of its own; checked below */
+  /** Stays: the whole this one is a part of (#274, D321), or null for a stay of its own; checked below */
   partOfProductId: z.string().uuid().nullable().optional(),
   /** A car transfer that picks up from the airport (#540, D262): big bags a car (4 when null) and children's seats (null: not said, 0: none) */
   airportPickup: z.boolean().optional(),
@@ -112,10 +112,10 @@ export default defineEventHandler(async (event) => {
     : []
 
   const next = { ...p, ...input }
-  // The space it shares (#274, D281)
+  // The space it shares (#274, D321)
   const partsWrong = await partsProblem(db, p, next)
   if (partsWrong) throw createError({ statusCode: 400, statusMessage: partsWrong })
-  // Weekend nights and peak dates (#209, D280)
+  // Weekend nights and peak dates (#209, D320)
   if (weekendNights) {
     const checked = cleanWeekendNights(weekendNights)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
@@ -199,7 +199,7 @@ export default defineEventHandler(async (event) => {
 })
 
 /**
- * Why a stay can't be sold as part of another (#274, D281), or null. The
+ * Why a stay can't be sold as part of another (#274, D321), or null. The
  * whole is another stay of the same host and the same supplier, itself no
  * part of anything; a stay with parts stays a stay and is part of nothing.
  */
@@ -220,7 +220,7 @@ async function partsProblem(db: ReturnType<typeof getAdminDB>, before: typeof pr
   return null
 }
 
-/** What a save changed in a stay's rates, for the audit log (#209, D280): each field before and after */
+/** What a save changed in a stay's rates, for the audit log (#209, D320): each field before and after */
 function ratesChanged(before: typeof product.$inferSelect, after: typeof product.$inferSelect) {
   const fields = ['weekendRatePesewas', 'weekendGuestPricePesewas', 'peakRatePesewas', 'peakGuestPricePesewas', 'weekendNights', 'peakDates', 'peakMinNights'] as const
   const changes = fields.filter(f => JSON.stringify(before[f]) !== JSON.stringify(after[f])).map(f => ({ field: f, before: before[f], after: after[f] }))
