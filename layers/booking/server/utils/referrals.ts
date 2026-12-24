@@ -328,21 +328,24 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
-    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient
-    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (before?.payoutRecipientRef ?? null), partnerOrganizationId: input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId }
-    if (values.partnerOrganizationId) {
-      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, values.partnerOrganizationId)).limit(1)
+    const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId
+    const moved = !!before && partnerOrganizationId !== before.partnerOrganizationId
+    if (moved && await everPaid(tx, before.id)) throw new BookingError(409, 'This affiliate has been paid, or a payment is on its way, so who they are can\'t change: their payments and tax would move too. Turn this one off and add a new affiliate with its own link.')
+    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient.
+    // Someone else never keeps the old one's account or TIN: Pay now would send the old one their money (#747)
+    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (moved ? null : before?.payoutRecipientRef ?? null), partnerOrganizationId, ...(moved ? { taxId: null } : {}) }
+    // Only when it is chosen: an affiliate whose organisation stopped being a partner can still be turned off
+    if (partnerOrganizationId && (!before || moved)) {
+      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, partnerOrganizationId)).limit(1)
       if (!org?.isPartner) throw new BookingError(422, 'That organisation isn\'t a partner.')
     }
-    const moved = !!before && values.partnerOrganizationId !== before.partnerOrganizationId
-    if (moved && await everPaid(tx, before.id)) throw new BookingError(409, 'This affiliate has been paid, so who they are can\'t change: their payments and tax would move too. Turn this one off and add a new affiliate with its own link.')
     const [row] = id
       ? await tx.update(affiliate).set(values).where(eq(affiliate.id, id)).returning()
       : await tx.insert(affiliate).values(values).returning()
     // The payee's TIN (D257) never goes into the history
     const noTin = ({ taxId: _tin, ...rest }: typeof row & object) => rest
-    // What it is owed goes to whoever it is now, so the tax held back on a payout still owed is theirs too
-    if (moved) await rewithholdAffiliate(tx, row!.id)
+    // What it is owed goes to whoever it is now, so the tax held back on a payout still owed, or whose transfer failed, is theirs too
+    if (moved) await rewithholdAffiliate(tx, row!.id, true)
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })

@@ -287,9 +287,9 @@ async function payeeOf(db: Db, p: { partnerOrganizationId: string | null, affili
  * earnings and payouts when it is an affiliate too (#568, D225, D228). A
  * person who is an affiliate is taxed at the individuals' rate.
  */
-async function withholdOn(tx: Tx, payoutId: string, w: TaxSettings['withholding']) {
+async function withholdOn(tx: Tx, payoutId: string, w: TaxSettings['withholding'], on: Array<'owed' | 'failed'> = ['owed']) {
   const [row] = await tx.select({ amount: payout.amountPesewas, partnerOrganizationId: payout.partnerOrganizationId, affiliateId: payout.affiliateId }).from(payout)
-    .where(and(eq(payout.id, payoutId), eq(payout.status, 'owed'))).for('update').limit(1)
+    .where(and(eq(payout.id, payoutId), inArray(payout.status, on))).for('update').limit(1)
   if (!row) return
   const payee = await payeeOf(tx, row)
   const year = await payeeYear(tx, payee, payoutId)
@@ -317,11 +317,16 @@ export async function rewithholdPartner(tx: Tx, partnerId: string) {
   }
 }
 
-/** The same for an affiliate that is a person (D228): its owed payouts at every host, after it was paid by hand */
-export async function rewithholdAffiliate(tx: Tx, affiliateId: string) {
+/**
+ * The same for one affiliate's payouts at every host: a person paid by hand
+ * (D228), or an affiliate that is now someone else (`moved`, #747, D320),
+ * where one whose transfer failed is owed again and counts too.
+ */
+export async function rewithholdAffiliate(tx: Tx, affiliateId: string, moved = false) {
   const wht = (await getTaxSettings()).settings.withholding
-  const owed = await tx.select({ id: payout.id }).from(payout).where(and(eq(payout.status, 'owed'), eq(payout.affiliateId, affiliateId)))
-  for (const o of owed) await withholdOn(tx, o.id, wht)
+  const on: Array<'owed' | 'failed'> = moved ? ['owed', 'failed'] : ['owed']
+  const owed = await tx.select({ id: payout.id }).from(payout).where(and(inArray(payout.status, on), eq(payout.affiliateId, affiliateId)))
+  for (const o of owed) await withholdOn(tx, o.id, wht, on)
 }
 
 /** A host's payouts, open and failed first, then the latest paid, with their payee (a partner or an affiliate, D228) and whether pay now can reach them */
@@ -462,6 +467,11 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   const reference = service.generateReference('GH', p.code)
   const [claimed] = await getAdminDB().transaction(async (tx) => {
     await lockToPay(tx, id)
+    // Read again under the lock: an affiliate that became someone else meanwhile is never paid at the old account (#747)
+    if (p.affiliateId) {
+      const [now] = await tx.select({ ref: affiliate.payoutRecipientRef }).from(affiliate).where(eq(affiliate.id, p.affiliateId)).limit(1)
+      if (now?.ref !== profile.ref) throw new PayoutError(409, 'This affiliate\'s payout account changed since you opened the list. Look again before paying.')
+    }
     return await tx.update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
       .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${leftSql} > 0`))
       .returning({ id: payout.id })

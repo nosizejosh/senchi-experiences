@@ -61,6 +61,7 @@ let affiliateId = null
 let personAffId = null
 let partnerId = null
 let linkAffId = null
+let handAffId = null
 let partnershipId = null
 let twoFactorUser = null
 let saved
@@ -366,7 +367,7 @@ try {
   check(asPartner?.payeeKind === 'partner' && asPartner.payments === 3 && asPartner.duePesewas === 100000 && asPartner.withheldPesewas === 7500 && !r.json.months[0].payees.some(p => p.payeeId === affiliateId), `withheld for GRA: still one payee, the partner, now 3 payments, 75.00 on 1,000.00 (${JSON.stringify(asPartner)})`)
 
   console.log('== who an affiliate is can change until it is paid, and never after (#747)')
-  linkAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'Tax check link') RETURNING id`, [`tax-link-${suffix}`])).rows[0].id
+  linkAffId = (await db.query(`INSERT INTO affiliate (id, slug, name, payout_recipient_ref, tax_id) VALUES (gen_random_uuid(), $1, 'Tax check link', 'RCP_oldpayee1', 'GHA-111111111-1') RETURNING id`, [`tax-link-${suffix}`])).rows[0].id
   const relink = (partnerOrganizationId, more = {}) => admin('PUT', `/api/admin/affiliates/${linkAffId}`, { slug: `tax-link-${suffix}`, name: 'Tax check link', partnerOrganizationId, reason: 'tax check: who they are', ...more })
   const linkedTo = async () => (await db.query(`SELECT partner_organization_id AS org FROM affiliate WHERE id = $1`, [linkAffId])).rows[0].org
   const elsewhere = (await db.query(`SELECT id FROM organization WHERE slug = 'dodi-world'`)).rows[0].id
@@ -375,12 +376,25 @@ try {
   await admin('POST', '/api/host/senchi/payouts/build')
   const lp = async () => (await db.query(`SELECT id, status, wht_kind, withheld_pesewas AS withheld FROM payout WHERE affiliate_id = $1`, [linkAffId])).rows[0]
   const asPerson = await lp()
+  const account = async () => (await db.query(`SELECT payout_recipient_ref AS ref, tax_id AS tin FROM affiliate WHERE id = $1`, [linkAffId])).rows[0]
+  check((await admin('GET', '/api/admin/affiliates')).json?.find(x => x.id === linkAffId)?.fixed === false, 'nothing paid yet: the form lets it change')
   r = await relink(partnerId)
   const asOrg = await lp()
   check(asPerson?.withheld === 0 && r.status === 200 && await linkedTo() === partnerId && asOrg.wht_kind === 'services' && asOrg.withheld === 3000, `not paid yet: a mistake can be put right, and the 400.00 it is owed is withheld as the partner's at once: 0 → 30.00 (${r.status} ${asOrg?.wht_kind} ${asOrg?.withheld})`)
-  await db.query(`UPDATE payout SET status = 'sending' WHERE id = $1`, [asOrg.id])
-  r = await relink(elsewhere)
-  check(r.status === 409 && await linkedTo() === partnerId, `a transfer on its way: refused (${r.status})`)
+  let acc = await account()
+  check(acc.ref === null && acc.tin === null, `and the old one's payout account and Ghana Card number go, so Pay now can't send them this money (${JSON.stringify(acc)})`)
+  // A transfer that failed is owed again: it follows whoever they are too
+  await db.query(`UPDATE payout SET status = 'failed' WHERE id = $1`, [asOrg.id])
+  r = await relink(null, { payoutRecipientRef: 'RCP_newpayee1' })
+  const failedOne = await lp()
+  acc = await account()
+  check(r.status === 200 && failedOne.withheld === 0 && failedOne.wht_kind === 'individual' && acc.ref === 'RCP_newpayee1', `a failed transfer's tax is worked out again too, and a new account given with the change is kept (${r.status} ${failedOne.wht_kind} ${failedOne.withheld} ${acc.ref})`)
+  await relink(partnerId)
+  for (const status of ['sending', 'awaiting_otp']) {
+    await db.query(`UPDATE payout SET status = $2 WHERE id = $1`, [asOrg.id, status])
+    r = await relink(elsewhere)
+    check(r.status === 409 && await linkedTo() === partnerId, `a transfer on its way (${status}): refused (${r.status})`)
+  }
   await db.query(`UPDATE payout SET status = 'owed' WHERE id = $1`, [asOrg.id])
   r = await admin('POST', `/api/host/senchi/payouts/${asOrg.id}/paid`, { reference: 'momo-link', expectPesewas: 37000 })
   check(r.status === 200, `paid, 370.00 (${r.status} ${r.json?.statusMessage ?? ''})`)
@@ -396,9 +410,20 @@ try {
   const off = (await db.query(`SELECT active FROM affiliate WHERE id = $1`, [linkAffId])).rows[0].active
   r = await admin('PUT', `/api/admin/affiliates/${linkAffId}`, { slug: `tax-link-${suffix}`, name: 'Tax check link 2', reason: 'tax check: the rest' })
   check(off === false && r.status === 200 && await linkedTo() === partnerId, `everything else about it still changes, and it can be turned off (${r.status})`)
+  // Its organisation stops being a partner: it can still be turned off
+  await db.query(`UPDATE organization SET is_partner = false WHERE id = $1`, [partnerId])
+  r = await relink(partnerId, { active: false })
+  await db.query(`UPDATE organization SET is_partner = true WHERE id = $1`, [partnerId])
+  check(r.status === 200, `even when its organisation is a partner no more (${r.status} ${r.json?.statusMessage ?? ''})`)
+  // Paid by hand only, on no payout
+  handAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'Tax check by hand') RETURNING id`, [`tax-hand-${suffix}`])).rows[0].id
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 20000, 20000, 'owed')`, [handAffId, b2.code, today])
+  const byHand = await admin('POST', `/api/admin/affiliates/${handAffId}/paid`, { reference: 'momo-hand', confirm: true, expectPesewas: 20000 })
+  r = await admin('PUT', `/api/admin/affiliates/${handAffId}`, { slug: `tax-hand-${suffix}`, name: 'Tax check by hand', partnerOrganizationId: elsewhere, reason: 'tax check: who they are' })
+  check(byHand.status === 200 && r.status === 409, `one paid by hand, on no payout, is fixed too (${byHand.status}, ${r.status})`)
   r = await admin('GET', '/api/admin/affiliates')
   const fixedOf = id => r.json?.find(x => x.id === id)?.fixed
-  check(fixedOf(linkAffId) === true && fixedOf(affiliateId) === true, 'the list says who is fixed, for the form')
+  check(fixedOf(linkAffId) === true && fixedOf(affiliateId) === true && fixedOf(handAffId) === true, 'the list says who is fixed, for the form')
 
   console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
   r = await anon('GET', '/api/gift/buy')
@@ -429,10 +454,11 @@ finally {
     await db.query(`DELETE FROM booking_payer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
-  if (linkAffId) {
-    await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [linkAffId])
-    await db.query(`DELETE FROM payout WHERE affiliate_id = $1`, [linkAffId])
-    await db.query(`DELETE FROM affiliate WHERE id = $1`, [linkAffId])
+  for (const id of [linkAffId, handAffId].filter(Boolean)) {
+    await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [id])
+    await db.query(`DELETE FROM payout WHERE affiliate_id = $1`, [id])
+    await db.query(`DELETE FROM affiliate WHERE id = $1`, [id])
+    await db.query(`DELETE FROM setting_change WHERE key = $1`, [`affiliate:${id}`])
   }
   if (personAffId) {
     await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [personAffId])

@@ -456,7 +456,7 @@ async function saveSettings() {
         <div v-if="affEdit" class="space-y-3">
           <UFormField label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
           <UFormField label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
-          <UFormField label="Who they are" :help="affEdit.fixed ? 'They have been paid, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose. Once they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
+          <UFormField label="Who they are" :help="affEdit.fixed ? 'They have been paid, or a payment is on its way, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose, once you give their own payout recipient below. After they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
           <UFormField label="Their share">
             <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>

@@ -167,7 +167,7 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### G5. Who an affiliate is, before and after they are paid · 6 min · sysadmin
 **Steps:** **Affiliates** → **Add an affiliate**: Test Link, link name test-link, **A person**, reason "test". **Edit** it, choose a partner under **Who they are**, save with a reason. Then **Edit** an affiliate that has been paid (its row shows an amount paid; ask Claude to mark one paid in the test database if there is none).
 
-**Expected:** Test Link saves with the partner; under **Who they are** it says anything they are owed goes to whoever you choose. On the paid one **Who they are** is grey and says they have been paid, so it can't change; its name and share still save.
+**Expected:** Test Link saves with the partner; under **Who they are** it says anything they are owed goes to whoever you choose, once you give their own payout recipient. On the paid one **Who they are** is grey and says they have been paid, or a payment is on its way, so it can't change; its name and share still save.
 
 ## H. Settings
 
