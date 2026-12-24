@@ -94,6 +94,9 @@ How to write it:
 **Your photo** <!-- for: tester, host, partner -->
 - **Settings → Profile** has **Photo**: add, change or remove your own. It's cropped to a square and seen by your team and 82Brands, never by guests (#501, D296).
 
+**Your business's logo** <!-- for: tester, host, partner -->
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751).
+
 **A moment for each occasion** <!-- for: everyone -->
 - Tap the Lake day-out's postcard and the water answers. When a booking is confirmed, its occasion plays a small moment of its own: caps for a graduation, balloons for a birthday, two rings for a honeymoon. The funeral weekend stays quiet, and Less motion turns them off (#360, D297). Plan: motion and media, G new.
 - With **Less motion** on, the trip page no longer goes blank the first time a booking shows as confirmed (#727).
