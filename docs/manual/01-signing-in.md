@@ -64,7 +64,9 @@ Open it from the menu under your name → **Profile**. It shows the name and ema
 
 When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. Choose the Google account with the same email address you sign in with here; another address isn't linked, and the page says so. You come back to your profile, which then shows **Linked with Google**.
 
-Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet (#501): your initials show, or the photo from your Google account if you linked one.
+Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands.
+
+**Your photo** (#501): in **Settings → Profile**, **Add a photo** takes a JPEG, PNG or WebP of up to 10 MB. It is cropped to a square, made small and saved at once, and anything hidden in the file (such as where it was taken) is left out. The people in your organisations and 82Brands see it in the back office; guests never do. **Change photo** replaces it and **Remove** takes it off, and the old one is deleted; teammates may still see it for up to an hour. With no photo your initials show, or the photo from your Google account if you linked one.
 
 ## Closing your account
 

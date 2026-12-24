@@ -301,3 +301,32 @@ A sys-admin with two-step sign-in destroys an organisation's archived file from 
 **Steps:** Turn two-step sign-in off for your account, then try to destroy an archived file with nothing pointing at it.
 
 **Expected:** refused: "Two-step sign-in required", and the file is still there. Turn two-step sign-in back on.
+
+## H. Your profile photo (#501, D298)
+
+Signed in to Senchi Retreat, with a teammate signed in on another browser. Have ready: a photo taken on a phone held sideways, a PNG, any PDF renamed to end in `.jpg`, and a photo over 10 MB if you can find one.
+
+### H1. Add a photo from the phone · 3 min · backoffice
+**Steps:** On a phone, open **Settings → Profile**, tap **Add a photo** and choose the sideways photo.
+
+**Expected:** "Photo saved", "Your team sees it in the back office." It shows upright, cropped to a circle, beside the button (now **Change photo**) and in the menu under your name, without a reload.
+
+### H2. Your team sees it · 2 min · backoffice
+**Steps:** As the teammate, open **Settings → Members**.
+
+**Expected:** Your photo beside your name. People with no photo show their initials.
+
+### H3. Not a photo · 3 min · backoffice
+**Steps:** Choose the renamed PDF, then the photo over 10 MB.
+
+**Expected:** "Photo not saved" with "Choose a JPEG, PNG or WebP photo", then "That photo is over 10 MB. Choose a smaller one." Your photo stays as it was.
+
+### H4. Change it, then remove it · 3 min · backoffice
+**Steps:** **Change photo** to the PNG. Then **Remove**.
+
+**Expected:** The new one shows at once. After Remove: "Photo removed", and your initials show here and in the menu. (Your teammate may see the old one for up to an hour.)
+
+### H5. Someone outside your organisations · 3 min · sysadmin
+**Steps:** With a photo on, copy its address (right-click → Copy image address). Open it signed out, then signed in as someone in no organisation you're in.
+
+**Expected:** Signed out: refused (401). Signed in as the other person: 404. You see the photo at the same address.

@@ -29,3 +29,6 @@ How to write it:
 
 **System → Bookings: group size and Today**
 - The three numbers moved to a card of their own, with the values and history they had. The review of any rule now says what a change reaches (some said "current.applies", #703). The API answers a quote with its host's own group size (1.4.0). Plans: back office, O new (O1 is backoffice); booking and payment T1, T6, T8.
+
+**Your photo** <!-- for: tester, host, partner -->
+- **Settings → Profile** has **Photo**: add, change or remove your own. It's cropped to a square and seen by your team and 82Brands, never by guests (#501, D298).
