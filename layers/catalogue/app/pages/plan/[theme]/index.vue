@@ -642,6 +642,8 @@ function dismissHint() {
 const suggestions = ref<StayOptionOut[]>([])
 /** Stays left out only for needing more nights than the trip has (#215) */
 const tooShort = ref<Array<{ slug: string, minNights: number }>>([])
+/** Stays that would fit but are sold those nights (#274) */
+const taken = ref<string[]>([])
 const suggested = ref(false)
 let suggestTimer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
@@ -649,10 +651,11 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const res = await $fetch<{ options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
+    const res = await $fetch<{ options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[] }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
     if (n === asked) {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
+      taken.value = res.taken ?? []
     }
   }
   catch {
@@ -711,8 +714,10 @@ watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 
       reply.value = `${labelOf(short.slug)} takes at least ${short.minNights} nights from that day. Make it ${short.minNights} nights, or tap it for other places.`
       return
     }
+    const gone = stayStops.value.find(s => taken.value.includes(s.product))
+    const sorry = gone ? `${labelOf(gone.product)} is taken ${nights.value > 1 ? 'on those nights' : 'that night'}` : `That stay can't sleep all ${guests.value} of you then`
     stops.value = placeStay(top, true)
-    reply.value = `That stay can't sleep all ${guests.value} of you then, so I picked ${names(top)}: ${why(top)}.`
+    reply.value = `${sorry}, so I picked ${names(top)}: ${why(top)}.`
     return
   }
   if (keyOf(stayStops.value) === top.key && stayStops.value.every(s => s.guests === shareOf(top, s.product))) return

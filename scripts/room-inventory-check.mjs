@@ -143,6 +143,8 @@ try {
   same(await shown(A), [FULL, FULL, OPEN], 'the garden studio sold: the suite is full, the deck studio open')
   same(await shown(inDays(71)), [FULL, FULL, OPEN], 'and on its second night')
   same(await shown(inDays(72)), [OPEN, OPEN, OPEN], 'free again the day it leaves')
+  r = await guest('GET', `/api/stays/suggest?date=${A}&nights=2&guests=2&occasion=${THEME}`, undefined, from())
+  same(r.json?.taken?.filter(s => s.includes(RUN)).sort(), [GARDEN, SUITE], 'and the planner knows they are taken, not too small')
   r = await book([SUITE], inDays(71))
   check(r.status === 409, `the suite can't be booked on it (${r.status})`)
   r = await book([DECK], A)

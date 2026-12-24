@@ -145,5 +145,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
 
   // Stays left out only for being too short for these nights (#215): the planner keeps a guest's own pick and offers the nights
   const tooShort = candidates.filter(c => (c.minNights ?? 1) > nights).map(c => ({ slug: c.slug, minNights: c.minNights! }))
-  return { date, nights, guests, options: withRoomier, tooShort }
+  // Stays that would sleep everyone but for what's sold those nights (#274): the planner says a guest's pick is taken, not too small
+  const taken = chosen.filter((p) => {
+    const rooms = Math.ceil(guests / p.maxGuests!)
+    const stop = stopOf(p)
+    return rooms > roomsFree(stop, date, nights) && rooms <= roomsFree({ ...stop, taken: undefined }, date, nights)
+  }).map(p => p.slug)
+  return { date, nights, guests, options: withRoomier, tooShort, taken }
 }
