@@ -7,6 +7,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { gsmText, sendSms } from '~~/server/utils/sms'
 import { whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
+import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
 import { transfersPesewas } from '../../../booking/server/utils/transfers'
 import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
@@ -82,7 +83,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
   if (b.forgottenAt || !(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
   const [t] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const m = guestNotice({ kind, appName: s.appName || 'Senchi Experiences', code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...await more() })
+  const m = guestNotice({ kind, appName: s.appName || 'Senchi Experiences', code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...await more() })
   const target: LogTarget = { bookingId: b.id, code: b.code, audience: 'guest', kind, subject }
   const onlyWhatsApp = kind === 'review_request'
   if (onlyWhatsApp) {
