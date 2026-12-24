@@ -158,8 +158,9 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
-| Airport pick-ups | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
-| | Arrivals one pick-up takes; big bags one arrival can bring | 8; 40 | 1 to 20; 1 to 100 |
+| Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
+| | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
+| | Flights one pick-up or drop-off takes; big bags on one flight | 8; 40 | 1 to 20; 1 to 100 |
 | Ideas | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
 
 The day each occasion's plans start on is the occasion's own, in **System → Themes → Edit → Status → Plans start on** ([7 Themes](07-themes.md)).

@@ -762,3 +762,46 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 **Steps:** Set both back to their defaults, with the reason "Back to defaults".
 
 **Expected:** "Nothing changed" at the defaults; History lists both changes.
+
+## O. Flights on the plan (#644, D300)
+
+Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Volta**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
+
+### O1. Add my flight · 4 min · guest
+**Steps:**
+1. On Phone B tap **Flights**, then **Add my flight in**.
+2. Type `kl589`, set **Lands** to 08:10, keep the first day, 1 person, 1 big bag. Tap **Save my flight**.
+
+**Expected:** "Saved. The organisers can see it." and the flight reads "Flight KL 589, lands 08:10 · 1 person, 1 big bag" with its date.
+
+### O2. Who sees it · 3 min · guest
+**Steps:** Look at **Flights** on Phone A and on Phone C, then open the plan's link in a private window without joining.
+
+**Expected:** Phone A lists Phone B's name and flight under **Everyone's, for the organisers**. Phone C's button says "Flights · 1 added", and its sheet shows no name or flight but its own. The private window has no Flights button.
+
+### O3. The same flight shares a car · 5 min · guest
+**Steps:**
+1. On Phone C add KL 589 at 08:10 on the same day, for 2 people.
+2. On Phone A tap **Change or book**, then **Add the pick-up**.
+
+**Expected:** one arrival, KL 589 at 08:10, with 3 people. "It has the flights your group gave."
+
+### O4. The dates move · 4 min · guest
+**Steps:** On Phone A move the plan two weeks on and tap **Save for the group**. Look at Phone B.
+
+**Expected:** the button says **Check your flight**. The sheet says "The trip's dates have moved. Change this flight, or take it off." On Phone A the flight is marked "not on the trip's dates".
+
+### O5. A flight that can't be saved · 2 min · guest
+**Steps:** On Phone B tap **Change it**, type `soon` as the flight number and tap away.
+
+**Expected:** "That doesn't look like a flight number. Try it like KL 589."
+
+### O6. Leaving takes it with you · 2 min · guest
+**Steps:** On Phone C tap **Who's in**, then **Leave this plan**. Look at **Flights** on Phone A.
+
+**Expected:** Phone C's flight is gone.
+
+### O7. After booking · 5 min · sysadmin
+**Steps:** On Phone A book the plan, with the pick-up in it. Look at Phone B.
+
+**Expected:** Phone B has no **Flights** button any more, and the booking has the flights as booked.

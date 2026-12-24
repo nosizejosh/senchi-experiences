@@ -2046,7 +2046,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 1. Set **Arrivals one pick-up takes** to 2 and **Big bags one arrival can bring** to 5 (reason "AM6").
 2. Plan Diaspora homecoming with its airport pick-up for 4 (the airport pick-ups section's set-up), add a second arrival, then try a third; on one arrival press **+** on big bags past 5.
 
-**Expected:** the third arrival is refused: "That's 2 arrivals, the most one pick-up takes. Use Ask a person at the top for more."; big bags stop at **5**.
+**Expected:** the third arrival is refused: "That's 2 flights, the most one pick-up takes. Use Ask a person at the top for more."; big bags stop at **5**.
 
 ### AM7. Travel estimates on the near-you page · 4 min · guest
 **Steps:**

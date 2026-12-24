@@ -70,7 +70,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 
 ## One booking
 
-- **Stops:** each stop, who supplies it, its price and its state. An airport pick-up has a line for each arrival, with its flight, landing time, people, children's seats and big bags (#540).
+- **Stops:** each stop, who supplies it, its price and its state. An airport pick-up has a line for each arrival, with its flight, landing time, people, children's seats and big bags (#540); a drop-off has one for each flight home, at the time its car leaves (#644).
 - **Guest:** name, phone (tap to call) and email. Owners and admins also get:
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
@@ -80,7 +80,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 ## Quotes
 
 A quote request (status **Wants a quote**) shows **Build the quote**.
-1. Enter each stop's price in cedis. An airport pick-up with several arrivals is one row ("(2 arrivals)"): its price is shared between them by their cars. A stop you've already priced starts at your last price; one with a catalogue price starts at that price for the group; group-priced stops start empty. Use 0 for a stop that's included.
+1. Enter each stop's price in cedis. An airport pick-up with several arrivals is one row ("(2 flights)"): its price is shared between them by their cars. A stop you've already priced starts at your last price; one with a catalogue price starts at that price for the group; group-priced stops start empty. Use 0 for a stop that's included.
 2. If you change a price from where it started, say why in the box that appears under it ("the boat operator raised the group rate"). It's kept in the booking's history with the old and new price.
 3. Set **Pay by**. It's a week from today unless the trip comes sooner, and never later than the trip.
 4. Add a **Note for the guest** if you like, for example "Bus leaves at 07:00".

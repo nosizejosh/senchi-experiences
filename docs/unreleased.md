@@ -36,3 +36,8 @@ How to write it:
 **A moment for each occasion** <!-- for: everyone -->
 - Tap the Lake day-out's postcard and the water answers. When a booking is confirmed, its occasion plays a small moment of its own: caps for a graduation, balloons for a birthday, two rings for a honeymoon. The funeral weekend stays quiet, and Less motion turns them off (#360, D299). Plan: motion and media, G new.
 - With **Less motion** on, the trip page no longer goes blank the first time a booking shows as confirmed (#727).
+
+**The flight home, and flights for a group** <!-- for: tester, host, partner -->
+- Flying home after the trip? The planner offers **Add the drop-off**: give your flight and I say when the car leaves, and the day ends at the airport (#644, D300).
+- On a shared plan, each person adds their own **Flights**. Only they and the organisers see them, and the organiser's pick-up and drop-off start with everyone's.
+- Drivers: a transfer can be **Drops off at the airport for the flight home** (Catalogue), and your card shows when your car leaves and for which flight. Plans: near you, F new (F6 is backoffice); groups, O new.
