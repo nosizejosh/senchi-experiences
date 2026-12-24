@@ -16,7 +16,8 @@ export const closeCamera = (s: MediaStream | null) => s?.getTracks().forEach(t =
 /**
  * Where the phone is, until stopped. Some phones say nothing while they stand
  * still, so it is also asked every 5 seconds: the water rule needs a fresh
- * place (STALE_MS). `at` is when we heard it, by this phone's own clock.
+ * place (STALE_MS). Only once it has answered, and never after a no: asking
+ * again then could put the phone's question back up. `at` is when we heard it, by this phone's own clock.
  */
 export function watchPlace (on: { fix: (f: Fix) => void, refused: () => void, lost: () => void }): () => void {
   if (!('geolocation' in navigator)) {
@@ -24,12 +25,21 @@ export function watchPlace (on: { fix: (f: Fix) => void, refused: () => void, lo
     return () => {}
   }
   let done = false
-  const heard = (p: GeolocationPosition) => { if (!done) on.fix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed, at: Date.now() }) }
+  let allowed = false
+  const heard = (p: GeolocationPosition) => {
+    if (done) return
+    allowed = true
+    on.fix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed, at: Date.now() })
+  }
   // 1: the guest said no; anything else is no signal from the sky yet, and it keeps trying
-  const failed = (e: GeolocationPositionError) => { if (!done) (e.code === 1 ? on.refused : on.lost)() }
+  const failed = (e: GeolocationPositionError) => {
+    if (done) return
+    if (e.code === 1) allowed = false
+    ;(e.code === 1 ? on.refused : on.lost)()
+  }
   const how = { enableHighAccuracy: true, maximumAge: 1000, timeout: 15_000 }
   const id = navigator.geolocation.watchPosition(heard, failed, how)
-  const again = setInterval(() => { if (document.visibilityState === 'visible') navigator.geolocation.getCurrentPosition(heard, failed, how) }, 5000)
+  const again = setInterval(() => { if (allowed && document.visibilityState === 'visible') navigator.geolocation.getCurrentPosition(heard, failed, how) }, 5000)
   return () => {
     done = true
     clearInterval(again)

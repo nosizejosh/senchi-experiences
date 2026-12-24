@@ -81,7 +81,7 @@ async function phone ({ camera = true, place = true, motion = true, cors = true,
     const watch = geo.watchPosition.bind(geo)
     let last = null
     geo.watchPosition = (ok, no, o) => { window.asked.place++; return watch((p) => { last = p; if (!window.noSky) ok(p) }, no, o) }
-    geo.getCurrentPosition = (ok) => { window.asked.place++; if (last && !window.noSky) ok(last) }
+    geo.getCurrentPosition = (ok) => { window.asked.again = (window.asked.again ?? 0) + 1; if (last && !window.noSky) ok(last) }
     window.face = (heading, pitch = 0) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: (360 - heading) % 360, beta: 90 + pitch, gamma: 0, absolute: true }))
   }, { camera })
   const page = await ctx.newPage()
@@ -250,7 +250,8 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   await open(no.page)
   await no.page.getByRole('button', { name: 'Allow and start' }).click()
   await no.page.getByText('I can\'t tell where you are').waitFor()
-  await no.page.waitForTimeout(1500)
+  await no.page.waitForTimeout(6000)
+  expect(await no.page.evaluate(() => window.asked.place === 1 && !window.asked.again), 'a no is not asked again')
   expect(await no.page.evaluate(() => window.asked.camera.length) === 0, 'camera allowed, place refused: the camera never opens')
   await no.ctx.close()
 
