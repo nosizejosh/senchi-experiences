@@ -22,6 +22,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { chromium } from 'playwright-core'
 import { checker, inDays, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -54,6 +55,7 @@ const CARD = 30_000
 const codes = new Set()
 const userIds = []
 let accountId = null
+let browser = null
 const productIds = []
 let ip = 0
 const B = '/api/host/senchi'
@@ -169,11 +171,46 @@ try {
   r = await admin('POST', `${B}/companies/${accountId}/link`)
   const second = r.json?.url?.split('/c/')[1]
   check((await anon('GET', `/api/company-links/${first}`)).status === 404 && (await anon('GET', `/api/company-links/${second}`)).status === 200, 'a new link ends the old one')
+
+  console.log('== what the person planning sees (#641)')
+  // A phone that opened the link: the planner's swap list, its night offer and the Keep or skip list carry the card's prices, marked; once the link has ended they don't
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'x-forwarded-for': '10.93.4.1' } })).newPage()
+  const MARK = /GH₵300 a person \(your company's price\)/
+  const swaps = async () => {
+    await phone.getByRole('button', { name: /Company link walk/ }).first().click()
+    const text = await phone.locator('dialog[open]').innerText()
+    await phone.keyboard.press('Escape')
+    return text.split('\n').filter(l => /GH₵/.test(l)).join(' | ')
+  }
+  const seen = async (read, want) => {
+    let text = ''
+    for (let i = 0; i < 20 && !want(text = await read()); i++) await phone.waitForTimeout(500)
+    return text
+  }
+  await phone.goto(`${H}/c/${second}`, { waitUntil: 'networkidle' })
+  await phone.goto(`${H}/plan/anniversary-or-birthday/ideas`, { waitUntil: 'networkidle' })
+  await phone.getByRole('button', { name: /as a list/i }).first().click()
+  let text = await seen(() => phone.locator('main').innerText(), t => MARK.test(t))
+  check(MARK.test(text), 'the ideas list marks the cruise at the card\'s price')
+  await phone.goto(`${H}/plan/anniversary-or-birthday?with=${OTHER}&guests=2&date=${inDays(30)}`, { waitUntil: 'networkidle' })
+  text = await seen(swaps, t => MARK.test(t))
+  check(MARK.test(text), `the planner's swap list too (${text.slice(0, 160)})`)
+  await admin('DELETE', `${B}/companies/${accountId}/link`)
+  await phone.getByRole('button', { name: 'One more person' }).first().click()
+  text = await seen(swaps, t => t && !/your company/.test(t))
+  check(/GH₵411 a person/.test(text) && !/your company/.test(text), `the link ended while planning: the next price check says so and the list goes back to the usual price (${text.slice(0, 160)})`)
+  check(await phone.evaluate(() => !JSON.stringify(localStorage).includes('Link Company')), 'and the phone has forgotten the link')
+  await browser.close()
+  browser = null
+  r = await admin('POST', `${B}/companies/${accountId}/link`)
+  const live = r.json?.url?.split('/c/')[1]
+
   r = await member('DELETE', `${B}/companies/${accountId}/link`)
   check(r.status === 403, `a member can't end it (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
-  check(r.status === 200 && (await anon('GET', `/api/company-links/${second}`)).status === 404 && (await quote({ company: second })).status === 410, 'ended: the look-up and quotes refuse it at once')
-  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: second, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true }, `10.93.2.${++ip}`)
+  check(r.status === 200 && (await anon('GET', `/api/company-links/${live}`)).status === 404 && (await quote({ company: live })).status === 410, 'ended: the look-up and quotes refuse it at once')
+  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: live, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true }, `10.93.2.${++ip}`)
   if (r.json?.code) codes.add(r.json.code)
   check(r.status === 410 && r.json?.data?.companyLink === 'ended', `booking with an ended link is refused, so the sheet can price it again (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
@@ -194,6 +231,7 @@ catch (err) {
   check(false, `crashed: ${err.stack ?? err}`)
 }
 finally {
+  await browser?.close()
   const ids = [...codes]
   if (ids.length) {
     for (const t of ['hold', 'payment', 'booking_line', 'booking_payer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})

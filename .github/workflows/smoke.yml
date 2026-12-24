@@ -1209,7 +1209,7 @@ jobs:
         run: |
           echo "== company booking links"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'admin'
