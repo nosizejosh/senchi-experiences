@@ -2,7 +2,7 @@
 /**
  * Each occasion's own first day (#679, D294), against a production build:
  *
- * - 0084_theme_start_day.sql carries over what System → Planner had stored,
+ * - 0092_theme_start_day.sql carries over what System → Planner had stored,
  *   and today's defaults where nothing was, run on data shaped as
  *   production's in a transaction that is rolled back;
  * - the planner opens on the theme's day, and the public planner rules no
@@ -47,7 +47,7 @@ try {
 
   console.log('== the migration carries over what System → Planner had')
   // The statement that moves data: the first two add the column and its check, which this database already has
-  const move = readFileSync(new URL('../supabase/migrations/0084_theme_start_day.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').at(-1)
+  const move = readFileSync(new URL('../supabase/migrations/0092_theme_start_day.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').at(-1)
   const moved = async (value) => {
     await db.query('BEGIN')
     try {
