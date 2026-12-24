@@ -15,6 +15,9 @@
  * - a late cancellation: what the terms kept, cut to what is in;
  * - money sent back to a guest after the list was built stops the payment (409),
  *   and the next build takes it off in proportion;
+ * - cancelling a trip after its day never brings back a stop paid by hand; a
+ *   company's cancellation settled by hand never joins; something ordered in the
+ *   flat waits for Done;
  * - only a sys-admin with two-step sign-in marks it paid or sends it; the host's
  *   owner can do neither, nor change what 82Brands set for it;
  * - the host's owner sets where it is paid, with two-step sign-in; the number is
@@ -154,6 +157,7 @@ try {
     // Switched on once, before payouts were switched off again
     await q(`INSERT INTO platform_setting (key, value) VALUES ($1, '{"payOwn":"on"}')`, [`rules.host-pay@${host}`])
     await q(`INSERT INTO setting_change (id, key, before, after, reason, created_at) VALUES (gen_random_uuid(), $1, '{"payOwn":"off"}', '{"payOwn":"on"}', 'x', now() - interval '60 days')`, [`rules.host-pay@${host}`])
+    check((await admin('GET', '/api/admin/host-payouts')).json.hosts.find(h => h.id === host)?.on === true, 'System names it as still switched on')
     r = await build()
     check(r.status === 200 && (await items()).length === 0, `the build takes none of the host's own stops (${r.status}, ${(await items()).length})`)
     check(!!(await itemOf(b1, slugs.partner)), 'its partner\'s stop joins as before')
@@ -260,7 +264,10 @@ try {
     r = await admin('POST', `${base}/payouts/${po.id}/send`, { expectPesewas: left(po) })
     check(r.status === 409 && paystack.state.transfers.size === 0, `Pay now refuses too, and nothing is sent (${r.status})`)
     r = await build()
-    check(r.json.hostStopsTakenOff === 1 && (await itemOf(b2))?.amount_pesewas === 49900, `the next build takes the 1.00 off: 499.00 (${(await itemOf(b2))?.amount_pesewas})`)
+    check(r.json.hostStopsTakenOff === 1 && !(await itemOf(b2)) && (await member('GET', `${base}/payouts`)).json.own.waiting.some(w => w.bookingCode === b2.code && w.why === 'refund_open'), 'while it is on its way the stop comes off and waits')
+    await q(`UPDATE payment_refund SET status = 'processed' WHERE payment_id = $1`, [pay2.id])
+    await build()
+    check((await itemOf(b2))?.amount_pesewas === 49900, `once it has gone, 1.00 less: 499.00 (${(await itemOf(b2))?.amount_pesewas})`)
     await q(`UPDATE payment_refund SET amount_pesewas = (SELECT amount_pesewas FROM payment WHERE id = $1) WHERE payment_id = $1`, [pay2.id])
     const bal = await one(`SELECT id, amount_pesewas FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' AND id <> $2`, [b2.code, pay2.id])
     await q(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, status, reason) SELECT gen_random_uuid(), organization_id, booking_id, id, amount_pesewas, 'processed', 'admin' FROM payment WHERE id = $1`, [bal.id])
@@ -289,12 +296,49 @@ try {
     check((await member('GET', `${base}/payouts`)).json.payouts.every(x => x.payeeKind !== 'host'), 'an empty one isn\'t shown')
     await rule('on')
     await build()
-    check((await items()).every(x => x.booking_code === b4.code), 'on again today: only what happened from today joins')
+    check((await items()).map(x => x.booking_code).join() === b4.code, 'on again today: only what happened from today joins')
+    p = await admin('GET', `${base}/bookings/${b1.code}/cancel?why=guest`)
+    r = await admin('POST', `${base}/bookings/${b1.code}/cancel`, { why: 'guest', expectRefundPesewas: p.json.refundPesewas })
+    await build()
+    check(r.status === 200 && (await statusOf(b1)) === 'cancelled' && !(await itemOf(b1)), `cancelling yesterday's trip today doesn't bring back a stop paid by hand (${r.status})`)
+    await q(`UPDATE booking SET status = 'paid', cancelled_at = NULL, cancel_reason = NULL WHERE code = $1`, [b1.code])
+    await q(`UPDATE booking_line SET status = 'held' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
     await onSince(60)
     await q(`DELETE FROM setting_change WHERE key = $1 AND after->>'payOwn' = 'off'`, [`rules.host-pay@${host}`])
     await build()
     po = await own()
     check(po.amount_pesewas === (await items()).reduce((n, x) => n + x.amount_pesewas, 0) && po.amount_pesewas > 0, `on since before their day: they join (${po.amount_pesewas})`)
+
+    console.log('== company credit and orders in the flat')
+    const waits = async b => (await member('GET', `${base}/payouts`)).json.own.waiting.find(w => w.bookingCode === b.code)?.why ?? null
+    await q(`UPDATE booking SET on_credit_at = now() WHERE code = $1`, [b4.code])
+    await build()
+    check(!(await itemOf(b4)) && (await waits(b4)) === null, 'a cancellation settled with the company by hand never joins')
+    // Its terms keep half of 500.00 and half of the partner's 500.00: the company owes 500.00
+    const companyPaid = n => q(`UPDATE payment SET amount_pesewas = $2 WHERE id = (SELECT id FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success' LIMIT 1)`, [b4.code, n])
+    await q(`UPDATE booking SET cancel_charge_pesewas = 50000 WHERE code = $1`, [b4.code])
+    await companyPaid(50000)
+    await build()
+    check((await itemOf(b4))?.amount_pesewas === 25000, `one whose charge the company has paid does, whole (${(await itemOf(b4))?.amount_pesewas})`)
+    await companyPaid(49900)
+    await build()
+    check(!(await itemOf(b4)) && (await waits(b4)) === 'on_credit', `short of the charge it waits, whole (${await waits(b4)})`)
+    await companyPaid(kept)
+    await q(`UPDATE booking SET on_credit_at = NULL, cancel_charge_pesewas = NULL WHERE code = $1`, [b4.code])
+    const b0 = await book([slugs.other])
+    await pay(b0)
+    await move(b0, yesterday)
+    const line0 = await one(`SELECT l.id, l.product_id, l.booking_id, l.amount_pesewas FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b0.code])
+    const { id: flat } = await one(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F', $3) RETURNING id`, [host, line0.product_id, Array.from(randomUUID().replaceAll('-', '').slice(0, 12), c => 'ABCDEFGHJKLMNPQR'[parseInt(c, 16)]).join('')])
+    const { id: order } = await one(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, applied_payment_id, total_pesewas, hold_until, paid_at) VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), 'x', 'paid', gen_random_uuid(), $4, now(), now()) RETURNING id`, [host, line0.booking_id, flat, line0.amount_pesewas])
+    await q(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas, status, booking_line_id) VALUES (gen_random_uuid(), $1, $2, $3, $4, $1, 'x', 'x', 'per_person', current_date, 1, 1, 'person', $5, $5, 'on_way', $6)`, [host, order, line0.booking_id, line0.product_id, line0.amount_pesewas, line0.id])
+    await q(`UPDATE booking_line SET stay_order_id = $2 WHERE id = $1`, [line0.id, order])
+    await build()
+    check(!(await itemOf(b0, slugs.other)) && (await waits(b0)) === 'not_done', `something ordered in the flat waits for Done (${await waits(b0)})`)
+    await q(`UPDATE stay_order_item SET status = 'done' WHERE order_id = $1`, [order])
+    await build()
+    check((await itemOf(b0, slugs.other))?.amount_pesewas === 50000, 'and joins once it is')
+    po = await own()
 
     console.log('== where the host is paid')
     await twoStep(staff.owner.id, false)
@@ -361,6 +405,9 @@ catch (err) {
 finally {
   const quiet = (sql, args) => q(sql, args).catch(err => failures.push(`cleaning up: ${err.message}`))
   await quiet(`DELETE FROM payout_item WHERE organization_id = $1`, [host])
+  await quiet(`DELETE FROM stay_order_item WHERE organization_id = $1`, [host])
+  await quiet(`UPDATE booking_line SET stay_order_id = NULL WHERE organization_id = $1`, [host])
+  for (const t of ['stay_order', 'stay_unit']) await quiet(`DELETE FROM ${t} WHERE organization_id = $1`, [host])
   await quiet(`DELETE FROM money_attention WHERE booking_code = ANY($1) OR reference IN (SELECT code FROM payout WHERE organization_id = $2)`, [codes, host])
   await quiet(`DELETE FROM payout WHERE organization_id = $1`, [host])
   await quiet(`DELETE FROM host_payout_account WHERE organization_id = $1`, [host])
