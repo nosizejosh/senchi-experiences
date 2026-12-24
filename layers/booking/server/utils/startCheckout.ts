@@ -79,7 +79,7 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     const charge = credit ?? await chargeNow(tx, b!, payer, payments, refunds)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
-    const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl
+    const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl && !p.weatherChangeId && !p.stayOrderId
       && p.amountPesewas === charge.amountPesewas && p.purpose === charge.purpose
       && dbNow - p.createdAt.getTime() < CHECKOUT_REUSE_MINUTES * 60_000)
     if (open) return { reference: open.reference, authorizationUrl: open.authorizationUrl!, amountPesewas: open.amountPesewas, purpose: open.purpose, reused: true }

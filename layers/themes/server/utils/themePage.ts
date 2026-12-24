@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { organization, partnerProfile, policyPreset, product, type theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { cleanThemeMedia } from '../../shared/utils/themeMedia'
@@ -37,7 +37,7 @@ export async function buildThemePage(row: ThemePageRow) {
       .from(product)
       .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
       .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-      .where(and(inArray(product.slug, slugs), eq(product.status, 'published')))
+      .where(and(inArray(product.slug, slugs), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
       .orderBy(asc(product.createdAt))
     : []
   const bySlug = new Map<string, (typeof published)[number]>()

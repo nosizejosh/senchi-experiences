@@ -39,7 +39,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
     startTime: bookingLine.startTime, onDate: bookingLine.onDate, status: bookingLine.status, supplierId: bookingLine.supplierOrganizationId, arrival: bookingLine.arrival
-  }).from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))).map(l => ({ ...l, onDate: String(l.onDate) }))
+  }).from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))).map(l => ({ ...l, onDate: String(l.onDate) }))
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length

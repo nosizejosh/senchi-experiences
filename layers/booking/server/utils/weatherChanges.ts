@@ -11,7 +11,7 @@
  * called from `settleCharge()`). Money owed back is sent by the host's owners
  * and admins with two-step sign-in (D104). Messages go through the outbox.
  */
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql, ne } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeEvent, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -220,7 +220,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const candidates = rules.maxSwaps === 0
     ? []
     : await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
-        .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
+        .where(and(eq(product.organizationId, b.organizationId), and(eq(product.status, 'published'), ne(product.inStay, 'only')), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
         .orderBy(asc(product.createdAt)).limit(60)
   const refund = swapRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
   const seen = new Set(on.map(o => o.slug))

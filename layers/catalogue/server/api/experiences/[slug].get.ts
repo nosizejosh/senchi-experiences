@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lte, or, ne } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     .from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-    .where(preview ? eq(product.slug, slug) : and(eq(product.slug, slug), eq(product.status, 'published')))
+    .where(preview ? eq(product.slug, slug) : and(eq(product.slug, slug), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.createdAt))
     .limit(1)
 

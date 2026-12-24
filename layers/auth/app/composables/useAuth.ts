@@ -77,6 +77,8 @@ export function useAuth() {
           onSuccess: async () => {
             session.value = null
             user.value = null
+            // What the host app kept on this phone goes with the sign-in (#66, D286; layers/booking/app/utils/hostStore.ts)
+            if (import.meta.client && 'indexedDB' in window) indexedDB.deleteDatabase('senchi-host')
             if (redirectTo) await reloadNuxtApp({ path: redirectTo.toString() })
           }
         }

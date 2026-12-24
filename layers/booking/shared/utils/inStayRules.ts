@@ -1,0 +1,40 @@
+/**
+ * In-stay ordering as settings (#66, D267, D285, D286): a host rule with a
+ * platform default. System → Bookings sets the platform's; a host's owner may
+ * set its own in Settings → Booking rules. An order keeps the time to pay it
+ * was given (`stay_order.hold_until`).
+ */
+import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+
+export interface InStayRules {
+  [k: string]: number | string
+  /** Minutes an order's places are held while the guest pays */
+  payMinutes: number
+  /** After this long unseen, the guest is told to ask a person and the order is late on Today */
+  unseenMinutes: number
+  /** The most people one thing can be ordered for */
+  maxPeople: number
+  /** On the day guests leave, meals and extras are offered up to this hour */
+  checkoutHour: number
+  /** Days the host app keeps Today on a phone that has had no signal */
+  phoneDays: number
+}
+
+export const IN_STAY_DEFAULTS: InStayRules = { payMinutes: 15, unseenMinutes: 15, maxPeople: 10, checkoutHour: 11, phoneDays: 3 }
+
+export const IN_STAY_RULES: RuleGroup<InStayRules> = {
+  key: 'in-stay',
+  title: 'In-stay ordering',
+  intro: 'What guests order from the QR card in their flat, and the host app. An order keeps the time to pay it was given; new orders follow these.',
+  hostOwned: true,
+  applies: 'New orders follow them; earlier ones keep theirs.',
+  appliesTo: 'New orders follow them; earlier ones keep theirs.',
+  fields: [
+    { key: 'payMinutes', kind: 'number', label: 'Time to pay for an order', help: 'Its places are held this long. Paystack\'s checkout must fit inside it, and no longer than a checkout link is reused (30 minutes).', unit: 'minutes', min: 10, max: 30 },
+    { key: 'unseenMinutes', kind: 'number', label: 'An order nobody has seen is late after', help: 'The guest is told to ask a person, and it turns red on Today.', unit: 'minutes', min: 5, max: 120 },
+    { key: 'maxPeople', kind: 'number', label: 'The most people one thing can be ordered for', unit: 'count', min: 1, max: 50 },
+    { key: 'checkoutHour', kind: 'number', label: 'On the last day, meals and extras up to', help: 'Transfers and outings that day are offered at any hour.', unit: 'clock', min: 8, max: 18 },
+    { key: 'phoneDays', kind: 'number', label: 'The host app keeps Today without signal for', help: 'After that the phone clears it. Taps still waiting are kept until they are sent.', unit: 'days', min: 1, max: 7 }
+  ],
+  defaults: IN_STAY_DEFAULTS
+}

@@ -184,7 +184,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         agreementCommission: partnership.commissionPercent,
         agreementScale: partnership.cancellationScale
       }).from(product).leftJoin(partnership, eq(partnership.id, product.partnershipId))
-        .where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
+        .where(and(inArray(product.slug, slugs), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).orderBy(asc(product.createdAt))
     : []
   // The public pages show the oldest published product with a slug; quote the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
@@ -388,7 +388,7 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
 }
 
 /** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */
-function partnerSide(p: { organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }) {
+export function partnerSide(p: { organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }) {
   if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, partnerTerms: null }
   return {
     unitNetPesewas: partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas: p.netRatePesewas, guestPricePesewas: p.guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission }),

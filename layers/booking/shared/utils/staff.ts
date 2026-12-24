@@ -67,6 +67,8 @@ export interface Today {
   balances: TodayItem[]
   holds: TodayItem[]
   trips: TodayItem[]
+  /** In-stay orders to do, and money to send back for one that couldn't be (#66, D286) */
+  orders: Array<TodayItem & { item: string, owed: boolean, amountPesewas: number }>
   /** How many are late across every list */
   late: number
 }
@@ -92,11 +94,11 @@ export const staffCedis = (p: number | null | undefined) => p == null ? '—' : 
  * holds about to lapse, and today's and tomorrow's trips. Each list is
  * soonest first.
  */
-export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRules): Today {
+export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRules, orders: Today['orders'] = []): Today {
   const t = now.getTime()
   const today = isoDay(now)
   const tomorrow = plusDays(today, 1)
-  const out: Today = { partners: [], quoteRequests: [], quotesOut: [], balances: [], holds: [], trips: [], late: 0 }
+  const out: Today = { partners: [], quoteRequests: [], quotesOut: [], balances: [], holds: [], trips: [], orders: [], late: 0 }
   for (const b of bookings) {
     const who = `${b.contactName} · ${b.guests} ${b.guests === 1 ? 'guest' : 'guests'} · ${b.onDate}`
     if (b.status === 'awaiting_partner') {
@@ -128,7 +130,8 @@ export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRule
     }
   }
   for (const list of [out.partners, out.quoteRequests, out.quotesOut, out.balances, out.holds, out.trips]) list.sort((a, b) => a.due.localeCompare(b.due) || a.code.localeCompare(b.code))
-  out.late = [out.partners, out.quoteRequests, out.quotesOut, out.balances].reduce((n, l) => n + l.filter(i => i.late).length, 0)
+  out.orders = [...orders].sort((a, b) => Number(b.owed) - Number(a.owed) || a.due.localeCompare(b.due))
+  out.late = [out.partners, out.quoteRequests, out.quotesOut, out.balances, out.orders].reduce((n, l) => n + l.filter(i => i.late).length, 0)
   return out
 }
 

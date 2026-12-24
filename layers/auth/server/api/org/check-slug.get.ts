@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   // Reserved slugs that can't be used
   const reservedSlugs = [
     'admin', 'api', 'app', 'auth', 'billing', 'checkout', 'dashboard',
-    'docs', 'help', 'login', 'logout', 'pricing', 'settings', 'signin',
+    'docs', 'help', 'host', 'in', 'login', 'logout', 'pricing', 'settings', 'signin',
     'signout', 'signup', 'support', 'system', 'upgrade', 'www'
   ]
 

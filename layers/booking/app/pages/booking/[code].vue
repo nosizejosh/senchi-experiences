@@ -50,6 +50,8 @@ interface View {
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
     weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
     weatherKept?: boolean
+    /** Ordered in the flat (#66): on the bill, not in the day */
+    inStay?: boolean
     move?: { to: string | null, answer: string | null } | null
   }>
   /** The taxes in the total, as guests may see them (#549, D215) */
@@ -62,6 +64,8 @@ interface View {
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
+  /** In-stay orders, and the menu of a flat they are staying in now (#66, D285) */
+  inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   /** A split booking (#101): what the booker owes now, as checkout charges it (#600); null when not split */
@@ -182,9 +186,16 @@ onMounted(() => {
   clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
 })
 const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))) || (v.value.weatherChanges ?? []).some(c => ['asked', 'held', 'applied'].includes(c.status)))
-const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map((l, i) => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false,
+const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.filter(l => !l.inStay).map((l, i) => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false,
   // An airport pick-up's arrival: its place among its product's arrival lines (#540)
   ...(l.arrival ? { arrival: v.value.lines.slice(0, i).filter(x => x.product === l.product && x.arrival).length } : {}) })))
+/* In your flat (#66): what they ordered there, and the way to order more; the menu's page knows this phone by the link passed on */
+const flatOrders = computed(() => (v.value.inStay?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items))
+const flatMenus = computed(() => v.value.inStay?.menus ?? [])
+function toMenu() {
+  try { sessionStorage.setItem('senchi:stay-from', JSON.stringify({ code, token })) }
+  catch { /* private mode: the menu asks for the booking code */ }
+}
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 /** Each airport pick-up's flight (#540, D262): the driver tracks it */
 const arrivals = computed(() => v.value.lines.filter(l => l.arrival).sort((a, b) => `${a.date}${a.arrival!.at}`.localeCompare(`${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, words: arrivalWords(l.arrival!) })))
@@ -395,6 +406,16 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
+      </section>
+
+      <!-- In your flat (#66, D285): orders during the stay -->
+      <section v-if="flatMenus.length || flatOrders.length" class="card mt-3" aria-labelledby="flat-h">
+        <h2 id="flat-h" class="text-base font-extrabold">In your flat</h2>
+        <ul v-if="flatOrders.length" class="mt-2 space-y-2 text-sm">
+          <li v-for="o in flatOrders" :key="o.id" class="row"><span>{{ o.label }}<span class="block text-[0.8125rem] text-theme-muted">{{ day(o.date) }}{{ o.time ? `, ${o.time}` : '' }} · {{ o.title }}</span></span><span class="text-right">{{ o.status === 'cant' ? `${cedis(o.amountPesewas)} ${o.refundSent ? 'refunded' : 'coming back'}` : cedis(o.amountPesewas) }}</span></li>
+        </ul>
+        <p v-else class="mt-1 text-sm">Breakfast, dinner, a celebration or a day out, ordered from your phone.</p>
+        <a v-for="m in flatMenus" :key="m.path" :href="m.path" class="btn is-quiet mt-3 w-full" @click="toMenu">{{ flatOrders.length ? 'Order something else' : 'See the menu' }}{{ flatMenus.length > 1 ? ` for ${m.unit}` : '' }}</a>
       </section>
 
       <!-- Tabs, on phones and tablets -->

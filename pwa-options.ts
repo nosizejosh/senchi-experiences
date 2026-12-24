@@ -87,7 +87,7 @@ export const pwaOptions = {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }

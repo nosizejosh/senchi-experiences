@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lte } from 'drizzle-orm'
+import { and, asc, eq, gte, lte, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -90,7 +90,7 @@ export async function v1Availability(raw: unknown) {
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     bookingMode: product.bookingMode
-  }).from(product).where(and(eq(product.slug, q.product), eq(product.status, 'published'))).orderBy(asc(product.createdAt)).limit(1)
+  }).from(product).where(and(eq(product.slug, q.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).orderBy(asc(product.createdAt)).limit(1)
   if (!p) throw notFound()
 
   const isStay = p.priceBasis === 'night'

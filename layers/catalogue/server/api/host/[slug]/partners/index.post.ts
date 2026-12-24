@@ -15,7 +15,7 @@ import { D9_SCALE } from '~~/server/database/schema/organization'
 const body = z.object({
   name: z.string().trim().min(2).max(80),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Lowercase letters, numbers and dashes')
-    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking', 'privacy', 'help', 'near'].includes(s), 'That address is reserved'),
+    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking', 'privacy', 'help', 'near', 'in', 'host'].includes(s), 'That address is reserved'),
   partnerType: z.enum(['cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other'])
 })
 
