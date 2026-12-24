@@ -29,6 +29,7 @@ How to write it:
 
 **Splitting a booking** <!-- for: tester, host -->
 - Someone who paid their share twice and got one payment back is now asked the right amount if they then cover a friend's share; before, the money sent back still counted, and the booking could be confirmed short. The same when a partner confirms the last stop: the booking is paid only once every share is in (#690).
+- Each person who pays a share gets their receipt again, and a share paid twice goes back by itself: both had stopped on the test site (#771).
 
 **Your money for partners who are also affiliates** <!-- for: tester, host, partner -->
 - **Paid as an affiliate** also shows what 82Brands paid you by hand, with its reference; before, it showed nowhere but the statement. Home's owed figure now counts affiliate payouts too, and says how much is which (#648).
