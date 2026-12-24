@@ -200,11 +200,12 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
 }
 
 /**
- * Turns a booking's holds into booked places, under row locks in slot id
- * order. A hold still live is already counted; a run-out one (a late
- * payment) needs the space to be free again, not counting this booking's
- * own holds. All or nothing: if any slot can't take it, nothing changes
- * except that the holds are let go, and the answer is false.
+ * Turns a booking's holds into booked places, under the locks on what they
+ * touch (`lockSlotsAndKin()`). A hold still live has its place, whatever was
+ * sold since (a quote paid for the same night, #274); a run-out one (a late
+ * payment) needs the space to be free again, not counting this booking's own
+ * holds. All or nothing: if any slot can't take it, nothing changes except
+ * that the holds are let go, and the answer is false.
  */
 export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
   const holds = (await tx.execute(sql`
@@ -212,18 +213,13 @@ export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
     from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
   `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, live: boolean }>
   if (!holds.length) {
+    // Its places were let go when an earlier late payment didn't fit: a second one doesn't bring it back without them
+    const [gone] = (await tx.execute(sql`select 1 from hold h join booking b on b.id = h.booking_id where b.id = ${bookingId}::uuid and b.status = 'expired' and h.status = 'released' limit 1`)).rows
     // A quote held nothing: its stays take their nights now (#274)
-    await takeQuotedNights(tx, bookingId)
-    return true
+    return !gone && await takeQuotedNights(tx, bookingId)
   }
-  const slotIds = [...new Set(holds.map(h => h.slot_id))].sort()
-  await lockSlotsAndKin(tx, slotIds)
-  // Taken together, so a stay's night counts the rooms that share its space (#274); a live hold was counted before the
-  // slot closed, only a late one needs an open slot
-  const fits = await placesFit(tx, slotIds.map((id) => {
-    const mine = holds.filter(h => h.slot_id === id)
-    return { slotId: id, quantity: mine.reduce((n, h) => n + h.quantity, 0), closedOk: mine.every(h => h.live) }
-  }), { bookingId, heldOnly: true })
+  await lockSlotsAndKin(tx, [...new Set(holds.map(h => h.slot_id))])
+  const fits = await placesFit(tx, holds.filter(h => !h.live).map(h => ({ slotId: h.slot_id, quantity: h.quantity })), { bookingId, heldOnly: true })
   for (const h of holds) {
     const wasActive = h.status === 'active'
     if (fits) {

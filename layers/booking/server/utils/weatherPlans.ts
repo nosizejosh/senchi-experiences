@@ -70,9 +70,8 @@ interface DueRow {
 
 const today = (now: Date) => now.toISOString().slice(0, 10)
 
-/** A product's slots for one day, made from its schedule where the nightly sync hasn't yet (as submit does) */
-export async function ensureSlots(productId: string, onDate: string) {
-  const db = getAdminDB()
+/** A product's slots for one day, made from its schedule where the nightly sync hasn't yet (as submit does). `db`: the transaction this runs inside, so it never waits on a second connection */
+export async function ensureSlots(productId: string, onDate: string, db: Pick<ReturnType<typeof getAdminDB>, 'select' | 'insert'> = getAdminDB()) {
   const [p] = await db.select({ organizationId: product.organizationId }).from(product).where(eq(product.id, productId)).limit(1)
   if (!p) return
   const rules = await db.select().from(scheduleRule).where(eq(scheduleRule.productId, productId))

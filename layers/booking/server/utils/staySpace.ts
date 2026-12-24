@@ -4,7 +4,7 @@ import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { ensureSlots } from './weatherPlans'
 import { emptySpace, spaceKey, takeNights, takenOn, type StaySpace } from '../../shared/utils/staySpace'
 
-type Db = Pick<ReturnType<typeof getAdminDB>, 'execute'>
+type Db = Pick<ReturnType<typeof getAdminDB>, 'execute' | 'select' | 'insert'>
 const list = (ids: string[]) => sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)
 
 /**
@@ -76,10 +76,9 @@ export async function lockSlotsAndKin(tx: Db, slotIds: string[]) {
  * Whether places fit on slots already locked by `lockSlotsAndKin()`: a
  * departure against its own count, a stay's night against everything that
  * shares its space. The needs are taken one after another, so two in one
- * booking can't both have the last of a space they share. `closedOk` slots
- * may be closed (a live hold was counted before the slot closed).
+ * booking can't both have the last of a space they share.
  */
-export async function placesFit(tx: Db, needs: Array<{ slotId: string, quantity: number, closedOk?: boolean }>, ignore: SpaceIgnore = {}): Promise<boolean> {
+export async function placesFit(tx: Db, needs: Array<{ slotId: string, quantity: number }>, ignore: SpaceIgnore = {}): Promise<boolean> {
   if (!needs.length) return true
   const ids = [...new Set(needs.map(n => n.slotId))]
   const slots = (await tx.execute(sql`
@@ -91,7 +90,7 @@ export async function placesFit(tx: Db, needs: Array<{ slotId: string, quantity:
   const used = new Map<string, number>()
   for (const n of needs) {
     const s = slots.find(x => x.id === n.slotId)
-    if (!s || (s.closed && !n.closedOk)) return false
+    if (!s || s.closed) return false
     const taken = s.night ? takenOn(space, s.product_id, s.on_date) : Number(s.taken) + (used.get(s.id) ?? 0)
     if (s.capacity - taken < n.quantity) return false
     if (s.night) space = takeNights(space, s.product_id, [s.on_date], n.quantity)
@@ -110,32 +109,36 @@ export async function nightSlot(db: Db, productId: string, date: string): Promis
  * A quote holds nothing (D80, D221), so when it's paid (or confirmed on
  * credit) its stays take their nights here (#274): each stay's line that
  * never had a hold gets its rooms booked on every night it covers. The host
- * agreed the stay when quoting it, so a night that is already sold or closed
- * is counted all the same, never refused; nobody else can then buy it. A
- * night the stay has no slot on is left out.
+ * agreed the stay when quoting it, so while the quote stands a night already
+ * sold or closed is counted all the same. Once the quote has run out that
+ * agreement is over: a late payment needs the nights still free, and the
+ * answer is false, with nothing taken, when they aren't. A night the stay
+ * has no slot on is left out.
  */
-export async function takeQuotedNights(tx: Db, bookingId: string) {
+export async function takeQuotedNights(tx: Db, bookingId: string): Promise<boolean> {
   const lines = (await tx.execute(sql`
     select l.id, l.organization_id, l.product_id, l.on_date::text as from_date,
-      greatest(1, coalesce(b.nights, 1) - l.day) as nights, l.units
+      greatest(1, coalesce(b.nights, 1) - l.day) as nights, l.units, b.status = 'expired' as late
     from booking_line l join booking b on b.id = l.booking_id
     where l.booking_id = ${bookingId}::uuid and l.price_basis = 'night' and l.product_id is not null and l.status not in ('cancelled', 'declined')
-      and not exists (select 1 from hold h where h.booking_line_id = l.id)`)).rows as Array<{ id: string, organization_id: string, product_id: string, from_date: string, nights: number, units: number | null }>
-  const needs: Array<{ line: typeof lines[number], slotId: string, rooms: number }> = []
+      and not exists (select 1 from hold h where h.booking_line_id = l.id)`)).rows as Array<{ id: string, organization_id: string, product_id: string, from_date: string, nights: number, units: number | null, late: boolean }>
+  const needs: Array<{ line: typeof lines[number], slotId: string, quantity: number }> = []
   for (const line of lines) {
     const nights = Number(line.nights)
     for (let n = 0; n < nights; n++) {
       const date = addDaysIso(line.from_date, n)
-      await ensureSlots(line.product_id, date)
+      await ensureSlots(line.product_id, date, tx)
       const slotId = await nightSlot(tx, line.product_id, date)
-      if (slotId) needs.push({ line, slotId, rooms: Math.max(1, Math.round((line.units ?? nights) / nights)) })
+      if (slotId) needs.push({ line, slotId, quantity: Math.max(1, Math.round((line.units ?? nights) / nights)) })
     }
   }
-  if (!needs.length) return
+  if (!needs.length) return true
   await lockSlotsAndKin(tx, [...new Set(needs.map(n => n.slotId))])
+  if (lines[0]!.late && !await placesFit(tx, needs)) return false
   for (const n of needs) {
     await tx.execute(sql`insert into hold (id, organization_id, booking_id, booking_line_id, slot_id, quantity, expires_at, status)
-      values (gen_random_uuid(), ${n.line.organization_id}::uuid, ${bookingId}::uuid, ${n.line.id}::uuid, ${n.slotId}::uuid, ${n.rooms}, now(), 'converted')`)
-    await tx.execute(sql`update slot set booked = booked + ${n.rooms}, updated_at = now() where id = ${n.slotId}::uuid`)
+      values (gen_random_uuid(), ${n.line.organization_id}::uuid, ${bookingId}::uuid, ${n.line.id}::uuid, ${n.slotId}::uuid, ${n.quantity}, now(), 'converted')`)
+    await tx.execute(sql`update slot set booked = booked + ${n.quantity}, updated_at = now() where id = ${n.slotId}::uuid`)
   }
+  return true
 }

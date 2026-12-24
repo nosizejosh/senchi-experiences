@@ -231,6 +231,42 @@ try {
   await settle((await checkout(quoted)).json)
   same(await shown(Q, 2), [FULL, FULL, FULL], 'paid: the suite\'s nights are taken')
   same((await shown(inDays(102)))[0], OPEN, 'and not the night after')
+
+  console.log('== a quote and someone at checkout, a closed night, and a quote that ran out')
+  const makeQuote = async (date) => {
+    const b = (await book([SUITE], date, 1, 4, 'team-day-out')).json
+    const s = await admin('POST', `/api/host/senchi/bookings/${b.code}/quote`, { lines: [{ product: SUITE, amountPesewas: 50000, reason: 'Room check price' }], validUntil: inDays(5) })
+    if (s.status !== 200) throw new Error(`quote refused: ${s.text.slice(0, 200)}`)
+    return b
+  }
+  const X = inDays(104)
+  const qx = await makeQuote(X)
+  const atCheckout = (await book([GARDEN], X)).json
+  await settle((await checkout(qx)).json)
+  same((await view(qx)).status === 'confirmed' || (await view(qx)).status === 'paid', true, 'the quote is paid while a guest is at checkout for the garden studio')
+  await settle((await checkout(atCheckout)).json)
+  check(['confirmed', 'paid'].includes((await view(atCheckout)).status), `that guest pays in time and keeps the room (${(await view(atCheckout)).status})`)
+  const Y = inDays(106)
+  const qy = await makeQuote(Y)
+  await admin('POST', `/api/host/senchi/products/${suite}/exceptions`, { onDate: Y, closed: true, capacity: null, note: null })
+  await settle((await checkout(qy)).json)
+  check(['confirmed', 'paid'].includes((await view(qy)).status), 'a quote for a night the host closed is confirmed: the host agreed it')
+  same((await shown(Y))[1], FULL, 'and takes its studios')
+  const expire = b => db.query(`UPDATE booking SET status = 'expired', quote_valid_until = current_date - 1 WHERE code = $1`, [b.code])
+  const Z = inDays(108)
+  const qz = await makeQuote(Z)
+  const cz = (await checkout(qz)).json
+  await expire(qz)
+  await book([DECK], Z)
+  ev = await settle(cz)
+  same([ev?.note?.includes('late_payment'), (await view(qz)).status], [true, 'expired'], 'a quote that ran out, paid after a studio went: refunded')
+  const V = inDays(110)
+  const qv = await makeQuote(V)
+  const cv = (await checkout(qv)).json
+  await expire(qv)
+  ev = await settle(cv)
+  check(['confirmed', 'paid'].includes((await view(qv)).status), `paid late with the night still free: confirmed (${ev?.note})`)
+  same((await shown(V))[0], FULL, 'and its night is taken')
 }
 catch (err) {
   console.error(err)

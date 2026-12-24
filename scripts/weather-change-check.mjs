@@ -205,6 +205,12 @@ try {
   await stormOn(bb.code, WX)
   v = await view(bb)
   const totalB = v.totalPesewas
+  // One room only for this part, so the guest's own places can't make their extra night full (#274)
+  const rooms = async (n) => {
+    await db.query(`UPDATE schedule_rule SET capacity_per_slot = $2 WHERE product_id = $1`, [room, n])
+    await db.query(`UPDATE slot SET capacity = $2 WHERE product_id = $1`, [room, n])
+  }
+  await rooms(1)
   // The room now takes two nights or more: that's for arrivals, so the guest already there can still have one more (#209)
   await db.query(`UPDATE product SET min_nights = 2 WHERE slug = $1`, [STAY])
   r = await offers(bb, 1)
@@ -246,6 +252,7 @@ try {
   check(st?.state === 'processed' && /applied/.test(st.note) && cb.status === 'applied', `verified by the server: applied (${st?.note})`)
   check(v.nights === 2 && v.totalPesewas === totalB + 60000 && v.status === 'paid' && v.lines.find(l => l.product === WX).date === inDays(7) && night?.date === inDays(6) && night.amountPesewas === 60000 && night.status === 'accepted', `the trip is a day longer, one more night as its own line, GH₵600 more, paid (${v.nights}, ${v.totalPesewas}, ${night?.date})`)
   check((await slotUse(room, inDays(6), '14:00')).held === 0 && (await db.query(`SELECT count(*)::int AS n FROM hold WHERE weather_change_id = $1 AND status = 'converted'`, [cb.id])).rows[0].n === 2, 'its holds became booked places')
+  await rooms(4)
   r = await payStart(payPath, { token: bb.token, change: cb.id })
   check(r.status === 409, `paying again → 409 (${r.status})`)
 

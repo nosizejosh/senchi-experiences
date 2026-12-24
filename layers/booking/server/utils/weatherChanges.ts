@@ -59,11 +59,12 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
  * A stop's price on one day for the group, from the quote engine; null when
  * it can't be priced or isn't open that day. `nights` is one more night on a
  * stay already booked: its fewest nights are for arrivals (#215, D280), so
- * one night is never too short.
+ * one night is never too short. The booking's own places (the change's hold
+ * on that night) don't make it full (#274).
  */
-async function priceStop(themeSlug: string, slug: string, date: string, guests: number, nights?: number) {
+async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests'>, slug: string, date: string, nights?: number) {
   try {
-    const plan = await planDay({ theme: themeSlug, date, guests, nights, stops: [{ product: slug, day: 0 }] })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', 'full', ...(nights ? [] : ['too_short'])].includes(line.availability)) return null
@@ -186,11 +187,11 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     else if (!weather) nextDayWhy = 'The forecast doesn\'t reach the next day yet.'
     else if (weatherCrosses(weather, { rainMm: s.rain, windKmh: s.wind })) nextDayWhy = 'The next day looks no better.'
     else {
-      const newStop = await priceStop(b.themeSlug, l.productSlug, toDate, b.guests)
+      const newStop = await priceStop(b, l.productSlug, toDate)
       let night: Priced | null = null
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
       if (nd.kind === 'extend' && stay) {
-        night = await priceStop(b.themeSlug, stay.productSlug, nightDate, b.guests, 1)
+        night = await priceStop(b, stay.productSlug, nightDate, 1)
         if (night) await ensureSlots(stay.productId!, nightDate)
         const room = night ? await nightSlot(db, stay.productId!, nightDate) : null
         if (!night || !room || !await placesFit(db, [{ slotId: room, quantity: await lineQuantity(db, stay.id, null) }])) night = null
@@ -227,7 +228,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     seen.add(c.slug)
     const dep = (await departuresWithRoom(c.id, l.onDate, quantity, NO_LINE)).find(d => d.time === time)
     if (!dep?.room) continue
-    const p = await priceStop(b.themeSlug, c.slug, l.onDate, b.guests)
+    const p = await priceStop(b, c.slug, l.onDate)
     found.push({ slug: c.slug, name: p?.label ?? c.name, pricePesewas: p?.amountPesewas ?? null, room: true, supplierId: c.supplierId, priced: p })
   }
   const picked = pickSwaps(found, l.amountPesewas ?? 0, rules.maxSwaps)
@@ -386,7 +387,7 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   const needs = changeNeeds(c, b)
   // The stay's night takes as many places as the stay holds a night
   for (const n of needs) if (n.quantity === 0) n.quantity = await lineQuantity(tx, n.lineId, null)
-  for (const n of needs) await ensureSlots(n.productId, n.date)
+  for (const n of needs) await ensureSlots(n.productId, n.date, tx)
   const slotIds: string[] = []
   for (const n of needs) {
     const [s] = n.time == null
@@ -441,7 +442,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   }
   const pr = c.priced as { stop?: Priced, stay?: Priced, swap?: Priced }
   const rateToday = async (slug: string | null | undefined, date: string, stored: Priced, nights?: number) => {
-    const fresh = slug ? await priceStop(b.themeSlug, slug, date, b.guests, nights) : null
+    const fresh = slug ? await priceStop(b, slug, date, nights) : null
     return fresh ? { unitNetPesewas: fresh.unitNetPesewas, partnerTerms: fresh.partnerTerms } : { unitNetPesewas: stored.unitNetPesewas, partnerTerms: stored.partnerTerms }
   }
   const clearWeather = { weather: null, weatherTold: null, weatherKeptAt: null, moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, moveAnswerTold: null }
