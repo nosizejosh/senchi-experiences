@@ -1,5 +1,6 @@
-import { promoUses } from '../../../catalogue/server/utils/planQuote'
+import { foundingStays, promoUses } from '../../../catalogue/server/utils/planQuote'
 import { and, eq, isNull, sql } from 'drizzle-orm'
+import { lockFounding } from './founding'
 import { lockSlotsAndKin, placesFit, takeQuotedNights } from './staySpace'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
@@ -349,7 +350,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
   // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
   // An affiliate link's money off has no uses to count (#62, D171)
-  const codeFree = b.status === 'expired' && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
+  // Nor does a hold that has run out and isn't swept yet: its use already went back (#65)
+  const [{ over }] = (await tx.execute(sql`select coalesce(${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now(), false) as over`)).rows as Array<{ over: boolean }>
+  const codeFree = (b.status === 'expired' || (b.status === 'awaiting_payment' && over)) && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
   const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
   const outcome = outcomeOfCharge(splitEnded ? 'expired' : b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: toward, totalPesewas: b.totalPesewas, split: !!b.split, splitReady })
 
@@ -382,8 +385,14 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
 
 /** Whether a code has a use left for this booking, counted under a lock on the code's row (#275, D100) */
 async function promoStillFree(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], code: string, bookingId: string) {
-  const [row] = (await tx.execute(sql`select max_uses, kind, active from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number, kind: string, active: boolean }>
+  const [row] = (await tx.execute(sql`select max_uses, kind, active, founding from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number, kind: string, active: boolean, founding: boolean }>
   // A friend's referral code has no use limit (#62, D171): it still applies while it is on
   if (row?.kind === 'referral') return row.active
+  // A founding invitation (#65): still unused, and a stay left under the terms this booking was made with
+  if (row?.founding) {
+    await lockFounding(tx)
+    const [b] = (await tx.execute(sql`select (code_terms->>'maxStays')::int as max from booking where id = ${bookingId}::uuid`)).rows as Array<{ max: number }>
+    return await promoUses(tx, code, bookingId) === 0 && await foundingStays(tx, bookingId) < (b?.max ?? 0)
+  }
   return !!row && await promoUses(tx, code, bookingId) < row.max_uses
 }

@@ -186,6 +186,13 @@ try {
     await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
     // A partner check's reminders (#518)
     await client.query(`INSERT INTO check_reminder (id, organization_id, item_key, stage, partner_organization_id, kind, expires_on) VALUES ($1, $2, $3, 'warn', $4, 'insurance', '2026-01-31')`, [id(), org, `warn:${P}:insurance:${code}`, P])
+    // Channel calendars (#65): the server's alone, because a channel's link opens its calendar to anyone
+    const feed = id()
+    const stay = org === A ? prodAOwn : prodB
+    await client.query(`INSERT INTO channel_feed (id, organization_id, product_id, channel, name, import_url) VALUES ($1, $2, $3, 'airbnb', 'Airbnb', $4)`, [feed, org, stay, `https://www.airbnb.com/calendar/ical/${code}.ics`])
+    await client.query(`INSERT INTO channel_night (feed_id, on_date, organization_id, kind, event_on) VALUES ($1, current_date, $2, 'booking', current_date)`, [feed, org])
+    await client.query(`INSERT INTO channel_served (feed_id, on_date, organization_id, first_served_at) VALUES ($1, current_date, $2, now())`, [feed, org])
+    await client.query(`INSERT INTO stay_clash (id, organization_id, product_id, on_date, parties) VALUES ($1, $2, $3, current_date, '[]')`, [id(), org, stay])
     // Push reminders (#246): the phone's subscription is the server's alone; the host sees which reminders went
     await client.query(`INSERT INTO push_subscription (id, organization_id, booking_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, 'k', 'a')`, [id(), org, bid, `https://fcm.googleapis.com/fcm/send/${code}`])
     await client.query(`INSERT INTO push_reminder (id, organization_id, booking_id, kind, due_on, status) VALUES ($1, $2, $3, 'trip', '2026-01-01', 'sent')`, [id(), org, bid])    // Share my trip (#132): the link's hash is the server's alone
@@ -331,6 +338,10 @@ try {
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
+    ['channel_feed', 0, 0, 0, 0],
+    ['channel_night', 0, 0, 0, 0],
+    ['channel_served', 0, 0, 0, 0],
+    ['stay_clash', 0, 0, 0, 0],
     ['push_reminder', 1, 1, 0, 0],
     ['trip_event', 1, 1, 0, 0],
     ['trip_share', 0, 0, 0, 0],

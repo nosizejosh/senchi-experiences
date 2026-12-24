@@ -38,7 +38,7 @@ interface SheetQuote {
   /** The taxes in the total, as guests may see them (#549, D215) */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
 }
-type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null }
+type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null, /** What we ask a founding guest in return (#65) */ asks?: string }
   | { code: string, applied: false, reason?: string, message: string | null }
 interface BookingAnswer {
   code: string
@@ -382,6 +382,7 @@ async function go(a: BookingAnswer) {
             <span><b>{{ applied.code || applied.label }}</b> takes {{ cedis(applied.discountPesewas) }} off.{{ applied.left == null ? '' : applied.left === 1 ? ' The last one at this price.' : ` ${applied.left} left at this price.` }}</span>
             <button v-if="applied.code" ref="removeBtn" type="button" class="link" :disabled="codeBusy" @click="removeCode">Remove</button>
           </p>
+          <p v-if="applied.asks" class="mt-1.5 text-sm">In return: {{ applied.asks }}</p>
           <p v-if="codeNote" class="mt-1.5 text-sm" role="alert">{{ codeNote }}</p>
         </template>
         <button v-else-if="!codeOpen" ref="openBtn" type="button" class="link" @click="openCode">Have an offer code?</button>

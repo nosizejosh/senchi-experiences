@@ -152,6 +152,14 @@ How to write it:
 - A paid quote now takes its stay's nights.
 - New test listings: F4, F5 (the garden suite), F5a and F5b, in place of the F4 garden flat and the Compact studio.
 
+**Airbnb and Booking.com calendars, both ways** <!-- for: tester, host -->
+- Connect a stay's listing on Airbnb, Booking.com or another channel: a night sold there closes here, and a night sold here closes there. Catalogue → the stay → Airbnb, Booking.com and other channels ([Channels](manual/09-catalogue.md#channels)).
+- A night with more parties than rooms, whatever sold it, shows on the stay's page and is emailed to the host once.
+- How often calendars are read, and how many of the nearest nights stay off the channels, are in Settings → Booking rules.
+
+**Founding guests' invitations**
+- System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
@@ -168,6 +176,7 @@ How to write it:
 - [Senchi test plan: treasure trails and Look around](test-plans/trails.md): A, B, C, D, E, F, G, H (new)
 - [Senchi test plan: near you](test-plans/near-you.md): A
 - [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
+- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), R, T, U, W, AL
 - [Senchi test plan: bookings and payments](test-plans/booking-payment.md): A, J, K, O
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B

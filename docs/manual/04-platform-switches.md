@@ -75,6 +75,8 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)), and a host may give one partner its own hours on the partner's page (#677, D280). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+**Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
+
 **Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
 
 | Setting | Default | Range |

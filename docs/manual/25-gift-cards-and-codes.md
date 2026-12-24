@@ -41,6 +41,16 @@ After booking, the guest taps **Pay with a gift card** on their booking page and
 
 Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a person is GH₵500; with the code it's **GH₵400**.
 
+## Founding guests
+
+Invitations for the first weeks after the rooms open (#65, D315). A founding guest types their code on the Book sheet and gets a percent off **the host's own rooms** on the trip. Boat trips, meals and partners' rooms keep their price.
+
+- **The offer** is in Settings: 25% off, for arrivals over 10 weeks from the first night you choose, 24 stays in all, and whose rooms. It can't be on without a first night.
+- **An invitation** is for one booking. A booking that is let go or refunded in full gives it back.
+- The Book sheet and the booking page say what we ask in return: a 10-minute call after the stay, and photos only if they say yes. **Never ask for a review in return for the discount:** Google takes such reviews down. Ask every guest for one after their stay instead.
+
+Example (from `scripts/founding-check.mjs`): two nights at GH₵704.01 are GH₵1,408.02; 25% is GH₵352.00 off, so **GH₵1,056.02**.
+
 ## Affiliates' links
 
 An affiliate is a partner organisation or a person (a creator, an HR contact) with a link: `https://<site>/?ref=<their-name>`.
@@ -60,6 +70,7 @@ Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH�
 - **Referral codes:** who has one (first name only), how many friends booked and what it has earned.
 - **Affiliates:** add or change one (link name, own share, Paystack's recipient code, never a phone number), copy their link, and see what's not on a payout yet, what's on the payout list and what's paid. Affiliates are paid on **Payouts** each month for the month before ([18 Affiliates](18-payouts.md#affiliates)); **Mark paid by hand** is only for this month's earnings, paid early outside the list; last month's are refused there and paid on Payouts.
 - **Offer codes:** add or change a code by occasion. See [20 Offer codes](20-offer-codes.md#how-to-change-a-code).
+- **Founding guests:** the stays taken, every invitation and the booking that used it. **Make invitations** (1 to 50 at a time) shows the codes to copy; nothing is sent. Keep your own list of who has which: no name is stored. **Turn off** stops one that wasn't used.
 - **Settings:** every rule above, with **Review and save** showing each change before it's saved, and the history of who changed what and why. Values outside the allowed range are refused (a GH₵2,000,000 card can't be sold by a typo). Changes apply from then on: a card or a booking keeps the terms it was made under.
 
 Fixed, not settings: a card is never swapped for cash or moved to another card, and is made only on a payment Paystack confirmed.

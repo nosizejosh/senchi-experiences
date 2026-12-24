@@ -49,6 +49,22 @@ Guests see "from GH₵704 a night", a list of what each night costs on the stay'
 
 **Part of another stay (stays, #274).** For a suite you sell whole and also as separate rooms: open each room, and under **Part of another stay** choose the suite. From then on, booking the suite takes its rooms for those nights, and booking a room takes the suite; the rooms don't take each other. The suite's page lists its parts. To sell the suite whole on ordinary nights, close the rooms on their schedule for those dates: that only stops them being sold alone. Both must be the same supplier's, and a room can be part of one suite.
 
+### Channels
+
+**Airbnb, Booking.com and other channels (stays, #65).** Connect each stay's listing elsewhere, so a night sold there closes here and a night sold here closes there. Do it before you list the room there.
+
+1. Open the stay in Catalogue and find **Airbnb, Booking.com and other channels** → **Connect a channel**.
+2. Paste the channel's calendar link. On Airbnb: the listing's calendar → Availability → Connect to another website. In the Booking.com extranet: Rates and availability → Sync calendars.
+3. The site reads it, then shows **Our calendar** with a link. Paste that into the same page on the channel. The badge says **Both ways** once the channel has read it.
+
+- **How fast.** We read each channel every 15 minutes, and again just before a guest books here. Channels read ours when they choose: Airbnb about every 3 hours. So a night sold here can still be sold there for a few hours. Tonight is always shown to channels as taken, for the same reason. You can change these in [Booking rules](17-bookings.md#channel-calendars).
+- **Closed dates.** Dates you close by hand on Airbnb close here too, for that room only. Airbnb also shows dates further ahead than it sells as closed: let it sell 12 months ahead or more, or switch those dates off on the card. Booking.com doesn't say whether a night is a booking or closed by hand, so every one counts as a booking.
+- **A night sold twice** shows in red on the stay's page and is emailed to you once: the date, the booking's code and the channel. Move or call one of the guests, then press **Dealt with**. It also goes by itself when the booking here, or the one on Airbnb, is cancelled or moved. After you cancel one on Booking.com, press **Dealt with**: Booking.com keeps the date closed because it is sold here, and doesn't say that isn't a booking.
+- **A calendar that can't be read** says why, and its nights from the last good read still count. Copy the channel's link again if it keeps failing.
+- **Disconnect** opens that channel's nights here at once, and stops our link. Close the listing there first.
+- One calendar is one room. A stay that sells several rooms a night has to be split into a stay for each room first.
+- Bookings made on a channel are managed there: its guests, prices and payments don't come here.
+
 **Who it suits (stays, #208).** A stay's page has **Who it suits**, which is what the planner reads to suggest the stay that fits a guest's trip (the guest can always pick another). Tap the **occasions** it suits: a stay can suit several, and occasions not bookable yet are marked. Tap its **feel**: guests ask for Quiet or Lively, and the others (romantic, family, group, solo, work) describe it. Pick a **price band** for what guests asking for Light, Middle or A treat should see, or **Let the price decide** from the price a guest a night. Units at one place that can be booked together for a big group share a **Booked together as** key, like `senchi-retreat` for Senchi's flats; a key only joins stays from the same supplier, and the keys that supplier's other stays use are listed to pick from. **Best for** is for a unit that sleeps more than it suits: F5b sleeps 4 with its sofa bed but is best for 2, so four can book it and the planner says it's tight. Press **Save**; guests' suggestions change on their next search. The card shows once a product is saved as a **Night's stay**.
 
 **Slots.** Every night the site makes the bookable slots for the next 120 days (System → Bookings sets how far) from each product's schedule. When you add or remove a rule or a closed date, that product's slots change within a minute. A closed day keeps its slots but closes them, so nothing already booked is lost; bookings (from slice 3) hold places in these slots.

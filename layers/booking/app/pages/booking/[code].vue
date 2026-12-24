@@ -77,6 +77,7 @@ interface View {
   termsAccepted?: boolean
   /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
   promoCode?: string | null
+  foundingAsks?: string | null
   discountPesewas?: number
   /** A company's invoice in force (#63, D224) */
   invoice?: string | null
@@ -484,6 +485,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <template v-if="v.totalPesewas != null && v.discountPesewas">
             <p v-if="billLines.length <= 1 && !billLines.some(l => l.nightRates?.length)" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
             <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+            <p v-if="v.foundingAsks" class="text-sm">As a founding guest: {{ v.foundingAsks }}</p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>

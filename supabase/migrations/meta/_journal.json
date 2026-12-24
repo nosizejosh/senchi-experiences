@@ -715,6 +715,20 @@
       "when": 1798127219878,
       "tag": "0101_room_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798127319212,
+      "tag": "0102_founding_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798127320367,
+      "tag": "0103_channel_calendars",
+      "breakpoints": true
     }
   ]
 }

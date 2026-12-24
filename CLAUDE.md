@@ -86,7 +86,7 @@ If you need to know which env vars exist, read `.env.example`.
 nuxt.config.ts extends: [
   layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
   layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin, pricing (docs/code/23, D35)
-  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
+  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69); channel calendars (docs/code/66, D316)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # Inbox: guests' WhatsApp chats that need a person (D302)
@@ -164,6 +164,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
+| `NUXT_CHANNEL_TEST_BASE` | Tests only: a stand-in Airbnb on localhost for `scripts/channel-check.mjs` (D316); ignored in production |
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |

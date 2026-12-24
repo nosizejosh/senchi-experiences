@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import type { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { ensureSlots } from './weatherPlans'
+import { readChannelNights } from './channelNights'
 import { emptySpace, spaceKey, takeNights, takenOn, type StaySpace } from '../../shared/utils/staySpace'
 
 type Db = Pick<ReturnType<typeof getAdminDB>, 'execute' | 'select' | 'insert'>
@@ -10,9 +11,11 @@ const list = (ids: string[]) => sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)
 /**
  * Whose places don't count as taken: a booking being moved or priced again,
  * or a shared plan's own booking. `heldOnly`: only its holds, not what it has
- * already booked (a payment turning its own holds into places).
+ * already booked (a payment turning its own holds into places). For the
+ * calendars channels read (#65): `soldOnly` leaves out guests still paying,
+ * and `feedId` that channel's own nights, which it knows already.
  */
-export interface SpaceIgnore { bookingId?: string | null, groupPlanId?: string | null, heldOnly?: boolean }
+export interface SpaceIgnore { bookingId?: string | null, groupPlanId?: string | null, heldOnly?: boolean, soldOnly?: boolean, feedId?: string | null }
 
 const mineSql = (i: SpaceIgnore) => i.bookingId
   ? sql`h.booking_id = ${i.bookingId}::uuid`
@@ -21,14 +24,16 @@ const mineSql = (i: SpaceIgnore) => i.bookingId
 /** Places taken on slot `s`: booked, plus live holds, less the ignored booking's own */
 const takenSql = (i: SpaceIgnore) => sql`(s.booked
   - ${i.heldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'converted' and ${mineSql(i)}), 0)`}
-  + coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and not (${mineSql(i)})), 0))`
+  + ${i.soldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and not (${mineSql(i)})), 0)`})`
 
 /**
  * What's taken on each night, `from` to `to` inclusive, for the stays named
  * and every room that shares their space (#274, D314). The one place this is
  * worked out: quotes, the Stays door, suggestions, the public API, submit,
- * late payments, moves and weather changes all read it here. Products not
- * priced by the night are left out: their departures share nothing.
+ * late payments, moves, weather changes and the calendars we give channels
+ * all read it here. A night taken on Airbnb, Booking.com or another channel
+ * (#65, D316) is a room taken like one sold here. Products not priced by the
+ * night are left out: their departures share nothing.
  */
 export async function readStaySpace(db: Db, productIds: string[], from: string, to: string, ignore: SpaceIgnore = {}): Promise<StaySpace> {
   const space = emptySpace()
@@ -50,6 +55,14 @@ export async function readStaySpace(db: Db, productIds: string[], from: string, 
     where s.product_id in (${list(kin.map(p => p.id))}) and s.on_date between ${from}::date and ${to}::date
     group by s.product_id, s.on_date`)).rows as Array<{ product_id: string, on_date: string, taken: number }>
   for (const r of rows) if (Number(r.taken) > 0) space.taken.set(spaceKey(r.product_id, r.on_date), Number(r.taken))
+  const closed = new Map<string, number>()
+  const add = (m: Map<string, number>, key: string) => m.set(key, (m.get(key) ?? 0) + 1)
+  for (const n of await readChannelNights(db, kin.map(p => p.id), from, to)) {
+    if (n.feedId === ignore.feedId || n.echo) continue
+    if (n.kind !== 'closed') add(space.taken, spaceKey(n.productId, n.onDate))
+    else if (n.closedCounts) add(closed, spaceKey(n.productId, n.onDate))
+  }
+  if (closed.size) space.closed = closed
   return space
 }
 
