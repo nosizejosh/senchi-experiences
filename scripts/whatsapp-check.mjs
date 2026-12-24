@@ -450,9 +450,10 @@ try {
   await waitFor(() => moveTexts(b8.code))
   await sleep(4000)
   check(moveTexts(b8.code) === 1 && moveTexts(b7.code) === 0, `one that isn't delivered is texted; one already answered isn't (${moveTexts(b8.code)}, ${moveTexts(b7.code)})`)
+  const was8 = (await row(b8.code)).status
   await taps(PARTNER, button(sent(PARTNER, 'partner_move')[1], 1).payload)
   await waitFor(async () => (await lineOf(b8.code)).move_answer === 'no', 15_000)
-  check((await lineOf(b8.code)).start_time.startsWith('12:30') && (await row(b8.code)).status === 'paid', 'their No leaves the stop and the booking as they were')
+  check((await lineOf(b8.code)).start_time.startsWith('12:30') && (await row(b8.code)).status === was8, `their No leaves the stop and the booking as they were (${(await lineOf(b8.code)).start_time}, ${was8}, ${(await row(b8.code)).status})`)
 
   console.log('== and a change for the weather')
   await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [b8.code])
@@ -460,16 +461,23 @@ try {
   check(r.status === 200, `the guest asks to swap it for something indoors (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   const ch = await waitFor(() => sent(PARTNER, 'partner_change')[0])
   const changeRow = async () => (await db.query(`SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1`, [b8.code])).rows[0]
-  check(!!ch && values(ch)[0].includes('Wa check class') && button(ch, 0)?.payload === `change:yes:${(await changeRow()).id}`, `the partner is asked by WhatsApp (${ch ? values(ch)[0] : 'none'})`)
-  await taps(STRANGER, `change:yes:${(await changeRow()).id}`)
+  check(!!ch && values(ch)[0].includes('Wa check class') && button(ch, 0)?.payload === `change:yes:${(await changeRow()).id}:${partnerId}`, `the partner is asked by WhatsApp (${ch ? values(ch)[0] : 'none'})`)
+  await taps(STRANGER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await sleep(2500)
   check((await changeRow()).status === 'asked', 'another business\'s Yes changes nothing')
-  await taps(PARTNER, `change:yes:${(await changeRow()).id}`)
+  await taps(PARTNER, `change:yes:${(await changeRow()).id}:${partnerId}`)
   await waitFor(async () => (await changeRow()).status !== 'asked', 15_000)
   const c8 = await changeRow()
   check(['held', 'applied'].includes(c8.status) && c8.suppliers.every(s => s.answer === 'yes' && s.by === 'partner'), `their Yes is taken (${c8.status})`)
   await waitFor(() => lastText(PARTNER).includes(`booking ${b8.code}`), 10_000)
   check(c8.status === 'applied' ? lastText(PARTNER).includes('is made') : lastText(PARTNER).includes('isn\'t final yet'), 'and the answer says whether it is final')
+
+  // A partner with no login: Yes and No need none, and no text goes in its place, since its link would
+  await db.query(`DELETE FROM member WHERE organization_id = $1`, [partnerId])
+  const textsWere = texts(PARTNER).length
+  await askMove(b7.code, '12:30')
+  await waitFor(() => sent(PARTNER, 'partner_move').length === 3)
+  check(sent(PARTNER, 'partner_move').length === 3 && texts(PARTNER).length === textsWere, `one with no login is asked in WhatsApp too (${sent(PARTNER, 'partner_move').length})`)
 
   console.log('== a shared plan\'s code')
   const askCode = phone => person(H)('POST', '/api/groups/codes', { phone, theme: 'lake-day-out' }, `10.93.0.${++ip}`)
@@ -477,16 +485,19 @@ try {
   const codeMsg = sent(CODE_PHONE, 'plan_code')[0]
   const code1 = codeMsg ? values(codeMsg)[0] : ''
   check(r.json?.sent === true && r.json.whatsapp === true && /^\d{6}$/.test(code1) && button(codeMsg, 0)?.text === code1 && texts(CODE_PHONE).length === 0, `the code goes by WhatsApp, with a button that copies it (got ${r.status} ${r.text.slice(0, 80)})`)
+  await status(codeMsg, 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+  await waitFor(() => texts(CODE_PHONE).length, 15_000)
+  check(texts(CODE_PHONE).length === 1 && texts(CODE_PHONE)[0].message.startsWith(code1), 'Meta says it wasn\'t delivered: the same code by text')
   r = await askCode(CODE_PHONE)
-  const code2 = texts(CODE_PHONE)[0]?.message.match(/^\d{6}/)?.[0]
-  check(r.json?.sent === true && !!code2 && sent(CODE_PHONE, 'plan_code').length === 1, 'asked again, it comes by text: the first may be on a phone with no data')
+  const code2 = texts(CODE_PHONE)[1]?.message.match(/^\d{6}/)?.[0]
+  check(r.json?.sent === true && !!code2 && sent(CODE_PHONE, 'plan_code').length === 1, 'asked again, the new one comes by text: the first may be on a phone with no data')
   const stops = [{ product: INSTANT, label: 'Boat' }]
   const start = code => person(H)('POST', '/api/groups', { plan: { theme: 'anniversary-or-birthday', name: 'Wa check', date: inDays(39), guests: 3, stops }, firstName: 'Ama', phone: CODE_PHONE, code }, `10.94.0.${++ip}`)
   r = await start(code2 === '000000' ? '111111' : '000000')
   check(r.status === 403, `a wrong code → 403 (got ${r.status})`)
   r = await start(code2)
   if (r.json?.code) made.groups.push(r.json.code)
-  check(r.status === 200 && !!r.json?.code, `the right one starts the plan (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+  check(r.status === 201 && !!r.json?.code, `the right one starts the plan (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await askCode(GUEST_REFUSED)
   check(r.json?.sent === true && texts(GUEST_REFUSED).some(t => /^\d{6} is your code/.test(t.message)), 'a number that isn\'t on WhatsApp gets the code by text at once')
   check(!JSON.stringify((await db.query(`SELECT * FROM message_log WHERE created_at > now() - interval '1 hour'`)).rows).includes(code1) && !(await db.query(`SELECT 1 FROM message_log WHERE kind = 'plan_code'`)).rows.length, 'and no code is in the message log')
@@ -496,8 +507,10 @@ try {
   await waitFor(async () => (await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 10_000)
   const themeId = randomUUID()
   await db.query(`INSERT INTO theme (id, slug, name, status, default_bundle) VALUES ($1, $2, 'Wa check occasion', 'interest', $3)`, [themeId, OCCASION, JSON.stringify([{ product: `not-there-${suffix}`, label: 'Gone' }])])
-  const signUp = (o, when) => db.query(`INSERT INTO interest_signup (id, theme_id, name, phone, email, consent_at, forgotten_at) VALUES (gen_random_uuid(), $1, 'Wa', $2, $3, (now() at time zone 'UTC') + $4::interval, $5)`, [themeId, o.phone ?? null, o.email ?? null, when, o.forgotten ? new Date() : null])
+  const signUp = (o, when) => db.query(`INSERT INTO interest_signup (id, theme_id, name, phone, email, consent_at, forgotten_at, consent_wording) VALUES (gen_random_uuid(), $1, 'Wa', $2, $3, (now() at time zone 'UTC') + $4::interval, $5, $6)`, [themeId, o.phone ?? null, o.email ?? null, when, o.forgotten ? new Date() : null, o.words ?? 'Message me on WhatsApp, by text or by email when it can be booked.'])
   await signUp({ phone: WAITING }, '-3 days')
+  await signUp({ phone: CODE_PHONE }, '-3 days')
+  await signUp({ phone: GUEST_REFUSED, words: 'Email or WhatsApp me when it opens.' }, '-3 days')
   await signUp({ phone: GUEST_STOP }, '-3 days')
   await signUp({ phone: GUEST_CHAT, forgotten: true }, '-3 days')
   await signUp({ email: `wa-waiting-${suffix}@example.com` }, '-3 days')
@@ -510,6 +523,9 @@ try {
   await runs()
   check(await opened() === null && toldOf(WAITING) === 0, 'while it collects names nobody is told')
   await status2('bookable')
+  await runs()
+  check(await opened() === null && toldOf(WAITING) === 0, 'bookable, but something in it isn\'t on sale: not open yet')
+  await db.query(`UPDATE theme SET default_bundle = '[]' WHERE id = $1`, [themeId])
   await waitFor(opened, 15_000)
   await runs()
   check(!!await opened() && toldOf(WAITING) === 0, 'opened just now: not yet, so a mistake can be closed')
@@ -519,9 +535,6 @@ try {
   await status2('bookable')
   await waitFor(opened, 15_000)
   await back()
-  await runs()
-  check(toldOf(WAITING) === 0, 'something in it isn\'t on sale: nobody is told')
-  await db.query(`UPDATE theme SET default_bundle = '[]' WHERE id = $1`, [themeId])
   await waitFor(() => toldOf(WAITING))
   const word = sent(WAITING, 'occasion_open')[0]
   check(!!word && values(word)[0] === 'Wa check occasion' && button(word, 0)?.text === OCCASION, 'an hour on, whoever asked is told, with its page')
@@ -529,6 +542,13 @@ try {
   const byMail = (await db.query(`SELECT m.status FROM message_log m JOIN interest_signup i ON m.subject LIKE i.id::text || ':%' WHERE i.theme_id = $1 AND m.channel = 'email'`, [themeId])).rows
   check(byMail.length === 1 && ['held', 'sent', 'not_configured'].includes(byMail[0].status), `the one who gave an email is written to there (${byMail.map(m => m.status)})`)
   check([GUEST_STOP, GUEST_CHAT, STRANGER].every(p => toldOf(p) === 0), `not after STOP, not the one who asked to be forgotten, not one who joined after it opened (${[GUEST_STOP, GUEST_CHAT, STRANGER].map(toldOf)})`)
+  check(texts(GUEST_REFUSED).filter(t => t.message.includes(OCCASION)).length === 0, 'one who agreed only to WhatsApp, on a phone without it, gets no text')
+  // Meta's word comes later: someone who turned our marketing off gets nothing more; one it didn't reach gets the text
+  await status(word, 'failed', [{ code: 131050, title: 'Unable to deliver the message. This recipient has chosen to stop receiving marketing messages.' }])
+  await status(sent(CODE_PHONE, 'occasion_open')[0], 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+  await waitFor(() => texts(CODE_PHONE).some(t => t.message.includes(OCCASION)))
+  await runs()
+  check(texts(CODE_PHONE).filter(t => t.message.includes(OCCASION)).length === 1 && texts(WAITING).length === 0, 'not delivered: one text; turned off in WhatsApp: none')
   await status2('interest')
   await waitFor(async () => !await opened(), 15_000)
   await status2('bookable')
@@ -628,6 +648,7 @@ finally {
   const list = [...codes]
   const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER, TEAM, WAITING, CODE_PHONE]
   await db.query(`DELETE FROM message_log WHERE booking_id IS NULL`)
+  await db.query(`DELETE FROM group_join_code WHERE created_at > now() - interval '1 hour'`)
   await db.query(`DELETE FROM interest_signup WHERE theme_id IN (SELECT id FROM theme WHERE slug = $1)`, [OCCASION])
   await db.query(`DELETE FROM theme WHERE slug = $1`, [OCCASION])
   // This server had booking open; the next one works out for itself what is
@@ -640,7 +661,7 @@ finally {
   await db.query(`DELETE FROM whatsapp_stop`)
   if (list.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [list])
-    for (const t of ['payment_refund', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
+    for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [list])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
