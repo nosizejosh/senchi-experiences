@@ -175,6 +175,7 @@ try {
   o = await offers(a)
   check(o?.shares === 'organiser' && o.swaps[0]?.differencePesewas === 3 * CLASS && o.swaps[0].yourPartPesewas === null, `the class is offered at GH₵300 more (${JSON.stringify(o?.swaps?.[0])})`)
   await call('POST', `/api/groups/${a.group}/act`, { do: 'comment', target: `stop:${WX}`, body: 'I can\'t wait' }, a.tokens[1])
+  const sawA = (await groupView(a, 1)).version
   let c = await swapped(a)
   check(c.status === 'held' && c.pay_pesewas === 3 * CLASS && c.parts === null, `held for the organiser to pay GH₵300 (${c.status} ${c.pay_pesewas})`)
   r = await payPart(a, 1, c)
@@ -190,10 +191,16 @@ try {
   console.log('== the group\'s plan lists where the stop went (#753)')
   const listed = v => v.stops.map(x => `${x.product === SWAP ? 'class' : x.product === WX ? 'cruise' : x.product} ${x.time}`).join()
   let v = await groupView(a, 1)
+  r = await call('GET', `/api/groups/${a.group}?since=${sawA}`)
+  check(!r.json.same && listed(r.json) === 'class 14:00', `an open page of someone who hasn't joined looks again after the swap (${r.json.same ? 'same' : listed(r.json)})`)
   check(listed(v) === 'class 14:00' && v.stops[0].amountPesewas === 3 * CLASS && v.total === null, `swapped: the class at its price, not the cruise, and no old total (${listed(v)}, ${v.stops[0]?.amountPesewas}, ${JSON.stringify(v.total)})`)
   check(v.comments.some(x => x.body === 'I can\'t wait' && x.stop === SWAP), `a comment on the cruise is now with the class (${JSON.stringify(v.comments.map(x => x.stop))})`)
   r = await call('POST', `/api/groups/${a.group}/act`, { do: 'comment', target: `stop:${SWAP}`, body: 'Indoors it is' }, a.tokens[1])
   check(r.status === 200, `and the class can be commented on (${r.status} ${r.json?.statusMessage ?? ''})`)
+  for (const [what, body] of [['asking the group', { do: 'ask', stop: WX, kind: 'keep' }], ['saving a plan', { do: 'plan', version: v.planRev, plan: v.plan }]]) {
+    r = await call('POST', `/api/groups/${a.group}/act`, body, a.tokens[0])
+    check(r.status === 409 && /booked/.test(r.json?.statusMessage ?? ''), `booked: ${what} is refused (${r.status} ${r.json?.statusMessage ?? ''})`)
+  }
   // A same-day move (D181): asked for as the guest's page does, answered by the host's staff
   const m = await trip()
   v = await groupView(m, 1)
@@ -205,6 +212,15 @@ try {
   check(r.status === 200, `the partner's yes, recorded (${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await call('GET', `/api/groups/${m.group}?since=${before}`)
   check(!r.json.same && listed(r.json) === 'cruise 16:00', `moved: an open page looks again and lists 16:00 (${r.json.same ? 'same' : listed(r.json)})`)
+
+  // Staff change the date: the pass says the day the stops do
+  const nextDay = new Date(Date.parse(DAY) + 86_400_000).toISOString().slice(0, 10)
+  const sawM = r.json.version
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES (gen_random_uuid(), $1, $2, $3, '16:00', 40) ON CONFLICT DO NOTHING`, [host, cruise, nextDay])
+  r = await call('POST', `/api/host/senchi/bookings/${m.code}/move`, { date: nextDay, reason: 'Weather shares check', keepPrice: true, partnersAgreed: true })
+  check(r.status === 200, `staff change the date (${r.status} ${r.json?.statusMessage ?? r.text.slice(0, 120)})`)
+  r = await call('GET', `/api/groups/${m.group}?since=${sawM}`)
+  check(!r.json.same && r.json.date === nextDay && r.json.stops[0].date === nextDay && r.json.total === null, `an open page looks again: ${nextDay} on the pass and the stop (${r.json.same ? 'same' : `${r.json.date} ${r.json.stops[0].date}`})`)
 
   console.log('== each pays their part')
   await rules({ shares: 'everyone' })

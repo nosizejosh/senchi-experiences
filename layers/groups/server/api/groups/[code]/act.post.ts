@@ -81,6 +81,8 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  * - flights (#644, D298): any member gives, changes or takes back their own
  *   flight in or home (`flight`); only they and the organisers are shown it.
  *   Refused once the trip is booked: the cars are booked from what was given.
+ * - once the trip is booked (#753, D340) nothing changes the plan: `ask`,
+ *   `settle`, adding a suggestion and `plan` are 409.
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -112,6 +114,9 @@ export default defineEventHandler(async (event) => {
     const [v] = await db.select({ version: groupPlan.version }).from(groupPlan).where(eq(groupPlan.id, g.id))
     return { ok: true, version: v?.version ?? g.version + 1 }
   }
+
+  // Booked (#753): the page lists the booking, so a change to the plan would be saved and never seen
+  if ((['ask', 'settle', 'plan'].includes(a.do) || (a.do === 'decide' && a.add)) && await bookedDay(g.id)) throw conflict('The trip is booked, so its plan can\'t be changed here. Ask a person.')
 
   switch (a.do) {
     case 'vote': {

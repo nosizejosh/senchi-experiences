@@ -65,6 +65,26 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
   return out
 }
 
+/**
+ * A booked day for the group's own page (#753), which anyone with the link
+ * may read: cars from the airport together, with no landing time, and home by
+ * the first car, since each flight is its member's and the organisers' (D298);
+ * and a stay once, with a night a weather change added inside it.
+ */
+export function groupDayLines<T extends LineForLayout>(lines: T[]): T[] {
+  const out: T[] = []
+  for (const l of lines) {
+    const i = l.arrival || l.kind === 'stay_night' ? out.findIndex(x => x.slug === l.slug) : -1
+    if (l.arrival && !l.arrival.out) {
+      if (i < 0) out.push({ ...l, arrival: null, startTime: null })
+      else if (l.day < out[i]!.day) out[i] = { ...out[i]!, day: l.day }
+    }
+    else if (i < 0) out.push(l)
+    else if (l.arrival && `${l.day}${l.startTime}` < `${out[i]!.day}${out[i]!.startTime}`) out[i] = l
+  }
+  return out
+}
+
 /** The line a laid-out stop came from: an arrival by its place among its product's arrival lines, anything else by product and day */
 export function lineForStop<T extends { slug: string, day: number, arrival?: unknown }>(lines: T[], s: { product: string, day: number, arrival?: number }): T | undefined {
   // A drop-off with no flight yet is laid out as one departure, but its line has none

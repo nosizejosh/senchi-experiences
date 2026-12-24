@@ -132,7 +132,7 @@ async function ask() {
       </section>
 
       <!-- Organisers: ask about this stop -->
-      <section v-else-if="me?.organiser" class="mt-4">
+      <section v-else-if="me?.organiser && !view.booked" class="mt-4">
         <button v-if="!asking" type="button" class="g-btn w-full" @click="startAsking">Ask the group about this</button>
         <form v-else class="space-y-3" @submit.prevent="ask">
           <fieldset class="space-y-2">

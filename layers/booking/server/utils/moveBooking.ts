@@ -16,6 +16,7 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
+import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../shared/utils/bookingRules'
 
@@ -172,6 +173,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
     }).where(eq(booking.id, b!.id))
     // New prices on the new date: the taxes in them, under the booking's own terms (#549, D215)
     await refreshBookingTaxes(tx, b!.id)
+    // A group's open pages look again: their plan lists the booking's day (#753)
+    await groupLooksAgain(tx, b!.id)
   })
   await logAuditEvent({
     userId: by.userId,
