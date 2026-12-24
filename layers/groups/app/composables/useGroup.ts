@@ -40,7 +40,8 @@ export function useGroupApi(code: string) {
     /** Split payment (#101): organisers preview, start, cover and take out; a payer takes themselves out */
     split: (body: Record<string, unknown>) => $fetch<Record<string, unknown>>(`/api/groups/${code}/split`, { method: 'POST', headers: headers(), body }),
     /** My share's checkout: the server works out the amount */
-    pay: () => $fetch<{ authorizationUrl: string, amountPesewas: number }>(`/api/groups/${code}/pay`, { method: 'POST', headers: headers(), body: {} }),
+    /** My share, or my part of a weather change (#642) */
+    pay: (change?: string) => $fetch<{ authorizationUrl: string, amountPesewas: number }>(`/api/groups/${code}/pay`, { method: 'POST', headers: headers(), body: change ? { change } : {} }),
     join: (body: { firstName: string, phone: string, code?: string }) => $fetch<{ token: string, memberId: string }>(`/api/groups/${code}/join`, { method: 'POST', body })
   }
 }

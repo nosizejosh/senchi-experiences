@@ -2,12 +2,14 @@
 
 Decisions D223 and D224 (#63); team trips linked to a company D253 (#614). The manual page is [31 Companies and invoices](../manual/31-companies-and-invoices.md); the test plan is `docs/test-plans/companies-invoices.md`.
 
+The host brand add-on raises its own `BRD` invoices on the same billing rules: [56](56-host-brand.md).
+
 ## Tables (migration 0061)
 
 | Table | What | Owner |
 | --- | --- | --- |
 | `corporate_account` | A host's company: name, address, TIN, billing email (never logged), notes, active | the host (`organization_id`, RLS read for members) |
-| `rate_card` | A company's year of prices: `valid_from` to `valid_to` inclusive (the database refuses more than 366 days; the server a year less a day, `lastCardDay()`) | the host |
+| `rate_card` | A company's year of prices: `valid_from` to `valid_to` inclusive (the database refuses more than 731 days; the server System → Bookings' months less a day, a year by default, `lastCardDay()`) | the host |
 | `rate_card_price` | One product's unit price on a card; same-org foreign keys to the card and the product | the host |
 | `invoice` | An invoice: `INV-<year>-<seq>`, `status` issued or void, the `content` copied at issue (`InvoiceContent` in `booking.ts`), `replaced_by` | the host's booking (same-org foreign keys to the booking and the company) |
 | `booking.corporate_account_id` | The company a booking is for (same-org foreign key) | |
@@ -23,7 +25,7 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 | --- | --- |
 | A company's details | `tidyAccount()` (trim, TIN in capitals without spaces, email in lower case), `accountProblems(a, bounds)` |
 | A card | `cardProblems(c, others, selfId, months)` (dates, `months` at most, no overlap, each product once, prices above 0), `lastCardDay(from, months)`, `cardOn()` |
-| The bounds (#663, D273) | `companyRules.ts`: `COMPANY_RULES` (System → Bookings, `rules.companies`): allowance and team budget, a card's months, credit's days and limits. The server reads them with `rulesNow()` when a company, card, credit terms, budget or card-less link is saved; nothing saved is checked again. Each field's maximum is the database check's number (lower only, #687) |
+| The bounds (#663, D273) | `companyRules.ts`: `COMPANY_RULES` (System → Bookings, `rules.companies`): allowance and team budget, a card's months, credit's days and limits. The server reads them with `rulesNow()` when a company, card, credit terms, budget or card-less link is saved; nothing saved is checked again. Each field's maximum is the database check's number (`COMPANY_LIMITS`, above the defaults since #687, D289), which is also what a record already granted is checked against. An invoice's pay link counts its days from the due day on credit when that is later than the trip (`linkDay()`) |
 | The floor | `keptAt(price, { partnerPesewas, taxes })` = price − taxes in it − Paystack's fee − the partner; `floorPrice()` the lowest whole cedi with `keptAt ≥ 0`; `belowFloor()` for the refusal |
 | The quote's start | `cardPrefill()`: the last quote, else card unit × units, else the catalogue's |
 | A company's share of a team trip (D253) | `shareInvoice()`: the allowances and what is beyond them as two lines, each tax in proportion to the share and each line's part in proportion to the line, the last taking the rounding; `shareNote()` |
@@ -73,9 +75,10 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - `company_link` (migration 0069): a company's link, `token_hash` (SHA-256 of the 32-character token; the token itself is never kept), `expires_on`, `ended_at`; one live link per company (`company_link_one_live_idx`). RLS read for the host's members.
 - `layers/booking/server/utils/companyLinks.ts`: `makeLink()` (ends the live one, last day = the card in force's, else a year), `endLink()`, `linkOf()` (the page's last day, never the token), `resolveLink()` (live, within its day, the company active), `linkPrices()` (the card's unit prices on a day by product id). Shared: `layers/booking/shared/utils/companyLink.ts` (`COMPANY_TOKEN`, what the phone keeps in localStorage, `companyToken()`).
 - **Pricing:** `planDay()` (`planQuote.ts`) takes `company` (the token) with every request: an ended or unknown one is 410 (`data.companyLink = 'ended'`, the planner forgets it); a live one prices each of its host's stops on the card at the card's unit price (`priceOf()`), takes no offer code or partner link, and answers `company`. The quote route says only the company's name. `submitBooking()` names the booking for the company when its host is the link's.
+- **The planner's lists (#641, D285):** `POST /api/plan/company-prices` (`{ company, date }` → `{ prices: { slug: pesewas } }`, the link's host's published products on the card that day) feeds `useCompanyPrices()`, which the swap and add sheets and the Keep or skip cards read; `POST /api/stays/suggest` is the GET plus `company` and passes the card to `stayOptions()` (`agreed`), so stays are ranked and priced at it. The token goes only in a body.
 - **Pages:** `/c/[token]` (guest, `noindex`) checks the link with `GET /api/company-links/:token` (name and last day only, 30 a minute per address) and keeps it on the phone; the planner (`plan/[theme]/index.vue`, `ideas.vue`) sends it, not for a group's shared plan. The company page's **Booking link** card makes and ends it.
 - **Routes:** `POST`/`DELETE /api/host/:slug/companies/:id/link` (owners, admins, sys-admins).
-- **Checks:** `scripts/company-link-check.mjs` (smoke step "Company booking links", money group), `tests/unit/booking/company-link.test.ts`, the link lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+- **Checks:** `scripts/company-link-check.mjs` (smoke step "Company booking links", company group), `tests/unit/booking/company-link.test.ts`, the link lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
 
 ## Emailing an invoice (D255, #584)
 
@@ -86,9 +89,26 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 ## Credit terms (D254, #583)
 
-- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000: the outer limits of System → Bookings' bounds, D273); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
+- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 120 days, GH₵1 to GH₵10,000,000 since migration 0087: the outer limits of System → Bookings' bounds, D273, D289); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
 - **Rules:** `layers/booking/shared/utils/credit.ts`: `creditProblems()`, `creditDueOn()` (the trip's last day plus the days), `creditLeft()`, `creditRefusal()` (why a booking can't go on credit), `transferRefusal()`. Tests: `tests/unit/booking/credit.test.ts`.
 - **Server:** `layers/booking/server/utils/credit.ts`. `confirmOnCredit()` locks the booking, then the company (`for update`, so two bookings can't use the same credit), checks `creditRefusal()` with `creditOwed()` (the company's other bookings on credit, less what they received), checks the total staff saw, takes the places with `takePlaces()` (from `settleCharge.ts`), accepts the lines, starts a partner's clock, and sets `confirmed` or `awaiting_partner` with `credit_due_on` as `balance_due_date` too, so Today and the late alerts follow it. `recordTransfer()` and `reverseTransfer()` work under the booking's lock and move it to `paid` and back. `mustBeHosts()` answers 404 for another host's booking, company or transfer before any role or two-step check.
 - **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).
 - **Routes:** `PUT /api/host/:slug/companies/:id/credit` (sys-admin, two-step), `POST /api/host/:slug/bookings/:code/credit` (owners and admins, two-step, `confirm: true`, `expectPesewas`), `POST /api/host/:slug/bookings/:code/transfers` (sys-admin, two-step, `seen: true`), `POST /api/host/:slug/transfers/:id/reverse` (sys-admin, two-step, a reason).
-- **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", money group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+- **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", company group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+
+## Reminders to a company on credit (D286, #633)
+
+- `booking.credit_reminders` (migration 0084): `{ before?, after? }`, each `{ status, at, invoice?, why? }`, `status` one of `sending`, `sent`, `held`, `failed`, `not_sent`.
+- **Rules:** `layers/booking/shared/utils/companyReminder.ts`: `companyReminderDue()` (which is due today, from the four `company…` fields of `rules.reminders`), `companyReminderEmail()`, `companyReminderWords()` (the Company card's line).
+- **Job:** `companies.remind`, every minute (`layers/booking/server/plugins/companyReminders.ts` → `remindCompanies()`, `companyReminders.ts`). Claims under the booking's lock, builds the owner's PDF with `invoiceDocument()`, sends through `resendInstance`; an answer without a status from the email service leaves the claim `sending`, so it is never sent twice; a claim whose booking turns out paid is taken off again, so a transfer reversed within the days still gets its reminder.
+- **Checks:** the reminders section of `scripts/credit-check.mjs`, `tests/unit/booking/company-reminder.test.ts`.
+
+## Cancelling a booking on credit (D287, #632)
+
+- **The switch:** `rules.companies` `cancelCharge`: `by_hand` (default) or `invoice`. Read before the transaction (`creditCancelMode()`).
+- **Tables (migration 0085):** `booking.cancel_charge_pesewas` (null: standing, or settled by hand; 0: nothing charged; a check allows it only on a cancelled or refunded booking on credit) and `bank_transfer.direction` (`in`, `out` for money paid back). `credit_due_on` becomes the charge's day.
+- **Rules:** `layers/booking/shared/utils/credit.ts`: `creditCancelMoney()` (charge, refund by Paystack, back by bank, left), `chargeDueOn()`, `owedInAll()` (a booking's total, or an ended one's charge), `byHandMoney()` (what Finance does when the setting is off), `transfersToPayBack()`, `paybackRefusal()`; `chargeInvoice()` in `corporate.ts`; `planCancel()` gives `termsKeepPesewas`, what the terms keep whatever was paid.
+- **Server:** `cancelBooking()` → `settleCreditCancel()` (`corporate.ts`) in the cancellation's own transaction: keeps the charge and its day, voids or replaces the invoice (`placeInvoice()`), clears the trip's reminders. `answerLine()` does the same with 0 on a partner's no. `recordPayback()` (`credit.ts`). `transfersPesewas()` takes paybacks off, and so do the SQL sums in `creditOwed()`, `tripsOf()` and `netSql`: a new sum of `bank_transfer` must read `direction`.
+- **Paying it:** `startCheckout()` asks for what is left of the charge; `advanceAfterPayment()` leaves the booking cancelled; `refundIfOwed()` gives back what came in above the charge, through `refundExtraOnce()`: any refund of a **part** of a payment goes through it, so two settlements of the same payment send it once. `raiseTransferBack()` and `clearTransferBack()` (`transferBack.ts`) keep a transfer to pay back on Josh's list. An invoice's `content.cancellation` is what keeps it open on an ended booking.
+- **Route:** `POST /api/host/:slug/bookings/:code/paybacks` (sys-admin, two-step, `sent: true`); `cancel` takes `expectChargePesewas`.
+- **Checks:** `scripts/credit-cancel-check.mjs` (smoke step "Cancelling a booking on credit", company group), `tests/unit/booking/credit-cancel.test.ts`, the payback line in `api-cross-tenant.mjs`.

@@ -1,15 +1,17 @@
-import { desc, gte, sql } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
 import { conciergeConversation } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
-import { CONCIERGE_LABELS, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, capState, conciergeMonth, microUsdToPesewas } from '../../../../shared/utils/concierge'
+import { CONCIERGE_LABELS, CONCIERGE_PROVIDERS, capState, conciergeMonth, microUsdToPesewas } from '../../../../shared/utils/concierge'
 import { conciergeOn, conciergeSettingsHistory, getConciergeSettings, monthSpend } from '../../../utils/conciergeService'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { RETENTION_RULES } from '../../../../../booking/shared/utils/retentionRules'
 import { conciergeEnv } from '../../../utils/conciergeEnv'
 
 /**
  * GET /api/admin/concierge — sys-admins only (#61, D251): the switch and
  * model, the settings and their history, this month's spend against the cap,
- * and the conversations kept (last 30 days): occasion, messages, how each
+ * and the conversations kept (System → Guests and data says how long): occasion, messages, how each
  * ended and its cost. Never the key; no words here (reading one is its own,
  * audited route).
  */
@@ -18,7 +20,8 @@ export default defineEventHandler(async (event) => {
   const env = conciergeEnv()
   const [{ settings, updatedAt }, spend, history, on] = await Promise.all([getConciergeSettings({ fresh: true }), monthSpend(), conciergeSettingsHistory(), conciergeOn()])
   const db = getAdminDB()
-  const since = new Date(Date.now() - CONCIERGE_LIMITS.keepDays * 86_400_000)
+  // Everything still kept: the daily job takes the rest (#664)
+  const { conciergeDays } = await rulesNow(RETENTION_RULES)
   const rows = await db.select({
     id: conciergeConversation.id,
     theme: conciergeConversation.theme,
@@ -28,7 +31,7 @@ export default defineEventHandler(async (event) => {
     model: conciergeConversation.model,
     startedAt: conciergeConversation.startedAt,
     lastAt: conciergeConversation.lastAt
-  }).from(conciergeConversation).where(gte(conciergeConversation.lastAt, since)).orderBy(desc(conciergeConversation.lastAt)).limit(100)
+  }).from(conciergeConversation).orderBy(desc(conciergeConversation.lastAt)).limit(100)
   const monthStart = new Date(`${conciergeMonth(new Date())}T00:00:00Z`)
   const outcomes = (await db.execute(sql`select outcome, count(*)::int as n from concierge_conversation where started_at >= ${monthStart.toISOString()}::timestamptz group by outcome`)).rows as Array<{ outcome: string, n: number }>
   const spentPesewas = microUsdToPesewas(spend.costMicroUsd, settings)
@@ -43,6 +46,8 @@ export default defineEventHandler(async (event) => {
       model: env.model,
       standIn: !!env.baseUrl
     },
+    /** Days a conversation is kept after its last message, for ones begun now */
+    keepDays: conciergeDays,
     settings,
     labels: CONCIERGE_LABELS,
     updatedAt,

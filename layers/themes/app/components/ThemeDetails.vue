@@ -68,14 +68,7 @@ const safetyAt = computed(() => {
   return at
 })
 
-const groupLine = computed(() => {
-  const g = t.value.groupSize
-  if (!g) return null
-  const range = g.min === g.max ? `${g.min}` : `${g.min} to ${g.max}`
-  const people = g.max === 1 ? 'person' : 'people'
-  const above = g.aboveMaxBy === 'quote' ? `; more than ${g.max} by quote` : g.aboveMaxBy === 'on_request' ? `; more than ${g.max} on request` : ''
-  return `${range} ${people}${above}`
-})
+const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAboveGuests))
 </script>
 
 <template>

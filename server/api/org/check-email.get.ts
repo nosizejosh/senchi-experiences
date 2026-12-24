@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm'
 import { getAdminDB } from '../../utils/db-admin'
 import * as schema from '../../database/schema'
 
+import { clientIp } from '../../utils/rateLimit'
 import { isTenantSignupEnabled } from '../../utils/tenantSignup'
 
 export default defineEventHandler(async (event) => {
@@ -17,6 +18,8 @@ export default defineEventHandler(async (event) => {
   if (!isTenantSignupEnabled()) {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
+  // Open to strangers then, so not fast enough to go through a list (#68)
+  if (!allowRequest(`check-email:${clientIp(event)}`, 20, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many tries. Wait a minute.' })
   const query = getQuery(event)
   const email = query.email as string | undefined
 

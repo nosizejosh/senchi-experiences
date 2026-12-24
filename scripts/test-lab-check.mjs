@@ -247,7 +247,12 @@ try {
   check(r.status === 404, `a non-tester gets no rounds (got ${r.status})`)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   const shot = (bytes, type) => { const f = new FormData(); f.append('file', new Blob([bytes], { type }), 'shot.png'); return f }
+  // Screenshots never sent with a report go after their days (2 by default, #664): an upload clears them
+  const oldShots = (await db.query(`INSERT INTO test_evidence (id, tester_id, mime, bytes, size, created_at) SELECT gen_random_uuid(), $1, 'image/png', $2, $3, now() - d * interval '1 day' FROM unnest(array[3, 1]) AS d RETURNING id, created_at`, [testerId, png, png.length])).rows.sort((a, b) => a.created_at - b.created_at).map(x => x.id)
   r = await me.call('POST', '/api/lab/evidence', shot(png, 'image/png'))
+  const shotsLeft = (await db.query('SELECT id FROM test_evidence WHERE id = ANY($1)', [oldShots])).rows.map(x => x.id)
+  check(shotsLeft.join() === oldShots[1], `an unused screenshot 3 days old is cleared, one a day old kept (${shotsLeft.length} left)`)
+  await db.query('DELETE FROM test_evidence WHERE id = ANY($1)', [oldShots])
   check(r.status === 201 && !!r.json?.id, `a screenshot uploads (got ${r.status} ${r.text.slice(0, 100)})`)
   const shotId = r.json?.id
   r = await me.call('POST', '/api/lab/evidence', shot(Buffer.from('<svg/>'), 'image/svg+xml'))

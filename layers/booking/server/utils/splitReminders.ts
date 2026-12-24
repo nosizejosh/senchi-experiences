@@ -1,17 +1,19 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, groupMember, groupPlan, payerReminder, payment } from '~~/server/database/schema'
+import { booking, bookingPayer, groupMember, groupPlan, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
+import { changesOwedBack } from './changesOwedBack'
 import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { getSplitSettings } from './splitSettings'
 import { groupBooking, splitPaysOf } from './splitPayment'
 import { BookingError } from './submitBooking'
+import { template } from '../../../messaging/shared/utils/templates'
 
 /**
  * Reminders to split payers who haven't paid (#102, D218): the automatic
@@ -85,12 +87,14 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
     : null
   const r = await notifyGuest({
     kind: 'split_reminder',
+    subject: `${p.id}:${round}`,
     booking: { id: ctx.b.id, code: ctx.b.code, contactEmail: ctx.b.contactEmail, contactPhone: ctx.b.contactPhone },
     payer: { isOrganiser: p.isOrganiser, email: p.email, phone: p.phone },
     ledger: reminderLedger(ctx.b.organizationId, ctx.b.id, p.id, round),
     content: {
       email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
-      sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` }
+      sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` },
+      whatsapp: () => msg ? template('split_reminder', [msg.whatsapp.trip, msg.whatsapp.amount, msg.whatsapp.by, msg.whatsapp.note], { link: ctx.groupCode }) : null
     }
   }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: null }))
   // Unreachable only when every channel had no route or address; a refusal or a send in progress is retried, not "can't be texted"
@@ -111,8 +115,9 @@ async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
 /** Each payer's row and what they are asked for now */
 async function dueNow(db: Db, b: BookingRow) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
-  const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
-  const due = splitDue(b, splitPaysOf(b), payers, payments, (await getSplitSettings()).minSharePesewas)
+  const payments = await db.select().from(payment).where(eq(payment.bookingId, b.id))
+  const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+  const due = splitDue(b, splitPaysOf(b), payers, payments, [...refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas)
   return { payers, due }
 }
 

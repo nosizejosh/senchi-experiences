@@ -16,9 +16,11 @@ Some of your stops need your yes before the guest's day is confirmed: the ones y
 - **No, we can't** asks one more thing: why (we're full that day, we're closed that day, too many people, something else). The guest isn't told the reason. Saying no cancels the guest's **whole** booking and refunds them in full, and it can't be taken back, so the screen asks you to confirm.
 - **No answer by the time shown counts as no**, with the same result. Once the time is up the buttons go and the stop can't be answered.
 
-You usually have 4 hours between 07:00 and 20:00, and anything asked later waits until 10:00 the next morning, so nobody is expected to answer at night. Each host can set its own hours, so go by the **Answer by** time on each ask.
+You usually have 4 hours between 07:00 and 20:00, and anything asked later waits until 10:00 the next morning, so nobody is expected to answer at night. Each host can set its own hours, and your agreement may give you your own time to answer, so go by the **Answer by** time on each ask.
 
 A booking someone else in your team has answered, or whose time ran out, leaves your Home; **Trips** shows what happened to it.
+
+**On WhatsApp.** Once 82Brands has switched WhatsApp on, the same ask comes to your business number with **Yes** and **No** to tap, and you don't need to sign in. No asks for a reason and then once more, because it cancels and refunds the guest's booking. Only a tap from that number counts; typed words don't answer. You'll also hear there about a new booking, a reminder 24 hours before (by default) and a cancellation. Tell your host if the number changes. Reply STOP to get texts instead.
 
 **A surprise.** Some bookings are surprises (a birthday or a proposal). The text, the email and the booking on your Home and in **Trips** say so first: "It's a SURPRISE: don't contact the person it's for. Reply only through us." Don't ring or message anyone in the group about it; answer here, and call us if you need to.
 
@@ -34,11 +36,16 @@ On the day of a stop, your **Home** shows **Today** first: each of your stops, w
 
 - **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time (82Brands can change this), the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
 - **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card.
+- **An airport drop-off:** the time on the card is when your car leaves, worked back from the flight it shows ("Flight KL 590, leaves 21:40"). Each flight is its own card.
 - **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
 - Tapped the wrong one? **Undo** shows for 2 minutes.
 - **The guest's number, for a pick-up only:** from 2 hours before the pick-up to 2 hours after, **Show the guest's number** gives you their first name and number to find them. Each time you open it is kept. Any other time, and on any other stop, you see no guest details.
 
 Only your owners and admins can tap; members see what's been tapped. Taps never change what you're paid: a missed tap only means the guest hears less. Guests see your business name and your words ("on the way, about 40 minutes, as you told me"), never a map.
+
+## Your experiences
+
+Write an experience of your own, or change one you supply, under **Your experiences** in the menu: see [34 Writing and changing your experiences](34-your-experiences.md).
 
 ## Your trips
 
@@ -54,13 +61,20 @@ Questions about a trip go to 82Brands.
 
 ## Photos for the group
 
-If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip (the limits 82Brands sets; your page says them). They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months after the trip. Members of your team can look but not add.
+If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip (the limits 82Brands sets; your page says them). They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months (by default) after the trip. Members of your team can look but not add.
 
 ## Your money
 
 **Your money** shows what you're owed now, each payout once it's paid (with the mobile-money reference), and a statement for each month, as PDF or CSV. Each stop is paid the Monday after it happens, at the rate in your agreement. A partner who supplies more than one host sees each host's payouts and statements.
 
-A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. The statements list booking codes only.
+**Where we pay you** shows the mobile money your payouts go to, by its network and last three digits. It's there once 82Brands pays through Paystack. An owner or admin can set or change it, with two-step sign-in on (Settings → Security): the name on the account, the network and the number. The number goes to Paystack; we don't keep it. When you change it:
+
+- We don't pay the new account for 24 hours (82Brands can change this), and the page says from when.
+- Every owner and admin on your team gets an email. If you get one and nobody on your team made the change, tell us straight away and change your password.
+
+Sometimes Paystack pays you **when the guest pays**, close to the day. That money is yours already, so your payout after the day shows it and pays only what's left. Until then it's listed under **Paid when the guest paid**. If that booking is then refunded because the day couldn't happen, it comes off your next payout.
+
+A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. If 82Brands pays you early, before the month ends, that shows under **Paid as an affiliate** as **Paid by hand**, with its reference. Home's **Owed to you, not paid yet** counts both kinds of payout and says how much is which. The statements list booking codes only.
 
 ## For hosts: answering for a partner <!-- for: host -->
 

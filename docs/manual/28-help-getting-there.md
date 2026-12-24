@@ -21,6 +21,12 @@ Yes: add a driver when you plan your trip, and your driver collects you in Accra
 
 Partners, the driver included, get only what they need for your trip; the [privacy notice](/privacy) says what.
 
+## Can someone drive me to Kotoka for my flight home?
+
+Yes: choose **Kotoka airport** under **Where are you starting from?** on the home page, and your plan offers the drive to the airport.
+
+Give your flight number and when it leaves, and I'll work out when the car has to go. For anything else, tap **Ask a person** at the top of any page.
+
 ## I'm landing at Kotoka. Can someone meet me?
 
 Yes: tap the WhatsApp button at the top of any page (**Ask a person**) and a person arranges a pick-up from the airport.

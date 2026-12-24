@@ -8,7 +8,7 @@ import { formatCedis } from '../../../../../../catalogue/shared/utils/money'
 import { TRIP_STATE_LABEL, answerBy, unitsText, type PartnerTripState } from '../../../../../shared/utils/partnerPortal'
 import { ghanaDate } from '../../../../../shared/utils/receipt'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, toPartnerPesewas: number | null, partnerDueAt: string | null, state: PartnerTripState, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, toPartnerPesewas: number | null, partnerDueAt: string | null, state: PartnerTripState, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)

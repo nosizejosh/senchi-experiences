@@ -1,5 +1,5 @@
 {
-  "id": "3b5bdd1a-accc-4cbc-b437-d49241cc18ee",
+  "id": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -957,7 +957,7 @@
       "checkConstraints": {
         "partner_profile_type_check": {
           "name": "partner_profile_type_check",
-          "value": "\"partner_profile\".\"partner_type\" in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'photographer', 'banner', 'food_trays', 'laundry', 'other')"
+          "value": "\"partner_profile\".\"partner_type\" in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other')"
         },
         "partner_profile_status_check": {
           "name": "partner_profile_status_check",
@@ -3015,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",
