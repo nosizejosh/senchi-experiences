@@ -18,7 +18,7 @@ const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPer
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
 interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
 /** The host's own stops (#730): whether the list pays them, where to, and the ones whose money isn't settled */
-interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' }[] }
+interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
 interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 /** `own`: only what 82Brands owes the host for its own stops, for System → Hosts' payouts, where a sys-admin pays a host whose pages it doesn't have (#730) */
@@ -43,7 +43,7 @@ const today = new Date().toISOString().slice(0, 10)
 const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.oldestOn}T00:00:00Z`)) / 86_400_000) : 0
 /** Only 82Brands marks an affiliate's payout, or a host's own, paid */
 const mayMark = (p: Payout) => p.payeeKind === 'partner' ? !!data.value?.canMarkPaid : !!data.value?.canTransfer
-const WAITS = { not_paid_up: 'the guest hasn\'t paid all of it, or some of it is going back', refund_open: 'a refund hasn\'t reached the guest yet' }
+const WAITS = { not_paid_up: 'the guest hasn\'t paid all of it yet', refund_open: 'a refund hasn\'t reached the guest yet', on_credit: 'the company hasn\'t paid the cancellation charge', not_done: 'it isn\'t marked done on Today' }
 // Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself
 const late = computed(() => open.value.filter(p => p.payeeKind !== 'affiliate' && waited(p) > 7).length)
 const busy = ref('')
@@ -241,7 +241,7 @@ async function register() {
       <UIcon name="i-lucide-hourglass" class="mt-0.5 size-5 shrink-0 text-muted" />
       <div>
         <p class="font-medium text-highlighted">
-          {{ data.own.waiting.length === 1 ? '1 of the host\'s own stops waits for its money' : `${data.own.waiting.length} of the host's own stops wait for their money` }}
+          {{ data.own.waiting.length === 1 ? '1 of the host\'s own stops waits' : `${data.own.waiting.length} of the host's own stops wait` }}
         </p>
         <ul class="mt-1">
           <li v-for="w in data.own.waiting.slice(0, 5)" :key="w.bookingCode + w.label">
