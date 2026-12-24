@@ -247,6 +247,9 @@ try {
     await client.query(`INSERT INTO company_link (id, organization_id, account_id, token_hash, expires_on) VALUES ($1, $2, $3, $4, current_date + 30)`, [id(), org, acct, `rls-${id()}`])
   }
 
+  // A business's own application (#68, D291): its members only
+  for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -256,6 +259,7 @@ try {
 
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
+    ['org_application', 1, 1, 0, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],

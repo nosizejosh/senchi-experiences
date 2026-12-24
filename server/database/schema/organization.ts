@@ -1,6 +1,9 @@
 import {
   boolean,
+  check,
   date,
+  foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -10,6 +13,7 @@ import {
   uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 import { user } from './auth'
 import { file } from './file'
 
@@ -173,8 +177,7 @@ export const partnership = pgTable('partnership', {
 /**
  * Organisation kind request (D25)
  * A partner asking to become a host (a full tenant). 82Brands approves or
- * declines it in System → Organisations; approved at once when tenant self
- * sign-up is switched on (NUXT_TENANT_SIGNUP_ENABLED).
+ * declines it in System → Organisations, whether or not self sign-up is on (#68, D291).
  */
 export const orgKindRequest = pgTable('org_kind_request', {
   id: uuid('id').primaryKey(),
@@ -191,3 +194,56 @@ export const orgKindRequest = pgTable('org_kind_request', {
   decidedAt: timestamp('decided_at'),
   createdAt: timestamp('created_at').defaultNow().notNull()
 })
+
+/**
+ * A business's application to sell on the platform (#68, D291): what it told
+ * 82Brands when it signed itself up, and what 82Brands decided in System →
+ * Organisations. One per organisation. Until it is approved the organisation
+ * is no host (`organization.is_host` stays false), so every host route and page
+ * refuses it; nothing here gives access by itself.
+ */
+export const orgApplication = pgTable('org_application', {
+  id: uuid('id').primaryKey(),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  /** What it applied to be: host */
+  kind: text('kind').notNull().default('host'),
+  /** draft (being filled in) | submitted | changes (sent back with a note) | approved | declined */
+  status: text('status').notNull().default('draft'),
+  /** person | registered: a person selling under their own name, or a registered business */
+  businessType: text('business_type'),
+  /** The Registrar's number of a registered business */
+  registrationNumber: text('registration_number'),
+  /** What it wants to sell, in its own words */
+  about: text('about'),
+  /** Town and region */
+  area: text('area'),
+  /** Who 82Brands talks to: a business contact, never shown to guests or logged */
+  contactName: text('contact_name'),
+  contactPhone: text('contact_phone'),
+  /** Ghana Tourism Authority licence: have | applied | none */
+  licence: text('licence'),
+  /** The licence, in the organisation's own Files */
+  licenceFileId: uuid('licence_file_id'),
+  /** Who said it is true and that they may act for the business, and when */
+  submittedBy: uuid('submitted_by').references(() => user.id, { onDelete: 'set null' }),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  /** What 82Brands told the business with its decision */
+  decisionNote: text('decision_note'),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  index('org_application_status_idx').on(t.status, t.submittedAt),
+  foreignKey({
+    name: 'org_application_licence_same_org_fk',
+    columns: [t.licenceFileId, t.organizationId],
+    foreignColumns: [file.id, file.organizationId]
+  }).onDelete('restrict'),
+  check('org_application_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'approved', 'declined')`),
+  check('org_application_business_check', sql`${t.businessType} is null or ${t.businessType} in ('person', 'registered')`),
+  check('org_application_licence_check', sql`${t.licence} is null or ${t.licence} in ('have', 'applied', 'none')`)
+])
