@@ -242,6 +242,12 @@ try {
     await client.query(`INSERT INTO company_link (id, organization_id, account_id, token_hash, expires_on) VALUES ($1, $2, $3, $4, current_date + 30)`, [id(), org, acct, `rls-${id()}`])
   }
 
+  // The host brand add-on and its invoices (#142, D284): each host's own; never the partner
+  for (const [org, n] of [[A, 1], [B, 2]]) {
+    await client.query(`INSERT INTO host_brand (organization_id, accent, accent_ink, heading_font, radius) VALUES ($1, '#000000', '#FFFFFF', 'Outfit', '0rem')`, [org])
+    await client.query(`INSERT INTO brand_invoice (id, organization_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, 1999, $3, $4, '{}', 1000)`, [id(), org, n, `BRD-1999-${String(n).padStart(4, '0')}`])
+  }
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -298,7 +304,9 @@ try {
     ['rate_card_price', 1, 1, 0, 0],
     ['invoice', 1, 1, 0, 0],
     ['bank_transfer', 1, 1, 0, 0],
-    ['company_link', 1, 1, 0, 0]
+    ['company_link', 1, 1, 0, 0],
+    ['host_brand', 1, 1, 0, 0],
+    ['brand_invoice', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
