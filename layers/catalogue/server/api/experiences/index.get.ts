@@ -13,6 +13,8 @@ export default defineEventHandler(async () => {
     kind: e.kind ?? null,
     partnerName: e.partnerName,
     guestPricePesewas: e.guestPricePesewas,
+    // A stay whose weekend or peak nights cost more: "from" (#209)
+    ...(e.priceFrom ? { priceFrom: true } : {}),
     priceBasis: e.priceBasis,
     durationMinutes: e.durationMinutes,
     minGuests: e.minGuests,

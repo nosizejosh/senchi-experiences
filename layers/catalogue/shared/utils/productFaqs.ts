@@ -8,10 +8,11 @@
  *
  * Shared by the app and the server; tests in tests/unit/catalogue/product-faqs.test.ts.
  */
-import { formatCedis, priceBasisLabel } from './money'
+import { formatCedis, unitPriceWords } from './money'
 import { formatDate } from './intlFormat'
 import { LAUNCH_TERMS, termsLine, type RefundTier } from './cancellation'
 import { whenItRuns } from './scheduleRules'
+import { peakDatesText, rateRows, type StayRates } from './stayRates'
 
 export interface FaqFacts {
   /** The launch cancellation terms now (System → Themes, #659); as built when not given */
@@ -20,6 +21,9 @@ export interface FaqFacts {
   kind: string
   partnerName: string
   guestPricePesewas: number | null
+  /** A stay's weekend and peak nights (#209): the price is then the lowest */
+  priceFrom?: boolean
+  rates?: StayRates | null
   priceBasis: string
   durationMinutes: number | null
   minGuests: number
@@ -59,10 +63,12 @@ function runLine(r: { daysOfWeek: number[], startTimes: string[], from?: string,
 export function productFaqs(p: FaqFacts, seller: string, today = new Date().toISOString().slice(0, 10)): Faq[] {
   const stay = p.kind === 'stay_night'
   const out: Faq[] = []
-  const price = formatCedis(p.guestPricePesewas)
+  const price = unitPriceWords(p)
   if (price) {
-    const basis = priceBasisLabel(p.priceBasis)
-    out.push({ q: 'How much is it?', a: `${price}${basis ? ` ${basis}` : ''}.` })
+    // Weekend and peak nights (#209), as the page lists them
+    const rows = rateRows(p.guestPricePesewas, p.rates, today).filter(r => r.rate !== 'weekday')
+      .map(r => `${r.when} are ${formatCedis(r.pricePesewas)}${r.dates ? ` (${peakDatesText(r.dates)})` : ''}.`)
+    out.push({ q: 'How much is it?', a: [sentence(`${price.charAt(0).toUpperCase()}${price.slice(1)}`), ...rows].join(' ') })
   }
   const runs = (p.schedule?.rules ?? []).map(r => runLine(r, today)).filter(Boolean)
   if (runs.length && !stay) {
@@ -81,7 +87,8 @@ export function productFaqs(p: FaqFacts, seller: string, today = new Date().toIS
     // The stay's own fewest nights, then each arrival day's, as "When it runs" lists them (#215)
     const byDay = (p.schedule?.rules ?? []).filter(r => (r.minNights ?? 0) > 1 && (!r.until || r.until >= today))
       .map(r => `${runLine(r, today)}: at least ${r.minNights} nights when you arrive then.`)
-    const nights = [p.minNights && p.minNights > 1 ? `At least ${p.minNights} nights.` : '', ...byDay].filter(Boolean)
+    const peak = p.rates?.peakMinNights && p.rates.peakMinNights > (p.minNights ?? 1) && p.rates.peakDates.some(d => d.to >= today) ? `At least ${p.rates.peakMinNights} nights when you arrive on a peak date.` : ''
+    const nights = [p.minNights && p.minNights > 1 ? `At least ${p.minNights} nights.` : '', ...byDay, peak].filter(Boolean)
     if (nights.length) out.push({ q: 'How many nights do we need to stay?', a: nights.join(' ') })
   }
   else {

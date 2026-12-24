@@ -11,7 +11,7 @@ import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
@@ -259,6 +259,7 @@ async function copyLink() {
                   <p class="text-sm text-muted">
                     {{ l.date }}{{ l.startTime ? ` ${l.startTime}` : '' }}{{ l.unitLabel ? ` · ${l.unitLabel}` : (l.units ? ` · ${l.units}` : '') }}{{ l.supplier ? ` · ${l.supplier}` : '' }}
                   </p>
+                  <p v-if="nightRateWords(l.nightRates, staffCedis)" class="text-sm text-muted">{{ nightRateWords(l.nightRates, staffCedis) }}</p>
                   <p v-if="l.arrival" class="text-sm">{{ arrivalWords(l.arrival) }}</p>
                   <p v-if="l.asked && l.status === 'requested' && l.partnerDueAt" class="text-sm text-warning">Partner answers by {{ when(l.partnerDueAt) }}</p>
                   <p v-if="l.declineReason" class="text-sm text-muted">Declined ({{ l.declineReason === 'timeout' ? 'no answer in time' : 'by the partner' }})</p>

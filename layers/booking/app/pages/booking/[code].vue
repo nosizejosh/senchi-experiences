@@ -44,7 +44,7 @@ interface View {
   /** The launch terms it was made under (#659) */
   launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }> | null
   lines: Array<{
-    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
     arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
@@ -452,11 +452,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 class="panel-h">Pay</h2>
         <div class="card space-y-1 text-sm">
           <!-- The bill (#549, D215): each stop and its price, any money off, the total, and the taxes inside it -->
-          <template v-if="v.totalPesewas != null && billLines.length > 1">
-            <p v-for="(l, i) in billLines" :key="`${l.product}-${i}`" class="row"><span>{{ l.label }}<template v-if="l.unitLabel"> · {{ l.unitLabel }}</template></span><span>{{ cedis(l.amountPesewas) }}</span></p>
+          <template v-if="v.totalPesewas != null && (billLines.length > 1 || billLines.some(l => l.nightRates?.length))">
+            <p v-for="(l, i) in billLines" :key="`${l.product}-${i}`" class="row"><span>{{ l.label }}<template v-if="l.unitLabel"> · {{ l.unitLabel }}</template><template v-if="nightRateWords(l.nightRates, cedis)"> ({{ nightRateWords(l.nightRates, cedis) }})</template></span><span>{{ cedis(l.amountPesewas) }}</span></p>
           </template>
           <template v-if="v.totalPesewas != null && v.discountPesewas">
-            <p v-if="billLines.length <= 1" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
+            <p v-if="billLines.length <= 1 && !billLines.some(l => l.nightRates?.length)" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
             <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>

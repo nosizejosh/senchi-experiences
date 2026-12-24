@@ -2,6 +2,8 @@ import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
+import { priceVaries, stayRatesOf } from '../../../shared/utils/stayRates'
+import { stayRateColumns } from '../../utils/stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
 
@@ -39,6 +41,7 @@ export default defineEventHandler(async (event) => {
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
       minNights: product.minNights,
+      ...stayRateColumns,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
       showPlaces: product.showPlaces,
@@ -62,7 +65,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
   const today = new Date().toISOString().slice(0, 10)
@@ -77,6 +80,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each
+    priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas }),
+    rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),
     photos: rest.photos ?? [],
     // Who runs this (#194): only facts on file, worked out here
     trust: trustFacts({ testedOn, needsLicence, requiredChecks, checks: (await keptChecks(hostId, [supplierId])).get(supplierId) ?? [], kind: rest.kind, partnerType: rest.partnerType }, today),

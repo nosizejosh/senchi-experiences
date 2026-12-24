@@ -19,6 +19,9 @@ interface Experience {
   description: string | null
   priceBasis: string
   guestPricePesewas: number | null
+  /** A stay's weekend and peak nights (#209): the price is then the lowest */
+  priceFrom: boolean
+  rates: StayRates | null
   included: string[]
   excluded: string[]
   photos: Array<{ src: string, alt: string, credit?: string }>
@@ -53,7 +56,7 @@ if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw cre
 useThemeSkin(null)
 const e = computed(() => x.value!)
 const seller = useRuntimeConfig().public.sellerName as string
-const price = computed(() => formatCedis(e.value.guestPricePesewas))
+const price = computed(() => unitPriceWords(e.value))
 const hours = computed(() => {
   const m = e.value.durationMinutes
   if (!m) return null
@@ -118,7 +121,7 @@ useHead(() => ({
       <div class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Price</dt>
         <dd class="font-semibold">
-          {{ price ? `${price} ${priceBasisLabel(e.priceBasis)}` : 'Being confirmed' }}
+          {{ price ?? 'Being confirmed' }}
           <span v-if="about(e.guestPricePesewas)" class="block text-[0.8125rem] font-normal text-theme-muted">{{ about(e.guestPricePesewas) }}</span>
         </dd>
       </div>

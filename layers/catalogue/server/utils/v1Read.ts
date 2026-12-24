@@ -5,6 +5,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
 import { PUBLIC_SLUG } from './catalogue'
+import { stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from './stayRateColumns'
 import { loadGeoRecords } from './geoRecords'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
@@ -89,6 +91,7 @@ export async function v1Availability(raw: unknown) {
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode
   }).from(product).where(and(eq(product.slug, q.product), eq(product.status, 'published'))).orderBy(asc(product.createdAt)).limit(1)
   if (!p) throw notFound()
@@ -108,6 +111,7 @@ export async function v1Availability(raw: unknown) {
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))

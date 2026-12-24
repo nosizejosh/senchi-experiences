@@ -46,7 +46,7 @@ const { data: options } = await useFetch('/api/experiences', {
   default: () => [] as DeckOption[],
   transform: (list: DeckOption[]): DeckOption[] => list
     .filter(o => o.kind !== 'stay_night' || own.has(o.slug))
-    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null }))
+    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, ...(o.priceFrom ? { priceFrom: true } : {}), priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null }))
 })
 
 const cards = computed<DeckCard[]>(() => buildDeck({ bundle: t.value.bundle, options: options.value ?? [], max: plannerRules.value.deck.deckMax }))
@@ -175,7 +175,7 @@ const listView = ref(false)
 const kindGroups = computed(() => KIND_ORDER.map(k => ({ kind: k, word: KIND_WORD[k], items: cards.value.filter(c => (c.kind ?? 'experience') === k) })).filter(g => g.items.length))
 
 /* Words on a card */
-const priceWords = (c: DeckCard) => c.guestPricePesewas != null ? `${formatCedis(c.guestPricePesewas)} ${priceBasisLabel(c.priceBasis ?? '')}`.trim() : 'Price to confirm'
+const priceWords = (c: DeckCard) => unitPriceWords(c) ?? 'Price to confirm'
 const byLine = (c: DeckCard) => [c.partnerName ?? 'Partner to confirm', durationWords(c.durationMinutes)].filter(Boolean).join(', ')
 
 /* The total for what's kept: only from the quote engine */

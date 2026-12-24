@@ -10,7 +10,7 @@
  */
 definePageMeta({ layout: 'guest', auth: false })
 
-interface Card { slug: string, name: string, kind: string | null, partnerName: string, guestPricePesewas: number | null, priceBasis: string, place?: { lat: number, lng: number } | null, photo: { src: string, alt: string, credit?: string } | null }
+interface Card { slug: string, name: string, kind: string | null, partnerName: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, place?: { lat: number, lng: number } | null, photo: { src: string, alt: string, credit?: string } | null }
 
 const route = useRoute()
 const place = startPlace(String(route.params.place ?? ''))
@@ -32,7 +32,7 @@ const shown = computed(() => within.value == null ? placed.value : placed.value.
 const bands = computed(() => (Object.keys(BAND_TITLES) as TravelBand[])
   .map(b => ({ band: b, title: BAND_TITLES[b], items: shown.value.filter(c => travelBand(c.minutes!, c.kind) === b) }))
   .filter(b => b.items.length))
-const price = (c: Card) => c.guestPricePesewas == null ? 'Price to confirm' : `${formatCedis(c.guestPricePesewas)} ${priceBasisLabel(c.priceBasis)}`
+const price = (c: Card) => unitPriceWords(c) ?? 'Price to confirm'
 
 const site = useGeoSite()
 const title = `Things to do near ${place.name}, by travel time`

@@ -25,6 +25,8 @@ export interface DeckBundleStop {
   kind: StopKind | null
   partnerName: string | null
   guestPricePesewas: number | null
+  /** A stay whose weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   priceBasis: string | null
   durationMinutes: number | null
   photo?: Photo | null
@@ -36,6 +38,8 @@ export interface DeckOption {
   kind: StopKind | null
   partnerName: string
   guestPricePesewas: number | null
+  /** A stay whose weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   priceBasis: string
   durationMinutes: number | null
   maxGuests?: number | null
@@ -53,6 +57,8 @@ export interface DeckCard {
   /** null while the partner is still being signed up (a draft): "to confirm" */
   partnerName: string | null
   guestPricePesewas: number | null
+  /** A stay whose weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   priceBasis: string | null
   durationMinutes: number | null
   maxGuests: number | null
@@ -92,6 +98,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       kind: o?.kind ?? b.kind,
       partnerName: o?.partnerName ?? b.partnerName ?? null,
       guestPricePesewas: o?.guestPricePesewas ?? b.guestPricePesewas ?? null,
+      ...(o?.priceFrom ?? b.priceFrom ? { priceFrom: true } : {}),
       priceBasis: o?.priceBasis ?? b.priceBasis ?? null,
       durationMinutes: o?.durationMinutes ?? b.durationMinutes ?? null,
       maxGuests: o?.maxGuests ?? null,
@@ -120,6 +127,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       kind: o.kind,
       partnerName: o.partnerName,
       guestPricePesewas: o.guestPricePesewas,
+      ...(o.priceFrom ? { priceFrom: true } : {}),
       priceBasis: o.priceBasis,
       durationMinutes: o.durationMinutes,
       maxGuests: o.maxGuests ?? null,

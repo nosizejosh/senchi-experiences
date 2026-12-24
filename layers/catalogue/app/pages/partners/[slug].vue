@@ -13,7 +13,7 @@ interface PartnerPage {
   draft: boolean
   /** Checks in date (#136): the guest sentence, until when, who issues it */
   checks?: { kind: string, line: string, until: string, issuer: string | null }[]
-  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceBasis: string, draft: boolean }[]
+  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, draft: boolean }[]
 }
 
 
@@ -62,7 +62,7 @@ useHead(() => ({
             <span v-if="x.draft" class="ml-1 rounded-ds-m border border-ds-line px-1.5 text-xs font-semibold text-ds-ink">Draft</span>
           </span>
           <span class="text-sm text-theme-muted shrink-0">
-            {{ formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}
+            {{ x.priceFrom ? unitPriceWords(x) : formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}
           </span>
         </NuxtLink>
       </li>

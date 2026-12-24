@@ -5,7 +5,7 @@
  * stay is published; prices are the stored guest price (D35).
  */
 defineProps<{
-  stay: { slug: string, name: string, partnerName: string, guestPricePesewas: number | null, priceBasis: string, photo: { src: string, alt: string, credit?: string } | null }
+  stay: { slug: string, name: string, partnerName: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, photo: { src: string, alt: string, credit?: string } | null }
   /** How many other stays are published */
   more: number
 }>()
@@ -30,7 +30,7 @@ defineProps<{
         <span class="min-w-0">
           <span class="block font-bold">{{ stay.name }}</span>
           <span class="block text-sm text-ds-ink-muted">{{ stay.partnerName }}</span>
-          <span class="mt-1 block text-sm font-bold">{{ stay.guestPricePesewas != null ? `${formatCedis(stay.guestPricePesewas)} ${priceBasisLabel(stay.priceBasis)}` : 'Price to confirm' }}</span>
+          <span class="mt-1 block text-sm font-bold">{{ unitPriceWords(stay) ?? 'Price to confirm' }}</span>
         </span>
       </NuxtLink>
       <NuxtLink :to="{ path: '/', query: { start: 'stays' } }" class="mt-4 inline-flex min-h-11 items-center rounded-full bg-white px-5 font-bold text-ds-ink">

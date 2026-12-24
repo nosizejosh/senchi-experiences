@@ -43,6 +43,8 @@ interface Option {
   kind: StopKind | null
   partnerName: string
   guestPricePesewas: number | null
+  /** A stay whose weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   priceBasis: string
   durationMinutes: number | null
   maxGuests?: number | null
@@ -355,6 +357,8 @@ watch([date, guests, stops, nights, wishes, spend, feel, ready, ownName], () => 
 
 /* What each stop is */
 const lineFor = (product: string, arrival?: number) => quote.value?.lines.find(l => l.product === product && (arrival == null || l.arrival === arrival)) ?? null
+/** A stay's nights at their own rates (#209): "1 weekday night × GH₵704 + 1 weekend night × GH₵880" */
+const nightsWords = (product: string) => nightRateWords(lineFor(product)?.nightRates, formatCedis)
 const bundleStop = (product: string) => t.value.bundle.find(s => s.product === product)
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
 const about = useApproxPrice()
@@ -413,8 +417,7 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   full: { label: 'Full that day', tone: 'no' },
   too_short: { label: 'More nights needed', tone: 'no' }
 }
-const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
-const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(o.guestPricePesewas)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() : 'Price to confirm'
+const optionPrice = (o: Option) => unitPriceWords(o) ?? 'Price to confirm'
 
 /* The sheet: one stop, or a free gap */
 const sheet = ref<HTMLDialogElement | null>(null)
@@ -1380,7 +1383,8 @@ useHead({ titleTemplate: null })
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
                     <b>{{ formatCedis(lineFor(item.product)!.amountPesewas) }}</b>
-                    <span v-if="lineFor(item.product)!.units && lineFor(item.product)!.units! > 1" class="text-[0.8125rem] text-theme-muted">{{ lineFor(item.product)!.unitLabel }} × {{ formatCedis(lineFor(item.product)!.unitPricePesewas) }}</span>
+                    <span v-if="nightsWords(item.product)" class="text-[0.8125rem] text-theme-muted">{{ nightsWords(item.product) }}</span>
+                    <span v-else-if="lineFor(item.product)!.units && lineFor(item.product)!.units! > 1" class="text-[0.8125rem] text-theme-muted">{{ lineFor(item.product)!.unitLabel }}<template v-if="lineFor(item.product)!.unitPricePesewas != null"> × {{ formatCedis(lineFor(item.product)!.unitPricePesewas) }}</template></span>
                   </template>
                   <span v-else-if="lineFor(item.product)" class="pill tbc">Price to confirm</span>
                   <span v-else-if="pricing" class="text-[0.8125rem] text-theme-muted">Pricing…</span>
