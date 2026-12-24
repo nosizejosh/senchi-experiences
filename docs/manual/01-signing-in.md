@@ -62,7 +62,7 @@ Changing your password signs you out on every other device; this one stays signe
 
 Open it from the menu under your name → **Profile**. It shows the name and email you sign in with, whether the email is verified, when your account was made and, for 82Brands staff, the system admin badge. **This session** shows when this sign-in ends by itself, and the browser and network it came from: if you don't recognise them, change your password in Settings → Security, which signs you out everywhere else.
 
-When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. The Google address must be one that was invited.
+When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. Choose the Google account with the same email address you sign in with here; another address isn't linked, and the page says so. You come back to your profile, which then shows **Linked with Google**.
 
 Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet (#501): your initials show, or the photo from your Google account if you linked one.
 
