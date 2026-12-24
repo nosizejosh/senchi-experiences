@@ -1,8 +1,8 @@
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
+import { and, asc, eq, like, isNotNull, isNull, sql } from 'drizzle-orm'
+import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { paymentNet } from '../../shared/utils/payments'
+import { paymentNet, tripTotal } from '../../shared/utils/payments'
 import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, splitRefund, type CancelPayment, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
 import { byHandMoney, chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
@@ -49,10 +49,10 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     policy: b!.policy?.refundTiers,
     launchTerms: b!.launchTerms,
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
-    totalPesewas: b!.totalPesewas,
+    totalPesewas: tripTotal(b!),
     discountPesewas: b!.discountPesewas,
     keptAlreadyPesewas,
-    lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null })),
+    lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null, inStay: !!l.stayOrderId })),
     payments: paid
     })
   }
@@ -138,6 +138,8 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       .where(sql`${bookingLine.bookingId} = ${b.id}::uuid and ${bookingLine.status} not in ('declined', 'cancelled')`)
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
+    // Refused in-stay items' money is in this refund (#66, D312): nobody is asked to send it again
+    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), like(moneyAttention.dedupeKey, 'in_stay_cant:%')))
     // What weather changes still owed back goes with these refunds (#642)
     if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []

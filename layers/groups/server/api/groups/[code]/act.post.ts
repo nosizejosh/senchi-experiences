@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
 import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
@@ -140,7 +140,7 @@ export default defineEventHandler(async (event) => {
     }
     case 'suggest': {
       if (g.plan.stops.some(s => s.product === a.product)) throw conflict('That\'s already in the plan.')
-      const [p] = await db.select({ slug: product.slug, name: product.name }).from(product).where(and(eq(product.slug, a.product), eq(product.status, 'published'))).limit(1)
+      const [p] = await db.select({ slug: product.slug, name: product.name }).from(product).where(and(eq(product.slug, a.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).limit(1)
       if (!p) throw bad('That isn\'t something I can add.')
       const open = await db.$count(groupSuggestion, and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'), eq(groupSuggestion.product, p.slug)))
       if (open) throw conflict('Someone has suggested that already.')
@@ -160,7 +160,7 @@ export default defineEventHandler(async (event) => {
       const already = await db.select({ id: groupQuestion.id, settledOption: groupQuestion.settledOption, withdrawnAt: groupQuestion.withdrawnAt, closesAt: groupQuestion.closesAt }).from(groupQuestion).where(and(eq(groupQuestion.groupId, g.id), eq(groupQuestion.stop, a.stop)))
       if (already.some(q => !q.settledOption && !q.withdrawnAt)) throw conflict('There\'s already a question on this stop. Settle it or take it back first.')
       const picked = a.kind === 'swap' && a.products?.length
-        ? await db.select({ slug: product.slug, label: product.name }).from(product).where(and(inArray(product.slug, a.products), eq(product.status, 'published')))
+        ? await db.select({ slug: product.slug, label: product.name }).from(product).where(and(inArray(product.slug, a.products), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
         : []
       if (a.kind === 'swap' && picked.length !== (a.products?.length ?? 0)) throw bad('Only things that are on sale can be put up against a stop.')
       const built = buildOptions(a.kind as GroupQuestionKind, stop, { times: a.times, products: picked })

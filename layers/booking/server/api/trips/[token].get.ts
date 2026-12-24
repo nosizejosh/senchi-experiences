@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { layoutRulesOf } from '../../../../catalogue/shared/utils/plannerRules'
 import { booking, bookingLine, product, theme } from '~~/server/database/schema'
 import { isSurprisePlan } from '../../utils/bookingView'
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   if (b.groupPlanId && await isSurprisePlan(b.groupPlanId)) throw notFound()
 
   const lines = await db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, status: bookingLine.status, arrival: bookingLine.arrival })
-    .from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))
+    .from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length

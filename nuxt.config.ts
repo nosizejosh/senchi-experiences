@@ -99,6 +99,8 @@ export default defineNuxtConfig({
     '/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     // The reminders' own worker (#246, D149): never from a cache, so a change reaches phones on their next check
     '/push/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
+    // The host app's own worker (#66, D311), the same way
+    '/host/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     '/manifest.webmanifest': { headers: { 'cache-control': 'no-cache' } }
   },
 

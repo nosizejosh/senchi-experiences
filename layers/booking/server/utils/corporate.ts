@@ -114,10 +114,10 @@ export async function getAccount(orgId: string, id: string) {
  */
 export async function tripsOf(orgId: string, accountId: string) {
   const r = await getAdminDB().execute(sql`
-    select b.code, b.on_date::text as on_date, b.status, b.total_pesewas, b.guests,
+    select b.code, b.on_date::text as on_date, b.status, b.total_pesewas - b.in_stay_pesewas as total_pesewas, b.guests,
       (b.team_budget is not null and b.split is not null) as team,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
-        from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null
+        from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
       + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
       b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
@@ -291,7 +291,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
   }
   const lines = (await tx.execute(sql`
     select l.label, l.on_date::text as on_date, l.units, l.unit_label, l.amount_pesewas, p.kind from booking_line l left join product p on p.id = l.product_id
-    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
+    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') and l.stay_order_id is null order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
   // The same split the booking keeps (refreshBookingTaxes), worked out under its own terms
   const terms = bookingTaxTerms(b.taxTerms)
   const split = taxBreakdown(lines.map(l => ({ kind: l.kind, amountPesewas: l.amount_pesewas })), b.discountPesewas, terms)
@@ -462,7 +462,8 @@ async function received(bookingId: string, payer: number | null = null) {
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
     payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer)))
   ])
-  const payments = payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))
+  // What a guest ordered in their flat is their own (#66), never the company's
+  const payments = (payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))).filter(p => !p.stayOrderId)
   // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
   const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
   return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas + transfers

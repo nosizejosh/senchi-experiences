@@ -3,7 +3,7 @@ import { booking, payment, paymentRefund, pushReminder, pushSubscription, theme 
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { pushAllowed, pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
@@ -63,9 +63,10 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
   let notSent = 0
   for (const b of rows) {
     try {
-      const money = bookingMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
+      const trip = tripMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
+      const money = bookingMoney(trip.payments, trip.refunds)
       // A booking on credit: bank transfers count as paid (#583, D254)
-      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
+      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: tripTotal(b), netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
       for (const r of remindersDue(rb, today, rules.pushDaysAhead)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)

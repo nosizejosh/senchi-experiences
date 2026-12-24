@@ -33,7 +33,7 @@
  * Usage: NUXT_DATABASE_URL=postgres://… node scripts/seed-catalogue.mjs
  * Prints counts only (no guest data exists in these tables).
  */
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,7 +61,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, testWalks: 0, scenes: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, inStay: 0, testWalks: 0, scenes: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -371,6 +371,37 @@ try {
     }
   }
 
+  // The in-stay menu and the flats' cards for testing (#66, D309): each made once, only on the menu, until stockUntil
+  if (testStays?.inStay && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+    for (const p of testStays.inStay.menu) {
+      const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
+      if (exists.rowCount) continue
+      const productId = randomUUID()
+      await client.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis, booking_mode, net_rate_pesewas, markup_percent,
+           guest_price_pesewas, rate_is_estimate, notice_hours, min_guests, max_guests, photos, rate_in_writing, terms_on_file, tested_on, in_stay, status)
+         VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, 'instant', $8, $9, $10, true, $11, $12, $13, '[]', true, true, current_date, 'only', 'published')`,
+        [productId, host.id, p.slug, p.kind, p.name, p.description, p.priceBasis, p.netRatePesewas, p.markupPercent, p.guestPricePesewas, p.noticeHours, p.minGuests, p.maxGuests]
+      )
+      for (const r of p.rules) {
+        await client.query(
+          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES ($1, $2, $3, $4, $5, $6, current_date)',
+          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot]
+        )
+      }
+      count.inStay += 1
+    }
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    for (const u of testStays.inStay.units) {
+      const res = await client.query(
+        `INSERT INTO stay_unit (id, organization_id, product_id, label, code) SELECT $1, organization_id, id, $2, $3 FROM product WHERE organization_id = $4 AND slug = $5
+         ON CONFLICT (product_id) DO NOTHING`,
+        [randomUUID(), u.label, Array.from({ length: 12 }, () => alphabet[randomInt(alphabet.length)]).join(''), host.id, u.product]
+      )
+      count.inStay += res.rowCount
+    }
+  }
+
   // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
   if (stockLive) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
@@ -404,5 +435,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}; test walks ${count.testWalks}; look-around places on ${count.scenes}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}; in-stay menu and cards ${count.inStay}; test walks ${count.testWalks}; look-around places on ${count.scenes}`)
 }

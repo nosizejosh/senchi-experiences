@@ -9,7 +9,7 @@
  * email. Off until NUXT_WEATHER_USER_AGENT is set: MET Norway's terms need an
  * identifying User-Agent with a contact.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, hold, member, partnerProfile, product, scheduleException, scheduleRule, slot, user as userTable } from '~~/server/database/schema'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -158,6 +158,8 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
       (l.supplier_organization_id is not null) as answerable
     from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
     where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
+      -- An in-stay order isn't a stop of the trip: the host does it or refunds it (#66, D312)
+      and l.stay_order_id is null
       and p.outdoors and p.lat is not null and (p.weather_rain_mm is not null or p.weather_wind_kmh is not null)
       and l.start_time <> '' and l.on_date between ${day}::date and (${day}::date + 7)
       -- Only stops due a look come back, so a busy week never pushes later ones out of the batch
@@ -236,7 +238,7 @@ const GOING_AHEAD = ['awaiting_partner', 'confirmed', 'balance_due', 'paid']
 export async function guestWeatherChoice(b: { id: string, organizationId: string, code: string, status: string }, stop: { product: string, day: number }, choice: { keep: true } | { to: string }, now = new Date()) {
   if (!GOING_AHEAD.includes(b.status)) throw new BookingError(409, 'This booking isn\'t going ahead, so nothing can move.')
   const db = getAdminDB()
-  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day))).limit(1)
+  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day), isNull(bookingLine.stayOrderId))).limit(1)
   if (!l || l.status === 'cancelled' || l.status === 'declined') throw new BookingError(404, 'That stop isn\'t on this booking.')
   if ('keep' in choice) {
     await db.update(bookingLine).set({ weatherKeptAt: now }).where(eq(bookingLine.id, l.id))

@@ -61,7 +61,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     .leftJoin(trail, eq(trail.productId, product.id))
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-    .where(eq(product.status, 'published'))
+    .where(and(eq(product.status, 'published'), ne(product.inStay, 'only')))
     .orderBy(asc(product.name), asc(product.createdAt))
 
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)

@@ -18,8 +18,11 @@ const { profile } = useOrgProfile()
       Rules each host chooses for its own bookings. Until you save your own, you follow the platform's (82Brands' System). A booking or ask keeps the rules it was made under.
     </p>
     <template v-if="profile?.isHost">
-      <AdminRuleSettings group="host-bookings" :host="slug" />
+      <template group="host-bookings">
+      <AdminRuleSettings :host="slug" />
       <AdminRuleSettings group="partner-answers" :host="slug" />
+      <AdminRuleSettings group="in-stay" :host="slug" />
+    </template>
     </template>
     <p v-else-if="profile" class="text-sm text-muted">Only hosts have booking rules.</p>
   </div>

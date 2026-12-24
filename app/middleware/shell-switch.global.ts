@@ -10,7 +10,9 @@ export default defineNuxtRouteMiddleware((to, from) => {
   if (import.meta.server || to.path === from.path) return
   const wasGuest = from.meta.layout === 'guest'
   const isGuest = to.meta.layout === 'guest'
-  if (wasGuest !== isGuest && from.matched.length) return navigateTo(to.fullPath, { external: true })
+  // The host app (#66) is a shell of its own too
+  const shell = (layout: unknown) => layout === 'guest' || layout === 'host' ? layout : 'backoffice'
+  if (shell(from.meta.layout) !== shell(to.meta.layout) && from.matched.length) return navigateTo(to.fullPath, { external: true })
   // Page transitions only between guest pages (#113, D95): the back office changes page at once
   to.meta.viewTransition = isGuest && wasGuest
 })

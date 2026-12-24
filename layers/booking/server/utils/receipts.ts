@@ -117,7 +117,8 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
  */
 async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$inferSelect, payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>): Promise<ReceiptInput['team']> {
   const t = b.teamBudget
-  if (!t) return null
+  // An order in the flat is the guest's own, whoever pays for the trip (#66)
+  if (!t || pay.stayOrderId) return null
   const [payer] = await getAdminDB().select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
   // A trip the host linked to a company record goes by the record's name as it is now (#614, D253)
   const [linked] = b.corporateAccountId ? await getAdminDB().select({ name: corporateAccount.name }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
@@ -125,7 +126,7 @@ async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$infer
   if (!payer?.isOrganiser) return { ...base, payer: 'person' }
   // The company's payments before this one (by when they were paid, and never what was sent back as extra, #690) used up that much of the allowances
   const at = (p: typeof payment.$inferSelect) => (p.paidAt ?? p.createdAt).getTime()
-  const before = ownedAmounts(payments, refunds).filter(p => p.payerId === pay.payerId && p.status === 'success' && p.id !== pay.id && at(p) <= at(pay)).reduce((n, p) => n + p.amountPesewas, 0)
+  const before = ownedAmounts(payments, refunds).filter(p => p.payerId === pay.payerId && !p.stayOrderId && p.status === 'success' && p.id !== pay.id && at(p) <= at(pay)).reduce((n, p) => n + p.amountPesewas, 0)
   return { ...base, payer: 'company', allowancesInThisPesewas: t.allowancesPesewas == null ? pay.amountPesewas : t.allowancesPesewas - before }
 }
 
@@ -168,6 +169,7 @@ async function receiptInput(
     cancellationCharge: charged,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
+    inStayOrder: !!pay.stayOrderId,
     goingBackPesewas: back?.amountPesewas ?? null,
     // Held, for a weather change, and not left for a person: a part waiting for the others' (#642, D288)
     waitingPart: kind === 'payment' && !!pay.weatherChangeId && !!pay.refundHeldAt && await isWaitingPart(db, pay.weatherChangeId, pay.id),

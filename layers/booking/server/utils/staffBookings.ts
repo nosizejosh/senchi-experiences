@@ -4,6 +4,7 @@ import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAtt
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { todayOrders } from './inStayHost'
 import { staffChanges } from './weatherChanges'
 import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
@@ -155,7 +156,7 @@ export async function todayForHost(organizationId: string, now = new Date()) {
   for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
   // The host's own, else System → Bookings' (#657, #674): when a quote request is late, and how soon a balance shows
   const { quoteLateHours, balanceAheadDays } = await rulesNow(HOST_BOOKING_RULES, organizationId)
-  return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays })
+  return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
 }
 
 /**

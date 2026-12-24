@@ -6,7 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney, ownedPayments } from '../../shared/utils/payments'
+import { bookingMoney, tripMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -19,6 +19,7 @@ import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentExtra, changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStayOrders'
 import { changesOwedBack } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
@@ -128,6 +129,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 
     // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
     if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, coversRest: pay.coversRest, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
+    // An order from the flat (#66, D310): it joins the booking only here, after Paystack's own record agreed
+    if (pay.stayOrderId) return await settleOrderPayment(tx, b, { id: pay.id, stayOrderId: pay.stayOrderId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
 
@@ -147,6 +150,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
   const back = await refundIfOwed(p.id)
+  // The host's phones hear of a paid order at once (D311); the minute job tells any this missed
+  if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
   if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
@@ -217,7 +222,17 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
     return { reason: 'late_payment' }
   }
-  const money = bookingMoney(payments, refunds)
+  // An in-stay order's payment (#66, D310): kept only by the order it paid; anything else (paid after its places went, or twice) goes back in full
+  if (pay.stayOrderId) {
+    if (!await orderPaymentRefund(db, pay)) return null
+    await refundPayment(pay.id, { reason: 'late_payment' })
+    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', inStay: true }) })
+    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for an in-stay order that had ended (its time ran out and its places went) or was already paid, so it was refunded in full (late_payment).' })
+    return { reason: 'late_payment' }
+  }
+  // The trip's own money: in-stay orders are paid, kept and refunded by themselves (D310)
+  const trip = tripMoney(payments, refunds)
+  const money = bookingMoney(trip.payments, trip.refunds)
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
@@ -233,10 +248,10 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   }
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
-  const keep = ended ? 0 : (b!.totalPesewas ?? 0)
+  const keep = ended ? 0 : (b!.totalPesewas ?? 0) - b!.inStayPesewas
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
-  const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id)) : 0
+  const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id && !p.stayOrderId)) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
   let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined

@@ -1,9 +1,8 @@
-import { ECDH } from 'node:crypto'
 import { and, count, eq, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, pushSubscription } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { pushEndpointAllowed, pushSettings, sameSite } from '~~/server/utils/push'
+import { pushEndpointAllowed, pushSettings, sameSite, validPhoneKey } from '~~/server/utils/push'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { TRIP_STATUSES } from '../../../../shared/utils/tripCard'
@@ -19,17 +18,6 @@ const body = z.object({
     })
   })
 })
-
-/** The phone's key must be a real P-256 point, or every push to it would fail */
-function validPhoneKey(k: string) {
-  try {
-    ECDH.convertKey(k.replace(/=+$/, ''), 'prime256v1', 'base64url', 'base64url', 'uncompressed')
-    return true
-  }
-  catch {
-    return false
-  }
-}
 
 /** At most this many phones per booking: the organiser and a few of the group */
 export const PHONES_PER_BOOKING = 6

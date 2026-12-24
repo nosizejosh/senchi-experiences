@@ -4,7 +4,7 @@ import { getAdminDB } from './db-admin'
 
 /** Addresses no organisation may take: the app's own pages, and names that would pass for 82Brands (#68) */
 export const RESERVED_SLUGS = [
-  'accept-invitation', 'admin', 'api', 'app', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'lab', 'live', 'login', 'logout', 'mcp',
+  'accept-invitation', 'admin', 'api', 'app', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'host', 'in', 'lab', 'live', 'login', 'logout', 'mcp',
   'memories',
   'near', 'official', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
   'trail', 'trip', 'upgrade', 'www'

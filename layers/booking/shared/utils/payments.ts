@@ -15,6 +15,8 @@ export interface PaymentRow {
   status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
   /** Owed back in full and left for a person to refund (D268): counts as nothing until it is refunded */
   refundHeldAt?: Date | string | null
+  /** Paid for an in-stay order (#66, D310): never part of what the trip owes */
+  stayOrderId?: string | null
 }
 
 export interface RefundRow {
@@ -68,6 +70,19 @@ export function bookingMoney(payments: PaymentRow[], refunds: RefundRow[]) {
   return { paidPesewas: paid, refundedPesewas: refunded, refundPendingPesewas: pending, netPesewas: paid - refunded }
 }
 
+/**
+ * The trip's own payments and refunds, without in-stay orders' (#66, D310).
+ * What the trip owes is compared with `total − in-stay`: an order's money
+ * never pays a balance, and what the host still owes back for one is never
+ * taken for an overpaid trip.
+ */
+export function tripMoney<P extends { id: string, stayOrderId?: string | null }, R extends { paymentId: string }>(payments: P[], refunds: R[]): { payments: P[], refunds: R[] } {
+  const orders = new Set(payments.filter(p => p.stayOrderId).map(p => p.id))
+  return { payments: payments.filter(p => !orders.has(p.id)), refunds: refunds.filter(r => !orders.has(r.paymentId)) }
+}
+/** A booking's total without its in-stay orders */
+export const tripTotal = (b: { totalPesewas: number | null, inStayPesewas?: number | null }) => b.totalPesewas == null ? null : b.totalPesewas - (b.inStayPesewas ?? 0)
+
 export interface PayerShare {
   id: string
   number: number
@@ -114,11 +129,13 @@ export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (
  * as one still held for a person to refund does (D268), so it never lowers what the guest is asked for. Pass the booking's refunds for it.
  */
 export function nextCharge(
-  b: { totalPesewas: number | null, depositPesewas: number | null, status: string },
+  booking: { totalPesewas: number | null, inStayPesewas?: number | null, depositPesewas: number | null, status: string },
   payer: PayerShare,
-  payments: PaymentRow[],
-  refunds: RefundRow[] = []
+  allPayments: PaymentRow[],
+  allRefunds: RefundRow[] = []
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
+  const b = { ...booking, totalPesewas: tripTotal(booking) }
+  const { payments, refunds } = tripMoney(allPayments, allRefunds)
   if (b.totalPesewas == null || b.depositPesewas == null) return null
   const counted = ownedPayments(payments, refunds)
   const paidBy = (pred: (p: PaymentRow) => boolean) => counted.filter(p => p.status === 'success' && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)

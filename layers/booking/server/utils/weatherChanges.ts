@@ -17,7 +17,7 @@
  * short of one at the deadline, nothing changes and every part goes back. A
  * cheaper change shrinks every share and gives each payer back their own.
  */
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql, ne, isNull } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, groupPlan, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeBack, WeatherChangeEvent, WeatherChangePart, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -32,7 +32,7 @@ import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import { addDaysIso, splitPayment } from '../../../catalogue/shared/utils/quote'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
-import { bookingMoney, nextAttempt, paymentNet, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { bookingMoney, nextAttempt, paymentNet, paymentReference, receiptEmail, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { splitRefund } from '../../shared/utils/cancel'
 import { changeParts, sharesAfterChange, splitPaidInFull, withChanges } from '../../shared/utils/split'
 import { receiptSettings } from '../../shared/utils/receipt'
@@ -96,13 +96,14 @@ async function lineQuantity(db: Db | Tx, lineId: string, units: number | null): 
   return r?.q || units || 1
 }
 
-/** What's paid in, less refunds sent or on their way */
+/** What's paid in for the trip, less refunds sent or on their way; in-stay orders are paid and refunded by themselves (D310) */
 async function netPaid(db: Db | Tx, bookingId: string) {
   const [pays, refs] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  const m = bookingMoney(pays, refs)
+  const trip = tripMoney(pays, refs)
+  const m = bookingMoney(trip.payments, trip.refunds)
   return Math.max(0, m.netPesewas - m.refundPendingPesewas)
 }
 
@@ -121,7 +122,7 @@ interface Loaded { b: BookingRow, l: LineRow, outdoors: boolean, lat: number | n
 async function loadStop(db: Db | Tx, bookingId: string, stop: { product: string, day: number }): Promise<Loaded> {
   const [b] = await db.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
   if (!b) throw new BookingError(404, 'Booking not found')
-  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day))).limit(1)
+  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day), isNull(bookingLine.stayOrderId))).limit(1)
   if (!l || l.status === 'cancelled' || l.status === 'declined' || !l.productId) throw new BookingError(404, 'That stop isn\'t on this booking.')
   const [p] = await db.select({ outdoors: product.outdoors, lat: product.lat, lng: product.lng, minutes: product.durationMinutes, rain: product.weatherRainMm, wind: product.weatherWindKmh, kind: product.kind }).from(product).where(eq(product.id, l.productId)).limit(1)
   return { b, l, outdoors: !!p?.outdoors, lat: p?.lat == null ? null : Number(p.lat), lng: p?.lng == null ? null : Number(p.lng), minutes: p?.minutes ?? null, rain: p?.rain == null ? null : Number(p.rain), wind: p?.wind ?? null, kind: p?.kind ?? null }
@@ -170,7 +171,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const { b, l } = s
   const time = hhmm(l.startTime)
   const quantity = await lineQuantity(db, l.id, l.units)
-  const total = b.totalPesewas ?? 0
+  const total = tripTotal(b) ?? 0
   const paid = await netPaid(db, b.id)
   const partOf = shares === 'everyone' ? await organisersPart(db, b.id) : () => null
 
@@ -233,7 +234,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const candidates = rules.maxSwaps === 0
     ? []
     : await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
-        .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
+        .where(and(eq(product.organizationId, b.organizationId), and(eq(product.status, 'published'), ne(product.inStay, 'only')), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
         .orderBy(asc(product.createdAt)).limit(60)
   const refund = swapRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
   const seen = new Set(on.map(o => o.slug))
@@ -286,7 +287,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
     const o = offers.nextDay
     const p = offers.priced.get('next_day')
     if (!o || !p?.stop) throw new BookingError(409, offers.nextDayWhy ?? 'The next day isn\'t open for this stop any more.')
-    const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, netPaidPesewas: paid })
+    const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, netPaidPesewas: paid })
     roles.push({ organizationId: l.supplierOrganizationId ?? b.organizationId, role: 'stop' })
     if (o.extraNight && p.stayLineId) {
       const [stay] = await getAdminDB().select({ supplier: bookingLine.supplierOrganizationId }).from(bookingLine).where(eq(bookingLine.id, p.stayLineId)).limit(1)
@@ -295,7 +296,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
     row = {
       organizationId: b.organizationId, bookingId: b.id, lineId: l.id, kind: 'next_day', fromDate: l.onDate, fromTime: hhmm(l.startTime), toDate: o.toDate, toTime: o.toTime, toDay: o.toDay,
       extraNight: o.extraNight, stayLineId: o.extraNight ? p.stayLineId ?? null : null, quantity,
-      addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: b.totalPesewas ?? 0, totalAfterPesewas: money.totalAfterPesewas,
+      addedPesewas: o.addedPesewas, refundPesewas: o.refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: tripTotal(b) ?? 0, totalAfterPesewas: money.totalAfterPesewas,
       priced: { stop: p.stop, ...(p.stay ? { stay: p.stay } : {}) }, suppliers: []
     }
   }
@@ -303,12 +304,12 @@ export async function askChange(bookingId: string, stop: { product: string, day:
     const o = offers.swaps.find(s => s.product === choice.product)
     const p = offers.priced.get(`swap:${choice.product}`)?.swap
     if (!o || !p) throw new BookingError(409, 'That swap isn\'t open any more. Pick another.')
-    const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: o.pricePesewas, refundPesewas: o.refundPesewas, netPaidPesewas: paid })
+    const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: o.pricePesewas, refundPesewas: o.refundPesewas, netPaidPesewas: paid })
     roles.push({ organizationId: p.supplierId ?? b.organizationId, role: 'swap' })
     row = {
       organizationId: b.organizationId, bookingId: b.id, lineId: l.id, kind: 'swap', fromDate: l.onDate, fromTime: hhmm(l.startTime), toDate: l.onDate, toTime: o.toTime, toDay: l.day,
       swapProductId: p.productId, swapProductSlug: choice.product, swapLabel: o.label, quantity,
-      addedPesewas: o.pricePesewas, refundPesewas: o.refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: b.totalPesewas ?? 0, totalAfterPesewas: money.totalAfterPesewas,
+      addedPesewas: o.pricePesewas, refundPesewas: o.refundPesewas, differencePesewas: money.differencePesewas, totalBeforePesewas: tripTotal(b) ?? 0, totalAfterPesewas: money.totalAfterPesewas,
       priced: { swap: p }, suppliers: []
     }
   }
@@ -402,7 +403,7 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   const refund = c.kind === 'swap'
     ? swapRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, launchTerms: b.launchTerms ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 }, rules)
     : c.refundPesewas
-  const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
+  const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
   const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime, rules)
   if (!until) return end('day_started')
   const needs = changeNeeds(c, b)
@@ -513,9 +514,9 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   const paid = await netPaid(tx, b.id)
   const total = Math.max(100, (b.totalPesewas ?? 0) + c.differencePesewas)
   const shares = b.split ? await moveShares(tx, b, c, total) : null
-  const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - total)) : 0
-  const split = splitPayment(total, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
-  const status = (shares ? shares.paidInFull : paid - owedBack >= total) ? 'paid' : b.status === 'paid' ? 'confirmed' : b.status
+  const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - (total - b.inStayPesewas))) : 0
+  const split = splitPayment(total - b.inStayPesewas, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
+  const status = (shares ? shares.paidInFull : paid - owedBack >= total) - b.inStayPesewas ? 'paid' : b.status === 'paid' ? 'confirmed' : b.status
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
@@ -826,7 +827,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     if (!['confirmed', 'balance_due', 'paid', 'completed'].includes(bs!.status)) throw new BookingError(409, 'The booking has ended, so its cancellation decided what goes back.')
     const [pays, refs] = await Promise.all([tx.select().from(payment).where(eq(payment.bookingId, b0.id)), tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b0.id))])
     // Paid in shares (#642, D288): each payer's own money, as worked out when it applied
-    const shares = c.backs ? c.backs.map(x => ({ id: x.paymentId, reference: pays.find(p => p.id === x.paymentId)!.reference, amountPesewas: Math.min(x.amountPesewas, paymentNet(pays.find(p => p.id === x.paymentId)!, refs).refundable) })).filter(x => x.amountPesewas > 0) : splitRefund(c.backPesewas, pays.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refs).refundable, payerId: p.payerId })))
+    const shares = c.backs ? c.backs.map(x => ({ id: x.paymentId, reference: pays.find(p => p.id === x.paymentId)!.reference, amountPesewas: Math.min(x.amountPesewas, paymentNet(pays.find(p => p.id === x.paymentId)!, refs).refundable) })).filter(x => x.amountPesewas > 0) : splitRefund(c.backPesewas, tripMoney(pays, refs).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refs).refundable, payerId: p.payerId })))
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
     const prepared: Array<{ reference: string, amount: number, p: PreparedRefund }> = []
     for (const s of shares) prepared.push({ reference: s.reference, amount: s.amountPesewas, p: await prepareRefund(tx, s.id, { amountPesewas: s.amountPesewas, reason: 'admin', userId: by.userId }) })

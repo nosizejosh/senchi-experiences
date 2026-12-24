@@ -113,6 +113,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // QR cards in the flats and what guests order from them (#66, D309)
+  label: 'In-stay ordering',
+  icon: 'i-lucide-qr-code',
+  to: `/admin/${tenantSlug.value}/in-stay`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   // Monthly totals by occasion for Money OS (#47, D125)
   label: 'Reports',
   icon: 'i-lucide-chart-column',

@@ -8,6 +8,7 @@ import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/t
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
 import { changesForBooking } from './weatherChanges'
+import { bookingInStay } from './inStayOrders'
 import { splitDueNow } from './splitPayment'
 import { owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
@@ -96,6 +97,8 @@ export async function bookingView(id: string) {
       amountPesewas: l.amountPesewas,
       bookingMode: l.bookingMode,
       status: l.status,
+      /** Ordered in the flat (#66, D310): on the bill and under In your flat, not in the day */
+      inStay: l.stayOrderId != null,
       /** The partner is asked to confirm this stop (#38) */
       asked: l.asked,
       /** When the partner must answer by; then the booking is refunded in full (D80) */
@@ -121,6 +124,8 @@ export async function bookingView(id: string) {
       const l = lines.find(x => x.id === lineId)
       return { ...c, product: l?.productSlug ?? '', day: l?.day ?? 0, label: l?.label ?? '' }
     }),
+    /** In-stay orders (#66, D310), and where the phone that booked can order: only while they are staying in a flat with a card */
+    inStay: await bookingInStay(b),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
@@ -133,6 +138,8 @@ export async function bookingView(id: string) {
       purpose: p.purpose,
       amountPesewas: p.amountPesewas,
       status: p.status,
+      /** Paid for an in-stay order, not the trip (#66) */
+      inStay: p.stayOrderId != null,
       paidAt: p.paidAt,
       /** The booker's own attempt (payer 1), so the page waits only for theirs and names no other payer (#624) */
       byBooker: (parseReference(p.reference)?.payer ?? 1) === 1,

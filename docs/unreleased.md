@@ -136,6 +136,11 @@ How to write it:
 **Platform** <!-- for: sys-admin -->
 - System → Planner has a **Treasure trails** card (D306).
 
+**In the flats** <!-- for: tester, host -->
+- **Order from a QR card.** Guests staying in a flat scan its card and order breakfast, dinner, a celebration or a car, and pay there and then. They see each step until it's done, and get their money back for anything you can't do. Turn on a flat's card and choose the menu in **In-stay ordering** (#66).
+- **The host app.** Today on your phone at `/host/<your organisation>`: new orders, arrivals and departures. It opens with no signal, keeps your taps and sends them when the signal returns (#66).
+- **Orders from the flats** on Home: what guests ordered, red when nobody has seen it, and money to send back.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
@@ -143,6 +148,7 @@ How to write it:
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
 - [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): A, B, C, D, E, F, G (new)
 
 **Retest**
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new)

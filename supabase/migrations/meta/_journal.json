@@ -694,6 +694,13 @@
       "when": 1798126971786,
       "tag": "0098_treasure_trail",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798126990666,
+      "tag": "0099_in_stay",
+      "breakpoints": true
     }
   ]
 }

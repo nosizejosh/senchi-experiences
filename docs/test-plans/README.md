@@ -67,6 +67,7 @@ As the owner, the day after P1's trip.
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 57 |
 | `host-brand.md` | Senchi test plan: host brand | 18 |
 | `host-sign-up.md` | Senchi test plan: host sign-up | 28 |
+| `in-stay.md` | Senchi test plan: in-stay ordering | 36 |
 | `memories.md` | Senchi test plan: memories | 57 |
 | `motion-media.md` | Senchi test plan: motion and media | 53 |
 | `near-you.md` | Senchi test plan: near you | 35 |

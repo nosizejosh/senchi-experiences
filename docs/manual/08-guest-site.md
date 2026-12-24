@@ -127,6 +127,10 @@ For outdoor stops with a place and the partner's lines set (Catalogue, a product
 
 From the trip's first day to the day after its last, the guest's booking page leads with **Now** instead of Next up (#132, D204 to D207): what is happening, how long, and who to call, from the partners' taps ("about 40 minutes, as Senchi Transfers told me at 06:20"), never a map. Under it are the next stops with the time until each, and **See the whole day** (the day against the sky with a Now line and each stop's status). At a meeting place the guest taps **I'm here**, or turns on **Tell me when I arrive** so the phone notices within 300 m (System → Reminders); their location never leaves the phone. **Let family follow along** makes a link family open with no sign-in: the guest's first name, the stops and times and where the day is, nothing else, until the end of the day after the trip or until they stop it. A surprise can't be shared. Partners tap from their Home (see Partners, On the day).
 
+## In the flat
+
+A guest staying in a flat with a card can order from their phone and pay there and then ([37 In-stay ordering](37-in-stay-ordering.md)). Their booking page shows **In your flat**, with what they ordered and the way to the menu.
+
 ## Sign-ups
 
 A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.

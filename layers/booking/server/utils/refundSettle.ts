@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
-import { booking, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, payment, paymentRefund, stayOrderItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney } from '../../shared/utils/payments'
@@ -21,6 +21,8 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
     await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
+    // An in-stay item's refund that failed is owed again (#66, D312): Today asks for it, and the guest isn't told it's on its way
+    if (status === 'failed') await tx.update(stayOrderItem).set({ refundId: null }).where(eq(stayOrderItem.refundId, r.id))
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
