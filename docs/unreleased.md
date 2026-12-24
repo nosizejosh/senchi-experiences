@@ -35,8 +35,7 @@ How to write it:
 
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D285).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4339afa8).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4c4c2724).
 
 **Companies on credit** <!-- for: tester, host -->
 - While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D286).
@@ -107,7 +106,7 @@ How to write it:
 **Inbox** <!-- for: tester, host -->
 - The sample mail is gone. Inbox will show guests' WhatsApp chats that need a person, once WhatsApp is switched on. Until then messages go by text and email as before. ([35 WhatsApp](manual/35-whatsapp.md))
 
-**Platform**
+**WhatsApp** <!-- for: sys-admin -->
 - WhatsApp is built and switched off: booking messages, reminders, partners' Yes and No, and guests' chats (#43, #507, #61). System → Reminders shows its state, the templates and when messages go.
 
 **A dark back office** <!-- for: tester, host, partner -->
@@ -122,18 +121,18 @@ How to write it:
 - **Retest:**
   - [Senchi test plan: back office](test-plans/back-office.md): Q (new)
 
-**For guests** <!-- for: tester, host, partner -->
+**Treasure trails and Look around** <!-- for: tester, host, partner -->
 - **Treasure trails:** an experience can have stories and viewpoints hidden along the way. **See the trail**, then **Start looking**: your phone shows where they are and each opens when you reach it. The view closes while you walk, and the camera goes off near water. Without the camera it's a ring that turns with you. **Practise where you are** works anywhere: try it on the experience called Guided gorge walk, a made-up test trail (#128).
 - **Share what you found:** **Record** makes a short clip with no sound. It stays on your phone until you share it, save it or add it to your group's album (#129).
 - **Look around before you book:** turn round inside a photo of the place. The test ones are ordinary wide photos and say so (#137).
 - **Near me**, **Tell me when I arrive** and talking to the planner work in Chrome again: our own setting was blocking them (#705).
-- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-d817eacf).
+- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-4c4c2724).
 
 **For hosts and partners** <!-- for: host, partner -->
 - **Treasure trails** in a partner's menu, and **Treasure trail** on a product's page: write the trail, standing at each spot; the host publishes it once someone has walked it (#128).
 - **Look around** on a product's page: up to 6 places, from a 360 photo, a phone panorama or a wide photo (#137).
 
-**Platform** <!-- for: sys-admin -->
+**Treasure trails, for the platform** <!-- for: sys-admin -->
 - System → Planner has a **Treasure trails** card (D306).
 
 **In the flats** <!-- for: tester, host -->
