@@ -782,6 +782,11 @@ jobs:
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"partnerType":"photographer"}}' $KP; [ "$code" = 200 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"partnerType":"florist"}}' $KP; [ "$code" = 400 ]
           check -b /tmp/cj $KP; [ "$(jq -r .profile.partnerType /tmp/body)" = photographer ]
+          # ...and no occasion names or promises an add-on nobody sells yet
+          for t in romantic-weekend team-day-out; do
+            check $H/api/themes/$t; [ "$code" = 200 ]; jq -e '((.addOns | index("photographer")) or (.addOns | index("branded-banner"))) | not' /tmp/body > /dev/null
+            nogrep -qi 'photograph\|branded banner' <(jq -c '.content.faqs // .content' /tmp/body)
+          done
           echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
           A=$H/api/admin/audit-logs
           check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
