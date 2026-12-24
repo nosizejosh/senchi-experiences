@@ -92,5 +92,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [53 The AI concierge: the talk bar, the tools, the model, the cap, the model test](code/53-concierge.md)
 - [54 Weather changes: the next day or an indoor swap, priced, held, paid or refunded](code/54-weather-changes.md)
 - [55 Business rules: every number the business could want different, where it lives, and the batches that make each a setting](code/55-business-rules.md)
+- [56 Channel calendars: Airbnb, Booking.com and others read and given by iCal, and nights sold twice](code/56-channel-calendars.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

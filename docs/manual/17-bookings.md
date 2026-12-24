@@ -170,6 +170,18 @@ The guest may also ask, before the stop's day, to move it to the next day (on a 
 
 An ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**.
 
+### Channel calendars
+
+The same page has the rules for calendars shared with Airbnb, Booking.com and other channels ([Channels](09-catalogue.md#channels), #65). They apply from the next read.
+
+| Rule | Platform's (by default) | Range |
+| --- | --- | --- |
+| Read each channel's calendar every | 15 minutes | 5 to 180, in fives |
+| Read it again before a booking when older than | 5 minutes | 1 to 60 |
+| Nights kept off the channels, from tonight | 1 (tonight) | 0 to 7 |
+| Tell us when a calendar can't be read for | 6 hours | 1 to 72 |
+| Tell us when a channel stops reading ours for | 24 hours | 6 to 168 |
+
 ## Cancelling
 
 **Cancel the booking** asks why:

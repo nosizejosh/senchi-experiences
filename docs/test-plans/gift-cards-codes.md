@@ -205,3 +205,47 @@ Gift cards by month (#538, D227). Run in a month where you've done sections B to
 
 **Expected:** Refused (403).
 
+
+## J. Founding guests
+
+Invitations for the first weeks: 25% off the host's own rooms, one booking each (#65, D282). `scripts/founding-check.mjs` checks the money and the cap. Use F2, a flat for two (a Senchi test listing: GH₵704 a night, Sunday to Thursday). **W** is a free Monday at least three weeks away.
+
+### J1. It needs a first night · 3 min · sysadmin
+**Steps:** System → Gift cards and codes → **Settings** → **Founding guests**: turn on **Accept founding guest codes**, **Review and save** with the reason "test round". Then set **First night** to the Saturday before W and **Stays, at most** to 2, and save again.
+
+**Expected:** The first save is refused: choose the first night before turning it on. The second saves.
+
+### J2. Never for a review · 2 min · sysadmin
+**Steps:** Change **What we ask in return** to "An honest Google review." and save.
+
+**Expected:** Refused: don't ask for a review in return for money off.
+
+### J3. Make invitations · 3 min · sysadmin
+**Steps:** **Founding guests** tab → **Make invitations**, 3, reason "test round".
+
+**Expected:** Three codes starting **FOUND** to copy. The list shows them as **not used**, and **Founding stays taken** is 0 of 2. They aren't on the Offer codes tab.
+
+### J4. A quarter off the room, nothing else · 6 min · sysadmin
+**Steps:** Plan Stay by the Volta for 2 people from W, 2 nights, with F2 alone. On the Book sheet, type the first code in small letters.
+
+**Expected:** GH₵1,408.00, less **GH₵352.00**, total **GH₵1,056.00**, and "In return:" with what we ask. Add a boat trip or a meal: the code still takes GH₵352.00 off.
+
+### J5. Outside its weeks, and with no room · 4 min · sysadmin
+**Steps:** Type the code on a trip from the Monday before the first night. Then on a day out with no stay.
+
+**Expected:** The first says which dates it is for. The second: "That code takes money off one of our own rooms, and there isn't one on this trip." The price is without it both times.
+
+### J6. One booking each · 6 min · sysadmin
+**Steps:** Book J4's trip and pay. Open the booking page. Then try the same code on another date.
+
+**Expected:** The booking page shows the code, GH₵352.00 off and "As a founding guest:" with what we ask. The second time, the code has been used up. On the Founding guests tab the code is **used by** the booking's code, and 1 of 2 stays are taken.
+
+### J7. The cap · 6 min · sysadmin
+**Steps:** Book another trip in the weeks with the second code. Then try the third code.
+
+**Expected:** The second books. The third has been used up, though nobody used it: 2 of 2 stays are taken.
+
+### J8. Turn one off · 2 min · sysadmin
+**Steps:** Set **Stays, at most** to 24 and save. **Turn off** the third code with a reason, then type it on a trip.
+
+**Expected:** "That code isn't one I know." Turn it on again and it works.
