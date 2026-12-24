@@ -16,6 +16,13 @@ How to write it:
 - F2 and F3 (test listings) now cost GH₵704 a night, GH₵880 on Friday and Saturday nights and GH₵1,115 on peak dates.
 - Partners are paid each night at the rate it had when the guest booked.
 
+**A suite sold whole or as its rooms** <!-- for: tester, host -->
+- A stay can be part of another: Catalogue → the room → Part of another stay. Booking the suite takes its rooms for those nights, and booking a room takes the suite ([Catalogue](manual/09-catalogue.md)).
+- Nights already sold now say they're full in the planner, on Stays, in suggestions and to assistants, not only when a guest books.
+- A paid quote now takes its stay's nights.
+- New test listings: F4, F5 (the garden suite), F5a and F5b, in place of the F4 garden flat and the Compact studio.
+
 **Retest**
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), R, T, U, W, AL
+- [Senchi test plan: bookings and payments](test-plans/booking-payment.md): A, J, K, O
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B

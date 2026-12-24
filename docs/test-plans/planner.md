@@ -1171,17 +1171,17 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R0. Test data, after the PR is merged and develop has deployed · 4 min · guest
 **Steps:** Test data, after the PR is merged and develop has deployed. Open the Stays door, 1 night, 2 people.
 
-**Expected:** Five new stays from **Senchi Retreat** besides the test lodges: **F1, the big flat** GH₵1,877, **F2, a flat for two** GH₵880, **F3, a flat for two** GH₵880 (a Saturday night, #209), **F4, the garden flat** GH₵1,173 and **Studio, for one**, which says "Sleeps one, so it can't take 2 of you." rather than Full (#210). Each description ends "Test listing; opens 2028."
+**Expected:** Seven stays from **Senchi Retreat** besides the test lodges, on a Saturday night (#209, #274): **F1, the big flat** GH₵1,877; **F2, a flat for two**, **F3, a flat for two**, **F4, a quiet flat for two**, **F5a, the garden studio** and **F5b, the deck studio** GH₵880 each; and **F5, the garden suite** GH₵1,525. Each description ends "Test listing; opens 2028."
 
 ### R1. One person, quiet, on a budget · 4 min · guest
 **Steps:** One person, quiet, on a budget.
 
-**Expected:** Open `/plan/lake-day-out`, tap **−** once so Who is **1**, then tap **Light** and **Quiet**. Under the day expect **Make it a night?** with **Studio, for one**, Senchi Retreat, GH₵411, and "I'd pick this: quiet, sleeps one, the lightest price I have, made for this kind of trip." (It says **Or stay the night?** only when the day gets home after 21:00.)
+**Expected:** Open `/plan/lake-day-out`, tap **−** once so Who is **1**, then tap **Light** and **Quiet**. Under the day expect **Make it a night?** with **F5a, the garden studio**, Senchi Retreat, GH₵880, and "I'd pick this: quiet, sleeps 2, made for this kind of trip." (It says **Or stay the night?** only when the day gets home after 21:00.)
 
 ### R2. Tap Stay the night · 2 min · guest
 **Steps:** Tap **Stay the night**.
 
-**Expected:** The studio added at check-in, a **Nights 1** control on the pass, the drive home moved to the next morning, and the studio's card saying "I picked it: …" with GH₵411.
+**Expected:** The studio added at check-in, a **Nights 1** control on the pass, the drive home moved to the next morning, and the studio's card saying "I picked it: …" with GH₵880.
 
 ### R3. A team of 10: open /plan/team-day-out (Who starts at 10) · 3 min · guest
 **Steps:** A team of 10: open `/plan/team-day-out` (Who starts at 10).
@@ -1196,7 +1196,7 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R5. Tap F1's card · 4 min · guest
 **Steps:** Tap F1's card.
 
-**Expected:** In the sheet expect "I picked it: sleeps all 10 between them, the lowest price that fits." and **Other places that sleep all of you**, in this order: F1, the big flat and F3, a flat for two (GH₵2,581 in all); Riverside room with breakfast (GH₵3,815 in all, "5 rooms sleep all 10"); F1, the big flat and F4, the garden flat (GH₵3,050 in all); Family room for three (GH₵4,224 in all, "4 rooms sleep all 10").
+**Expected:** In the sheet expect "I picked it: sleeps all 10 between them, the lowest price that fits." and **Other places that sleep all of you**, starting with F1 and F3, F1 and F4, F1 and F5a, and F1 and F5b (GH₵2,757 in all each), then Riverside room with breakfast (GH₵3,815 in all, "5 rooms sleep all 10") and F1 with F5, the garden suite (GH₵3,402 in all). Nowhere F5 together with F5a or F5b: they are the same rooms (#274).
 
 ### R6. Tap F1, the big flat and F3, a flat for two · 3 min · guest
 **Steps:** Tap **F1, the big flat and F3, a flat for two**.
@@ -1206,7 +1206,7 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R7. Now tap + so Who is 11 · 3 min · guest
 **Steps:** Now tap **+** so Who is **11**.
 
-**Expected:** "That stay can't sleep all 11 of you then, so I picked F1, the big flat and F4, the garden flat: sleeps all 11 between them, the lowest price that fits.", two stays (8 and 3) and the total GH₵3,050 so far for 11.
+**Expected:** "That stay can't sleep all 11 of you then, so I picked F1, the big flat and F5, the garden suite: sleeps all 11 between them.", two stays (8 and 3) and the total GH₵3,402 so far for 11.
 
 ### R8. A stay occasion · 3 min · guest
 **Steps:** A stay occasion: open `/plan/romantic-weekend` (2 people, 2 nights).
@@ -1216,17 +1216,17 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R9. Tap A treat · 2 min · guest
 **Steps:** Tap **A treat**.
 
-**Expected:** "For 2, I picked F4, the garden flat: sleeps 4, made for this kind of trip. …" and GH₵2,346 for the 2 nights.
+**Expected:** "For 2, I picked F5, the garden suite: sleeps 6, made for this kind of trip. …" and GH₵3,050 for the 2 nights (Friday and Saturday at GH₵1,525).
 
 ### R10. Reload the page · 2 min · guest
 **Steps:** Reload the page.
 
-**Expected:** **A treat** still pressed and the garden flat still in the plan.
+**Expected:** **A treat** still pressed and the garden suite still in the plan.
 
 ### R11. Type quiet, on a budget in the box at the foot and send · 3 min · guest
 **Steps:** Type **quiet, on a budget** in the box at the foot and send.
 
-**Expected:** **Light** and **Quiet** pressed, **A treat** no longer pressed, and "For 2, I picked F2, a flat for two: quiet, sleeps 2, the lightest price I have, made for this kind of trip. …" (the studio sleeps one, so it isn't offered to two).
+**Expected:** **Light** and **Quiet** pressed, **A treat** no longer pressed, and "For 2, I picked F5a, the garden studio: quiet, sleeps 2. …" at GH₵1,760 for the 2 nights: it is the one marked Light.
 
 ### R12. Tap Quiet again to clear it · 2 min · guest
 **Steps:** Tap **Quiet** again to clear it.
@@ -1294,20 +1294,20 @@ The talk box on the home page (Tell me in your own words) and the planner's chan
 
 ## T. A studio for two, and minimum nights (#214, #215, PR #219)
 
-The studio now sleeps two but suits one, and stays can need a minimum number of nights by arrival day. The new test lodge **Weekend Cabins** (Cabin for two, GH₵939 a night) takes at least 2 nights when you arrive on a Friday or Saturday, and 1 on other days. Every expected result came from running the code. "This weekend" means the coming Saturday. After this PR, R0 and R11 read as noted at the end of this section.
+A stay can suit fewer than it sleeps (F5b, the deck studio, sleeps four with its sofa bed and suits two), and stays can need a minimum number of nights by arrival day. The new test lodge **Weekend Cabins** (Cabin for two, GH₵939 a night) takes at least 2 nights when you arrive on a Friday or Saturday, and 1 on other days. Every expected result came from running the code. "This weekend" means the coming Saturday.
 
 ### T0. Test data, after #211 and this PR are merged and develop has deployed · 4 min · backoffice
 **Steps:** Test data, after #211 and this PR are merged and develop has deployed.
 
-**Expected:** In the back office, Catalogue → **Cabin for two**: Max guests 2, **Min nights 1**, and two schedule rules, "Mon, Tue, Wed, Thu, Sun · 14:00 · 3 places" and "Fri, Sat · 14:00 · 3 places · at least 2 nights from these days". The studio is now **Compact studio**, Max guests 2.
+**Expected:** In the back office, Catalogue → **Cabin for two**: Max guests 2, **Min nights 1**, and two schedule rules, "Mon, Tue, Wed, Thu, Sun · 14:00 · 3 places" and "Fri, Sat · 14:00 · 3 places · at least 2 nights from these days". Catalogue → **F5b, the deck studio**: Max guests 4, **Best for** 2.
 
-### T1. Stays door, This weekend, 1 night, 2 people · 2 min · guest
-**Steps:** Stays door, **This weekend**, 1 night, 2 people.
+### T1. Stays door, This weekend, 1 night, 4 people · 2 min · guest
+**Steps:** Stays door, **This weekend**, 1 night, 4 people.
 
-**Expected:** **Compact studio**, GH₵411 for 1 night, 2 of you, with "Best for one, tight for two." and Make it a trip (it can be booked).
+**Expected:** **F5b, the deck studio**, GH₵880 for 1 night, 4 of you, with "Best for two, tight for four." and Make it a trip (it can be booked).
 
 ### T2. Same search · 2 min · guest
-**Steps:** Same search.
+**Steps:** Same search for 2 people.
 
 **Expected:** **Cabin for two** says "At least 2 nights when you arrive on a Saturday." with a **Make it 2 nights** button and no price.
 
@@ -1319,7 +1319,7 @@ The studio now sleeps two but suits one, and stays can need a minimum number of 
 ### T4. Change to 3 people · 2 min · guest
 **Steps:** Change to **3** people.
 
-**Expected:** Compact studio says "Sleeps up to 2, so it can't take 3 of you."
+**Expected:** F5a, the garden studio says "Sleeps up to 2, so it can't take 3 of you."
 
 ### T5. Back to 2 people, 2 nights, tap Make it a trip on the cabin · 5 min · guest
 **Steps:** Back to 2 people, 2 nights, tap **Make it a trip** on the cabin. The planner says "Here's your trip: cabin for two. Shape it however you like." Now tap **−** on Nights to make it 1.
@@ -1339,17 +1339,17 @@ The studio now sleeps two but suits one, and stays can need a minimum number of 
 ### T8. Open /plan/romantic-weekend (2 people, 2 nights) and tap Light · 3 min · guest
 **Steps:** Open `/plan/romantic-weekend` (2 people, 2 nights) and tap **Light**.
 
-**Expected:** "For 2, I picked Compact studio: best for one, tight for two, the lightest price I have. Tap it to see other places." The studio's card says "Riverside room with breakfast is GH₵704 more and roomier. Take it", and the stay is GH₵822 (2 nights × GH₵411).
+**Expected:** "For 2, I picked F5a, the garden studio: sleeps 2. Tap it to see other places." and the stay is GH₵1,760 (Friday and Saturday nights at GH₵880).
 
-### T9. Tap Take it · 2 min · guest
-**Steps:** Tap **Take it**.
+### T9. A tight stay names a roomier one · 3 min · guest
+**Steps:** Open `/plan/business-trip?stay=senchi-f5b&date=<a Tuesday three weeks ahead>&nights=1&guests=4`.
 
-**Expected:** "Riverside room with breakfast it is." and the room at GH₵1,526 for the 2 nights.
+**Expected:** GH₵704, and the deck studio's card says "F5, the garden suite is GH₵528 more and roomier." and **Take it**. Tap **Take it**: F5 at GH₵1,232 takes its place.
 
 ### T10. Without a spend · 2 min · guest
 **Steps:** Without a spend.
 
-**Expected:** `/plan/lake-day-out` with 2 people. **Make it a night?** offers **F2, a flat for two** (GH₵880, a Saturday night), not the studio. With 1 person it offers **Compact studio** (GH₵411), "just right for one".
+**Expected:** `/plan/lake-day-out` with 2 people. **Make it a night?** offers **F5a, the garden studio** (GH₵880, a Saturday night), "sleeps 2, made for this kind of trip". With 1 person it offers the same.
 
 ### T11. The cabin's own page (/experiences/test-weekend-cabin) · 2 min · guest
 **Steps:** The cabin's own page (`/experiences/test-weekend-cabin`).
@@ -1366,8 +1366,6 @@ The studio now sleeps two but suits one, and stays can need a minimum number of 
 
 **Expected:** Add a rule to a stay for one day with Min nights 2 (dates that don't overlap its other rules). The list shows "… · at least 2 nights from these days". Remove it.
 
-**Changes to section R from this PR:** R0, the studio is now **Compact studio**: at 2 people it shows GH₵411 with "Best for one, tight for two." R11, "quiet, on a budget" for two now picks **Compact studio**: "For 2, I picked Compact studio: quiet, best for one, tight for two, the lightest price I have. …" with "F2, a flat for two is GH₵586 more and roomier. Take it". R1 now reads "quiet, just right for one, the lightest price I have, made for this kind of trip".
-
 ## U. System → Suggestions: tuning the points (#216, PR #220)
 
 The points the planner gives when it picks a stay are now a setting. Sign in as a sys-admin and open **System → Suggestions**. Every expected result below came from running the code with #211 and #219 merged too. Keep the page's own date, the coming Saturday: on a Saturday the Weekend Cabins need 2 nights, so they're left out of 1-night trips.
@@ -1380,27 +1378,27 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 ### U2. Try a trip · 4 min · guest
 **Steps:** Try a trip.
 
-**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2. F3, a flat for two, +4; 3. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 4. F4, the garden flat, +2, GH₵1,173 ("2 empty beds −2").
+**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2 to 5. F3, F4, F5a and F5b, +4 each; 6. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 7. F5, the garden suite, +2, GH₵1,525 ("2 empty beds −2").
 
 ### U3. Set Spend to Light · 3 min · guest
 **Steps:** Set Spend to **Light**. 1.
 
-**Expected:** Compact studio, +2 points, GH₵411, "Best for one, tight for two, The lightest price I have", with badges "The spend asked for +3", "Tight −2" and "The host's own stay +1"; 2. F2, +1 ("1 band dearer than asked −3").
+**Expected:** 1. F5a, the garden studio, +7 points, GH₵880, with badges "Made for the occasion +3", "The spend asked for +3" and "The host's own stay +1"; 2. F2, +1 ("1 band dearer than asked −3").
 
-### U4. Still on Light, set A unit holding more than it suits to 6 · 3 min · guest
-**Steps:** Still on Light, set **A unit holding more than it suits** to **6**.
+### U4. Set A unit holding more than it suits to 0 · 3 min · guest
+**Steps:** Occasion Business trip, 4 people, Spend Any. Find F5b, the deck studio on its own (GH₵880): −1, with "Tight −2". Now set **A unit holding more than it suits** to **0**.
 
-**Expected:** The list re-ranks without saving: F2 +1 first, F3 +1, Riverside room −1, then Compact studio −2 ("Tight −6"). The card says "(not saved yet)", a "default 2" hint shows by that box, and **Save** lights up.
+**Expected:** The list re-ranks without saving: F5b goes to +1, just above F5, the garden suite, also +1 (the same points go to the lower price). The card says "(not saved yet)", a "default 2" hint shows by that box, and **Save** lights up.
 
 ### U5. Tap Undo changes · 2 min · guest
 **Steps:** Tap **Undo changes**.
 
-**Expected:** The box goes back to 2 and the studio is first again.
+**Expected:** The box goes back to 2 and F5b is back at −1.
 
 ### U6. Occasion Team day-out, 10 people, Spend Any · 3 min · guest
 **Steps:** Occasion Team day-out, 10 people, Spend Any.
 
-**Expected:** Set **Each extra unit put together** to **3**. Riverside room (5 rooms) goes to the top at −1, then F1 and F2 at −2 ("1 more unit put together −3"). Set it back to 1: F1 and F2 is first again at 0.
+**Expected:** Set **Each extra unit put together** to **3**. Riverside room (5 rooms) goes to the top at −1, then F1 and F2, F1 and F3, F1 and F4, F1 and F5a, F1 and F5b at −2 ("1 more unit put together −3"). Set it back to 1: F1 and F2 is first again at 0.
 
 ### U7. Save a change · 3 min · sysadmin
 **Steps:** Save a change: set A unit holding more than it suits to 3 and tap **Save**.
@@ -1408,9 +1406,9 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 **Expected:** A "Saved" toast saying "tight: 2 → 3", "Last saved" with the time, and Save greyed out again. In System → Audit Log, expect an entry `suggestions.weights.update`.
 
 ### U8. Within a minute, on the guest site, /plan/romantic-weekend with Light · 3 min · guest
-**Steps:** Within a minute, on the guest site, `/plan/romantic-weekend` with **Light**: still Compact studio (2 nights GH₵822).
+**Steps:** Within a minute, on the guest site, `/plan/romantic-weekend` with **Light**: still F5a, the garden studio (2 nights GH₵1,760).
 
-**Expected:** With tight at 3 it scores +1 against F2's −2, so the studio stays first. Back in System, tap **Back to the defaults** (the boxes change, the list re-ranks) and **Save**.
+**Expected:** It holds no more than it suits, so the change doesn't touch it. Back in System, tap **Back to the defaults** (the boxes change, the list re-ranks) and **Save**.
 
 ### U9. Signed in as someone who isn't a sys-admin (any host user),… · 2 min · sysadmin
 **Steps:** Signed in as someone who isn't a sys-admin (any host user), `/admin/82brands/system/suggestions` gives "Page not found".
@@ -1451,7 +1449,7 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 
 ## W. A stay's own page, photos and four stays to a row (#226, #227, #228, #232)
 
-After the pull request for #226 to #228 is merged and on staging. Use a laptop (at least 1280 wide) unless a test says phone. "This weekend" is the coming Saturday; the dates below are for Saturday 5 December, so read them for your own weekend. Prices are the test data's from section 0; the extra photos arrive with the seed that runs on deploy (F1 has 5, F2 4, F3 3, the studio 2).
+After the pull request for #226 to #228 is merged and on staging. Use a laptop (at least 1280 wide) unless a test says phone. "This weekend" is the coming Saturday; the dates below are for Saturday 5 December, so read them for your own weekend. Prices are the test data's from section 0; the extra photos arrive with the seed that runs on deploy (F1 has 5, F2 4, F3 3, F5a 2).
 
 - [ ] W1 Stays door, This weekend, 1 night, 2 people: the stays sit four to a row (9 stays: two full rows and one on the third). Each card is a square photo with the price on it (F2: "GH₵880 · 1 night", a Saturday night, #209), then the name, who runs it, and "1 night, 2 of you". No Make it a trip and no things to do on the cards.
 - [ ] W2 Hover over F2's photo: arrows appear; the right arrow moves to photo 2 (the second dot fills) and the page stays on the Stays door.
@@ -1462,7 +1460,7 @@ After the pull request for #226 to #228 is merged and on staging. Use a laptop (
 - [ ] W7 With nothing kept and 2 nights, tap Book this stay: the planner shows F2 alone at GH₵1,584 (no transfer, no extras), and I say "Here's your trip: F2, a flat for two. Shape it however you like." with a capital F.
 - [ ] W8 Open /stays/senchi-f3?nights=2&guests=2, keep **Island cruise on the Volta** in the second day's group, tap Book with 1 thing to do: the planner shows F3 and the island cruise, and I say "Here's your trip: F3, a flat for two, plus island cruise on the Volta. Shape it however you like." Reload: both are still there.
 - [ ] W9 In that planner, tap F3: the sheet shows a strip of its photos with "1 / 3". Tap the second photo: full screen at "2 / 3". Esc closes the photo only; the sheet stays open.
-- [ ] W10 /stays/senchi-f4-studio?guests=3: "Sleeps up to 2, so it can't take 3 of you." and no Book button. Who − to 2: GH₵411, "Best for one, tight for two.", Book this stay.
+- [ ] W10 /stays/senchi-f5a?guests=3: "Sleeps up to 2, so it can't take 3 of you." and no Book button. Who − to 2: GH₵880, Book this stay. /stays/senchi-f5b?guests=4: "Best for two, tight for four."
 - [ ] W11 Open Cabin for two (Weekend Cabins) for a Friday arrival, 1 night: "At least 2 nights when you arrive on a Friday." with **Make it 2 nights**. Tap it: GH₵1,878, 1 room × 2 nights, Book this stay.
 - [ ] W12 /stays/dodi-island-cruise: page not found (only stays live under /stays). /experiences/resort-day-pass-lunch: the photo grid with 4 photos and no booking box.
 - [ ] W13 Phone: the Stays door shows one card per row with no arrows; swiping a card's photo moves its dots. /stays/senchi-f1: a strip of photos with "1 / 5"; swipe twice: "3 / 5". The page never scrolls sideways, and the booking box sits under the details.
@@ -1979,12 +1977,12 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 ### AL5. A price band changes the pick · 6 min · sysadmin
 **Steps:** System → Suggestions. Try Romantic weekend, 1 night, 2 people, Spend **Light**, Feel **Quiet**. Then on the riverside room set Price band to **Light**, **Save**, and try the same trip again.
 
-**Expected:** Before: 1. Compact studio +5, GH₵411; 2. F2, a flat for two +4, GH₵704; 3. F3, a flat for two +4. After: 1. Riverside room with breakfast +8, GH₵763 (badges "Made for the occasion +3", "The feel asked for +3", "The spend asked for +3", "Confirms on request −1"); 2. Compact studio +5; 3. F2 +4. Put the room's band back to **Middle** and save.
+**Expected:** Before (a Saturday night): 1. F5a, the garden studio +7, GH₵880; 2. F2, a flat for two +4, GH₵880; 3. F3, a flat for two +4. After: 1. Riverside room with breakfast +8, GH₵763 (badges "Made for the occasion +3", "The feel asked for +3", "The spend asked for +3", "Confirms on request −1"); 2. F5a +7; 3. F2 +4. Put the room's band back to **Middle** and save.
 
 ### AL6. Taking an occasion off · 4 min · sysadmin
 **Steps:** System → Suggestions, the default trip (A stay by the Volta, 1 night, 2 people). Then on the riverside room untick **A stay by the Volta**, **Save**, and try the trip again.
 
-**Expected:** Before: the room is third, +2 (U2). After: F2, F3, F4 the garden flat, Family room for three and Hilltop chalet come first, and the room is lower with no "Made for the occasion". Tick A stay by the Volta again and save; it's third again.
+**Expected:** Before: the room is sixth, +2 (U2). After: F2, F3, F4, F5a, F5b and F5 come first, and the room is lower, at −1, with no "Made for the occasion". Tick A stay by the Volta again and save; it's sixth again.
 
 ### AL7. Emptied on purpose stays empty · 4 min · backoffice
 **Steps:** On the riverside room, untick every occasion and feel, set Price band to **Let the price decide**, and **Save**. Reload. After the next deploy of the test site (ask Josh when it has run), reload again.
@@ -2097,7 +2095,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 ### AN5. The Stays door and the planner agree · 4 min · guest
 **Steps:** On the Stays door pick the Thursday, 3 nights, 2 people and read F2's price. Open F2 and tap **Book this stay**.
 
-**Expected:** GH₵2,464 on the card, and GH₵2,464 for F2 in the planner with the same line of nights under it. A stay with one price (Compact studio) shows no line of nights.
+**Expected:** GH₵2,464 on the card, and GH₵2,464 for F2 in the planner with the same line of nights under it. A stay with one price (F1, the big flat) shows no line of nights.
 
 ### AN6. Cards say "from" · 3 min · guest
 **Steps:** Save F2 and F1 with their hearts, and open **Saved**.
@@ -2138,3 +2136,67 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 **Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, and open the company's booking link for the Thursday, 3 nights, F3.
 
 **Expected:** GH₵1,950: 3 × GH₵650, no weekend or peak price and no line of nights.
+
+## AO. A suite and its rooms (#274, D281)
+
+F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay by the Volta, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
+
+### AO1. All three on a free night · 2 min · guest
+**Steps:** Stays door, T1, 1 night, 2 people.
+
+**Expected:** F5, the garden suite GH₵1,232, F5a, the garden studio GH₵704 and F5b, the deck studio GH₵704, each with Make it a trip.
+
+### AO2. A studio takes the suite · 5 min · sysadmin
+**Steps:** Book `senchi-f5a` for T1. Search T1 again on the Stays door.
+
+**Expected:** F5 and F5a are full; F5b is still GH₵704 with Make it a trip.
+
+### AO3. The planner says so too · 3 min · guest
+**Steps:** Open `/plan/stay-by-the-volta?stay=senchi-f5&date=<T1>&guests=2&nights=1`.
+
+**Expected:** "F5, the garden suite is taken that night, so I picked F2, a flat for two: sleeps 2, the lowest price that fits, made for this kind of trip." Tap F2: **Other places that sleep all of you** has F5b, the deck studio, and neither F5 nor F5a.
+
+### AO4. The other studio can still go · 3 min · sysadmin
+**Steps:** Book `senchi-f5b` for T1.
+
+**Expected:** Booked at GH₵704.00. On the Stays door all three are now full.
+
+### AO5. The suite takes both studios · 4 min · sysadmin
+**Steps:** Book `senchi-f5` for T2, 4 guests. Search T2 on the Stays door for 2 people.
+
+**Expected:** Booked at GH₵1232.00. F5, F5a and F5b are all full; F2, F3 and F4 are not.
+
+### AO6. A booking that wasn't paid gives the night back · 20 min · sysadmin
+**Steps:** Leave AO5 unpaid until its hold runs out (15 minutes, or what System → Bookings says), then search T2 again.
+
+**Expected:** All three are open again.
+
+### AO7. Never the suite with its own studio · 3 min · sysadmin
+**Steps:** Book T3 with stops `senchi-f5,senchi-f5a`, 6 guests.
+
+**Expected:** Red notice "Not booked: Part of your day can't be booked on that date."
+
+### AO8. Both studios in one booking · 3 min · sysadmin
+**Steps:** Book T3 with stops `senchi-f5a,senchi-f5b`, 2 guests.
+
+**Expected:** Booked, two lines at GH₵704.00, total 1408.00.
+
+### AO9. Closing a studio leaves the suite on sale · 5 min · sysadmin
+**Steps:** Catalogue → F5a, the garden studio → Schedule: close a free Tuesday. Search that day on the Stays door. Then remove the closed date.
+
+**Expected:** F5a is closed that day; F5 and F5b are open. After removing it, all three are open.
+
+### AO10. Setting it up · 4 min · sysadmin
+**Steps:** Catalogue → F5, the garden suite, then F5a, then F2, a flat for two: look at **Part of another stay** on each.
+
+**Expected:** F5 lists F5a, the garden studio and F5b, the deck studio, with no choice to make. F5a says "It is part of" F5, the garden suite. F2 says "Nothing: it is a stay of its own", and its list offers F1, F3, F4 and F5, not F5a or F5b.
+
+### AO11. A quote takes its nights once it's paid · 10 min · sysadmin
+**Steps:** Book Team day-out for a free Tuesday, 4 guests, 1 night, stop `senchi-f5`. In Bookings, quote it at GH₵1,232, valid for five days. Search that Tuesday on the Stays door; pay the quote with the test card; search again.
+
+**Expected:** Requested. Before paying, all three are open; after paying, all three are full.
+
+### AO12. The old test units are gone · 2 min · guest
+**Steps:** Look for F4, the garden flat and Compact studio on the Stays door.
+
+**Expected:** Neither is there. A booking made on one earlier still opens and reads as before.

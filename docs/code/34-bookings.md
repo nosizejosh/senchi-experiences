@@ -44,6 +44,16 @@ The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed b
 - The `bookings.holds` pg-boss job runs every minute (`holdSweep.ts`): marks run-out holds `expired`, gives the count back to `slot.held`, and moves `awaiting_payment` bookings past their deadline to `expired` (audited).
 - `syncSlots` closes, rather than deletes, any slot a hold names (the foreign key is `ON DELETE RESTRICT`).
 
+## Rooms that share a space (#274, D281)
+
+A stay can be part of another (`product.part_of_product_id`). `layers/booking/shared/utils/staySpace.ts` holds the rules, pure (`takenOn()`: its own sales, the whole's, and the most any one part has sold); `layers/booking/server/utils/staySpace.ts` is the only code that reads or takes them:
+
+- `readStaySpace(db, ids, from, to, ignore)`: rooms booked and held on each night for the stays named and their kin, summed over every slot of the night (a changed check-in time leaves the old slot holding its bookings). `ignore` leaves out a booking being moved, or a shared plan's own booking. Quotes (`planDay()`), `GET /api/stays`, suggestions and `/api/v1/availability` pass it to the engine as `QuoteStop.taken`.
+- `lockSlotsAndKin(tx, slotIds)`: an advisory lock per shared space and night, then the slots in id order. Everything that takes places calls it first: submit, `takePlaces()`, `movePlaces()`, `holdChange()` and `applyChange()`. Locking slot rows alone isn't enough: the other room's slot may not be made yet.
+- `placesFit()` checks needs one after another, so two in one booking can't both take the last of a shared space; `allocate()` does the same for submit and moves.
+- `takeQuotedNights()`: a quote holds nothing, so `takePlaces()` books its stays' nights when it's paid or confirmed on credit, counted even if the night is sold or closed.
+- **Tests:** `tests/unit/booking/stay-space.test.ts`, `scripts/room-inventory-check.mjs` (smoke, six bookings at the same moment on six nights).
+
 ## Statuses
 
 The TRD's states. At submit a booking is `awaiting_payment` or `requested`; lines are `held` (instant, space kept), `requested` (the partner confirms) or `to_price` (quote path).
@@ -171,7 +181,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Requested.** `startingStatus()` gives `requested` when the occasion books by quote, a stop has no price, or `guests > quoteAboveGuests` (System → Bookings, 10 by default; `planDay()` answers it as `hostPrices`). No holds, no deadline.
 - **Quote** (`sendQuote()`, `layers/booking/server/utils/sendQuote.ts`; `POST /api/host/:slug/bookings/:code/quote`, host owners and admins or a sys-admin): `{ lines: [{ product, amountPesewas }], validUntil, note? }`. Every stop on the booking priced, and only those (400 with `data.missing` / `data.extra`); total above 0; `validUntil` from today to the trip's day. Under a lock on the booking: lines get their amounts and `quoted`; the booking gets the total, `splitPayment()`'s deposit, balance and due date from its policy snapshot, `quote_valid_until`, `quote_note`, `quoted_at/by`, and status `quoted`. Allowed on `requested` and `quoted` (409 otherwise). Audited `booking.quoted` / `booking.requoted`.
 - **Stops when quoting (#376, D144):** the quote body may also carry `add: [{ product, day? }]` (each once) and `remove: [product]`. `stopLines()` (`quoteStops.ts`) lays out added stops with `planDay()` and refuses any not published in the host's own catalogue; `changeStops()` (in `sendQuote.ts`, under the lock) refuses stops already on, not on, or every stop going. A stop taken off is never deleted (D88): its line becomes `cancelled`, no price, not asked; added back, it takes the same line again. `bookingView()` leaves cancelled lines out while the booking goes on. Audited `booking.stop_added` / `booking.stop_removed`.
-- **Paying.** Checkout (#36) accepts `quoted` until `quote_valid_until` (409 "This quote ran out on …" after). The notice job treats `quoted` like `awaiting_payment` (no holds to take): quoted lines become `accepted`, the booking `confirmed`, then `paid`.
+- **Paying.** Checkout (#36) accepts `quoted` until `quote_valid_until` (409 "This quote ran out on …" after). The notice job treats `quoted` like `awaiting_payment` (its stays take their nights then, #274): quoted lines become `accepted`, the booking `confirmed`, then `paid`.
 - **Expiry.** The minute hold sweep moves `quoted` bookings past `quote_valid_until` to `expired` (audited).
 - **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
 - **Tests:** `scripts/quote-check.mjs`.
@@ -181,7 +191,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Routes** (host owners and admins or a sys-admin): `GET /api/host/:slug/bookings/:code/move?date=&keepPrice=` previews, `POST …/move` `{ date, reason, keepPrice?, partnersAgreed? }` moves. Both run `planMove()` (`layers/booking/server/utils/moveBooking.ts`); the money is `moveMoney()` in `layers/booking/shared/utils/move.ts` (pure, `tests/unit/booking/move.test.ts`). No new total may fall below what's been paid, whatever the status: a quote part-paid by a gift card (D170) included (#569). Through the server a quote keeps its price anyway (`staffPriced()`), so this guards the rule itself.
 - **Movable:** `requested`, `quoted`, `confirmed`, `balance_due`, `paid` (`cantMove()` words the rest); no line in a payout.
 - **Price:** kept when staff priced it (`staffPriced()`: a request, a quote, or `quoted_at` set) or `keepPrice`; else `planDay()` on the new date, less the booking's `discount_pesewas` (floor 100). Booked totals below net paid are refused.
-- **Places:** `movePlaces()` releases the booking's `converted` holds (slot `booked −`), makes the new days' slots from the stops' rules, locks old and new slots in id order, `allocate()`s the same quantity (same departure, else first with room) and inserts `converted` holds (slot `booked +`). Not fitting throws before anything is written.
+- **Places:** `movePlaces()` releases the booking's `converted` holds (slot `booked −`), makes the new days' slots from the stops' rules, locks old and new slots (`lockSlotsAndKin()`, #274), `allocate()`s the same quantity (same departure, else first with room) and inserts `converted` holds (slot `booked +`). Not fitting throws before anything is written.
 - **Saved** under the booking's lock, refused (409) if the booking changed since the preview: line dates (and engine prices), the booking's date, status, total, deposit, balance, due date and quote's last day. Audited `booking.date_changed`.
 - **Tests:** `scripts/move-check.mjs` (smoke), `scripts/api-cross-tenant.mjs`.
 
