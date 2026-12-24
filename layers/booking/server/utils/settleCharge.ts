@@ -6,7 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -184,9 +184,10 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
+  // One held for a person to refund isn't theirs to have back twice (#690).
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
-  const ownExtra = payer ? overpaidBy(payer, payments.filter(p => p.payerId === payer.id).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))) : 0
+  const ownExtra = payer ? overpaidBy(payer, ownedPayments(payments, refunds).filter(p => p.payerId === payer.id).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
   const partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
@@ -260,9 +261,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
   const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
-  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas + transfers
+  const toward = b.split ? paidTowardShares(splitPayers, payments, refunds) : money.paidPesewas + transfers
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
-  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments).ready : true
+  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, refunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
   // A split quote (#534, D221) is collected the same way, before its own deadline

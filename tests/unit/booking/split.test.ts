@@ -54,50 +54,50 @@ const effective = (ps: SplitPayer[], pays: SplitPayment[]) => sum(ps.map(p => ef
 
 describe('covering and dropping out keep the total', () => {
   it('the organiser covers what someone hasn\'t paid', () => {
-    const pays: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 10_000, status: 'success' }]
-    const r = coverShare(payers, pays, 2)
+    const pays: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 10_000, status: 'success' }]
+    const r = coverShare(payers, pays, [], 2)
     expect(r).toEqual({ movedPesewas: 20_000, changes: [{ id: 'p1', sharePesewas: 60_000 }, { id: 'p2', status: 'covered', sharePesewas: 10_000 }] })
     if ('changes' in r) expect(effective(withChanges(payers, r.changes), pays)).toBe(100_000)
-    expect(coverShare(payers, [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }], 2)).toEqual({ error: 'They\'ve paid their share.' })
-    expect(coverShare(payers, [], 1)).toEqual({ error: 'That isn\'t someone else\'s share.' })
+    expect(coverShare(payers, [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }], [], 2)).toEqual({ error: 'They\'ve paid their share.' })
+    expect(coverShare(payers, [], [], 1)).toEqual({ error: 'That isn\'t someone else\'s share.' })
   })
   it('covering someone who paid nothing', () => {
-    const r = coverShare(payers, [], 3)
+    const r = coverShare(payers, [], [], 3)
     expect(r).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'covered', sharePesewas: null }] })
     if ('changes' in r) expect(effective(withChanges(payers, r.changes), [])).toBe(100_000)
   })
   it('dropping out spreads the share over the others; custom gives it to the organiser', () => {
-    const eq = dropShare(payers, [], 3, 'equal')
+    const eq = dropShare(payers, [], [], 3, 'equal')
     expect(eq).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 55_000 }, { id: 'p2', sharePesewas: 45_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
     if ('changes' in eq) expect(effective(withChanges(payers, eq.changes), [])).toBe(100_000)
-    const cu = dropShare(payers, [], 2, 'custom')
+    const cu = dropShare(payers, [], [], 2, 'custom')
     expect(cu).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p2', status: 'dropped', sharePesewas: null }] })
-    expect(dropShare(payers, [{ payerId: 'p2', amountPesewas: 1, status: 'success' }], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' })
+    expect(dropShare(payers, [{ id: 'pay', payerId: 'p2', amountPesewas: 1, status: 'success' }], [], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' })
   })
   it('someone who has paid in full never takes on a share that drops out; with nobody else owing, the organiser does', () => {
-    const paidP2: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
-    expect(dropShare(payers, paidP2, 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
-    const allPaid: SplitPayment[] = [...paidP2, { payerId: 'p1', amountPesewas: 40_000, status: 'success' }]
-    expect(dropShare(payers, allPaid, 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
+    const paidP2: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
+    expect(dropShare(payers, paidP2, [], 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
+    const allPaid: SplitPayment[] = [...paidP2, { id: 'pay', payerId: 'p1', amountPesewas: 40_000, status: 'success' }]
+    expect(dropShare(payers, allPaid, [], 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
   })
   it('a payer whose share rose between two checkouts: the part beyond their share is extra', () => {
     const rose = withChanges(payers, [{ id: 'p2', sharePesewas: 45_000 }])
-    const both: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p2', amountPesewas: 45_000, status: 'success' }]
+    const both: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { id: 'pay', payerId: 'p2', amountPesewas: 45_000, status: 'success' }]
     expect(overpaidBy(rose[1]!, both)).toBe(30_000)
-    expect(paidTowardShares(rose, both)).toBe(45_000)
+    expect(paidTowardShares(rose, both, [])).toBe(45_000)
   })
   it('money from someone covered or dropped afterwards is extra: it never stands in for a share', () => {
-    const covered = withChanges(payers, (coverShare(payers, [], 3) as { changes: never[] }).changes)
-    const late: SplitPayment[] = [{ payerId: 'p3', amountPesewas: 30_000, status: 'success' }]
-    expect(paidTowardShares(covered, late)).toBe(0)
+    const covered = withChanges(payers, (coverShare(payers, [], [], 3) as { changes: never[] }).changes)
+    const late: SplitPayment[] = [{ id: 'pay', payerId: 'p3', amountPesewas: 30_000, status: 'success' }]
+    expect(paidTowardShares(covered, late, [])).toBe(0)
     expect(overpaidBy(covered.find(p => p.id === 'p3')!, late)).toBe(30_000)
-    const twice: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
-    expect(paidTowardShares(payers, twice)).toBe(30_000)
+    const twice: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
+    expect(paidTowardShares(payers, twice, [])).toBe(30_000)
     expect(overpaidBy(payers[1]!, twice)).toBe(30_000)
   })
   it('progress: what is paid and left; a failed charge counts for nothing', () => {
-    const pays: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p3', amountPesewas: 30_000, status: 'failed' }]
-    const pr = splitProgress(payers, pays)
+    const pays: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { id: 'pay', payerId: 'p3', amountPesewas: 30_000, status: 'failed' }]
+    const pr = splitProgress(payers, pays, [])
     expect(pr.paidPesewas).toBe(30_000)
     expect(pr.leftPesewas).toBe(70_000)
     expect(pr.rows.find(r => r.id === 'p2')?.leftPesewas).toBe(0)
@@ -134,9 +134,40 @@ describe('a split quote paid by deposit (#534, D221, D192)', () => {
   it('asks for the deposit parts while the quote waits, as a held booking does', () => {
     const payers = [{ id: 'a', number: 1, status: 'due', sharePesewas: 60_000 }, { id: 'b', number: 2, status: 'due', sharePesewas: 40_000 }]
     const b = { status: 'quoted', depositPesewas: 30_000, totalPesewas: 100_000 }
-    const due = splitDue(b, 'deposit', payers, [])
+    const due = splitDue(b, 'deposit', payers, [], [])
     expect(due.phase).toBe('deposit')
     expect(due.rows.map(r => r.nowPesewas)).toEqual([18_000, 12_000])
-    expect(splitDue({ ...b, status: 'confirmed' }, 'deposit', payers, [{ payerId: 'a', amountPesewas: 18_000, status: 'success' }, { payerId: 'b', amountPesewas: 12_000, status: 'success' }]).phase).toBe('share')
+    expect(splitDue({ ...b, status: 'confirmed' }, 'deposit', payers, [{ id: 'pay', payerId: 'a', amountPesewas: 18_000, status: 'success' }, { id: 'pay', payerId: 'b', amountPesewas: 12_000, status: 'success' }], []).phase).toBe('share')
+  })
+})
+
+describe('money that never belonged to a share counts as nothing (#690, D283)', () => {
+  // Three friends share GH₵1,000; Kwame's share rose by GH₵200 with a dearer change after his GH₵300 was in
+  const payers = [{ id: 'p1', number: 1, status: 'due', sharePesewas: 40_000 }, { id: 'p2', number: 2, status: 'due', sharePesewas: 50_000 }, { id: 'p3', number: 3, status: 'due', sharePesewas: 30_000 }]
+  const b = { status: 'confirmed', depositPesewas: 36_000, totalPesewas: 120_000 }
+  const share: SplitPayment = { id: 'share', payerId: 'p2', amountPesewas: 30_000, status: 'success' }
+  const late: SplitPayment = { id: 'late', payerId: 'p2', amountPesewas: 20_000, status: 'success' }
+  const refund = (status: string, reason: string, amountPesewas = 20_000) => ({ paymentId: 'late', amountPesewas, status, reason })
+  const kwame = (payments: SplitPayment[], refunds: ReturnType<typeof refund>[]) => splitDue(b, 'full', payers, payments, refunds).rows.find(r => r.id === 'p2')!.nowPesewas
+
+  it.each([['processed', 'late_payment'], ['pending', 'late_payment'], ['processed', 'overpaid']])('a refund in full (%s, %s): he is asked for the GH₵200 his share rose by', (status, reason) => {
+    expect(kwame([share, late], [refund(status, reason)])).toBe(20_000)
+  })
+  it('one held for a person to refund counts as nothing too (D268)', () => {
+    expect(kwame([share, { ...late, refundHeldAt: '2026-12-24T08:00:00Z' }], [])).toBe(20_000)
+  })
+  it.each([['failed', 'late_payment', 20_000], ['processed', 'admin', 20_000], ['processed', 'cancelled', 20_000], ['processed', 'overpaid', 5_000]])('a refund that failed, for the guest\'s own reasons, or in part doesn\'t ask again (%s, %s, %i)', (status, reason, amount) => {
+    expect(kwame([share, late], [refund(status, reason, amount)])).toBe(0)
+  })
+  it('the booking isn\'t ready, nor the share paid or settled, on money sent back', () => {
+    const others: SplitPayment[] = [{ id: 'a', payerId: 'p1', amountPesewas: 40_000, status: 'success' }, { id: 'c', payerId: 'p3', amountPesewas: 30_000, status: 'success' }]
+    const all = [...others, share, late]
+    const back = [refund('processed', 'late_payment')]
+    expect([splitDue(b, 'full', payers, all, []).ready, splitDue(b, 'full', payers, all, back).ready]).toEqual([true, false])
+    expect([paidTowardShares(payers, all, []), paidTowardShares(payers, all, back)]).toEqual([120_000, 100_000])
+    expect(splitProgress(payers, all, back).rows.find(r => r.id === 'p2')).toMatchObject({ paidPesewas: 30_000, leftPesewas: 20_000 })
+    expect(coverShare(payers, all, back, 2)).toMatchObject({ movedPesewas: 20_000 })
+    // Someone whose only payment went back has paid nothing, so they may still drop out
+    expect(dropShare(payers, [late], back, 2, 'custom')).toMatchObject({ movedPesewas: 50_000 })
   })
 })
