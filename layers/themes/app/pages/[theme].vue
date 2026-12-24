@@ -116,6 +116,15 @@ useHead(() => ({
   // A draft preview carries no structured data (code/22, code/24)
   script: draftPreview ? [] : ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }, t.value.bundle.map(b => ({ slug: b.product, name: b.label, published: !!b.partnerSlug }))))
 }))
+
+/* The lake answers a tap (#360, D299): the ring opens where the finger was, except on See it move */
+const ring = ref<{ x: number, y: number, n: number } | null>(null)
+function tapWater(e: MouseEvent) {
+  if (!rippleOnTap(t.value.slug) || (e.target as Element).closest('button')) return
+  const card = e.currentTarget as HTMLElement
+  // The card is tilted a degree; its own box, not the tilted one, places the ring
+  ring.value = { x: e.clientX - card.getBoundingClientRect().left, y: e.clientY - card.getBoundingClientRect().top, n: (ring.value?.n ?? 0) + 1 }
+}
 </script>
 
 <template>
@@ -135,7 +144,7 @@ useHead(() => ({
 
     <header class="pt-6">
       <!-- Shares its name with the home page's postcard, so the card grows into it (#113) -->
-      <div class="postcard" :class="{ 'is-quiet': quiet, 'has-photo': heroPhoto, 'no-settle': morphed }" :style="{ 'view-transition-name': quiet ? 'none' : `oc-${t.slug}` }">
+      <div class="postcard" :class="{ 'is-quiet': quiet, 'has-photo': heroPhoto, 'no-settle': morphed }" :style="{ 'view-transition-name': quiet ? 'none' : `oc-${t.slug}` }" @click="tapWater">
         <template v-if="heroPhoto">
           <img
             ref="heroImg"
@@ -163,6 +172,8 @@ useHead(() => ({
         <svg v-else-if="!quiet" class="pointer-events-none absolute right-5 top-5" width="110" height="80" viewBox="0 0 110 80" aria-hidden="true">
           <circle cx="20" cy="16" r="6" fill="var(--ds-sun)" /><rect x="56" y="6" width="12" height="12" rx="3" fill="currentColor" opacity=".55" transform="rotate(25 62 12)" /><circle cx="94" cy="30" r="9" fill="var(--ds-sun)" opacity=".8" /><path d="M60 60l14-10 6 16z" fill="currentColor" opacity=".4" />
         </svg>
+        <!-- Rings where the lake was tapped (#360): decoration only, nothing to press -->
+        <i v-if="ring" :key="ring.n" class="water" :style="{ left: `${ring.x}px`, top: `${ring.y}px` }" aria-hidden="true" @animationend.self="ring = null" />
         <p v-if="isInterest" class="relative" :class="heroPhoto ? 'soon-chip' : 'text-sm font-semibold opacity-90'">
           Coming soon
         </p>
@@ -269,6 +280,13 @@ useHead(() => ({
   display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem;
   border-radius: var(--ds-radius-pill); background: #fff; color: var(--ds-ink); font-size: 0.875rem; font-weight: 700;
 }
+.water, .water::after { position: absolute; width: 90px; height: 90px; border: 3px solid currentColor; border-radius: 999px; pointer-events: none; animation: water 1100ms ease-out both; }
+.water { margin: -45px 0 0 -45px; }
+.water::after { content: ''; inset: -3px; animation-delay: 160ms; }
+@keyframes water {
+  from { opacity: .8; transform: scale(.15); }
+  to { opacity: 0; transform: scale(2.4); }
+}
 @keyframes drift {
   from { transform: scale(1) translate(0, 0); }
   to { transform: scale(1.06) translate(-2%, -1.5%); }
@@ -279,5 +297,7 @@ useHead(() => ({
 }
 @media (prefers-reduced-motion: reduce) {
   .postcard, .hero-photo.drift { animation: none; }
+  .water { display: none; }
 }
+:global(html[data-less-motion] .water) { display: none; }
 </style>

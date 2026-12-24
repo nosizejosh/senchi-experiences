@@ -361,7 +361,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
       <section class="pass" :aria-label="`Booking ${v.code}`">
-        <LazyBookedMoment v-if="celebrating" :mood="mood" @done="celebrating = false" />
+        <LazyBookedMoment v-if="celebrating" :mood="mood" :occasion="v.theme" @done="celebrating = false" />
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>

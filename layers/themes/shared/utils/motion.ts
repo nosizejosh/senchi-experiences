@@ -73,3 +73,10 @@ export function buzzPattern(mood: MotionMood, kind: BuzzKind): number[] | null {
   if (!ms) return null
   return kind === 'booked' ? [ms, 60, ms] : [ms]
 }
+
+/**
+ * The lake day-out's own signature moment (#360, D299): its hero answers a
+ * tap with rings on the water, where the finger was. Every other occasion's
+ * plays when it's booked (signature.ts).
+ */
+export const rippleOnTap = (slug: string) => slug === 'lake-day-out'
