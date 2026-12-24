@@ -282,6 +282,17 @@ try {
   check((await db.query('SELECT count(*)::int AS n FROM payment_event WHERE event_key = $1', [`charge.success:${p.id}`])).rows[0].n === 1 && (await db.query("SELECT count(*)::int AS n FROM payment WHERE reference = $1 AND status = 'success'", [`${codeA}-P2-1`])).rows[0].n === 1, 'the same notice twice is stored and applied once')
   r = await payShare(A.code, A.tokens[1])
   check(r.status === 409, `Kwame has nothing more to pay (${r.status})`)
+  // He pays for an in-stay order too (#66): Paystack naming his share again must not take the order for a share paid twice (#771, D310)
+  const order = (await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
+    SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'split-check', 'ended', 'unpaid', 5000, now() FROM booking b WHERE b.code = $1 RETURNING id`, [codeA])).rows[0].id
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id)
+    SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'full', 99, $1 || '-order', 5000, 'success', now(), $2 FROM payment WHERE reference = $1`, [`${codeA}-P2-1`, order])
+  const sentBefore = fake.state.refunds.length
+  p = await paid(`${codeA}-P2-1`)
+  await sleep(1500)
+  check(p.row?.state === 'processed' && fake.state.refunds.length === sentBefore, `his in-stay order isn't an extra share: nothing goes back (${p.row?.note}, ${fake.state.refunds.length - sentBefore} sent)`)
+  await db.query('DELETE FROM payment WHERE stay_order_id = $1', [order])
+  await db.query('DELETE FROM stay_order WHERE id = $1', [order])
 
   // Esi leaves Paystack's page; half an hour later she pays with a new attempt
   await db.query("UPDATE payment SET created_at = now() - interval '31 minutes' WHERE reference = $1", [`${codeA}-P3-1`])
