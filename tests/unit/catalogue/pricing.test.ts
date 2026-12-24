@@ -67,7 +67,7 @@ describe('publishBlockers', () => {
 })
 
 describe('saveBlockers: saving a product already on sale (#618, D281)', () => {
-  const onSale = { rateInWriting: true, termsOnFile: true, testedOn: '2027-02-14', guestPricePesewas: 70400, needsLicence: false, licenceOnFile: true, rateIsEstimate: true, partnershipStatus: null, netRatePesewas: 60000, publicPricePesewas: null, markupPercent: 15, status: 'published' }
+  const onSale = { rateInWriting: true, termsOnFile: true, testedOn: '2027-02-14', guestPricePesewas: 70400, needsLicence: false, licenceOnFile: true, rateIsEstimate: true, partnershipStatus: null, netRatePesewas: 60000, publicPricePesewas: null, markupPercent: 15, priceBasis: 'night', status: 'published' }
   const estimate = ['The rate is still marked as an estimate']
 
   it('lets an edit through that leaves an old blocker as it was', () => {
@@ -82,8 +82,13 @@ describe('saveBlockers: saving a product already on sale (#618, D281)', () => {
     expect(saveBlockers(onSale, { ...onSale, termsOnFile: false })).toEqual(['The partner\'s terms are not on file'])
     expect(saveBlockers(onSale, { ...onSale, testedOn: null })).toEqual(['Not yet tested in person'])
   })
-  it.each([['netRatePesewas', 65000], ['publicPricePesewas', 80000], ['markupPercent', 20]])('refuses a new rate (%s) that is still an estimate, and takes a confirmed one', (key, value) => {
+  it.each([['netRatePesewas', 65000], ['publicPricePesewas', 80000], ['markupPercent', 20], ['priceBasis', 'per_person']])('refuses a new rate (%s) that is still an estimate, and takes a confirmed one', (key, value) => {
     expect(saveBlockers(onSale, { ...onSale, [key]: value })).toEqual(estimate)
     expect(saveBlockers(onSale, { ...onSale, [key]: value, rateIsEstimate: false })).toEqual([])
+  })
+  it('refuses a new price while the partnership is paused', () => {
+    const paused = { ...onSale, rateIsEstimate: false, partnershipStatus: 'paused' }
+    expect(saveBlockers(paused, paused)).toEqual([])
+    expect(saveBlockers(paused, { ...paused, netRatePesewas: 65000 })).toEqual(['The partnership is not active'])
   })
 })

@@ -3,8 +3,6 @@
  * The database refuses the same thing (product_publish_check); this gives
  * the admin the reasons in words first.
  */
-const ESTIMATE = 'The rate is still marked as an estimate'
-
 export interface PublishFacts {
   rateInWriting: boolean
   termsOnFile: boolean
@@ -19,7 +17,7 @@ export interface PublishFacts {
 export function publishBlockers(p: PublishFacts): string[] {
   const out: string[] = []
   if (!p.rateInWriting) out.push('The partner\'s rate in writing is not attached')
-  if (p.rateIsEstimate) out.push(ESTIMATE)
+  if (p.rateIsEstimate) out.push('The rate is still marked as an estimate')
   if (!p.termsOnFile) out.push('The partner\'s terms are not on file')
   if (!p.testedOn) out.push('Not yet tested in person')
   if (p.guestPricePesewas == null) out.push('No guest price: enter the rate')
@@ -30,18 +28,18 @@ export function publishBlockers(p: PublishFacts): string[] {
 
 /**
  * What stops a save that leaves a product published (#618, D281). Publishing
- * needs every check. A product already on sale may be saved with a blocker it
- * already had (Senchi's test flats were published by the seed on estimated
- * rates), so its photos or words can still be corrected; a blocker the save
- * itself adds is refused, and so is a new rate that is still an estimate.
+ * needs every check, and so does a new price. Otherwise a product already on
+ * sale may be saved with a blocker it already had (Senchi's test flats were
+ * published by the seed on estimated rates), so its photos or words can still
+ * be corrected; a blocker the save itself adds is refused.
  */
 export function saveBlockers(before: PublishFacts & RateInputs & { status: string }, after: PublishFacts & RateInputs): string[] {
   const blockers = publishBlockers(after)
-  if (before.status !== 'published') return blockers
+  const newPrice = (['netRatePesewas', 'publicPricePesewas', 'markupPercent', 'priceBasis'] as const).some(k => before[k] !== after[k])
+  if (before.status !== 'published' || newPrice) return blockers
   const standing = publishBlockers(before)
-  const newRate = before.netRatePesewas !== after.netRatePesewas || before.publicPricePesewas !== after.publicPricePesewas || before.markupPercent !== after.markupPercent
-  return blockers.filter(b => !standing.includes(b) || (b === ESTIMATE && newRate))
+  return blockers.filter(b => !standing.includes(b))
 }
 
-/** What the host types to set the price; the guest price is worked out from them */
-export interface RateInputs { netRatePesewas: number | null, publicPricePesewas: number | null, markupPercent: number }
+/** What the host sets the price with (the guest price is worked out from them) and what it is per */
+export interface RateInputs { netRatePesewas: number | null, publicPricePesewas: number | null, markupPercent: number, priceBasis: string }
