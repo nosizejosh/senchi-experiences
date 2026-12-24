@@ -754,7 +754,7 @@ jobs:
           # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
           check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
           check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
-          check -b /tmp/cja2 $H/api/mails; [ "$code" = 401 ]
+          check -b /tmp/cja2 $H/api/members; [ "$code" = 401 ]
           # A11: the 403 page says so in words; a signed-in user who isn't allowed gets 404 or 403 from the server (the plain-user step above)
           check $H/403; [ "$code" = 200 ]; grep -qi 'access\|permission\|forbidden\|not allowed' /tmp/body
           echo "== a partner's record saved from its page: the page's own body, read back, bad values refused, no contact details in the audit log (#338, feature map H3)"
@@ -933,9 +933,14 @@ jobs:
           echo "== the starter's billing, notification-settings and migration pages are gone (#366, D117)"
           for p in /pricing /upgrade; do check $H$p; [ "$code" = 404 ]; done
           for p in /admin/senchi/settings/notifications /admin/82brands/system/migration; do check -b /tmp/cj $H$p; [ "$code" = 404 ]; done
-          echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
-          for p in /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
-          for p in /admin/senchi/inbox; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          echo "== the starter's made-up data needs a sign-in (#49, D108); Inbox is guests' WhatsApp chats, not sample mail, and says when WhatsApp is off (#43, D283)"
+          check -b /tmp/cj $H/api/mails; [ "$code" = 404 ]
+          for p in /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
+          check -b /tmp/cj $H/admin/senchi/inbox; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'WhatsApp is off' /tmp/body
+          echo "== WhatsApp off: its webhook isn't there, whoever calls (#43, D280)"
+          check "$H/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1"; [ "$code" = 404 ]
+          check -X POST -H 'content-type: application/json' -d '{}' $H/api/whatsapp/webhook; [ "$code" = 404 ]
+          check $H/api/host/senchi/chats; [ "$code" = 401 ]; check $H/api/admin/whatsapp; [ "$code" = 401 ]
           echo "== Guests from bookings, not sample data; the starter's /api/customers is gone (#383, D128)"
           check -b /tmp/cj $H/api/customers; [ "$code" = 404 ]
           check -b /tmp/cj $H/admin/senchi/guests; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'Everyone who has booked' /tmp/body
@@ -1424,6 +1429,16 @@ jobs:
           m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member m join organization o on o.id = m.organization_id where o.slug = '82brands'")
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
+      - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D280 to D283)
+        if: matrix.group == 'admin'
+        # Last in its group: it starts its own server with WhatsApp on. Every check before this one ran with it off,
+        # as it ships, and a server left running would send these messages by SMS
+        run: |
+          set -e
+          pkill -f '.output/server/index.mjs'
+          for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done
+          SERVER_LOG=server.log NODE_ENV=test node scripts/whatsapp-check.mjs
+
       - name: No unhandled server errors
         if: ${{ !cancelled() }}
         run: |
@@ -1437,7 +1452,7 @@ jobs:
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com|24 ?555 ?0193|concierge-[a-f0-9]{6}@example\.test' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com|24 ?555 ?0193|24 ?000 ?009[1-5]|20 ?555 ?019[12]|24 ?555 ?0177|concierge-[a-f0-9]{6}@example\.test' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."
