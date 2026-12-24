@@ -18,6 +18,8 @@ import { feeInMonth, feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFee
  * - partners paid: payout stops on payouts paid that month;
  * - the host owed and paid (#730, D328): the same two for its own stops, which
  *   82Brands pays it for; apart from partners, and off what is kept;
+ * - commission (#731, D329): 82Brands' share of those stops, already off what the
+ *   host is owed; subscription: the month's charge, on the month's total only;
  * - affiliates owed: affiliates' earnings whose trip day fell that month,
  *   whether or not they are on a payout yet (#609, D228); they come off kept;
  * - affiliates paid: those earnings by the day they were paid (an earning
@@ -75,7 +77,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       where i.organization_id = ${orgId}::uuid and po.status = 'paid' and i.gross_pesewas is null
       group by 1, 2),
     host_owed as (
-      select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
+      select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas, coalesce(sum(i.charge_pesewas), 0)::bigint as commission
       from payout_item i join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
       where i.organization_id = ${orgId}::uuid and i.gross_pesewas is not null
       group by 1, 2),
@@ -103,7 +105,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       coalesce(taken.pesewas, 0) as takings, coalesce(refunded.pesewas, 0) as refunds,
       coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid, coalesce(taxed.pesewas, 0) as taxes,
       coalesce(aff_owed.pesewas, 0) as aff_owed, coalesce(aff_paid.pesewas, 0) as aff_paid,
-      coalesce(host_owed.pesewas, 0) as host_owed, coalesce(host_paid.pesewas, 0) as host_paid
+      coalesce(host_owed.pesewas, 0) as host_owed, coalesce(host_paid.pesewas, 0) as host_paid, coalesce(host_owed.commission, 0) as commission
     from keys k join months using (month)
       left join made using (month, theme) left join taken using (month, theme) left join refunded using (month, theme)
       left join owed using (month, theme) left join paid using (month, theme) left join taxed using (month, theme)
@@ -123,11 +125,13 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     affiliatesOwedPesewas: Number(x.aff_owed),
     affiliatesPaidPesewas: Number(x.aff_paid),
     hostOwedPesewas: Number(x.host_owed),
-    hostPaidPesewas: Number(x.host_paid)
+    hostPaidPesewas: Number(x.host_paid),
+    commissionPesewas: Number(x.commission)
   }))
   const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
+  const subscriptions = new Map(((await db.execute(sql`select to_char(month, 'YYYY-MM') as month, amount_pesewas from host_charge where organization_id = ${orgId}::uuid and month between ${from}::date and ${to}::date`)).rows as { month: string, amount_pesewas: number }[]).map(x => [x.month, Number(x.amount_pesewas)]))
   // Paystack's fee in force in each month (#659): a change never restates a month already copied into Money OS
   const changes = (await db.select({ at: settingChange.createdAt, after: settingChange.after }).from(settingChange).where(eq(settingChange.key, rulesKey(PAYSTACK_RULES))).orderBy(asc(settingChange.createdAt)))
     .map(c => ({ at: c.at.toISOString(), fee: feeRate(rulesFrom(PAYSTACK_RULES, c.after)) }))
-  return totalsRows(months, cells, month => feeInMonth(month, changes))
+  return totalsRows(months, cells, month => feeInMonth(month, changes), month => subscriptions.get(month) ?? 0)
 }
