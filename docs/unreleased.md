@@ -17,9 +17,19 @@ How to write it:
 **Editing products on sale** <!-- for: tester, host -->
 - A product on sale whose rate is still an estimate, like Senchi's own test flats, can be edited again: its photos, words and who it suits save. A new rate still marked as an estimate is refused (#618).
 
+**How long data is kept**
+- System → Guests and data: how long guests' details, albums, shared plans, links, the AI helper's conversations and testers' screenshots are kept are settings, each defaulting to today's. What was given before a change keeps its period. The privacy notice says the numbers, and a change publishes a new version of it (#664, D282). Plan: Reports and guest data, E new (sys-admin).
+- System's rule cards: the save box says what a change applies to again, instead of "current.applies" (#704).
+
+**For guests** <!-- for: everyone -->
+- The privacy notice now says how long your booking's link works, that a changed period never touches what you gave before it, and which version you are reading (#664).
+
+**Splitting a booking** <!-- for: tester, host -->
+- Someone who paid their share twice and got one payment back is now asked the right amount if they then cover a friend's share; before, the money sent back still counted, and the booking could be confirmed short. The same when a partner confirms the last stop: the booking is paid only once every share is in (#690).
+
 **Booking for your company** <!-- for: tester, host -->
-- Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D282).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-e5ca54f6).
+- Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D291).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
 
 **Companies on credit** <!-- for: tester, host -->
 - While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D283).

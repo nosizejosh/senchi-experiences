@@ -43,7 +43,7 @@ Put anything else in **Notes**.
 - Add up to **5 screenshots** of the screen where it went wrong, and the one before if it helps. Your phone shrinks each one before sending, so they upload on a weak signal.
 - Screenshots must show **test data only**: crop or leave out anything personal, such as your own messages or notifications.
 - For something that moves (a flicker, a slow load, a drag that snaps back), add a link to a **screen recording** instead, for example a Google Drive or YouTube link that 82Brands can open.
-- Screenshots are kept privately in the app and deleted 60 days after your report is reviewed.
+- Screenshots are kept privately in the app and deleted after your report is reviewed (60 days by default).
 
 ## After you send it
 

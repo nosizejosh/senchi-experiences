@@ -22,7 +22,7 @@ export interface StayAskInput {
  * the public GET /api/stays/suggest and System → Suggestions' preview, which
  * also asks for each option's score and breakdown. The caller checks dates.
  */
-export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean, /** A company's card prices by product id, for its host's stays (#641, D282) */ agreed?: { organizationId: string, prices: Map<string, number> } } = {}) {
+export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean, /** A company's card prices by product id, for its host's stays (#641, D291) */ agreed?: { organizationId: string, prices: Map<string, number> } } = {}) {
   const { date, nights, guests, occasion, spend, feel } = input
   const limit = opts.limit ?? 12
   const withScore = !!opts.withScore

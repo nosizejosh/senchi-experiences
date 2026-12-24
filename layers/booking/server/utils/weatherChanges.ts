@@ -36,6 +36,7 @@ import {
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { refreshBookingTaxes } from './bookingTaxes'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
@@ -811,7 +812,7 @@ export async function tellChangeEvents(): Promise<string[]> {
     const [b] = await db.select().from(booking).where(eq(booking.id, c.bookingId)).limit(1)
     const [l] = await db.select({ label: bookingLine.label }).from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
     const change = summaryOf(c, l?.label ?? '')
-    const link = `${s.base}/booking/${b!.code}?token=${encodeURIComponent(bookingToken(b!.id, b!.onDate))}`
+    const link = `${s.base}/booking/${b!.code}?token=${encodeURIComponent(bookingToken(b!.id, b!.onDate, await linkKeep()))}`
     for (const e of c.events) {
       const told = c.told[e.key]
       if (told && !Object.values(told).includes('failed')) continue

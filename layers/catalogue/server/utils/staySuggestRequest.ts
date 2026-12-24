@@ -21,7 +21,7 @@ const askForCompany = ask.extend({ company: z.string().regex(COMPANY_TOKEN) })
  * Stays that fit, for both ways of asking (#207, #641): the public GET, and
  * the POST a company's booking link uses, whose token must never be in an
  * address (D256). With a company, its host's stays on its rate card that day
- * are ranked and priced at the card, as the quote prices them (D282).
+ * are ranked and priced at the card, as the quote prices them (D291).
  */
 export async function suggestFor(event: H3Event, input: unknown, withCompany: boolean) {
   if (!allowRequest(`stays:${clientIp(event)}`, 60, 60_000)) {
