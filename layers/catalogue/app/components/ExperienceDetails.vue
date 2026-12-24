@@ -114,7 +114,7 @@ const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.saf
         </li>
       </ul>
       <p v-if="e.kind === 'stay_night' && (e.minNights ?? 1) > 1" class="mt-2 text-sm font-semibold">At least {{ e.minNights }} nights.</p>
-      <p v-else class="text-sm">{{ e.partnerName }} confirms the day and time when you ask.</p>
+      <p v-if="!runs.length" class="text-sm">{{ e.partnerName }} confirms the day and time when you ask.</p>
       <p v-if="e.schedule?.closedDates.length" class="mt-2 text-sm text-theme-muted">
         Not running on {{ e.schedule.closedDates.slice(0, 6).map(niceDay).join(', ') }}<template v-if="e.schedule.closedDates.length > 6"> and {{ e.schedule.closedDates.length - 6 }} more days</template>.
       </p>
