@@ -203,7 +203,8 @@ describe('dark theme (#143, D280)', () => {
   it('the back office maps Nuxt UI\'s dark variables to the tokens', () => {
     const css = readFileSync(join(__dirname, '../../../app/assets/css/backoffice.css'), 'utf8')
     expect(css).toContain('@import "./design-system-dark.css"')
-    const block = css.match(/html\.dark\[data-mode\] \.theme-scope\s*\{(\s*--ui-[^}]*)\}/)?.[1] ?? ''
+    // The whole selector list: the back office, the partner pages and theme previews
+    const block = css.match(/html\.dark\[data-mode='backoffice'\],\s*html\.dark\[data-mode='partner'\],\s*html\.dark\[data-mode\] \.theme-scope\s*\{(\s*--ui-[^}]*)\}/)?.[1] ?? ''
     for (const [ui, ds] of [['primary', 'primary'], ['warning', 'warning'], ['error', 'danger'], ['success', 'success'], ['info', 'focus'], ['bg', 'surface'], ['text', 'ink'], ['text-inverted', 'on-primary'], ['border', 'line']]) {
       expect(block, `--ui-${ui}`).toContain(`--ui-${ui}: var(--ds-${ds});`)
     }

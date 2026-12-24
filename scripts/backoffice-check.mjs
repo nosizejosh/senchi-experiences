@@ -73,9 +73,17 @@ try {
       await page.goto(`${base}/`, { waitUntil: 'networkidle' })
       const guest = await page.evaluate(() => ({ dark: document.documentElement.classList.contains('dark'), surface: getComputedStyle(document.documentElement).getPropertyValue('--ds-surface').trim() }))
       expect(!guest.dark && hex(guest.surface) !== hex(dark), `a guest page stays light with Dark chosen (${JSON.stringify(guest)})`)
-      await ctx.addCookies([{ name: 'bo-appearance', value: 'light', url: base }])
+      // Choose Light in the menu: at once, and kept after a reload
       await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
-      expect(!(await chosen()).dark, 'Light turns it back')
+      await page.getByRole('button', { name: /admin/ }).last().click()
+      await page.getByRole('menuitem', { name: 'Appearance' }).click()
+      await page.getByRole('menuitemcheckbox', { name: 'Light' }).click()
+      await page.waitForTimeout(400)
+      now = await chosen()
+      expect(!now.dark && hex(now.surface) !== hex(dark), `choosing Light turns it back at once (${JSON.stringify(now)})`)
+      await page.reload({ waitUntil: 'networkidle' })
+      now = await chosen()
+      expect(!now.dark, `Light is kept after a reload (${JSON.stringify(now)})`)
     }
     if (scheme === 'light') {
       // Every partner's page draws in the browser (#512: a select item with an empty value
