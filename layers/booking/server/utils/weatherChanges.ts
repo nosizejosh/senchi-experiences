@@ -25,7 +25,8 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { gsmText } from '~~/server/utils/sms'
+import { sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -50,6 +51,7 @@ import { refreshBookingTaxes } from './bookingTaxes'
 import { changesOwedBack } from './changesOwedBack'
 import { getSplitSettings } from './splitSettings'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
+import { changeTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
 import { departuresWithRoom, ensureSlots, forecastHours } from './weatherPlans'
@@ -334,7 +336,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
  * change's. One no ends it; the last yes holds the places and, with nothing
  * to pay, applies the change.
  */
-export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string, bookingId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
+export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string, bookingId: string }, answer: 'yes' | 'no', by: { userId?: string, /** The partner's tap in WhatsApp (#715) */ via?: 'whatsapp' }, now = new Date()) {
   const db = getAdminDB()
   const [found] = await db.select({ bookingId: weatherChange.bookingId, organizationId: weatherChange.organizationId, suppliers: weatherChange.suppliers }).from(weatherChange).where(eq(weatherChange.id, changeId)).limit(1)
   const supplierId = 'partnerId' in who ? who.partnerId : who.supplierId
@@ -363,7 +365,7 @@ export async function answerChange(changeId: string, who: { partnerId: string } 
     }
     return { code: b.code, status: await holdChange(tx, b, { ...c, suppliers }, now) }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status }) })
+  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status, ...(by.via ? { through: by.via } : {}) }) })
   return result
 }
 
@@ -918,8 +920,12 @@ export async function notifyChangeAsks(): Promise<string[]> {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise })
         const email = await emailOwners(sup.organizationId, msg, `change-ask-${c!.id}-${sup.role}`, false)
         const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, sup.organizationId)).limit(1)
-        const sms = profile?.phone ? (await sendSms(profile.phone, gsmText(msg.sms), `Change for ${r.code}`)).status : 'no_address'
-        results.push(`${sup.role} email ${email}, sms ${sms === 'unclear' ? 'sent' : sms}`)
+        // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there. One answer is for everything they supply, so one message
+        const got = !profile?.phone
+          ? { channel: 'sms', outcome: 'no_address' }
+          : await sendToPhone({ bookingId: c!.bookingId, code: r.code, audience: 'partner', kind: 'partner_change', subject: `${c!.id}:${sup.organizationId}:${sup.role}`, lineId: c!.lineId }, profile.phone, changeTemplate({ changeId: c!.id, what: msg.what, code: r.code, surprise: r.surprise, slug: org.slug }), msg.sms)
+              .catch((err: Error) => ({ channel: 'sms', outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
+        results.push(`${sup.role} email ${email}, ${got.channel} ${got.outcome === 'unclear' ? 'sent' : got.outcome}`)
       }
       else {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })

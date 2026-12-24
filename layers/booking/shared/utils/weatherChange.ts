@@ -232,7 +232,7 @@ export function changeWords(c: ChangeSummary): string {
  * `staffFor` names the partner staff must call (a partner with no login), or
  * null when the host runs the stop itself.
  */
-export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string } {
+export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string, what: string } {
   const c = a.change
   const what = a.role === 'stay'
     ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}`
@@ -242,6 +242,7 @@ export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: Cha
   const subject = `${a.surprise ? 'Surprise · ' : ''}Weather change: ${a.role === 'stay' ? 'one more night' : a.role === 'swap' ? `${c.swapLabel} instead` : `move ${c.label} to the next day`}? (${a.code})`
   const staff = a.staffFor !== undefined
   return {
+    what,
     subject,
     text: [
       ...(a.surprise ? [staff ? 'It\'s a SURPRISE: tell the partner when you call, and don\'t contact the person it\'s for.' : 'It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.', ''] : []),

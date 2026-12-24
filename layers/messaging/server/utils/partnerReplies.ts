@@ -3,11 +3,13 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { sendWhatsApp, type WhatsAppReply } from '~~/server/utils/whatsapp'
 import { answerAsPartner } from '../../../booking/server/utils/partnerPortal'
+import { answerChange } from '../../../booking/server/utils/weatherChanges'
+import { answerMove } from '../../../booking/server/utils/weatherPlans'
 import { BookingError } from '../../../booking/server/utils/submitBooking'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
-import { toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
+import { shortDay, toPartnerPesewas } from '../../../booking/shared/utils/partnerPortal'
 import { MESSAGE_RULES } from '../../shared/utils/messageRules'
-import { answerThere, askReason, cantAnswer, confirmNo, readTap, saidNo, saidYes, askStillOpen, type PartnerStopWords } from '../../shared/utils/partnerMessages'
+import { answerThere, askReason, cantAnswer, changedWords, confirmNo, movedWords, readTap, readWeatherTap, saidNo, saidYes, askStillOpen, type PartnerStopWords, type WeatherTap } from '../../shared/utils/partnerMessages'
 
 /**
  * A partner's tap in WhatsApp (#507, D301). Who may answer: the business
@@ -40,7 +42,43 @@ export async function partnerPage(partnerIds: string[]): Promise<string> {
   return p ? `${base}/admin/${p.slug}/partner` : base
 }
 
+/**
+ * A Yes or No to a weather move or change (#715, D339), answered by the same
+ * functions as the partner's Home (`answerMove()`, `answerChange()`), which
+ * check it is theirs, still open, before the day and that there is room. A
+ * move names when it was asked, so an old message never answers a new ask.
+ * A no costs nobody anything, so it needs no second tap.
+ */
+async function answerWeatherTap(partnerIds: string[], tap: WeatherTap, now: Date): Promise<string> {
+  const mine = sql`p.is_partner and p.id <> b.organization_id and p.id in (${sql.join(partnerIds.map(i => sql`${i}::uuid`), sql`, `)})`
+  const [x] = (await getAdminDB().execute(tap.kind === 'move'
+    ? sql`select p.id, p.slug, pp.whatsapp_contact as phone, b.code, l.label, l.on_date::text as on_date, l.start_time from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join partner_profile pp on pp.organization_id = p.id where l.id = ${tap.lineId}::uuid and ${mine}`
+    : sql`select p.id, p.slug, pp.whatsapp_contact as phone, b.code, null as label, null as on_date, null as start_time from weather_change c join booking b on b.id = c.booking_id cross join jsonb_array_elements(c.suppliers) s join organization p on p.id = (s->>'organizationId')::uuid join partner_profile pp on pp.organization_id = p.id where c.id = ${tap.changeId}::uuid and ${mine} order by (s->>'answer') is null desc limit 1`)).rows as Array<{ id: string, slug: string, phone: string | null, code: string, label: string | null, on_date: string | null, start_time: string | null }>
+  if (!x?.phone) {
+    const url = await partnerPage(partnerIds)
+    const [any] = (await getAdminDB().execute(sql`select whatsapp_contact as phone from partner_profile where organization_id = ${partnerIds[0]}::uuid`)).rows as Array<{ phone: string | null }>
+    return any?.phone ? `not theirs; reply ${(await sendWhatsApp(any.phone, answerThere(url), 'Partner reply')).status}` : 'no number to answer on'
+  }
+  const url = `${receiptSettings().base}/admin/${x.slug}/partner`
+  const reply = async (m: WhatsAppReply, note: string) => `${x.code}: ${note}; reply ${(await sendWhatsApp(x.phone!, m, 'Partner reply')).status}`
+  if ((await rulesNow(MESSAGE_RULES)).partnerAnswers !== 'buttons') return reply(answerThere(url), 'answers are taken on their page')
+  try {
+    if (tap.kind === 'move') {
+      const r = await answerMove(tap.lineId, { partnerId: x.id }, tap.answer, { via: 'whatsapp', askedAt: tap.askedAt }, now)
+      return reply(movedWords(tap.answer, { label: x.label!, day: shortDay(x.on_date!), from: r.from, to: r.to, code: x.code }), `move ${tap.answer}`)
+    }
+    const r = await answerChange(tap.changeId, { partnerId: x.id }, tap.answer, { via: 'whatsapp' }, now)
+    return reply(changedWords(tap.answer, r.status, x.code), `change ${tap.answer}, ${r.status}`)
+  }
+  catch (err) {
+    if (!(err instanceof BookingError)) throw err
+    return reply(cantAnswer(err.message, url), `not taken (${err.statusCode})`)
+  }
+}
+
 export async function answerPartnerTap(partnerIds: string[], payload: string | null, now = new Date()): Promise<string> {
+  const weather = readWeatherTap(payload)
+  if (weather && partnerIds.length) return answerWeatherTap(partnerIds, weather, now)
   const tap = readTap(payload)
   const stop = tap ? await stopOf(partnerIds, tap.lineId) : null
   const url = stop ? `${receiptSettings().base}/admin/${stop.slug}/partner` : await partnerPage(partnerIds)

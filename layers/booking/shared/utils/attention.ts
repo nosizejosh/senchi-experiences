@@ -39,6 +39,8 @@ export function attentionMessage(a: { kind: string, bookingCode: string | null, 
   const title = TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
+    title,
+    what: what ? `${what}.` : '',
     subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
