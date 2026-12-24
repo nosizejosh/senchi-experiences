@@ -1,4 +1,4 @@
-## 2026-12-24 — D284: A host's brand is a paid add-on on its own storefront pages, switched by a sys-admin and invoiced by 82Brands
+## 2026-12-24 — D304: A host's brand is a paid add-on on its own storefront pages, switched by a sys-admin and invoiced by 82Brands
 
 - **Decision (#142, D38):**
   - **What changes:** on a host's stay, experience and own partner pages: its logo, accent (main buttons), accent text colour, heading font and corners, with a small **Booked through** mark under the logo. On an occasion page whose stops on sale are all that host's: the logo and the mark only; the occasion keeps its colours. Nothing else: not the planner, home, lists, checkout, receipts, emails or the back office. Where two hosts' stops share an occasion, the site's brand stays.

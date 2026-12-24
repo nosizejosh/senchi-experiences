@@ -5,7 +5,7 @@
  * Ask a person on WhatsApp sits in the header on every page (#189), and on
  * wide screens the two doors, Experiences and Stays, sit in its middle (#196).
  * On a host's own pages with the brand add-on on, its logo stands where the
- * site's name does, over a small Booked through mark (#142, D284).
+ * site's name does, over a small Booked through mark (#142, D304).
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
@@ -13,7 +13,7 @@ const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 
-// A host's brand on its own storefront pages (#142, D284): its logo, and a small Booked through mark
+// A host's brand on its own storefront pages (#142, D304): its logo, and a small Booked through mark
 const brand = useHostBrand()
 // Data and motion (#113): the guest's choices for this phone, on <html> from the first paint
 const prefs = useGuestPrefs()

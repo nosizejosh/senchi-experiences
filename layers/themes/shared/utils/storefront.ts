@@ -1,5 +1,5 @@
 /**
- * The key a host's brand is listed under for a guest page (#142, D284):
+ * The key a host's brand is listed under for a guest page (#142, D304):
  * 'p:<slug>' for an experience or stay, 'h:<slug>' for a host's own partner
  * page, 'o:<slug>' for an occasion; null for
  * pages a brand never touches. An occasion's address is one plain segment

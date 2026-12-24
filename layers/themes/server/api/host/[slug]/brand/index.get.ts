@@ -2,7 +2,7 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
 import { brandInvoicesOf, brandOf } from '../../../../utils/hostBrand'
 
-/** GET /api/host/:slug/brand — the host's brand, whether it is on, and 82Brands' invoices for it (#142, D284) */
+/** GET /api/host/:slug/brand — the host's brand, whether it is on, and 82Brands' invoices for it (#142, D304) */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event)
   const [row, invoices] = await Promise.all([brandOf(access.org.id), brandInvoicesOf(access.org.id)])

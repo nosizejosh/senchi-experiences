@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The host brand add-on (#142, D38, D284), against a running server and its
+ * The host brand add-on (#142, D38, D304), against a running server and its
  * database:
  *
  * - signed out, a plain member and the host's owner are refused what is not

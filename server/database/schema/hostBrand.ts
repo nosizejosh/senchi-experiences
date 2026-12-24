@@ -1,5 +1,5 @@
 /**
- * @fileoverview The host brand add-on (#142, D38, D284).
+ * @fileoverview The host brand add-on (#142, D38, D304).
  *
  * `host_brand` is one host's logo, colours, heading font and corners for its
  * own storefront pages, and who 82Brands bills for the add-on. It shows only

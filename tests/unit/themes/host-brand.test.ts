@@ -1,5 +1,5 @@
 /**
- * The host brand add-on's rules (#142, D38, D284): what may be saved and go
+ * The host brand add-on's rules (#142, D38, D304): what may be saved and go
  * live, which pages a brand touches, and the invoice's figures.
  */
 import { describe, expect, it } from 'vitest'

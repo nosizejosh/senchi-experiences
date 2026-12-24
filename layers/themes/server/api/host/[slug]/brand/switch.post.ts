@@ -5,7 +5,7 @@ import { requireBrandBilling } from '../../../../utils/hostBrandRoute'
 
 const body = z.object({ on: z.boolean(), reason: z.string().max(400) })
 
-/** POST /api/host/:slug/brand/switch — a sys-admin with two-step sign-in switches the add-on on or off, with a reason (#142, D284) */
+/** POST /api/host/:slug/brand/switch — a sys-admin with two-step sign-in switches the add-on on or off, with a reason (#142, D304) */
 export default defineEventHandler(async (event) => {
   const access = await requireBrandBilling(event, 'switch a host\'s brand on or off')
   const parsed = body.safeParse(await readBody(event).catch(() => null))

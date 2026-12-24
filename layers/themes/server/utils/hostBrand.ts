@@ -12,7 +12,7 @@ import {
 } from '../../shared/utils/hostBrand'
 
 /**
- * The host brand add-on (#142, D38, D284): one host's look for its own
+ * The host brand add-on (#142, D38, D304): one host's look for its own
  * storefront pages, switched on by a sys-admin, and 82Brands' invoices to the
  * host for it. Routes authorise; these write and audit. Audit details carry
  * field names and numbers, never a billing email or address.

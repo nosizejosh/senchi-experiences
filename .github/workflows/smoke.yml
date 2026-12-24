@@ -1067,7 +1067,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/company-rules-check.mjs http://localhost:3000
 
-      - name: Host brand add-on, who switches and invoices it and what guests see on and off (#142, D284)
+      - name: Host brand add-on, who switches and invoices it and what guests see on and off (#142, D304)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

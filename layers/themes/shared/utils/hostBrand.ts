@@ -1,5 +1,5 @@
 /**
- * The host brand add-on (#142, D38, D284). Pure: the server, the guest pages,
+ * The host brand add-on (#142, D38, D304). Pure: the server, the guest pages,
  * the back office and the tests share these rules. A host's brand may change
  * its logo, accent, accent text colour, heading font and corners on its own
  * storefront pages, and nothing else (the design system's Surfaces).

@@ -24,7 +24,7 @@ const preview = computed(() => route.query.preview === '1')
 const { data: p, error } = await useFetch<PartnerPage>(() => `/api/partners/${route.params.slug}`, { query: computed(() => (preview.value ? { preview: '1' } : {})) })
 if (error.value || !p.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
-// A host's own page takes its brand with the add-on on (#142, D284)
+// A host's own page takes its brand with the add-on on (#142, D304)
 const brand = useHostBrand()
 useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens, extra: brandStyle(brand.value.tokens) } : null))
 useSeoMeta({

@@ -15,7 +15,7 @@ const body = z.object({
   billingEmail: z.string().max(300).nullish()
 })
 
-/** PUT /api/host/:slug/brand — owners and admins save the brand; while the add-on is on it shows at once, so the same rules apply (D284) */
+/** PUT /api/host/:slug/brand — owners and admins save the brand; while the add-on is on it shows at once, so the same rules apply (D304) */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
   const parsed = body.safeParse(await readBody(event).catch(() => null))

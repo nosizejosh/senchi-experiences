@@ -1,7 +1,7 @@
 import { liveBrands } from '../utils/hostBrand'
 
 /**
- * GET /api/brands — public (#142, D284): which storefront pages show a host's
+ * GET /api/brands — public (#142, D304): which storefront pages show a host's
  * brand, and it: name, logo, colours, heading font, corners. Empty while no
  * host has the add-on on. Nothing about billing.
  */

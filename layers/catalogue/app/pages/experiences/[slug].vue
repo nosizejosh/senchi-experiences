@@ -51,7 +51,7 @@ if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage:
 // /stays/<slug> is for stays only; an experience lives at /experiences/<slug>
 if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
-// The site's own look, or the host's colours, font and corners with the brand add-on on (#142, D284)
+// The site's own look, or the host's colours, font and corners with the brand add-on on (#142, D304)
 const brand = useHostBrand()
 useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens, extra: brandStyle(brand.value.tokens) } : null))
 const e = computed(() => x.value!)

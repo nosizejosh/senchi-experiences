@@ -1,6 +1,6 @@
 # 56 — The host brand add-on
 
-Decision [D284](../decisions/D284-host-brand-add-on.md) (#142). Manual page: [33 Your brand](../manual/33-host-brand.md). Test plan: `docs/test-plans/host-brand.md`.
+Decision [D304](../decisions/D304-host-brand-add-on.md) (#142). Manual page: [33 Your brand](../manual/33-host-brand.md). Test plan: `docs/test-plans/host-brand.md`.
 
 | What | Where |
 | --- | --- |

@@ -6,7 +6,7 @@ audience: [host]
 
 # 33 Your brand on your pages
 
-Who this is for: a host's owners, admins and members (decision D284).
+Who this is for: a host's owners, admins and members (decision D304).
 
 This is a **paid add-on**. It puts your logo and colours on your own pages on the site. 82Brands agrees the price with you, switches it on and invoices you. Until then guests see the site's own brand.
 

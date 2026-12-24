@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A host's brand add-on (#142, D38, D284): the logo, colours, heading font and
+ * A host's brand add-on (#142, D38, D304): the logo, colours, heading font and
  * corners for its own pages, with a preview and their contrast, who 82Brands
  * bills, and the invoices. Owners and admins edit the brand; only a sys-admin
  * with two-step sign-in switches it on, raises invoices and records them paid.
