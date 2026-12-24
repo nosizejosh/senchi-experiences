@@ -24,5 +24,8 @@ How to write it:
 **For guests** <!-- for: everyone -->
 - The privacy notice now says how long your booking's link works, that a changed period never touches what you gave before it, and which version you are reading (#664).
 
+**Splitting a booking**
+- A share's late or second payment that went back in full no longer counts as paid in what checkout asks, the reminders and the group page. Nobody meets it until weather changes reach split bookings (#642); in place before then (#690).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
