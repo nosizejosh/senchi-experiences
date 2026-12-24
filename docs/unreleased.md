@@ -13,3 +13,6 @@ How to write it:
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
+
+**Splitting a booking** <!-- for: tester, host -->
+- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
