@@ -6,7 +6,10 @@
  * Money: the server prices every item with the quote engine (D35, D39). An
  * order is paid by itself: its payment points at it (`payment.stay_order_id`)
  * and is never the trip's own money (`booking.in_stay_pesewas`). It joins the
- * booking only in `settleOrderPayment()`, called from `settleCharge()`.
+ * booking only in `settleOrderPayment()`, called from `settleCharge()` or,
+ * with a gift card, from `payOrderWithGiftCard()` (#724, D337). On a stay a
+ * company pays for on credit (#723, D336) nothing is paid: the order joins the
+ * booking as it is placed and is part of what the company owes.
  */
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, hold, hostPush, member, organization, partnerProfile, partnership, payment, product, scheduleException, scheduleRule, stayOrder, stayOrderItem, stayTap, stayUnit, user as userTable } from '~~/server/database/schema'
@@ -24,11 +27,18 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
-import { forPeople, guestItemWords, isUnitCode, lastFour, MENU_GROUPS, menuGroup, offeredTimes, stayingOn, stayWindow, type CantReason, type ItemStatus, type MenuGroup, type OfferedTime, type OfferSlot } from '../../shared/utils/inStay'
+import { CHANGE_WHY, forPeople, guestChange, guestItemWords, isUnitCode, lastFour, MENU_GROUPS, menuGroup, offeredTimes, stayingOn, stayWindow, type CantReason, type ItemStatus, type MenuGroup, type OfferedTime, type OfferSlot } from '../../shared/utils/inStay'
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
+import { creditLeft } from '../../shared/utils/credit'
+import { cardPays, normaliseGiftCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
+import { ghanaToday } from '../../shared/utils/cancel'
 import { checkBookingToken, requestHash } from './bookingLink'
 import { refreshBookingTaxes } from './bookingTaxes'
+import { getCodeSettings } from './codeSettings'
+import { creditOwed } from './credit'
+import { lockCard, moveBalance } from './giftCardLedger'
 import { checkStayPass, passBooking, stayPass } from './inStayPass'
+import { queueReceipt } from './receipts'
 import { queueVerify } from './paymentJobs'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { BookingError } from './submitBooking'
@@ -83,8 +93,29 @@ export async function stayByPass(unit: Unit, pass: string, now = new Date()): Pr
   return stay
 }
 
+/** A booking whose orders can still be made and done: paid in full, or on a company's credit and going ahead */
+export const ordersOpen = (b: { status: string, onCreditAt: Date | string | null }) => b.status === 'paid' || (!!b.onCreditAt && ['confirmed', 'balance_due'].includes(b.status))
+
 /** Why this booking can't order just now; null when it can */
-const cantOrder = (b: BookingRow) => b.status === 'paid' && !b.onCreditAt ? null : b.onCreditAt ? 'Your company is paying for this stay, so ask a person to add something.' : 'The rest of your stay is still to pay. Pay it on your booking\'s page first, or ask a person.'
+const cantOrder = (b: BookingRow) => ordersOpen(b) ? null : 'The rest of your stay is still to pay. Pay it on your booking\'s page first, or ask a person.'
+
+const COMPANY_FULL = 'Your company\'s bill for this stay can\'t take that. Order less, or ask a person.'
+/** What the orders on a company's bill come to for this stay, with what the host's rules still allow (#723, D336) */
+async function creditRoom(db: Db | Tx, bookingId: string, maxPesewas: number): Promise<number> {
+  const [r] = (await db.execute(sql`select coalesce(sum(i.amount_pesewas), 0)::int as n from stay_order_item i join stay_order o on o.id = i.order_id where o.booking_id = ${bookingId}::uuid and o.on_credit and o.status = 'paid' and i.status <> 'cant'`)).rows as Array<{ n: number }>
+  return Math.max(0, maxPesewas - Number(r!.n))
+}
+/**
+ * Whether an order fits on the company's bill (#723, D336), under its lock
+ * and the booking's: inside the host's most for one stay, and inside the
+ * company's credit left (D254), with terms still granted and nothing overdue.
+ */
+async function mustFitCredit(tx: Tx, b: BookingRow, amountPesewas: number, maxPesewas: number) {
+  if (amountPesewas > await creditRoom(tx, b.id, maxPesewas)) throw new BookingError(409, COMPANY_FULL)
+  const [a] = (await tx.execute(sql`select active, credit_limit_pesewas from corporate_account where id = ${b.corporateAccountId}::uuid for update`)).rows as Array<{ active: boolean, credit_limit_pesewas: number | null }>
+  const owed = await creditOwed(tx, b.corporateAccountId!)
+  if (!a?.active || !a.credit_limit_pesewas || owed.overdue || amountPesewas > creditLeft(a.credit_limit_pesewas, owed.owedPesewas)) throw new BookingError(409, COMPANY_FULL)
+}
 
 /* --------------------------------------------------------------- the menu */
 
@@ -156,8 +187,19 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
   items.sort((a, b) => MENU_GROUPS.indexOf(a.group) - MENU_GROUPS.indexOf(b.group) || a.name.localeCompare(b.name))
   return {
     unit: unit.label, host: unit.hostName, firstName: stay.b.contactName.split(' ')[0] ?? '', guests: stay.b.guests, today: today(now), until: stay.until, theme: stay.b.themeSlug,
-    cant: cantOrder(stay.b), items, orders: await ordersOf(stay.b.id, unit.id, now)
+    cant: cantOrder(stay.b) ?? (stay.b.onCreditAt && !rules.creditMaxPesewas ? 'Your company is paying for this stay, so ask a person to add something.' : null),
+    /** A company pays for this stay on credit (#723): orders go on its bill, up to this much more */
+    onCompany: stay.b.onCreditAt ? { roomPesewas: await creditRoom(db, stay.b.id, rules.creditMaxPesewas) } : null,
+    /** A gift card can pay for an order (#724): while cards are sold, or any still holds money */
+    giftCards: !stay.b.onCreditAt && await cardsInUse(db),
+    items, orders: await ordersOf(stay.b.id, unit.id, now)
   }
+}
+
+/** Whether paying by gift card is worth offering, as on the booking page (D170) */
+async function cardsInUse(db: Db) {
+  if ((await getCodeSettings()).settings.giftCards.selling) return true
+  return ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any
 }
 
 /* ----------------------------------------------- the guest's own orders */
@@ -166,7 +208,9 @@ export interface GuestOrder {
   id: string, status: string, endedReason: string | null, totalPesewas: number, holdUntil: string | null, paying: boolean
   /** Paid, but not kept: all of it goes back (D310) */
   moneyBack: boolean
-  items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: ItemStatus, refundSent: boolean, title: string, line: string | null, askPerson: boolean }>
+  /** On the company's bill (#723): nothing was paid */
+  onCredit: boolean
+  items: Array<{ id: string, product: string, units: number, label: string, date: string, time: string, amountPesewas: number, status: ItemStatus, refundSent: boolean, title: string, line: string | null, askPerson: boolean, /** They cancelled it themselves (#724) */ cancelled: boolean, /** Until when they may move or cancel it, or why not */ change: { until: string } | { why: string } }>
 }
 
 /** A booking's orders as its guest reads them, newest first; without `unitId`, from every flat it has */
@@ -189,11 +233,14 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
     id: o.id, status: o.status, endedReason: o.endedReason, totalPesewas: o.totalPesewas,
     holdUntil: o.status === 'awaiting_payment' ? o.holdUntil.toISOString() : null,
     paying: o.status === 'awaiting_payment' && pays.some(p => p.order === o.id && p.status === 'initialized'),
+    onCredit: o.onCredit,
     moneyBack: o.status === 'ended' && pays.some(p => p.order === o.id && p.status === 'success'),
     items: items.filter(i => i.orderId === o.id).map((i) => {
       const status = i.status as ItemStatus
-      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: o.paidAt?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas) }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
-      return { id: i.id, label: forPeople(i.label, i.priceBasis, i.people), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, ...words }
+      // Told afresh after a move, so an order isn't late the moment it is moved (#724)
+      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: (i.movedAt ?? o.paidAt)?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas), onCredit: o.onCredit, guestCancelled: !!i.guestCancelledAt, moved: !!i.movedAt }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
+      const change = ended || o.status !== 'paid' ? { why: 'going' as const } : guestChange({ status, date: i.onDate, time: i.startTime, partner: i.supplierOrganizationId !== i.organizationId, partnerTerms: i.partnerTerms }, { changeHours: o.changeHours, now })
+      return { id: i.id, product: i.productSlug, units: i.units, label: forPeople(i.label, i.priceBasis, i.people), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, cancelled: !!i.guestCancelledAt, change: 'why' in change ? { why: CHANGE_WHY[change.why] } : change, ...words }
     })
   }))
 }
@@ -201,7 +248,7 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
 /** For the booking's own page (D310): its orders, and while it is staying in a flat whose card is on, that flat's menu */
 export async function bookingInStay(b: BookingRow, now = new Date()) {
   const orders = await ordersOf(b.id, undefined, now)
-  if (b.status !== 'paid') return { orders, menus: [] }
+  if (!ordersOpen(b)) return { orders, menus: [] }
   const db = getAdminDB()
   const [units, lines] = await Promise.all([
     db.select({ productId: stayUnit.productId, label: stayUnit.label, code: stayUnit.code }).from(stayUnit).where(and(eq(stayUnit.organizationId, b.organizationId), eq(stayUnit.active, true))),
@@ -219,14 +266,15 @@ export interface OrderInput { items: Array<{ product: string, date: string, time
  * Places an order (D310): each thing priced and checked again by the server,
  * its places held under the slots' locks for the time to pay, and an earlier
  * order of this booking still waiting to be paid let go. Nothing is on the
- * booking yet. The same key again gives the same order.
+ * booking yet. The same key again gives the same order. On a company's credit
+ * (#723, D336) there is nothing to pay, so the order joins the booking here.
  */
-export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now = new Date()): Promise<{ id: string, created: boolean }> {
+export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now = new Date()): Promise<{ id: string, created: boolean, onCredit: boolean }> {
   const db = getAdminDB()
   const hash = requestHash({ unit: unit.id, booking: stay.b.id, items: input.items, note: input.note ?? '' })
-  const replay = (o: { id: string, requestHash: string, bookingId: string }) => {
+  const replay = (o: { id: string, requestHash: string, bookingId: string, onCredit: boolean }) => {
     if (o.bookingId !== stay.b.id || o.requestHash !== hash) throw new BookingError(409, 'That order was already sent with different things. Start it again.')
-    return { id: o.id, created: false }
+    return { id: o.id, created: false, onCredit: o.onCredit }
   }
   const [had] = await db.select().from(stayOrder).where(eq(stayOrder.idempotencyKey, input.idempotencyKey)).limit(1)
   if (had) return replay(had)
@@ -249,18 +297,22 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
   const total = priced.reduce((n, x) => n + x.price.amountPesewas, 0)
   if (total !== input.expectedTotalPesewas) throw new BookingError(409, `The price is now ${cedis(total)}. Look again before you pay.`, { menuChanged: true, totalPesewas: total })
   for (const x of priced) if (x.scheduled) await makeSlots(x.r.p, x.i.date)
-  return db.transaction(async (tx) => {
+  const placed = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${stay.b.id}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, stay.b.id)).limit(1)
     if (cantOrder(b!)) throw new BookingError(409, cantOrder(b!)!)
     // Two taps at once: the first made it, under the lock
     const [twin] = await tx.select().from(stayOrder).where(eq(stayOrder.idempotencyKey, input.idempotencyKey)).limit(1)
-    if (twin) return replay(twin)
+    if (twin) return { ...replay(twin), reopened: false, code: b!.code, amount: total }
+    const onCredit = !!b!.onCreditAt
+    // The guest saw who pays; if that changed since, they look again
+    if (onCredit !== !!stay.b.onCreditAt) throw new BookingError(409, 'Who pays for this stay changed since you opened the menu. Look again.', { menuChanged: true })
+    if (onCredit) await mustFitCredit(tx, b!, total, rules.creditMaxPesewas)
     const waiting = await tx.select({ id: stayOrder.id }).from(stayOrder).where(and(eq(stayOrder.bookingId, b!.id), eq(stayOrder.status, 'awaiting_payment')))
     for (const w of waiting) await letGo(tx, w.id, 'replaced')
     const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${rules.payMinutes}) as until`)).rows as Array<{ until: Date | string }>
     const holdUntil = new Date(until)
-    const [o] = await tx.insert(stayOrder).values({ organizationId: unit.organizationId, bookingId: b!.id, unitId: unit.id, idempotencyKey: input.idempotencyKey, requestHash: hash, totalPesewas: total, note: input.note?.trim() || null, holdUntil }).returning({ id: stayOrder.id })
+    const [o] = await tx.insert(stayOrder).values({ organizationId: unit.organizationId, bookingId: b!.id, unitId: unit.id, idempotencyKey: input.idempotencyKey, requestHash: hash, totalPesewas: total, note: input.note?.trim() || null, holdUntil, changeHours: rules.guestChanges === 'on' ? rules.changeHours : null }).returning()
     const needs: Array<{ itemId: string, productId: string, date: string, time: string, quantity: number, name: string }> = []
     for (const x of priced) {
       const p = x.r.p
@@ -269,8 +321,32 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
       if (x.scheduled) needs.push({ itemId: it!.id, productId: p.id, date: x.i.date, time: x.i.time, quantity: x.price.units, name: p.name })
     }
     await holdPlaces(tx, b!, stay.lineId, needs, holdUntil)
-    return { id: o!.id, created: true }
+    if (!onCredit) return { id: o!.id, created: true, onCredit, reopened: false, code: b!.code, amount: total }
+    await joinBooking(tx, b!, o!, { paidAt: now, appliedId: o!.id, onCredit })
+    // Paid by bank already: the company owes something again, so the booking is no longer paid
+    if (b!.status === 'paid') await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, b!.id))
+    return { id: o!.id, created: true, onCredit, reopened: b!.status === 'paid', code: b!.code, amount: total }
   })
+  if (placed.onCredit && placed.created) {
+    await logAuditEvent({ category: 'booking', action: 'booking.in_stay_on_credit', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ order: placed.id, amountPesewas: placed.amount }) })
+    if (placed.reopened) await logAuditEvent({ category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ from: 'paid', by: 'in-stay order on credit' }) })
+    await tellHostOrders(now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
+  }
+  return { id: placed.id, created: placed.created, onCredit: placed.onCredit }
+}
+
+/** Whether a thing on the menu is offered at a time in this stay for so many units, its slot made if it wasn't yet (#724): for moving one already ordered */
+export async function offeredSlots(organizationId: string, stay: Stay, product: string, units: number, to: { date: string, time: string }, now: Date): Promise<{ offered: boolean, scheduled: boolean }> {
+  const db = getAdminDB()
+  const rules = await rulesNow(IN_STAY_RULES, organizationId)
+  const rows = await menuRows(db, organizationId, [product])
+  if (!rows.length) return { offered: false, scheduled: false }
+  const slots = (await slotsOf(db, rows, today(now), stay.until)).get(rows[0]!.p.id) ?? []
+  const { times } = offeredTimes(slots, { kind: rows[0]!.p.kind, noticeHours: rows[0]!.p.noticeHours, need: units, stay, checkoutHour: rules.checkoutHour, now })
+  const offered = times.some(t => t.date === to.date && t.time === to.time)
+  const scheduled = slots.some(s => s.free < NO_LIMIT)
+  if (offered && scheduled) await makeSlots(rows[0]!.p, to.date)
+  return { offered, scheduled }
 }
 
 /** The day's slots of one product, made from its schedule where the nightly job hasn't yet */
@@ -328,7 +404,8 @@ export async function startOrderCheckout(unit: Unit, stay: Stay, orderId: string
     const at = new Date(now).getTime()
     if (o.status === 'paid') throw new BookingError(409, 'This order is paid.')
     if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.')
-    if (cantOrder(b!)) throw new BookingError(409, cantOrder(b!)!)
+    // Nothing is ever paid by the guest on a company's credit (#723)
+    if (cantOrder(b!) || b!.onCreditAt) throw new BookingError(409, cantOrder(b!) ?? 'Your company is paying for this stay now. Order it again to put it on its bill.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, 1))).limit(1)
     if (!payer) throw new BookingError(404, 'Payer not found')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
@@ -346,6 +423,49 @@ export async function startOrderCheckout(unit: Unit, stay: Stay, orderId: string
     await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: o.totalPesewas, purpose: 'in_stay_order' }) })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: o.totalPesewas, reused: false }
   })
+}
+
+/**
+ * Pays for an order with a gift card (#724, D337), under the locks on the
+ * booking, the order and then the card. A card pays for all of an order or
+ * none of it, so each thing in it goes back to one place if it can't be done.
+ * The payment is a row like any other; the order joins the booking through
+ * `settleOrderPayment()`, and when it can't, nothing here has happened.
+ */
+export async function payOrderWithGiftCard(unit: Unit, stay: Stay, orderId: string, typed: string) {
+  const code = normaliseGiftCode(typed)
+  if (!code) throw new BookingError(404, SPEND_MESSAGE.not_found)
+  const paid = await getAdminDB().transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = ${stay.b.id}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, stay.b.id)).limit(1)
+    const [o] = await tx.select().from(stayOrder).where(and(eq(stayOrder.id, orderId), eq(stayOrder.bookingId, b!.id), eq(stayOrder.unitId, unit.id))).for('update')
+    if (!o) throw new BookingError(404, 'Order not found')
+    const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
+    const at = new Date(now)
+    if (o.status === 'paid') throw new BookingError(409, 'This order is paid.')
+    if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at.getTime()) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.')
+    if (cantOrder(b!) || b!.onCreditAt) throw new BookingError(409, cantOrder(b!) ?? 'Your company is paying for this stay now. Order it again to put it on its bill.')
+    const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, 1))).limit(1)
+    if (!payer) throw new BookingError(404, 'Payer not found')
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
+    if (payments.some(p => p.stayOrderId === o.id && p.status === 'success')) throw new BookingError(409, 'This order is paid; I\'m sending it to your host.')
+    const card = await lockCard(tx, { code })
+    const no = spendRefusal(card ? { status: card.status, balancePesewas: card.balancePesewas, validUntil: card.validUntil, hostIds: card.hostIds ?? null } : null, b!.organizationId, ghanaToday(at))
+    if (no) throw new BookingError(no === 'not_found' ? 404 : 409, SPEND_MESSAGE[no])
+    if (cardPays(card!.balancePesewas, o.totalPesewas) < o.totalPesewas) throw new BookingError(409, `That card has ${cedis(card!.balancePesewas)} left and this order is ${cedis(o.totalPesewas)}. A card pays for all of an order, so order less or pay by MoMo or card.`)
+    const attempt = nextAttempt(payer.id, payments)
+    const reference = `${paymentReference(b!.code, 1, attempt)}-GC`
+    const [row] = await tx.insert(payment).values({ organizationId: b!.organizationId, bookingId: b!.id, payerId: payer.id, purpose: 'balance', attempt, reference, amountPesewas: o.totalPesewas, stayOrderId: o.id, status: 'success', method: 'gift_card', giftCardId: card!.id, channel: 'gift_card', paidAt: at }).returning({ id: payment.id })
+    const left = await moveBalance(tx, card!, { kind: 'spend', amountPesewas: -o.totalPesewas, bookingCode: b!.code, paymentId: row!.id, reason: 'in_stay_order' })
+    const r = await settleOrderPayment(tx, b!, { id: row!.id, stayOrderId: o.id, paidAt: at })
+    // Held until now, so this never happens; if it ever did, the whole payment is undone here rather than sent back
+    if (r.note !== 'in-stay order paid') throw new BookingError(409, 'That filled up just now, so nothing was ordered or paid. Look again.', { menuChanged: true })
+    return { id: row!.id, code: b!.code, reference, amount: o.totalPesewas, left, last4: card!.codeLast4 }
+  })
+  await logAuditEvent({ category: 'payment', action: 'gift_card.spent', targetType: 'booking', targetId: paid.code, details: JSON.stringify({ reference: paid.reference, amountPesewas: paid.amount, card: `****${paid.last4}`, inStay: true }) })
+  await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
+  await queueReceipt('payment', paid.id)
+  return { paidPesewas: paid.amount, leftOnCardPesewas: paid.left }
 }
 
 /** Back from Paystack: asks it about this booking's open order payments (at most every 20 seconds each) */
@@ -374,7 +494,6 @@ export async function settleOrderPayment(tx: Tx, b: BookingRow, pay: { id: strin
     if (o.status === 'awaiting_payment') await letGo(tx, o.id, b.status === 'paid' ? 'unpaid' : 'booking_ended')
     return { note: `in-stay order ${o.status}; not applied`, code: b.code }
   }
-  const items = await tx.select().from(stayOrderItem).where(eq(stayOrderItem.orderId, o.id)).orderBy(asc(stayOrderItem.createdAt), asc(stayOrderItem.id))
   const holds = (await tx.execute(sql`select h.id, h.slot_id, h.quantity, h.status, h.stay_order_item_id as item, (h.status = 'active' and h.expires_at > now()) as live from hold h join stay_order_item i on i.id = h.stay_order_item_id where i.order_id = ${o.id}::uuid and h.status in ('active', 'expired', 'released')`)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, item: string, live: boolean }>
   const slotIds = [...new Set(holds.map(h => h.slot_id))].sort()
   if (slotIds.length) await tx.execute(sql`select id from slot where id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
@@ -388,6 +507,19 @@ export async function settleOrderPayment(tx: Tx, b: BookingRow, pay: { id: strin
       return { note: 'in-stay order places gone; not applied', code: b.code }
     }
   }
+  await joinBooking(tx, b, o, { paidAt: pay.paidAt, appliedId: pay.id, onCredit: false })
+  return { note: 'in-stay order paid', code: b.code }
+}
+
+/**
+ * Puts an order on its booking, under the booking's lock: its places become
+ * booked, each item a line, and the total grows by it. One the guest paid for
+ * is kept apart in `in_stay_pesewas`; one on the company's credit isn't, so
+ * everything that asks what the company owes counts it (#723, D336).
+ */
+async function joinBooking(tx: Tx, b: BookingRow, o: typeof stayOrder.$inferSelect, by: { paidAt: Date, appliedId: string, onCredit: boolean }) {
+  const items = await tx.select().from(stayOrderItem).where(eq(stayOrderItem.orderId, o.id)).orderBy(asc(stayOrderItem.createdAt), asc(stayOrderItem.id))
+  const holds = (await tx.execute(sql`select h.id, h.slot_id, h.quantity, h.status from hold h join stay_order_item i on i.id = h.stay_order_item_id where i.order_id = ${o.id}::uuid and h.status in ('active', 'expired', 'released') order by h.slot_id`)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string }>
   for (const h of holds) {
     await tx.execute(sql`update slot set booked = booked + ${h.quantity}, held = greatest(0, held - ${h.status === 'active' ? h.quantity : 0}), updated_at = now() where id = ${h.slot_id}::uuid`)
     await tx.execute(sql`update hold set status = 'converted', updated_at = now() where id = ${h.id}::uuid`)
@@ -396,17 +528,17 @@ export async function settleOrderPayment(tx: Tx, b: BookingRow, pay: { id: strin
   for (const [n, i] of items.entries()) {
     const [line] = await tx.insert(bookingLine).values({
       organizationId: b.organizationId, bookingId: b.id, productId: i.productId, supplierOrganizationId: i.supplierOrganizationId, productSlug: i.productSlug, label: i.label, priceBasis: i.priceBasis, bookingMode: 'instant',
-      sortOrder: Number(next) + n, day: Math.round((Date.parse(i.onDate) - Date.parse(b.onDate)) / 86_400_000), onDate: i.onDate, startTime: i.startTime, units: i.units, unitLabel: i.unitLabel, unitPricePesewas: i.unitPricePesewas, amountPesewas: i.amountPesewas,
+      sortOrder: Number(next) + n, day: tripDay(b, i.onDate), onDate: i.onDate, startTime: i.startTime, units: i.units, unitLabel: i.unitLabel, unitPricePesewas: i.unitPricePesewas, amountPesewas: i.amountPesewas,
       status: 'accepted', refundTiers: i.refundTiers, unitNetPesewas: i.unitNetPesewas, partnerTerms: i.partnerTerms, stayOrderId: o.id
     }).returning({ id: bookingLine.id })
     await tx.update(stayOrderItem).set({ status: 'new', bookingLineId: line!.id }).where(eq(stayOrderItem.id, i.id))
     await tx.execute(sql`update hold set booking_line_id = ${line!.id}::uuid where stay_order_item_id = ${i.id}::uuid and status = 'converted'`)
   }
-  await tx.update(stayOrder).set({ status: 'paid', endedReason: null, paidAt: pay.paidAt, appliedPaymentId: pay.id }).where(eq(stayOrder.id, o.id))
-  await tx.update(booking).set({ totalPesewas: (b.totalPesewas ?? 0) + o.totalPesewas, inStayPesewas: b.inStayPesewas + o.totalPesewas }).where(eq(booking.id, b.id))
+  await tx.update(stayOrder).set({ status: 'paid', endedReason: null, paidAt: by.paidAt, appliedPaymentId: by.appliedId, onCredit: by.onCredit }).where(eq(stayOrder.id, o.id))
+  await tx.update(booking).set({ totalPesewas: (b.totalPesewas ?? 0) + o.totalPesewas, ...(by.onCredit ? {} : { inStayPesewas: b.inStayPesewas + o.totalPesewas }) }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
-  return { note: 'in-stay order paid', code: b.code }
 }
+const tripDay = (b: { onDate: string }, date: string) => Math.round((Date.parse(date) - Date.parse(b.onDate)) / 86_400_000)
 
 /** Whether a payment for an order must go back: the order wasn't kept with it, or another payment already paid it */
 export async function orderPaymentRefund(db: Db | Tx, pay: { id: string, stayOrderId: string | null }): Promise<boolean> {
@@ -430,15 +562,40 @@ export async function endOrders(): Promise<string[]> {
 
 /* ----------------------------------------------------------------- telling */
 
-interface PaidOrder { id: string, organization_id: string, code: string, unit: string, slug: string, host: string }
+interface PaidOrder { id: string, organization_id: string, on_credit?: boolean, code: string, unit: string, slug: string, host: string }
 const orderWhat = async (orderId: string) => (await getAdminDB().select().from(stayOrderItem).where(eq(stayOrderItem.orderId, orderId)).orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime)))
 const when = (date: string, time: string, now: Date) => `${date === today(now) ? 'today' : date === addDaysIso(today(now), 1) ? 'tomorrow' : new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}${time ? ` ${time}` : ''}`
+
+/** One push to every phone of a host that asked for them, through the outbox (D88, D311). A phone the push service says is gone, or whose person left the host, is ended */
+async function pushToHost(organizationId: string, m: { title: string, body: string, url: string, tag: string }, now: Date) {
+  const db = getAdminDB()
+  const phones = await db.select({ id: hostPush.id, endpoint: hostPush.endpoint, p256dh: hostPush.p256dh, auth: hostPush.auth, email: userTable.email, role: userTable.role, member: member.id }).from(hostPush)
+    .innerJoin(userTable, eq(userTable.id, hostPush.userId)).leftJoin(member, and(eq(member.userId, hostPush.userId), eq(member.organizationId, hostPush.organizationId)))
+    .where(and(eq(hostPush.organizationId, organizationId), isNull(hostPush.endedAt)))
+  const count: Record<string, number> = {}
+  for (const p of phones) {
+    const left = !p.member && p.role !== 'sys-admin'
+    const res = left ? { status: 'gone' as const } : await sendPush(p, m, { email: p.email, phone: null })
+    count[res.status] = (count[res.status] ?? 0) + 1
+    if (res.status === 'gone') await db.update(hostPush).set({ endedAt: now, endedWhy: left ? 'left' : 'gone', endpoint: '', p256dh: '', auth: '' }).where(eq(hostPush.id, p.id))
+  }
+  return { phones: phones.length, count }
+}
+
+/** The host's phones hear that a guest moved or cancelled a thing (#724, D338): the flat, what and when, never who */
+export async function tellHostChange(itemId: string, change: 'moved' | 'cancelled', now = new Date()) {
+  const [r] = await getAdminDB().select({ i: stayOrderItem, unit: stayUnit.label, slug: organization.slug, code: booking.code }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId))
+    .innerJoin(organization, eq(organization.id, stayOrderItem.organizationId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId)).where(eq(stayOrderItem.id, itemId)).limit(1)
+  if (!r) return
+  const what = `${forPeople(r.i.label, r.i.priceBasis, r.i.people)}, ${when(r.i.onDate, r.i.startTime, now)}`
+  const { phones, count } = await pushToHost(r.i.organizationId, { title: change === 'moved' ? `Moved for ${r.unit}` : `Cancelled for ${r.unit}`, body: change === 'moved' ? `Now ${what}.` : `The guest cancelled ${what}. Please don't make it.`, url: `/host/${r.slug}`, tag: `item-${r.i.id}` }, now)
+  await logAuditEvent({ category: 'messages', action: 'push_in_stay_change', targetType: 'booking', targetId: r.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ change, phones, ...count }) })
+}
 
 /**
  * Tells the host's phones about each paid order, once (D311, D149's push):
  * claimed before it is sent. The flat, what and when; never the guest's name
- * or note. Held by the outbox like every message (D88). A phone the push
- * service says is gone, or whose person left the host, is ended.
+ * or note. Held by the outbox like every message (D88).
  */
 export async function tellHostOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
@@ -446,21 +603,14 @@ export async function tellHostOrders(now = new Date()): Promise<string[]> {
   const orders = (await db.execute(sql`
     update stay_order o set notified_at = now() from booking b, stay_unit u, organization h
     where o.status = 'paid' and o.notified_at is null and b.id = o.booking_id and u.id = o.unit_id and h.id = o.organization_id
-    returning o.id, o.organization_id, b.code, u.label as unit, h.slug, h.name as host`)).rows as unknown as PaidOrder[]
+    returning o.id, o.organization_id, o.on_credit, b.code, u.label as unit, h.slug, h.name as host`)).rows as unknown as PaidOrder[]
   for (const o of orders) {
-    const items = await orderWhat(o.id)
-    const phones = await db.select({ id: hostPush.id, endpoint: hostPush.endpoint, p256dh: hostPush.p256dh, auth: hostPush.auth, email: userTable.email, role: userTable.role, member: member.id }).from(hostPush)
-      .innerJoin(userTable, eq(userTable.id, hostPush.userId)).leftJoin(member, and(eq(member.userId, hostPush.userId), eq(member.organizationId, hostPush.organizationId)))
-      .where(and(eq(hostPush.organizationId, o.organization_id), isNull(hostPush.endedAt)))
-    const count: Record<string, number> = {}
-    for (const p of phones) {
-      const left = !p.member && p.role !== 'sys-admin'
-      const res = left ? { status: 'gone' as const } : await sendPush(p, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. Paid.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, { email: p.email, phone: null })
-      count[res.status] = (count[res.status] ?? 0) + 1
-      if (res.status === 'gone') await db.update(hostPush).set({ endedAt: now, endedWhy: left ? 'left' : 'gone', endpoint: '', p256dh: '', auth: '' }).where(eq(hostPush.id, p.id))
-    }
-    await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones: phones.length, ...count }) })
-    told.push(`${o.code}: ${phones.length} phones`)
+    // One they cancelled before this went is told as cancelled, not as new (#724)
+    const items = (await orderWhat(o.id)).filter(i => i.status !== 'cant')
+    if (!items.length) continue
+    const { phones, count } = await pushToHost(o.organization_id, { title: `New order for ${o.unit}`, body: `${items.map(i => `${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`).join('; ').slice(0, 200)}. ${o.on_credit ? 'On the company\'s bill' : 'Paid'}.`, url: `/host/${o.slug}`, tag: `order-${o.id}` }, now)
+    await logAuditEvent({ category: 'messages', action: 'push_in_stay_order', targetType: 'booking', targetId: o.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ phones, ...count }) })
+    told.push(`${o.code}: ${phones} phones`)
   }
   return told
 }
@@ -469,7 +619,7 @@ export async function tellHostOrders(now = new Date()): Promise<string[]> {
 export async function tellLateOrders(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
   const open = (await db.execute(sql`
-    select o.id, o.organization_id, o.paid_at, b.code, u.label as unit, h.slug, h.name as host from stay_order o join booking b on b.id = o.booking_id join stay_unit u on u.id = o.unit_id join organization h on h.id = o.organization_id
+    select o.id, o.organization_id, (select min(coalesce(i.moved_at, o.paid_at)) from stay_order_item i where i.order_id = o.id and i.status = 'new') as paid_at, b.code, u.label as unit, h.slug, h.name as host from stay_order o join booking b on b.id = o.booking_id join stay_unit u on u.id = o.unit_id join organization h on h.id = o.organization_id
     where o.status = 'paid' and o.late_told_at is null and o.paid_at < now() and exists (select 1 from stay_order_item i where i.order_id = o.id and i.status = 'new') limit 50`)).rows as unknown as Array<PaidOrder & { paid_at: Date | string }>
   const told: string[] = []
   const s = receiptSettings()
@@ -482,7 +632,7 @@ export async function tellLateOrders(now = new Date()): Promise<string[]> {
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, o.organization_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
     let result = emails.length ? 'not_configured' : 'no_address'
     if (emails.length && !s.missing.length) {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} paid for an order ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', s.appName].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', s.appName].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
@@ -518,15 +668,24 @@ export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
     update booking_line l set partner_notified_at = now() from booking b, organization p, organization h
     where l.stay_order_id is not null and l.status = 'accepted' and l.partner_notified_at is null and l.supplier_organization_id <> l.organization_id and b.id = l.booking_id and p.id = l.supplier_organization_id and h.id = l.organization_id
     returning l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host`)).rows as unknown as PartnerLine[]
-  for (const r of rows) await tellPartner(r, { key: 'in-stay-partner', action: 'partner.in_stay_told', subject: `Booked and paid: ${r.label} (${r.code})`, body: [`A guest staying at ${r.host} has booked and paid for ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`], sms: `Booked and paid: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
+  for (const r of rows) await tellPartner(r, { key: 'in-stay-partner', action: 'partner.in_stay_told', subject: `Booked: ${r.label} (${r.code})`, body: [`A guest staying at ${r.host} has booked ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer: it is confirmed.`], sms: `Booked: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
   return rows.map(r => `${r.code} ${r.label}`)
 }
 
-/** A partner who was told to come is told not to, when the host said no to it (D312) */
-export async function tellPartnerRefused(lineId: string, now = new Date()) {
+/** A partner who was told to come is told the new time, when the guest moved it (#724, D338) */
+export async function tellPartnerMoved(lineId: string, movedAt: Date, now = new Date()) {
+  const [r] = (await getAdminDB().execute(sql`
+    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
+    from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
+    where l.id = ${lineId}::uuid and l.status = 'accepted' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
+  if (r) await tellPartner(r, { key: `in-stay-partner-moved-${movedAt.getTime()}`, action: 'partner.in_stay_moved', subject: `New time: ${r.label} (${r.code})`, body: [`A guest at ${r.host} has moved ${r.label}. It is now ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer.`], sms: `New time: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
+}
+
+/** A partner who was told to come is told not to, when the host said no to it (D312) or the guest cancelled it (#724) */
+export async function tellPartnerRefused(lineId: string, now = new Date(), byGuest = false) {
   const [r] = (await getAdminDB().execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
     where l.id = ${lineId}::uuid and l.status = 'declined' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
-  if (r) await tellPartner(r, { key: 'in-stay-partner-off', action: 'partner.in_stay_off', subject: `Not needed: ${r.label} (${r.code})`, body: [`${r.host} has called off ${whatOf(r, now)}. Please don't go.`, '', `Booking ${r.code}. The guest is being refunded for it.`], sms: `Not needed: ${whatOf(r, now)}. ${r.code}, called off by ${r.host}. Please don't go.` })
+  if (r) await tellPartner(r, { key: 'in-stay-partner-off', action: 'partner.in_stay_off', subject: `Not needed: ${r.label} (${r.code})`, body: [`${byGuest ? `A guest at ${r.host}` : r.host} has called off ${whatOf(r, now)}. Please don't go.`, '', `Booking ${r.code}.`], sms: `Not needed: ${whatOf(r, now)}. ${r.code}, called off by ${byGuest ? `the guest at ${r.host}` : r.host}. Please don't go.` })
 }

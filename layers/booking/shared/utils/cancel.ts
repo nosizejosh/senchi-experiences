@@ -53,7 +53,7 @@ export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
  * refund, everything still refundable goes back. Stops a partner hasn't
  * confirmed, and ones already declined or cancelled, keep nothing.
  */
-export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, /** The launch terms the booking was made under (#659); null for one made before: the terms as built */ launchTerms?: RefundTier[] | null, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], /** The trip's total, without in-stay orders */ totalPesewas?: number | null, discountPesewas?: number, /** Kept already by stops swapped out for the weather (#590, D261): their terms were applied on the day of the swap, and their partners are paid it */ keptAlreadyPesewas?: number }): CancelPlan {
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, /** The launch terms the booking was made under (#659); null for one made before: the terms as built */ launchTerms?: RefundTier[] | null, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], /** The trip's total, without in-stay orders */ totalPesewas?: number | null, /** The part of that total ordered in the flat on a company's credit (#723) */ ordersPesewas?: number, discountPesewas?: number, /** Kept already by stops swapped out for the weather (#590, D261): their terms were applied on the day of the swap, and their partners are paid it */ keptAlreadyPesewas?: number }): CancelPlan {
   const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
   const days = daysBetween(o.tripDate, o.today)
   const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
@@ -68,7 +68,7 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
         daysBefore: days,
         paidPesewas: paid,
         // An offer code's discount (#275, D100) shrinks every stop alike, so the terms apply to what the guest paid
-        lines: standing.map(l => ({ amountPesewas: l.inStay ? l.amountPesewas : discounted(l.amountPesewas, o.totalPesewas, o.discountPesewas), terms: l.refundTiers })),
+        lines: standing.map(l => ({ amountPesewas: l.inStay ? l.amountPesewas : discounted(l.amountPesewas, o.totalPesewas == null ? null : o.totalPesewas - Math.max(0, o.ordersPesewas ?? 0), o.discountPesewas), terms: l.refundTiers })),
         // No policy scale: the launch terms the booking was made under (#659), the default every occasion is sold under (D9)
         policy: o.policy?.length ? o.policy : o.launchTerms?.length ? o.launchTerms : LAUNCH_TERMS
       })

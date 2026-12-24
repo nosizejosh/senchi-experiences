@@ -50,6 +50,8 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     launchTerms: b!.launchTerms,
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
     totalPesewas: tripTotal(b!),
+    // On a company's credit, orders are in that total (#723); the booking's money off was never on them
+    ordersPesewas: lines.filter(l => l.stayOrderId && l.status === 'accepted').reduce((n, l) => n + (l.amountPesewas ?? 0), 0) - b!.inStayPesewas,
     discountPesewas: b!.discountPesewas,
     keptAlreadyPesewas,
     lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null, inStay: !!l.stayOrderId })),

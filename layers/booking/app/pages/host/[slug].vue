@@ -130,7 +130,7 @@ async function refuse() {
   acting.value = true
   try {
     const r = await $fetch<{ refund: string, amountPesewas: number }>(`${API}/items/${refusing.value.id}/cant`, { method: 'POST', body: { reason: reason.value, confirm: true } })
-    said.value = r.refund === 'unclear' ? `The guest knows. Paystack didn't answer clearly about ${money(r.amountPesewas)}, so 82Brands is checking it. Don't send it again.` : r.refund === 'sent' ? `${money(r.amountPesewas)} is on its way back to the guest.` : `The guest knows. An owner or admin sends ${money(r.amountPesewas)} back.`
+    said.value = r.refund === 'none' ? `The guest knows. ${money(r.amountPesewas)} is off the company's bill.` : r.refund === 'unclear' ? `The guest knows. Paystack didn't answer clearly about ${money(r.amountPesewas)}, so 82Brands is checking it. Don't send it again.` : r.refund === 'sent' ? `${money(r.amountPesewas)} is on its way back to the guest.` : `The guest knows. An owner or admin sends ${money(r.amountPesewas)} back.`
     dialog.value?.close()
     await refresh()
   }
@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', wake)
 })
 const changed = computed(() => [
-  ...fresh.value.map(i => ({ key: i.id, unit: i.unit, title: `New: ${i.label}, ${dayWord(i.date).toLowerCase()} ${i.time}`.trim(), sub: `Paid ${clock(i.paidAt)}` })),
+  ...fresh.value.map(i => ({ key: i.id, unit: i.unit, title: `New: ${i.label}, ${dayWord(i.date).toLowerCase()} ${i.time}`.trim(), sub: i.movedAt ? `Moved ${clock(i.movedAt)}` : `${i.onCredit ? 'Ordered' : 'Paid'} ${clock(i.paidAt)}` })),
   ...missed.value.map((t) => {
     const i = day.value?.items.find(x => x.id === t.tap.item)
     return { key: t.id, unit: i?.unit ?? '', title: i ? `${i.label} had changed` : 'Something had changed', sub: `Your "${TAP_WORDS[t.tap.kind]}" from ${clock(t.tap.at)} came too late, so the guest wasn't shown it.` }
@@ -287,7 +287,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
         <section v-if="rows!.owed.length && day.canRefund" class="card is-now" aria-label="Money to send back">
           <h2>Money to send back</h2>
           <div v-for="i in rows!.owed" :key="i.id" class="mt">
-            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} couldn't be done.</p>
+            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} {{ i.byGuest ? 'was cancelled in time' : 'couldn\'t be done' }}.</p>
             <button type="button" class="big" :disabled="acting || state === 'offline'" @click="sendBack(i)">{{ state === 'offline' ? 'Needs signal' : `Send ${money(i.paid)} back` }}</button>
           </div>
           <p v-if="sendProblem" class="problem" role="alert">{{ sendProblem }}</p>
@@ -304,13 +304,18 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
                 <b class="grow">{{ r.title }}</b>
               </p>
               <p v-if="r.sub" class="note">{{ r.sub }}</p>
-              <p v-if="r.item && s.key === 'new'" class="sub">Paid {{ money(r.item.paid) }} at {{ clock(r.item.paidAt) }}</p>
+              <p v-if="r.item && s.key === 'new'" class="sub">{{ r.item.onCredit ? 'On the company\'s bill' : 'Paid' }} {{ money(r.item.paid) }} at {{ clock(r.item.paidAt) }}{{ r.item.movedAt ? `. Moved here by the guest at ${clock(r.item.movedAt)}` : '' }}</p>
               <p v-if="waitingFor(r)" class="waiting">{{ TAP_WORDS[waitingFor(r)!.kind] }} {{ clock(waitingFor(r)!.at) }}, waiting to send</p>
               <p v-else-if="r.item?.statusAt && s.key !== 'done'" class="sub">{{ TAP_WORDS[r.item.status as 'seen'] }} {{ clock(r.item.statusAt) }}</p>
               <button v-if="r.tap && s.key !== 'tomorrow'" type="button" :class="s.key === 'new' ? 'big' : 'small wide'" :aria-label="`${r.tap.label}: ${r.unit ?? ''} ${r.title}`" @click="tap(r.tap)">{{ r.tap.label }}</button>
               <button v-if="r.item && ['new', 'seen', 'on_way'].includes(r.item.status)" type="button" class="quiet" :disabled="state === 'offline'" :aria-label="`I can't do this${state === 'offline' ? ': needs signal' : ''}, ${r.title}`" @click="ask(r.item)">{{ state === 'offline' ? 'I can\'t do this: needs signal' : 'I can\'t do this' }}</button>
             </li>
           </ul>
+        </section>
+
+        <section v-if="rows!.off.length" class="card" aria-label="Cancelled by guests">
+          <h2>Cancelled by guests</h2>
+          <ul><li v-for="i in rows!.off" :key="i.id" class="line"><span class="flat">{{ i.unit }}</span><span><b>{{ i.label }}</b><span class="sub block">{{ dayWord(i.date) }}{{ i.time ? ` ${i.time}` : '' }}. Please don't make it.</span></span></li></ul>
         </section>
 
         <section v-if="push !== 'hidden' || install !== 'hidden'" class="card">
@@ -334,7 +339,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
     <dialog ref="dialog" class="dialog" aria-labelledby="refuse-h" @close="refusing = null">
       <form v-if="refusing" @submit.prevent="refuse">
         <h2 id="refuse-h">You can't do {{ refusing.label }}?</h2>
-        <p class="sub">{{ refusing.who }} in {{ refusing.unit }} is told, and gets {{ money(refusing.paid) }} back. This can't be undone.</p>
+        <p class="sub">{{ refusing.who }} in {{ refusing.unit }} is told{{ refusing.onCredit ? `, and ${money(refusing.paid)} comes off the company's bill` : `, and gets ${money(refusing.paid)} back` }}. This can't be undone.</p>
         <fieldset><legend class="sr-only">Why</legend>
           <label v-for="r in REASONS" :key="r.key" class="radio"><input v-model="reason" type="radio" name="reason" :value="r.key">{{ r.label }}</label>
         </fieldset>
