@@ -27,7 +27,7 @@ Tap a product to edit it.
 - your in-person test (tap **Mark tested today**);
 - every check it needs (see **Checks this needs** below), on file for the partner and in date.
 
-When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. If the product is in the default bundle of an occasion guests can book, a line under **Unpublish** names those occasions first, and unpublishing says so again: they keep being bookable and show that stop without a price until it's published again or taken out of the occasion, and 82Brands sees them flagged in System → Themes. **Guest page** opens what guests see; drafts open as a preview only you can see.
+When nothing is missing, tap **Save and publish**. A product already on sale can still be edited while something on the list was already missing, as with Senchi's own test flats, whose rates are estimates: its photos and words save. A change that would take one of these away, or a new price (or what it's per) while anything is missing, is refused (#618). **Unpublish** hides it again straight away. If the product is in the default bundle of an occasion guests can book, a line under **Unpublish** names those occasions first, and unpublishing says so again: they keep being bookable and show that stop without a price until it's published again or taken out of the occasion, and 82Brands sees them flagged in System → Themes. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
 **Photos.** Paste a photo's https link, say what it shows (screen readers read this aloud) and, if you like, who took it, then **Add photo** and **Save**. The first photo is the cover: it shows on the Near you cards, the occasion page's tickets, the planner and the top of the product's page. **Make cover** moves one to the front. Up to six. Until real photos are taken (#50), Senchi Retreat's products get stock photos from Unsplash, credited on the product page as "(stock photo)"; replacing or removing them here is kept. A product with no photo shows a drawing of the lake.
 
@@ -62,9 +62,14 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, the confirmation window, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
-- their details: WhatsApp for notices, and payout method with the Paystack recipient code;
+- the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
+- their **time to answer** (below);
 - their **licences and checks** (below).
+
+### Time to answer
+
+A partner has your [Booking rules](17-bookings.md#booking-rules)' time to say yes or no to a stop a guest has paid for. If a partner's agreement gives it longer or shorter, switch on **This partner has its own time to answer**, set the hours (1 to 12), say why and press **Save time to answer**. Only your owner can, with two-step sign-in. It applies to that partner's asks from then on; earlier ones keep the time they were given. The hours partners answer in and the next morning's hour stay your Booking rules', so nobody is asked to answer at night. Switch it off to go back to your own window (#677, D280).
 
 ### Licences and checks
 
@@ -81,9 +86,20 @@ On a partner's page, **Licences and checks** lists what you've seen for them, ea
 
 **On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days (System → Reminders), the products that need it, and how many booked stops fall after that day; and any water or tour product published before checks existed that still has none chosen ("choose the checks it needs"). On the Partners tab a card says "1 check ran out" or "1 check runs out soon". **By email:** each check is also emailed to you twice, once when it comes within 30 days of running out and once on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note). It goes to the organisation's attention addresses, or its owners if none are set, and once a renewal is recorded the old check's reminders stop.
 
-Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here; payouts use the recipient code from System → Payments.
+Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here.
 
 **New partner** (82Brands staff only): **+ Partner** on the Partners tab creates the partner's organisation and links it to this host with the launch agreement's terms.
+
+## From partners
+
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's price, and what guests would pay with a 15% markup, which you can change on the product.
+
+- **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. You're asked whether it's on water or a guided tour: if it is, their licence and insurance must be on file (82Brands may have seen them, but ask the partner for copies). Add their photos. Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
+- **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
+
+A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. If the change would break a publishing check, it's refused and says why.
+
+Your owners and admins answer; members can read.
 
 ## Placeholders
 

@@ -2,7 +2,7 @@
   "en": {
     "signUp": {
       "pageTitle": "Sign up",
-      "title": "Create your account",
+      "title": "Sell on our site",
       "or": "Or",
       "form": {
         "name": {
@@ -26,23 +26,23 @@
           "error": "Passwords don't match"
         },
         "companyName": {
-          "label": "Company Name",
-          "placeholder": "Your Company",
-          "error": "Company name must be at least {min} characters"
+          "label": "Business name",
+          "placeholder": "What guests will know you by",
+          "error": "The business name must be at least {min} characters"
         },
         "companySlug": {
-          "label": "Company URL",
-          "placeholder": "your-company",
-          "error": "URL must be lowercase letters, numbers, and hyphens only",
-          "taken": "This URL is already taken",
-          "available": "Available!",
+          "label": "Your address in the back office",
+          "placeholder": "your-business",
+          "error": "Use lowercase letters, numbers and dashes",
+          "taken": "You can't use that address",
+          "available": "You can use it",
           "checking": "Checking..."
         }
       },
       "submit": "Create Account",
       "haveAccount": "Already have an account?",
       "signIn": "Sign in here",
-      "sendEmailSuccess": "Verification email has been sent. Please verify your email address to continue."
+      "sendEmailSuccess": "We've emailed you a link. Open it to confirm your address, then sign in and fill in your application."
     }
   },
   "fr": {

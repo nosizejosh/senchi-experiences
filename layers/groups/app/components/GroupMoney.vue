@@ -116,8 +116,8 @@ async function showAmounts(show: boolean) {
   if (await run(() => api.split({ do: 'amounts', show }))) emit('changed')
 }
 
-async function pay() {
-  const r = await run(() => api.pay())
+async function pay(change?: string) {
+  const r = await run(() => api.pay(change))
   if (r) window.location.assign(r.authorizationUrl)
 }
 </script>
@@ -130,6 +130,22 @@ async function pay() {
     <!-- What the total includes (#568, D215): the taxes guests may see -->
     <p v-if="b.totalPesewas != null && total" class="text-[0.8125rem] text-ds-ink-muted">The total includes {{ words(total) }}.</p>
     <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
+
+    <!-- A dearer weather change each payer pays a part of (#642, D288) -->
+    <p v-for="c in b.changes.filter(x => x.applied)" :key="c.id" class="mt-2 text-sm"><b>Changed for the weather:</b> {{ c.words }}.</p>
+    <div v-for="c in b.changes.filter(x => !x.applied)" :key="c.id" class="mt-3 rounded-ds-m border-2 border-[var(--ds-warning)] p-3" role="region" :aria-label="`Weather change: ${c.words}`">
+      <p class="g-label">Weather change · held until {{ when(c.holdUntil!) }}</p>
+      <p class="mt-1 font-bold">{{ c.words }}</p>
+      <ul class="mt-2 space-y-1 text-sm">
+        <li v-for="p in c.parts" :key="p.number" class="flex items-center gap-3">
+          <span class="flex-1">{{ p.firstName }}<template v-if="p.me"> (you)</template></span>
+          <span v-if="p.payPesewas != null" class="font-bold">{{ formatCedis(p.payPesewas) }}</span>
+          <span :class="p.paid ? 'tag paid' : 'tag'">{{ p.paid ? 'Paid' : 'To pay' }}</span>
+        </li>
+      </ul>
+      <button v-if="c.minePesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay(c.id)">Pay my part · {{ formatCedis(c.minePesewas) }}</button>
+      <p class="mt-2 text-[0.8125rem] text-ds-ink-muted">It goes ahead once every part is in. If one is missing by then, nothing changes and every part goes back in full.</p>
+    </div>
 
     <template v-if="b.split">
       <p v-if="b.teamBudget" class="mt-1 text-sm">{{ b.teamBudget.company }} pays up to {{ formatCedis(b.teamBudget.allowancePesewas) }} a person; anyone over it pays the rest.</p>
@@ -163,7 +179,7 @@ async function pay() {
       </div>
       <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">
-        <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
+        <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay()">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
         <p v-if="mine.nowPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>
         <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1 && !b.teamBudget" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
         <div v-if="confirmOut === mine.number && !organiser" class="mt-2 rounded-ds-m border border-[var(--ds-line-strong)] p-3">

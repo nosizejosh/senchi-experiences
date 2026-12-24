@@ -3,7 +3,10 @@ import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { GUEST_RETENTION_MONTHS, memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
+import { memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { periodsOfVersion, type RetentionRules } from '../../shared/utils/retentionRules'
+import { retentionEras } from './retentionPeriods'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
@@ -38,7 +41,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 /** A booking or sign-up from before wording versions were kept (#439, D133) */
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
-/** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves 60 days after the trip (D160) */
+/** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
 export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone and link key (shared trip plans, #515)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
@@ -159,7 +162,7 @@ export async function findGuest(q: string) {
  * how many items they added, until when it is kept and on how many phones
  * the anniversary note is waiting. Never a photo: the
  * guest saves those themselves with Save everything. Found by the phone
- * while the group keeps it (D160: 60 days after the trip).
+ * while the group keeps it (D160: System's days after the trip).
  */
 async function albumsOf(key: Key) {
   if (!('phone' in key)) return []
@@ -167,13 +170,15 @@ async function albumsOf(key: Key) {
     trip: sql<string>`coalesce(${groupPlan.plan}->>'name', ${groupPlan.themeSlug})`,
     date: groupPlan.onDate,
     endsOn: groupPlan.endsOn,
+    madeAt: groupPlan.createdAt,
     added: sql<number>`(select count(*)::int from memory_item i where i.member_id = ${memoryMember.id})`,
     phones: sql<number>`(select count(*)::int from memory_reminder r where r.member_id = ${memoryMember.id} and r.sent_at is null)`
   }).from(memoryMember)
     .innerJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
     .innerJoin(groupPlan, eq(groupPlan.id, memoryMember.groupId))
     .where(eq(groupMember.phone, key.phone))
-  return rows.map(r => ({ trip: r.trip, date: r.date, itemsAdded: r.added, keptUntil: memoryKeptUntil(r.endsOn), anniversaryNoteOnPhones: r.phones, photos: 'Not included: open the album and use Save all' }))
+  const eras = await retentionEras()
+  return rows.map(r => ({ trip: r.trip, date: r.date, itemsAdded: r.added, keptUntil: memoryKeptUntil(r.endsOn, eraAt(eras, r.madeAt).albumMonths), anniversaryNoteOnPhones: r.phones, photos: 'Not included: open the album and use Save all' }))
 }
 
 /**
@@ -321,7 +326,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     if (m.signups.length) {
       await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(interestSignup.id, m.signups.map(s => s.id)))
     }
-    // Shared trip plans whose trips are over (#515, D231), as the 60-day clear-out does for everyone (D160):
+    // Shared trip plans whose trips are over (#515, D231), as the nightly clear-out does for everyone (D160):
     // their name, number and link key, their comments' words, and their own place on the list's name and note
     const members = m.plans.map(p => p.id)
     if (members.length) {
@@ -344,11 +349,13 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
  * Gift cards (#62, D170) keep where they were sent, who they're for and from,
  * and the message only to deliver them. Forgetting a guest clears them on
  * cards sent to that phone or email (the card and its balance stay, for
- * whoever holds the code); the retention job clears them on cards whose
- * use-by date is past the cutoff. Never deletes a card.
+ * whoever holds the code); the retention job clears them on cards bought
+ * under a period whose cutoff their use-by date is past. Never deletes a card.
  */
-export async function forgetCardContacts(by: { sendTo?: string, endedBefore?: string }) {
-  const where = by.sendTo ? sql`lower(send_to) = lower(${by.sendTo})` : sql`valid_until < ${by.endedBefore}::date`
+export async function forgetCardContacts(by: { sendTo: string } | { endedBefore: string, boughtFrom: Date | null, boughtTo: Date | null }) {
+  const where = 'sendTo' in by
+    ? sql`lower(send_to) = lower(${by.sendTo})`
+    : sql`valid_until < ${by.endedBefore}::date and created_at >= ${by.boughtFrom?.toISOString() ?? '-infinity'}::timestamptz and created_at < ${by.boughtTo?.toISOString() ?? 'infinity'}::timestamptz`
   const r = await getAdminDB().execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
   return r.rows.length
 }
@@ -356,7 +363,7 @@ export async function forgetCardContacts(by: { sendTo?: string, endedBefore?: st
 export const RETENTION_QUEUE = 'guests.retention'
 
 /** One row that carries a guest's contact, for the retention job */
-interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: string | null, email: string | null, day: string, live: boolean, code: string | null }
+interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: string | null, email: string | null, day: string, live: boolean, code: string | null, made: Date, version: string | null }
 
 /**
  * Everything not yet forgotten that carries a phone or email: organisers'
@@ -364,7 +371,9 @@ interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: 
  * person of their own) and sign-ups. `day` is the last day that counts (a
  * booking's last night or stop, a sign-up's latest consent); `live` is D125's
  * "still to come or money still owed": an open booking whose last day is
- * today or later, or a refund pending or failed. `where` narrows it to one
+ * today or later, or a refund pending or failed. `made` is when it was given,
+ * which says how many months it is kept (#664), and `version` the notice a
+ * sign-up agreed to. `where` narrows it to one
  * group's contacts inside the forgetting transaction.
  */
 async function contactRows(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, today: string, contacts?: { phones: string[], emails: string[] }) {
@@ -377,16 +386,16 @@ async function contactRows(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, t
     ? sql`and (${inList(phone, contacts.phones)} or ${inList(sql`lower(${email})`, contacts.emails)})`
     : sql``
   const rows = await db.execute(sql`
-    select 'booking' as kind, b.id::text as id, b.contact_phone as phone, lower(b.contact_email) as email, ${lastDay}::text as day, ${live} as live, b.code
+    select 'booking' as kind, b.id::text as id, b.contact_phone as phone, lower(b.contact_email) as email, ${lastDay}::text as day, ${live} as live, b.code, b.created_at as made, null::text as version
       from booking b where b.forgotten_at is null and (b.contact_phone is not null or b.contact_email is not null) ${only(sql`b.contact_phone`, sql`b.contact_email`)}
     union all
-    select 'payer', p.id::text, p.phone, lower(p.email), ${lastDay}::text, ${live}, b.code
+    select 'payer', p.id::text, p.phone, lower(p.email), ${lastDay}::text, ${live}, b.code, p.created_at, null
       from booking_payer p join booking b on b.id = p.booking_id
       where p.forgotten_at is null and not p.is_organiser and (p.phone is not null or p.email is not null) ${only(sql`p.phone`, sql`p.email`)}
     union all
-    select 'signup', s.id::text, s.phone, lower(s.email), s.consent_at::date::text, false, null
+    select 'signup', s.id::text, s.phone, lower(s.email), s.consent_at::date::text, false, null, s.consent_at, s.consent_version
       from interest_signup s where s.forgotten_at is null and (s.phone is not null or s.email is not null) ${only(sql`s.phone`, sql`s.email`)}`)
-  return rows.rows.map(r => r as unknown as ContactRow).map(r => ({ ...r, live: Boolean(r.live) }))
+  return rows.rows.map(r => r as unknown as ContactRow).map(r => ({ ...r, live: Boolean(r.live), made: new Date(r.made) }))
 }
 
 /**
@@ -409,12 +418,13 @@ const contactsOf = (rows: ContactRow[]) => ({
   phones: [...new Set(rows.map(r => r.phone).filter((x): x is string => !!x))],
   emails: [...new Set(rows.map(r => r.email).filter((x): x is string => !!x))]
 })
-const decide = (rows: ContactRow[], cutoff: string) =>
-  rows.some(r => r.live) ? 'live' as const : oldEnough({ lastDays: rows.map(r => r.day), signupDays: [], live: false }, cutoff) ? 'forget' as const : 'back' as const
+/** Each thing they gave is kept the months it was given under (a sign-up, those of the notice its page showed), so a guest goes only once the last of them is past (#664, D282) */
+const decide = (rows: ContactRow[], today: string, eras: RuleEra<RetentionRules>[]) =>
+  rows.some(r => r.live) ? 'live' as const : oldEnough(rows.map(r => ({ day: r.day, live: r.live, months: (periodsOfVersion(eras, r.version) ?? eraAt(eras, r.made)).guestMonths })), today) ? 'forget' as const : 'back' as const
 
 /**
  * The monthly retention job (#433, D134): forgets every guest whose last
- * trip and last sign-up are before the cutoff, the same way a request does
+ * trip and last sign-up are past the months they were given under, the same way a request does
  * (anonymise, never delete), unless they booked, paid a share or signed up
  * again under any phone or email linked to them, or have a trip still to
  * come or money still owed. One guest is everything that shares a phone or
@@ -425,13 +435,15 @@ const decide = (rows: ContactRow[], cutoff: string) =>
  */
 export async function retentionSweep(opts: { today?: string, dryRun?: boolean } = {}) {
   const { today = new Date().toISOString().slice(0, 10), dryRun = false } = opts
-  const cutoff = retentionCutoff(today)
+  const eras = await retentionEras()
+  const months = eras.at(-1)!.rules.guestMonths
+  const cutoff = retentionCutoff(today, months)
   const db = getAdminDB()
-  const out = { cutoff, dryRun, months: GUEST_RETENTION_MONTHS, guests: 0, forgotten: 0, bookings: 0, payers: 0, signups: 0, keptCameBack: 0, keptLive: 0 }
+  const out = { cutoff, dryRun, months, guests: 0, forgotten: 0, bookings: 0, payers: 0, signups: 0, keptCameBack: 0, keptLive: 0 }
   const guests = guestsOf(await contactRows(db, today))
   out.guests = guests.length
   for (const g of guests) {
-    const first = decide(g, cutoff)
+    const first = decide(g, today, eras)
     if (first === 'live') { out.keptLive++; continue }
     if (first === 'back') { out.keptCameBack++; continue }
     if (dryRun) {
@@ -446,7 +458,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('guests.retention'))`)
       const now = guestsOf(await contactRows(tx, today, contactsOf(g)))
       const rows = now.flat()
-      if (!rows.length || decide(rows, cutoff) !== 'forget') return null
+      if (!rows.length || decide(rows, today, eras) !== 'forget') return null
       const ids = (k: ContactRow['kind']) => rows.filter(r => r.kind === k).map(r => r.id)
       const at = new Date()
       const own = ids('booking')
@@ -468,7 +480,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
     out.payers += done.payers
     out.signups += done.signups
   }
-  // Gift cards whose use-by date is past the cutoff: their contact and message go (#62)
-  if (!dryRun) await forgetCardContacts({ endedBefore: cutoff })
+  // Gift cards whose use-by date is past the months they were bought under: their contact and message go (#62, #664)
+  if (!dryRun) for (const e of eras) await forgetCardContacts({ endedBefore: retentionCutoff(today, e.rules.guestMonths), boughtFrom: e.from, boughtTo: e.to })
   return out
 }
