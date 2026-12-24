@@ -248,7 +248,7 @@ try {
     if (airport) {
       const arrival = { people: 1, bags: 1 }
       r = await anon('POST', '/api/plan/quote', { theme: 'lake-day-out', date: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), guests: 3, stops: [{ product: airport, arrivals: [arrival, arrival, arrival] }] }, `10.93.0.${++ip}`)
-      check(r.status === 400 && /at most 2 arrivals/.test(r.text), `a third arrival → 400 (got ${r.status} ${r.text.slice(0, 100)})`)
+      check(r.status === 400 && /at most 2 flights/.test(r.text), `a third flight → 400 (got ${r.status} ${r.text.slice(0, 100)})`)
     }
     else check(false, 'a published airport pick-up to quote (seed-catalogue makes one)')
     for (const g of ['planner_day', 'airport_pickup']) {

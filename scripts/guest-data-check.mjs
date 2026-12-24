@@ -313,7 +313,7 @@ try {
   const gpCode = `GD${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'X').slice(0, 12)
   const gp = (await db.query(`INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on) VALUES (gen_random_uuid(), $1, 'lake-day-out', $2, current_date + 10, current_date + 10) RETURNING id`, [gpCode, JSON.stringify({ theme: 'lake-day-out', date: inDays(10), guests: 2, stops: [] })])).rows[0].id
   groupPlanIds.push(gp)
-  const mine = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash) VALUES (gen_random_uuid(), $1, 'Abena', $2, 'organiser', $3) RETURNING id`, [gp, GPHONE, `gd-${suffix}-a`])).rows[0].id
+  const mine = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, flights) VALUES (gen_random_uuid(), $1, 'Abena', $2, 'organiser', $3, $4) RETURNING id`, [gp, GPHONE, `gd-${suffix}-a`, JSON.stringify({ in: { flight: 'KL 589', at: '08:10', date: inDays(10), people: 1, childSeats: 0, bags: 1 } })])).rows[0].id
   const other = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Kwesi', '+233240000032', 'member') RETURNING id`, [gp])).rows[0].id
   await db.query(`INSERT INTO group_comment (id, group_id, member_id, target, body) VALUES (gen_random_uuid(), $1, $2, 'stop:x', 'Abena says lunch at noon'), (gen_random_uuid(), $1, $3, 'stop:x', 'Kwesi agrees')`, [gp, mine, other])
   await db.query(`INSERT INTO group_traveller (id, group_id, member_id, added_by, first_name, skips, note) VALUES (gen_random_uuid(), $1, $2, $2, 'Abena', '["x"]', 'no fish'), (gen_random_uuid(), $1, $3, $3, 'Kwesi', '[]', null)`, [gp, mine, other])
@@ -321,10 +321,10 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
   const gPlan = r.json?.plans?.[0]
   check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
-  check(!r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code and no other member in what staff see')
+  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight or other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
-  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
   check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
   const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
@@ -355,11 +355,11 @@ try {
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 2 } })
-  const gm = (await db.query(`SELECT id, first_name, phone, token_hash FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
+  const gm = (await db.query(`SELECT id, first_name, phone, token_hash, flights FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
   const gc = (await db.query(`SELECT member_id, body, deleted_at FROM group_comment WHERE group_id = $1`, [gp])).rows
   const gt = (await db.query(`SELECT member_id, first_name, note, skips FROM group_traveller WHERE group_id = $1`, [gp])).rows
   const me = gm.find(x => x.id === mine) ?? {}
-  check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null, `forgotten: their name is Guest, no number, no link key (${r.status} ${JSON.stringify(me)})`)
+  check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null && me.flights === null, `forgotten: their name is Guest, no number, no link key, no flight (${r.status} ${JSON.stringify(me)})`)
   check(gc.find(c => c.member_id === mine)?.body === '' && gc.find(c => c.member_id === mine)?.deleted_at && gc.find(c => c.member_id === other)?.body === 'Kwesi agrees', 'their comment emptied; the other member\'s stays')
   const myPlace = gt.find(t => t.member_id === mine) ?? {}
   check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
