@@ -13,7 +13,7 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | `affiliate_earning.payout_id` | The payout an earning is on; null until a build takes it, or for earnings marked paid by hand. |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
-| `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0084): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split, everywhere. |
+| `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0088): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split, everywhere. |
 | `payment_split` | A partner's share of one guest payment, one row per payment and stop: `subaccount_ref`, `amount_pesewas` (after withholding), `status` pending, settled, unclear, not_made or returned. RLS: the host's members read. |
 | `payout_credit` | How much of a settled share a payout counted. Worked out again on every build while the payout is owed. |
 | `partner_profile.payout_subaccount_ref`, `payout_hint`, `payout_changed_at`, `payout_usable_from` | Paystack's subaccount, "MTN ••• 567", and when the account was set and can be paid. |
