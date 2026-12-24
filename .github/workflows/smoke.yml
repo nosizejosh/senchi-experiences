@@ -1097,13 +1097,14 @@ jobs:
           # Keeps a live booking and its family link for the axe and Lighthouse steps (.live-page)
           KEEP_LIVE=1 NODE_ENV=test node scripts/trip-companion-check.mjs http://localhost:3000
 
+      # With the companies' checks: the money group is at its time limit (#796), and a company's credit pays for orders here (#723)
       - name: In-stay ordering, its money, the host's taps and refunds (#66)
-        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["company", "guest", "lighthouse"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== in-stay ordering: the card, the menu, orders, the host"
           # The guest and Lighthouse groups keep a stay: its card's page for the gates (.in-stay-page), and all of it for the browser check
-          [ "${{ matrix.group }}" = money ] || export KEEP_IN_STAY=1
+          [ "${{ matrix.group }}" = company ] || export KEEP_IN_STAY=1
           SERVER_LOG=server.log NODE_ENV=test node scripts/in-stay-check.mjs http://localhost:3000
 
       - name: In-stay ordering and the offline host app in a real browser (#66)
