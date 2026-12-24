@@ -7,6 +7,47 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@nuxt/ui";
 @import "./theme-tokens.css";
+/* The design system's dark values (#143, D280; generated) */
+@import "./design-system-dark.css";
 
 @source "../../../layers/";
 @source "../../../app/";
+
+/* Dark theme (#143, D280): Nuxt UI's dark variables follow the design system,
+   as main.css maps the light ones. The class is set by the admin layout only,
+   so sign-in pages and everything a guest sees stay light. */
+html.dark[data-mode='backoffice'],
+html.dark[data-mode='partner'] {
+  color-scheme: dark;
+}
+/* The same mapping again on a theme preview, where the --ds-* values are the
+   guest's light ones: Nuxt UI's badges and buttons inside it must follow them,
+   not the dark values computed on <html> */
+html.dark[data-mode='backoffice'],
+html.dark[data-mode='partner'],
+html.dark[data-mode] .theme-scope {
+  --ui-primary: var(--ds-primary);
+  --ui-warning: var(--ds-warning);
+  --ui-error: var(--ds-danger);
+  --ui-success: var(--ds-success);
+  --ui-info: var(--ds-focus);
+  --ui-bg: var(--ds-surface);
+  --ui-bg-muted: var(--ds-surface-muted);
+  --ui-bg-elevated: var(--ds-surface-raised);
+  --ui-bg-accented: var(--ds-line);
+  --ui-bg-inverted: var(--ds-ink);
+  --ui-text: var(--ds-ink);
+  --ui-text-highlighted: var(--ds-ink);
+  --ui-text-toned: var(--ds-ink);
+  --ui-text-muted: var(--ds-ink-muted);
+  --ui-text-dimmed: var(--ds-ink-muted);
+  /* Text on a solid button or badge: the colours are light here, so it is dark */
+  --ui-text-inverted: var(--ds-on-primary);
+  --ui-border: var(--ds-line);
+  --ui-border-muted: var(--ds-line);
+  --ui-border-accented: var(--ds-line-strong);
+  --ui-border-inverted: var(--ds-ink);
+}
+html.dark[data-mode] .theme-scope {
+  color-scheme: light;
+}

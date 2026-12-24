@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CSS_PATH, TOKENS_PATH, designSystemCss } from '../../../scripts/design-css.mjs'
+import { CSS_PATH, DARK_CSS_PATH, DARK_MODES, TOKENS_PATH, designSystemCss, designSystemDarkCss } from '../../../scripts/design-css.mjs'
 import { DEFAULT_THEME_TOKENS, contrastRatio, mix } from '../../../layers/themes/shared/utils/themeSkin'
 
 interface Tok { name: string, value: string | Record<string, string> }
@@ -145,6 +145,67 @@ describe('Nuxt UI\'s primary in the back office and partner mode (#595, D246)', 
   it('hover stays darker than the colour it hovers', () => {
     for (const mode of ['backoffice', 'partner']) {
       expect(contrastRatio('#ffffff', color('primary-hover', mode)), mode).toBeGreaterThan(contrastRatio('#ffffff', color('primary', mode)))
+    }
+  })
+})
+
+describe('dark theme (#143, D280)', () => {
+  const dark = (name: string, mode: string) => {
+    const t = (tokens.color.tokens as (Tok & { dark?: Tok['value'] })[]).find(x => x.name === name)
+    const v = t?.dark
+    if (!v) throw new Error(`no dark value for ${name}`)
+    return (typeof v === 'string' ? v : v[mode]!).toUpperCase()
+  }
+  const surfaces = ['surface', 'surface-raised', 'surface-muted', 'surface-tint']
+
+  it('every colour token has a dark value in every mode', () => {
+    for (const t of tokens.color.tokens as Tok[]) {
+      for (const mode of modes) expect(dark(t.name, mode), `${t.name} in ${mode}`).toMatch(/^#[0-9A-F]{6}$/)
+    }
+  })
+
+  it('the committed dark CSS is generated from the tokens (run node scripts/design-css.mjs)', () => {
+    expect(readFileSync(DARK_CSS_PATH, 'utf8')).toBe(designSystemDarkCss(tokens))
+  })
+
+  it('only the back office gets it: nothing for guest mode, so guest pages never turn dark', () => {
+    expect(DARK_MODES).toEqual(['backoffice', 'partner'])
+    expect(readFileSync(DARK_CSS_PATH, 'utf8')).not.toContain('data-mode="guest"')
+    expect(readFileSync(CSS_PATH, 'utf8')).not.toContain('.dark')
+  })
+
+  for (const mode of ['guest', 'backoffice', 'partner']) {
+    it(`passes contrast in dark ${mode} mode`, () => {
+      const check = (fg: string, bg: string, min: number) =>
+        expect(contrastRatio(dark(fg, mode), dark(bg, mode)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min)
+      for (const bg of [...surfaces, 'calm']) check('ink', bg, 4.5)
+      for (const bg of surfaces) {
+        for (const fg of ['ink-muted', 'primary', 'success', 'warning', 'danger', 'focus']) check(fg, bg, 4.5)
+      }
+      for (const bg of ['primary', 'primary-hover', 'lagoon-deep', 'hibiscus-deep', 'success', 'warning', 'danger', 'focus']) check('on-primary', bg, 4.5)
+      check('on-primary', 'ink', 4.5) // a solid neutral button
+      for (const bg of ['surface', 'surface-raised']) {
+        check('line-strong', bg, 3)
+        check('focus', bg, 3)
+      }
+    })
+
+    it(`subtle and soft badges and alerts pass in dark ${mode} mode (the colour on its own 10% tint)`, () => {
+      for (const fg of ['primary', 'success', 'warning', 'danger', 'focus']) {
+        for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+          const bg = mix(dark(fg, mode), dark(surface, mode), 0.1)
+          expect(contrastRatio(dark(fg, mode), bg), `${fg} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    })
+  }
+
+  it('the back office maps Nuxt UI\'s dark variables to the tokens', () => {
+    const css = readFileSync(join(__dirname, '../../../app/assets/css/backoffice.css'), 'utf8')
+    expect(css).toContain('@import "./design-system-dark.css"')
+    const block = css.match(/html\.dark\[data-mode\] \.theme-scope\s*\{(\s*--ui-[^}]*)\}/)?.[1] ?? ''
+    for (const [ui, ds] of [['primary', 'primary'], ['warning', 'warning'], ['error', 'danger'], ['success', 'success'], ['info', 'focus'], ['bg', 'surface'], ['text', 'ink'], ['text-inverted', 'on-primary'], ['border', 'line']]) {
+      expect(block, `--ui-${ui}`).toContain(`--ui-${ui}: var(--ds-${ds});`)
     }
   })
 })
