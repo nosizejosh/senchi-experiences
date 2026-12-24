@@ -12,7 +12,7 @@ import { surpriseFor } from '../../utils/groupData'
  * opened (what, when, where) or sealed (when it opens and its clue). Never
  * the group's link, names, prices or anything sealed. The server decides
  * what is open each time, so the phone never holds a sealed stop. 404 once
- * the organisers turn the surprise off, or 60 days after the trip. Not
+ * the organisers turn the surprise off, or 60 days (by default) after the trip. Not
  * indexed; nothing cached. 120 a minute per address.
  */
 export default defineEventHandler(async (event) => {

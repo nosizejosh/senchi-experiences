@@ -23,6 +23,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -195,7 +196,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         words: weatherWords(w, lines),
         better: w.better?.time ?? null,
         askable,
-        link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+        link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`,
         appName: s.appName || 'Senchi Experiences'
       })
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
@@ -421,7 +422,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
       from: r.start_time.slice(0, 5),
       to: r.move_to,
       answer: r.move_answer,
-      link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+      link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`,
       appName: s.appName || 'Senchi Experiences'
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')

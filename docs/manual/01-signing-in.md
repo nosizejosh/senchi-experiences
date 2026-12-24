@@ -1,7 +1,7 @@
 ---
 title: Signing in, switching organisations, your password
 order: 1
-audience: [tester, host, partner]
+audience: [tester, host, partner, applicant]
 ---
 
 # Signing in, switching organisations, your password
@@ -15,7 +15,7 @@ Accounts are **by invitation** (D24). An organisation's owner or admin invites y
 3. Confirm your email from the verification email.
 4. You land on that organisation's Home.
 
-The public sign-up page says "Accounts on this platform are by invitation from 82Brands" unless self sign-up is switched on (see [Platform switches](04-platform-switches.md)).
+The public sign-up page says "Accounts on this platform are by invitation from 82Brands" unless self sign-up is switched on (see [Platform switches](04-platform-switches.md)). Then a business can make its own account and apply to sell: see [33 Signing up to sell](33-signing-up-to-sell.md).
 
 ## Signing in
 

@@ -202,6 +202,7 @@ async function loadEvents() {
     />
     <!-- Paystack's fee and Pay now's largest transfer (#659, D272) -->
     <AdminRuleSettings group="paystack" />
+    <AdminRuleSettings group="partner-payouts" />
     <UAlert
       v-if="!(user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled"
       icon="i-lucide-shield-alert"

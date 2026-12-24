@@ -42,7 +42,7 @@ function store(area: 'local' | 'session', key: string, value: string) {
 }
 
 export function useConcierge(theme: () => string) {
-  const status = ref<{ on: boolean, provider: { name: string, country: string } } | null>(null)
+  const status = ref<{ on: boolean, keepDays: number, provider: { name: string, country: string } } | null>(null)
   /** Stopped for this page: the limit was reached, so the planner answers as before */
   const stopped = ref(false)
   const busy = ref(false)
@@ -68,7 +68,7 @@ export function useConcierge(theme: () => string) {
    */
   let asking: Promise<void> | null = null
   function wake(): Promise<void> {
-    asking ??= $fetch<{ on: boolean, provider: { name: string, country: string } }>('/api/concierge/status').then((s) => { status.value = s }).catch(() => {})
+    asking ??= $fetch<{ on: boolean, keepDays: number, provider: { name: string, country: string } }>('/api/concierge/status').then((s) => { status.value = s }).catch(() => {})
     return asking
   }
 

@@ -1,5 +1,5 @@
 {
-  "id": "3f312e33-6798-47ca-938c-295fe97dfb80",
+  "id": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -3015,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",
@@ -9821,97 +9827,6 @@
         "ai_traffic_count_check": {
           "name": "ai_traffic_count_check",
           "value": "\"ai_traffic\".\"count\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.group_share_tap": {
-      "name": "group_share_tap",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_date": {
-          "name": "on_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "theme_slug": {
-          "name": "theme_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "group_share_tap_org_day_theme_unique": {
-          "name": "group_share_tap_org_day_theme_unique",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "on_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "theme_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "group_share_tap_organization_id_organization_id_fk": {
-          "name": "group_share_tap_organization_id_organization_id_fk",
-          "tableFrom": "group_share_tap",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "group_share_tap_count_check": {
-          "name": "group_share_tap_count_check",
-          "value": "\"group_share_tap\".\"count\" >= 0"
         }
       },
       "isRLSEnabled": false

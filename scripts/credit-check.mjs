@@ -16,14 +16,18 @@
  *   with a reason stops counting and the booking goes back to confirmed;
  *   the invoice says "On credit: due in full by", and its paid state counts
  *   transfers;
- * - overdue: the company's page says so, and Today lists the booking late.
+ * - overdue: the company's page says so, and Today lists the booking late;
+ * - reminders (#633, D286): once before the due day and once after, through
+ *   the outbox, to the billing email; none on the day it went on credit, none
+ *   when paid; without a billing email it says so and goes once there is one;
+ *   audited without the address.
  *
  * Usage: node scripts/credit-check.mjs http://localhost:3000. Removes what it
  * made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -49,6 +53,7 @@ const codes = new Set()
 const eventKeys = []
 const userIds = []
 let accountId = null
+let rulesWas
 let ip = 0
 const B = '/api/host/senchi'
 const STOPS = ['group-transfer-accra-return', 'resort-day-pass-lunch', 'dodi-island-cruise']
@@ -130,6 +135,11 @@ try {
   check(!!onCredit && onCredit.details.includes(`"amountPesewas":${TOTAL}`) && onCredit.details.includes(inv), 'audited with the amount and the invoice')
   r = await admin('GET', `${B}/invoices/${inv}`)
   check(pdfText(r).includes(`On credit: due in full by ${dueA}.`) && !pdfText(r).includes('The deposit secures'), 'the invoice says the whole amount is due by its day')
+  // The link that pays outlasts the due day by the setting's days (60), not the trip's day (#687)
+  const lasts = text => { const exp = decodeURIComponent(text.match(/token=([^&\s)>"]+)/)?.[1] ?? '').split('.')[0]; return exp ? new Date(parseInt(exp, 36) * 1000).toISOString().slice(0, 10) : null }
+  check(lasts(pdfText(r)) === inDays(40 + 30 + 60), `its pay link works 60 days past the due day (${lasts(pdfText(r))}, due ${dueA})`)
+  r = await admin('GET', `${B}/bookings/${a.code}`)
+  check(lasts(r.json?.guestLink ?? '') === inDays(40 + 30 + 60), `so does the link staff copy (${lasts(r.json?.guestLink ?? '')})`)
 
   console.log('== the credit left')
   const b2 = await quoted(45)
@@ -213,6 +223,51 @@ try {
   check(r.json?.balances?.some(x => x.code === c.code && x.late), 'Today lists it as a balance overdue after the trip (the late alert tells the host)')
   r = await admin('POST', `${B}/bookings/${b2.code}/credit`, { confirm: true, expectPesewas: TOTAL })
   check(r.status === 409 && /overdue/.test(r.text), `no more credit while one is overdue (${r.status})`)
+
+  console.log('== reminders to the company (#633)')
+  rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.reminders'`)).rows[0]?.value ?? null
+  // From midnight, so the check runs at any hour; the rest as the defaults
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.reminders', '{"companyFrom": 0}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"companyFrom": 0}'`)
+  await sleep(16_000) // the server keeps its rules 15 s: without this the check below could pass because it is still before 08:00
+  const reminders = async code => (await db.query('SELECT credit_reminders AS r FROM booking WHERE code = $1', [code])).rows[0].r
+  /** Waits for `ok`, at most 150 s (the job runs each minute, and a process keeps its rules 15 s) */
+  const until = async (code, ok) => {
+    let x = null
+    for (let i = 0; i < 50 && !ok(x = await reminders(code)); i++) await sleep(3000)
+    return x
+  }
+  const runs = async () => {
+    const at = new Date()
+    for (let i = 0; i < 50; i++) {
+      await sleep(3000)
+      if (Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'companies.remind' AND state = 'completed' AND started_on > $1`, [at])).rows[0].count)) return true
+    }
+    return false
+  }
+  const due = (code, days, since = 1) => db.query(`UPDATE booking SET credit_due_on = current_date + $2::int, balance_due_date = current_date + $2::int, on_credit_at = now() - make_interval(days => $3::int), credit_reminders = NULL WHERE code = $1`, [code, days, since])
+  // The paid booking falls due in 7 days too: nothing is asked of it; and the unpaid one went on credit only today
+  await due(a.code, 7)
+  await due(c.code, 7, 0)
+  check(await runs() && await reminders(c.code) === null, 'none on the day it went on credit')
+  // Two days before, not seven: a booking put on credit late still gets its first (short terms, or a setting raised meanwhile)
+  const since = new Date() // the overdue step above may have been reminded already, by a run in between
+  await due(c.code, 2)
+  let rem = await until(c.code, x => x?.before)
+  s = await owner('GET', `${B}/bookings/${c.code}`)
+  check(rem?.before?.status === 'not_sent' && rem.before.why === 'no_billing_email' && s.json?.credit?.reminders?.[0] === 'Reminder before the due day not sent: the company has no billing email.', `before the due day, with no billing email: not sent, and the card says why (${JSON.stringify(s.json?.credit?.reminders)})`)
+  await db.query('UPDATE corporate_account SET billing_email = $1 WHERE id = $2', [`credit-hr-${suffix}@acme.example`, accountId])
+  await db.query(`UPDATE booking SET credit_reminders = jsonb_set(credit_reminders, '{before,at}', to_jsonb((now() - interval '61 minutes')::text)) WHERE code = $1`, [c.code])
+  rem = await until(c.code, x => x?.before?.status === 'held')
+  check(rem?.before?.status === 'held' && !rem.after, `with one added, it goes within the hour, held in the outbox here (${JSON.stringify(rem)})`)
+  check(await runs() && (await reminders(c.code))?.before?.at === rem?.before?.at, 'a later run sends no second one')
+  await db.query('UPDATE booking SET credit_due_on = current_date - 1, balance_due_date = current_date - 1 WHERE code = $1', [c.code])
+  rem = await until(c.code, x => x?.after && x.after.status !== 'sending')
+  check(rem?.after?.status === 'held' && !!rem.before, `the day after the due day: the second one (${JSON.stringify(rem?.after)})`)
+  check(await reminders(a.code) === null, 'a paid booking gets none')
+  const told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 AND created_at > $2 ORDER BY created_at`, [c.code, since])).rows
+  check(told.map(x => x.status).join() === 'failure,held,held' && told.every(x => !x.details.includes('@')) && told[2]?.details.includes('"when":"after"'), `audited: not sent, then each one held, never the address (${told.map(x => x.status)})`)
+  if (process.env.SERVER_LOG) check(!(await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').includes(`credit-hr-${suffix}`), 'nor is it in the server log')
+
   r = await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: null })
   bk = await row(c.code)
   check(r.status === 200 && !!bk.on_credit_at, 'taking the terms off leaves the bookings on credit as they are')
@@ -222,6 +277,8 @@ catch (err) {
 }
 finally {
   await twoStep(false).catch(() => {})
+  if (rulesWas === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.reminders'`)
+  else if (rulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.reminders'`, [rulesWas])
   const ids = [...codes]
   if (ids.length) {
     for (const t of ['invoice', 'bank_transfer', 'receipt', 'payment_refund', 'hold', 'payment', 'booking_line', 'booking_payer']) {

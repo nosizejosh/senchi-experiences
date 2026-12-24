@@ -3,7 +3,7 @@ import { MEMORY_ANNIVERSARY_QUEUE, MEMORY_RETENTION_QUEUE, runMemoryAnniversary,
 
 /**
  * The album's nightly jobs (#133, D210, D211): at 03:57 Accra time albums
- * 13 months past their trip are destroyed for good; at 09:07 the first
+ * 13 months (by default) past their trip are destroyed for good; at 09:07 the first
  * anniversary's note goes to the phones that asked for it (daylight, not
  * the middle of the night). A night the server was down for runs once when
  * it is back. Logs counts only.
