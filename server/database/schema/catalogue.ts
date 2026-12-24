@@ -318,6 +318,8 @@ export const product = pgTable('product', {
    * keeps licence_on_file in step with them.
    */
   requiredChecks: text('required_checks').array().notNull().default(sql`'{}'::text[]`),
+  /** On the in-stay menu (#66, D284): no | also (sold on the site too) | only (never on the public site, its API or a plan) */
+  inStay: text('in_stay').notNull().default('no'),
   /** draft | published | unpublished */
   status: text('status').notNull().default('draft'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -338,6 +340,7 @@ export const product = pgTable('product', {
   check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
   check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('product_status_check', sql`${t.status} in ('draft', 'published', 'unpublished')`),
+  check('product_in_stay_check', sql`${t.inStay} in ('no', 'also', 'only') and (${t.inStay} = 'no' or ${t.kind} <> 'stay_night')`),
   check('product_money_check', sql`coalesce(${t.netRatePesewas}, 0) >= 0 and coalesce(${t.publicPricePesewas}, 0) >= 0 and coalesce(${t.guestPricePesewas}, 0) >= 0`),
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
