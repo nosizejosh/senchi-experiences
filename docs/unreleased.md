@@ -10,15 +10,17 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
 **Sold out, before you try** <!-- for: everyone -->
 - A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
+- An experience with set days and times no longer says its partner confirms them when you ask (#780).
 
 **One car for two flights** <!-- for: tester, host, partner -->
 - When flights on an airport pick-up land close together, the planner offers **Share the cars** and says who waits, and for how long. The price is for the cars they need together (#737, D333).
 - Drivers: a flight that shares cars says so on its card. The first card has the cars and your pay.
 
 **How was it?** <!-- for: tester, host -->
-- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once 5 bookings have rated it, never with a name (#742, D334).
+- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
 

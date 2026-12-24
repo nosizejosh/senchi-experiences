@@ -2019,7 +2019,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas** (10 cards). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**
@@ -2208,3 +2208,108 @@ F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are th
 **Steps:** Look for F4, the garden flat and Compact studio on the Stays door.
 
 **Expected:** Neither is there. A booking made on one earlier still opens and reads as before.
+
+## AP. A departure that sells out (#734, D332)
+
+The plan and the product's page say a departure is sold out before anyone tries to book it, from the same places Book checks. "Sold out" means nobody can have a place; "Full" means there are places, but not enough for the people in this plan. S is a Saturday at least four weeks ahead that nobody has booked. Until booking opens to guests, booking needs a sys-admin; the other tests are for anyone.
+
+### AP1. Two departures a day · 6 min · sysadmin
+**Steps:**
+1. Catalogue → **Guided gorge walk** → Schedule: every day, start times 10:00 and 14:00, 4 places each. Save.
+2. In the planner open `/plan/lake-day-out?with=test-gorge-walk&date=<S>&guests=4`, book it at 10:00 and pay with the test card.
+
+**Expected:** Booked at GH₵940.
+
+### AP2. One departure gone · 3 min · guest
+**Steps:** Open `/plan/lake-day-out?with=test-gorge-walk&date=<S>&guests=2`.
+
+**Expected:** The walk is at **14:00**, not 10:00, and its card says "Sold out at 10:00." GH₵470, and Book is offered (or "Tell me when booking opens").
+
+### AP3. The time can't be picked · 2 min · guest
+**Steps:** Tap the walk, and look under **Start at**.
+
+**Expected:** "The times Test guide: Gorge Walks runs": 10:00 is grey with "sold out" under it and does nothing when tapped. 14:00 is chosen.
+
+### AP4. Not enough places for everyone · 5 min · sysadmin
+**Steps:**
+1. Book 3 people at 14:00 on S (don't pay yet), then open AP2's link again.
+2. Change **Who** to 1.
+
+**Expected:** 1: "Full on Saturday \<S>. I can't book it that day." with **Change the day** and **Remove it**; no Book. 2: the walk is back at 14:00 for GH₵235, still with "Sold out at 10:00."
+
+### AP5. An unpaid hold gives the places back · 17 min · sysadmin
+**Steps:** Leave AP4's booking unpaid until its hold runs out (15 minutes, or what System → Bookings says). Open AP2's link again.
+
+**Expected:** The same as AP2.
+
+### AP6. The whole day gone · 5 min · sysadmin
+**Steps:** Book 4 people at 14:00 on S and pay. Open AP2's link again.
+
+**Expected:** "Sold out on Saturday \<S>. I can't book it that day.", "Sold out that day" beside the price, no Book, and "Some stops are closed or full on Saturday \<S>. Try another day." **Change the day** to the Sunday after clears all three.
+
+### AP7. The product's page · 3 min · guest
+**Steps:** Open `/experiences/test-gorge-walk` and find **When it runs**.
+
+**Expected:** "Every day at 10:00 and 14:00", then "Sold out: Sat \<S>." No line saying the partner confirms the day and time when you ask. A date with only one departure gone reads "Sun \<date> at 10:00".
+
+### AP8. The last places go while you're booking · 6 min · sysadmin
+**Steps:**
+1. On the Sunday after S, open the planner for 2 people and press Book. Fill in the sheet but don't send it.
+2. In another browser, book 4 people at 10:00 and 4 at 14:00 that day.
+3. Send the first sheet, then close it.
+
+**Expected:** "Part of your day just filled up or closed on that date. Change it on your day and try again." No booking is made. With the sheet closed, the plan says "Sold out on Sunday \<date>. I can't book it that day."
+
+### AP9. Put the walk back · 3 min · sysadmin
+**Steps:** Cancel the bookings made here with a full refund, then set the schedule back to Saturday and Sunday, 07:30, 12 places.
+
+**Expected:** `/experiences/test-gorge-walk` says Saturday and Sunday at 07:30, with no sold-out dates.
+
+## AQ. Flights landing close together share cars (#737, D333)
+
+People on one trip who land on different flights can share cars when that takes fewer of them. The first to land waits for the last. The product is **Kotoka arrivals to Senchi** (GH₵1,408 a car, up to 4 people and 4 big bags); D is any day at least four weeks ahead. Flights: KL 589 at 16:20 and BA 81 at 16:45.
+
+### AQ1. The offer · 5 min · guest
+**Steps:**
+1. Open `/plan/lake-day-out?with=test-kotoka-pickup&date=<D>&guests=5`.
+2. On the first arrival set KL 589, 16:20, 2 people, 2 big bags. Tap **+ Someone else lands at another time** and set BA 81, 16:45, 2 people, 1 big bag.
+
+**Expected:** Each arrival costs GH₵1,408. Under them: "Share cars and book one car fewer? These flights land close together.", "16:20 and 16:45: the 16:20 flight waits about 25 minutes for the last one." and **Share the cars**.
+
+### AQ2. Sharing · 3 min · guest
+**Steps:** Tap **Share the cars**.
+
+**Expected:** The first card: GH₵1,408, "shared with the flights landing by 16:45; leaves once the 16:45 flight is in, about 25 minutes later". The second: "No car of its own to pay for · Rides with the 16:20 flight; leaves once everyone is in". The total drops from GH₵2,816 to **GH₵1,408**. The day has one drive, after the 16:45 flight, and ends at 19:15.
+
+### AQ3. Kept on a reload · 2 min · guest
+**Steps:** Reload the page.
+
+**Expected:** Both flights are there, still sharing, at GH₵1,408.
+
+### AQ4. A flight that moves too far · 3 min · guest
+**Steps:** Change BA 81 to 17:30, then back to 16:45.
+
+**Expected:** At 17:30, 70 minutes after the first: "Nobody shares a car yet. No flights land within 60 minutes of each other in a way that saves a car, so each has its own.", and the total is GH₵2,816. Back at 16:45 they share again.
+
+### AQ5. Own cars after all · 2 min · guest
+**Steps:** Tap **Give each flight its own car**.
+
+**Expected:** GH₵1,408 on each card, GH₵2,816 in all, and the offer from AQ1 is back.
+
+### AQ6. No offer when it saves nothing · 3 min · guest
+**Steps:** Open AQ1's link with `guests=8`, and set 4 people and 4 big bags on each of the two flights.
+
+**Expected:** GH₵1,408 each and no offer: it would be two cars either way.
+
+### AQ7. Booked, and what the driver's side sees · 8 min · sysadmin
+**Steps:** Share as in AQ2 and book it. Open the booking page, then the booking in the back office.
+
+**Expected:** GH₵1,408 to pay. Both pages list "Flight KL 589, lands 16:20 · 2 people, 2 big bags · shares cars with the flights landing 16:20 to 16:45", and the same for BA 81. The back office shows "1 car for 2 flights, 16:20 to 16:45" at GH₵1,408.00 and "2 people in the 16:20 flight's cars" at GH₵0.00.
+
+### AQ8. How close is close · 8 min · sysadmin
+**Steps:**
+1. System → Planner → Airport pick-ups and drop-offs: set **Flights that can share cars land within** to 20 (reason "AQ8"). Within a minute, do AQ1 in a private window; then change BA 81 to 16:40.
+2. Set it to 0 and reload.
+3. Put it back to 60.
+
+**Expected:** 1: no offer at 16:45; at 16:40 the offer says "waits about 20 minutes for the last one". 2: no offer. AQ7's booking still shares: it keeps the 60 minutes it was made with.

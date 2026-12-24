@@ -44,7 +44,7 @@ The flight is guest data: the guest's booking page, the staff booking page and t
 - `Arrival.share` is the guest's yes, on each landing; the planner's **Share the cars** (`PickupShare.vue`, lazy, from the second arrival) sets it on all of them. It only offers: `shareRides()` decides, in the quote engine.
 - `withoutFlights()` keeps the landing time of flights that may share, and still drops every flight number.
 - The booking line's `arrival.ride` is `{ n, first, last }`; `linesToLayout()` and `layoutDay()` put one drive after the ride's last landing; `arrivalWords()` says it to the guest, the host and the driver.
-- `planMove()` passes the booking's own `shareMinutes` (`booking.rules.airport_pickup`).
+- `planMove()` passes the booking's own rides (`arrival.ride`, `opts.rides`) and big bags a car, so a move never regroups flights. Their `unitLabel` says who has the cars and who rides, for the partner's messages.
 - **Tests:** `tests/unit/catalogue/share-cars.test.ts` (against every way to split 300 random days), `scripts/pickup-check.mjs`.
 
 ## Privacy

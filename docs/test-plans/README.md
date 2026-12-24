@@ -62,7 +62,7 @@ As the owner, the day after P1's trip.
 | `files-and-trust.md` | Senchi test plan: files and trust | 50 |
 | `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 42 |
 | `groups.md` | Senchi test plan: groups | 112 |
-| `guest-booking.md` | Senchi test plan: guest booking | 78 |
+| `guest-booking.md` | Senchi test plan: guest booking | 91 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 57 |
 | `memories.md` | Senchi test plan: memories | 57 |
@@ -70,7 +70,7 @@ As the owner, the day after P1's trip.
 | `near-you.md` | Senchi test plan: near you | 35 |
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
 | `payouts.md` | Senchi test plan: payouts | 49 |
-| `planner.md` | Senchi test plan: the planner | 370 |
+| `planner.md` | Senchi test plan: the planner | 387 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
 | `reports-guest-data.md` | Senchi test plan: reports and guest data | 43 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 17 |

@@ -131,7 +131,7 @@ Your owners and admins answer; members can read.
 
 After a trip, the guest's booking page asks **How was it?** and they give each stop 1 to 5 stars and a few words if they like (#742). Only the booking that went can rate. **Ratings** shows every one, and how many words wait to be read.
 
-- **Stars count straight away.** A product's page shows its average and how many rated it once it has 5 ratings (82Brands sets the number in System → Bookings).
+- **Stars count straight away.** A product's page shows its average and how many rated it once it has enough ratings: 5 by default (82Brands sets it in System → Bookings).
 - **Read the words.** **Show the words** lets them show on the product's page, with no name, date or booking. **Keep off the page** needs a reason: they name someone or could tell people who it was, they are abusive or unlawful, or they aren't about this experience. A complaint isn't a reason: answer the guest, and put it right. The stars count either way.
 - A note says when a name from the booking is in the words. If the guest changes their words, you read them again.
 - **You can't remove a rating.** If one isn't a real guest's, tell 82Brands: they can leave it out, and you'll see why.
