@@ -56,7 +56,7 @@ export default defineNuxtConfig({
   // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
   ui: {
     experimental: { componentDetection: true },
-    // Nuxt UI's colour mode stays off (D111, D283): it followed the device's
+    // Nuxt UI's colour mode stays off (D111, D303): it followed the device's
     // setting and put its script on every page. The back office's own Light or
     // Dark choice (useBackofficeAppearance) sets the .dark class itself
     colorMode: false

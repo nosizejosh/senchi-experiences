@@ -551,7 +551,7 @@ Each is one guest's path from start to finish, to catch breaks between screens. 
 ### H4. Phone in dark mode · 2 min · guest
 **Steps:** Phone in dark mode.
 
-**Expected:** The planner stays light (only the back office has a dark choice, D283).
+**Expected:** The planner stays light (only the back office has a dark choice, D303).
 
 ### H5. Laptop width · 2 min · guest
 **Steps:** Laptop width.

@@ -8,7 +8,7 @@
  *
  * tests/unit/themes/design-system.test.ts fails if the CSS file is out of date.
  *
- * Each colour also has a `dark` value (#143, D283). Only the back office has a
+ * Each colour also has a `dark` value (#143, D303). Only the back office has a
  * dark theme, so those go to a second file, design-system-dark.css, which
  * backoffice.css imports: guest pages never download it. Inside it, a theme
  * preview (.theme-scope) keeps the guest's light colours, as guests see them.

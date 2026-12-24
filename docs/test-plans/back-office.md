@@ -770,7 +770,7 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
 
-## O. Light or dark (#143, D283)
+## O. Light or dark (#143, D303)
 
 As the owner of the test host, on a laptop unless a test says otherwise.
 

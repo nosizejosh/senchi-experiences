@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Back office in a real browser (#372, D111, D283): colours come from the
+ * Back office in a real browser (#372, D111, D303): colours come from the
  * design system and stay light until someone picks Dark, even on a device set
  * to dark; Dark uses the design system's dark tokens, survives a reload and
  * never reaches a guest page. The user menu offers Appearance and no Theme
@@ -51,7 +51,7 @@ try {
       const offered = labels.filter(s => /^(Theme|Primary|Neutral)$/.test(s))
       expect(labels.includes('Appearance') && offered.length === 0, `the user menu offers Appearance and no Theme colours (${labels.join(', ')})`)
 
-      // Choose Dark in the menu (#143, D283)
+      // Choose Dark in the menu (#143, D303)
       await page.getByRole('menuitem', { name: 'Appearance' }).click()
       await page.getByRole('menuitemcheckbox', { name: 'Dark' }).click()
       await page.waitForTimeout(400)

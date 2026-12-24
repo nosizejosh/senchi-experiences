@@ -1,5 +1,5 @@
 /**
- * Light or dark in the back office (#143, D283): Nuxt UI's colour mode stays
+ * Light or dark in the back office (#143, D303): Nuxt UI's colour mode stays
  * off, the menu offers only Light and Dark, and the class is set by the admin
  * layout alone, so nothing a guest sees can turn dark.
  * The browser side is scripts/backoffice-check.mjs in the smoke test.
@@ -15,7 +15,7 @@ const files = (dir: string): string[] => readdirSync(join(root, dir)).flatMap((n
   return statSync(join(root, p)).isDirectory() ? files(p) : /\.(vue|ts)$/.test(name) ? [p] : []
 })
 
-describe('back-office appearance (D283)', () => {
+describe('back-office appearance (D303)', () => {
   it('Nuxt UI colour mode is off', () => {
     expect(read('nuxt.config.ts')).toMatch(/ui:\s*\{[\s\S]*?colorMode:\s*false/)
   })
