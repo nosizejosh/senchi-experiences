@@ -63,7 +63,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 **Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book.
 
-**Group size and Today** (#674, D297), on the same page: the platform's, which each host follows until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)).
+**Group size and Today** (#674, D295), on the same page: the platform's, which each host follows until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)).
 
 | Setting | Default | Range |
 | --- | --- | --- |

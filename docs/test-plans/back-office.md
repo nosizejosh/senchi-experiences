@@ -770,7 +770,7 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
 
-## O. Each host's own group size and Today (#674, D297)
+## O. Each host's own group size and Today (#674, D295)
 
 Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 24 Dec 2026. Needs two-step sign-in on. As Senchi's owner (or a sys-admin); the planner signed in as a sys-admin while booking is closed to guests. Press **Use the platform's** at the end (O6): other sections expect 10 people, 24 hours and 7 days. **Pick a day** whose stops all have prices, 5 people within its group size.
 

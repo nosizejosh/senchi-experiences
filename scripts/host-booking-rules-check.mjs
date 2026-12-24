@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Each host's own quote group size and Today's windows (#674, D267, D297),
+ * Each host's own quote group size and Today's windows (#674, D267, D295),
  * against a production build and its database:
  *
  * - 0085_host_booking_rules.sql copies what System → Bookings had stored, and

@@ -1,6 +1,6 @@
 /**
  * The group size a host prices itself, and when its Today calls things late
- * or coming due (#674, D267, D297): a host rule with a platform default.
+ * or coming due (#674, D267, D295): a host rule with a platform default.
  * System → Bookings sets the platform's; a host's owner may set its own in
  * Settings → Booking rules. The defaults are the numbers the code had (#657).
  * A booking keeps the status it was made with; Today is a view, so it follows

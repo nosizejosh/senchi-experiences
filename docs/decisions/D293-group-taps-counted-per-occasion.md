@@ -1,4 +1,4 @@
-## 2026-12-24 — D295: Taps on Plan it with your group are counted per day and occasion, never with the booking
+## 2026-12-24 — D293: Taps on Plan it with your group are counted per day and occasion, never with the booking
 
 - **Decision (#320):** when a booked guest taps **Plan it with your group**, the host's count for that occasion and day goes up by one (`group_share_tap`: organisation, day, occasion, number). Nothing says which booking, person, phone or address tapped.
   - **No new public route.** The button already asks the server for the trip card's link with the booking's own signed token; it now sends `tap=1` with that request, and the server counts it. So only someone holding a booked trip's link can add to the count, the link route's own limit (30 a minute an address) applies, and a slow phone makes no extra request. #320 expected a public write route with a rate limit.
