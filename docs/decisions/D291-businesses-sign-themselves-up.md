@@ -11,5 +11,5 @@
 - **Not here, on purpose:**
   - **Paying hosts for their own stays and experiences.** The payout list pays partners only (D124). 82Brands agrees how it pays before it approves, and pays by hand. The approval says so.
   - **Charging hosts** (commission or a subscription). The agreement covers it for now.
-- **Before the switch goes on in production:** host terms from the lawyer (#107), and a way to pay hosts.
+- **Before the switch goes on in production:** host terms from the lawyer (#107), a way to pay hosts (#730), and a way to remove an applicant's details when they ask (#729).
 - **Replaces:** D25's "automatic when self sign-up is on" for host requests, and self-signed businesses joining as hosts at once.
