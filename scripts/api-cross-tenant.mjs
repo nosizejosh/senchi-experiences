@@ -306,6 +306,20 @@ try {
   r = await b.call('POST', `${base}/transfers/${made.transferId}/reverse`, { reason: 'Taken over' }); check(r.status === 404, `reverse Senchi's transfer under host B's address → 404 (got ${r.status})`)
   check((await one(`SELECT credit_days FROM corporate_account WHERE id = $1`, [made.accountId]))?.credit_days == null && (await one(`SELECT status FROM bank_transfer WHERE id = $1`, [made.transferId]))?.status === 'received' && (await one(`SELECT on_credit_at FROM booking WHERE id = $1`, [made.bookingId]))?.on_credit_at == null, `Senchi's company, booking and transfer unchanged`)
 
+  console.log(`== host B's owner and Senchi Retreat's host brand and its invoices (#142)`)
+  made.brandNumber = `BRD-1999-${String(Math.floor(Math.random() * 9000) + 1000)}`
+  made.brandOrg = (await q(`INSERT INTO host_brand (organization_id, billing_name, accent, accent_ink, heading_font, radius) VALUES ($1, $2, '#1F4E79', '#FFFFFF', 'Fraunces', '0rem') ON CONFLICT (organization_id) DO NOTHING RETURNING organization_id`, [senchi.id, `XT brand ${suffix}`])).length ? senchi.id : null
+  await q(`INSERT INTO brand_invoice (id, organization_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, 1999, $3, $4, '{}', 1234)`, [randomUUID(), senchi.id, Number(made.brandNumber.slice(-4)), made.brandNumber])
+  r = await b.call('GET', '/api/host/senchi/brand'); check(r.status === 403, `Senchi's brand under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/brand', { accent: '#1F4E79', accentInk: '#FFFFFF', headingFont: 'Fraunces', radius: '0rem' }); check(r.status === 403, `change Senchi's brand → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/brand`); check(r.status === 200 && !r.text.includes(`XT brand ${suffix}`) && !r.text.includes(made.brandNumber), `host B's brand page holds nothing of Senchi's (got ${r.status})`)
+  r = await b.call('GET', `${base}/brand/invoices/${made.brandNumber}`); check(r.status === 404, `download Senchi's brand invoice under host B's address → 404 (got ${r.status})`)
+  for (const [path, body] of [['/switch', { on: true, reason: 'Taken over' }], ['/invoices', { amountPesewas: 100, from: '2031-01-01', to: '2031-01-31' }], [`/invoices/${made.brandNumber}/paid`, { paidOn: '2026-01-01', reference: 'XT-REF', seen: true }], [`/invoices/${made.brandNumber}/void`, { reason: 'Taken over' }]]) {
+    r = await b.call('POST', `/api/host/senchi/brand${path}`, body); check(r.status === 403, `POST Senchi's brand ${path.split('/').pop()} as host B → 403 (got ${r.status})`)
+    r = await b.call('POST', `${base}/brand${path}`, body); check(r.status === 403, `and under host B's own address, not a sys-admin → 403 (got ${r.status})`)
+  }
+  check((await one(`SELECT status FROM brand_invoice WHERE number = $1`, [made.brandNumber]))?.status === 'issued', `Senchi's brand invoice unchanged`)
+
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
   r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
@@ -468,6 +482,8 @@ try {
   }
   if (made.bookingId) await q(`DELETE FROM weather_change WHERE booking_id = $1`, [made.bookingId])
   if (made.transferId) await q(`DELETE FROM bank_transfer WHERE id = $1`, [made.transferId])
+  if (made.brandNumber) await q(`DELETE FROM brand_invoice WHERE number = $1`, [made.brandNumber])
+  if (made.brandOrg) await q(`DELETE FROM host_brand WHERE organization_id = $1`, [made.brandOrg])
   if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
