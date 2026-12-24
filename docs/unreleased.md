@@ -15,4 +15,4 @@ How to write it:
 - When Google sign-in is on, **Link Google** brings you back to your profile, which says you're linked, or which Google account to choose when the address was a different one (#697).
 
 **Reports** <!-- for: tester, host -->
-- Under the monthly totals, how often booked guests tapped **Plan it with your group**, by month and occasion. Only the number is kept, never whose booking it was (#320, D280). Plan: reports and guest data, E new (sys-admin only).
+- Under the monthly totals, how often booked guests tapped **Plan it with your group**, by month and occasion. Only the number is kept, never whose booking it was (#320, D295). Plan: reports and guest data, E new (sys-admin only).

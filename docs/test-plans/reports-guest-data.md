@@ -215,7 +215,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** step 2's line says "1 photo or clip in the album" and the dialog adds that the surprise is cleared from its plan "(their first name, the organisers' words and their number's hash), as when organisers turn it off" and that the 1 photo or clip is destroyed. The `/s/` link says it's gone; the album on GH's phone shows "This album has ended" and the photo is gone for the organiser too. The plan is no longer a surprise. Finding GH again finds nothing.
 
-## E. Plan it with your group, counted (#320, D280)
+## E. Plan it with your group, counted (#320, D295)
 
 A booked trip (deposit paid) for one occasion, its booking page open on a phone; and Back office → **Reports** as a member of Senchi Retreat, From and To set to this month. Note the occasion's **Taps** first (no row means 0).
 

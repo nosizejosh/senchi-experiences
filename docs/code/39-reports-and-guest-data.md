@@ -20,7 +20,7 @@ Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/to
 
 ## Plan it with your group taps
 
-`countGroupTap()` (`layers/booking/server/utils/groupTaps.ts`, #320, D280) adds one to `group_share_tap` (host, day, occasion) when `GET /api/bookings/:code/trip` comes with `tap=1`, which only the button sends (`PlanWithGroup.vue`). It runs after the booking's token is checked, at most once in 10 seconds a booking, and never throws. `groupTaps()` sums it by month for `GET /api/host/:slug/reports/group-taps` (members), shown on Reports. Checks: `trip-companion-check.mjs` (what counts and what doesn't), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.
+`countGroupTap()` (`layers/booking/server/utils/groupTaps.ts`, #320, D295) adds one to `group_share_tap` (host, day, occasion) when `GET /api/bookings/:code/trip` comes with `tap=1`, which only the button sends (`PlanWithGroup.vue`). It runs after the booking's token is checked, at most once in 10 seconds a booking, and never throws. `groupTaps()` sums it by month for `GET /api/host/:slug/reports/group-taps` (members), shown on Reports. Checks: `trip-companion-check.mjs` (what counts and what doesn't), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.
 
 ## Guest data
 

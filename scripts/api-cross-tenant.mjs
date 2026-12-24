@@ -309,7 +309,7 @@ try {
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
   r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
-  // Taps on Plan it with your group (#320, D280): each host's own counts
+  // Taps on Plan it with your group (#320, D295): each host's own counts
   r = await b.call('GET', `/api/host/senchi/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 403, `Senchi's group taps under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 0, `host B's group taps this month: nothing of Senchi's (got ${r.status})`)
   for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
