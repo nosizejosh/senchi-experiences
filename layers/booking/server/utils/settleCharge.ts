@@ -82,7 +82,7 @@ async function processOnce(eventId: string): Promise<string> {
     }
   }
   else if (e.eventType === 'refund.processed' || e.eventType === 'refund.failed') {
-    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed')
+    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed', e.reference)
     if (note === 'not ours') state = 'ignored'
   }
   else {
@@ -382,11 +382,23 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
 }
 
-/** Records Paystack's answer on a refund we asked for (the work is `settleRefundRow()`); a gift card's buyer refund too (#62) */
-export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed'): Promise<string> {
+/** Records Paystack's answer on a refund we asked for (the work is `settleRefundRow()`); a gift card's buyer refund too (#62).
+ * One that failed with an id we don't know, on a payment whose refund got no
+ * clear answer, is probably that refund: raised, and the row left pending,
+ * since it could be another one (#752, D318; #778 tells them apart) */
+export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed', reference: string | null = null): Promise<string> {
   if (!Number.isFinite(paystackRefundId)) return 'not ours'
   const [r] = await getAdminDB().select({ id: paymentRefund.id }).from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
-  if (!r) return settleBuyerRefund(paystackRefundId, status)
+  if (!r) {
+    const note = await settleBuyerRefund(paystackRefundId, status)
+    if (note !== 'not ours' || status !== 'failed' || !reference) return note
+    const [lost] = await getAdminDB().select({ amountPesewas: paymentRefund.amountPesewas, code: booking.code }).from(paymentRefund)
+      .innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).innerJoin(booking, eq(booking.id, paymentRefund.bookingId))
+      .where(and(eq(payment.reference, reference), eq(paymentRefund.status, 'pending'), isNull(paymentRefund.paystackRefundId))).limit(1)
+    if (!lost) return note
+    await raiseAttention({ kind: 'refund_failed', key: `refund_failed_unclear:${paystackRefundId}`, bookingCode: lost.code, reference, amountPesewas: lost.amountPesewas, detail: `Paystack says a refund on this payment failed, and an earlier one got no clear answer, so it is probably that one: the guest may not have this money. The booking still counts it as on its way.` })
+    return 'a refund with no clear answer may have failed; raised'
+  }
   return settleRefundRow(r.id, status, { paystackRefundId })
 }
 

@@ -705,7 +705,7 @@ export async function refundChangePayment(code: string, changeId: string, paymen
     if (err instanceof RefundUnclear) {
       // It may have gone (#752): the payment isn't held again, so nobody can send it twice. `sendRefund()` has raised it
       await settleLateNotice()
-      throw new BookingError(502, 'Paystack didn\'t answer clearly, so it may have gone. 82Brands is checking; don\'t send it again.')
+      return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [pay.reference] }
     }
     // Paystack refused: its refund row is failed, so the payment is held again for another try
     await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, pay.id))
@@ -713,7 +713,7 @@ export async function refundChangePayment(code: string, changeId: string, paymen
     throw new BookingError(502, 'Paystack refused the refund. It\'s still waiting here to try again.')
   }
   await settleLateNotice()
-  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
+  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [] as string[] }
 }
 
 /** A part the app itself still keeps or sends back (#642, D288): not for a person to refund, unless Paystack refused it once */

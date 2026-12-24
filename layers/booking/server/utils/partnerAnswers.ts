@@ -127,7 +127,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     }
   }
   await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}` })
-  return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}` }
+  return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}`, ...(unclear && !by?.supplierOrganizationId ? { refundsUnclear: unclear } : {}) }
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]

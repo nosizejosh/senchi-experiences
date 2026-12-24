@@ -30,12 +30,19 @@ describe('what Paystack said to a refund (#752, D318)', () => {
       await expect(createRefund(1, SECRET), JSON.stringify(body)).rejects.toBeInstanceOf(RefundUnclear)
     }
     vi.mocked($fetch).mockResolvedValue({ status: false, message: 'Refund not allowed' })
-    await expect(createRefund(1, SECRET)).rejects.not.toBeInstanceOf(RefundUnclear)
+    // The in-stay order's own handling tells a no by its 4xx
+    await expect(createRefund(1, SECRET)).rejects.toMatchObject({ message: 'Refund not allowed', statusCode: 400 })
   })
 
   it('a taken refund whose answer leaves out the transaction is still taken', async () => {
     vi.mocked($fetch).mockResolvedValue({ status: true, message: 'queued', data: { id: 9, transaction: null, amount: 100, currency: 'GHS', status: 'pending' } })
     expect(await createRefund(7, SECRET, 100)).toMatchObject({ id: 9, transactionId: 7 })
+  })
+
+  it('is never sent again by the client, nor left hanging', async () => {
+    vi.mocked($fetch).mockResolvedValue({ status: true, data: { id: 1, transaction: 1, amount: 1, currency: 'GHS', status: 'pending' } })
+    await createRefund(1, SECRET)
+    expect(vi.mocked($fetch).mock.calls[0]![1]).toMatchObject({ retry: 0, timeout: 30_000 })
   })
 
   it('a request never made is not unclear: a live key here is refused first (D132)', async () => {
@@ -67,7 +74,7 @@ describe('the message about it', () => {
   const say = (kind: string, dedupeKey: string) => attentionMessage({ kind, dedupeKey, bookingCode: 'SNCH-7KQ2MD', reference: 'SNCH-7KQ2MD-1', amountPesewas: 6000, detail: 'x' }, 'x')
 
   it('never says to refund it from the site: it may have gone', () => {
-    for (const [kind, key] of [['refund_not_started', 'refund_unsent:1'], ['refund_not_started', 'in_stay_unclear:1'], ['refund_not_started', 'console_refund_unclear:TEST-1:2'], ['refund_failed', 'gift_refund_unclear:1']] as const) {
+    for (const [kind, key] of [['refund_not_started', 'refund_unsent:1'], ['refund_not_started', 'in_stay_unclear:1'], ['refund_not_started', 'console_refund_unclear:TEST-1:2'], ['refund_failed', 'gift_refund_unclear:1'], ['refund_failed', 'refund_failed_unclear:1']] as const) {
       const m = say(kind, key)
       expect(m.subject).toContain('may or may not have gone')
       expect(m.text).toContain('Look for the refund in Paystack')

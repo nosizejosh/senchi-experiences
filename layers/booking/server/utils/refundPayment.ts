@@ -15,19 +15,34 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 export interface PreparedRefund { refundId: string, transactionId: number | null, reference: string, amount: number, full: boolean, giftCardId: string | null }
 
 /**
+ * A refund of this payment that was sent, or is being sent, with no answer
+ * from Paystack kept, and no person has marked it resolved. Read under the
+ * payment's lock, so it also sees one still waiting for Paystack.
+ */
+async function waitsForAnswer(tx: Tx, paymentId: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`select 1 from payment_refund r where r.payment_id = ${paymentId}::uuid and r.status = 'pending' and r.paystack_refund_id is null
+    and not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id and a.status = 'resolved') limit 1`)
+  return rows.length > 0
+}
+
+/**
  * The first half of a refund, inside the caller's transaction: the amount is
  * checked against the payment's own refunds under a row lock and a `pending`
  * refund row is written. Nothing is sent to Paystack yet (`sendRefund()`), so
  * a caller can reserve its refunds in the same transaction as the change that
  * owes them (#323): if the process stops before sending, the pending rows say
  * what is owed, and the payment sweep raises them for Josh (D83).
+ * `byHand` (System → Payments): refused while an earlier refund of the
+ * payment has no answer that a person has looked at, since the same part
+ * would still fit in what's left (#752, D318).
  */
-export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string }): Promise<PreparedRefund> {
+export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }): Promise<PreparedRefund> {
   await tx.execute(sql`select id from payment where id = ${paymentId}::uuid for update`)
   const [p] = await tx.select().from(payment).where(eq(payment.id, paymentId)).limit(1)
   if (!p) throw new BookingError(404, 'Payment not found')
   // A gift card payment has no Paystack transaction: its refund goes back onto the card (#62, D170)
   if (p.status !== 'success' || (p.method === 'paystack' && !p.paystackTransactionId)) throw new BookingError(409, 'Only a successful payment can be refunded')
+  if (opts.byHand && await waitsForAnswer(tx, p.id)) throw new BookingError(409, 'An earlier refund of this payment has no clear answer from Paystack yet, so it may have gone. Look for it in Paystack, then mark it resolved in card 8.')
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.paymentId, p.id))
   const left = paymentNet(p, refunds).refundable
   const amount = opts.amountPesewas ?? left
@@ -107,7 +122,7 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
  * is written `pending` before Paystack is asked, and stays pending until
  * Paystack's refund.processed or refund.failed (#37).
  */
-export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string }) {
+export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }) {
   const prepared = await getAdminDB().transaction(tx => prepareRefund(tx, paymentId, opts))
   if (!prepared.giftCardId && !useRuntimeConfig().paystackSecretKey) {
     await getAdminDB().update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))

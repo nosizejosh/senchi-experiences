@@ -529,7 +529,7 @@ try {
   paystack.state.refundLost = false
   lostRows = await refundRows(h2.code)
   raised = await raisedFor(h2.code)
-  check(r.status === 502 && /may have gone/.test(r.text) && lostRows.length === 1 && lostRows[0].status === 'pending', `a late payment's refund with no clear answer stays pending (${r.status} ${JSON.stringify(lostRows)})`)
+  check(r.status === 200 && r.json?.refundsUnclear?.length === 1 && lostRows.length === 1 && lostRows[0].status === 'pending', `a late payment's refund with no clear answer stays pending (${r.status} ${JSON.stringify(lostRows)})`)
   check(raised.some(x => x.dedupe_key === `refund_unsent:${lostRows[0].id}`) && !raised.some(x => /refused/.test(x.detail)), `raised for a person, not as refused (${raised.map(x => x.dedupe_key.split(':')[0])})`)
   r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
   check(r.status === 409 && paystack.state.refunds.length - askedLost === 1, `it can't be sent again (${r.status}, Paystack asked ${paystack.state.refunds.length - askedLost} time(s))`)

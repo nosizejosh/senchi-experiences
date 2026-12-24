@@ -48,6 +48,8 @@ export async function sweepPaymentEvents() {
     select r.id, r.amount_pesewas, p.reference, b.code from payment_refund r
     join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'pending' and r.paystack_refund_id is null and r.created_at < now() - interval '10 minutes'
+      -- One already raised (its answer was unclear, #752) stays pending: it must not crowd out a new one
+      and not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id)
     order by r.created_at limit 50
   `)).rows as Array<{ id: string, amount_pesewas: number, reference: string, code: string }>
   for (const u of unsent) {

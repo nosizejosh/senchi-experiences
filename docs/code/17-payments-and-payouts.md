@@ -28,7 +28,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 3. Calls `createRefund(transactionId, …)`.
 4. Writes an audit entry.
 
-With no clear answer from Paystack (`RefundUnclear`, #752, D318) it answers 502 "may have gone" and raises it (`refund_unsent:<refund id>`, or `console_refund_unclear:<reference>:<time>` for a test charge). While that item is open, another refund of the same reference is refused (409).
+With no clear answer from Paystack (`RefundUnclear`, #752, D318) it answers 502 "may have gone" and raises it (`refund_unsent:<refund id>`, or `console_refund_unclear:<reference>:<time>` for a payment with no booking). Another refund of the same reference is refused (409) until a person marks it resolved: for a booking's payment, `prepareRefund({ byHand })` looks under the payment's lock for a pending refund with no Paystack id and no resolved item, so one still being sent counts too; for the rest, an open item.
 
 Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own.
 

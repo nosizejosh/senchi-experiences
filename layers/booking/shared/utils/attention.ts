@@ -39,7 +39,7 @@ const NEXT: Record<string, string> = {
  * `refund_not_started` or `refund_failed`, whose next step is to refund the
  * payment, which could pay twice. Known by the start of its key.
  */
-const UNCLEAR = /^(refund_unsent|in_stay_unclear|console_refund_unclear|gift_refund_unclear):/
+const UNCLEAR = /^(refund_unsent|in_stay_unclear|console_refund_unclear|gift_refund_unclear|refund_failed_unclear):/
 const UNCLEAR_WORDS = {
   title: 'A refund may or may not have gone',
   next: 'Look for the refund in Paystack, by the payment\'s reference. If it\'s there, nothing more goes out. If it isn\'t, refund it in Paystack, not from the site.'

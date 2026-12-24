@@ -11,6 +11,9 @@
  * - each time: Paystack is asked once, the refund stays pending, one item is
  *   raised for a person saying to look in Paystack first, nobody is told
  *   Paystack refused it, and it can't be sent again;
+ * - a refund still waiting for Paystack, or cut off by a restart, stops the
+ *   same part being sent again by hand;
+ * - a refund that Paystack later says failed, on that payment, is raised;
  * - a clear no is still a failed refund that can be tried again.
  *
  * Weather changes are in weather-change-check.mjs and weather-shares-check.mjs,
@@ -171,6 +174,21 @@ try {
   if (t[0]) await admin('POST', `/api/payments/attention/${t[0].id}/resolve`)
   r = await refund(TEST_REF, 1000)
   check(r.status === 200 && asked(tid) === 2, `once it's marked resolved it can (${r.status})`)
+
+  console.log('== a refund on its way with no answer yet, before anything is raised')
+  const f = await book([SLUG], 2, inDays(35))
+  const fc = await checkout(f)
+  const fp = await paid(fc)
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, 1000, 'admin', 'pending' FROM payment WHERE reference = $1`, [fc.reference])
+  r = await refund(fc.reference, 1000)
+  check(r.status === 409 && /may have gone/.test(r.text) && asked(fp.id) === 0, `the same part can't be sent while the first has no answer (${r.status}, Paystack asked ${asked(fp.id)} time(s))`)
+  const later = paystack.state.nextId++
+  await notify(H, sk, 'refund.failed', { id: later, transaction_reference: fc.reference, amount: 1000, currency: 'GHS', status: 'failed' })
+  eventKeys.push(`refund.failed:${later}`)
+  const said = await handled(db, `refund.failed:${later}`)
+  part = await rows(fc.reference)
+  const told = (await items(fc.reference)).filter(x => x.key === `refund_failed_unclear:${later}`)
+  check(said?.state === 'processed' && told.length === 1 && part.map(x => x.status).join() === 'pending', `Paystack says a refund there failed: raised, and still not owed again (${said?.note}; ${told.length} raised; ${part.map(x => x.status)})`)
 
   console.log('== a clear no is still a failed refund that can be tried again')
   const e = await book([SLUG], 2, inDays(34))

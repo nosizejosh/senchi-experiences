@@ -202,7 +202,10 @@ export async function createRefund(
   const data = await $fetch<Answer>(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
-    body
+    body,
+    // Never sent again by the client itself, and never left hanging: 30 seconds with no answer is no clear answer
+    retry: 0,
+    timeout: 30_000
   }).catch((err: { statusCode?: number, response?: { status?: number } }) => {
     // Only a 4xx is a no; a 408 is a timeout, not an answer
     const status = err?.statusCode ?? err?.response?.status
@@ -210,7 +213,8 @@ export async function createRefund(
     throw new RefundUnclear({ cause: err })
   })
 
-  if (data?.status === false) throw new Error(data.message ?? 'Paystack refund failed')
+  // Said with a 200, but as clear a no as a 4xx, and callers may tell them by the status code (`refundItem()`)
+  if (data?.status === false) throw Object.assign(new Error(data.message ?? 'Paystack refund failed'), { statusCode: 400 })
   if (!data?.status || !data.data?.id) throw new RefundUnclear()
 
   const tx = data.data.transaction

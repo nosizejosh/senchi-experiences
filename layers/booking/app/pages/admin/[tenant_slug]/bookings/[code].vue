@@ -166,8 +166,9 @@ async function confirmDecline() {
 
 async function answer(l: Line, choice: 'accept' | 'decline') {
   try {
-    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/answer`, { method: 'POST', body: { answer: choice } })
-    toast.add({ title: choice === 'accept' ? `${l.label}: partner said yes` : `${l.label}: partner said no`, description: choice === 'decline' ? 'The booking is cancelled and everything paid goes back.' : undefined, color: 'success' })
+    const r = await $fetch<{ refundsUnclear?: number }>(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/answer`, { method: 'POST', body: { answer: choice } })
+    if (r.refundsUnclear) toast.add({ title: `${l.label}: partner said no`, description: 'The booking is cancelled. Paystack didn\'t answer clearly about the refund, so it may have gone. 82Brands is checking; don\'t send it again.', color: 'warning' })
+    else toast.add({ title: choice === 'accept' ? `${l.label}: partner said yes` : `${l.label}: partner said no`, description: choice === 'decline' ? 'The booking is cancelled and everything paid goes back.' : undefined, color: 'success' })
     await refresh()
   }
   catch (e) {

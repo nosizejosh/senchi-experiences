@@ -372,7 +372,7 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
       throw err
     }
     // No clear answer (a timeout, Paystack down): the refund may have gone, so the card stays on hold, refunding, for a person to check
-    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.id}`, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.id}`, reference: card.purchaseReference, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
     throw err
   }
   // Paystack took it: from here the card never becomes spendable again by this path
