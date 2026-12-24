@@ -48,7 +48,7 @@ async function copy(text: string) {
   <section v-if="data" class="space-y-4" aria-label="Founding guests">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="max-w-3xl text-sm text-muted">
-        Invitations for the first {{ data.settings.weeks }} weeks: {{ data.settings.percentOff }}% off one of the host's own rooms, one booking each, {{ data.settings.maxStays }} stays in all.
+        Invitations for the first {{ data.settings.weeks }} weeks: {{ data.settings.percentOff }}% off the host's own rooms, one booking each, {{ data.settings.maxStays }} stays in all.
         <template v-if="data.settings.startsOn && data.settings.until">For arrivals from {{ day(data.settings.startsOn) }} to {{ day(data.settings.until) }}.</template>
         {{ data.settings.enabled ? '' : 'Founding guest codes are off: turn them on in Settings.' }}
       </p>

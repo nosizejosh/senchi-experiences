@@ -10,6 +10,7 @@ import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
@@ -65,6 +66,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
   if (booked) {
+    await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
     plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })

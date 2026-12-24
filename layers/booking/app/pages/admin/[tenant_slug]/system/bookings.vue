@@ -25,6 +25,7 @@
     </div>
     <AdminRuleSettings group="booking" />
     <AdminRuleSettings group="partner-answers" />
+    <AdminRuleSettings group="channels" />
     <AdminRuleSettings group="companies" />
   </div>
 </template>

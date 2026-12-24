@@ -239,7 +239,7 @@ async function saveSettings() {
         Every money-off rule in one place: gift cards, guests' referral codes, affiliates' links and offer codes. Changes need two-step sign-in and a reason, and apply from now on: a card or a booking keeps the terms it was made under.
       </p>
     </div>
-    <UTabs v-model="tab" :items="tabs" :content="false" class="w-full" />
+    <UTabs v-model="tab" :items="tabs" :content="false" class="w-full" :ui="{ list: 'overflow-x-auto', trigger: 'max-sm:flex-none', label: 'max-sm:overflow-visible' }" />
 
     <!-- Gift cards -->
     <section v-if="tab === 'cards'" class="space-y-4" aria-label="Gift cards">
@@ -390,7 +390,9 @@ async function saveSettings() {
           <div class="grid grid-cols-2 gap-3">
             <UFormField label="Off the room (%)" help="The host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
             <UFormField label="Stays, at most"><UInputNumber v-model="draft.founding.maxStays" :min="1" :max="200" /></UFormField>
-            <UFormField label="First night"><UInput v-model="foundingStart" type="date" /></UFormField>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="First night"><UInput v-model="foundingStart" type="date" class="w-full" /></UFormField>
             <UFormField label="For arrivals over (weeks)"><UInputNumber v-model="draft.founding.weeks" :min="1" :max="52" /></UFormField>
           </div>
           <UFormField label="Whose rooms">

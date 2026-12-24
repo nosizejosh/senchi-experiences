@@ -20,6 +20,8 @@ export interface StaySpace {
   kin: Map<string, { whole: string | null, parts: string[] }>
   /** Rooms booked or held on a night, by `spaceKey()`; its own only */
   taken: Map<string, number>
+  /** Closed by hand on a channel it is also sold on (#65), by `spaceKey()`: like closing it here, that stops this stay alone and never its kin */
+  closed?: Map<string, number>
 }
 
 export const spaceKey = (productId: string, date: string) => `${productId} ${date}`
@@ -29,8 +31,9 @@ export const emptySpace = (): StaySpace => ({ kin: new Map(), taken: new Map() }
 export function takenOn(space: StaySpace, productId: string, date: string): number {
   const own = (id: string) => space.taken.get(spaceKey(id, date)) ?? 0
   const kin = space.kin.get(productId)
-  if (!kin) return own(productId)
-  return own(productId) + (kin.whole ? own(kin.whole) : 0) + Math.max(0, ...kin.parts.map(own))
+  const mine = own(productId) + (space.closed?.get(spaceKey(productId, date)) ?? 0)
+  if (!kin) return mine
+  return mine + (kin.whole ? own(kin.whole) : 0) + Math.max(0, ...kin.parts.map(own))
 }
 
 /** The same, for every night of a stop, as the quote engine reads it: nights with nothing taken are left out */
@@ -42,5 +45,5 @@ export function takenByNight(space: StaySpace, productId: string, dates: string[
 export function takeNights(space: StaySpace, productId: string, dates: string[], rooms: number): StaySpace {
   const taken = new Map(space.taken)
   for (const d of dates) taken.set(spaceKey(productId, d), (taken.get(spaceKey(productId, d)) ?? 0) + rooms)
-  return { kin: space.kin, taken }
+  return { ...space, taken }
 }

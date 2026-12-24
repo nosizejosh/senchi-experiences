@@ -551,6 +551,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             </fieldset>
           </UCard>
 
+          <AdminStayChannels v-if="data.product.kind === 'stay_night' && data.product.priceBasis === 'night'" :host="slug" :stay="id" />
+
           <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night'">
             <template #header>
               <h2 class="font-semibold">Who it suits</h2>

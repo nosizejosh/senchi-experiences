@@ -152,6 +152,21 @@ try {
   check(r.status === 404, `POST an exception on Senchi's product → 404 (got ${r.status})`)
   r = await b.call('DELETE', `${base}/products/${sProduct.id}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception → 404 (got ${r.status})`)
   r = await b.call('DELETE', `${base}/products/${bProduct}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception through host B's own product → 404 (got ${r.status})`)
+  // Channel calendars and nights sold twice (#65)
+  made.feedId = randomUUID()
+  const feedLink = `https://www.airbnb.com/calendar/ical/xt-${suffix}.ics`
+  await q(`INSERT INTO channel_feed (id, organization_id, product_id, channel, name, import_url) VALUES ($1, $2, $3, 'other', 'XT', $4)`, [made.feedId, senchi.id, sProduct.id, feedLink])
+  made.clashId = randomUUID()
+  await q(`INSERT INTO stay_clash (id, organization_id, product_id, on_date, parties) VALUES ($1, $2, $3, '2031-01-07', '[]')`, [made.clashId, senchi.id, sProduct.id])
+  for (const [at, want] of [['/api/host/senchi', 403], [base, 404]]) {
+    r = await b.call('GET', `${at}/products/${sProduct.id}/channels`); check(r.status === want, `GET Senchi's channel calendars under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('POST', `${at}/products/${sProduct.id}/channels`, { channel: 'airbnb', importUrl: 'https://www.airbnb.com/calendar/ical/1.ics' }); check(r.status === want, `POST a channel on Senchi's stay under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('PATCH', `${at}/products/${sProduct.id}/channels/${made.feedId}`, { newLink: true }); check(r.status === want, `PATCH Senchi's channel under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('DELETE', `${at}/products/${sProduct.id}/channels/${made.feedId}`); check(r.status === want, `DELETE Senchi's channel under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('PATCH', `${at}/clashes/${made.clashId}`); check(r.status === want, `mark Senchi's night sold twice under ${at} → ${want} (got ${r.status})`)
+  }
+  r = await b.call('PATCH', `${base}/products/${bProduct}/channels/${made.feedId}`, { newLink: true }); check(r.status === 404, `PATCH Senchi's channel through host B's own product → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/products/${bProduct}/channels/${made.feedId}`); check(r.status === 404, `DELETE Senchi's channel through host B's own product → 404 (got ${r.status})`)
   r = await b.call('GET', `${base}/partners/${sDeal.id}`); check(r.status === 404, `GET Senchi's partner under host B's address → 404 (got ${r.status})`)
   r = await b.call('PATCH', `${base}/partners/${sDeal.id}`, { name: 'Taken over' }); check(r.status === 404, `PATCH Senchi's partner under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/products`, { partnershipId: sDeal.id, name: 'Borrowed partner', slug: `xt-borrow-${suffix}`, kind: 'meal', priceBasis: 'per_person' })

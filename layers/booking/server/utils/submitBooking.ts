@@ -13,6 +13,7 @@ import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStat
 import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
 import { lockSlotsAndKin, readStaySpace } from './staySpace'
 import { lockFounding } from './founding'
+import { freshenFeeds } from './channelSync'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
@@ -105,7 +106,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const existing = await findByKey(idempotencyKey)
   if (existing) return replay(existing, hash)
 
+  // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D283)
+  if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
   let plan = await planDay(trip)
+  // An occasion's own bundle names no stops: read now, and the locked check below sees it
+  if (!trip.stops) await freshenFeeds({ productIds: [...plan.products.values()].map(p => p.id) })
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
   if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode, rules.quoteAboveGuests) === 'requested') plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan

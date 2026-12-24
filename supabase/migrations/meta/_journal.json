@@ -603,6 +603,13 @@
       "when": 1798110381951,
       "tag": "0085_founding_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798110815868,
+      "tag": "0086_channel_calendars",
+      "breakpoints": true
     }
   ]
 }
