@@ -767,7 +767,9 @@ jobs:
           G1=$([ "$G0" = 41 ] && echo 40 || echo 41)
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $G1)" $P; [ "$code" = 200 ]
           check -b /tmp/cj $P; [ "$code" = 200 ]; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
-          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"payoutRecipientRef":"not a recipient code"}}' $P; [ "$code" = 400 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"payoutRecipientRef":"RCP_smokesteal"}}' $P; [ "$code" = 200 ]
+          # Where a partner is paid is set only with two-step sign-in, never on its record (#67, D290): one sent here is not kept
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from partner_profile where payout_recipient_ref = 'RCP_smokesteal'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
           check -b /tmp/cj $P; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
