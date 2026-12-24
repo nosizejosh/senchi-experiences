@@ -82,7 +82,7 @@ export interface LayoutStop {
   /** Where it happens, for the drive from the airport (#540) */
   place?: { lat: number, lng: number } | null
   /** An airport pick-up's arrivals (#540, D262): each its own stop at its landing time ('' until set) */
-  arrivals?: Array<{ at: string, day?: number, /** a booked departure: when its car leaves, on `day` */ carAt?: string, /** and its flight is the next day's */ nextDay?: boolean }>
+  arrivals?: Array<{ at: string, day?: number, /** shares cars with the arrivals of the same number (#737) */ ride?: number, /** a booked departure: when its car leaves, on `day` */ carAt?: string, /** and its flight is the next day's */ nextDay?: boolean }>
   /** An airport drop-off (#644): its arrivals are departures, `at` when the flight leaves on its own day */
   out?: boolean
   /** A drop-off: the partner's minutes at the airport before the flight; System → Planner's when not said */
@@ -90,6 +90,8 @@ export interface LayoutStop {
   /** Set by the layout, from a booked departure */
   carAt?: string
   nextDay?: boolean
+  /** Set by the layout: the ride it shares (#737) */
+  ride?: number
   /** Set by the layout: which arrival this stop is */
   arrival?: number
   /** An airport pick-up: the partner's minutes from landing to the car leaving (#540, D262); System → Planner's when not said */
@@ -162,7 +164,7 @@ export function expandArrivals(input: LayoutStop[]): LayoutStop[] {
   return input.flatMap((s): LayoutStop | LayoutStop[] => {
     if (!s.arrivals?.length) return s
     const { arrivals, ...rest } = s
-    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}) }))
+    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}), ...(a.ride != null ? { ride: a.ride } : {}) }))
   })
 }
 
@@ -260,6 +262,8 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
       shown = s.at ? landsAt(s, R) : shown
       items.push({ type: 'stop', product: s.product, label: s.label, kind: 'transfer', start: toClock(shown), end: null, day: 0, arrival: s.arrival })
       // Each arrival with a time has its own car: it leaves after the partner's wait and drives on (while none has a time, the last one does)
+      // Flights sharing cars (#737) drive on once, after the last of them lands
+      if (s.ride != null && landing.slice(i + 1).some(x => x.product === s.product && x.ride === s.ride)) return
       if (s.at || (!timed && i === landing.length - 1)) {
         const leave = shown + (s.waitMinutes ?? opts.airportWait ?? PICKUP_DEFAULTS.waitMinutes)
         items.push({ type: 'travel', label: `${words.charAt(0).toUpperCase()}${words.slice(1)} by road from the airport`, start: toClock(leave), minutes: drive })

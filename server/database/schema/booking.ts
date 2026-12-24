@@ -78,6 +78,10 @@ export interface LineArrival {
   out?: true
   /** The flight leaves the day after the car does (just after midnight, or early) */
   nextDay?: true
+  /** Whoever booked said its people may share cars with flights landing close by (#737, D333) */
+  share?: true
+  /** The ride it shares: the first flight's place among the stop's arrivals (its line has the cars and their price), and when the first and last land */
+  ride?: { n: number, first: string, last: string }
 }
 
 /** A stop's forecast as last checked (#135, D181) */

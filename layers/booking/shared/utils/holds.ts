@@ -54,6 +54,8 @@ export function holdNeeds(quote: Quote, stops: QuoteStop[], scheduled: Set<strin
   quote.lines.forEach((line, i) => {
     const stop = stops.find(s => s.product === line.product)
     if (!stop || !stop.priceBasis || !scheduled.has(line.product) || line.units == null) return
+    // A flight riding in another's cars holds none of its own (#737)
+    if (line.units === 0) return
     if (stop.priceBasis === 'night') {
       const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), quote.guests) : quote.guests
       const rooms = stop.maxGuests ? Math.ceil(share / stop.maxGuests) : 1

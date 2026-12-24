@@ -7,6 +7,8 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, type HoldNeed } from '../../shared/utils/holds'
@@ -72,7 +74,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   let plan: PlannedDay | null = null
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines) })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), shareMinutes: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).shareMinutes })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }

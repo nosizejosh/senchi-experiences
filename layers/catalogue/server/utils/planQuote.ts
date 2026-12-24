@@ -43,7 +43,9 @@ const arrivalBody = z.object({
   people: z.number().int().min(1).max(200),
   childSeats: z.number().int().min(0).max(200).default(0),
   // System → Planner's limit is checked in planDay; this is its highest bound
-  bags: z.number().int().min(0).max(100).default(0)
+  bags: z.number().int().min(0).max(100).default(0),
+  // May share cars with flights landing close by (#737, D333); a flight home never does
+  share: z.literal(true).optional()
 })
 
 export const planRequest = z.object({
@@ -154,8 +156,8 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
   return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
 }
 
-/** `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>> } = {}): Promise<PlannedDay> {
+/** `shareMinutes`: and the time its flights shared cars within (#737). `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, shareMinutes?: number } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -308,7 +310,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       const at = isClock(a.at) ? a.at : ''
       const said = { flight: normaliseFlight(a.flight) ?? '', at, people: a.people, childSeats: a.childSeats, bags: a.bags }
       if (!out) {
-        list.push({ ...said, day: Math.min(a.day ?? x.day, lastDay) })
+        list.push({ ...said, day: Math.min(a.day ?? x.day, lastDay), ...(a.share ? { share: true as const } : {}) })
         continue
       }
       // A flight home (#644): the line is for the day its car leaves, at the time the car does
@@ -327,7 +329,9 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   for (const s of stops) {
     const list = arrivals.get(s.product)
     if (list) {
-      s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags }))
+      s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.share ? { share: a.share, at: a.at } : {}) }))
+      s.shareMinutes = opts.shareMinutes ?? pickupRules!.shareMinutes
+      s.childSeats = bySlug.get(s.product)!.childSeats
       s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar ?? pickupRules!.bagsPerCar
     }
   }

@@ -42,8 +42,10 @@
  * Airport pick-ups (#540, D262): a car stop with `arrivals` gives one line
  * per arrival, each on its own day, for the cars that arrival needs (seats
  * and big bags, carsFor()). `arrival` on the line is its place in the list.
+ * Flights that share cars (#737, D333): the first to land has the ride's cars
+ * and their price, the others' lines have none and cost nothing.
  */
-import { carWords, carsFor, type ArrivalCount } from './pickup'
+import { carWords, carsFor, rideWords, shareRides, together, type ArrivalCount, type Ride } from './pickup'
 import { nightGroups, nightsTotal, peakOn, type NightRateGroup, type StayRates } from './stayRates'
 
 
@@ -90,6 +92,9 @@ export interface QuoteStop {
   arrivals?: ArrivalCount[]
   /** Big bags a car for a pick-up; 4 when not set */
   bagsPerCar?: number | null
+  /** A pick-up's flights may share cars when they land within this many minutes (#737), and the children's seats the partner has */
+  shareMinutes?: number
+  childSeats?: number | null
   /** Stays: weekend and peak prices over the guest price, which is the weekday's (#209); null or missing for one price */
   rates?: StayRates | null
   /** Stays: rooms that can't be sold, by night (#274): `takenByNight()`; missing when none */
@@ -139,6 +144,8 @@ export interface QuoteLine {
   minNights: number | null
   /** An airport pick-up's line: which arrival it is, 0 first (#540) */
   arrival?: number
+  /** A pick-up's line whose flight shares cars (#737) */
+  ride?: Ride
   /** A stay's nights by rate (#209); missing when every night is the weekday rate. With more than one, the unit price is null */
   nightRates?: NightRateGroup[]
 }
@@ -262,11 +269,14 @@ function takeDeparture(stop: QuoteStop, date: string, needed: number): QuoteStop
 }
 
 /** An airport pick-up's line for one arrival (#540, D262): its own day, its own cars */
-function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteInput, nights: number): QuoteLine {
+function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteInput, nights: number, shared: Shared | null): QuoteLine {
   const day = Math.min(Math.max(0, Math.floor(a.day ?? stop.day ?? 0)), nights)
   const date = addDaysIso(input.date, day)
   const seats = stop.maxGuests
-  const cars = seats ? carsFor(a, seats, stop.bagsPerCar) : null
+  // In a shared ride the first flight has everyone's cars; the others need none of their own
+  const rides = shared && !shared.first
+  const all = shared?.first ? shared.all : a
+  const cars = !seats ? null : rides ? 0 : carsFor(all, seats, stop.bagsPerCar)
   const av = availability(stop, date, cars ?? 1)
   const unitPrice = stop.guestPricePesewas
   return {
@@ -280,12 +290,29 @@ function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteIn
     availability: stop.bookingMode === 'on_request' && av.availability === 'open' ? 'on_request' : av.availability,
     startTimes: av.startTimes,
     ...placesOf(av),
-    note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? 'Number of cars to confirm for your group' : carWords(cars, a, seats!, stop.bagsPerCar),
+    note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? 'Number of cars to confirm for your group' : [rides ? null : carWords(cars, all, seats!, stop.bagsPerCar), shared ? rideWords(a.at!, shared.ride, shared.first) : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()),
     day,
     date,
     minNights: null,
-    arrival: i
+    arrival: i,
+    ...(shared ? { ride: shared.ride } : {})
   }
+}
+
+interface Shared { ride: Ride, first: boolean, all: Pick<ArrivalCount, 'people' | 'bags'> }
+
+/** Each arrival's shared ride (#737), or null with cars of its own */
+function sharedRides(stop: QuoteStop): Array<Shared | null> {
+  const list = stop.arrivals!
+  const out: Array<Shared | null> = list.map(() => null)
+  if (!stop.maxGuests || !stop.shareMinutes) return out
+  for (const run of shareRides(list, { window: stop.shareMinutes, seats: stop.maxGuests, bagsPerCar: stop.bagsPerCar, childSeats: stop.childSeats })) {
+    if (run.length < 2) continue
+    const ride = { n: run[0]!, first: list[run[0]!]!.at!, last: list[run.at(-1)!]!.at! }
+    const all = together(run.map(i => list[i]!))
+    for (const i of run) out[i] = { ride, first: i === run[0], all }
+  }
+  return out
 }
 
 export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
@@ -295,11 +322,14 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     if (stop.arrivals?.length && stop.priceBasis === 'car') {
       // Each arrival's cars come off the day's before the next one's are counted (#734)
       let left = stop
-      return stop.arrivals.map((a, i) => {
-        const line = arrivalLine(left, a, i, input, nights)
-        left = takeDeparture(left, line.date, line.units ?? 1)
+      const shared = sharedRides(stop)
+      const lines = stop.arrivals.map((a, i) => {
+        const line = arrivalLine(left, a, i, input, nights, shared[i]!)
+        if (line.units !== 0) left = takeDeparture(left, line.date, line.units ?? 1)
         return line
       })
+      // Whoever rides in another flight's cars is as sure of them as that flight is
+      return lines.map(l => l.ride && l.ride.n !== l.arrival ? { ...l, availability: lines[l.ride.n]!.availability } : l)
     }
     const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
     // Its own day, kept inside the trip; a stay covers every night from its day (#201)

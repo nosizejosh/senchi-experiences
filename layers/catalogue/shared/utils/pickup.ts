@@ -15,6 +15,10 @@
  * A departure's `day` is the flight's own day, which may be the one after
  * the trip's last: a flight at 00:30 has its car the evening before.
  *
+ * Flights landing close together can share cars (#737, D333), when whoever
+ * books says so: `shareRides()` puts them together where that saves a car,
+ * and the quote engine prices the cars each ride needs.
+ *
  * Big bags a car when the product doesn't say (4), the wait from landing (45
  * minutes), arrivals a pick-up takes (8) and big bags an arrival (40) are
  * System → Planner's (#661, D275): `PICKUP_DEFAULTS` until the server says.
@@ -34,14 +38,21 @@ export interface Arrival {
   bags: number
   /** A departure on a drop-off (#644): `at` is when the flight leaves */
   out?: true
+  /** This flight's people may share cars with others landing close by (#737); set by whoever books */
+  share?: true
+  /** The server's: the ride it is in, when it shares one. `n` is the first flight's place in the list; the cars leave after the `last` one lands */
+  ride?: Ride
   /** The server's, on a departure: when its car leaves, on the line's own day */
   carAt?: string
   /** The server's, on a departure: the flight leaves the day after the car */
   nextDay?: true
 }
 
-/** What the quote engine needs from an arrival: no flight */
-export type ArrivalCount = Pick<Arrival, 'people' | 'childSeats' | 'bags'> & { day?: number }
+/** Flights that share cars (#737): the first and last to land, 'HH:MM' */
+export interface Ride { n: number, first: string, last: string }
+
+/** What the quote engine needs from an arrival: no flight number, and the landing time only to share cars (#737) */
+export type ArrivalCount = Pick<Arrival, 'people' | 'childSeats' | 'bags' | 'share'> & { day?: number, at?: string }
 
 const FLIGHT = /^([A-Z0-9]{2}[A-Z]?)\s?(\d{1,4}[A-Z]?)$/
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -71,6 +82,60 @@ export function carWords(cars: number, a: Pick<Arrival, 'people' | 'bags'>, seat
   if (cars === 1) return `A car for up to ${seats} and ${room} big ${room === 1 ? 'bag' : 'bags'}`
   const bags = Math.max(0, Math.floor(a.bags))
   return `${cars} cars for ${a.people === 1 ? '1 person' : `${a.people} people`} and ${bags === 1 ? '1 big bag' : `${bags} big bags`}`
+}
+
+const minutesOf = (at: string) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5))
+
+/**
+ * Which flights share cars (#737, D333): lists of places in `arrivals`, each
+ * earliest first; a flight with a car of its own is a list of one. Only
+ * flights that said they may (`share`), landing on the same day, the first no
+ * more than `window` minutes before the last, and with no more children's
+ * seats together than the partner has. Of the ways to do that, the one with
+ * the fewest cars, and of those the one where people wait least: nobody waits
+ * for a flight that doesn't save a car.
+ */
+export function shareRides(arrivals: ArrivalCount[], o: { window: number, seats: number, bagsPerCar: number | null | undefined, childSeats?: number | null }): number[][] {
+  const rides: number[][] = []
+  const byDay = new Map<number, number[]>()
+  arrivals.forEach((a, i) => {
+    if (!a.share || !isClock(a.at) || !(o.window > 0)) rides.push([i])
+    else byDay.set(a.day ?? 0, [...(byDay.get(a.day ?? 0) ?? []), i])
+  })
+  const at = (i: number) => minutesOf(arrivals[i]!.at!)
+  for (const list of byDay.values()) {
+    list.sort((x, y) => at(x) - at(y) || x - y)
+    // best[k]: the first k flights of the day, in runs of neighbours
+    const best: Array<{ cars: number, wait: number, rides: number[][] }> = [{ cars: 0, wait: 0, rides: [] }]
+    for (let k = 1; k <= list.length; k++) {
+      for (let from = k - 1; from >= 0; from--) {
+        const run = list.slice(from, k)
+        const last = at(run.at(-1)!)
+        const all = together(run.map(i => arrivals[i]!))
+        if (run.length > 1 && (last - at(run[0]!) > o.window || (o.childSeats != null && all.childSeats > o.childSeats))) continue
+        const cars = best[from]!.cars + carsFor(all, o.seats, o.bagsPerCar)
+        const wait = best[from]!.wait + run.reduce((n, i) => n + (last - at(i)) * arrivals[i]!.people, 0)
+        const was = best[k]
+        if (!was || cars < was.cars || (cars === was.cars && wait < was.wait)) best[k] = { cars, wait, rides: [...best[from]!.rides, run] }
+      }
+    }
+    rides.push(...best[list.length]!.rides)
+  }
+  return rides.sort((a, b) => a[0]! - b[0]!)
+}
+
+/** Everyone in a ride, their children's seats and big bags, added up */
+export const together = (list: Array<Pick<Arrival, 'people' | 'childSeats' | 'bags'>>) => ({
+  people: list.reduce((n, a) => n + a.people, 0),
+  childSeats: list.reduce((n, a) => n + a.childSeats, 0),
+  bags: list.reduce((n, a) => n + a.bags, 0)
+})
+
+/** What sharing means for one flight, on its card and its booking line (#737): the first to land has the cars, the rest ride in them */
+export function rideWords(at: string, ride: Ride, first: boolean): string {
+  const wait = minutesOf(ride.last) - minutesOf(at)
+  const leaves = wait > 0 ? `leaves once the ${ride.last} flight is in, about ${wait} minutes later` : 'leaves once everyone is in'
+  return first ? `shared with the flights landing by ${ride.last}; ${leaves}` : `rides with the ${ride.first} flight; ${leaves}`
 }
 
 /** Why an arrival can't be priced as asked, in the guide's words; null when it can */
@@ -130,7 +195,7 @@ export function cleanArrival(x: unknown, opts: { guests: number, nights: number,
   const said = int(a.day, 0, Math.max(0, opts.nights) + (out ? 1 : 0))
   // The first day goes without saying for a landing; a flight home with no day is the last day's, so its first day is said
   const day = out ? said : said || null
-  return { flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', ...(day != null ? { day } : {}), people, childSeats, bags, ...(out ? { out: true as const } : {}) }
+  return { flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', ...(day != null ? { day } : {}), people, childSeats, bags, ...(out ? { out: true as const } : a.share === true ? { share: true as const } : {}) }
 }
 
 /**
@@ -138,12 +203,13 @@ export function cleanArrival(x: unknown, opts: { guests: number, nights: number,
  * (#540): pricing needs only the people, children's seats, big bags and
  * day, so the flight goes to the server only when the guest books. A
  * departure's day is its car's here (`carDay`, the planner's), since that's
- * the day a car is needed (#644).
+ * the day a car is needed (#644). Flights that may share cars (#737) keep
+ * their landing time, which decides who rides together.
  */
 export function withoutFlights<T extends Record<string, unknown>>(request: T): T {
   if (!Array.isArray(request.stops)) return request
   return { ...request, stops: request.stops.map(s => s && typeof s === 'object' && Array.isArray((s as { arrivals?: unknown }).arrivals)
-    ? { ...s, arrivals: (s as { arrivals: Array<Record<string, unknown>> }).arrivals.map(({ flight: _f, at: _a, carDay, ...rest }) => typeof carDay === 'number' ? { ...rest, day: carDay } : rest) }
+    ? { ...s, arrivals: (s as { arrivals: Array<Record<string, unknown>> }).arrivals.map(({ flight: _f, at, carDay, ...rest }) => typeof carDay === 'number' ? { ...rest, day: carDay } : rest.share ? { ...rest, at } : rest) }
     : s) }
 }
 
@@ -157,12 +223,12 @@ export function arrivalMissing(a: Pick<Arrival, 'flight' | 'at' | 'out'>): strin
 }
 
 /** One line for an arrival on a booking: "Flight KL 589, lands 16:20 · 3 people, 1 children's seat, 4 big bags"; a flight home "leaves 21:40" */
-export function arrivalWords(a: Pick<Arrival, 'at' | 'people' | 'childSeats' | 'bags' | 'out' | 'nextDay'> & { /** gone once the guest is forgotten */ flight?: string }): string {
+export function arrivalWords(a: Pick<Arrival, 'at' | 'people' | 'childSeats' | 'bags' | 'out' | 'nextDay' | 'ride'> & { /** gone once the guest is forgotten */ flight?: string }): string {
   const who = [a.people === 1 ? '1 person' : `${a.people} people`]
   if (a.childSeats) who.push(a.childSeats === 1 ? '1 children\'s seat' : `${a.childSeats} children's seats`)
   who.push(a.bags === 1 ? '1 big bag' : `${a.bags} big bags`)
   const flight = a.flight ? `Flight ${a.flight}` : a.flight === '' ? 'Flight to add' : 'A flight'
-  return `${flight}${a.at ? `, ${a.out ? 'leaves' : 'lands'} ${a.at}${a.nextDay ? ' the next morning' : ''}` : ''} · ${who.join(', ')}`
+  return `${flight}${a.at ? `, ${a.out ? 'leaves' : 'lands'} ${a.at}${a.nextDay ? ' the next morning' : ''}` : ''} · ${who.join(', ')}${a.ride && a.at ? ` · shares cars with the flights landing ${a.ride.first === a.ride.last ? `at ${a.ride.first}` : `${a.ride.first} to ${a.ride.last}`}` : ''}`
 }
 
 /**

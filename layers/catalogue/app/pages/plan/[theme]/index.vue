@@ -382,7 +382,7 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}/${a.out ? a.at : ''}`).join('+') ?? ''}`).join()], () => {
+watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}/${a.out || a.share ? a.at : ''}/${a.share ? 1 : ''}`).join('+') ?? ''}`).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
@@ -425,7 +425,7 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   at: s.at,
   day: s.day,
   place: optionFor(s.product)?.place ?? null,
-  ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0 })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
+  ...(s.arrivals?.length ? { arrivals: s.arrivals.map((a, i) => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0, ride: a.share ? lineFor(s.product, i)?.ride?.n : undefined })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
 })))
 /** How the day is laid out: the trip's nights and System → Planner's rules */
 const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
@@ -1184,7 +1184,11 @@ function addArrival(product: string) {
     }
     setGuests(guests.value + 1)
   }
-  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day, !!x.arrivals[0]!.out)] } : x), s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
+  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, { ...anotherArrival(x.arrivals.at(-1)?.day, !!x.arrivals[0]!.out), ...(x.arrivals.some(a => a.share) ? { share: true as const } : {}) }] } : x), s.arrivals.some(a => a.share) ? 'Another arrival: add their flight and when it lands. They share cars if they land close enough.' : s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
+}
+/** Flights landing close together share cars, or each has its own again (#737, D333): only when the guest says so */
+function shareCars(product: string, on: boolean) {
+  shape(stops.value.map(s => s.product === product && s.arrivals ? { ...s, arrivals: s.arrivals.map(({ share: _s, ...a }) => on ? { ...a, share: true as const } : a) } : s), on ? 'Flights landing close together share cars now. Each card says who waits, and for how long.' : 'Each flight has its own car again.')
 }
 function removeArrival(product: string, i: number) {
   const s = stops.value.find(x => x.product === product)
@@ -1267,7 +1271,7 @@ async function openBook() {
     if (unsaved) groupNote.value = `${unsaved.label} isn't in the group's plan yet. Tap Save for the group, then open it again to book.`
     else if (v && !('same' in v) && JSON.stringify(flightsGiven(v)) !== JSON.stringify(groupFlights.value)) {
       groupFlights.value = flightsGiven(v)
-      stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out) } : s)
+      stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out).map(a => s.arrivals!.some(x => x.share) ? { ...a, share: true as const } : a) } : s)
       groupNote.value ??= 'Someone changed their flight, so I\'ve put everyone\'s in again. Check them, then book.'
     }
     if (groupNote.value) {
@@ -1458,9 +1462,10 @@ useHead({ titleTemplate: null })
                   @change="a => setArrival(item.product, item.arrival!, a)"
                   @remove="removeArrival(item.product, item.arrival!)"
                 />
+                <LazyPickupShare v-if="lastArrival(item) && !arrivalOf(item)!.out && stops.find(s => s.product === item.product)!.arrivals!.length > 1" :arrivals="stops.find(s => s.product === item.product)!.arrivals!" :seats="optionFor(item.product)?.maxGuests ?? null" :pickup="optionFor(item.product)?.pickup ?? null" :minutes="plannerRules.pickup.shareMinutes" class="mt-2" @share="on => shareCars(item.product, on)" />
                 <button v-if="lastArrival(item)" type="button" class="add-arrival mt-2" @click="addArrival(item.product)">
                   <span class="block font-bold">+ Someone else {{ arrivalOf(item)!.out ? 'flies home on another flight' : 'lands at another time' }}</span>
-                  <span class="block text-[0.8125rem] text-theme-muted">Each {{ arrivalOf(item)!.out ? 'flight' : 'arrival' }} gets its own car and its own line on the plan.</span>
+                  <span class="block text-[0.8125rem] text-theme-muted">Each {{ arrivalOf(item)!.out ? 'flight' : 'arrival' }} gets its own line on the plan, and its own car unless they share.</span>
                 </button>
               </div>
             </template>
