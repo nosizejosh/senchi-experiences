@@ -11,7 +11,7 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 | `layers/concierge/server/utils/conciergeTools.ts` | `runConciergeTool()`: each tool through `v1Read.ts` and `planDay()`; answers as short JSON with GH₵ written out (`quoteForModel()`); `change_plan` and `plan_link` record the effect for the planner; a refusal becomes `{ refused }` for the model to pass on |
 | `layers/concierge/server/utils/conciergeEnv.ts` | `conciergeEnv()`: the switch, key, provider, model, stand-in base (unit-tested) |
 | `layers/concierge/server/utils/conciergeService.ts` | The settings (`getConciergeSettings`, `saveConciergeSettings`, history), `monthSpend()`, `conciergeOn()` (switch, key, cap; 30 seconds), `conciergeTurn()` (below), the 80% and 100% emails, `deleteOldConversations()` |
-| `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, provider: { name, country } }`, nothing else |
+| `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, keepDays, provider: { name, country, keeps } }`, nothing else |
 | `layers/concierge/server/api/concierge/chat.post.ts` | `POST /api/concierge/chat`: one message (below) |
 | `layers/concierge/server/api/admin/concierge/` | `GET` (sys-admins: status, settings, history, the month, the conversations kept, without words), `PUT` (two-step sign-in, a reason, the version read), `GET :id` (one conversation, audited) |
 | `layers/concierge/server/plugins/conciergeRetention.ts` | The daily clear-out at 04:41 Accra time: conversations, and Ask Help's questions (#666, D269), each on its own |
