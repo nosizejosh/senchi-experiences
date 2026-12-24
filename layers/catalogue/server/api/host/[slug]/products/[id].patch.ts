@@ -13,7 +13,8 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
  * (guestPricePesewas, shared/utils/pricing.ts); the request can't set it.
  * Ticking "tested" records today's date and who ticked it. Publishing is
  * refused with reasons until every check passes; the database enforces the
- * same rule.
+ * same rule. Saving one already on sale is refused only for what the save
+ * itself would break (saveBlockers(), #618, D281).
  */
 const money = z.number().int().min(0).max(100_000_000).nullable()
 const lines = z.array(z.string().trim().min(1).max(160)).max(20)
@@ -128,7 +129,9 @@ export default defineEventHandler(async (event) => {
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
   if (next.status === 'published') {
-    const blockers = [...publishBlockers({ ...next, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...checkProblems]
+    // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
+    const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 

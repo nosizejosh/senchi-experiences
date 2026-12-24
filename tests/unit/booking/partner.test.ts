@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { partnerDeadline, staysInstant } from '../../../layers/booking/shared/utils/partner'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
-import { answerWindowWords, hourWords, PARTNER_ANSWER_DEFAULTS, PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { answerWindowWords, hourWords, PARTNER_ANSWER_DEFAULTS, PARTNER_ANSWER_RULES, PARTNER_HOURS_MAX, PARTNER_HOURS_MIN, partnerWindow } from '../../../layers/booking/shared/utils/partnerAnswerRules'
 
 const at = (s: string) => new Date(`${s}Z`)
 const iso = (d: Date) => d.toISOString().slice(0, 16)
@@ -69,5 +69,23 @@ describe('a host\'s own answer window (#658, D271)', () => {
     expect(answerWindowWords(PARTNER_ANSWER_DEFAULTS)).toBe('within 4 hours between 7am and 8pm, otherwise by 10am the next day')
     expect(answerWindowWords({ openHour: 6, closeHour: 12, answerHours: 1, nextMorningHour: 8 })).toBe('within 1 hour between 6am and 12pm, otherwise by 8am the next day')
     expect(hourWords(23)).toBe('11pm')
+  })
+})
+
+describe('one partner\'s own hours (#677, D280)', () => {
+  const host = { openHour: 6, closeHour: 21, answerHours: 3, nextMorningHour: 9 }
+  it('replace the host\'s hours and nothing else; none follows the host', () => {
+    expect(partnerWindow(host, null)).toEqual(host)
+    expect(partnerWindow(host, 8)).toEqual({ openHour: 6, closeHour: 21, answerHours: 8, nextMorningHour: 9 })
+  })
+  it('still never ask for an answer at night: past closing waits for the host\'s next morning', () => {
+    expect(iso(partnerDeadline(at('2027-01-11T10:00:00'), partnerWindow(host, 8)))).toBe('2027-01-11T18:00')
+    expect(iso(partnerDeadline(at('2027-01-11T13:00:00'), partnerWindow(host, 8)))).toBe('2027-01-11T21:00')
+    expect(iso(partnerDeadline(at('2027-01-11T13:01:00'), partnerWindow(host, 8)))).toBe('2027-01-12T09:00')
+    // Longer than the host's whole day: always the next morning
+    expect(iso(partnerDeadline(at('2027-01-11T12:00:00'), partnerWindow({ openHour: 12, closeHour: 16, answerHours: 4, nextMorningHour: 14 }, 12)))).toBe('2027-01-12T14:00')
+  })
+  it('stay inside the rule\'s own bounds', () => {
+    expect([PARTNER_HOURS_MIN, PARTNER_HOURS_MAX]).toEqual([1, 12])
   })
 })
