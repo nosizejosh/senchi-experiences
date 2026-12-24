@@ -5,6 +5,9 @@ import { ownTerms } from '../../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../../shared/utils/stayRates'
 import { stayRateColumns } from '../../utils/stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { soldOutDays } from '../../../shared/utils/slots'
+import type { PriceBasis } from '../../../shared/utils/quote'
+import { readDepartures } from '../../../../booking/server/utils/staySpace'
 import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
 
 /**
@@ -14,7 +17,8 @@ import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
  * with ?preview=1. Net rates, partnership terms and estimate notes are
  * never returned (D8, D24). Also when it runs (#179): the schedule's days and
  * start times, and closed dates in the next `listDays` (System → Bookings); places per departure
- * only when the partner switched `showPlaces` on. And who runs it (#194):
+ * only when the partner switched `showPlaces` on, and which departures are sold
+ * out (#734), read as booking reads them; a stay's nights are its booking box's. And who runs it (#194):
  * the day the host tried it and the partner's checks in date (trustFacts, #136): the
  * guest gets each check's own sentence and expiry, never the record, note or document.
  */
@@ -72,7 +76,8 @@ export default defineEventHandler(async (event) => {
 
   // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
   const today = new Date().toISOString().slice(0, 10)
-  const until = new Date(Date.now() + (await rulesNow(BOOKING_RULES)).listDays * 86_400_000).toISOString().slice(0, 10)
+  const { listDays } = await rulesNow(BOOKING_RULES)
+  const until = new Date(Date.now() + listDays * 86_400_000).toISOString().slice(0, 10)
   const db = getAdminDB()
   const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
     .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
@@ -80,6 +85,8 @@ export default defineEventHandler(async (event) => {
   const exceptions = await db.select({ onDate: scheduleException.onDate, closed: scheduleException.closed, capacity: scheduleException.capacity })
     .from(scheduleException).where(and(eq(scheduleException.productId, id), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
     .orderBy(asc(scheduleException.onDate))
+  const departs = rest.priceBasis !== 'night' && rules.length > 0
+  const free = departs ? (await readDepartures(db, [id], today, until)).get(id) ?? {} : {}
 
   return {
     ...rest,
@@ -98,6 +105,7 @@ export default defineEventHandler(async (event) => {
     schedule: {
       rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(r.minNights && r.minNights > 1 ? { minNights: r.minNights } : {}), ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
       closedDates: exceptions.filter(x => x.closed).map(x => x.onDate),
+      soldOut: departs ? soldOutDays({ priceBasis: rest.priceBasis as PriceBasis, minGuests: rest.minGuests }, rules, exceptions, free, today, listDays + 1) : [],
       ...(showPlaces ? { changedDates: exceptions.filter(x => !x.closed && x.capacity != null).map(x => ({ date: x.onDate, places: x.capacity })) } : {})
     }
   }

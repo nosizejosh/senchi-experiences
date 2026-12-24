@@ -19,7 +19,7 @@ const props = defineProps<{
     minNights?: number
     guestPricePesewas?: number | null
     rates?: StayRates | null
-    schedule: { rules: Rule[], closedDates: string[], changedDates?: Array<{ date: string, places: number }> } | null
+    schedule: { rules: Rule[], closedDates: string[], soldOut?: Array<{ date: string, times: string[] | null }>, changedDates?: Array<{ date: string, places: number }> } | null
   }
 }>()
 const e = computed(() => props.experience)
@@ -36,6 +36,8 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   minNights: r.minNights,
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
+/** Sold out before the guest tries to book (#734): the next few dates, each with its times when others still run */
+const soldOut = computed(() => (e.value.schedule?.soldOut ?? []).map(d => d.times?.length ? `${niceDay(d.date)} at ${d.times.join(' and ')}` : niceDay(d.date)))
 /** Who runs this (#194, #136): one line per fact on file and in date; the guide speaks as "I" */
 const trustLines = computed(() => {
   const t = e.value.trust
@@ -104,6 +106,9 @@ const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.saf
       <p v-else class="text-sm">{{ e.partnerName }} confirms the day and time when you ask.</p>
       <p v-if="e.schedule?.closedDates.length" class="mt-2 text-sm text-theme-muted">
         Not running on {{ e.schedule.closedDates.slice(0, 6).map(niceDay).join(', ') }}<template v-if="e.schedule.closedDates.length > 6"> and {{ e.schedule.closedDates.length - 6 }} more days</template>.
+      </p>
+      <p v-if="soldOut.length" class="mt-2 text-sm">
+        <strong>Sold out:</strong> {{ soldOut.slice(0, 6).join(', ') }}<template v-if="soldOut.length > 6"> and {{ soldOut.length - 6 }} more days</template>.
       </p>
       <p v-for="c in e.schedule?.changedDates ?? []" :key="c.date" class="mt-1 text-sm text-theme-muted">{{ niceDay(c.date) }}: {{ c.places }} places only.</p>
     </section>

@@ -9,8 +9,8 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
-import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
-import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { allocate, type HoldNeed } from '../../shared/utils/holds'
+import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
@@ -225,14 +225,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
   await lockSlotsAndKin(tx, ids)
-  const rows = (await tx.execute(sql`
-    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
-    from slot s where s.id in (${sql.join(fresh.map(s => sql`${s.id}::uuid`), sql`, `)})`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
   // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
-  const own = new Map<string, number>()
-  for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
-  const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
+  const locked = await readSlots(tx, { ids: fresh.map(s => s.id) }, { bookingId })
   const sorted = [...dates].sort()
   const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {

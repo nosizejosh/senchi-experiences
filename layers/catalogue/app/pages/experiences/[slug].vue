@@ -45,6 +45,8 @@ interface Experience {
   schedule: {
     rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number, minNights?: number }>
     closedDates: string[]
+    /** Departures nobody can book any more (#734); `times` null when that's the whole day */
+    soldOut?: Array<{ date: string, times: string[] | null }>
     changedDates?: Array<{ date: string, places: number }>
   }
 }

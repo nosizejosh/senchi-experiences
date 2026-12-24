@@ -72,6 +72,9 @@ export interface LayoutStop {
   durationMinutes: number | null
   /** 'HH:MM' start times from the schedule, if any */
   startTimes?: string[]
+  /** Its departures that day without room for the group, and those of them that are sold out (#734): never picked, and said when the guest picks one */
+  fullTimes?: string[]
+  soldOutTimes?: string[]
   /** 'HH:MM' the guest chose by dragging or nudging (shape it, D40) */
   at?: string
   /** Which day of a trip with nights: 0 is the arrival day (#201) */
@@ -401,9 +404,13 @@ function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: s
   if (s.kind === 'meal' && !isDinner(s) && start > R.lunchLastStart) return `Lunch is usually served until ${toClock(R.lunchLastStart + 30)}; I'd check with the kitchen`
   if (s.kind === 'meal' && isDinner(s) && start < R.dinnerFrom) return `Dinner is served from ${toClock(R.dinnerFrom)}`
   const times = s.startTimes ?? []
+  const gone = fullWords(s, toClock(start))
+  if (gone) return `The ${toClock(start)} ${gone}${times.length ? `; there's room at ${listTimes(times)}` : ''}`
   if (times.length && !times.includes(toClock(start))) return `This starts at ${listTimes(times)} only`
   return null
 }
+/** Why a departure can't take the group (#734): "is sold out", or some places but too few; null when it can */
+const fullWords = (s: LayoutStop, at: string) => s.soldOutTimes?.includes(at) ? 'is sold out' : s.fullTimes?.includes(at) ? 'has too few places left for all of you' : null
 /** A stop a flight pushes too late (#540): into the night, or a lunch at dinnertime */
 function afterFlight(s: LayoutStop, at: number, minutes: number, landed: { at: number, later: boolean }, R: DayRules): string | null {
   const fix = `${landed.later ? 'Put it on another day' : 'Take it out'}, or pick an earlier flight.`
@@ -485,6 +492,8 @@ export interface StartOption extends StartPreview {
   current: boolean
   /** The time I'd suggest at this place in the day */
   suggested: boolean
+  /** A departure without room for the group (#734): "sold out" or "too few places" */
+  full?: string
 }
 
 /** What moving a stop to `at` would do: its clash, and a late return */
@@ -508,7 +517,7 @@ export function startOptions(stops: LayoutStop[], product: string, opts: LayoutO
   const kind = stop.kind ?? guessKind(stop.product, stop.label)
   if (kind === 'transfer' || kind === 'stay_night' || kind === 'add_on') return []
   let times: number[]
-  if (stop.startTimes?.length) times = stop.startTimes.map(toMinutes)
+  if (stop.startTimes?.length) times = [...stop.startTimes, ...(stop.fullTimes ?? [])].map(toMinutes)
   else {
     const R = opts.rules ?? DAY_DEFAULTS
     const [from, to] = kind === 'meal' ? (isDinner(stop) ? [R.dinnerFrom, 21 * 60] : [R.lunchFrom, R.lunchLastStart]) : [7 * 60, 19 * 60]
@@ -518,6 +527,7 @@ export function startOptions(stops: LayoutStop[], product: string, opts: LayoutO
   const all = [...new Set([...times, toMinutes(now.start), ...(now.suggested ? [toMinutes(now.suggested)] : [])])].sort((a, b) => a - b)
   return all.map((t) => {
     const at = toClock(t)
-    return { at, ...previewStart(stops, product, at, opts), current: at === now.start, suggested: at === now.suggested }
+    const full = stop.soldOutTimes?.includes(at) ? 'sold out' : stop.fullTimes?.includes(at) ? 'too few places' : null
+    return { at, ...previewStart(stops, product, at, opts), current: at === now.start, suggested: at === now.suggested, ...(full ? { full } : {}) }
   })
 }

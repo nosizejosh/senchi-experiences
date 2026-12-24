@@ -7,7 +7,7 @@ import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
 import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
-import { readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
+import { readDepartures, readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
 import { takeNights, takenByNight } from '../../../booking/shared/utils/staySpace'
 import { nightsNet, partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -345,6 +345,13 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       const rooms = s.maxGuests ? Math.ceil((s.guests ? Math.min(s.guests, input.guests) : input.guests) / s.maxGuests) : 1
       space = takeNights(space, id, nights, rooms)
     }
+  }
+
+  // Departures already sold or held, from the slots booking reads (#734, D332): a sold-out one says so before the guest tries to book
+  const departing = stops.filter(s => s.priceBasis && s.priceBasis !== 'night' && s.rules.length)
+  if (departing.length) {
+    const free = await readDepartures(db, departing.map(s => bySlug.get(s.product)!.id), input.date, lastDate, ignore)
+    for (const s of departing) s.free = free.get(bySlug.get(s.product)!.id)
   }
 
   // Stays shared out between units must give every guest a bed: the shares add up to the group (#207)

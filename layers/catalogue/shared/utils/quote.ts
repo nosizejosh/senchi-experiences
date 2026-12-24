@@ -34,7 +34,10 @@
  *
  * Places taken (#274, D314): a stay's nights already sold or held, with what
  * the rooms sharing its space have sold, come in as `taken` by date, so a sold
- * night reads as full. Departures are still checked only when booking.
+ * night reads as full. A departure's places left come in as `free` (#734,
+ * D332), from the slots booking uses: one without room for the group is in
+ * `fullTimes`, and a day with none that has room is full. `soldOut` says when
+ * no one could book it, rather than only this group.
  *
  * Airport pick-ups (#540, D262): a car stop with `arrivals` gives one line
  * per arrival, each on its own day, for the cars that arrival needs (seats
@@ -91,6 +94,8 @@ export interface QuoteStop {
   rates?: StayRates | null
   /** Stays: rooms that can't be sold, by night (#274): `takenByNight()`; missing when none */
   taken?: Record<string, number>
+  /** Departures: places left on those with a slot, by `departureKey()` (#734); one that isn't here has all its schedule's places */
+  free?: Record<string, number>
 }
 
 export interface QuoteInput {
@@ -118,7 +123,14 @@ export interface QuoteLine {
   unitPricePesewas: number | null
   amountPesewas: number | null
   availability: StopAvailability
+  /** The departures with room for the group; when the day is full, all of them */
   startTimes: string[]
+  /** The departures that day without room for the group (#734); missing when they all have it */
+  fullTimes?: string[]
+  /** Those of `fullTimes` with nothing left that anyone could book (#734) */
+  soldOutTimes?: string[]
+  /** Full, and sold out: not only for a group this size (#734) */
+  soldOut?: true
   note: string | null
   /** The day of the trip and its date, YYYY-MM-DD (#201) */
   day: number
@@ -193,16 +205,60 @@ export function units(stop: Pick<QuoteStop, 'priceBasis' | 'maxGuests' | 'minGue
   }
 }
 
-function availability(stop: QuoteStop, date: string, needed: number): { availability: StopAvailability, startTimes: string[] } {
+/** A departure in `QuoteStop.free`: its date, and its start time ('' for an all-day one) */
+export const departureKey = (date: string, startTime: string) => `${date} ${startTime}`
+
+/**
+ * The places each departure has on one date, by start time ('' when a rule
+ * gives none): the exception's for that day, else the larger of the rules
+ * that share the time. Slots are made from this too (`slotsFor()`).
+ */
+export function placesByTime(rules: Array<Pick<QuoteRule, 'startTimes' | 'capacityPerSlot'>>, capacity: number | null | undefined): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const r of rules) {
+    for (const t of r.startTimes.length ? r.startTimes : ['']) out.set(t, capacity ?? Math.max(out.get(t) ?? 0, r.capacityPerSlot))
+  }
+  return new Map([...out].sort(([a], [b]) => a.localeCompare(b)))
+}
+
+type DayOpen = Pick<QuoteLine, 'availability' | 'startTimes' | 'fullTimes' | 'soldOutTimes' | 'soldOut'>
+const placesOf = (a: DayOpen) => ({ ...(a.fullTimes ? { fullTimes: a.fullTimes } : {}), ...(a.soldOutTimes ? { soldOutTimes: a.soldOutTimes } : {}), ...(a.soldOut ? { soldOut: a.soldOut } : {}) })
+
+function availability(stop: QuoteStop, date: string, needed: number): DayOpen {
   const ex = stop.exceptions.find(e => e.onDate === date)
   if (ex?.closed) return { availability: 'closed', startTimes: [] }
   const day = weekday(date)
   const rules = stop.rules.filter(r => r.daysOfWeek.includes(day) && r.validFrom <= date && (!r.validTo || r.validTo >= date))
   if (!stop.rules.length) return { availability: 'on_request', startTimes: [] }
   if (!rules.length) return { availability: 'closed', startTimes: [] }
-  const capacity = ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))
-  const startTimes = [...new Set(rules.flatMap(r => r.startTimes))].sort()
-  return { availability: needed + (stop.taken?.[date] ?? 0) > capacity ? 'full' : 'open', startTimes }
+  if (stop.priceBasis === 'night') {
+    // A night is one thing to sell, whatever its check-in times
+    const capacity = ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))
+    const startTimes = [...new Set(rules.flatMap(r => r.startTimes))].sort()
+    return { availability: needed + (stop.taken?.[date] ?? 0) > capacity ? 'full' : 'open', startTimes }
+  }
+  const left = [...placesByTime(rules, ex?.capacity)].map(([time, places]) => ({ time, places: stop.free?.[departureKey(date, time)] ?? places }))
+  const times = (list: typeof left) => list.map(d => d.time).filter(Boolean)
+  const room = left.filter(d => d.places >= needed)
+  const fullTimes = times(left.filter(d => d.places < needed))
+  const gone = left.filter(d => d.places < fewest(stop))
+  const soldOutTimes = times(gone)
+  const full = { ...(fullTimes.length ? { fullTimes } : {}), ...(soldOutTimes.length ? { soldOutTimes } : {}) }
+  if (room.length) return { availability: 'open', startTimes: times(room), ...full }
+  return { availability: 'full', startTimes: times(left), ...full, ...(gone.length === left.length ? { soldOut: true as const } : {}) }
+}
+
+/** The fewest places one booking of a stop takes: its smallest group's, else one car or group */
+export const fewest = (stop: Pick<QuoteStop, 'priceBasis' | 'minGuests'>) => stop.priceBasis === 'per_person' ? Math.max(1, stop.minGuests) : 1
+
+/** The places a line takes from a departure, off a copy of the stop: the next line of the same stop sees what's left. The first with room, as booking places it */
+function takeDeparture(stop: QuoteStop, date: string, needed: number): QuoteStop {
+  const a = availability(stop, date, needed)
+  if (a.availability !== 'open') return stop
+  const rules = stop.rules.filter(r => r.daysOfWeek.includes(weekday(date)) && r.validFrom <= date && (!r.validTo || r.validTo >= date))
+  const key = departureKey(date, a.startTimes[0] ?? '')
+  const places = stop.free?.[key] ?? placesByTime(rules, stop.exceptions.find(e => e.onDate === date)?.capacity).get(a.startTimes[0] ?? '') ?? 0
+  return { ...stop, free: { ...stop.free, [key]: places - needed } }
 }
 
 /** An airport pick-up's line for one arrival (#540, D262): its own day, its own cars */
@@ -223,6 +279,7 @@ function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteIn
     amountPesewas: unitPrice != null && cars != null ? unitPrice * cars : null,
     availability: stop.bookingMode === 'on_request' && av.availability === 'open' ? 'on_request' : av.availability,
     startTimes: av.startTimes,
+    ...placesOf(av),
     note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? 'Number of cars to confirm for your group' : carWords(cars, a, seats!, stop.bagsPerCar),
     day,
     date,
@@ -235,7 +292,15 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const guests = Math.max(1, Math.floor(input.guests))
   const nights = Math.max(1, Math.floor(input.nights ?? 1))
   const lines: QuoteLine[] = stops.flatMap((stop): QuoteLine | QuoteLine[] => {
-    if (stop.arrivals?.length && stop.priceBasis === 'car') return stop.arrivals.map((a, i) => arrivalLine(stop, a, i, input, nights))
+    if (stop.arrivals?.length && stop.priceBasis === 'car') {
+      // Each arrival's cars come off the day's before the next one's are counted (#734)
+      let left = stop
+      return stop.arrivals.map((a, i) => {
+        const line = arrivalLine(left, a, i, input, nights)
+        left = takeDeparture(left, line.date, line.units ?? 1)
+        return line
+      })
+    }
     const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
     // Its own day, kept inside the trip; a stay covers every night from its day (#201)
     const day = Math.min(Math.max(0, Math.floor(stop.day ?? 0)), nights)
@@ -281,6 +346,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
       amountPesewas: amount,
       availability: stop.bookingMode === 'on_request' && a.availability === 'open' ? 'on_request' : a.availability,
       startTimes: a.startTimes,
+      ...placesOf(a),
       note,
       day,
       date,
