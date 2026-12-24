@@ -13,6 +13,7 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
@@ -138,7 +139,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
-    photos: (e.photos ?? []).map(p => ({ src: p.src, alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
   }

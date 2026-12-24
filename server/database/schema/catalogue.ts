@@ -464,6 +464,8 @@ export interface ListingDetails {
   days: number[]
   times: string[]
   places: number | null
+  /** Photos in order, the cover first (#744): the partner's own uploads, and on a change those the product already has. Not there on one written before photos: read it as the product's own */
+  photos?: { src: string, alt: string, credit?: string }[]
 }
 
 /**
@@ -515,6 +517,29 @@ export const partnerListing = pgTable('partner_listing', {
   uniqueIndex('partner_listing_open_change_idx').on(t.productId).where(sql`${t.status} in ('draft', 'submitted', 'changes')`),
   check('partner_listing_kind_check', sql`${t.kind} in ('new', 'change') and (${t.kind} = 'new' or ${t.productId} is not null)`),
   check('partner_listing_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'accepted', 'declined')`)
+])
+
+/**
+ * A photo a partner uploaded for one of its listings (#744, D324). The
+ * picture is drawn again by the server at three widths and kept in the
+ * private store under this id; `/api/photos/<id>/<width>.webp` serves it, to
+ * guests only while a product on sale shows it. What it shows, its order and
+ * whether it is used are the listing's and the product's, never here: a row
+ * nothing names is destroyed by the nightly job. The partner's members read;
+ * the host's once the listing is sent. Only the server writes.
+ */
+export const productPhoto = pgTable('product_photo', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the listing is for. Restrict: its stored copies must go first */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'set null' }),
+  /** The listing it was added to; null once that is deleted, and then only the nightly job sees it */
+  listingId: uuid('listing_id').references(() => partnerListing.id, { onDelete: 'set null' }),
+  uploadedBy: uuid('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('product_photo_listing_idx').on(t.listingId),
+  index('product_photo_created_idx').on(t.createdAt)
 ])
 
 /** Schedule exception: a closed date or changed capacity for one product */

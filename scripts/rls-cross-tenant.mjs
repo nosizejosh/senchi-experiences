@@ -279,7 +279,12 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
-  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [id(), A, P, partnershipAP, status])
+  // …and the photos uploaded to each (#744, D324): the same
+  for (const status of ['draft', 'submitted']) {
+    const listing = id()
+    await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [listing, A, P, partnershipAP, status])
+    await client.query(`INSERT INTO product_photo (id, organization_id, partner_organization_id, listing_id) VALUES ($1, $2, $3, $4)`, [id(), A, P, listing])
+  }
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -292,6 +297,7 @@ try {
   const expected = [
     ['org_application', 1, 1, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
+    ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],

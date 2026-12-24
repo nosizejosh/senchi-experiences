@@ -256,7 +256,7 @@ try {
   await page.getByText('Saturday', { exact: true }).click()
   const ticks = await page.getByRole('checkbox', { name: /day$/ }).evaluateAll(boxes => boxes.map(x => x.getAttribute('aria-checked')))
   check(ticks.length === 7 && ticks.join() === 'true,true,true,true,true,false,true', `tapping Saturday's words changes Saturday only (${ticks.join(' ')})`)
-  await page.getByText('This is right, and the price is mine').click()
+  await page.getByText('This is right, the price is mine, and I may use these photos').click()
   await page.getByRole('button', { name: 'Send to your host' }).click()
   check(await page.getByText('With your host', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false) && !(await page.getByText('Not sent yet').count()), 'sent from the page, which then says it\'s with the host')
   await browser.close()

@@ -37,7 +37,7 @@ const body = z.object({
   rateIsEstimate: z.boolean().optional(),
   included: lines.optional(),
   excluded: lines.optional(),
-  /** Photos by link (#193); checked by cleanPhotos below */
+  /** Photos by link (#193), and those a partner uploaded that it already has (#744); checked by cleanPhotos below */
   photos: z.array(z.unknown()).max(20).optional(),
   /** Places to look around (#137); checked by cleanScenes below */
   scenes: z.array(z.unknown()).max(20).optional(),
@@ -110,11 +110,6 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
   const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, seenAt, reason, reprice, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
-  if (photos) {
-    const checked = cleanPhotos(photos)
-    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
-    Object.assign(input, { photos: checked.photos })
-  }
   if (scenes) {
     const checked = cleanScenes(scenes)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
@@ -132,6 +127,12 @@ export default defineEventHandler(async (event) => {
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
   const stale = () => createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
   if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw stale()
+  // Links, and the partner's own uploads already on it (#744): any other address of ours is refused
+  if (photos) {
+    const checked = cleanPhotos(photos, (p.photos ?? []).map(x => x.src))
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    Object.assign(input, { photos: checked.photos })
+  }
   const [deal] = p.partnershipId
     ? await db.select({ rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
     : []
@@ -178,7 +179,7 @@ export default defineEventHandler(async (event) => {
   }
   next.weekendGuestPricePesewas = priceAt(next.weekendRatePesewas)
   next.peakGuestPricePesewas = priceAt(next.peakRatePesewas)
-  // A save that touches no price never moves what guests pay (#710, D326): a new Paystack fee or agreement
+  // A save that touches no price never moves what guests pay (#710, D327): a new Paystack fee or agreement
   // reaches it when its price is changed or worked out again, or when it goes on sale
   const goingOnSale = next.status === 'published' && p.status !== 'published'
   if (p.guestPricePesewas != null && !reprice && !goingOnSale && !priceInputsChanged(p, next)) {

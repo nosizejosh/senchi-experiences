@@ -78,7 +78,7 @@ watch(data, () => { photos.value = [...(data.value?.product.photos ?? [])] }, { 
 const newPhoto = reactive({ src: '', alt: '', credit: '' })
 const photoError = ref('')
 function addPhoto() {
-  const checked = cleanPhotos([...photos.value, { ...newPhoto }])
+  const checked = cleanPhotos([...photos.value, { ...newPhoto }], photos.value.map(p => p.src))
   if ('error' in checked) { photoError.value = checked.error; return }
   photos.value = checked.photos
   Object.assign(newPhoto, { src: '', alt: '', credit: '' })
@@ -523,7 +523,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           <UCard>
             <template #header>
               <h2 class="font-semibold">Photos</h2>
-              <p class="text-sm text-muted">Paste a photo's https link and say what it shows. The first is the cover on cards, the planner and the product page. Stock photos are fine for testing; real ones replace them before go-live (#50).</p>
+              <p class="text-sm text-muted">Paste a photo's https link and say what it shows. {{ data.partnership ? 'The partner can upload its own from Your experiences; you see them before guests do. ' : '' }}The first is the cover on cards, the planner and the product page. Stock photos are fine for testing; real ones replace them before go-live (#50).</p>
             </template>
             <fieldset :disabled="!canEdit" class="space-y-4">
               <ul v-if="photos.length" class="space-y-2" aria-label="Photos">
@@ -532,7 +532,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <div class="min-w-0 flex-1 text-sm">
                     <p class="font-medium text-highlighted">{{ i === 0 ? 'Cover: ' : '' }}{{ p.alt }}</p>
                     <p v-if="p.credit" class="text-muted">{{ p.credit }}</p>
-                    <p class="truncate text-xs text-muted">{{ p.src }}</p>
+                    <p class="truncate text-xs text-muted">{{ ownPhotoId(p.src) ? `Uploaded by ${data.supplier.name}` : p.src }}</p>
                   </div>
                   <UButton v-if="i > 0" size="xs" color="neutral" variant="outline" :aria-label="`Make ${p.alt} the cover`" @click="makeCover(i)">Make cover</UButton>
                   <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${p.alt}`" @click="removePhoto(i)">Remove</UButton>

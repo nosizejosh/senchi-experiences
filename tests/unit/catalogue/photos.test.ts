@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPhotos, photoSrc, photoSrcset } from '../../../layers/catalogue/shared/utils/photos'
+import { cleanPhotos, ownPhotoAddress, ownPhotoId, photoAbsolute, photoSrc, photoSrcset } from '../../../layers/catalogue/shared/utils/photos'
 
 describe('cleanPhotos (#193)', () => {
   it('keeps https photos with alt text and trims them', () => {
@@ -26,5 +26,35 @@ describe('photoSrc and photoSrcset', () => {
   it('leaves other hosts alone', () => {
     expect(photoSrc('https://cdn.example.com/a.jpg?v=2', 640)).toBe('https://cdn.example.com/a.jpg?v=2')
     expect(photoSrcset('https://cdn.example.com/a.jpg', [320])).toBeNull()
+  })
+})
+
+describe('a partner\'s uploaded photo (#744)', () => {
+  const id = '01a2a979-1b82-7174-957a-f83b59b5c7c5'
+  const src = `/api/photos/${id}/1600.webp`
+
+  it('is known by its address, and nothing that only looks like it', () => {
+    expect(ownPhotoAddress(id)).toBe(src)
+    expect(ownPhotoId(src)).toBe(id)
+    for (const no of [`https://x.com${src}`, `${src}?a=1`, `/api/photos/${id}/1600.jpg`, `/api/photos/../${id}/1600.webp`, '/api/photos/x/1600.webp', '']) expect(ownPhotoId(no)).toBeNull()
+  })
+
+  it('stays on a product that has it, and goes on no other', () => {
+    const photo = { src, alt: 'Guests on the ridge' }
+    expect(cleanPhotos([photo], [src])).toEqual({ photos: [photo] })
+    expect(cleanPhotos([photo])).toEqual({ error: 'Photo 1: use a full https:// link' })
+    expect(cleanPhotos([photo], [ownPhotoAddress('01a2a979-1b82-7174-957a-000000000000')])).toEqual({ error: 'Photo 1: use a full https:// link' })
+    // Only our own addresses can be let through this way
+    expect(cleanPhotos([{ src: 'javascript:alert(1)', alt: 'A boat' }], ['javascript:alert(1)'])).toEqual({ error: 'Photo 1: use a full https:// link' })
+  })
+
+  it('comes at the nearest width kept, never one that isn\'t there', () => {
+    expect([160, 480, 640, 1280, 4096].map(w => photoSrc(src, w).split('/').at(-1))).toEqual(['480.webp', '480.webp', '960.webp', '1600.webp', '1600.webp'])
+    expect(photoSrcset(src, [320, 640])).toBe(`/api/photos/${id}/480.webp 480w, /api/photos/${id}/960.webp 960w, /api/photos/${id}/1600.webp 1600w`)
+  })
+
+  it('has the site in front for anyone outside it; a link stays a link', () => {
+    expect(photoAbsolute(src, 'https://senchi.example/')).toBe(`https://senchi.example${src}`)
+    expect(photoAbsolute('https://x.com/a.jpg', 'https://senchi.example')).toBe('https://x.com/a.jpg')
   })
 })
