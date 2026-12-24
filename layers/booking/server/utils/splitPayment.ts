@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { paymentNet } from '../../shared/utils/payments'
+import { paymentNet, tripTotal } from '../../shared/utils/payments'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
@@ -268,11 +268,13 @@ export async function dropOnLeave(groupId: string, memberId: string) {
 /** What the group page shows about its booking: the money by payer, first names only */
 export async function splitView(groupId: string, memberId: string | null) {
   const db = getAdminDB()
-  const b = await groupBooking(db, groupId)
-  if (!b) return null
+  const found = await groupBooking(db, groupId)
+  if (!found) return null
+  // The group's trip only: what someone ordered in their flat is theirs to see (#66)
+  const b = { ...found, totalPesewas: tripTotal(found) }
   const payers = await db.select({ id: bookingPayer.id, number: bookingPayer.number, name: bookingPayer.name, status: bookingPayer.status, sharePesewas: bookingPayer.sharePesewas, groupMemberId: bookingPayer.groupMemberId }).from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
-  const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
-  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+  const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(and(eq(payment.bookingId, b.id), isNull(payment.stayOrderId)))
+  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(eq(paymentRefund.bookingId, b.id), isNull(payment.stayOrderId)))
   const progress = splitProgress(payers, payments)
   const due = splitDue(b, splitPaysOf(b), payers, payments, (await getSplitSettings()).minSharePesewas)
   // What the group has in: payments less what went back (an extra payment refunded doesn't show as paid)

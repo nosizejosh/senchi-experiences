@@ -6,7 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, tripMoney } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -191,7 +191,8 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     return { reason: 'late_payment' }
   }
   // The trip's own money: in-stay orders are paid, kept and refunded by themselves (D285)
-  const money = bookingMoney(payments.filter(p => !p.stayOrderId), refunds.filter(r => !payments.some(p => p.id === r.paymentId && p.stayOrderId)))
+  const trip = tripMoney(payments, refunds)
+  const money = bookingMoney(trip.payments, trip.refunds)
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)

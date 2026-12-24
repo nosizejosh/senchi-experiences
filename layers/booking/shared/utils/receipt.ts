@@ -7,6 +7,8 @@ import { percentOf } from '../../../catalogue/shared/utils/tax'
  */
 
 export interface ReceiptInput {
+  /** A payment for an order in the flat (#66) */
+  inStayOrder?: boolean
   kind: 'payment' | 'refund'
   /** NUXT_APP_NAME */
   appName: string
@@ -93,7 +95,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     const net = r.paidPesewas - r.refundedPesewas
     if (r.goingBack) {
       lines.push('', r.goingBack === 'late_payment'
-        ? 'This booking had already ended, so this payment is being refunded in full. You will get another email when it is on its way.'
+        ? r.inStayOrder ? 'It came in after your order\'s time to pay ran out or its place had gone, or the order was already paid, so nothing more was ordered and this payment is being refunded in full. You will get another email when it is on its way.' : 'This booking had already ended, so this payment is being refunded in full. You will get another email when it is on its way.'
         : 'This was more than the booking needed, so this payment is being refunded in full. You will get another email when it is on its way.')
     }
     else if (r.totalPesewas != null) {

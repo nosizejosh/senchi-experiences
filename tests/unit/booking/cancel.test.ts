@@ -155,3 +155,15 @@ describe('planCancel after a weather swap (#590, D261)', () => {
   })
 })
 
+
+describe('an in-stay order when the booking is cancelled (#66, D285)', () => {
+  it('keeps its own price: an offer code took nothing off it', () => {
+    // GH₵1,000 stay with GH₵100 off, and a GH₵300 dinner; everything is kept on the day
+    const keepAll = [{ minDaysBefore: 0, refundPercent: 0 }]
+    const half = [{ minDaysBefore: 0, refundPercent: 100 }]
+    const p = planCancel({ why: 'guest', status: 'paid', tripDate: '2027-03-15', today: '2027-03-15', policy: keepAll, totalPesewas: 90_000, discountPesewas: 10_000,
+      lines: [{ amountPesewas: 100_000, status: 'accepted', refundTiers: null }, { amountPesewas: 30_000, status: 'accepted', refundTiers: half, inStay: true }],
+      payments: [{ id: '1', reference: 'r1', paidAt: '2027-03-01', refundable: 90_000 }, { id: '2', reference: 'r2', paidAt: '2027-03-15', refundable: 30_000 }] })
+    expect([p.keptPesewas, p.refundPesewas]).toEqual([90_000, 30_000])
+  })
+})

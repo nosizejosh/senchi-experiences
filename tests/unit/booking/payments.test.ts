@@ -141,3 +141,16 @@ describe('a change payment refunded by itself lowers nothing the guest is asked 
     expect(nextCharge(b, share, [mine], [refund('processed', 'late_payment', 50000)])).toEqual({ amountPesewas: 50000, purpose: 'share' })
   })
 })
+
+describe('in-stay orders and the trip\'s balance (#66, D285)', () => {
+  const payer = { id: 'p1', number: 1, sharePesewas: null }
+  const trip = { id: 'a', payerId: 'p1', amountPesewas: 50_000, status: 'success' }
+  const order = { id: 'o', payerId: 'p1', amountPesewas: 30_000, status: 'success', stayOrderId: 'x' }
+  it('an order\'s payment never pays what the trip still owes', () => {
+    // GH₵1,000 trip with half paid, and a GH₵300 dinner ordered in the flat
+    expect(nextCharge({ totalPesewas: 130_000, inStayPesewas: 30_000, depositPesewas: 50_000, status: 'confirmed' }, payer, [trip, order])).toEqual({ amountPesewas: 50_000, purpose: 'balance' })
+  })
+  it('nor does a dinner still owed back make the trip look paid', () => {
+    expect(nextCharge({ totalPesewas: 100_000, inStayPesewas: 0, depositPesewas: 50_000, status: 'confirmed' }, payer, [trip, order])).toEqual({ amountPesewas: 50_000, purpose: 'balance' })
+  })
+})
