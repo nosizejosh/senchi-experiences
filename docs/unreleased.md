@@ -10,3 +10,9 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**A dark back office** <!-- for: tester, host, partner -->
+- The menu under your name has **Appearance**: choose **Dark** for dark screens in the back office and partner pages. It stays light until you choose.
+
+**Retest**
+- [Senchi test plan: back office](test-plans/back-office.md): O (new)

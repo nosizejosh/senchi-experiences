@@ -769,3 +769,38 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
+
+## O. Light or dark (#143, D280)
+
+As the owner of the test host, on a laptop unless a test says otherwise.
+
+### O1. Light until you choose · 3 min · backoffice
+**Steps:** Set the laptop to dark mode. Sign in and open Bookings.
+
+**Expected:** The back office is light: white cards on an off-white page.
+
+### O2. Choose Dark · 3 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Dark**. Open Home, Bookings, one booking, Catalogue, Payouts and Settings.
+
+**Expected:** Each page turns dark at once: near-black page, darker cards, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
+
+### O3. It is remembered · 2 min · backoffice
+**Steps:** Reload the page. Sign out, sign in again and open Bookings.
+
+**Expected:** Dark both times, with no light flash on reload. The sign-in page itself is light.
+
+### O4. The public site stays light · 2 min · backoffice
+**Steps:** With Dark chosen, open the site's home page and an occasion in the same browser.
+
+**Expected:** Both are light, as before.
+
+### O5. Phone size · 3 min · backoffice
+**Steps:** On a phone, sign in, choose **Dark** and open the menu and a booking.
+
+**Expected:** Dark, readable, nothing hidden.
+
+### O6. Back to Light · 1 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Light**.
+
+**Expected:** The back office is light again at once.
+

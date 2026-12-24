@@ -66,6 +66,10 @@ When 82Brands has turned on Google sign-in, **Link Google** lets you sign in wit
 
 Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet (#501): your initials show, or the photo from your Google account if you linked one.
 
+## Light or dark
+
+The back office is light. For a dark one, open the menu under your name → **Appearance** → **Dark**. The choice stays on that browser, so set it again on another phone or laptop. The public site and the sign-in pages stay light.
+
 ## Closing your account
 
 There is no Delete account button (D175). Ask 82Brands to turn your account off. An owner or admin of your organisation can also take you out of it in **Settings → Members**. What you did stays in your organisation's history.

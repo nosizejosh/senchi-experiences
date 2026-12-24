@@ -82,6 +82,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
 | A15 | Send feedback: a tester goes to the Test Lab, anyone else emails 82Brands with the page in the subject; Documentation opens Help (#371) | `/admin/[tenant_slug]` | [16 Feedback](manual/16-help.md#feedback) | tests/unit/platform/starter-links.test.ts | — |
 | A16 | Ask how to do something in Help (when switched on, for testers first): the manual's steps from the sections they may read, each linked, or "the manual doesn't cover that" with search and Feedback (#666, D269) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Asking how to do something](manual/16-help.md#asking-how-to-do-something) | scripts/ask-help-check.mjs<br>smoke: the manual: signed out<br>tests/unit/manual/ask-help.test.ts | In-app Help G |
+| A17 | Choose a light or dark back office, kept on that browser; guest and sign-in pages stay light (#143, D280) | `/admin/[tenant_slug]` | [01 Light or dark](manual/01-signing-in.md#light-or-dark) | scripts/backoffice-check.mjs<br>scripts/axe-check.mjs<br>tests/unit/themes/design-system.test.ts | Back office O |
 
 ## Hosts (H): owners, admins and members of a host organisation
 

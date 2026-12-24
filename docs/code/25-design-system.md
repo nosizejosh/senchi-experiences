@@ -9,6 +9,7 @@ The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6
 | `layers/themes/design/tokens.json` | A copy of the design system's `tokens.json`: colours for the three modes, type, spacing, radius, shadows, sizes. The design system artifact is the source; update this copy when the system changes. |
 | `scripts/design-css.mjs` | Turns the tokens into CSS: `node scripts/design-css.mjs`. |
 | `app/assets/css/design-system.css` | Generated. Every token as a `--ds-<name>` variable, per mode. Don't edit it by hand: `tests/unit/themes/design-system.test.ts` fails when it is out of date. |
+| `app/assets/css/design-system-dark.css` | Generated too: the `dark` values for the back office and partner modes (D280). Imported by `backoffice.css` only. |
 | `app/assets/css/main.css` | The stylesheet on every page (guest pages load only this, #243): Tailwind for the guest layers, imports the tokens, maps Nuxt UI's variables to them and draws the focus ring. No Nuxt UI. |
 | `app/assets/css/theme-tokens.css` | The Tailwind theme both sheets share: utilities such as `bg-ds-primary`, `text-ds-ink-muted`, `rounded-ds-l`, `shadow-ds-float`, the theme-skin utilities and the back office's font. |
 | `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
@@ -31,7 +32,7 @@ An organisation that is both host and partner is shown in back office mode.
 - **Light mode:** `--ui-primary` is the mode's `primary` (ember for guests, deeper ember in the back office, deep lagoon for partners). In `backoffice` and `partner` modes, Nuxt UI's surfaces, text and borders come from the tokens too.
 - **Colours on their own tint:** Nuxt UI's subtle and soft badges and alerts draw a colour as text on a 10% tint of itself. `tests/unit/themes/design-system.test.ts` keeps primary, warning, error, success and info at AA (4.5:1) that way on `surface`, `surface-raised` and `surface-muted` in the back office and partner modes (D143, #471, D246). A token change that fails it is made a shade darker, not exempted.
 - **Guest pages:** these set all their `--ui-*` variables inline from the theme (`useThemeSkin`). That inline style wins, so an occasion's accent still re-skins buttons on its page.
-- **Dark mode:** keeps Nuxt UI's own palette until the design system has a dark theme (#143).
+- **Dark mode (#143, D280):** back office and partner modes only, chosen in the user menu (**Appearance**), light by default. `useBackofficeAppearance()` keeps the choice in a cookie and the admin layout sets `.dark`; `backoffice.css` maps Nuxt UI's variables to the dark tokens, with `--ui-text-inverted` set to `on-primary` because the solid colours are light there. Guest and sign-in pages are never dark. In new back-office screens use Nuxt UI's variables or `--ds-*`, never a fixed colour.
 - **Fonts:** the app font is Plus Jakarta Sans (400–800, self-hosted by @nuxt/fonts). Theme heading fonts fall back to a serif or a sans depending on the font, so nothing flashes from sans to serif while fonts load.
 
 ## Rules for new guest screens
@@ -46,6 +47,6 @@ An organisation that is both host and partner is shown in back office mode.
 ## Changing a token
 
 1. Change it in the design system (a design change, reviewed there).
-2. Copy its `tokens.json` to `layers/themes/design/tokens.json`.
+2. Copy its `tokens.json` to `layers/themes/design/tokens.json`, keeping each colour's `dark` value (the canvas doesn't hold them yet).
 3. Run `node scripts/design-css.mjs`, then `npm run test:run`. The contrast checks run for every mode.
 4. If a guest-mode colour changed, update `DEFAULT_THEME_TOKENS` to match (the test says which).
