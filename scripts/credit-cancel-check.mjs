@@ -67,6 +67,10 @@ const cancel = (code, body) => admin('POST', `${B}/bookings/${code}/cancel`, { w
 const transfer = (code, amountPesewas, reference) => admin('POST', `${B}/bookings/${code}/transfers`, { amountPesewas, receivedOn: inDays(0), reference, seen: true })
 const payback = (code, body, who = admin) => who('POST', `${B}/bookings/${code}/paybacks`, { amountPesewas: 1, sentOn: inDays(0), reference: 'GCB OUT 1', sent: true, ...body })
 
+/** The month's totals for this occasion, as Reports shows them and Finance copies them (#726) */
+const totals = async (month = inDays(0).slice(0, 7)) => ((await admin('GET', `${B}/reports/monthly?from=${month}&to=${month}`)).json?.rows ?? []).find(x => x.theme === 'team-day-out') ?? { bookings: 0, guests: 0, takingsPesewas: 0, transfersPesewas: 0, refundsPesewas: 0, feesPesewas: 0, taxesPesewas: 0, keptPesewas: 0 }
+const change = (now, was) => Object.fromEntries(['bookings', 'guests', 'takingsPesewas', 'transfersPesewas', 'refundsPesewas', 'feesPesewas', 'taxesPesewas', 'keptPesewas'].map(k => [k.replace('Pesewas', ''), now[k] - was[k]]))
+
 /** A team day-out on credit, 10 days ahead on a half-back term (so its terms keep half), due 30 days after it; returns its code, link and invoice */
 async function onCredit() {
   const b = (await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(40), guests: 20, contact: { name: 'Credit cancel guest', email: 'credit-cancel@example.com' }, acceptTerms: true }, `10.95.0.${++ip}`)).json
@@ -200,7 +204,10 @@ try {
 
   console.log('== money in already: Paystack goes back first, then transfers')
   const c = await onCredit()
+  const month0 = await totals()
   await transfer(c.code, 1_000_000, 'GCB IN 2')
+  let moved = change(await totals(), month0)
+  check(moved.bookings === 1 && moved.guests === 20 && moved.takings === 1_000_000 && moved.transfers === 1_000_000 && moved.fees === 0 && moved.kept === 1_000_000, `the month's totals count the transfer, with no Paystack fee on it (#726: ${JSON.stringify(moved)})`)
   const rest = await admin('POST', `/api/bookings/${c.code}/pay`, { token: c.token }, `10.95.2.${++ip}`)
   await paid(rest.json.reference, 584_000)
   p = await preview(c.code)
@@ -235,6 +242,22 @@ try {
   await payback(c.code, { amountPesewas: 208_000 })
   const all = await one(`SELECT string_agg(action, ',' ORDER BY created_at) AS a FROM audit_log WHERE target_id = $1 AND action IN ('booking.transfer_paid_back', 'booking.transfer_reversed')`, [c.code])
   check(all.a === 'booking.transfer_paid_back,booking.transfer_reversed,booking.transfer_paid_back', `each step is in the history (${all.a})`)
+
+  // In by bank GH₵10,000 and by card GH₵5,840; back by card GH₵5,840 and by bank GH₵2,080, the payback the bank returned counted nowhere (#726)
+  await db.query(`UPDATE booking SET tax_breakdown = '{"taxes":[{"amountPesewas":158400}]}' WHERE code = $1`, [c.code])
+  moved = change(await totals(), month0)
+  check(moved.takings === 1_584_000 && moved.transfers === 1_000_000 && moved.refunds === 792_000, `the month: GH₵15,840 in, GH₵10,000 of it by bank, GH₵7,920 back (${JSON.stringify(moved)})`)
+  check(Math.abs(moved.fees - 11_388) <= 1, `Paystack's fee on the card's GH₵5,840 only: GH₵113.88 (${moved.fees})`)
+  check(moved.taxes === 79_200, `the taxes are those in the GH₵7,920 kept: a tenth of it (${moved.taxes})`)
+  // The bank's day decides the month, not the day it was recorded
+  const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0)).toISOString().slice(0, 10)
+  const last0 = await totals(lastMonth.slice(0, 7))
+  await db.query(`UPDATE bank_transfer SET received_on = $2 WHERE id = $1`, [into.id, lastMonth])
+  const lastNow = change(await totals(lastMonth.slice(0, 7)), last0)
+  moved = change(await totals(), month0)
+  check(lastNow.takings === 1_000_000 && lastNow.taxes === 100_000 && moved.takings === 584_000 && moved.transfers === 0, `a transfer counts in the month it reached the account (${lastNow.takings} last month, ${moved.takings} left in this one)`)
+  r = await admin('GET', `${B}/reports/monthly?from=${lastMonth.slice(0, 7)}&to=${lastMonth.slice(0, 7)}&format=csv`)
+  check(r.text.split('\r\n')[0].endsWith(',affiliates_paid_ghs,by_bank_transfer_ghs') && /,team-day-out,.*,10000\.00$/m.test(r.text), 'the CSV has it in its last column, by_bank_transfer_ghs')
 
   console.log('== a full refund')
   const d = await onCredit()
