@@ -53,6 +53,10 @@ describe('credit terms (#583, D254)', () => {
     const t = { amountPesewas: 1_000_000, receivedOn: '2027-02-10', reference: 'GCB FT2704112' }
     expect(transferRefusal(t, b, '2027-02-11')).toBeNull()
     expect(transferRefusal({ ...t, amountPesewas: 1_584_000 }, b, '2027-02-11')).toBeNull()
+    // The database takes GH₵1,000,000 at most in one entry (#687)
+    const huge = { ...b, leftPesewas: 150_000_000 }
+    expect(transferRefusal({ ...t, amountPesewas: 100_000_000 }, huge, '2027-02-11')).toBeNull()
+    expect(transferRefusal({ ...t, amountPesewas: 100_000_001 }, huge, '2027-02-11')).toMatch(/One entry is at most .*1,000,000.*in parts/)
     expect(transferRefusal(t, { ...b, onCredit: false }, '2027-02-11')).toMatch(/only on a booking on credit/)
     expect(transferRefusal(t, { ...b, status: 'cancelled' }, '2027-02-11')).toMatch(/nothing more is due/)
     expect(transferRefusal({ ...t, amountPesewas: 1_584_001 }, b, '2027-02-11')).toBe('That is more than is left to pay (GH₵15,840.00).')
