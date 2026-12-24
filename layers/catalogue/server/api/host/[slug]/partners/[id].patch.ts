@@ -18,7 +18,6 @@ const body = z.object({
     rateBasis: z.enum(['net_rate', 'commission']).optional(),
     commissionPercent: z.number().int().min(0).max(100).nullable().optional(),
     ratesFixedUntil: date.optional(),
-    confirmationWindowHours: z.number().int().min(1).max(72).optional(),
     cancellationScale: z.array(tier).min(1).max(6).optional(),
     guestDataDays: z.number().int().min(1).max(365).optional(),
     ratesAreEstimates: z.boolean().optional(),

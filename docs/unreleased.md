@@ -11,8 +11,15 @@ How to write it:
 
 ## Unreleased
 
-**Booking for your company** <!-- for: tester, host -->
-- Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D280).
+**A partner's own time to answer** <!-- for: tester, host, partner -->
+- Catalogue → Partners → a partner has a **Time to answer** card: the owner can give one partner its own hours (1 to 12) in place of the Booking rules' for its asks from then on. It replaces **Confirm requests within (hours)**, which was saved but never used (#677).
 
-**Retest**
+**Editing products on sale** <!-- for: tester, host -->
+- A product on sale whose rate is still an estimate, like Senchi's own test flats, can be edited again: its photos, words and who it suits save. A new rate still marked as an estimate is refused (#618).
+
+**Booking for your company** <!-- for: tester, host -->
+- Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D282).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new)

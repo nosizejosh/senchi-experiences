@@ -123,7 +123,8 @@ describe('launch partners seed (#23)', () => {
 
   it('agreement defaults follow D8 and D9', () => {
     const a = partnersFile.agreement
-    expect(a.confirmationWindowHours).toBe(4)
+    // The time to answer is the host's window (D271) until a partner's own hours are set (#677, D280)
+    expect(a).not.toHaveProperty('confirmationWindowHours')
     expect(a.guestDataDays).toBe(30)
     expect(a.cancellationScale).toEqual([
       { minDaysBefore: 14, partnerKeepsPercent: 0 },
