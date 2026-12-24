@@ -220,6 +220,7 @@ try {
   check(r.status === 409 && /overdue/.test(r.text), `no more credit while one is overdue (${r.status})`)
 
   console.log('== reminders to the company (#633)')
+  const since = new Date() // the overdue step above may have been reminded already, by a run in between
   rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.reminders'`)).rows[0]?.value ?? null
   // From midnight, so the check runs at any hour; the rest as the defaults
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.reminders', '{"companyFrom": 0}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"companyFrom": 0}'`)
@@ -258,7 +259,7 @@ try {
   rem = await until(c.code, x => x?.after)
   check(rem?.after?.status === 'held' && !!rem.before, `the day after the due day: the second one (${JSON.stringify(rem?.after)})`)
   check(await reminders(a.code) === null, 'a paid booking gets none')
-  const told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 ORDER BY created_at`, [c.code])).rows
+  const told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 AND created_at > $2 ORDER BY created_at`, [c.code, since])).rows
   check(told.map(x => x.status).join() === 'failure,held,held' && told.every(x => !x.details.includes('@')) && told[2]?.details.includes('"when":"after"'), `audited: not sent, then each one held, never the address (${told.map(x => x.status)})`)
   if (process.env.SERVER_LOG) check(!(await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').includes(`credit-hr-${suffix}`), 'nor is it in the server log')
 
