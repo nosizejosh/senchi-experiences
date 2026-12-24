@@ -16,7 +16,8 @@
  *
  *   CHROME_PATH=/usr/bin/google-chrome node scripts/trail-flow-check.mjs [base-url]
  *   SHOTS=/tmp/shots  also keeps a picture of each screen
- *   CLIP=/tmp/clip    also keeps the recorded clip (for scripts/trail-check.mjs)
+ *   ALBUM_PAGE, ALBUM_KEY  a group's open album and its key (the memories check leaves both):
+ *                     a clip goes into it from the phone. The smoke test always gives them
  */
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -173,11 +174,8 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   expect(!(await page.getByRole('button', { name: 'Add to our album' }).count()), 'no album is offered on a phone that has none')
   await axe(page, 'the clip')
   await shot(page, 'trail-clip')
-  if (process.env.CLIP) {
-    const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Save it' }).click()])
-    await d.saveAs(`${process.env.CLIP}.${clip.name.split('.').pop()}`)
-    writeFileSync(`${process.env.CLIP}.json`, JSON.stringify({ name: clip.name }))
-  }
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Save it' }).click()])
+  expect(saved.suggestedFilename() === clip?.name, 'Save it puts it in the phone\'s downloads')
   await page.getByRole('button', { name: 'Throw it away and go back' }).click()
 
   /* Opening it */
@@ -255,6 +253,30 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   expect(await page.evaluate(s => window.asked.place === 0 && localStorage.getItem(`senchi:trail:${s}`) === null, SLUG), 'practice opens treasures from anywhere, asks for no place and keeps nothing as found')
   await ctx.close()
 }
+
+/* 3b. The clip into the group's album (D286): through the album's own checks */
+const albumCode = /\/g\/([a-z0-9]{12})\/memories/.exec(process.env.ALBUM_PAGE ?? '')?.[1]
+if (process.env.ALBUM_PAGE !== undefined || process.env.ALBUM_KEY !== undefined) {
+  const key = (process.env.ALBUM_KEY ?? '').trim()
+  expect(!!albumCode && !!key, 'an album and its key to add to')
+  const { ctx, page } = await phone()
+  await ctx.addInitScript(([c, k]) => localStorage.setItem(`senchi:album:${c}`, JSON.stringify({ key: k, keptUntil: '2099-01-01' })), [albumCode, key])
+  const count = async () => (await (await fetch(`${base}/api/memories/${albumCode}`, { headers: { 'x-memory-key': key } })).json()).items?.filter(i => i.kind === 'clip').length ?? -1
+  const had = await count()
+  await open(page)
+  await page.getByRole('button', { name: /Practise where you are/ }).click()
+  await page.locator('video.feed').waitFor()
+  await face(page, 40)
+  await page.getByRole('button', { name: /^Record a clip/ }).click()
+  await page.getByText(/Recording 0:0[2-9]/).waitFor({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await page.getByRole('button', { name: 'Add to our album' }).click()
+  await page.getByText(/^(It's in your group's album|The album didn't take it|It couldn't be added|No signal yet)/).waitFor({ timeout: 20_000 })
+  const said = await page.locator('.clip [role=status]').innerText()
+  expect(said.startsWith('It\'s in your group\'s album') && (await count()) === had + 1, `Add to our album puts it there (${said}; clips ${had} to ${await count()})`)
+  await ctx.close()
+}
+else console.log('not run: a clip into an album (give ALBUM_PAGE and ALBUM_KEY)')
 
 /* 4. Kept for the walk */
 {

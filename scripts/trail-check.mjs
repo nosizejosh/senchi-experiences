@@ -82,6 +82,8 @@ try {
   const live = r.json
   check(r.status === 200 && live.treasures.length === 10 && live.draft === false && live.rules.found === 25 && live.rules.water === 30, `10 treasures, opens within 25 m (got ${r.status})`)
   check(!/organi[sz]ation|version|publishedBy|updatedBy|netRate/i.test(r.text), 'nothing about the record or who wrote it')
+  // The axe and Lighthouse gates find the trail's page from this list: without it they'd skip it unseen (#386)
+  r = await guest('GET', '/api/experiences'); check(r.json?.find(x => x.slug === SLUG)?.trail === true, 'the list of experiences says it has a trail')
   r = await guest('GET', '/api/trails/dodi-island-cruise'); check(r.status === 404, `a product with no trail → 404 (got ${r.status})`)
   r = await guest('GET', `/sitemap.xml`); check(r.text.includes(`/trail/${SLUG}`), 'the sitemap lists it')
 
@@ -147,6 +149,7 @@ try {
   r = await guest('GET', `/trail/${SLUG}`); check(r.status === 404, `its page → 404 (got ${r.status})`)
   r = await guest('GET', `/api/experiences/${SLUG}`); check(r.status === 200 && r.json.trail === null, 'the experience page no longer links to it')
   r = await guest('GET', `/sitemap.xml`); check(!r.text.includes(`/trail/${SLUG}`), 'nor does the sitemap')
+  r = await guest('GET', '/api/experiences'); check(r.json?.find(x => x.slug === SLUG)?.trail === false, 'nor the list')
   r = await admin('POST', `${host}/publish`, { on: true, version: now + 1, walked: true }); check(r.status === 200, `and back up (got ${r.status})`)
   await q(`UPDATE product SET status = 'unpublished' WHERE id = $1`, [p.id])
   r = await guest('GET', `/api/trails/${SLUG}`); check(r.status === 404, `its product off sale, the trail goes too → 404 (got ${r.status})`)

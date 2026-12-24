@@ -26,11 +26,14 @@ const at = ref<number | null>(null)
 const one = computed(() => at.value == null ? null : doc.value.treasures[at.value] ?? null)
 const place = ref('')
 const placeError = ref('')
+const form = ref<HTMLElement | null>(null)
 function pick (i: number | null) {
   at.value = i
   placeError.value = ''
   const t = i == null ? null : doc.value.treasures[i]
   place.value = t && (t.lat || t.lng) ? `${t.lat}, ${t.lng}` : ''
+  // On a phone the form is under the list: bring it up, or a tap looks like it did nothing
+  if (t && import.meta.client && !matchMedia('(min-width: 1024px)').matches) nextTick(() => form.value?.scrollIntoView({ block: 'start' }))
 }
 watch(place, (v) => {
   if (!one.value) return
@@ -49,7 +52,9 @@ function shift (i: number, by: 1 | -1) {
   const list = doc.value.treasures
   const [t] = list.splice(i, 1)
   if (t) list.splice(i + by, 0, t)
-  pick(i + by)
+  // The form follows the treasure it was showing, without jumping to it
+  if (at.value === i) at.value = i + by
+  else if (at.value === i + by) at.value = i
 }
 function remove (i: number) {
   doc.value.treasures.splice(i, 1)
@@ -212,7 +217,8 @@ const MODES = [{ label: 'A walk', value: 'walk' }, { label: 'A boat trip (never 
         </div>
       </UCard>
 
-      <UCard v-if="one && at != null">
+      <div v-if="one && at != null" ref="form" class="scroll-mt-4">
+      <UCard>
         <template #header><h2 class="font-semibold">Treasure {{ at + 1 }}</h2></template>
         <fieldset :disabled="!data.canEdit" class="space-y-4">
           <UFormField label="Name" hint="Shown once found"><UInput v-model="one.name" :maxlength="60" class="w-full" /></UFormField>
@@ -236,8 +242,10 @@ const MODES = [{ label: 'A walk', value: 'walk' }, { label: 'A boat trip (never 
             <UFormField label="Photo credit" hint="Optional"><UInput :model-value="photo.credit ?? ''" :maxlength="120" class="w-full" @update:model-value="v => setPhoto('credit', String(v))" /></UFormField>
           </template>
           <UFormField label="Recording link" hint="Optional: .mp3, .m4a or .ogg"><UInput :model-value="one.audio ?? ''" placeholder="https://…" class="w-full" @update:model-value="v => { one!.audio = String(v) || null }" /></UFormField>
+          <UButton v-if="data.canEdit" class="lg:hidden" block :loading="busy" :disabled="!dirty" label="Save draft" @click="save" />
         </fieldset>
       </UCard>
+      </div>
     </aside>
 
     <UModal :open="asking === 'on'" title="Publish this trail?" :description="`Guests see these ${doc.treasures.length} treasures at once.`" @update:open="v => { if (!v) asking = null }">
