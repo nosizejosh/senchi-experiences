@@ -10,3 +10,9 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**System → Organisations: an applicant asks to be removed**
+- **Remove their details** deletes a business that applied and wasn't taken on, with its application, files and accounts. Two-step sign-in, and you type its web address. Plan: host sign-up, E new (#729, D330).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (E4; needs self sign-up on)
