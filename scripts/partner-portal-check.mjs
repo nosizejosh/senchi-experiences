@@ -285,7 +285,7 @@ try {
   check(!r.json.payouts.some(p => p.id === affPayoutId) && r.json.owedPesewas === 0 && r.json.payouts.some(p => p.id === payoutId), 'its affiliate payout is not among its partner payouts, and does not add to what is owed as a partner')
   check(r.json.affiliate.statements.some(x => x.hostId === host && x.affiliateId === affId && x.month === week.slice(0, 7)) && !JSON.stringify(r.json).includes(otherAffId), "the affiliate's statement month is listed; another affiliate's earnings are not")
   // Marked paid by hand in System, on no payout; and one affiliate payout still open (#648, D284)
-  check(r.json.affiliate.paidByHand.length === 0 && (await owner('GET', `${P}/home`)).json?.affiliateOwedPesewas === 0, 'nothing paid by hand yet, and Home has no affiliate payout to add')
+  check(r.json.affiliate.paidByHand?.length === 0 && (await owner('GET', `${P}/home`)).json?.affiliateOwedPesewas === 0, 'nothing paid by hand yet, and Home has no affiliate payout to add')
   await db.query(`UPDATE affiliate_earning SET status = 'paid', paid_at = now(), reference = 'HANDMOMO1', withheld_pesewas = 100, wht_rate_bp = 667 WHERE affiliate_id = $1 AND booking_code = $2`, [affId, b2.code])
   await db.query(`UPDATE affiliate_earning SET status = 'paid', paid_at = now(), reference = 'OTHERHAND' WHERE affiliate_id = $1`, [otherAffId])
   await db.query(`UPDATE payout SET status = 'owed', withheld_pesewas = 500 WHERE id = $1`, [affPayoutId])
@@ -296,6 +296,14 @@ try {
   check(homeOwed?.owedPesewas === 0 && homeOwed.affiliateOwedPesewas === 7500, `Home has the open affiliate payout, less its tax, apart from the partner's own (${homeOwed?.owedPesewas} ${homeOwed?.affiliateOwedPesewas})`)
   r = await owner('GET', `/admin/${PSLUG}/partner/money`)
   check(/Paid by hand, not on a payout/.test(r.text) && r.text.includes('HANDMOMO1'), 'and Your money says it was paid by hand')
+  r = await owner('GET', `/admin/${PSLUG}`)
+  check(/Owed to you, not paid yet/.test(r.text) && r.text.includes('GH₵75') && /All as an affiliate/.test(r.text), 'Home shows it, all as an affiliate')
+  await db.query(`UPDATE payout SET status = 'owed' WHERE id = $1`, [payoutId])
+  const mine = (await owner('GET', `${P}/home`)).json?.owedPesewas
+  r = await owner('GET', `/admin/${PSLUG}`)
+  const cedis = n => `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0 })}`
+  check(mine > 0 && r.text.includes(cedis(mine + 7500)) && r.text.includes(`${cedis(mine)} for your stops, GH₵75 as an affiliate`), `with both owed, Home shows the two together and how much is which (${mine})`)
+  await db.query(`UPDATE payout SET status = 'paid' WHERE id = $1`, [payoutId])
   await db.query(`UPDATE affiliate_earning SET status = 'owed', paid_at = NULL, reference = NULL, withheld_pesewas = 0, wht_rate_bp = 0 WHERE affiliate_id = ANY($1) AND payout_id IS NULL`, [[affId, otherAffId]])
   await db.query(`UPDATE payout SET status = 'paid', withheld_pesewas = 0 WHERE id = $1`, [affPayoutId])
 
