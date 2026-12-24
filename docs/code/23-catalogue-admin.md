@@ -27,7 +27,7 @@ All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` 
 | `PUT partners/:id/answer-hours` | One partner's own time to answer, or null for the host's window: the owner or a sys-admin with two-step sign-in, a reason and the value read (#677, D280; in `layers/booking`) |
 | `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
 | `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
-| `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`). Saving a product already on sale is refused only for a blocker the save adds, or a new rate still marked an estimate (`saveBlockers()`, #618, D281) |
+| `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`). Saving a product already on sale is refused only for a blocker the save adds, and a new price needs every check (`saveBlockers()`, #618, D281) |
 | `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to, and for stays `minNights` (1 to 30, optional) for arrivals on those days (#215) |
 | `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day |
 
@@ -43,6 +43,7 @@ Every change writes an audit entry (`category: catalogue`).
   - it has a guest price;
   - every required partner check on file and in date, and for water and tour products insurance and a licence among them (`checkBlockers()`, D166);
   - its partnership is active.
+- `saveBlockers()`, in the same file (#618, D281): a product already on sale can be saved with a blocker it already had, unless its price changes.
 
 ## Not yet
 
