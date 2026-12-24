@@ -15,6 +15,8 @@
  *   booking here is cancelled;
  * - a calendar that fails, is cut short or isn't one frees nothing;
  * - nights sold twice are found whatever sold them, told once, and closed;
+ * - the calendar page's data (#145) shows every party on its nights, a night
+ *   sold twice as two rows, and no echo, contact detail or link;
  * - the channel's link is never shown, logged or audited.
  *
  * Usage: node scripts/channel-check.mjs http://localhost:3000
@@ -325,6 +327,31 @@ try {
   same(list.map(c => [c.onDate, c.parties.map(p => p.code ?? p.channelName)]), [[C, [c1.code, 'Booking.com']]], 'the booking here and Booking.com\'s')
   const suiteClash = (await channels(STUDIO)).json.clashes
   same(suiteClash.map(c => [c.onDate, c.parties.map(p => p.code).sort()]), [[Q, [q.code, q1.code].sort()]], 'a paid quote for the suite and a studio booking, on the studio\'s page too')
+  console.log('== one calendar for every channel (#145)')
+  r = await admin('GET', `/api/host/senchi/calendar?from=${D}&days=28`)
+  const row = slug => r.json?.stays.find(s => s.id === ids[slug])
+  const line = slug => row(slug)?.rows.map(cells => cells.filter(c => c.span || (c.state && c.state !== 'open')).map(c => `${c.from.slice(8)}+${c.nights} ${c.span ? `${c.span.code ?? c.span.label}${c.span.kind ? ` ${c.span.kind}` : ''}` : c.state}`).join(', '))
+  const d = n => plus(D, n).slice(8)
+  same(line(ROOM), [`${d(6)}+1 Airbnb booking, ${d(14)}+1 Booking.com unclear, ${d(20)}+1 ${c1.code}`, `${d(20)}+1 Booking.com unclear`], 'the room: Airbnb, Booking.com, and the night sold twice on two rows')
+  same(line(SUITE), [`${d(0)}+1 shared, ${d(10)}+1 ${suiteBooked.code}, ${d(24)}+1 ${q.code}`], 'the suite: its own bookings, and the night its studio is sold')
+  same(line(STUDIO), [`${d(0)}+1 Airbnb booking, ${d(10)}+1 shared, ${d(12)}+1 closed, ${d(24)}+1 ${q1.code}`], 'the studio: Airbnb\'s booking, the night the suite is sold, a date closed here; not the date closed on Airbnb that is still on sale here')
+  await patch(STUDIO, (await feed(STUDIO, 'airbnb')).id, { closedCounts: true })
+  r = await admin('GET', `/api/host/senchi/calendar?from=${D}&days=28`)
+  check(line(STUDIO)[0].includes(`${d(1)}+1 Airbnb closed`), 'and that date too once it counts')
+  await book([ROOM], plus(D, 40), 5)
+  const cut = (await admin('GET', `/api/host/senchi/calendar?from=${plus(D, 43)}&days=7`)).json.stays.find(s => s.id === ids[ROOM]).rows[0][0]
+  same([cut.nights, cut.before, cut.span.from, cut.span.to, cut.span.paying], [2, true, plus(D, 40), plus(D, 45), true], 'a stay seen from its fourth night says its own dates')
+  await db.query(`UPDATE product SET status = 'draft' WHERE id = $1`, [ids[SUITE]])
+  r = await admin('GET', `/api/host/senchi/calendar?from=${D}&days=28`)
+  same(row(SUITE)?.rows[0].filter(c => c.state === 'open').length, 0, 'off sale with bookings kept: listed, and none of its nights look open')
+  await db.query(`UPDATE product SET status = 'published' WHERE id = $1`, [ids[SUITE]])
+  same(row(STUDIO)?.partOf, ids[SUITE], 'the studio is listed under its suite')
+  check(r.json.stays.every(s => s.rows.every(cells => cells.reduce((n, c) => n + c.nights, 0) === 28)), 'every row adds up to the 28 nights shown')
+  same(r.json.clashes.filter(c => Object.values(ids).includes(c.productId)).map(c => c.onDate), [C, Q], 'both nights sold twice are listed')
+  check(/Channel check guest/.test(r.text) && !/@example\.com|\+233/.test(r.text) && !r.text.includes(SECRET) && !r.text.includes('/api/calendar/'), 'names, never an email, a phone or a calendar link')
+  same([(await anon('GET', '/api/host/senchi/calendar')).status, (await admin('GET', '/api/host/senchi/calendar?days=400')).status, (await admin('GET', '/api/host/senchi/calendar?from=soon')).status], [401, 400, 400], 'signed out, too long and not a date: refused')
+
+  console.log('== telling the host')
   const told = await one(`SELECT notified_at, notified_via FROM stay_clash WHERE id = $1`, [list[0].id])
   check(told.notified_at != null && ['email', 'none'].includes(told.notified_via), `the host is told (${told.notified_via})`)
   await job()

@@ -35,8 +35,7 @@ How to write it:
 
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D285).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4339afa8).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4c4c2724).
 
 **Companies on credit** <!-- for: tester, host -->
 - While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D286).
@@ -107,7 +106,7 @@ How to write it:
 **Inbox** <!-- for: tester, host -->
 - The sample mail is gone. Inbox will show guests' WhatsApp chats that need a person, once WhatsApp is switched on. Until then messages go by text and email as before. ([35 WhatsApp](manual/35-whatsapp.md))
 
-**Platform**
+**WhatsApp** <!-- for: sys-admin -->
 - WhatsApp is built and switched off: booking messages, reminders, partners' Yes and No, and guests' chats (#43, #507, #61). System → Reminders shows its state, the templates and when messages go.
 
 **A dark back office** <!-- for: tester, host, partner -->
@@ -122,18 +121,18 @@ How to write it:
 - **Retest:**
   - [Senchi test plan: back office](test-plans/back-office.md): Q (new)
 
-**For guests** <!-- for: tester, host, partner -->
+**Treasure trails and Look around** <!-- for: tester, host, partner -->
 - **Treasure trails:** an experience can have stories and viewpoints hidden along the way. **See the trail**, then **Start looking**: your phone shows where they are and each opens when you reach it. The view closes while you walk, and the camera goes off near water. Without the camera it's a ring that turns with you. **Practise where you are** works anywhere: try it on the experience called Guided gorge walk, a made-up test trail (#128).
 - **Share what you found:** **Record** makes a short clip with no sound. It stays on your phone until you share it, save it or add it to your group's album (#129).
 - **Look around before you book:** turn round inside a photo of the place. The test ones are ordinary wide photos and say so (#137).
 - **Near me**, **Tell me when I arrive** and talking to the planner work in Chrome again: our own setting was blocking them (#705).
-- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-d817eacf).
+- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-4c4c2724).
 
 **For hosts and partners** <!-- for: host, partner -->
 - **Treasure trails** in a partner's menu, and **Treasure trail** on a product's page: write the trail, standing at each spot; the host publishes it once someone has walked it (#128).
 - **Look around** on a product's page: up to 6 places, from a 360 photo, a phone panorama or a wide photo (#137).
 
-**Platform** <!-- for: sys-admin -->
+**Treasure trails, for the platform** <!-- for: sys-admin -->
 - System → Planner has a **Treasure trails** card (D306).
 
 **In the flats** <!-- for: tester, host -->
@@ -157,26 +156,29 @@ How to write it:
 - A night with more parties than rooms, whatever sold it, shows on the stay's page and is emailed to the host once.
 - How often calendars are read, and how many of the nearest nights stay off the channels, are in Settings → Booking rules.
 
+**One calendar for every channel** <!-- for: tester, host -->
+- Calendar in the menu shows every stay by night: bookings here, Airbnb, Booking.com and other channels, nights held until they are paid, dates not on sale and nights sold twice ([The calendar](manual/17-bookings.md#the-calendar)).
+
 **Founding guests' invitations**
 - System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
-- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new); AL (AL11 new); H (H4), R, T, U, W, Y, AM (AM1, AM5, AM9) changed
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3, H7 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
 - [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)
+- [Senchi test plan: back office](test-plans/back-office.md): O, P, Q (new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1, T6, T8 changed); A, B, J, K, O (the studio is now F5a, with new amounts)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): A (changed)
+- [Senchi test plan: files and trust](test-plans/files-and-trust.md): H (new)
+- [Senchi test plan: motion and media](test-plans/motion-media.md): G (new)
+- [Senchi test plan: near you](test-plans/near-you.md): F (new); A, D (changed)
+- [Senchi test plan: groups](test-plans/groups.md): O (new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): A, B, C, D, E, F, G (new)
-
-**Retest**
-- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new)
-- [Senchi test plan: back office](test-plans/back-office.md): P (new)
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new; the rest need WhatsApp on)
 - [Senchi test plan: host brand](test-plans/host-brand.md): A, B, C (new)
 - [Senchi test plan: treasure trails and Look around](test-plans/trails.md): A, B, C, D, E, F, G, H (new)
-- [Senchi test plan: near you](test-plans/near-you.md): A
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
-- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), R, T, U, W, AL
-- [Senchi test plan: bookings and payments](test-plans/booking-payment.md): A, J, K, O
-- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B
+- [Senchi test plan: channels](test-plans/channels.md): A, B, C, D, F (new)
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B (changed: F2's prices)

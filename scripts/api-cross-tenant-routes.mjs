@@ -20,6 +20,7 @@ export const COVERED = [
   'host/[slug]/products/[id]/channels/[feedId].patch.ts',
   'host/[slug]/products/[id]/channels/[feedId].delete.ts',
   'host/[slug]/clashes/[id].patch.ts',
+  'host/[slug]/calendar.get.ts',
   'host/[slug]/partners/index.get.ts',
   'host/[slug]/partners/index.post.ts',
   'host/[slug]/partners/[id].get.ts',

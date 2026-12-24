@@ -160,6 +160,19 @@ When the forecast for an outdoor stop crosses the partner's lines, the guest may
 
 The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits.
 
+## The calendar
+
+**Calendar** shows every stay by night, four weeks at a time, whoever sold it (#145). It reads the same records that decide what a guest can book, so it is never behind them.
+
+- **A bar** is one party for its nights. Bookings here show the guest's name and open the booking; Airbnb's, Booking.com's and another channel's show the channel and open the stay's page. Rest on a bar for the dates.
+- **Dashed** is held and not paid: for the minutes a guest has at checkout, or until a split payment's deadline.
+- **Grey** nights aren't on sale here: closed, outside the stay's schedule, or the stay isn't published. Dates closed by hand on Airbnb show as a white bar while they close here too. **↕** means a room sharing the space is sold, so this one can't be (F5 and its studios).
+- **Two parties on one night** get a row each. In a stay with one room that is a night sold twice: within minutes both are outlined in red and the night is listed at the top. Move or call one of them, then press **Dealt with**.
+- Booking.com doesn't say whether a night is a booking or a date closed by hand, so its bars mean either.
+- The line under the calendar says when the channels were last read. One that can't be read is named at the top.
+
+The arrows move four weeks; the date box goes to any day. A booking made on a channel is managed there: its guest, price and payment aren't here. A quote you have sent isn't shown until it is paid, because it holds nothing.
+
 For **a group paying in shares** (only when System → Weather offers it, #642), the card says how many parts are in while the group pays. Parts go back by themselves if the change doesn't happen: there's nothing for you to refund. When a cheaper change owes money back, one tap on **Send** gives each payer their own.
 
 ## Booking rules
