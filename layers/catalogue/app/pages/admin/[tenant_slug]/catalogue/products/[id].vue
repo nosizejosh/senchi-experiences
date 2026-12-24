@@ -558,7 +558,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <h2 class="font-semibold">Who it suits</h2>
               <p class="text-sm text-muted">The planner suggests the stay that fits the guest's occasion, group, spend and feel from these (D46). The guest can always pick another.</p>
             </template>
-            <fieldset :disabled="!canEdit" class="space-y-4">
+            <fieldset :disabled="!canEdit" class="relative space-y-4">
               <legend class="sr-only">Who it suits</legend>
               <div>
                 <p id="fit-suits" class="text-sm font-medium">Occasions</p>
