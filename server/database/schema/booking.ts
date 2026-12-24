@@ -473,6 +473,8 @@ export const paymentRefund = pgTable('payment_refund', {
   amountPesewas: integer('amount_pesewas').notNull(),
   /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
+  /** The weather change that lowered the payer's share by this much (#642, D294), so it no longer counts toward it; null for any other refund */
+  weatherChangeId: uuid('weather_change_id'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
@@ -1006,6 +1008,16 @@ export interface WeatherChangeSupplier {
 export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, supplier?: string, answer?: 'yes' | 'no' }
 
 /**
+ * One payer's part of a dearer change on a booking paid in shares (#642,
+ * D294), when each pays theirs: set on the last yes. `paymentId` once the
+ * server verified a payment for it; `paidById` when the organiser paid it
+ * for them.
+ */
+export interface WeatherChangePart { payerId: string, number: number, payPesewas: number, paymentId: string | null, paidById?: string }
+/** What a cheaper change sends back of one payment of a booking paid in shares (#642, D294): each payer's own money, by what they paid above their new share */
+export interface WeatherChangeBack { payerId: string, paymentId: string, amountPesewas: number }
+
+/**
  * A weather change the guest asked for (#590, D261): an outdoor stop moved to
  * the next day (with one more night at the stay on a trip's last day) or
  * swapped for an indoor stop of the same host. Priced by the server when
@@ -1069,6 +1081,10 @@ export const weatherChange = pgTable('weather_change', {
   endedAt: timestamp('ended_at', { withTimezone: true }),
   /** The payment that paid the difference and applied it; any other successful payment for this change is refunded */
   appliedPaymentId: uuid('applied_payment_id'),
+  /** Booking paid in shares and each pays their part (#642, D294): the parts, set on the last yes. A part's payment is held (`payment.refund_held_at`) until every part is in. Null when one person pays */
+  parts: jsonb('parts').$type<WeatherChangePart[]>(),
+  /** Booking paid in shares (#642, D294): what goes back of whose payment, set when it applied. Null on any other booking */
+  backs: jsonb('backs').$type<WeatherChangeBack[]>(),
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
