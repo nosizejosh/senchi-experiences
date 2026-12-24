@@ -14,8 +14,78 @@ How to write it:
 **Your profile** <!-- for: tester, host, partner -->
 - When Google sign-in is on, **Link Google** brings you back to your profile, which says you're linked, or which Google account to choose when the address was a different one (#697).
 
+**A partner's own time to answer** <!-- for: tester, host, partner -->
+- Catalogue → Partners → a partner has a **Time to answer** card: the owner can give one partner its own hours (1 to 12) in place of the Booking rules' for its asks from then on. It replaces **Confirm requests within (hours)**, which was saved but never used (#677).
+
+**Editing products on sale** <!-- for: tester, host -->
+- A product on sale whose rate is still an estimate, like Senchi's own test flats, can be edited again: its photos, words and who it suits save. A new rate still marked as an estimate is refused (#618).
+
+**How long data is kept**
+- System → Guests and data: how long guests' details, albums, shared plans, links, the AI helper's conversations and testers' screenshots are kept are settings, each defaulting to today's. What was given before a change keeps its period. The privacy notice says the numbers, and a change publishes a new version of it (#664, D282). Plan: Reports and guest data, E new (sys-admin).
+- System's rule cards: the save box says what a change applies to again, instead of "current.applies" (#704).
+
+**For guests** <!-- for: everyone -->
+- The privacy notice now says how long your booking's link works, that a changed period never touches what you gave before it, and which version you are reading (#664).
+
+**Splitting a booking** <!-- for: tester, host -->
+- Someone who paid their share twice and got one payment back is now asked the right amount if they then cover a friend's share; before, the money sent back still counted, and the booking could be confirmed short. The same when a partner confirms the last stop: the booking is paid only once every share is in (#690).
+
+**Your money for partners who are also affiliates** <!-- for: tester, host, partner -->
+- **Paid as an affiliate** also shows what 82Brands paid you by hand, with its reference; before, it showed nowhere but the statement. Home's owed figure now counts affiliate payouts too, and says how much is which (#648).
+
+**Booking for your company** <!-- for: tester, host -->
+- Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D285).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-64a7c9ed).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4339afa8).
+
+**Companies on credit** <!-- for: tester, host -->
+- While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D286).
+
+**System → Reminders**
+- Four new settings: how many days before and after the due day a company on credit is reminded (7 and 1; 0 for never), from what time (08:00) and up to how many days late (3) (#633, D286). Plan: companies and invoices, F10 to F13 new; reminders and offline, F1 changed (sys-admin only).
+
+**System → Bookings: a booking on credit is cancelled**
+- A new setting: Finance settles it by hand (the default, as today), or the app invoices the cancellation charge its terms keep, due by the company's net days, and lists the bank transfers to pay back, which a sys-admin records once sent. Agree the invoice and its taxes with Finance before switching it on (#632, D287). Plan: companies and invoices, J new.
+
+**System → Bookings: companies and credit**
+- The bounds of what a company can be given can now be raised, not only lowered: an allowance, team budget or credit limit up to GH₵10,000,000, a rate card for up to 24 months, credit up to 120 days after the trip. The defaults are as before, and raising one grants nothing by itself (#687, D289). Plan: companies and invoices, I9 and I10 new, I2 changed (sys-admin).
+- On credit, the links that ask for payment (the invoice, the booking's email, a receipt, the one staff copy) work until 60 days after the due day when it is later than the trip; the privacy notice says so. A bank transfer above GH₵1,000,000 is recorded in parts.
+
+**Weather changes for groups** <!-- for: tester, host -->
+- A group paying in shares can keep its day dry too, once 82Brands switches it on: the organiser asks, and either pays what is more or each person pays their part on the group's plan. If a part is missing in time, nothing changes and every part goes back; a cheaper change gives each their own money back (#642, D288).
+
+**System → Weather**
+- **Groups paying in shares** now has its choices: not offered (the default, as today), the organiser pays what is more, or each pays their part. Plan: weather, I new; H1 and H3 changed (sys-admin).
+
+**Partners** <!-- for: partner -->
+- **Set where you're paid.** Under Your money, an owner or admin can set or change the mobile money your payouts go to, with two-step sign-in. A change waits a day before it is paid, and your owners and admins are emailed. It shows once 82Brands pays through Paystack (#67).
+
+**Hosts** <!-- for: host -->
+- **Paid at checkout, on Payouts.** Where 82Brands switches it on, Paystack sends a partner its share when the guest pays, close to the day. Payouts lists those shares and asks only for what's left. Off for now (#67).
+
+**Businesses can apply to sell** <!-- for: tester -->
+- When 82Brands opens sign-up, a business makes its own account and fills in **Your application**: what it sells, its licence and who to ring. It can't sell, or see any host page, until 82Brands approves it (#68).
+
+**Your experiences** <!-- for: tester, partner -->
+- Write an experience of your own with your price and days, and send it to your host. Change one you supply the same way: guests see the old one until your host accepts (#138).
+
+**From partners, in Catalogue** <!-- for: tester, host -->
+- What guides, cooks and other partners wrote for you, with what guests would pay. Take it on as a draft, send it back or decline it. It goes on sale only once you've tried it and published it (#138).
+
+**Deciding who may sell** <!-- for: sys-admin -->
+- A guide, cook or maker can apply too. Approving one makes it a partner of the host you choose (#138, D292).
+- System → Organisations has **Applications**: approve with three checks ticked, send back or decline with a note, with two-step sign-in. A partner's request to become a host now always waits for you, even with sign-up open. Before you approve a host, agree how you'll pay it: the payout list pays partners only (#68, D291).
+
 **Reports** <!-- for: tester, host -->
 - Under the monthly totals, how often booked guests tapped **Plan it with your group**, by month and occasion. Only the number is kept, never whose booking it was (#320, D293). Plan: reports and guest data, E new (sys-admin only).
 
 **System → Themes**
 - Each occasion has its own **Plans start on** (Edit → Status): the weekday the planner opens on when the guest hasn't chosen. Every occasion keeps the day it had; System → Planner's last card is now **Ideas**, with the deck's size only (#679, D294). Plans: theme editing, I new; planner, AM (sys-admin only).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
+- [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
+- [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)

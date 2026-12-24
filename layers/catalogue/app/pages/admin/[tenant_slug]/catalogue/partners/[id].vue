@@ -4,6 +4,8 @@
  * operating details, kept by the host in Phase 0 because partners don't sign
  * in yet. Payout details are a Paystack recipient code only.
  */
+import type { PartnerAnswer } from '~~/layers/catalogue/app/components/PartnerAnswerHours.vue'
+
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
 const id = computed(() => route.params.id as string)
@@ -13,8 +15,9 @@ interface Tier { minDaysBefore: number, partnerKeepsPercent: number }
 interface Detail {
   canEdit: boolean
   partner: { id: string, name: string, slug: string }
-  agreement: { rateBasis: string, commissionPercent: number | null, ratesFixedUntil: string | null, confirmationWindowHours: number, cancellationScale: Tier[], guestDataDays: number, ratesAreEstimates: boolean, status: string, signedOn: string | null }
-  profile: { partnerType: string, whatsappContact: string | null, licenceExpiresOn: string | null, insuranceExpiresOn: string | null, payoutMethod: string | null, payoutRecipientRef: string | null, status: string } | null
+  agreement: { rateBasis: string, commissionPercent: number | null, ratesFixedUntil: string | null, cancellationScale: Tier[], guestDataDays: number, ratesAreEstimates: boolean, status: string, signedOn: string | null }
+  answer: PartnerAnswer
+  profile: { partnerType: string, whatsappContact: string | null, licenceExpiresOn: string | null, insuranceExpiresOn: string | null, payoutSet: boolean, payoutHint: string | null, status: string } | null
   products: { id: string, name: string, status: string, netRatePesewas: number | null, guestPricePesewas: number | null, rateIsEstimate: boolean, requiredChecks: string[] }[]
   checks: PartnerCheckRow[]
   checkKinds: { kind: string, label: string, needsFile: boolean, line: string }[]
@@ -26,21 +29,29 @@ useHead({ title: computed(() => data.value ? `${data.value.partner.name} · Cata
 
 const f = reactive({
   name: '',
-  rateBasis: 'net_rate', commissionPercent: null as number | null, ratesFixedUntil: '', confirmationWindowHours: 4,
+  rateBasis: 'net_rate', commissionPercent: null as number | null, ratesFixedUntil: '',
   guestDataDays: 30, ratesAreEstimates: true, status: 'active', signedOn: '',
   scale: [] as Tier[],
-  partnerType: 'other', whatsappContact: '', payoutMethod: 'none' as string, payoutRecipientRef: '', profileStatus: 'onboarding'
+  partnerType: 'other', whatsappContact: '', profileStatus: 'onboarding'
 })
+/** The time to answer is saved on its own (#677): reading it back keeps what's typed in the form */
+let keepForm = false
+async function hoursSaved() {
+  keepForm = true
+  await refresh()
+  await nextTick()
+  keepForm = false
+}
 watch(data, (d) => {
-  if (!d) return
+  if (!d || keepForm) return
   Object.assign(f, {
     name: d.partner.name,
     rateBasis: d.agreement.rateBasis, commissionPercent: d.agreement.commissionPercent, ratesFixedUntil: d.agreement.ratesFixedUntil ?? '',
-    confirmationWindowHours: d.agreement.confirmationWindowHours, guestDataDays: d.agreement.guestDataDays,
+    guestDataDays: d.agreement.guestDataDays,
     ratesAreEstimates: d.agreement.ratesAreEstimates, status: d.agreement.status, signedOn: d.agreement.signedOn ?? '',
     scale: d.agreement.cancellationScale.map(t => ({ ...t })),
     partnerType: d.profile?.partnerType ?? 'other', whatsappContact: d.profile?.whatsappContact ?? '',
-    payoutMethod: d.profile?.payoutMethod ?? 'none', payoutRecipientRef: d.profile?.payoutRecipientRef ?? '', profileStatus: d.profile?.status ?? 'onboarding'
+    profileStatus: d.profile?.status ?? 'onboarding'
   })
 }, { immediate: true })
 
@@ -55,13 +66,13 @@ async function save() {
         name: f.name,
         agreement: {
           rateBasis: f.rateBasis, commissionPercent: f.rateBasis === 'commission' ? f.commissionPercent : null,
-          ratesFixedUntil: f.ratesFixedUntil || null, confirmationWindowHours: f.confirmationWindowHours,
+          ratesFixedUntil: f.ratesFixedUntil || null,
           cancellationScale: f.scale, guestDataDays: f.guestDataDays, ratesAreEstimates: f.ratesAreEstimates,
           status: f.status, signedOn: f.signedOn || null
         },
         profile: {
           partnerType: f.partnerType, whatsappContact: f.whatsappContact || null,
-          payoutMethod: f.payoutMethod === 'none' ? null : f.payoutMethod, payoutRecipientRef: f.payoutRecipientRef || null, status: f.profileStatus
+          status: f.profileStatus
         }
       }
     })
@@ -162,7 +173,6 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)"><UInputNumber v-model="f.commissionPercent" :min="0" :max="100" class="w-full" /></UFormField>
               <UFormField label="Rates fixed until"><UInput v-model="f.ratesFixedUntil" type="date" class="w-full" /></UFormField>
               <UFormField label="Signed on"><UInput v-model="f.signedOn" type="date" class="w-full" /></UFormField>
-              <UFormField label="Confirm requests within (hours)"><UInputNumber v-model="f.confirmationWindowHours" :min="1" :max="72" class="w-full" /></UFormField>
               <UFormField label="Keep guest details (days)"><UInputNumber v-model="f.guestDataDays" :min="1" :max="365" class="w-full" /></UFormField>
               <UFormField label="Agreement">
                 <USelect v-model="f.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
@@ -195,14 +205,16 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
                   <USelect v-model="f.profileStatus" :items="[{ label: 'Onboarding', value: 'onboarding' }, { label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
                 </UFormField>
                 <UFormField label="WhatsApp for notices" hint="Their business number"><UInput v-model="f.whatsappContact" type="tel" class="w-full" placeholder="024 123 4567" /></UFormField>
-                <UFormField label="Payout method">
-                  <!-- Nuxt UI's Select refuses an empty value (#512): 'none' stands for not set -->
-                  <USelect v-model="f.payoutMethod" :items="[{ label: 'Not set', value: 'none' }, { label: 'Mobile money', value: 'mobile_money' }, { label: 'Bank', value: 'bank' }]" class="w-full" />
-                </UFormField>
-                <UFormField label="Paystack recipient code" hint="RCP_… from System → Payments"><UInput v-model="f.payoutRecipientRef" class="w-full" /></UFormField>
+                <!-- Read only (#67, D290): the partner sets it under Your money, or a sys-admin on Payouts -->
+                <div class="text-sm">
+                  <p class="font-medium">Paid to</p>
+                  <p class="text-muted">{{ data?.profile?.payoutSet ? data.profile.payoutHint ?? 'Mobile money, registered' : 'Not set yet' }}. Set by the partner, or on Payouts.</p>
+                </div>
               </div>
             </fieldset>
           </UCard>
+
+          <PartnerAnswerHours :slug="slug" :partner-id="id" :answer="data.answer" @saved="hoursSaved" />
 
           <!-- Licences and checks (#136, D166) -->
           <UCard id="checks">

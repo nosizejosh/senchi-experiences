@@ -25,3 +25,21 @@ export function publishBlockers(p: PublishFacts): string[] {
   if (p.partnershipStatus && p.partnershipStatus !== 'active') out.push('The partnership is not active')
   return out
 }
+
+/**
+ * What stops a save that leaves a product published (#618, D281). Publishing
+ * needs every check, and so does a new price. Otherwise a product already on
+ * sale may be saved with a blocker it already had (Senchi's test flats were
+ * published by the seed on estimated rates), so its photos or words can still
+ * be corrected; a blocker the save itself adds is refused.
+ */
+export function saveBlockers(before: PublishFacts & RateInputs & { status: string }, after: PublishFacts & RateInputs): string[] {
+  const blockers = publishBlockers(after)
+  const newPrice = (['netRatePesewas', 'publicPricePesewas', 'markupPercent', 'priceBasis'] as const).some(k => before[k] !== after[k])
+  if (before.status !== 'published' || newPrice) return blockers
+  const standing = publishBlockers(before)
+  return blockers.filter(b => !standing.includes(b))
+}
+
+/** What the host sets the price with (the guest price is worked out from them) and what it is per */
+export interface RateInputs { netRatePesewas: number | null, publicPricePesewas: number | null, markupPercent: number, priceBasis: string }

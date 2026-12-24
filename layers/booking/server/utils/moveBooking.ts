@@ -1,7 +1,7 @@
 import { refreshBookingTaxes } from './bookingTaxes'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, slot, weatherChange } from '~~/server/database/schema'
+import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, paymentSplit, slot, weatherChange } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -54,7 +54,9 @@ export async function planMove(organizationId: string, code: string, input: { da
 
   const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
   const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []
-  if (paidOut.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
+  // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
+  const atCheckout = lines.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, lines.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
+  if (paidOut.length || atCheckout.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
   // A weather change waiting for answers or payment (#590, D261) holds places for the old days: it ends first
   const changing = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.bookingId, b.id), inArray(weatherChange.status, ['asked', 'held']))).limit(1)
   if (changing.length) throw new BookingError(409, 'A weather change is waiting on this booking. Record the partners\' answers, or let it run out, before changing the date.')

@@ -35,6 +35,8 @@ Paystack confirms with `refund.processed` / `refund.failed`. For refund events t
 - **Code:** `server/services/payouts` holds the adapters (Paystack, Flutterwave, PawaPay) and routing per country (Ghana → Paystack).
 - **Master switch:** `NUXT_PAYOUTS_ENABLED`.
 
+**Partners' shares at checkout (#67, D290):** `initializeCheckout()` takes `split` (flat shares to subaccounts, the fee on the main account) and `verifyTransaction()` returns `splitShares`, read only from a complete record. The payout service's `createSubaccount()` exists on Paystack only. How it is used: `38-payouts.md`.
+
 How a payout runs:
 
 1. `POST /api/payments/payouts` (sys-admin) creates the recipient, then the transfer. The response `status` is `pending`, `success`, `otp` or `failed`; `providerTxId` is Paystack's `transfer_code`.

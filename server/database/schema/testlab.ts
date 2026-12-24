@@ -176,7 +176,7 @@ export const testReport = pgTable('test_report', {
 /**
  * A screenshot for a report (D65): resized on the phone, kept in Postgres
  * (private, no file store needed), served only to its tester and
- * sys-admins, deleted 60 days after its report is reviewed.
+ * sys-admins, deleted 60 days (by default) after its report is reviewed.
  */
 export const testEvidence = pgTable('test_evidence', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),

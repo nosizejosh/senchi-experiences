@@ -8,7 +8,7 @@ import { requireSysAdmin } from '../../../../../payments/server/utils/requireSys
  * GET /api/admin/concierge/:id — one conversation, for fixing mistakes (#61,
  * D239, D251): sys-admins only, and each read is in the audit log. The words
  * are as the model got them (contact details already taken out), each tool's
- * answer in short, and the replies. Gone after 30 days.
+ * answer in short, and the replies. Gone after the days it is kept (System → Guests and data).
  */
 export default defineEventHandler(async (event) => {
   const admin = await requireSysAdmin(event)

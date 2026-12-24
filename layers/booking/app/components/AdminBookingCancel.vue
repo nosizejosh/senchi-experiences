@@ -12,7 +12,7 @@ const emit = defineEmits<{ done: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 const toast = useToast()
 
-interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }> }
+interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, /** On credit (#632, D287): the charge, who settles it, and what transfers go back */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number, leftPesewas: number, backPesewas: number, dueOn: string | null } | null }
 const why = ref<'guest' | 'full_refund'>('guest')
 const plan = ref<Plan | null>(null)
 const problem = ref<string | null>(null)
@@ -20,6 +20,8 @@ const loading = ref(false)
 const cancelling = ref(false)
 // A full refund sets the terms aside: say why, for the history (D104)
 const reason = ref('')
+/** The app settles it: the refund and the charge are its own words, below */
+const invoiced = computed(() => plan.value?.credit?.mode === 'invoice' ? plan.value.credit : null)
 const needsReason = computed(() => why.value === 'full_refund' && reason.value.trim().length < 3)
 
 async function preview() {
@@ -42,8 +44,8 @@ async function confirm() {
   if (!plan.value) return
   cancelling.value = true
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
-    toast.add({ title: 'Booking cancelled', description: plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : 'Nothing to refund.', color: 'success' })
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, expectChargePesewas: invoiced.value?.chargePesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
+    toast.add({ title: 'Booking cancelled', description: plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : invoiced.value?.chargePesewas ? `The charge, ${staffCedis(invoiced.value.chargePesewas)}, is invoiced to the company.` : 'Nothing to refund.', color: 'success' })
     open.value = false
     emit('done')
   }
@@ -76,8 +78,16 @@ async function confirm() {
         <div v-else-if="plan" class="rounded-md bg-elevated p-3 text-sm">
           <p v-if="!plan.cancellable" class="text-error">This booking can't be cancelled: it's {{ (STATUS_LABEL[plan.status]?.label ?? plan.status).toLowerCase() }}.</p>
           <template v-else>
-            <p class="font-medium text-highlighted">Refund {{ staffCedis(plan.refundPesewas) }} · kept {{ staffCedis(plan.keptPesewas) }}</p>
+            <template v-if="invoiced">
+              <p class="font-medium text-highlighted">{{ invoiced.chargePesewas ? `The company is charged ${staffCedis(invoiced.chargePesewas)}` : 'Nothing is charged' }}</p>
+              <p v-if="invoiced.chargePesewas">A new invoice replaces the one for the trip{{ invoiced.leftPesewas ? `: ${staffCedis(invoiced.leftPesewas)} left to pay by ${invoiced.dueOn}` : ', paid from what is in' }}.</p>
+              <p v-else>The trip's invoice becomes void.</p>
+              <p v-if="plan.refundPesewas">{{ staffCedis(plan.refundPesewas) }} goes back through Paystack.</p>
+              <p v-if="invoiced.backPesewas">{{ staffCedis(invoiced.backPesewas) }} of its bank transfers is to be paid back from 82Brands' account.</p>
+            </template>
+            <p v-else class="font-medium text-highlighted">Refund {{ staffCedis(plan.refundPesewas) }} · kept {{ staffCedis(plan.keptPesewas) }}</p>
             <p class="text-muted">{{ plan.daysBefore === 0 ? 'The trip is today' : `${plan.daysBefore} ${plan.daysBefore === 1 ? 'day' : 'days'} before the trip` }}{{ plan.termsApply ? '; the cancellation terms apply' : '; everything paid goes back' }}.</p>
+            <p v-if="plan.credit?.mode === 'by_hand' && (plan.credit.chargePesewas || plan.credit.backPesewas)" class="mt-2">On credit, settled by hand: the terms keep {{ staffCedis(plan.credit.chargePesewas) }}. {{ plan.credit.leftPesewas ? `Finance invoices the ${staffCedis(plan.credit.leftPesewas)} not paid yet.` : plan.credit.backPesewas ? `Finance pays ${staffCedis(plan.credit.backPesewas)} back by bank.` : 'What is in covers it.' }}</p>
             <ul v-if="plan.perPayment.length" class="mt-2 list-disc pl-5 text-muted">
               <li v-for="p in plan.perPayment" :key="p.reference">{{ staffCedis(p.amountPesewas) }} back on {{ p.reference }}</li>
             </ul>

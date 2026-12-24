@@ -769,3 +769,19 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
+
+### N7. One partner's own time to answer · 4 min · sysadmin
+**Steps:**
+1. In Senchi Retreat as its owner, with two-step sign-in on, open **Catalogue → Partners → Dodi World** and find **Time to answer**.
+2. Switch on **This partner has its own time to answer**, set 8, write a reason and press **Save time to answer**. Reload.
+3. As one of Senchi's admins (not the owner), open the same page.
+
+**Expected:** 1: the switch is off, with "Off: your booking rules' 4 hours." and "Counted between 07:00 and 20:00. An ask made at night, or whose time would run past 20:00, is answered by 10:00 the next morning." 2: "Time to answer saved"; after the reload the switch is on with 8, and **History (1)** shows "the host's window → 8 hours" with your name and reason. The box takes 1 to 12. 3: the switch and the hours are greyed out, with "Only the owner can change it."
+
+### N8. Its asks get its time; the host's own don't · 6 min · sysadmin
+**Steps:**
+1. In Catalogue, make sure one published Dodi World experience and one of Senchi's own are **On request** (note what each was). After N7, between 07:00 and 12:00, book and pay a day with an on-request stop of Dodi World's and one of Senchi's own.
+2. Look at both stops' **answer by** times on the booking.
+3. On Dodi World's page switch **its own time to answer** off, with a reason, and save. Look at the booking again, then book and pay the same day once more. Put both products back as they were.
+
+**Expected:** 2: Dodi World's is 8 hours after you paid; Senchi's own is 4 hours after. (Paid after 12:00, Dodi World's is 10:00 the next morning.) The guest's booking page names both stops, each with its own time. 3: the first booking's times don't move; on the new one both are 4 hours after you paid (paid after 16:00: both 10:00 the next morning).
