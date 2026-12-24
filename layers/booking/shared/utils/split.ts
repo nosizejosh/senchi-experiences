@@ -16,7 +16,7 @@
  *   or 12 hours before the trip's first day begins, whichever is sooner.
  */
 import { partsByChoices, shareOut } from '../../../groups/shared/utils/groupRoster'
-import { ownedPayments, type RefundRow } from './payments'
+import { ownedAmounts, type RefundRow } from './payments'
 
 export type SplitMethod = 'equal' | 'choices' | 'custom'
 /** How an organiser asks for a split: the methods, or a team budget (#103, D219), stored as `custom` with the booking's `team_budget` */
@@ -219,7 +219,7 @@ export type PayerStatus = 'due' | 'covered' | 'dropped'
 export interface SplitPayer { id: string, number: number, status: PayerStatus | string, sharePesewas: number | null }
 export interface SplitPayment { id: string, payerId: string, amountPesewas: number, status: string, refundHeldAt?: Date | string | null }
 
-/** What a payer has paid: their successful charges, from the payments that count (`ownedPayments()`, #690) */
+/** What a payer has paid: their successful charges, from the payments that count (`ownedAmounts()`, #690) */
 export const paidBy = (payments: SplitPayment[], payerId: string) =>
   payments.filter(p => p.payerId === payerId && p.status === 'success').reduce((n, p) => n + p.amountPesewas, 0)
 
@@ -236,16 +236,20 @@ export const effectiveShare = (p: SplitPayer, _payments?: SplitPayment[]) => p.s
  * for someone who hasn't paid. The extra goes back (`overpaidBy()`).
  */
 export const paidTowardShares = (payers: SplitPayer[], payments: SplitPayment[], refunds: RefundRow[]) => {
-  const counted = ownedPayments(payments, refunds)
+  const counted = ownedAmounts(payments, refunds)
   return payers.reduce((n, p) => n + Math.min(paidBy(counted, p.id), effectiveShare(p)), 0)
 }
+
+/** Whether the shares have brought in the whole total: a split booking is `paid` only then, never on one payer's extra (#690) */
+export const splitPaidInFull = (b: { totalPesewas: number | null }, payers: SplitPayer[], payments: SplitPayment[], refunds: RefundRow[]) =>
+  b.totalPesewas != null && paidTowardShares(payers, payments, refunds) >= b.totalPesewas
 
 /** How much a payer has paid beyond their share */
 export const overpaidBy = (p: SplitPayer, payments: SplitPayment[]) => Math.max(0, paidBy(payments, p.id) - effectiveShare(p, payments))
 
 /** What each payer still owes, and whether the group has paid in full */
 export function splitProgress(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[]) {
-  const payments = ownedPayments(all, refunds)
+  const payments = ownedAmounts(all, refunds)
   const rows = payers.map(p => {
     const paid = paidBy(payments, p.id)
     return { id: p.id, number: p.number, status: p.status, sharePesewas: effectiveShare(p, payments), paidPesewas: paid, leftPesewas: Math.max(0, effectiveShare(p, payments) - paid) }
@@ -311,11 +315,12 @@ export function askNow(need: number, shareLeft: number, min: number) {
  * confirm. In the deposit phase: each payer's deposit part less what they've
  * paid, ready when every part is in. Otherwise: each share less what they've
  * paid, ready when every share is in (each payer counted up to their share).
- * Pass the booking's refunds: a payment held for a person or refunded in full
- * as late or a second one counts as nothing, as in `nextCharge()` (#690, D283).
+ * Pass the booking's refunds: a payment held for a person or sent back
+ * as late or a second one counts as nothing, and a part sent back isn't counted
+ * (#690, D283).
  */
 export function splitDue(b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined, payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], min = 100) {
-  const payments = ownedPayments(all, refunds)
+  const payments = ownedAmounts(all, refunds)
   const deposit = inDepositPhase(b, pays)
   const targets = deposit ? depositParts(payers, b.depositPesewas!) : payers.map(p => effectiveShare(p))
   const rows = payers.map((p, i) => ({ id: p.id, number: p.number, nowPesewas: p.status === 'due' ? askNow(targets[i]! - paidBy(payments, p.id), effectiveShare(p) - paidBy(payments, p.id), min) : 0, targetPesewas: targets[i]! }))
@@ -331,7 +336,7 @@ export interface PayerChange { id: string, sharePesewas?: number | null, status?
  * payer still due, not the organiser, with something left.
  */
 export function coverShare(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], number: number): { changes: PayerChange[], movedPesewas: number } | { error: string } {
-  const payments = ownedPayments(all, refunds)
+  const payments = ownedAmounts(all, refunds)
   const p = payers.find(x => x.number === number)
   const organiser = payers.find(x => x.number === 1)
   if (!p || !organiser || number === 1) return { error: 'That isn\'t someone else\'s share.' }
@@ -356,7 +361,7 @@ export function coverShare(payers: SplitPayer[], all: SplitPayment[], refunds: R
  * custom split, or nobody left owing, gives it to the organiser.
  */
 export function dropShare(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], number: number, method: SplitMethod): { changes: PayerChange[], movedPesewas: number } | { error: string } {
-  const payments = ownedPayments(all, refunds)
+  const payments = ownedAmounts(all, refunds)
   const p = payers.find(x => x.number === number)
   if (!p || number === 1) return { error: 'That isn\'t someone else\'s share.' }
   if (p.status !== 'due') return { error: 'That share is settled already.' }

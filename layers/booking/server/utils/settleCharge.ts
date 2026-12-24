@@ -184,9 +184,9 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
-  // One held for a person to refund isn't theirs to have back twice (#690).
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
+  // One held for a person to refund is owed back on its own, so it isn't extra here too (#690)
   const ownExtra = payer ? overpaidBy(payer, ownedPayments(payments, refunds).filter(p => p.payerId === payer.id).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null

@@ -4,7 +4,7 @@
  * a cancellation's refund goes back to each payer in proportion.
  */
 import { describe, expect, it } from 'vitest'
-import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitDue, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitDue, splitPaidInFull, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
 
@@ -156,8 +156,25 @@ describe('money that never belonged to a share counts as nothing (#690, D283)', 
   it('one held for a person to refund counts as nothing too (D268)', () => {
     expect(kwame([share, { ...late, refundHeldAt: '2026-12-24T08:00:00Z' }], [])).toBe(20_000)
   })
-  it.each([['failed', 'late_payment', 20_000], ['processed', 'admin', 20_000], ['processed', 'cancelled', 20_000], ['processed', 'overpaid', 5_000]])('a refund that failed, for the guest\'s own reasons, or in part doesn\'t ask again (%s, %s, %i)', (status, reason, amount) => {
+  it.each([['failed', 'late_payment', 20_000], ['processed', 'admin', 20_000], ['processed', 'cancelled', 20_000]])('a refund that failed, or for the guest\'s own reasons, doesn\'t ask again (%s, %s, %i)', (status, reason, amount) => {
     expect(kwame([share, late], [refund(status, reason, amount)])).toBe(0)
+  })
+  it('part of a payment sent back as extra: only what we kept counts', () => {
+    // His first checkout (GH₵300, his old share) and his second (GH₵500, his new one) both went through; GH₵300 of the second went back.
+    // Then he took on another GH₵300: we hold GH₵500 of his GH₵800
+    const two: SplitPayment[] = [share, { ...late, amountPesewas: 50_000 }]
+    const took = withChanges(payers, [{ id: 'p2', sharePesewas: 80_000 }])
+    const back = [refund('processed', 'overpaid', 30_000)]
+    expect(splitDue(b, 'full', took, two, back).rows.find(r => r.id === 'p2')!.nowPesewas).toBe(30_000)
+    expect(splitProgress(took, two, back).rows.find(r => r.id === 'p2')).toMatchObject({ paidPesewas: 50_000, leftPesewas: 30_000 })
+  })
+  it('a booking is paid in full only when every share is, never on one payer\'s extra', () => {
+    // GH₵1,000 in two shares, deposit parts of GH₵350: Ama's two checkouts both went through and GH₵200 went back; Kwame paid his part
+    const two = [{ id: 'a', number: 1, status: 'due', sharePesewas: 50_000 }, { id: 'k', number: 2, status: 'due', sharePesewas: 50_000 }]
+    const pays: SplitPayment[] = [{ id: 'a1', payerId: 'a', amountPesewas: 35_000, status: 'success' }, { id: 'a2', payerId: 'a', amountPesewas: 35_000, status: 'success' }, { id: 'k1', payerId: 'k', amountPesewas: 35_000, status: 'success' }]
+    const back = [{ paymentId: 'a2', amountPesewas: 20_000, status: 'processed', reason: 'overpaid' }]
+    expect(splitPaidInFull({ totalPesewas: 100_000 }, two, pays, back)).toBe(false)
+    expect(splitPaidInFull({ totalPesewas: 100_000 }, two, [...pays, { id: 'k2', payerId: 'k', amountPesewas: 15_000, status: 'success' }], back)).toBe(true)
   })
   it('the booking isn\'t ready, nor the share paid or settled, on money sent back', () => {
     const others: SplitPayment[] = [{ id: 'a', payerId: 'p1', amountPesewas: 40_000, status: 'success' }, { id: 'c', payerId: 'p3', amountPesewas: 30_000, status: 'success' }]

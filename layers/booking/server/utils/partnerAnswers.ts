@@ -1,9 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, payment, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
+import { splitPaidInFull } from '../../shared/utils/split'
 import { refundPayment } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
@@ -62,7 +63,10 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
       const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
       // A booking on credit counts the bank transfers recorded on it too (#583, D254)
-      const full = b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas + (b!.onCreditAt ? await transfersPesewas(tx, b!.id) : 0) >= b!.totalPesewas
+      // A split booking is paid once every share is in, each payer counted up to theirs (#690, D283)
+      const full = b!.split
+        ? splitPaidInFull(b!, await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments, refunds)
+        : b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas + (b!.onCreditAt ? await transfersPesewas(tx, b!.id) : 0) >= b!.totalPesewas
       const steps: BookingStatus[] = full ? ['confirmed', 'paid'] : ['confirmed']
       await tx.update(booking).set({ status: steps.at(-1)! }).where(eq(booking.id, b!.id))
       return { kind: 'accepted' as const, code: b!.code, steps, from: b!.status, lineId: line.id }
