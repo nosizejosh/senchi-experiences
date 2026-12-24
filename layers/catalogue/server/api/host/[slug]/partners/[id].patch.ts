@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PARTNER_TYPES } from '../../../../../shared/utils/partnerTypes'
 import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -26,7 +27,7 @@ const body = z.object({
     signedOn: date.optional()
   }).optional(),
   profile: z.object({
-    partnerType: z.enum(['cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other']).optional(),
+    partnerType: z.enum(PARTNER_TYPES).optional(),
     whatsappContact: z.string().trim().max(30).nullable().optional(),
     licenceExpiresOn: date.optional(),
     insuranceExpiresOn: date.optional(),

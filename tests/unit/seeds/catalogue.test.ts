@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { PARTNER_TYPES } from '../../../layers/catalogue/shared/utils/partnerTypes'
 
 const read = (name: string) => JSON.parse(readFileSync(join(__dirname, '../../../seeds', name), 'utf8'))
 const themes = read('themes.json').themes as any[]
@@ -48,7 +49,7 @@ const partner = z.object({
   key: z.string().regex(/^[a-z0-9-]+$/),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,48}$/),
   name: z.string().min(2),
-  partnerType: z.enum(['cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other']),
+  partnerType: z.enum(PARTNER_TYPES),
   placeholder: z.boolean(),
   products: z.array(product).min(1)
 }).strict()

@@ -157,11 +157,7 @@ const partnerSlugTouched = ref(false)
 watch(() => partnerForm.name, (n) => {
   if (!partnerSlugTouched.value) partnerForm.slug = n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
 })
-const TYPE_ITEMS = [
-  { label: 'Boat cruises', value: 'cruise' }, { label: 'Restaurant', value: 'restaurant' }, { label: 'Resort', value: 'resort' },
-  { label: 'Lodge', value: 'lodge' }, { label: 'Driver / transport', value: 'driver' }, { label: 'Private cook', value: 'cook' }, { label: 'Other', value: 'other' }
-]
-const TYPE_LABEL = Object.fromEntries(TYPE_ITEMS.map(i => [i.value, i.label]))
+const TYPE_LABEL = Object.fromEntries(PARTNER_TYPE_ITEMS.map(i => [i.value, i.label]))
 async function createPartner() {
   creating.value = true
   try {
@@ -297,7 +293,7 @@ onMounted(() => {
           <UInput v-model="partnerForm.slug" class="w-full" @input="partnerSlugTouched = true" />
         </UFormField>
         <UFormField label="Type">
-          <USelect v-model="partnerForm.partnerType" :items="TYPE_ITEMS" class="w-full" />
+          <USelect v-model="partnerForm.partnerType" :items="PARTNER_TYPE_ITEMS" class="w-full" />
         </UFormField>
       </form>
     </template>

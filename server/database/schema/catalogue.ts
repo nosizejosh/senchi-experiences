@@ -195,7 +195,7 @@ export const partnerProfile = pgTable('partner_profile', {
     .notNull()
     .unique()
     .references(() => organization.id, { onDelete: 'cascade' }),
-  /** cruise | restaurant | resort | lodge | driver | cook | other */
+  /** One of PARTNER_TYPES (layers/catalogue/shared/utils/partnerTypes.ts) */
   partnerType: text('partner_type').notNull(),
   /** Business WhatsApp number for partner notices (D10); a business contact, not a guest's */
   whatsappContact: text('whatsapp_contact'),
@@ -214,7 +214,7 @@ export const partnerProfile = pgTable('partner_profile', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  check('partner_profile_type_check', sql`${t.partnerType} in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other')`),
+  check('partner_profile_type_check', sql`${t.partnerType} in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'photographer', 'banner', 'food_trays', 'laundry', 'other')`),
   check('partner_profile_status_check', sql`${t.status} in ('onboarding', 'active', 'paused', 'ended')`),
   check('partner_profile_payout_method_check', sql`${t.payoutMethod} is null or ${t.payoutMethod} in ('mobile_money', 'bank')`)
 ])

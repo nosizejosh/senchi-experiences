@@ -75,10 +75,6 @@ async function save() {
   }
 }
 
-const TYPE_ITEMS = [
-  { label: 'Boat cruises', value: 'cruise' }, { label: 'Restaurant', value: 'restaurant' }, { label: 'Resort', value: 'resort' },
-  { label: 'Lodge', value: 'lodge' }, { label: 'Driver / transport', value: 'driver' }, { label: 'Private cook', value: 'cook' }, { label: 'Other', value: 'other' }
-]
 // Licences and checks (#136, D166): what guests are told comes from each kind's own sentence
 const today = new Date().toISOString().slice(0, 10)
 const yearOn = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}`
@@ -190,7 +186,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
             </template>
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="Type"><USelect v-model="f.partnerType" :items="TYPE_ITEMS" class="w-full" /></UFormField>
+                <UFormField label="Type"><USelect v-model="f.partnerType" :items="PARTNER_TYPE_ITEMS" class="w-full" /></UFormField>
                 <UFormField label="Status">
                   <USelect v-model="f.profileStatus" :items="[{ label: 'Onboarding', value: 'onboarding' }, { label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
                 </UFormField>
