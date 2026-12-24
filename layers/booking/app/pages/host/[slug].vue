@@ -308,7 +308,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
               <p v-if="waitingFor(r)" class="waiting">{{ TAP_WORDS[waitingFor(r)!.kind] }} {{ clock(waitingFor(r)!.at) }}, waiting to send</p>
               <p v-else-if="r.item?.statusAt && s.key !== 'done'" class="sub">{{ TAP_WORDS[r.item.status as 'seen'] }} {{ clock(r.item.statusAt) }}</p>
               <button v-if="r.tap && s.key !== 'tomorrow'" type="button" :class="s.key === 'new' ? 'big' : 'small wide'" :aria-label="`${r.tap.label}: ${r.unit ?? ''} ${r.title}`" @click="tap(r.tap)">{{ r.tap.label }}</button>
-              <button v-if="r.item && ['new', 'seen', 'on_way'].includes(r.item.status)" type="button" class="quiet" :disabled="state === 'offline'" :aria-label="`I can't do this: ${r.title}`" @click="ask(r.item)">{{ state === 'offline' ? 'I can\'t do this: needs signal' : 'I can\'t do this' }}</button>
+              <button v-if="r.item && ['new', 'seen', 'on_way'].includes(r.item.status)" type="button" class="quiet" :disabled="state === 'offline'" :aria-label="`I can't do this${state === 'offline' ? ': needs signal' : ''}, ${r.title}`" @click="ask(r.item)">{{ state === 'offline' ? 'I can\'t do this: needs signal' : 'I can\'t do this' }}</button>
             </li>
           </ul>
         </section>

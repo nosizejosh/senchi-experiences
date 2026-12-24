@@ -161,6 +161,7 @@ try {
   await h.waitForSelector('text=/Seen \\d\\d:\\d\\d, waiting to send/')
   check(await breakfastCard.locator('button.quiet').isDisabled(), 'the tap shows at once and waits; "I can\'t do this" needs signal')
   await shot(h, 'host-2-offline')
+  await axe(h, 'the host app with no signal')
   const item = async slug => one(`SELECT i.id, i.status, i.status_at FROM stay_order_item i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1 AND i.product_slug = $2 ORDER BY i.created_at DESC LIMIT 1`, [S.code, slug])
   check((await item(S.eggs)).status === 'new', 'nothing has reached the server')
   const tapped = Date.now()

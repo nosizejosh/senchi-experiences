@@ -76,7 +76,7 @@ const sections = computed(() => {
                 <p class="font-medium" :class="o.late ? 'text-error' : 'text-highlighted'">{{ o.title }} <span class="font-normal text-muted">{{ o.code }}</span></p>
                 <p class="text-sm" :class="o.late ? 'text-error' : 'text-muted'">{{ o.detail }}</p>
               </NuxtLink>
-              <UButton v-if="o.owed" size="sm" label="Send it back" :aria-label="`${o.title}, ${o.code}`" :loading="sendingBack === o.item" @click="sendBack(o)" />
+              <UButton v-if="o.owed" size="sm" label="Send it back" :aria-label="`Send it back: ${o.title}, ${o.code}`" :loading="sendingBack === o.item" @click="sendBack(o)" />
             </li>
           </ul>
         </UCard>
