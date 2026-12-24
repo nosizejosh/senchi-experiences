@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Back office in a real browser (#372, D111): colours come from the design
- * system and stay light, even on a device set to dark, and the user menu
- * offers no Theme or Appearance choices that would change nothing or mix
- * Nuxt UI's dark colours with ours. Used by the smoke test; add back-office
- * checks a page fetch can't see here.
+ * Back office in a real browser (#372, D111, D280): colours come from the
+ * design system and stay light until someone picks Dark, even on a device set
+ * to dark; Dark uses the design system's dark tokens, survives a reload and
+ * never reaches a guest page. The user menu offers Appearance and no Theme
+ * colours. Used by the smoke test; add back-office checks a page fetch can't
+ * see here.
  *
  *   NUXT_SUPER_ADMIN_EMAILS=… NUXT_SUPER_ADMIN_INITIAL_PASSWORD=… node scripts/backoffice-check.mjs [base-url]
  *
@@ -24,6 +25,7 @@ const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); i
 // The design system's back-office primary and page colours (D36), as the browser reports them
 const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
 const hex = s => s && s.toLowerCase()
+const tokenFor = name => tokens.color.tokens.find(t => t.name === name).dark.backoffice
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 try {
@@ -45,8 +47,35 @@ try {
       await page.getByRole('button', { name: /admin/ }).last().click()
       await page.waitForTimeout(400)
       const items = await page.locator('[role^=menuitem]').allInnerTexts()
-      const offered = items.map(s => s.trim()).filter(s => /^(Theme|Appearance|Primary|Neutral|Light|Dark)$/.test(s))
-      expect(items.length > 0 && offered.length === 0, `the user menu offers no Theme or Appearance (${items.map(s => s.trim()).join(', ')})`)
+      const labels = items.map(s => s.trim())
+      const offered = labels.filter(s => /^(Theme|Primary|Neutral)$/.test(s))
+      expect(labels.includes('Appearance') && offered.length === 0, `the user menu offers Appearance and no Theme colours (${labels.join(', ')})`)
+
+      // Choose Dark in the menu (#143, D280)
+      await page.getByRole('menuitem', { name: 'Appearance' }).click()
+      await page.getByRole('menuitemcheckbox', { name: 'Dark' }).click()
+      await page.waitForTimeout(400)
+      const dark = tokenFor('surface')
+      const chosen = () => page.evaluate(() => {
+        const cs = getComputedStyle(document.documentElement)
+        return { dark: document.documentElement.classList.contains('dark'), surface: cs.getPropertyValue('--ds-surface').trim(), uiBg: cs.getPropertyValue('--ui-bg').trim(), primary: cs.getPropertyValue('--ui-primary').trim(), dsPrimary: cs.getPropertyValue('--ds-primary').trim() }
+      })
+      const isDark = v => v.dark && hex(v.surface) === hex(dark) && hex(v.uiBg) === hex(dark) && hex(v.primary) === hex(v.dsPrimary)
+      let now = await chosen()
+      expect(isDark(now), `choosing Dark turns the back office to the dark tokens (${JSON.stringify(now)})`)
+      // The server draws it dark from the cookie, so a reload doesn't flash light
+      const html = await (await ctx.request.get(`${base}/admin/senchi/catalogue`)).text()
+      expect(/<html[^>]*class="[^"]*\bdark\b/.test(html), 'the server sends the page dark once Dark is chosen')
+      await page.reload({ waitUntil: 'networkidle' })
+      now = await chosen()
+      expect(isDark(now), `Dark is kept after a reload (${JSON.stringify(now)})`)
+      // Guest pages stay light on the same browser
+      await page.goto(`${base}/`, { waitUntil: 'networkidle' })
+      const guest = await page.evaluate(() => ({ dark: document.documentElement.classList.contains('dark'), surface: getComputedStyle(document.documentElement).getPropertyValue('--ds-surface').trim() }))
+      expect(!guest.dark && hex(guest.surface) !== hex(dark), `a guest page stays light with Dark chosen (${JSON.stringify(guest)})`)
+      await ctx.addCookies([{ name: 'bo-appearance', value: 'light', url: base }])
+      await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
+      expect(!(await chosen()).dark, 'Light turns it back')
     }
     if (scheme === 'light') {
       // Every partner's page draws in the browser (#512: a select item with an empty value
@@ -81,4 +110,4 @@ try {
 }
 
 if (fails.length) { console.error(`\n${fails.length} back-office problem(s)`); process.exit(1) }
-console.log('\nThe back office keeps the design system\'s light colours, and the menu offers no choices that do nothing.')
+console.log('\nThe back office keeps the design system\'s colours, light by default and dark only when chosen.')
