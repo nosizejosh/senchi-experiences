@@ -162,15 +162,15 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 
 ### F5. An affiliate's earnings paid by hand · 5 min · sysadmin
 **Steps:**
-1. With F4's affiliate, complete another booking through its link this month, worth at least the smallest monthly payout (GH₵50). In System → Gift cards and codes → Affiliates, mark the affiliate paid with the reference HAND1.
+1. With F4's affiliate and nothing left under "more earned" from an ended month, complete another booking through its link this month, worth at least the smallest monthly payout (GH₵50). In System → Gift cards and codes → Affiliates, note how many bookings and how much it is owed, then mark it paid with the reference HAND1.
 2. Open the partner's **Your money**.
 
-**Expected:** **Paid as an affiliate** has a row with today's date, the amount sent, "Paid by hand, not on a payout · 1 booking · ref HAND1" and a **Paid** badge (with withholding tax on: also what was due and the tax). The line for what is earned but not on a payout yet no longer counts it, and "No affiliate payouts paid yet." is gone.
+**Expected:** **Paid as an affiliate** has a row with today's date, the amount sent, at the top of the list, "Paid by hand, not on a payout · 1 booking, ref HAND1" (this pays everything owed that is not on a payout, so if System showed more bookings, that number) and a **Paid** badge (with withholding tax on: also what was due and the tax). The line for what is earned but not on a payout yet no longer counts it, and "No affiliate payouts paid yet." is gone.
 
 ### F6. Home counts what is owed as an affiliate · 4 min · sysadmin
 **Steps:** Build the Payouts list so that both a stop of Test Partner Kitchen's and its affiliate's earnings from an ended month are on payouts, unpaid. Open the partner's **Home**, then **Your money**.
 
-**Expected:** Home's **Owed to you, not paid yet** is the two together, with "GH₵… for your stops, GH₵… as an affiliate" under it. Your money shows the same two amounts apart. A partner that is no affiliate sees one figure and no second line.
+**Expected:** Home's **Owed to you, not paid yet** is the two together, with "GH₵… for your stops, GH₵… as an affiliate" under it. Your money shows the same two amounts apart. With only the affiliate payout open, the second line says "All as an affiliate". A partner that is no affiliate sees one figure and no second line.
 
 ## G. Access and layout
 
