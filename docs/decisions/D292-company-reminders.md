@@ -15,6 +15,7 @@
   - **Through the outbox (D88)**, like every message: held until messages are live, unless the address is on the allowlist. Audited (**Reminder to the company**) with the invoice and the result, never the address.
   - **Owner:** the platform. 82Brands is the seller and carries the credit (D254), so it sets how companies are chased. As D274: from the next run, nothing kept on the booking but what was sent.
 - **Not in this:** more than one reminder after the due day, SMS or WhatsApp to a company, and reminders for a company's bookings that aren't on credit (its booker gets the usual ones).
+- **The smoke test has a fifth group, `company`** (taxes, companies, credit, company links; adds to D233): these checks took the money group past its 25 minutes, so its last ones never ran. The limit stays 25.
 - **Schema:** `booking.credit_reminders` (jsonb, nullable; migration 0084).
 - **Why:** #633. D254 told only the host when a company was late; the company itself heard nothing unless staff sent the invoice again.
 - **Replaces:** D254's "automatic reminders to the company are a later issue (#633)".
