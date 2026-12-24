@@ -272,6 +272,10 @@ try {
   const flight = (code, f) => db.query(`UPDATE booking_line SET arrival = $2::jsonb WHERE id = (SELECT id FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY sort_order LIMIT 1)`, [code, JSON.stringify({ flight: f, at: '16:20', people: 2, childSeats: 0, bags: 2 })])
   await flight(b1.code, 'KL 589')
   await flight(b3.code, 'BA 81')
+  // A note on an order in their flat, and on the friend's (#66): theirs goes, the order stays
+  const flat = (await db.query(`SELECT id, organization_id FROM product WHERE slug = 'senchi-f2'`)).rows[0]
+  await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F2', 'GDCHECKGDCHE') ON CONFLICT (product_id) DO NOTHING`, [flat.organization_id, flat.id])
+  for (const b of [b1, b3]) await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, note, hold_until) SELECT gen_random_uuid(), b.organization_id, b.id, u.id, gen_random_uuid(), 'x', 'ended', 'unpaid', 15000, 'For Forget Me, no fish', now() FROM booking b, stay_unit u WHERE b.code = $1 AND u.product_id = $2`, [b.code, flat.id])
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
   const rows = (await db.query(`SELECT code, contact_name, contact_phone, contact_email, quote_note, forgotten_at FROM booking WHERE code = ANY($1) ORDER BY code`, [[b1.code, b2.code, b3.code]])).rows
@@ -279,6 +283,8 @@ try {
   check(f1.contact_name === 'Forgotten guest' && f1.contact_phone === null && f1.contact_email === null && f1.forgotten_at, `their booking: name, phone and email cleared, marked (${JSON.stringify(f1)})`)
   const f3 = rows.find(x => x.code === b3.code)
   check(f3.contact_name === 'Their Friend' && f3.contact_phone === '+233240000012' && f3.forgotten_at === null, 'the friend\'s booking keeps the friend\'s details')
+  const notes = (await db.query(`SELECT b.code, o.note, o.total_pesewas FROM stay_order o JOIN booking b ON b.id = o.booking_id WHERE b.code = ANY($1)`, [[b1.code, b3.code]])).rows
+  check(notes.find(n => n.code === b1.code)?.note === null && notes.find(n => n.code === b1.code)?.total_pesewas === 15000 && notes.find(n => n.code === b3.code)?.note !== null, `their note on an order in their flat is gone, the order kept; the friend's stays (${JSON.stringify(notes)})`)
   const payer2 = (await db.query(`SELECT name, phone, email, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])).rows[0]
   check(payer2.name === null && payer2.phone === null && payer2.forgotten_at, 'only their payer row on it is cleared, and marked')
   const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
@@ -425,6 +431,7 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM affiliate_earning WHERE booking_code = ANY($1)`, [ids]).catch(e => console.error(e))
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

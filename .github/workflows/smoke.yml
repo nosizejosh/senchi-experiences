@@ -1037,6 +1037,24 @@ jobs:
           # Keeps a live booking and its family link for the axe and Lighthouse steps (.live-page)
           KEEP_LIVE=1 NODE_ENV=test node scripts/trip-companion-check.mjs http://localhost:3000
 
+      - name: In-stay ordering, its money, the host's taps and refunds (#66)
+        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          echo "== in-stay ordering: the card, the menu, orders, the host"
+          # The guest and Lighthouse groups keep a stay: its card's page for the gates (.in-stay-page), and all of it for the browser check
+          [ "${{ matrix.group }}" = money ] || export KEEP_IN_STAY=1
+          SERVER_LOG=server.log NODE_ENV=test node scripts/in-stay-check.mjs http://localhost:3000
+
+      - name: In-stay ordering and the offline host app in a real browser (#66)
+        if: matrix.group == 'guest'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          echo "== in-stay in a browser: order, the host with no signal, sync"
+          NODE_ENV=test node scripts/in-stay-flow-check.mjs http://localhost:3000
+
       - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
         if: matrix.group == 'money'
         run: |
@@ -1312,7 +1330,7 @@ jobs:
           # every other page, then fails: the booking page must never drop out unseen
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
           # An album's page shows photos only with its cookie (#133, D241): the memories check left one and its key
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null)"
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null) $(cat .in-stay-page 2>/dev/null)"
           export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
           [ -n "$BOOKING" ]
@@ -1388,7 +1406,9 @@ jobs:
           # A paid booking's own page (#488), left by the booking page check; like axe, missing fails the step after the gate
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't measured"
           [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM"
+          INSTAY=$(cat .in-stay-page 2>/dev/null)  # a flat's card (#66), left by the in-stay check
+          for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM $INSTAY"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
 

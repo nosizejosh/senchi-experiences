@@ -388,6 +388,23 @@ try {
   r = await b.call('POST', `/api/host/${bSlug}/bookings/${made.bookingCode}/weather-changes/${made.changeId}/refund`, { confirm: true }); check(r.status === 404, `send its refund under host B's address → 404 (got ${r.status})`)
   const wc = await one(`SELECT status, suppliers->0->>'answer' AS answer, refund_sent_at FROM weather_change WHERE id = $1`, [made.changeId])
   check(wc.status === 'asked' && wc.answer === null && wc.refund_sent_at === null, `the weather change is untouched: still asked, unanswered, nothing sent (got ${wc.status}, ${wc.answer})`)
+  // In-stay ordering (#66): a flat's card and an order in it at Senchi; host B never reads, taps, refuses, refunds or changes them
+  const sFlat = await one(`SELECT id FROM product WHERE organization_id = $1 AND slug = 'senchi-f2'`, [senchi.id])
+  await q(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F2', 'XTCHECKXTCHE') ON CONFLICT (product_id) DO NOTHING`, [senchi.id, sFlat.id])
+  const sUnit = await one(`SELECT id, code FROM stay_unit WHERE product_id = $1`, [sFlat.id])
+  made.orderId = randomUUID()
+  const orderItem = randomUUID()
+  await q(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, applied_payment_id, total_pesewas, note, hold_until, paid_at) VALUES ($1, $2, $3, $4, gen_random_uuid(), 'x', 'paid', gen_random_uuid(), 15000, 'XT note', now(), now())`, [made.orderId, senchi.id, made.bookingId, sUnit.id])
+  await q(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, $2, 'xt', 'XT breakfast', 'per_person', current_date, 1, 1, 'person', 15000, 15000, 'new')`, [orderItem, senchi.id, made.orderId, made.bookingId, sFlat.id])
+  const mine = { user: ownerId, taps: [{ id: randomUUID(), kind: 'done', item: orderItem, at: new Date().toISOString() }] }
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xt', keys: { p256dh: 'x', auth: 'x' } }
+  const inStay = [['GET', '/day'], ['GET', '/setup'], ['POST', '/taps', mine], ['POST', '/push', sub], ['DELETE', '/push', { endpoint: sub.endpoint }], ['POST', `/items/${orderItem}/cant`, { reason: 'cook', confirm: true }], ['POST', `/items/${orderItem}/refund`, { confirm: true }], ['PUT', `/units/${sFlat.id}`, { active: false, label: 'F2' }], ['POST', `/units/${sFlat.id}/code`, {}], ['PUT', `/menu/${sFlat.id}`, { inStay: 'no' }]]
+  for (const [m, p, body] of inStay) { r = await b.call(m, `/api/host/senchi/in-stay${p}`, body); check(r.status === 403, `${m} in-stay${p.replace(/[0-9a-f-]{36}/, ':id')} under Senchi's address → 403 (got ${r.status})`) }
+  for (const [m, p, body] of inStay.filter(x => /[0-9a-f-]{36}/.test(x[1]))) { r = await b.call(m, `/api/host/${bSlug}/in-stay${p}`, body); check(r.status === 404 || r.status === 403, `${m} in-stay${p.replace(/[0-9a-f-]{36}/, ':id')} under host B's address → 404, or 403 without two-step sign-in (got ${r.status})`) }
+  r = await b.call('POST', `/api/host/${bSlug}/in-stay/taps`, mine); check(r.json?.results?.[0]?.result === 'gone', `tap Senchi's order under host B's address → not theirs (got ${r.status} ${r.text.slice(0, 80)})`)
+  for (const p of ['/day', '/setup']) { r = await b.call('GET', `/api/host/${bSlug}/in-stay${p}`); check(r.status === 200 && !/XT breakfast|XT note/.test(r.text) && !r.text.includes(sUnit.code), `host B's own in-stay${p} holds none of Senchi's (got ${r.status})`) }
+  const xi = await one(`SELECT i.status, u.active, u.code FROM stay_order_item i JOIN stay_order o ON o.id = i.order_id JOIN stay_unit u ON u.id = o.unit_id WHERE i.id = $1`, [orderItem])
+  check(xi.status === 'new' && xi.active && xi.code === sUnit.code, `Senchi's order and card are untouched (got ${JSON.stringify(xi)})`)
   for (const path of [`/api/partner/${bSlug}/home`, `/api/partner/${bSlug}/trips?when=upcoming`, `/api/partner/${bSlug}/money`]) {
     r = await b.call('GET', path); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes('PO-XT-'), `GET ${path.replace(bSlug, 'host-b')} holds none of Senchi's partner's stops or payouts (got ${r.status})`)
   }
@@ -466,6 +483,7 @@ try {
     await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
     await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
   }
+  if (made.orderId) { await q(`DELETE FROM stay_order_item WHERE order_id = $1`, [made.orderId]); await q(`DELETE FROM stay_order WHERE id = $1`, [made.orderId]) }
   if (made.bookingId) await q(`DELETE FROM weather_change WHERE booking_id = $1`, [made.bookingId])
   if (made.transferId) await q(`DELETE FROM bank_transfer WHERE id = $1`, [made.transferId])
   if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { clampTap, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
+
+// #66, D284 to D287
+const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
+const slot = (date: string, time: string, free = 2, closed = false) => ({ date, time, free, closed })
+
+describe('who is staying', () => {
+  it('runs from the first night to the morning they leave, both included', () => {
+    const w = stayWindow([line('f2', '2026-12-24'), line('f2', '2026-12-25')], 'f2', { date: '2026-12-24', nights: 2 })!
+    expect(w).toEqual({ from: '2026-12-24', until: '2026-12-26' })
+    expect(['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27'].map(d => stayingOn(w, d))).toEqual([false, true, true, false])
+  })
+  it('is nobody when the flat is another one, or its line was refused', () => {
+    expect(stayWindow([line('f3', '2026-12-24')], 'f2', { date: '2026-12-24', nights: 2 })).toBeNull()
+    expect(stayWindow([line('f2', '2026-12-24', 'declined')], 'f2', { date: '2026-12-24', nights: 2 })).toBeNull()
+  })
+  it('knows a card by its code and a phone by its last four digits', () => {
+    expect([isUnitCode('ABCDEFGH2345'), isUnitCode('ABCDEFGH234O'), isUnitCode('abcdefgh2345'), isUnitCode('ABC')]).toEqual([true, false, false, false])
+    expect([lastFour('+233 24 000 0066'), lastFour('0066'), lastFour(null)]).toEqual(['0066', null, null])
+  })
+})
+
+describe('what can still be ordered', () => {
+  const o = { kind: 'meal', noticeHours: 12, need: 1, stay: { from: '2026-12-24', until: '2026-12-26' }, checkoutHour: 11, now: new Date('2026-12-24T19:00:00Z') }
+  it('keeps the notice, the places and the stay, and says why when there is none', () => {
+    expect(offeredTimes([slot('2026-12-25', '06:59'), slot('2026-12-25', '07:00'), slot('2026-12-27', '08:30')], o).times.map(t => t.time)).toEqual(['07:00'])
+    expect(offeredTimes([slot('2026-12-25', '06:30')], o).why).toBe('too_late')
+    expect(offeredTimes([slot('2026-12-25', '08:30', 1)], { ...o, need: 2 }).why).toBe('full')
+    expect(offeredTimes([slot('2026-12-25', '08:30', 4, true)], o).why).toBe('closed')
+    expect(offeredTimes([], o).why).toBe('closed')
+  })
+  it('on the day they leave, stops meals at check-out but not a car', () => {
+    const last = [slot('2026-12-26', '11:00'), slot('2026-12-26', '12:00')]
+    expect(offeredTimes(last, o).times.map(t => t.time)).toEqual(['11:00'])
+    expect(offeredTimes(last, { ...o, kind: 'transfer' }).times.map(t => t.time)).toEqual(['11:00', '12:00'])
+  })
+  it('puts things under the time of day they run', () => {
+    expect([menuGroup('meal', ['08:30', '09:30']), menuGroup('meal', ['18:30']), menuGroup('meal', ['12:30']), menuGroup('add_on', ['']), menuGroup('transfer', ['08:00'])]).toEqual(['morning', 'evening', 'day', 'day', 'out'])
+  })
+})
+
+describe('taps, in whatever order they arrive', () => {
+  it('move an item on, never back, and never one that was refused or not paid', () => {
+    expect(tapItem('new', 'seen')).toEqual({ status: 'seen', result: 'applied', moved: true })
+    expect(tapItem('new', 'done')).toEqual({ status: 'done', result: 'applied', moved: true })
+    expect(tapItem('done', 'seen')).toEqual({ status: 'done', result: 'applied', moved: false })
+    expect(tapItem('cant', 'done').result).toBe('too_late')
+    expect(tapItem('waiting', 'seen').result).toBe('too_late')
+    expect(['new', 'seen', 'on_way', 'done', 'cant'].map(s => nextTap(s as 'new')?.kind ?? null)).toEqual(['seen', 'on_way', 'done', null, null])
+  })
+  it('keep the time a phone gave between paid and received', () => {
+    const [paid, now] = [new Date('2026-12-24T09:00:00Z'), new Date('2026-12-24T10:00:00Z')]
+    expect(['2026-12-24T09:30:00Z', '2020-01-01T00:00:00Z', '2030-01-01T00:00:00Z', 'nonsense'].map(t => clampTap(t, paid, now).toISOString().slice(11, 16))).toEqual(['09:30', '09:00', '10:00', '10:00'])
+  })
+})
+
+const item = (o: Partial<HostItem>): HostItem => ({ id: 'a', unit: 'F2', who: 'Abena', label: 'Breakfast for 2', date: '2026-12-25', time: '08:30', status: 'new', statusAt: null, paidAt: '2026-12-24T09:00:00.000Z', paid: 30000, note: null, owed: false, cantReason: null, ...o })
+const day = (items: HostItem[]): HostDay => ({ user: 'u', at: '2026-12-24T09:00:00.000Z', today: '2026-12-24', keepDays: 3, unseenMinutes: 15, canRefund: true, items, stays: [{ lineId: 'l', unit: 'F2', who: 'Abena', guests: 2, from: '2026-12-24', until: '2026-12-26', arriveTime: '14:00', arrivedAt: null, leftAt: null }], stops: [] })
+
+describe('the host\'s Today', () => {
+  it('has new orders on top whatever their day, then today, tomorrow and done', () => {
+    const r = hostRows(day([item({}), item({ id: 'b', status: 'seen' }), item({ id: 'c', status: 'on_way', date: '2026-12-24', time: '18:30' }), item({ id: 'd', status: 'done', date: '2026-12-24', time: '10:00' }), item({ id: 'e', status: 'cant', owed: true })]))
+    expect([r.fresh, r.next, r.tomorrow, r.done].map(l => l.map(x => x.key))).toEqual([['ia'], ['al', 'ic'], ['ib'], ['id']])
+    expect(r.owed.map(i => i.id)).toEqual(['e'])
+  })
+  it('shows a phone\'s own waiting taps at once, without changing the kept copy', () => {
+    const kept = day([item({})])
+    const now = withTaps(kept, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:10:00.000Z' }, { id: '2', kind: 'arrived', line: 'l', at: '2026-12-24T14:05:00.000Z' }])
+    expect([now.items[0]!.status, now.items[0]!.statusAt, now.stays[0]!.arrivedAt]).toEqual(['seen', '2026-12-24T09:10:00.000Z', '2026-12-24T14:05:00.000Z'])
+    expect(kept.items[0]!.status).toBe('new')
+  })
+})
+
+describe('what the guest reads', () => {
+  const o = { host: 'Ama', unseenMinutes: 15, now: new Date('2026-12-24T09:16:00Z') }
+  const i = { statusAt: '2026-12-24T09:10:00.000Z', paidAt: '2026-12-24T09:00:00.000Z', amount: 'GH₵300' }
+  it('asks them to ask a person once nobody has seen it for the setting\'s minutes', () => {
+    expect(guestItemWords({ ...i, status: 'new' }, o).askPerson).toBe(true)
+    expect(guestItemWords({ ...i, status: 'new' }, { ...o, unseenMinutes: 30 })).toMatchObject({ askPerson: false, line: 'Not seen yet. If it\'s still like this at 09:30, ask a person.' })
+  })
+  it('never says money was sent back before it was', () => {
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'cook' }, o).line).toMatch(/is coming back to you; your host is sending it/)
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'cook', refundSent: true }, o).line).toMatch(/is on its way back to you/)
+  })
+})
+
+describe('the guest stylesheet', () => {
+  // The booking page's own spacing did nothing: its layer wasn't scanned (found in #66)
+  it('is built from every layer that has guest pages of its own', () => {
+    const css = readFileSync('app/assets/css/main.css', 'utf8')
+    expect(css).toContain('@source "../../../layers/booking/";')
+  })
+})
+
+describe('the two workers', () => {
+  it('keep apart: the guest app\'s never keeps or answers /host', () => {
+    expect(readFileSync('pwa-options.ts', 'utf8')).toMatch(/host/)
+    expect(readFileSync('public/host/sw.js', 'utf8')).toMatch(/pathname\.startsWith\('\/host\/'\)/)
+  })
+})

@@ -211,6 +211,15 @@ try {
     )
   }
 
+  // In-stay ordering (#66, D284 to D286): a card, an order, its item and a tap each; host_push is the server's only
+  for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
+    const [unit, order, item] = [id(), id(), id()]
+    await client.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES ($1, $2, $3, 'F2', $4)`, [unit, org, pid, code])
+    await client.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, total_pesewas, hold_until) VALUES ($1, $2, $3, $4, $5, 'x', 1000, now())`, [order, org, bid, unit, id()])
+    await client.query(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas) VALUES ($1, $2, $3, $4, $5, $2, 'x', 'X', 'group', current_date, 1, 1, 'order', 1000, 1000)`, [item, org, order, bid, pid])
+    await client.query(`INSERT INTO stay_tap (id, organization_id, booking_id, item_id, kind, tapped_at, result) VALUES ($1, $2, $3, $4, 'seen', now(), 'applied')`, [id(), org, bid, item])
+  }
+
   // Payouts (#46): each host owes P one, with one stop on it
   for (const [org, pid, code] of [[A, prodAP, 'PO-RLS-A'], [B, prodB, 'PO-RLS-B']]) {
     const po = id()
@@ -278,6 +287,12 @@ try {
     ['payment_refund', 1, 1, 0, 0],
     // Weather changes: each host's own; never the partner (it reads its asks through the server, #590)
     ['weather_change', 1, 1, 0, 0],
+    // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
+    ['stay_unit', 1, 1, 0, 0],
+    ['stay_order', 1, 1, 0, 0],
+    ['stay_order_item', 1, 1, 0, 0],
+    ['stay_tap', 1, 1, 0, 0],
+    ['host_push', 0, 0, 0, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)
