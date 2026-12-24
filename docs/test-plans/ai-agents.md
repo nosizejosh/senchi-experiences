@@ -29,7 +29,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### A3. Search · 3 min · guest
 **Steps:** Ask: "Find me a flat for two at Senchi."
 
-**Expected:** Search\_experiences. F2 and F3 ("a flat for two") come back, each at GH₵704.00 a night, matching their stay pages. No net rates, markups or partner contacts in what Claude says or in the tool result (open the tool result to check).
+**Expected:** Search\_experiences. F2 and F3 ("a flat for two") come back, each from GH₵704.00 a night, with the Friday and Saturday price (GH₵880.00) and the peak price (GH₵1,115.00) in the tool result's `nightRates`, matching their stay pages. No net rates, markups or partner contacts in what Claude says or in the tool result (open the tool result to check).
 
 ### A4. One experience · 3 min · guest
 **Steps:** Ask: "Tell me everything about F2."
@@ -39,7 +39,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### A5. Availability · 3 min · guest
 **Steps:** Ask: "Is F2 free for 2 nights from the Saturday, for 2 people?"
 
-**Expected:** Check\_availability. Open, check-in 14:00, GH₵1,408.00 for 1 room × 2 nights. The same as F2's booking box for those dates.
+**Expected:** Check\_availability. Open, check-in 14:00, GH₵1,584.00 for 1 room × 2 nights: Saturday at the weekend rate (GH₵880.00), Sunday at the weekday rate (GH₵704.00). The same as F2's booking box for those dates.
 
 ### A6. Something that isn't there · 2 min · guest
 **Steps:** Ask: "Tell me about the Senchi experience called moon-landing."
@@ -56,7 +56,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### B1. A quote · 4 min · guest
 **Steps:** Ask: "Price a Romantic weekend for 2 in F2, 2 nights from the Saturday."
 
-**Expected:** Build\_quote. Total GH₵1,408.00, deposit GH₵422.40 (30%), balance GH₵985.60 due 7 days before the Saturday, with the Standard policy's cancellation words. The planner shows the same total for the same choices.
+**Expected:** Build\_quote. Total GH₵1,584.00, deposit GH₵475.20 (30%), balance GH₵1,108.80 due 7 days before the Saturday, with the Standard policy's cancellation words. The planner shows the same total for the same choices.
 
 ### B2. The hold · 4 min · guest
 **Steps:** Say: "Book it for me" and give your name and your phone number.
@@ -71,7 +71,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### B4. Status · 2 min · guest
 **Steps:** Back in the chat, ask: "Has my booking been paid?"
 
-**Expected:** Get\_booking\_status. Claude says the deposit of GH₵422.40 is paid and the balance is due 7 days before.
+**Expected:** Get\_booking\_status. Claude says the deposit of GH₵475.20 is paid and the balance is due 7 days before.
 
 ### B5. Asking twice · 3 min · guest
 **Steps:** Ask Claude to make the same booking again in the same chat.

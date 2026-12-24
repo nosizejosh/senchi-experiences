@@ -1164,12 +1164,14 @@ After #204 (test lodges) and the day-by-day pull request are merged and live. Th
 
 ## R. Where you sleep: stays that fit the trip (#207, PR #211)
 
+F2 and F3 cost GH₵704 a night, GH₵880 on Friday and Saturday nights and GH₵1,115 on peak dates (#209, section AN). The amounts here are for the days the planner starts on; on a peak date F2 and F3 cost more.
+
 The planner picks the stay that fits the occasion, the group, the nights and what you tap under the pass (Spend, Feel), and puts Senchi's units together for a group. Senchi's own flats are test listings for now. Every expected result below came from running the code on a fresh database. Use the planner's own date (the next Saturday) unless a test says otherwise; Senchi's units are open every night, so the date doesn't change the results. Prices are for one night unless the test says otherwise.
 
 ### R0. Test data, after the PR is merged and develop has deployed · 4 min · guest
 **Steps:** Test data, after the PR is merged and develop has deployed. Open the Stays door, 1 night, 2 people.
 
-**Expected:** Five new stays from **Senchi Retreat** besides the test lodges: **F1, the big flat** GH₵1,877, **F2, a flat for two** GH₵704, **F3, a flat for two** GH₵704, **F4, the garden flat** GH₵1,173 and **Studio, for one**, which says "Sleeps one, so it can't take 2 of you." rather than Full (#210). Each description ends "Test listing; opens 2028."
+**Expected:** Five new stays from **Senchi Retreat** besides the test lodges: **F1, the big flat** GH₵1,877, **F2, a flat for two** GH₵880, **F3, a flat for two** GH₵880 (a Saturday night, #209), **F4, the garden flat** GH₵1,173 and **Studio, for one**, which says "Sleeps one, so it can't take 2 of you." rather than Full (#210). Each description ends "Test listing; opens 2028."
 
 ### R1. One person, quiet, on a budget · 4 min · guest
 **Steps:** One person, quiet, on a budget.
@@ -1184,12 +1186,12 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R3. A team of 10: open /plan/team-day-out (Who starts at 10) · 3 min · guest
 **Steps:** A team of 10: open `/plan/team-day-out` (Who starts at 10).
 
-**Expected:** **Make it a night?** with two cards: **F1, the big flat, for 8** at GH₵1,877 and **F2, a flat for two, for 2** at GH₵704, and "I'd pick these: sleeps all 10 between them, the lowest price that fits."
+**Expected:** **Make it a night?** with two cards: **F1, the big flat, for 8** at GH₵1,877 and **F2, a flat for two, for 2** at GH₵880 (a Saturday night), and "I'd pick these: sleeps all 10 between them."
 
 ### R4. Tap Stay the night · 3 min · guest
 **Steps:** Tap **Stay the night**.
 
-**Expected:** The reply "Added F1, the big flat and F2, a flat for two. You drive home after breakfast instead.", both flats at the same check-in time, F1's card saying "for 8" and F2's "for 2", and the total GH₵2,581 so far for 10 (the partner stops are still to confirm).
+**Expected:** The reply "Added F1, the big flat and F2, a flat for two. You drive home after breakfast instead.", both flats at the same check-in time, F1's card saying "for 8" and F2's "for 2", and the total GH₵2,757 so far for 10 (the partner stops are still to confirm).
 
 ### R5. Tap F1's card · 4 min · guest
 **Steps:** Tap F1's card.
@@ -1204,12 +1206,12 @@ The planner picks the stay that fits the occasion, the group, the nights and wha
 ### R7. Now tap + so Who is 11 · 3 min · guest
 **Steps:** Now tap **+** so Who is **11**.
 
-**Expected:** "That stay can't sleep all 11 of you then, so I picked F1, the big flat, F2, a flat for two and Studio, for one: sleeps all 11 between them, the lowest price that fits.", three stays (8, 2 and 1) and the total GH₵2,992 so far for 11.
+**Expected:** "That stay can't sleep all 11 of you then, so I picked F1, the big flat and F4, the garden flat: sleeps all 11 between them, the lowest price that fits.", two stays (8 and 3) and the total GH₵3,050 so far for 11.
 
 ### R8. A stay occasion · 3 min · guest
 **Steps:** A stay occasion: open `/plan/romantic-weekend` (2 people, 2 nights).
 
-**Expected:** The reply "For 2, I picked F2, a flat for two: sleeps 2, the lowest price that fits, made for this kind of trip. Tap it to see other places." and F2 at GH₵1,408 (2 nights). The pass still says "Your trip", not "Your version of", and there's no Start over.
+**Expected:** The reply "For 2, I picked F2, a flat for two: sleeps 2, made for this kind of trip. Tap it to see other places." and F2 at GH₵1,760 (Friday and Saturday nights at GH₵880, #209). The pass still says "Your trip", not "Your version of", and there's no Start over.
 
 ### R9. Tap A treat · 2 min · guest
 **Steps:** Tap **A treat**.
@@ -1337,17 +1339,17 @@ The studio now sleeps two but suits one, and stays can need a minimum number of 
 ### T8. Open /plan/romantic-weekend (2 people, 2 nights) and tap Light · 3 min · guest
 **Steps:** Open `/plan/romantic-weekend` (2 people, 2 nights) and tap **Light**.
 
-**Expected:** "For 2, I picked Compact studio: best for one, tight for two, the lightest price I have. Tap it to see other places." The studio's card says "F2, a flat for two is GH₵586 more and roomier. Take it", and the stay is GH₵822 (2 nights × GH₵411).
+**Expected:** "For 2, I picked Compact studio: best for one, tight for two, the lightest price I have. Tap it to see other places." The studio's card says "Riverside room with breakfast is GH₵704 more and roomier. Take it", and the stay is GH₵822 (2 nights × GH₵411).
 
 ### T9. Tap Take it · 2 min · guest
 **Steps:** Tap **Take it**.
 
-**Expected:** "F2, a flat for two it is." and F2 at GH₵1,408 for the 2 nights.
+**Expected:** "Riverside room with breakfast it is." and the room at GH₵1,526 for the 2 nights.
 
 ### T10. Without a spend · 2 min · guest
 **Steps:** Without a spend.
 
-**Expected:** `/plan/lake-day-out` with 2 people. **Make it a night?** offers **F2, a flat for two** (GH₵704), not the studio. With 1 person it offers **Compact studio** (GH₵411), "just right for one".
+**Expected:** `/plan/lake-day-out` with 2 people. **Make it a night?** offers **F2, a flat for two** (GH₵880, a Saturday night), not the studio. With 1 person it offers **Compact studio** (GH₵411), "just right for one".
 
 ### T11. The cabin's own page (/experiences/test-weekend-cabin) · 2 min · guest
 **Steps:** The cabin's own page (`/experiences/test-weekend-cabin`).
@@ -1378,7 +1380,7 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 ### U2. Try a trip · 4 min · guest
 **Steps:** Try a trip.
 
-**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵704 (badges "Made for the occasion +3" and "The host's own stay +1"); 2. F3, a flat for two, +4; 3. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 4. F4, the garden flat, +2, GH₵1,173 ("2 empty beds −2").
+**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2. F3, a flat for two, +4; 3. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 4. F4, the garden flat, +2, GH₵1,173 ("2 empty beds −2").
 
 ### U3. Set Spend to Light · 3 min · guest
 **Steps:** Set Spend to **Light**. 1.
@@ -1451,20 +1453,20 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 
 After the pull request for #226 to #228 is merged and on staging. Use a laptop (at least 1280 wide) unless a test says phone. "This weekend" is the coming Saturday; the dates below are for Saturday 5 December, so read them for your own weekend. Prices are the test data's from section 0; the extra photos arrive with the seed that runs on deploy (F1 has 5, F2 4, F3 3, the studio 2).
 
-- [ ] W1 Stays door, This weekend, 1 night, 2 people: the stays sit four to a row (9 stays: two full rows and one on the third). Each card is a square photo with the price on it (F2: "GH₵704 · 1 night"), then the name, who runs it, and "1 night, 2 of you". No Make it a trip and no things to do on the cards.
+- [ ] W1 Stays door, This weekend, 1 night, 2 people: the stays sit four to a row (9 stays: two full rows and one on the third). Each card is a square photo with the price on it (F2: "GH₵880 · 1 night", a Saturday night, #209), then the name, who runs it, and "1 night, 2 of you". No Make it a trip and no things to do on the cards.
 - [ ] W2 Hover over F2's photo: arrows appear; the right arrow moves to photo 2 (the second dot fills) and the page stays on the Stays door.
-- [ ] W3 Click F2's name: the address is /stays/senchi-f2?date=2026-12-05&nights=1&guests=2. Photos: one large on the left, two small in the middle, one tall on the right, and **Show all 4 photos**. The box on the right says Book F2, a flat for two; Arriving 5 Dec; Nights 1; Who 2; Sat 5 to Sun 6 Dec; GH₵704, 1 room × 1 night; **Book this stay**; "Nothing to pay yet. You see the whole stay before anything is booked." Scroll down: the box stays in view.
+- [ ] W3 Click F2's name: the address is /stays/senchi-f2?date=2026-12-05&nights=1&guests=2. Photos: one large on the left, two small in the middle, one tall on the right, and **Show all 4 photos**. The box on the right says Book F2, a flat for two; Arriving 5 Dec; Nights 1; Who 2; Sat 5 to Sun 6 Dec; GH₵880, "1 weekend night × GH₵880", 1 room × 1 night; **Book this stay**; "Nothing to pay yet. You see the whole stay before anything is booked." Scroll down: the box stays in view.
 - [ ] W4 Tap Show all 4 photos: full screen, "1 / 4". Right arrow key: "2 / 4". Esc: it closes and the focus is back on Show all 4 photos.
-- [ ] W5 Nights +: GH₵1,408, and the address says nights=2. Reload: still 2 nights, GH₵1,408.
+- [ ] W5 Nights +: GH₵1,584, "1 weekday night × GH₵704 + 1 weekend night × GH₵880" (Saturday, then Sunday night), and the address says nights=2. Reload: the same.
 - [ ] W6 Under Things to do while you're here, each day lists what's open. Tap one: the button reads **Book with 1 thing to do**. Tap it again: back to **Book this stay**.
-- [ ] W7 With nothing kept and 2 nights, tap Book this stay: the planner shows F2 alone at GH₵1,408 (no transfer, no extras), and I say "Here's your trip: F2, a flat for two. Shape it however you like." with a capital F.
+- [ ] W7 With nothing kept and 2 nights, tap Book this stay: the planner shows F2 alone at GH₵1,584 (no transfer, no extras), and I say "Here's your trip: F2, a flat for two. Shape it however you like." with a capital F.
 - [ ] W8 Open /stays/senchi-f3?nights=2&guests=2, keep **Island cruise on the Volta** in the second day's group, tap Book with 1 thing to do: the planner shows F3 and the island cruise, and I say "Here's your trip: F3, a flat for two, plus island cruise on the Volta. Shape it however you like." Reload: both are still there.
 - [ ] W9 In that planner, tap F3: the sheet shows a strip of its photos with "1 / 3". Tap the second photo: full screen at "2 / 3". Esc closes the photo only; the sheet stays open.
 - [ ] W10 /stays/senchi-f4-studio?guests=3: "Sleeps up to 2, so it can't take 3 of you." and no Book button. Who − to 2: GH₵411, "Best for one, tight for two.", Book this stay.
 - [ ] W11 Open Cabin for two (Weekend Cabins) for a Friday arrival, 1 night: "At least 2 nights when you arrive on a Friday." with **Make it 2 nights**. Tap it: GH₵1,878, 1 room × 2 nights, Book this stay.
 - [ ] W12 /stays/dodi-island-cruise: page not found (only stays live under /stays). /experiences/resort-day-pass-lunch: the photo grid with 4 photos and no booking box.
 - [ ] W13 Phone: the Stays door shows one card per row with no arrows; swiping a card's photo moves its dots. /stays/senchi-f1: a strip of photos with "1 / 5"; swipe twice: "3 / 5". The page never scrolls sideways, and the booking box sits under the details.
-- [ ] W14 /stays/senchi-f3?nights=99&guests=abc&date=1999-01-01: the box falls back to this weekend, 1 night, 2 people, GH₵704.
+- [ ] W14 /stays/senchi-f3?nights=99&guests=abc&date=1999-01-01: the box falls back to this weekend, 1 night, 2 people, GH₵880.
 
 **Changes to earlier tests.** O's "Make it a trip" and T's Stays door steps now go through the stay's page: tap the stay's name on the Stays door, then the booking button on its page. Everything after that is unchanged.
 
@@ -1492,7 +1494,7 @@ After the pull request for #229 is merged and on staging. Start in a private win
 - [ ] Y3 Stays door, This weekend: tap the heart on F2's photo. The message says "Saved to Team day" (the list you used last) and you stay on the Stays door.
 - [ ] Y4 Home page, Celebrating: tap the heart on Anniversary or birthday: "Saved to Team day".
 - [ ] Y5 Open F3's page: a **Save** button with a heart sits above the photos, right. Leave it.
-- [ ] Y6 Tap the header's heart: Saved, with chips My saves 0 and Team day 3 (Team day selected). Under it: **Plan a stay with these**, **Share on WhatsApp**, **Rename**, **Delete list**, then Stays (F2, GH₵704 a night), Things to do (Island cruise, GH₵235 a person) and Occasions (Anniversary or birthday). At the bottom: lists are kept on this phone.
+- [ ] Y6 Tap the header's heart: Saved, with chips My saves 0 and Team day 3 (Team day selected). Under it: **Plan a stay with these**, **Share on WhatsApp**, **Rename**, **Delete list**, then Stays (F2, from GH₵704 a night), Things to do (Island cruise, GH₵235 a person) and Occasions (Anniversary or birthday). At the bottom: lists are kept on this phone.
 - [ ] Y7 Tap Plan a stay with these: the planner has F2 and the island cruise, and I say "Here's your trip: F2, a flat for two, plus island cruise on the Volta. Shape it however you like."
 - [ ] Y8 Back on Saved, put Riverside lunch and the island cruise in My saves (hearts on their pages, then Change list), open My saves and tap **Plan a day with these**: the Lake day out planner with just those two, and "Here's your day: island cruise on the Volta and riverside lunch."
 - [ ] Y9 Rename My saves to "team DAY": "You already have a list with that name." and the name stays. Rename it to "Mum's 60th": the chip changes.
@@ -2075,3 +2077,72 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 **Steps:** Set every System → Planner setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
 
 **Expected:** each card says "Nothing changed" at the defaults, and History lists every change with its reason.
+
+## AN. Weekday, weekend and peak rates for a stay (#209, D313)
+
+F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Saturday nights, GH₵1,115 on peak dates (Easter, 26 to 28 March 2027; Christmas and New Year, 15 December 2027 to 5 January 2028; Easter, 14 to 16 April 2028). A night is the day it starts on: Friday night is Friday into Saturday. Unless a test says otherwise, use a Thursday at least three weeks ahead whose weekend isn't a peak date, 2 guests.
+
+### AN1. The stay's page lists what a night costs · 3 min · guest
+**Steps:** Open `/stays/senchi-f2`.
+
+**Expected:** Price says **from GH₵704 a night**. **What a night costs** lists **GH₵704** other nights, **GH₵880** Friday and Saturday nights, and **GH₵1,115** on peak dates, naming the ones still to come with their first and last night. Under Questions, "How much is it?" starts "From GH₵704 a night. Friday and Saturday nights are GH₵880."
+
+### AN2. Thursday to Sunday, night by night · 3 min · guest
+**Steps:** On `/stays/senchi-f2` choose the Thursday, 3 nights, 2 people.
+
+**Expected:** **GH₵2,464**, "1 weekday night × GH₵704 + 2 weekend nights × GH₵880", "1 room × 3 nights".
+
+### AN3. One rate says it once · 3 min · guest
+**Steps:** The same box: the Monday before, 2 nights; then the Friday, 2 nights.
+
+**Expected:** Monday: **GH₵1,408** and no line of nights. Friday: **GH₵1,760**, "2 weekend nights × GH₵880".
+
+### AN4. Easter: peak wins over the weekend · 3 min · guest
+**Steps:** Arriving Thursday 25 March 2027, 5 nights.
+
+**Expected:** **GH₵4,753**: "2 weekday nights × GH₵704 + 3 peak nights × GH₵1,115" (Thursday and Monday are weekday nights; Friday, Saturday and Sunday are peak).
+
+### AN5. The Stays door and the planner agree · 4 min · guest
+**Steps:** On the Stays door pick the Thursday, 3 nights, 2 people and read F2's price. Open F2 and tap **Book this stay**.
+
+**Expected:** GH₵2,464 on the card, and GH₵2,464 for F2 in the planner with the same line of nights under it. A stay with one price (Compact studio) shows no line of nights.
+
+### AN6. Cards say "from" · 3 min · guest
+**Steps:** Save F2 and F1 with their hearts, and open **Saved**.
+
+**Expected:** F2 says "from GH₵704 a night"; F1, which has one price, says "GH₵1,877 a night".
+
+### AN7. Set a stay's rates · 5 min · backoffice
+**Steps:** Catalogue → F3 → **Weekend and peak nights**. Set **Weekend rate** to 800 and read the line under the boxes. Tap **Thu** under Weekend nights. **Save**. Open `/stays/senchi-f3` and choose the Thursday, 1 night.
+
+**Expected:** Before saving, "Guests pay GH₵704 a weekday night, GH₵939 a weekend night and GH₵1,115 a peak night." After, the page says "Thursday, Friday and Saturday nights" at GH₵939 and the Thursday night costs GH₵939.
+
+### AN8. Rates that don't fit are refused · 4 min · backoffice
+**Steps:** On F3: Weekend rate **500**; then back to 800 and Peak rate **700**; then Peak rate 950 and remove every peak date. Try **Save** each time.
+
+**Expected:** The line in red, and the same words when you save: "The weekend price is below the weekday price. Put the lower rate as the weekday rate and choose which nights cost more."; "The peak price is below the weekday or weekend price."; "Add the dates the peak rate is for." Nothing is saved: reload shows the last saved rates.
+
+### AN9. Peak dates · 4 min · backoffice
+**Steps:** Reload F3. Add **Independence weekend**, first night a Friday in the future, last night the Sunday. Then add another run that starts on that Sunday.
+
+**Expected:** The first joins the list in date order. The second is refused: its name "overlaps the peak dates before it."
+
+### AN10. Fewest nights at peak · 4 min · backoffice
+**Steps:** On F3 set **Fewest nights at peak** to 2, **Save**, and ask for one night on 26 March 2027 on its page.
+
+**Expected:** "At least 2 nights for Easter." with **Make it 2 nights**; one tap prices two peak nights at GH₵2,230.
+
+### AN11. Take the rates off, and put them back · 4 min · backoffice
+**Steps:** On F3 empty **Weekend rate** and **Peak rate**, **Save**, and ask for a Friday and Saturday. Then set 750 and 950, weekend nights Fri and Sat, the three runs of peak dates above, Fewest nights at peak empty, and **Save**.
+
+**Expected:** Without rates: GH₵1,408, no line of nights, and the page says "GH₵704 a night" with no list. After putting them back, AN2 on F3 gives GH₵2,464.
+
+### AN12. A booking keeps its price · 8 min · sysadmin
+**Steps:** Book F3 for the Thursday, 3 nights, and don't pay yet. Set F3's Weekend rate to 800 and **Save**. Reload the booking's page and open it in the back office. Put 750 back.
+
+**Expected:** Still **GH₵2,464**, with "1 weekday night × GH₵704 + 2 weekend nights × GH₵880" under Pay on the guest's page and under the stop in the back office. A new quote for the same nights said GH₵2,582 while the rate was 800.
+
+### AN13. A company's agreed price is for any night · 6 min · sysadmin
+**Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, and open the company's booking link for the Thursday, 3 nights, F3.
+
+**Expected:** GH₵1,950: 3 × GH₵650, no weekend or peak price and no line of nights.

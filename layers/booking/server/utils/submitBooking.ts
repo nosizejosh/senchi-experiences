@@ -246,12 +246,15 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
+            // The nights by rate, copied like the price (#209, T7)
+            nightRates: l.nightRates ?? null,
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
             refundTiers: p?.ownTerms ?? null,
             // What the partner is paid and keeps on a cancellation, copied like the price (T7, #46, D124)
             unitNetPesewas: p?.unitNetPesewas ?? null,
+            netPesewas: p?.netPesewas ?? null,
             partnerTerms: p?.partnerTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })

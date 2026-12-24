@@ -14,6 +14,7 @@
  * ever sees the booking it made, never contact details back.
  */
 import { CHECK_KIND_KEYS } from './trust'
+import type { NightRateGroup, StayRates } from './stayRates'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
 
 export const API_V1_VERSION = '1.4.0'
@@ -41,7 +42,7 @@ interface ThemeDetailIn {
   bookingMode: string
   groupSize?: { min?: number, max?: number } | null
   policy: { name: string, depositPercent: number, wording: Record<string, string> } | null
-  bundle: Array<{ product: string, label: string, kind: string | null, partnerName: string | null, partnerSlug: string | null, guestPricePesewas: number | null, priceBasis: string | null, durationMinutes: number | null }>
+  bundle: Array<{ product: string, label: string, kind: string | null, partnerName: string | null, partnerSlug: string | null, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string | null, durationMinutes: number | null }>
   content?: { tagline?: string, summary?: string, intro?: string, faqs?: Array<{ q: string, a: string }> } | null
 }
 
@@ -62,6 +63,7 @@ export function v1ThemeDetail(t: ThemeDetailIn, origin: string) {
       published: b.guestPricePesewas != null || b.partnerName != null,
       partner: b.partnerSlug ? { slug: b.partnerSlug, name: b.partnerName } : null,
       guestPricePesewas: b.guestPricePesewas,
+      priceFrom: !!b.priceFrom,
       priceBasis: b.priceBasis,
       durationMinutes: b.durationMinutes,
       url: b.partnerName ? toUrl(origin, `/experiences/${b.product}`) : null
@@ -79,6 +81,9 @@ interface ExperienceIn {
   partnerName: string
   partnerSlug: string
   guestPricePesewas: number | null
+  /** Weekend and peak nights cost more (#209): the price is the lowest */
+  priceFrom?: boolean
+  rates?: StayRates | null
   priceBasis: string
   durationMinutes: number | null
   minGuests: number
@@ -95,6 +100,19 @@ interface ExperienceIn {
   lng?: number | null
 }
 
+/** A stay's weekend and peak prices a night (#209); null with one price every night */
+function v1NightRates(r: StayRates | null | undefined) {
+  if (!r) return null
+  // Only peak dates still to come: a run that has passed is no use to an assistant
+  const today = new Date().toISOString().slice(0, 10)
+  const dates = r.peakPricePesewas != null ? r.peakDates.filter(d => d.to >= today) : []
+  if (r.weekendPricePesewas == null && !dates.length) return null
+  return {
+    weekend: r.weekendPricePesewas != null ? { nights: [...r.weekendNights], pricePesewas: r.weekendPricePesewas } : null,
+    peak: dates.length ? { dates: dates.map(d => ({ from: d.from, to: d.to, name: d.name })), pricePesewas: r.peakPricePesewas!, minNights: r.peakMinNights } : null
+  }
+}
+
 /** A published product (an experience, meal, day pass, night's stay…) */
 export function v1Experience(e: ExperienceIn, origin: string) {
   const stay = e.kind === 'stay_night'
@@ -105,12 +123,14 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     description: e.description ?? null,
     partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, `/partners/${e.partnerSlug}`) },
     guestPricePesewas: e.guestPricePesewas,
+    // A stay whose weekend or peak nights cost more (#209, 1.4.0): the price is then the lowest, and nightRates says what each night costs
+    priceFrom: !!e.priceFrom,
     currency: 'GHS',
     priceBasis: e.priceBasis,
     durationMinutes: e.durationMinutes,
     minGuests: e.minGuests,
     maxGuests: e.maxGuests,
-    ...(stay ? { minNights: e.minNights ?? 1 } : {}),
+    ...(stay ? { minNights: e.minNights ?? 1, nightRates: v1NightRates(e.rates) } : {}),
     noticeHours: e.noticeHours ?? null,
     bookingMode: e.bookingMode,
     included: e.included ?? [],
@@ -159,7 +179,7 @@ export function v1Partner(p: { slug: string, name: string, partnerType: string |
 }
 
 /** One day's availability for a product and a group, from the quote engine */
-export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null }) {
+export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }) {
   return {
     date: line.date,
     availability: line.availability,
@@ -168,12 +188,13 @@ export function v1AvailabilityDay(line: { date: string, availability: string, st
     units: line.units,
     unitLabel: line.unitLabel,
     note: line.note,
+    ...(line.nightRates ? { nightRates: line.nightRates } : {}),
     ...(line.minNights ? { minNights: line.minNights } : {})
   }
 }
 
 interface RefundTierIn { minDaysBefore: number, refundPercent: number }
-interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null }
+interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }
 
 /** A priced day (#119): the quote engine's lines and totals, the terms, and each stop's own terms */
 export function v1Quote(q: {
@@ -208,6 +229,7 @@ export function v1Quote(q: {
       unitPricePesewas: l.unitPricePesewas,
       amountPesewas: l.amountPesewas,
       note: l.note,
+      ...(l.nightRates ? { nightRates: l.nightRates } : {}),
       ...(l.minNights ? { minNights: l.minNights } : {}),
       ownTerms: q.ownTerms.find(o => o.product === l.product)?.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })) ?? null
     })),
@@ -424,10 +446,19 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             description: strN,
             partner: { type: 'object', properties: { slug: str, name: str, url: str }, required: ['slug', 'name', 'url'] },
             guestPricePesewas: ref('Money'),
+            priceFrom: { type: 'boolean', description: 'True for a stay whose weekend or peak nights cost more: guestPricePesewas is then the lowest price a night. Added in 1.4.0' },
             currency: { type: 'string', const: 'GHS' },
             priceBasis: { type: 'string', description: 'per_person, group, car or night' },
             durationMinutes: intN, minGuests: int, maxGuests: intN,
             minNights: { type: 'integer', description: 'Stays only' },
+            nightRates: {
+              type: ['object', 'null'],
+              description: 'Stays only: weekend and peak prices a night; other nights cost guestPricePesewas. A night is the date it starts on. Null with one price. Added in 1.4.0',
+              properties: {
+                weekend: { type: ['object', 'null'], properties: { nights: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: '0 is Sunday' }, pricePesewas: int } },
+                peak: { type: ['object', 'null'], properties: { dates: { type: 'array', items: { type: 'object', properties: { from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' }, name: str } }, description: 'First and last night of each run, both included' }, pricePesewas: int, minNights: intN } }
+              }
+            },
             noticeHours: intN,
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },
@@ -477,10 +508,12 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             units: intN,
             unitLabel: str,
             note: strN,
-            minNights: int
+            minNights: int,
+            nightRates: ref('NightRates')
           },
           required: ['date', 'availability', 'startTimes', 'amountPesewas', 'unitLabel']
         },
+        NightRates: { type: 'array', description: 'A stay\'s nights by rate, when they aren\'t all the weekday rate; with more than one, unitPricePesewas is null. Added in 1.4.0', items: { type: 'object', properties: { rate: { type: 'string', enum: ['weekday', 'weekend', 'peak'] }, nights: int, unitPricePesewas: int }, required: ['rate', 'nights', 'unitPricePesewas'] } },
         Availability: { type: 'object', properties: { product: str, guests: int, nights: int, currency: { type: 'string', const: 'GHS' }, days: { type: 'array', items: ref('AvailabilityDay') } }, required: ['product', 'guests', 'currency', 'days'] },
         RefundTier: { type: 'object', description: 'Cancelling at least minDaysBefore whole days before the first day refunds refundPercent of the stop', properties: { minDaysBefore: int, refundPercent: int }, required: ['minDaysBefore', 'refundPercent'] },
         QuoteRequest: {
@@ -501,7 +534,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             bookable: { type: 'boolean', description: 'No stop is closed or full on the date' },
             needsQuote: { type: 'boolean', description: 'The host prices it: booking sends the request' },
             quoteAboveGuests: { type: 'integer', description: 'The largest group this day\'s host takes without pricing it first; a larger one needs a quote. Added in 1.4.0' },
-            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
+            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
             taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },

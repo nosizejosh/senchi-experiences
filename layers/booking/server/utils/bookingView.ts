@@ -95,6 +95,8 @@ export async function bookingView(id: string) {
       unitLabel: l.unitLabel,
       unitPricePesewas: l.unitPricePesewas,
       amountPesewas: l.amountPesewas,
+      /** A stay's nights by rate, when they aren't all the weekday rate (#209) */
+      nightRates: l.nightRates ?? null,
       bookingMode: l.bookingMode,
       status: l.status,
       /** Ordered in the flat (#66, D310): on the bill and under In your flat, not in the day */

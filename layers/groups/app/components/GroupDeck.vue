@@ -22,6 +22,8 @@ const card = computed(() => cards[at.value] ?? null)
 const stopOf = (slug: string) => props.view.stops.find(s => s.product === slug)
 const optionPrice = (product?: string) => {
   const s = product ? props.view.stops.find(x => x.product === product) : null
+  // A stay whose nights differ (#209) has no one price a unit: its price for these nights
+  if (s && !s.unitPricePesewas && s.amountPesewas) return `${formatCedis(s.amountPesewas)} for these nights`
   return s?.unitPricePesewas ? `${formatCedis(s.unitPricePesewas)} ${s.unitLabel === 'person' ? 'a person' : `a ${s.unitLabel}`}` : null
 }
 

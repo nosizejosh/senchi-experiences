@@ -41,6 +41,7 @@ const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, deliversPhotos: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
+  weekendRate: null as number | null, peakRate: null as number | null, weekendNights: [...DEFAULT_WEEKEND_NIGHTS] as number[], peakDates: [] as PeakDates[], peakMinNights: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
   airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
@@ -54,6 +55,8 @@ function load() {
     netRate: p.netRatePesewas == null ? null : p.netRatePesewas / 100,
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
+    weekendRate: p.weekendRatePesewas == null ? null : p.weekendRatePesewas / 100, peakRate: p.peakRatePesewas == null ? null : p.peakRatePesewas / 100,
+    weekendNights: [...(p.weekendNights ?? DEFAULT_WEEKEND_NIGHTS)], peakDates: (p.peakDates ?? []).map((d: PeakDates) => ({ ...d })), peakMinNights: p.peakMinNights ?? null,
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
@@ -133,6 +136,32 @@ const previewInput = computed(() => ({
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
 const previewPrice = computed(() => guestPricePesewas(previewInput.value, data.value?.feeRate))
+/** Weekend and peak nights (#209): each rate through the same pricing engine, previewed as saving will work it out */
+const rateAt = (cedis: number | null) => guestPricePesewas({ ...previewInput.value, netRatePesewas: toPesewas(cedis), publicPricePesewas: toPesewas(cedis) }, data.value?.feeRate)
+const byNight = computed(() => f.priceBasis === 'night')
+const weekendPrice = computed(() => rateAt(f.weekendRate))
+const peakPrice = computed(() => rateAt(f.peakRate))
+const ratesError = computed(() => {
+  if (!byNight.value) return null
+  const nights = cleanWeekendNights(f.weekendNights)
+  if ('error' in nights) return nights.error
+  const dates = cleanPeakDates(f.peakDates)
+  if ('error' in dates) return dates.error
+  return stayRatesProblem({ weekday: previewPrice.value, weekend: weekendPrice.value, peak: peakPrice.value, peakDates: dates.dates })
+})
+const ratesBody = () => byNight.value
+  ? { weekendRatePesewas: toPesewas(f.weekendRate), peakRatePesewas: toPesewas(f.peakRate), weekendNights: f.weekendNights, peakDates: f.peakDates, peakMinNights: f.peakMinNights || null }
+  : {}
+const newPeak = reactive({ name: '', from: '', to: '' })
+const peakError = ref('')
+function addPeak() {
+  const checked = cleanPeakDates([...f.peakDates, { ...newPeak, to: newPeak.to || newPeak.from }])
+  if ('error' in checked) { peakError.value = checked.error; return }
+  f.peakDates = checked.dates
+  Object.assign(newPeak, { name: '', from: '', to: '' })
+  peakError.value = ''
+}
+
 /** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
 const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? [], data.value?.feeRate))
 /** Paystack's fee as System → Payments sets it (#659): "1.95%" */
@@ -229,6 +258,7 @@ async function save(extra: Record<string, unknown> = {}) {
         ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
+        ...ratesBody(),
         ...(f.kind === 'stay_night' && data.value?.product.kind === 'stay_night' ? fitBody() : {}),
         ...extra
       }
@@ -395,6 +425,49 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <!-- Taxes come out of the price (D215): a markup that covered the fee may not cover them (#549) -->
                   <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
+              </div>
+              <!-- Weekend and peak nights (#209, D313): settings of this stay -->
+              <div v-if="byNight" class="space-y-3 rounded-md border border-default p-3">
+                <div>
+                  <h3 class="text-sm font-semibold">Weekend and peak nights</h3>
+                  <p class="text-sm text-muted">The rate above is the weekday rate. Leave a rate empty and those nights cost the same as a weekday. New quotes and bookings follow a change; a booking keeps the price it was made at.</p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-3">
+                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
+                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
+                  <UFormField label="Fewest nights at peak"><UInputNumber v-model="f.peakMinNights" :min="1" :max="30" placeholder="As usual" class="w-full" /></UFormField>
+                </div>
+                <p class="text-sm">
+                  Guests pay <b>{{ formatCedis(previewPrice) ?? '—' }}</b> a weekday night, <b>{{ formatCedis(weekendPrice ?? previewPrice) ?? '—' }}</b> a weekend night and <b>{{ formatCedis(peakPrice ?? weekendPrice ?? previewPrice) ?? '—' }}</b> a peak night.
+                </p>
+                <div>
+                  <p id="weekend-nights" class="text-sm font-medium">Weekend nights</p>
+                  <div class="mt-1 flex flex-wrap gap-1.5" role="group" aria-labelledby="weekend-nights">
+                    <UButton
+                      v-for="d in [1, 2, 3, 4, 5, 6, 0]" :key="d" size="xs" :color="f.weekendNights.includes(d) ? 'primary' : 'neutral'" :variant="f.weekendNights.includes(d) ? 'solid' : 'outline'"
+                      :aria-pressed="f.weekendNights.includes(d)" @click="f.weekendNights = f.weekendNights.includes(d) ? f.weekendNights.filter(x => x !== d) : [...f.weekendNights, d]"
+                    >{{ DAYS[d] }}</UButton>
+                  </div>
+                  <p class="mt-1 text-xs text-muted">A night is the day it starts on: Friday is Friday into Saturday.</p>
+                </div>
+                <div>
+                  <p class="text-sm font-medium">Peak dates</p>
+                  <ul v-if="f.peakDates.length" class="mt-1 space-y-1" aria-label="Peak dates">
+                    <li v-for="(d, i) in f.peakDates" :key="d.from" class="flex items-center justify-between gap-3 text-sm">
+                      <span :class="{ 'text-muted': d.to < today }">{{ peakDatesLine(d) }}{{ d.to < today ? ' (past)' : '' }}</span>
+                      <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${d.name}`" @click="f.peakDates = f.peakDates.filter((_, x) => x !== i)">Remove</UButton>
+                    </li>
+                  </ul>
+                  <p v-else class="text-sm text-muted">None yet. The peak rate needs its dates.</p>
+                  <div class="mt-2 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
+                    <UFormField label="Name" hint="Guests see it"><UInput v-model="newPeak.name" placeholder="Easter" class="w-full" /></UFormField>
+                    <UFormField label="First night"><UInput v-model="newPeak.from" type="date" class="w-full" /></UFormField>
+                    <UFormField label="Last night"><UInput v-model="newPeak.to" type="date" class="w-full" /></UFormField>
+                    <UButton color="neutral" variant="outline" icon="i-lucide-plus" :disabled="!newPeak.from || !newPeak.name.trim()" @click="addPeak">Add</UButton>
+                  </div>
+                  <p v-if="peakError" class="mt-1 text-sm text-error" role="alert">{{ peakError }}</p>
+                </div>
+                <p v-if="ratesError" class="text-sm text-error" role="alert">{{ ratesError }}</p>
               </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
             </fieldset>

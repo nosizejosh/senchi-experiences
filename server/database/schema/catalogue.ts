@@ -319,6 +319,21 @@ export const product = pgTable('product', {
   stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number }>(),
   /** Stays: the fewest nights a booking may have, whatever the arrival day (#215); a schedule rule may ask for more on its days */
   minNights: smallint('min_nights').notNull().default(1),
+  /**
+   * Stays: weekend and peak rates over the product's own rate, which is the weekday rate (#209, D313).
+   * Each rate is in the product's own basis (the partner's net rate or public price); its guest price is
+   * worked out by the pricing engine on save, never by the browser. Null: those nights cost the weekday rate
+   */
+  weekendRatePesewas: integer('weekend_rate_pesewas'),
+  weekendGuestPricePesewas: integer('weekend_guest_price_pesewas'),
+  peakRatePesewas: integer('peak_rate_pesewas'),
+  peakGuestPricePesewas: integer('peak_guest_price_pesewas'),
+  /** The nights the weekend rate is for, 0 = Sunday … 6 = Saturday; a night is the date it starts on */
+  weekendNights: smallint('weekend_nights').array().notNull().default(sql`'{5,6}'::smallint[]`),
+  /** The runs of nights the peak rate is for, first and last night included */
+  peakDates: jsonb('peak_dates').$type<{ from: string, to: string, name: string }[]>().notNull().default([]),
+  /** The fewest nights for an arrival on a peak night; null for the stay's usual */
+  peakMinNights: smallint('peak_min_nights'),
   /** Only when this partner's Schedule A row is shorter than the agreement's scale */
   partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
   policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),
@@ -364,6 +379,13 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
+  // Weekend and peak rates are for nights only, each with its guest price and never below the weekday price (#209, D313)
+  check('product_stay_rates_check', sql`(${t.weekendRatePesewas} is null) = (${t.weekendGuestPricePesewas} is null) and (${t.peakRatePesewas} is null) = (${t.peakGuestPricePesewas} is null)
+    and (${t.priceBasis} = 'night' or (${t.weekendRatePesewas} is null and ${t.peakRatePesewas} is null and ${t.peakMinNights} is null))
+    and (${t.weekendGuestPricePesewas} is null or (${t.guestPricePesewas} is not null and ${t.weekendRatePesewas} >= 0 and ${t.weekendGuestPricePesewas} >= ${t.guestPricePesewas}))
+    and (${t.peakGuestPricePesewas} is null or (${t.guestPricePesewas} is not null and ${t.peakRatePesewas} >= 0 and ${t.peakGuestPricePesewas} >= ${t.guestPricePesewas}))
+    and (${t.peakMinNights} is null or ${t.peakMinNights} between 1 and 30)`),
+  check('product_weekend_nights_check', sql`cardinality(${t.weekendNights}) between 1 and 6 and ${t.weekendNights} <@ array[0,1,2,3,4,5,6]::smallint[]`),
   // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D298)
   check('product_airport_dropoff_check', sql`(not ${t.airportDropoff} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and not ${t.airportPickup})) and (${t.dropoffLeadMinutes} is null or ${t.dropoffLeadMinutes} between 60 and 360)`),
   // Only a transfer priced by the car picks up from the airport (#540, D262)

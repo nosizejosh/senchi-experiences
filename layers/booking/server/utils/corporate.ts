@@ -57,11 +57,16 @@ export async function listAccounts(orgId: string) {
 /** What each of the host's products costs us per unit, for card floors (D223): the partner's share from the catalogue, and the taxes on its kind under today's settings */
 async function productCosts(orgId: string, ids: string[] | null) {
   const r = await getAdminDB().execute(sql`
-    select p.id, p.slug, p.name, p.kind, p.price_basis, p.status, p.guest_price_pesewas,
+    select p.id, p.slug, p.name, p.kind, p.price_basis, p.status, p.guest_price_pesewas, greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) as dearest_price_pesewas,
       case when p.supplier_organization_id = p.organization_id then 0
         when coalesce(pa.rate_basis, 'net_rate') = 'commission'
           then p.guest_price_pesewas - round(p.guest_price_pesewas * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
-        else p.net_rate_pesewas end as partner_pesewas
+        else p.net_rate_pesewas end as partner_pesewas,
+      -- A card's price is for any night (#209, D313), so a stay's floor covers its dearest night's partner rate
+      case when p.supplier_organization_id = p.organization_id then 0
+        when coalesce(pa.rate_basis, 'net_rate') = 'commission'
+          then greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) - round(greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
+        else greatest(p.weekend_rate_pesewas, p.peak_rate_pesewas) end as dearest_pesewas
     from product p left join partnership pa on pa.id = p.partnership_id
     where p.organization_id = ${orgId}::uuid ${ids ? sql`and p.id in ${ids.length ? sql`(${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})` : sql`(null)`}` : sql`and p.status <> 'unpublished'`}
     order by p.name`)
@@ -70,8 +75,8 @@ async function productCosts(orgId: string, ids: string[] | null) {
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   return (r.rows as Array<Record<string, unknown>>).map((x) => {
     // A partner's product with no rate yet (a draft the quote path prices by hand) has no floor until it has one
-    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax), fee }
-    return { id: String(x.id), slug: String(x.slug), name: String(x.name), kind: String(x.kind), priceBasis: String(x.price_basis), status: String(x.status), guestPricePesewas: x.guest_price_pesewas == null ? null : Number(x.guest_price_pesewas), floor, floorPesewas: floor ? floorPrice(floor) : null }
+    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Math.max(Number(x.partner_pesewas), Number(x.dearest_pesewas ?? 0)), taxes: taxesFor(String(x.kind), tax), fee }
+    return { id: String(x.id), slug: String(x.slug), name: String(x.name), kind: String(x.kind), priceBasis: String(x.price_basis), status: String(x.status), guestPricePesewas: x.guest_price_pesewas == null ? null : Number(x.guest_price_pesewas), dearestPricePesewas: x.dearest_price_pesewas == null ? null : Number(x.dearest_price_pesewas), floor, floorPesewas: floor ? floorPrice(floor) : null }
   })
 }
 
@@ -98,7 +103,7 @@ export async function getAccount(orgId: string, id: string) {
       inForce: c.validFrom <= today() && today() <= c.validTo,
       prices: prices.filter(p => p.rateCardId === c.id).map((p) => {
         const pr = byId.get(p.productId)
-        return { productId: p.productId, slug: pr?.slug ?? '', name: pr?.name ?? '', priceBasis: pr?.priceBasis ?? '', unitPricePesewas: p.unitPricePesewas, guestPricePesewas: pr?.guestPricePesewas ?? null, floorPesewas: pr?.floorPesewas ?? null }
+        return { productId: p.productId, slug: pr?.slug ?? '', name: pr?.name ?? '', priceBasis: pr?.priceBasis ?? '', unitPricePesewas: p.unitPricePesewas, guestPricePesewas: pr?.guestPricePesewas ?? null, dearestPricePesewas: pr?.dearestPricePesewas ?? null, floorPesewas: pr?.floorPesewas ?? null }
       }).sort((x, y) => x.name.localeCompare(y.name))
     })),
     products: products.map(({ floor: _f, ...p }) => p),
@@ -204,17 +209,17 @@ export interface CardStop { unitPesewas: number, units: number | null, unitLabel
  * The card prices for a company's booking, by product slug, on the trip's day
  * (D223), with the units each stop needs for the group: a draft stop on the
  * quote path has none laid out yet, so they come from the product's own price
- * basis (the quote engine's `units()`). Empty with no company or no card that day.
+ * basis (the quote engine's `units()`), a stay for the nights from its own day. Empty with no company or no card that day.
  */
-export async function cardPricesFor(b: { organizationId: string, corporateAccountId: string | null, onDate: string, guests: number, nights: number | null }): Promise<Record<string, CardStop>> {
+export async function cardPricesFor(b: { id: string, organizationId: string, corporateAccountId: string | null, onDate: string, guests: number, nights: number | null }): Promise<Record<string, CardStop>> {
   if (!b.corporateAccountId) return {}
   const db = getAdminDB()
   const cards = await db.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(and(eq(rateCard.accountId, b.corporateAccountId), eq(rateCard.organizationId, b.organizationId)))
   const card = cardOn(cards, b.onDate)
   if (!card) return {}
-  const r = await db.execute(sql`select p.slug, p.price_basis, p.min_guests, p.max_guests, c.unit_price_pesewas from rate_card_price c join product p on p.id = c.product_id where c.rate_card_id = ${card.id}::uuid`)
-  return Object.fromEntries((r.rows as Array<{ slug: string, price_basis: string, min_guests: number, max_guests: number | null, unit_price_pesewas: number }>).map((x) => {
-    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, b.guests, b.nights ?? 1)
+  const r = await db.execute(sql`select p.slug, p.price_basis, p.min_guests, p.max_guests, c.unit_price_pesewas, (select min(l.day) from booking_line l where l.booking_id = ${b.id}::uuid and l.product_slug = p.slug) as day from rate_card_price c join product p on p.id = c.product_id where c.rate_card_id = ${card.id}::uuid`)
+  return Object.fromEntries((r.rows as Array<{ slug: string, price_basis: string, min_guests: number, max_guests: number | null, unit_price_pesewas: number, day: number | null }>).map((x) => {
+    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, b.guests, x.price_basis === 'night' ? Math.max(1, (b.nights ?? 1) - Number(x.day ?? 0)) : b.nights ?? 1)
     return [x.slug, { unitPesewas: Number(x.unit_price_pesewas), units: u.units, unitLabel: u.unitLabel }]
   }))
 }

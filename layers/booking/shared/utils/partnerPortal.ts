@@ -4,6 +4,7 @@
  * the day, time, units, what they're paid and the booking code: never the
  * guest's name or contact, the guest price or our margin.
  */
+import { lineNetPesewas } from './payouts'
 import { cedis, ghanaDate, ghs } from './receipt'
 
 /** Why a partner said no (D168). Kept for 82Brands; the guest isn't told */
@@ -16,10 +17,9 @@ export const PARTNER_REASONS = {
 export type PartnerReason = keyof typeof PARTNER_REASONS
 export const isPartnerReason = (r: unknown): r is PartnerReason => typeof r === 'string' && r in PARTNER_REASONS
 
-/** What the partner is paid for a stop: units × their copied rate (D124); null while there's no rate or no count yet */
-export function toPartnerPesewas(units: number | null, unitNetPesewas: number | null): number | null {
-  if (unitNetPesewas == null || units == null) return null
-  return Math.max(0, units) * unitNetPesewas
+/** What the partner is paid for a stop: units × their copied rate (D124), or the total copied when a stay's nights have different rates (#209); null while there's no rate or no count yet */
+export function toPartnerPesewas(units: number | null, unitNetPesewas: number | null, netPesewas: number | null = null): number | null {
+  return units == null ? null : lineNetPesewas({ units, unitNetPesewas, netPesewas })
 }
 
 export type PartnerTripState = 'to_answer' | 'booked' | 'said_yes' | 'guest_cancelled' | 'said_no' | 'timed_out' | 'cancelled'

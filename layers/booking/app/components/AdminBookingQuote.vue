@@ -42,7 +42,7 @@ const reasons = reactive<Record<string, string>>({})
 const removed = ref<string[]>([])
 interface Added { product: string, label: string, day: number, hint: string | null }
 const added = ref<Added[]>([])
-interface Product { slug: string, name: string, status: string, priceBasis: string | null, guestPricePesewas: number | null, supplierName: string }
+interface Product { slug: string, name: string, status: string, priceBasis: string | null, guestPricePesewas: number | null, priceFrom?: boolean, supplierName: string }
 const catalogue = ref<Product[] | null>(null)
 const picking = ref(false)
 const pick = ref<string | undefined>()
@@ -66,7 +66,7 @@ async function openPicker() {
 function addStop() {
   const p = catalogue.value?.find(x => x.slug === pick.value)
   if (!p) return
-  added.value.push({ product: p.slug, label: p.name, day: pickDay.value, hint: p.guestPricePesewas != null && p.priceBasis ? `${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}`.trim() : null })
+  added.value.push({ product: p.slug, label: p.name, day: pickDay.value, hint: p.guestPricePesewas != null && p.priceBasis ? `${p.priceFrom ? 'from ' : ''}${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}${p.priceFrom ? '; weekend and peak nights cost more' : ''}`.trim() : null })
   prices[p.slug] = null
   pick.value = undefined
   picking.value = false
@@ -145,7 +145,7 @@ async function send() {
       <div v-for="l in rows" :key="l.product" class="grid grid-cols-[1fr_9rem_auto] items-center gap-3">
         <label :for="`price-${l.product}`" class="text-sm" :class="{ 'text-muted line-through': removed.includes(l.product) }">
           {{ l.label }}<template v-if="l.arrivals > 1"> ({{ l.arrivals }} flights)</template>
-          <span v-if="l.units" class="text-muted"> · {{ l.units }} × {{ l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet' }}</span>
+          <span v-if="l.units" class="text-muted"> · {{ nightRateWords(l.nightRates, staffCedis) ?? `${l.units} × ${l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet'}` }}</span>
         </label>
         <span v-if="removed.includes(l.product)" class="text-sm text-muted">Comes off when saved</span>
         <UInputNumber v-else :id="`price-${l.product}`" v-model="prices[l.product]" :min="0" :step="10" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />

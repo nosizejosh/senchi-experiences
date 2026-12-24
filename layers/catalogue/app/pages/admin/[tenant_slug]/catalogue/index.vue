@@ -17,6 +17,8 @@ interface ProductRow {
   netRatePesewas: number | null
   publicPricePesewas: number | null
   guestPricePesewas: number | null
+  /** Weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   rateIsEstimate: boolean
   supplierName: string
   partnershipId: string | null
@@ -93,7 +95,7 @@ const productColumns: TableColumn<ProductRow>[] = [
   {
     accessorKey: 'guestPricePesewas',
     header: 'Guest price',
-    cell: ({ row }) => h('span', { class: 'whitespace-nowrap font-medium' }, row.original.guestPricePesewas == null ? '—' : `${formatCedis(row.original.guestPricePesewas)} ${priceBasisLabel(row.original.priceBasis)}`)
+    cell: ({ row }) => h('span', { class: 'whitespace-nowrap font-medium' }, row.original.guestPricePesewas == null ? '—' : unitPriceWords(row.original) ?? '—')
   },
   {
     accessorKey: 'saves30',

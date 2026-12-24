@@ -42,7 +42,7 @@ export async function homeForPlatform(q: { from: string, to: string, period: Hom
       db.select({ id: booking.id, status: booking.status, discountPesewas: booking.discountPesewas }).from(booking).where(inArray(booking.id, ids)),
       db.select({
         bookingId: bookingLine.bookingId, supplierOrganizationId: bookingLine.supplierOrganizationId, status: bookingLine.status,
-        units: bookingLine.units, amountPesewas: bookingLine.amountPesewas, unitNetPesewas: bookingLine.unitNetPesewas
+        units: bookingLine.units, amountPesewas: bookingLine.amountPesewas, unitNetPesewas: bookingLine.unitNetPesewas, netPesewas: bookingLine.netPesewas
       }).from(bookingLine).where(inArray(bookingLine.bookingId, ids))
     ])
     const status = new Map(bookings.map(b => [b.id, b]))

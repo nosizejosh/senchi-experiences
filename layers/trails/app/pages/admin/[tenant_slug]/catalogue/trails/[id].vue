@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Catalogue → a product → Treasure trail (#128): the host writes, reads the partner's draft, and publishes. docs/manual/33-treasure-trails.md */
+/** Catalogue → a product → Treasure trail (#128): the host writes, reads the partner's draft, and publishes. docs/manual/38-treasure-trails.md */
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
 const id = computed(() => route.params.id as string)

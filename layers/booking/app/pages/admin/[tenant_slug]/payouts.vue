@@ -11,6 +11,8 @@ import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
 interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
+/** Nights at different rates (#209): the rate shown is their average, the amount is exact */
+const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPercent / 100) !== i.amountPesewas
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
 interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
 interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
@@ -284,7 +286,7 @@ async function register() {
                     <td class="py-1 pr-3 whitespace-nowrap">{{ i.onDate }}</td>
                     <td class="py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink></td>
                     <td class="py-1 pr-3">{{ i.label }}<span v-if="i.kind === 'late_cancel'" class="text-muted"> · cancelled late, keeps {{ i.keepsPercent }}%</span><span v-if="i.rateFromToday" class="text-warning"> · today's rate</span></td>
-                    <td class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ staffCedis(i.unitNetPesewas) }}</td>
+                    <td class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ averaged(i) ? 'about ' : '' }}{{ staffCedis(i.unitNetPesewas) }}</td>
                     <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ staffCedis(i.amountPesewas) }}</td>
                   </tr>
                 </tbody>

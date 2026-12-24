@@ -38,7 +38,7 @@ async function run(body: Record<string, unknown>) {
   }
 }
 
-interface Option { slug: string, name: string, partnerName: string | null, guestPricePesewas: number | null }
+interface Option { slug: string, name: string, partnerName: string | null, guestPricePesewas: number | null, priceFrom?: boolean }
 const options = ref<Option[] | null>(null)
 async function loadOptions() {
   options.value = (await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[]))
@@ -81,7 +81,7 @@ async function leave() {
         <ul v-else class="mt-3 space-y-2">
           <li v-for="o in options.slice(0, 20)" :key="o.slug">
             <button type="button" class="g-row" :disabled="busy || suggested === o.name" @click="suggest(o)">
-              <span class="flex-1 text-left"><span class="block font-semibold">{{ o.name }}</span><span class="block text-[0.8125rem] text-ds-ink-muted">{{ o.partnerName }}<template v-if="o.guestPricePesewas">, {{ formatCedis(o.guestPricePesewas) }}</template></span></span>
+              <span class="flex-1 text-left"><span class="block font-semibold">{{ o.name }}</span><span class="block text-[0.8125rem] text-ds-ink-muted">{{ o.partnerName }}<template v-if="o.guestPricePesewas">, {{ o.priceFrom ? 'from ' : '' }}{{ formatCedis(o.guestPricePesewas) }}</template></span></span>
               <span class="text-sm font-bold">Suggest</span>
             </button>
           </li>

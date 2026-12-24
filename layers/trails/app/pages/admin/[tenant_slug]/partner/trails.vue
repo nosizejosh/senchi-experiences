@@ -2,7 +2,7 @@
 /**
  * Treasure trails (#128), the partner's side: its products, and the trail it
  * writes for one. It saves drafts; the host publishes.
- * docs/manual/33-treasure-trails.md
+ * docs/manual/38-treasure-trails.md
  */
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)

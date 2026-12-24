@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { cleanThemeMedia } from '../../shared/utils/themeMedia'
 import { safeTokens } from '../../shared/utils/themeSkin'
 import { ticketBadges, trustFacts } from '../../../catalogue/shared/utils/trust'
+import { priceVaries } from '../../../catalogue/shared/utils/stayRates'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
 
 /**
@@ -30,7 +31,7 @@ export async function buildThemePage(row: ThemePageRow) {
   const published = slugs.length
     ? await getAdminDB()
       .select({
-        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
+        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
         // The trust layer on each ticket (#136)
         hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType
       })
@@ -89,6 +90,8 @@ export async function buildThemePage(row: ThemePageRow) {
         partnerSlug: p?.partnerSlug ?? null,
         guestPricePesewas: p?.guestPricePesewas ?? null,
         priceBasis: p?.priceBasis ?? null,
+        // A stay whose weekend or peak nights cost more: "from" (#209)
+        priceFrom: !!p && priceVaries(p),
         durationMinutes: p?.durationMinutes ?? null,
         // The cover of a published product (#193)
         photo: p?.photos?.[0] ?? null,

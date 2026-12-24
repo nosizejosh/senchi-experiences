@@ -4,6 +4,8 @@ import { organization, product, scheduleException, scheduleRule } from '~~/serve
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from '../utils/stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
@@ -50,6 +52,7 @@ export default defineEventHandler(async (event) => {
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
@@ -57,7 +60,7 @@ export default defineEventHandler(async (event) => {
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .where(and(and(eq(product.status, 'published'), ne(product.inStay, 'only')), inArray(product.kind, ['stay_night', ...FITS])))
-    .orderBy(asc(product.createdAt))
+    .orderBy(asc(product.createdAt), asc(product.slug))
   // The public pages show the oldest published product with a slug; use the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
@@ -78,6 +81,7 @@ export default defineEventHandler(async (event) => {
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
@@ -101,6 +105,9 @@ export default defineEventHandler(async (event) => {
       priceBasis: p.priceBasis,
       amountPesewas: line.amountPesewas,
       unitLabel: line.unitLabel,
+      // The nights by rate when they aren't all the weekday rate (#209), and whether the price a night changes
+      nightRates: line.nightRates ?? null,
+      priceFrom: priceVaries(p),
       note: line.note,
       availability: line.availability,
       // Too small for the group on any date: all its rooms together sleep fewer than the group (#210)

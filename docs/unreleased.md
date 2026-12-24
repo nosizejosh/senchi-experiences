@@ -141,6 +141,11 @@ How to write it:
 - **The host app.** Today on your phone at `/host/<your organisation>`: new orders, arrivals and departures. It opens with no signal, keeps your taps and sends them when the signal returns (#66).
 - **Orders from the flats** on Home: what guests ordered, red when nobody has seen it, and money to send back.
 
+**Weekday, weekend and peak prices for stays** <!-- for: tester, host, partner -->
+- A stay can cost more on weekend nights and on peak dates. Set the rates, the nights and the dates in Catalogue → the stay → Weekend and peak nights; guests see "from" and what each night costs, and their price adds up night by night ([Catalogue](manual/09-catalogue.md)).
+- F2 and F3 (test listings) now cost GH₵704 a night, GH₵880 on Friday and Saturday nights and GH₵1,115 on peak dates.
+- Partners are paid each night at the rate it had when the guest booked.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
@@ -156,3 +161,5 @@ How to write it:
 - [Senchi test plan: host brand](test-plans/host-brand.md): A, B, C (new)
 - [Senchi test plan: treasure trails and Look around](test-plans/trails.md): A, B, C, D, E, F, G, H (new)
 - [Senchi test plan: near you](test-plans/near-you.md): A
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B

@@ -4,6 +4,7 @@
  */
 
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
+import { nightGroups, type NightRate, type StayRates } from '../../../catalogue/shared/utils/stayRates'
 
 /** The launch agreement's scale (D9), for a line with nothing copied and no partnership terms */
 export const D9_PARTNER_SCALE: PartnerTier[] = [
@@ -57,9 +58,35 @@ export function listWeek(today: string) {
   return { weekOf: mondayOf(today), upTo: accraDate(Date.parse(`${today}T00:00:00Z`) - 86_400_000) }
 }
 
+/**
+ * What a partner is paid for a line (#209, D313): the total copied at submit
+ * when a stay's nights had different rates, else units × the rate per unit.
+ * Every sum of partner pay goes through here. Null with no rate or no units.
+ */
+export function lineNetPesewas(l: { units: number | null, unitNetPesewas: number | null, netPesewas?: number | null }): number | null {
+  if (l.unitNetPesewas == null) return null
+  return l.netPesewas ?? Math.max(0, l.units ?? 0) * l.unitNetPesewas
+}
+
+/**
+ * What a partner is paid for a stay's nights at their own rates (#209). One
+ * rate: that rate a unit, no total. More than one: the total for the rooms,
+ * and its average a unit. Null when a rate it needs is missing.
+ */
+export function nightsNet(unit: Record<NightRate, number | null>, rates: StayRates | null, dates: string[], rooms: number | null): { unitNetPesewas: number | null, netPesewas: number | null } {
+  const groups = nightGroups(0, rates, dates)
+  const rows = groups.map(g => ({ nights: g.nights, net: unit[g.rate] }))
+  if (rows.length <= 1) return { unitNetPesewas: rows.length ? rows[0]!.net : unit.weekday, netPesewas: null }
+  if (rooms == null || rows.some(r => r.net == null)) return { unitNetPesewas: null, netPesewas: null }
+  const net = rooms * rows.reduce((n, r) => n + r.nights * r.net!, 0)
+  return { unitNetPesewas: Math.round(net / (rooms * dates.length)), netPesewas: net }
+}
+
 export interface OwedLine {
   units: number | null
   unitNetPesewas: number | null
+  /** The whole line's rate when a stay's nights differ (#209); else units × the unit rate */
+  netPesewas?: number | null
   onDate: string
   /** For a late cancellation: when the guest cancelled (Accra date) and the partner's copied terms */
   cancelledOn?: string | null
@@ -73,7 +100,7 @@ export interface OwedLine {
  */
 export function owedFor(kind: 'delivered' | 'late_cancel', l: OwedLine): { amountPesewas: number, keepsPercent: number } | null {
   if (l.unitNetPesewas == null) return null
-  const full = (l.units ?? 0) * l.unitNetPesewas
+  const full = lineNetPesewas(l)!
   if (kind === 'delivered') return { amountPesewas: full, keepsPercent: 100 }
   const keeps = partnerKeeps(l.partnerTerms, daysBetween(l.cancelledOn ?? l.onDate, l.onDate))
   return { amountPesewas: Math.round(full * keeps / 100), keepsPercent: keeps }

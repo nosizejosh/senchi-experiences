@@ -65,7 +65,7 @@ If you are the trip's photographer, the group can have your photos in their trip
 
 ## Treasure trails
 
-If you run a walk or a boat trip, you can pin your stories and viewpoints along it for guests to find on their phones: **Treasure trails** in the menu. You write it and save it; the host publishes it. How: [33 Treasure trails and Look around](33-treasure-trails.md#write-a-trail).
+If you run a walk or a boat trip, you can pin your stories and viewpoints along it for guests to find on their phones: **Treasure trails** in the menu. You write it and save it; the host publishes it. How: [33 Treasure trails and Look around](38-treasure-trails.md#write-a-trail).
 
 ## Your money
 

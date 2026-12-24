@@ -65,14 +65,19 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
 
 /* ---------------------------------------------------------------- pricing */
 
-/** A stop's price on one day for the group, from the quote engine; null when it can't be priced or isn't open that day */
+/**
+ * A stop's price on one day for the group, from the quote engine; null when
+ * it can't be priced or isn't open that day. `nights` is one more night on a
+ * stay already booked: its fewest nights are for arrivals (#215, D313), so
+ * one night is never too short.
+ */
 async function priceStop(themeSlug: string, slug: string, date: string, guests: number, nights?: number) {
   try {
     const plan = await planDay({ theme: themeSlug, date, guests, nights, stops: [{ product: slug, day: 0 }] })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
-    if (!line || !p || line.amountPesewas == null || ['closed', 'full', 'too_short'].includes(line.availability)) return null
-    return { units: line.units, unitLabel: line.unitLabel, unitPricePesewas: line.unitPricePesewas, amountPesewas: line.amountPesewas, label: line.label, productId: p.id, supplierId: p.supplierOrganizationId, bookingMode: p.bookingMode, priceBasis: p.priceBasis as string, ownTerms: p.ownTerms, unitNetPesewas: p.unitNetPesewas, partnerTerms: p.partnerTerms }
+    if (!line || !p || line.amountPesewas == null || ['closed', 'full', ...(nights ? [] : ['too_short'])].includes(line.availability)) return null
+    return { units: line.units, unitLabel: line.unitLabel, unitPricePesewas: line.unitPricePesewas, amountPesewas: line.amountPesewas, nightRates: line.nightRates ?? null, label: line.label, productId: p.id, supplierId: p.supplierOrganizationId, bookingMode: p.bookingMode, priceBasis: p.priceBasis as string, ownTerms: p.ownTerms, unitNetPesewas: p.unitNetPesewas, partnerTerms: p.partnerTerms }
   }
   catch {
     return null
@@ -486,7 +491,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
       const [night] = await tx.insert(bookingLine).values({
         organizationId: b.organizationId, bookingId: b.id, productId: pr.stay.productId, supplierOrganizationId: stay!.supplierOrganizationId, productSlug: stay!.productSlug,
         label: `${stay!.label} · one more night`, priceBasis: stay!.priceBasis, bookingMode: stay!.bookingMode, sortOrder: stay!.sortOrder, day: b.nights ?? 0, onDate: nightDate, startTime: '',
-        units: pr.stay.units, unitLabel: pr.stay.unitLabel, unitPricePesewas: pr.stay.unitPricePesewas, amountPesewas: pr.stay.amountPesewas, status: 'accepted',
+        units: pr.stay.units, unitLabel: pr.stay.unitLabel, unitPricePesewas: pr.stay.unitPricePesewas, amountPesewas: pr.stay.amountPesewas, nightRates: pr.stay.nightRates ?? null, status: 'accepted',
         refundTiers: pr.stay.ownTerms, ...rate
       }).returning({ id: bookingLine.id })
       await tx.execute(sql`update hold set booking_line_id = ${night!.id}::uuid where weather_change_id = ${c.id}::uuid and booking_line_id = ${c.stayLineId}::uuid`)

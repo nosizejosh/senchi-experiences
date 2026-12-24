@@ -16,6 +16,8 @@ interface StayLine {
   slug: string
   amountPesewas: number | null
   unitLabel: string
+  /** The nights by rate, when they aren't all the weekday rate (#209) */
+  nightRates?: NightRateGroup[] | null
   note: string | null
   availability: 'open' | 'closed' | 'full' | 'on_request' | 'too_short'
   minNights?: number | null
@@ -149,6 +151,7 @@ const bookLink = computed(() => ({
         <p v-else-if="off" class="font-semibold text-ds-danger">{{ line.availability === 'full' ? 'Full' : 'Not open' }} {{ nights === 1 ? `on ${weekdayOf(date)}` : 'on one of these nights' }}. Try other dates.</p>
         <template v-else>
           <p class="text-2xl font-extrabold tracking-tight">{{ line.amountPesewas != null ? formatCedis(line.amountPesewas) : 'Price to confirm' }}</p>
+          <p v-if="nightRateWords(line.nightRates, formatCedis)" class="text-sm">{{ nightRateWords(line.nightRates, formatCedis) }}</p>
           <p class="text-sm text-ds-ink-muted">{{ line.unitLabel }}<template v-if="about(line.amountPesewas)">, {{ about(line.amountPesewas) }}</template></p>
           <p v-if="line.bestFor && guests > line.bestFor" class="mt-1 text-sm">Best for {{ word(line.bestFor) }}, tight for {{ word(guests) }}.</p>
           <p v-if="line.availability === 'on_request'" class="mt-1 text-sm font-semibold text-ds-warning">The lodge confirms these nights.</p>

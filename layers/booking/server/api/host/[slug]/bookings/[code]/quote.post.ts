@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
 
   // What each stop was priced at before this quote: the last quote, else the company's card price for the
   // group (#63, D223), else the catalogue price for the group
-  const before = await getAdminDB().select({ organizationId: booking.organizationId, corporateAccountId: booking.corporateAccountId, onDate: booking.onDate, guests: booking.guests, nights: booking.nights, status: booking.status, lineStatus: bookingLine.status, product: bookingLine.productSlug, label: bookingLine.label, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units })
+  const before = await getAdminDB().select({ id: booking.id, organizationId: booking.organizationId, corporateAccountId: booking.corporateAccountId, onDate: booking.onDate, guests: booking.guests, nights: booking.nights, status: booking.status, lineStatus: bookingLine.status, product: bookingLine.productSlug, label: bookingLine.label, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units })
     .from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId))
     .where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id)))
   // A stop taken off has no price to compare with (#376, D144); added back, its first price needs no reason

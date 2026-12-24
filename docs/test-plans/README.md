@@ -63,17 +63,13 @@ As the owner, the day after P1's trip.
 | `groups.md` | Senchi test plan: groups | 112 |
 | `guest-booking.md` | Senchi test plan: guest booking | 78 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
-| `guides-creators.md` | Senchi test plan: guides and creators | 24 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 57 |
-| `host-brand.md` | Senchi test plan: host brand | 18 |
-| `host-sign-up.md` | Senchi test plan: host sign-up | 28 |
-| `in-stay.md` | Senchi test plan: in-stay ordering | 36 |
 | `memories.md` | Senchi test plan: memories | 57 |
 | `motion-media.md` | Senchi test plan: motion and media | 53 |
 | `near-you.md` | Senchi test plan: near you | 35 |
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
 | `payouts.md` | Senchi test plan: payouts | 49 |
-| `planner.md` | Senchi test plan: the planner | 345 |
+| `planner.md` | Senchi test plan: the planner | 358 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
 | `reports-guest-data.md` | Senchi test plan: reports and guest data | 43 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 17 |
@@ -81,7 +77,7 @@ As the owner, the day after P1's trip.
 | `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 64 |
-| `trails.md` | Senchi test plan: treasure trails and Look around | 34 |
+| `trails.md` | Senchi test plan: treasure trails and Look around | 33 |
 | `trip-companion.md` | Senchi test plan: trip companion | 21 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 58 |
