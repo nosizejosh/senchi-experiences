@@ -36,7 +36,7 @@ Tests for treasure trails (#128, D285), the clip a guest can share (#129, D286) 
 1. Tap **Start looking**, then **Practise where you are**. Allow the camera, and motion if asked. Don't expect to be asked for your location.
 2. Hold the phone up and turn slowly right round, once.
 
-**Expected:** the top says "Practice · 0 of 10 found". The first treasure, "A gap in the trees · 30 m", is about straight ahead of where you were facing (rounded from 25 metres). As you turn, pins slide the other way and stay over the same part of the room. Ten go by in one full turn. The sides say how many are to your left and right.
+**Expected:** the top says "Practice · 0 of 10 found". The first treasure, "A gap in the trees · 30 m", is about straight ahead of where you were facing. As you turn, pins slide the other way and stay over the same part of the room. A little drift is fine; a pin that ends up over a different wall is a fail. Ten go by in one full turn. The sides say how many are to your left and right.
 
 ### B2. Tilt · 1 min · guest
 **Steps:**
@@ -71,26 +71,41 @@ Trails need real places, so the test walk can't be reached. A sys-admin makes on
 1. **Start looking**, **Allow and start**, and refuse the camera. Close.
 2. In your browser's settings for this site, turn location off. Open it again and **Start without the camera**.
 
-**Expected:** 1: "Your camera is off, so here is the ring instead. It has the same treasures." 2: "I can't tell where you are", and how to turn it back on.
+3. With location still off, open it again and **Allow and start**, allowing the camera.
+4. On an iPhone, clear the site's permissions, **Allow and start** and refuse motion.
+
+**Expected:** 1: "Your camera is off, so here is the ring instead. It has the same treasures." 2: "I can't tell where you are", and how to turn it back on. 3: the same words, and the camera never opens. 4: "Your phone didn't share which way you face, so here is the ring instead. It has the same treasures."
 
 ### C3. Walk to one · 10 min · guest
 **Steps:**
 1. With a trail near you (H1), **Allow and start** about 100 metres from a treasure. Walk towards it with the phone up.
 2. Stop. Then walk right up to it and stop again.
 
-**Expected:** within a few seconds of walking the screen goes dark: "Eyes up while you walk". When you stop it comes back within about 10 seconds. Within 25 metres (as your phone sees it) the bottom says "Something is right here" with **Open it**. After opening it, the trail's page counts it, still after a reload.
+**Expected:** "I'll open your camera once I know where you are.", then the camera. Within about 10 seconds of walking the screen goes dark: "Eyes up while you walk". When you stop it comes back within about 10 seconds. It does the same without the camera, and with a story open. Within 25 metres (as your phone sees it) the bottom says "Something is right here" with **Open it**. After opening it, the trail's page counts it, still after a reload.
 
 ### C4. By the water · 5 min · guest
 **Steps:**
 1. Stand within 30 metres of the treasure marked By the water, with the camera on. Watch the phone's camera light if it has one.
 
-**Expected:** the camera closes: "You're near the water, so the camera is off". The light goes out. The story still opens from the list.
+**Expected:** the camera closes: "You're near the water, so the camera is off". The light goes out. The story still opens from the list, and says to step back first.
 
 ### C5. The ring turns with you · 3 min · guest
 **Steps:**
 1. **Use the ring instead**. Turn right round.
 
 **Expected:** the marks turn against you, so one straight ahead is at the top. The list says "Straight ahead", "Turn right", "Turn left" or "Behind you" and how far, and matches the ring.
+
+### C6. Lose the sky · 4 min · guest
+**Steps:**
+1. With the camera on, go somewhere the phone can't find itself (deep indoors), or turn location off in the phone's settings. Wait 30 seconds, then come back out.
+
+**Expected:** the camera goes off: "I'm not sure where you are right now, so the camera is off. It's quicker under open sky." (or "I can't tell where you are" if location is off). It comes back by itself outside.
+
+### C7. Stand still · 3 min · guest
+**Steps:**
+1. Outdoors, with the camera on and no water near, stand still for a full minute and point the phone around slowly.
+
+**Expected:** the camera stays on the whole time. If it goes off and says it isn't sure where you are, that's a fail: say which phone and browser.
 
 ## D. No signal
 
@@ -126,13 +141,19 @@ Trails need real places, so the test walk can't be reached. A sys-admin makes on
 1. On a phone that has joined a group trip with an open album (memories, section A), record a clip and tap **Add to our album**. Open the album.
 2. On a phone that never joined one, record a clip.
 
-**Expected:** 1: "It's in your group's album", and it is there and plays. 2: no **Add to our album** button.
+**Expected:** 1: "It's in your group's album", and it is there and plays. If the phone is in more than one trip's album, it asks "Which trip's album?" with their names. 2: no **Add to our album** button.
 
 ### E5. Throw it away · 1 min · guest
 **Steps:**
 1. Record a clip, then close it with ×.
 
 **Expected:** it's gone: not in your gallery, not anywhere on the site.
+
+### E6. Closed while recording · 1 min · guest
+**Steps:**
+1. Record, and tap × at the top while it counts. Tap **Start looking** again.
+
+**Expected:** the asking screen, with no clip on it.
 
 ## F. Look around
 
@@ -175,7 +196,7 @@ Signed in as an owner or admin of Test guide: Gorge Walks.
 1. On a phone, **Add a treasure**, then **Use where I'm standing**. Give it a name, a hint and some words. **Save draft**.
 2. Tap **Try the saved draft on a phone**.
 
-**Expected:** 1: the place fills in, with "Good to about … metres". "Draft saved. The host publishes it when it's ready." 2: the trail opens with "Draft preview" and 11 treasures. In a private window the same trail still has 10.
+**Expected:** 1: the place fills in, with "Good to about … metres". "Draft saved. The host publishes it when it's ready." 2: the trail opens with "Draft preview" and 11 treasures. In a private window the same trail still has 10. Then remove the new treasure and save, so the draft is as it was.
 
 ### G3. Something missing · 3 min · backoffice
 **Steps:**

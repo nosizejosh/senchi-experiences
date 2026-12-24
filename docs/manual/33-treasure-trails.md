@@ -10,7 +10,7 @@ audience: [host, partner]
 
 ## What guests get
 
-A trail pins stories, viewpoints and offers to real places along the way. Guests open it from the experience's page, tap **Start looking**, and see on their phone where the treasures are. When they reach one it opens. They can also use it without the camera, practise at home, keep it for a walk with no signal, and record a short clip to share.
+A trail pins stories, viewpoints and offers to real places along the way. Guests open it from the experience's page, tap **Start looking**, and see on their phone where the treasures are. When they reach one it opens (on a boat trip, as the boat passes it). The view closes while they walk, and the camera goes off near water or whenever the phone can't tell where it is. They can also use it without the camera, practise at home, keep it for a walk with no signal, and record a short clip to share.
 
 Guests' phones never send us what the camera sees or where they are, so there is nothing here about who found what.
 

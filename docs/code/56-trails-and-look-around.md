@@ -24,11 +24,11 @@ A treasure trail pins stories, viewpoints and offers to real places on a walk or
 
 ## Where a pin goes
 
-`trailNow()` takes the phone's last places, its heading and the trail, and says what is in sight, what is here, what is next and whether the view must close. `pinsOn()` turns a bearing and the phone's tilt into a place on the screen, taking the back camera's view as 52° across upright and 72° on its side. Under trees a phone is often 10 to 20 metres out and its compass 10 to 15 degrees, so a pin says "look this way".
+`trailNow()` takes the phone's last places, its heading and the trail, and says what is in sight, what is here, what is next and whether the view must close. `pinsOn()` turns a bearing and the phone's tilt into a place on the screen. `acrossOf()` works out how much of the camera the screen shows, taking the camera as seeing 65° along its long side. Under trees a phone is often 10 to 20 metres out and its compass 10 to 15 degrees, so a pin says "look this way".
 
-**The compass.** Android gives angles from north (`deviceorientationabsolute`). An iPhone gives angles from wherever it started, plus a compass reading of its top edge: `watchAim()` matches the two while the phone is held low, where they agree, and keeps that match as it comes up. An iPhone asks for motion only straight from a tap, so `askMotion()` runs first in Allow's own code.
+**The compass.** Android gives angles from north (`deviceorientationabsolute`). An iPhone gives angles from wherever it started, plus a compass reading of its top edge: `compassMatch()` ties that reading to the top edge's own heading (−alpha, however the phone leans), and `watchAim()` keeps the tie once the phone is upright. An iPhone asks for motion only straight from a tap, so `askMotion()` runs first in Allow's own code.
 
-**Walking** uses the phone's own speed, or how far it moved between places at least 2 seconds apart, less half of what the places could be wrong by. **Near water** is the setting plus the place's accuracy, up to 30 metres more. Near water the camera's tracks are stopped; while walking they are only blanked, so the picture comes straight back.
+**Walking** uses the phone's own speed, or how far it moved over the longest stretch of 2 to 10 seconds it has, less half of what the places could be wrong by. **Near water** is the setting plus the place's accuracy. **No place** (none, over 20 seconds old, or vaguer than 60 metres) closes the camera too, so the water rule never fails open; the phone is asked again every 5 seconds, as some say nothing while they stand still. Near water and with no place the camera's tracks are stopped; while walking they are only blanked, so the picture comes straight back.
 
 ## Drafts and publishing
 
@@ -36,7 +36,7 @@ A treasure trail pins stories, viewpoints and offers to real places on a walk or
 
 ## With no signal
 
-**Keep it for the walk** puts the page and every build file it used straight into the site's offline stores, so it works even on the first page a guest ever opened. The site's worker keeps Unsplash photos, from the second page on; the button says when it has them. Recordings, and photos from other hosts, need a signal: the words are always there. Extend the photo rule in `pwa-options.ts` when real photos come (#50).
+**Keep it for the walk** puts the page and every build file it used straight into the site's offline stores (the page in `senchi-trails`, which lasts 60 days, not the 7 of other pages), so it works even on the first page a guest ever opened. The site's worker keeps Unsplash photos, from the second page on; the button says when it has them. Recordings, and photos from other hosts, need a signal: the words are always there. Extend the photo rule in `pwa-options.ts` when real photos come (#50).
 
 ## Photos for Look around
 

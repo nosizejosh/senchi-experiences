@@ -156,7 +156,8 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
 | | The day a plan starts on: business trip; romantic weekend; funeral weekend; every other occasion | Tuesday; Friday; Friday; Saturday | any day |
 | Treasure trails | A treasure opens within | 25 metres | 10 to 100 metres |
-| Treasure trails | Treasures show from | 400 metres | 50 to 2,000 metres |
+| Treasure trails | On a boat trip, a treasure opens within | 300 metres | 50 to 2,000 metres |
+| Treasure trails | Treasures show from (on a boat trip, at least twice as far as they open) | 400 metres | 50 to 2,000 metres |
 | Treasure trails | The camera closes near water within | 30 metres | 20 to 200 metres |
 | Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
 | Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |

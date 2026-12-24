@@ -121,7 +121,7 @@
   },
   "trails": {
     "name": "Senchi test plan: treasure trails and Look around",
-    "numbers": ["0", "A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "E1", "E2", "E3", "E4", "E5", "F1", "F2", "F3", "F4", "G1", "G2", "G3", "G4", "H1", "H2", "H3", "H4"],
+    "numbers": ["0", "A1", "A2", "A3", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "E1", "E2", "E3", "E4", "E5", "F1", "F2", "F3", "F4", "G1", "G2", "G3", "G4", "H1", "H2", "H3", "H4", "C6", "E6", "C7"],
     "retired": []
   },
   "trip-companion": {
