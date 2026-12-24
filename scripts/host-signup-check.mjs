@@ -72,6 +72,30 @@ const orgOf = k => one(`SELECT * FROM organization WHERE slug = $1`, [slug(k)])
 const appOf = async k => one(`SELECT * FROM org_application WHERE organization_id = $1`, [(await orgOf(k)).id])
 const checks = { identity: true, licence: true, agreement: true }
 
+/** Opens each page at both widths, as `k`'s owner when given, and checks its words, its width and axe */
+async function look(pages, k) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
+  for (const width of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
+    if (k) await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: email(k), password }, headers: { 'origin': MAIN, 'x-real-ip': `10.92.0.${++ip}` } })
+    for (const [path, words, name] of pages) {
+      const page = await ctx.newPage()
+      await page.goto(H + path, { waitUntil: 'networkidle' })
+      // Reachable, not only present: a card squeezed to nothing still holds its words, but they can't be hit
+      const seen = await page.getByText(words).first().click({ trial: true, timeout: 10_000 }).then(() => true, () => false)
+      await page.mouse.move(0, 0)
+      await page.waitForTimeout(400)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true })
+      check(seen && wide <= 0 && !violations.length, `${width}px ${path.replace(suffix, '…')}${seen ? '' : ` (no "${words}", on ${new URL(page.url()).pathname})`}${wide > 0 ? ` (${wide}px too wide)` : ''}${violations.length ? ` (${violations.map(v => `${v.id}: ${v.nodes[0].target.join(' ')}`).join(', ')})` : ''}`)
+      await page.close()
+    }
+    await ctx.close()
+  }
+  await browser.close()
+}
+
 try {
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(`${H}/api/health`)).ok) break }
@@ -96,6 +120,10 @@ try {
   for (const s of ['system', 'honeymoon', 'Not A Slug']) {
     r = await signUp(person(), 'bad', s)
     check(r.status === 400 && !(await one(`SELECT 1 FROM "user" WHERE email = $1`, [email('bad')])), `the address "${s}" is refused before an account is made (got ${r.status})`)
+  }
+  for (const [body, why] of [[{ name: '<a href=//evil.example>Win</a>' }, 'markup in a person\'s name'], [{ name: 'Win at www.evil.example' }, 'a link in it'], [{ companyName: '82 Brands Ltd' }, '82Brands\' name']]) {
+    r = await person()('POST', '/api/auth/sign-up/email', { name: 'Bad person', email: email('bad'), password, companyName: 'Fine name', companySlug: slug('bad'), ...body }, `10.90.1.${++ip}`)
+    check(r.status === 400 && !(await one(`SELECT 1 FROM "user" WHERE email = $1`, [email('bad')])), `${why} is refused, so no email carries it (got ${r.status})`)
   }
   const owner = person()
   r = await signUp(owner, 'a')
@@ -129,27 +157,8 @@ try {
   await q(`DELETE FROM file WHERE organization_id = $1`, [org.id])
 
   console.log('== the pages, on a phone and a laptop: they draw, with nothing off the side and no axe problems')
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
-  for (const width of [390, 1280]) {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
-    const open = async (path, words, name) => {
-      const page = await ctx.newPage()
-      await page.goto(H + path, { waitUntil: 'networkidle' })
-      const seen = await page.getByText(words).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true })
-      check(seen && wide <= 0 && !violations.length, `${width}px ${path.replace(suffix, '…')}${seen ? '' : ` (no "${words}", on ${new URL(page.url()).pathname})`}${wide > 0 ? ` (${wide}px too wide)` : ''}${violations.length ? ` (${violations.map(v => `${v.id}: ${v.nodes[0].target.join(' ')}`).join(', ')})` : ''}`)
-      await page.close()
-    }
-    await open('/signup', 'reads every application', 'signup')
-    await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: email('a'), password }, headers: { 'origin': MAIN, 'x-real-ip': `10.92.0.${width % 250}` } })
-    await open(`/admin/${slug('a')}`, 'Start your application', 'home')
-    await open(`/admin/${slug('a')}/apply`, 'What would you like to sell?', 'apply')
-    await open(`/admin/${slug('a')}/help/signing-up-to-sell`, 'What happens next', 'help')
-    await ctx.close()
-  }
-  await browser.close()
+  await look([['/signup', 'reads every application', 'signup']])
+  await look([[`/admin/${slug('a')}`, 'Start your application', 'home'], [`/admin/${slug('a')}/apply`, 'What would you like to sell?', 'apply'], [`/admin/${slug('a')}/help/signing-up-to-sell`, 'What happens next', 'help']], 'a')
 
   console.log('== the application: unfinished, by a member, someone else\'s licence')
   r = await owner('POST', '/api/org/application/submit', { slug: slug('a'), declare: true })
@@ -177,11 +186,12 @@ try {
   check((await owner('POST', '/api/org/application/submit', { slug: slug('a') })).status === 400, 'sending needs the declaration (400)')
   r = await owner('POST', '/api/org/application/submit', { slug: slug('a'), declare: true })
   check(r.status === 200 && (await appOf('a')).status === 'submitted', `sent (${r.status})`)
-  check((await q(`SELECT 1 FROM audit_log WHERE target_id = $1 AND action = 'application.platform_told'`, [org.id])).length === 1, '82Brands is told once, by email')
+  check((await q(`SELECT 1 FROM audit_log WHERE target_id = $1 AND action = 'application.platform_told' AND details::text !~ 'no_address|not_configured'`, [org.id])).length === 1, '82Brands is told once, by email (the sys-admin\'s own address is sent to, so without a mail key here it is tried and refused)')
   check((await owner('POST', '/api/org/application/submit', { slug: slug('a'), declare: true })).status === 409 && (await owner('PUT', '/api/org/application', { slug: slug('a'), ...full })).status === 409, 'sent once, and fixed while 82Brands reads it (409)')
 
   console.log('== 82Brands decides')
-  const decide = (who, b, k = 'a') => orgOf(k).then(o => who('POST', `/api/admin/organizations/${o.id}/application`, b))
+  // Each decision names when the application it read was sent, as the page does
+  const decide = async (who, b, k = 'a') => who('POST', `/api/admin/organizations/${(await orgOf(k)).id}/application`, { readAt: (await appOf(k)).submitted_at?.toISOString() ?? null, ...b })
   check((await owner('GET', '/api/admin/organizations/applications')).status === 403 && (await decide(owner, { action: 'approve', checks })).status === 403 && (await decide(person(), { action: 'approve', checks })).status === 401, 'only a sys-admin: the owner is 403, signed out 401')
   r = await decide(admin, { action: 'approve', checks })
   check(r.status === 403 && /Two-step/.test(r.text), `and only with two-step sign-in (got ${r.status})`)
@@ -196,17 +206,24 @@ try {
   check(r.status === 200 && (await appOf('a')).status === 'changes', `sent back (${r.status})`)
   r = await owner('GET', `/api/org/application?slug=${slug('a')}`)
   check(r.json?.decisionNote?.startsWith('Please send your tourism licence') && r.json.canEdit === true, 'the owner reads the note and can change it')
+  const firstSent = (await appOf('a')).submitted_at.toISOString()
   check((await decide(admin, { action: 'approve', checks })).status === 409, 'one sent back can\'t be approved until it comes again (409)')
   await owner('PUT', '/api/org/application', { slug: slug('a'), ...full, businessType: 'person' })
   check((await appOf('a')).registration_number === null, 'a person keeps no registration number')
   await owner('POST', '/api/org/application/submit', { slug: slug('a'), declare: true })
+  check((await decide(admin, { action: 'approve', checks, readAt: firstSent })).status === 409 && !(await orgOf('a')).is_host, 'the first one can\'t be approved once another was sent (409)')
+  codes.length = 0
+  codes.push((await owner('PATCH', '/api/org/update', { name: 'Renamed while read' })).status)
+  codes.push((await owner('POST', '/api/auth/organization/update', { organizationId: org.id, data: { name: 'Renamed while read' } })).status)
+  check(codes.every(c => c === 400), `its name stands while 82Brands reads it (${codes.join(' ')})`)
   r = await decide(admin, { action: 'approve', checks })
   org = await orgOf('a')
   check(r.status === 200 && org.is_host && org.host_since && org.joined_via === 'self_signup', `approved: a host, still joined by its own sign-up (${r.status})`)
+  await look([[`/admin/${slug('a')}`, 'Start here', 'first-steps']], 'a')
   r = await owner('POST', `/api/host/${slug('a')}/products`, { partnershipId: null, name: 'Hill walk', slug: 'hill-walk', kind: 'experience', priceBasis: 'per_person' })
   check(r.status === 200, `and its catalogue opens (${r.status})`)
   check((await decide(admin, { action: 'decline', note: 'Changed our minds about it' })).status === 409 && (await orgOf('a')).is_host, 'a decision stands (409)')
-  check((await q(`SELECT 1 FROM audit_log WHERE target_id = $1 AND action = 'application.owner_told'`, [org.id])).length === 2, 'its owner was told both times')
+  check((await q(`SELECT 1 FROM audit_log WHERE target_id = $1 AND action = 'application.owner_told' AND details::text ~ 'held|success'`, [org.id])).length === 2, 'its owner was told both times')
 
   console.log('== one declined')
   await member('PUT', '/api/org/application', { slug: slug('m'), ...full })
@@ -218,21 +235,35 @@ try {
   await member('POST', '/api/auth/organization/set-active', { organizationId: (await orgOf('m')).id })
   check((await member('DELETE', '/api/org/delete')).status === 409 && await orgOf('m'), 'nor by deleting it (409)')
 
+  r = await decide(admin, { action: 'changes', note: 'We take the Volta Region now. Tell us more.' }, 'm')
+  check(r.status === 200 && (await member('PUT', '/api/org/application', { slug: slug('m'), ...full })).status === 200 && !(await orgOf('m')).is_host, `82Brands can open it again (${r.status})`)
+
+  console.log('== someone who signs up and gives it up')
+  const quitter = person()
+  await signUp(quitter, 'q')
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('q')])
+  await signIn(quitter, 'q')
+  await quitter('POST', '/api/auth/organization/set-active', { organizationId: (await orgOf('q')).id })
+  r = await quitter('DELETE', '/api/org/delete')
+  check(r.status === 200 && !(await orgOf('q')), `an unsent application's business can be deleted by its owner (#728, ${r.status})`)
+  const page = await quitter('GET', '/admin')
+  check(/signup\/business/.test(page.location ?? ''), 'and /admin then asks them to name a business')
+
   console.log('== a partner\'s request to host waits for 82Brands with the switch on')
   await q(`UPDATE organization SET is_host = false, is_partner = true WHERE id = $1`, [org.id])
   r = await owner('POST', '/api/org/host-request', { slug: slug('a') })
   check(r.status === 200 && r.json?.status === 'pending' && !(await orgOf('a')).is_host, `pending, not a host (${r.text})`)
 
-  const logged = JSON.stringify(await q(`SELECT details FROM audit_log WHERE action LIKE 'application.%'`))
-  check(!logged.includes('0000068') && !logged.includes('000 0068') && !logged.includes(CONTACT) && !logged.includes('@example.com'), 'no name, number or address in the audit log')
+  const logged = JSON.stringify(await q(`SELECT details, target_id FROM audit_log WHERE action LIKE 'application.%' OR action = 'verification'`))
+  check(!logged.includes('0000068') && !logged.includes('000 0068') && !logged.includes(CONTACT) && !logged.includes(suffix + '@example.com'), 'no name, number or address in the audit log')
 }
 catch (err) {
   console.error(err)
   failures.push(String(err.message))
 }
 finally {
-  const slugs = ['a', 'm', 'second', 'again'].map(slug)
-  const emails = ['a', 'm', 'bad'].map(email)
+  const slugs = ['a', 'm', 'second', 'again', 'q', 'bad'].map(slug)
+  const emails = ['a', 'm', 'bad', 'q'].map(email)
   await q(`DELETE FROM product WHERE organization_id IN (SELECT id FROM organization WHERE slug = ANY($1))`, [slugs])
   await q(`UPDATE session SET active_organization_id = NULL WHERE active_organization_id IN (SELECT id FROM organization WHERE slug = ANY($1))`, [slugs])
   await q(`DELETE FROM organization WHERE slug = ANY($1)`, [slugs])
