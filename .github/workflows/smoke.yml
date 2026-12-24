@@ -870,6 +870,14 @@ jobs:
             sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
             check "$H/api/stays/suggest?date=$sat&nights=1&guests=10&occasion=team-day-out"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("senchi-f1") and test("senchi-f2"))) | length) > 0 and (.options | map(select(.key | test("senchi-f.*riverside|riverside.*senchi-f"))) | length) == 0' /tmp/body  # one key, two suppliers: never put together
             check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/fit-was.json $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+            echo "== Senchi's own test flats, on sale at estimated rates: words save, a new estimated rate or a lost check doesn't (#618, D281)"
+            check -b /tmp/cj $H/api/host/senchi/products; fid=$(jq -r '.products[] | select(.slug == "senchi-f2") | .id' /tmp/body); F=$H/api/host/senchi/products/$fid
+            check -b /tmp/cj $F; [ "$code" = 200 ]; jq -e '.product.status == "published" and .product.rateIsEstimate' /tmp/body; jq -c '.product | {description, netRatePesewas, publicPricePesewas, markupPercent, rateIsEstimate, rateInWriting, termsOnFile}' /tmp/body > /tmp/flat-was.json
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d "$(jq -c '.description = "Saved by the smoke test"' /tmp/flat-was.json)" $F; [ "$code" = 200 ]
+            check -b /tmp/cj $F; jq -e '.product.description == "Saved by the smoke test" and .product.status == "published" and .product.rateIsEstimate' /tmp/body
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"markupPercent":20}' $F; [ "$code" = 422 ]; grep -q 'still marked as an estimate' /tmp/body
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"termsOnFile":false}' $F; [ "$code" = 422 ]; grep -q 'terms are not on file' /tmp/body; nogrep -q 'estimate' /tmp/body
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/flat-was.json $F; [ "$code" = 200 ]
           else
             echo "skip: who a stay suits needs the test stays until #625 makes its own"
           fi
