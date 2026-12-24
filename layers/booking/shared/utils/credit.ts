@@ -6,6 +6,9 @@ import type { Problem } from './corporate'
 import { cedis } from './receipt'
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
 
+/** The most one recorded bank transfer or payback can be: the database's own check on bank_transfer (#687, D295) */
+export const BANK_ENTRY_MAX_PESEWAS = 100_000_000
+
 /** A bank's reference as it is written on a statement: letters, digits, spaces and / - . _ # */
 export const BANK_REF_RE = /^[A-Za-z0-9 /._#-]{3,40}$/
 
@@ -131,6 +134,7 @@ export function paybackRefusal(t: { amountPesewas: number, sentOn: string, refer
   if (!b.settled || b.backPesewas <= 0) return 'There is no bank transfer to pay back on this booking.'
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
   if (t.amountPesewas > b.backPesewas) return `That is more than is to be paid back (${cedis(b.backPesewas)}).`
+  if (t.amountPesewas > BANK_ENTRY_MAX_PESEWAS) return `One entry is at most ${cedis(BANK_ENTRY_MAX_PESEWAS)}; record a larger one in parts, with the same reference.`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.sentOn) || Number.isNaN(Date.parse(`${t.sentOn}T00:00:00Z`))) return 'Give the day it left the account.'
   if (t.sentOn > today) return 'The day it left the account can\'t be in the future.'
   if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'
@@ -146,6 +150,7 @@ export function transferRefusal(t: { amountPesewas: number, receivedOn: string, 
     if (t.amountPesewas > (b.roomPesewas ?? 0)) return `That is more than the trip had left to pay (${cedis(b.roomPesewas ?? 0)}).`
   }
   else if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
+  if (t.amountPesewas > BANK_ENTRY_MAX_PESEWAS) return `One entry is at most ${cedis(BANK_ENTRY_MAX_PESEWAS)}; record a larger one in parts, with the same reference.`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.receivedOn) || Number.isNaN(Date.parse(`${t.receivedOn}T00:00:00Z`))) return 'Give the day it reached the account.'
   if (t.receivedOn > today) return 'The day it reached the account can\'t be in the future.'
   if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'

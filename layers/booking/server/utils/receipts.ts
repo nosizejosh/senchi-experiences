@@ -11,7 +11,7 @@ import { bookingMoney, ownedAmounts } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { transfersPesewas } from './transfers'
 import { isWaitingPart } from './weatherChanges'
-import { bookingToken } from './bookingLink'
+import { bookingToken, linkDay } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 
 export const RECEIPT_QUEUE = 'receipts.send'
@@ -152,7 +152,7 @@ async function receiptInput(
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
-    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`,
+    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,
     tripDate: b.onDate,
     amountPesewas: kind === 'payment' ? pay.amountPesewas : refund!.amountPesewas,

@@ -158,7 +158,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
 }
 
 /**
- * Adds or changes a company's rate card (D223): dates within a year, no
+ * Adds or changes a company's rate card (D223): dates within System → Bookings' months, no
  * overlap with its other cards (checked under a lock on the company), only
  * the host's own products, and no price below what the product costs us
  * (the partner's share, Paystack's fee and the taxes in it): 422 names each
