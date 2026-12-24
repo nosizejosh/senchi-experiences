@@ -60,7 +60,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -278,8 +278,8 @@ try {
     }
   }
 
-  // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until stockUntil
-  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until hostUnitsUntil (#209: the flats stay test listings until 2028)
+  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
     for (const p of testStays.hostUnits) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
       if (exists.rowCount) continue
@@ -321,6 +321,22 @@ try {
     }
   }
 
+  // Weekend and peak rates on test stays (#209, D280): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
+  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
+    for (const p of testStays.hostUnits) {
+      if (!p.rates) continue
+      const r = p.rates
+      const res = await client.query(
+        `UPDATE product SET weekend_nights = $1, weekend_rate_pesewas = $2, weekend_guest_price_pesewas = $3, peak_rate_pesewas = $4, peak_guest_price_pesewas = $5, peak_dates = $6
+         WHERE organization_id = $7 AND slug = $8 AND price_basis = 'night' AND net_rate_pesewas = $9 AND guest_price_pesewas = $10
+           AND weekend_rate_pesewas IS NULL AND peak_rate_pesewas IS NULL AND peak_dates = '[]'::jsonb
+           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.target_type = 'product' AND a.target_id = product.id::text AND a.details LIKE '%weekendRatePesewas%')`,
+        [r.weekendNights, r.weekendRatePesewas, r.weekendGuestPricePesewas, r.peakRatePesewas, r.peakGuestPricePesewas, json(r.peakDates), host.id, p.slug, p.netRatePesewas, p.guestPricePesewas]
+      )
+      count.stayRates += res.rowCount
+    }
+  }
+
   // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
   if (stockLive) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
@@ -347,5 +363,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}; stay rates ${count.stayRates}`)
 }

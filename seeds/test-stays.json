@@ -124,7 +124,8 @@
       }
     }
   ],
-  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. Rates are the brief's (GH₵600 a night per flat, Sun–Thu) or estimates where the brief has none (F1, F4); all are marked estimates. F4 follows Layout 3 of the split study: a two-bedroom family unit and a studio.",
+  "hostUnitsUntil": "2028-01-01",
+  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. They stay until hostUnitsUntil: Senchi's flats are test listings until 2028 (Josh, 24 December 2026), so everything is proven on them. F2 and F3 have the brief's rates (net GH₵600 Sunday to Thursday, GH₵750 Friday and Saturday, GH₵950 peak, #209); peak dates are the launch playbook's (15 December to 5 January, Easter), without this Christmas. The others have one rate, estimates where the brief has none (F1, F4); all are marked estimates. F4 follows Layout 3 of the split study: a two-bedroom family unit and a studio.",
   "hostUnits": [
     {
       "slug": "senchi-f1",
@@ -154,6 +155,15 @@
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
       "minGuests": 1, "maxGuests": 2,
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
@@ -173,6 +183,15 @@
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
       "minGuests": 1, "maxGuests": 2,
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
