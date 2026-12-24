@@ -1,4 +1,4 @@
-/** A weather change on a booking paid in shares (#642, D294): each payer's part, and the shares after it */
+/** A weather change on a booking paid in shares (#642, D288): each payer's part, and the shares after it */
 import { describe, expect, it } from 'vitest'
 import { changeParts, sharesAfterChange, splitPaidInFull, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 import { receiptMessage, receiptSms } from '../../../layers/booking/shared/utils/receipt'

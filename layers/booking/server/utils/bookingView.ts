@@ -35,7 +35,7 @@ export async function bookingView(id: string) {
     money.paidPesewas += t
     money.netPesewas += t
   }
-  // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D294)
+  // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
@@ -148,7 +148,7 @@ export async function bookingView(id: string) {
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
     /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
-    /** Cancelled on credit (#632, D293): the charge the company owes, what's left of it and by when; null for everyone else */
+    /** Cancelled on credit (#632, D287): the charge the company owes, what's left of it and by when; null for everyone else */
     cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: Math.max(0, b.cancelChargePesewas - money.netPesewas), dueOn: b.creditDueOn } : null,
     createdAt: b.createdAt
   }

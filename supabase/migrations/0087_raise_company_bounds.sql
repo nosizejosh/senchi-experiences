@@ -1,4 +1,4 @@
--- #687, D295: wider checks only (every row already passes them); give up rather than queue reads behind a lock
+-- #687, D289: wider checks only (every row already passes them); give up rather than queue reads behind a lock
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "corporate_account" DROP CONSTRAINT "corporate_account_allowance_check";--> statement-breakpoint
 ALTER TABLE "corporate_account" DROP CONSTRAINT "corporate_account_credit_check";--> statement-breakpoint

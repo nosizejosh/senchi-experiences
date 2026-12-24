@@ -11,7 +11,7 @@
  * called from `settleCharge()`). Money owed back is sent by the host's owners
  * and admins with two-step sign-in (D104). Messages go through the outbox.
  *
- * A booking paid in shares (#642, D294), when System → Weather offers it: the
+ * A booking paid in shares (#642, D288), when System → Weather offers it: the
  * organiser asks, and pays what is more, or each payer pays their part by
  * their share. Parts wait, held, and the change applies with the last one;
  * short of one at the deadline, nothing changes and every part goes back. A
@@ -113,7 +113,7 @@ async function orgNames(ids: string[]) {
 
 export interface NextDayOffer { toDate: string, toTime: string, toDay: number, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, addedPesewas: number, refundPesewas: number, differencePesewas: number, /** When the group pays by parts (#642): the organiser's own */ yourPartPesewas: number | null, suppliers: string[] }
 export interface SwapOffer { product: string, label: string, toTime: string, pricePesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, supplier: string }
-export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D294): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null }
+export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null }
 
 interface Loaded { b: BookingRow, l: LineRow, outdoors: boolean, lat: number | null, lng: number | null, minutes: number | null, rain: number | null, wind: number | null, kind: string | null }
 
@@ -255,7 +255,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   return { why: null, shares, nextDay, nextDayWhy, swaps, loaded: s, rules, priced }
 }
 
-/** What the organiser's own part of a dearer change would be, when each payer pays theirs (#642, D294); null for one that isn't dearer */
+/** What the organiser's own part of a dearer change would be, when each payer pays theirs (#642, D288); null for one that isn't dearer */
 async function organisersPart(db: Db | Tx, bookingId: string) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, bookingId))
   const min = (await getSplitSettings()).minSharePesewas
@@ -425,7 +425,7 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   }
   await tx.update(weatherChange).set({ refundPesewas: refund, differencePesewas: money.differencePesewas, totalAfterPesewas: money.totalAfterPesewas, payPesewas: money.payPesewas, backPesewas: money.backPesewas, holdUntil: money.payPesewas > 0 ? until : null }).where(eq(weatherChange.id, c.id))
   if (money.payPesewas > 0) {
-    // Paid in shares, each paying their part (#642, D294): fixed now, by the shares as they stand and the rules it was asked under
+    // Paid in shares, each paying their part (#642, D288): fixed now, by the shares as they stand and the rules it was asked under
     const parts: WeatherChangePart[] | null = b.split && rules.shares === 'everyone'
       ? changeParts(await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)), money.payPesewas, (await getSplitSettings()).minSharePesewas).map(p => ({ ...p, paymentId: null }))
       : null
@@ -504,7 +504,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
     }).returning({ id: bookingLine.id })
     await tx.execute(sql`update hold set booking_line_id = ${line!.id}::uuid where weather_change_id = ${c.id}::uuid`)
   }
-  // Every part is in (#642, D294): the payments that waited are the booking's now
+  // Every part is in (#642, D288): the payments that waited are the booking's now
   const partPayments = [...new Set((c.parts ?? []).map(p => p.paymentId).filter((id): id is string => !!id))]
   if (partPayments.length) await tx.update(payment).set({ refundHeldAt: null }).where(inArray(payment.id, partPayments))
   // The money: the new total, its deposit and balance from the booking's own policy, and whether it's paid
@@ -522,7 +522,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
 }
 
 /**
- * The shares of a booking paid in shares once a change applies (#642, D294):
+ * The shares of a booking paid in shares once a change applies (#642, D288):
  * whoever paid what is more has that much more share, or every share shrinks
  * and each payer is owed what they paid above theirs, spread over their own
  * payments newest first (D179). The shares add up to the new total.
@@ -550,7 +550,7 @@ async function moveShares(tx: Tx, b: BookingRow, c: ChangeRow, total: number): P
  * held and before its deadline. A second tap within 30 minutes reopens the
  * same checkout. Paid by the organiser (payer 1), as a balance payment
  * pointing at the change; nothing here marks anything paid. When each payer
- * pays their part (#642, D294), `by.payer` pays their own, and the organiser
+ * pays their part (#642, D288), `by.payer` pays their own, and the organiser
  * can pay `rest`: every part nobody has paid yet.
  */
 export async function startChangeCheckout(code: string, changeId: string, callbackUrl: string, by: { payer: number, rest?: boolean } = { payer: 1 }) {
@@ -595,7 +595,7 @@ export async function startChangeCheckout(code: string, changeId: string, callba
  * applies if it's still held, or if it ran out after the guest paid at
  * Paystack and its places are still free. Otherwise nothing changes and
  * `refundIfOwed()` gives the payment back in full (`changePaymentRefund()`).
- * One payer's part (#642, D294) waits, held, until every part is in; the last
+ * One payer's part (#642, D288) waits, held, until every part is in; the last
  * one applies the change with all of them.
  */
 export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: string, payerId: string, amountPesewas: number, coversRest: boolean, weatherChangeId: string | null, paidAt: Date | null }): Promise<{ note: string, code: string }> {
@@ -630,7 +630,7 @@ export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: stri
   return { note: 'weather change applied', code: b.code }
 }
 
-/** The parts a payment pays (#642, D294): the payer's own, or everything still open when the organiser asked to pay that; null when it pays none that's open, a second payment for a part already paid included */
+/** The parts a payment pays (#642, D288): the payer's own, or everything still open when the organiser asked to pay that; null when it pays none that's open, a second payment for a part already paid included */
 function partsPaidBy(parts: WeatherChangePart[], pay: { id: string, payerId: string, amountPesewas: number, coversRest: boolean }): WeatherChangePart[] | null {
   const open = parts.filter(p => !p.paymentId)
   if (!pay.coversRest) {
@@ -642,7 +642,7 @@ function partsPaidBy(parts: WeatherChangePart[], pay: { id: string, payerId: str
   return parts.map(p => p.paymentId ? p : { ...p, paymentId: pay.id, ...(p.payerId === pay.payerId ? {} : { paidById: pay.payerId }) })
 }
 
-/** What a payment for a change that applied brought above the parts it paid (#642, D294): the organiser paid for everyone while someone paid their own */
+/** What a payment for a change that applied brought above the parts it paid (#642, D288): the organiser paid for everyone while someone paid their own */
 export async function changePaymentExtra(db: Db | Tx, pay: { id: string, amountPesewas: number, weatherChangeId: string | null }): Promise<number> {
   if (!pay.weatherChangeId) return 0
   const [c] = await db.select({ status: weatherChange.status, parts: weatherChange.parts }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
@@ -712,7 +712,7 @@ export async function refundChangePayment(code: string, changeId: string, paymen
   return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
 }
 
-/** A part the app itself still keeps or sends back (#642, D294): not for a person to refund, unless Paystack refused it once */
+/** A part the app itself still keeps or sends back (#642, D288): not for a person to refund, unless Paystack refused it once */
 export async function isWaitingPart(db: Db | Tx, changeId: string, paymentId: string): Promise<boolean> {
   const [c] = await db.select({ parts: weatherChange.parts }).from(weatherChange).where(eq(weatherChange.id, changeId)).limit(1)
   if (!c?.parts?.some(p => p.paymentId === paymentId)) return false
@@ -720,7 +720,7 @@ export async function isWaitingPart(db: Db | Tx, changeId: string, paymentId: st
 }
 
 /**
- * Every minute (#642, D294): a change each payer pays a part of ended (not
+ * Every minute (#642, D288): a change each payer pays a part of ended (not
  * every part came in time, its places went, or the booking ended), so every
  * part that was paid goes back in full, by itself. Reserved under the
  * booking's lock, so one payment verified at the same moment either applied
@@ -824,7 +824,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     const [bs] = await tx.select({ status: booking.status }).from(booking).where(eq(booking.id, b0.id)).limit(1)
     if (!['confirmed', 'balance_due', 'paid', 'completed'].includes(bs!.status)) throw new BookingError(409, 'The booking has ended, so its cancellation decided what goes back.')
     const [pays, refs] = await Promise.all([tx.select().from(payment).where(eq(payment.bookingId, b0.id)), tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b0.id))])
-    // Paid in shares (#642, D294): each payer's own money, as worked out when it applied
+    // Paid in shares (#642, D288): each payer's own money, as worked out when it applied
     const shares = c.backs ? c.backs.map(x => ({ id: x.paymentId, reference: pays.find(p => p.id === x.paymentId)!.reference, amountPesewas: Math.min(x.amountPesewas, paymentNet(pays.find(p => p.id === x.paymentId)!, refs).refundable) })).filter(x => x.amountPesewas > 0) : splitRefund(c.backPesewas, pays.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refs).refundable, payerId: p.payerId })))
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
     const prepared: Array<{ reference: string, amount: number, p: PreparedRefund }> = []
@@ -991,7 +991,7 @@ export async function tellChangeEvents(): Promise<string[]> {
 }
 
 /**
- * Every minute (#642, D294): everyone but the organiser with a part to pay is
+ * Every minute (#642, D288): everyone but the organiser with a part to pay is
  * told once, when a change is held: what it is, their part, by when, and the
  * group's plan to pay it on. By their own number or email, through the
  * outbox; a failed channel is tried again. The organiser has the change's own
@@ -1094,14 +1094,14 @@ export interface ChangeView {
   backPesewas: number
   holdUntil: string | null
   refundSent: boolean
-  /** A booking paid in shares (#642, D294): money back goes to each payer */
+  /** A booking paid in shares (#642, D288): money back goes to each payer */
   shared: boolean
   /** Each pays their part: the booker's own, how many are in and what is still open. No names or anyone else's amount: every payer's receipt links to this page (D217, #624) */
   group: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null
   suppliers: Array<{ name: string, role: string, answer: string | null }>
 }
 
-/** Where the parts stand (#642, D294), for the booking page */
+/** Where the parts stand (#642, D288), for the booking page */
 const partsView = (parts: WeatherChangePart[]): NonNullable<ChangeView['group']> => {
   const mine = parts.find(p => p.number === 1)
   return {
@@ -1114,7 +1114,7 @@ const partsView = (parts: WeatherChangePart[]): NonNullable<ChangeView['group']>
 }
 
 /**
- * A group's weather changes (#642, D294), for its shared plan: those being
+ * A group's weather changes (#642, D288), for its shared plan: those being
  * paid in parts, with each payer's part by their number and the deadline, and
  * those that went ahead, so everyone knows the day has changed.
  */
@@ -1175,9 +1175,9 @@ export async function staffChanges(bookingId: string) {
     id: c.id, kind: c.kind, status: c.status, endedReason: c.endedReason,
     words: changeWords(summaryOf(c, labels.get(c.lineId) ?? '')),
     differencePesewas: c.differencePesewas, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil?.toISOString() ?? null,
-    /** Each pays their part (#642, D294): how many parts are in */
+    /** Each pays their part (#642, D288): how many parts are in */
     parts: c.parts ? { paid: c.parts.filter(p => p.paymentId).length, of: c.parts.length } : null,
-    /** Money back goes to each payer (#642, D294) */
+    /** Money back goes to each payer (#642, D288) */
     shared: c.backs != null,
     refundSentAt: c.refundSentAt?.toISOString() ?? null, askedAt: c.askedAt.toISOString(),
     suppliers: c.suppliers.map(s => ({ organizationId: s.organizationId, name: s.name, role: s.role, answer: s.answer, by: s.by }))

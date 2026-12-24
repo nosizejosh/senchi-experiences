@@ -58,7 +58,7 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
       // A split quote has its own deadline (#534, D221): after it the group's shares go back
       if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
-    // A cancelled booking on credit is still paid its charge, against its invoice (#632, D293)
+    // A cancelled booking on credit is still paid its charge, against its invoice (#632, D287)
     else if (b!.status === 'cancelled' && b!.cancelChargePesewas) { /* what's left of the charge, below */ }
     // A booking on credit waiting for its partner can be paid against its invoice too (#583, D254)
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due' && !(b!.onCreditAt && b!.status === 'awaiting_partner')) {

@@ -1,5 +1,5 @@
 /**
- * Weather changes on a booking paid in shares (#642, D294), against a running
+ * Weather changes on a booking paid in shares (#642, D288), against a running
  * server, its database and a stand-in Paystack:
  *
  * - by default nothing is offered: the group is told to ask a person;

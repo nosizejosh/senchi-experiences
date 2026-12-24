@@ -19,7 +19,7 @@ import { raiseAttention } from './attention'
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
-/** How cancelling settles a booking on credit (#632, D293): the app invoices the charge, or Finance does it by hand (the amounts are then only for them to read) */
+/** How cancelling settles a booking on credit (#632, D287): the app invoices the charge, or Finance does it by hand (the amounts are then only for them to read) */
 export type CreditCancelPlan = CreditCancelMoney & { mode: 'by_hand' | 'invoice', dueOn: string | null }
 
 /** Who settles a cancelled booking on credit, now (System → Bookings); read before a transaction so it never waits on a second connection */
@@ -35,7 +35,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   ])
   // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
   const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
-  // Paid in shares (#642, D294): what a cheaper weather change already owes each payer is theirs whatever the terms keep, so it is set aside first and sent with the rest
+  // Paid in shares (#642, D288): what a cheaper weather change already owes each payer is theirs whatever the terms keep, so it is set aside first and sent with the rest
   const owedBack = b!.split ? await changesOwedBack(db, bookingId) : []
   const aside = (id: string) => owedBack.filter(x => x.paymentId === id).reduce((n, x) => n + x.amountPesewas, 0)
   const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), payerId: p.payerId }))
@@ -69,7 +69,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     const perPayment = [...back.values()]
     plan = { ...plan, perPayment, refundPesewas: perPayment.reduce((n, x) => n + x.amountPesewas, 0) }
   }
-  // On credit (#632, D293): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
+  // On credit (#632, D287): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
   let credit: CreditCancelPlan | null = null
   if (b!.onCreditAt && b!.creditDueOn) {
     const transfers = await transfersPesewas(db, bookingId)
@@ -112,7 +112,7 @@ export async function previewCancel(code: string, why: CancelWhy, organizationId
  * Refund.processed makes a booking with nothing kept `refunded`; one that
  * keeps something stays `cancelled`.
  *
- * A booking on credit (#632, D293), when System → Bookings has the app settle
+ * A booking on credit (#632, D287), when System → Bookings has the app settle
  * it: the charge its terms keep is invoiced in the same transaction, the
  * charge the caller saw must still be the charge (409), and bank transfers
  * above it wait for a sys-admin to pay back (`recordPayback()`).

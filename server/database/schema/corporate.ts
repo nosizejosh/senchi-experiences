@@ -53,7 +53,7 @@ export const corporateAccount = pgTable('corporate_account', {
   check('corporate_account_text_check', sql`coalesce(char_length(${t.address}), 0) <= 300 and coalesce(char_length(${t.notes}), 0) <= 1000 and coalesce(char_length(${t.billingEmail}), 0) <= 254`)
 ])
 
-/** A company's prices for a time (D223): from and to inclusive, at most 731 days (D295); never two that overlap for one company */
+/** A company's prices for a time (D223): from and to inclusive, at most 731 days (D289); never two that overlap for one company */
 export const rateCard = pgTable('rate_card', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   organizationId: uuid('organization_id')

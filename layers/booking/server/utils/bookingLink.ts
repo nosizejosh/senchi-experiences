@@ -21,7 +21,7 @@ const sign = (bookingId: string, exp: string) => createHmac('sha256', key()).upd
 export interface LinkKeep { linkDays: number, linkMinDays: number }
 const linkEnds = (tripDate: string, keep: LinkKeep, now: number) => Math.max(Date.parse(`${tripDate}T23:59:59Z`) + keep.linkDays * DAY_MS, now + keep.linkMinDays * DAY_MS)
 
-/** The day a link that pays counts from: the due day on credit, which can come long after the trip (#687, D295), else the trip's */
+/** The day a link that pays counts from: the due day on credit, which can come long after the trip (#687, D289), else the trip's */
 export const linkDay = (b: { onDate: string, creditDueOn?: string | null }) => b.creditDueOn && b.creditDueOn > b.onDate ? b.creditDueOn : b.onDate
 
 export function bookingToken(bookingId: string, tripDate: string, keep: LinkKeep, now = Date.now()): string {

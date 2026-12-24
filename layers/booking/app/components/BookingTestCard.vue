@@ -105,7 +105,7 @@ async function answer(product: string, verdict: 'accept' | 'decline') {
 }
 
 // ── Cancel (#323): the guest asked, or a partner or the weather stopped the day; preview first, then confirm
-interface CancelPreview { daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, cancellable: boolean, /** On credit (#632, D293) */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number } | null }
+interface CancelPreview { daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, cancellable: boolean, /** On credit (#632, D287) */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number } | null }
 const cancelWhy = ref<'guest' | 'full_refund'>('guest')
 const cancelPreview = ref<CancelPreview | null>(null)
 const cancelling = ref(false)

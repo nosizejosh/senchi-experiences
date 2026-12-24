@@ -334,7 +334,7 @@ export interface GroupView {
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
   booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas' | 'refundedPesewas' | 'payerIds' | 'changes'> & {
-    /** Weather changes the group is paying in parts, or that went ahead (#642, D294) */
+    /** Weather changes the group is paying in parts, or that went ahead (#642, D288) */
     changes: Array<{ id: string, words: string, applied: boolean, holdUntil: string | null, minePesewas: number, parts: Array<{ number: number, firstName: string, paid: boolean, me: boolean, payPesewas: number | null }> }>
     stamp: string
     link: string | null
@@ -390,7 +390,7 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   const { payerIds: _ids, ...rest } = v
   const r = await rulesNow(REMINDER_RULES)
   // What came back is an amount too (D217): with two payers it would give away the other's payment
-  // Parts of a weather change (#642, D294): who has paid is everyone's; the amounts follow the same rule
+  // Parts of a weather change (#642, D288): who has paid is everyone's; the amounts follow the same rule
   const mine = v.payers.find(p => p.me)?.number
   const changes = v.changes.map(c => ({ ...c, minePesewas: c.parts.find(p => p.number === mine && !p.paid)?.payPesewas ?? 0, parts: c.parts.map(p => ({ number: p.number, firstName: v.payers.find(x => x.number === p.number)?.firstName ?? 'Guest', paid: p.paid, me: p.number === mine, payPesewas: shown || p.number === mine ? p.payPesewas : null })) }))
   return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }

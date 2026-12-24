@@ -2,7 +2,7 @@
  * Companies and credit bounds as settings (#663, D273): the group's checks,
  * and each validator taking the bounds it is given rather than a number in
  * code. Defaults are the numbers as built; the settings can tighten or raise
- * them (#687, D295), never past the database's checks.
+ * them (#687, D289), never past the database's checks.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

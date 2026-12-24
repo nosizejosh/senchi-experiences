@@ -177,11 +177,11 @@ export const booking = pgTable('booking', {
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
   /**
-   * Cancelled on credit with the app invoicing the charge (#632, D293): what the terms keep, 0 for nothing; the day it is
+   * Cancelled on credit with the app invoicing the charge (#632, D287): what the terms keep, 0 for nothing; the day it is
    * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
    */
   cancelChargePesewas: integer('cancel_charge_pesewas'),
-  /** The company's reminders about it (#633, D292): one before the due day, one after, each with what became of it; no address */
+  /** The company's reminders about it (#633, D286): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   corporateAccountId: uuid('corporate_account_id'),
@@ -434,9 +434,9 @@ export const payment = pgTable('payment', {
   giftCardId: uuid('gift_card_id'),
   /** The weather change this pays the difference for (#590, D261): applied only once the server has verified it; a balance payment otherwise */
   weatherChangeId: uuid('weather_change_id'),
-  /** The organiser paid every part of that change still open, not only their own (#642, D294) */
+  /** The organiser paid every part of that change still open, not only their own (#642, D288) */
   coversRest: boolean('covers_rest').notNull().default(false),
-  /** Counts as nothing on the booking: owed back in full and left for a person to refund (System → Weather, D268), or one person's part of a weather change waiting for the others' (#642, D294) */
+  /** Counts as nothing on the booking: owed back in full and left for a person to refund (System → Weather, D268), or one person's part of a weather change waiting for the others' (#642, D288) */
   refundHeldAt: timestamp('refund_held_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -475,7 +475,7 @@ export const paymentRefund = pgTable('payment_refund', {
   amountPesewas: integer('amount_pesewas').notNull(),
   /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
-  /** The weather change that lowered the payer's share by this much (#642, D294), so it no longer counts toward it; null for any other refund */
+  /** The weather change that lowered the payer's share by this much (#642, D288), so it no longer counts toward it; null for any other refund */
   weatherChangeId: uuid('weather_change_id'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
@@ -936,7 +936,7 @@ export interface InvoiceContent {
   note?: string | null
   /** The payer whose share this bills (1, the company, on a team trip split by its budget); absent: the whole booking */
   share?: { payer: number } | null
-  /** The cancellation charge of a booking on credit (#632, D293), not the trip */
+  /** The cancellation charge of a booking on credit (#632, D287), not the trip */
   cancellation?: true
 }
 
@@ -1011,12 +1011,12 @@ export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'd
 
 /**
  * One payer's part of a dearer change on a booking paid in shares (#642,
- * D294), when each pays theirs: set on the last yes. `paymentId` once the
+ * D288), when each pays theirs: set on the last yes. `paymentId` once the
  * server verified a payment for it; `paidById` when the organiser paid it
  * for them.
  */
 export interface WeatherChangePart { payerId: string, number: number, payPesewas: number, paymentId: string | null, paidById?: string }
-/** What a cheaper change sends back of one payment of a booking paid in shares (#642, D294): each payer's own money, by what they paid above their new share */
+/** What a cheaper change sends back of one payment of a booking paid in shares (#642, D288): each payer's own money, by what they paid above their new share */
 export interface WeatherChangeBack { payerId: string, paymentId: string, amountPesewas: number }
 
 /**
@@ -1083,9 +1083,9 @@ export const weatherChange = pgTable('weather_change', {
   endedAt: timestamp('ended_at', { withTimezone: true }),
   /** The payment that paid the difference and applied it; any other successful payment for this change is refunded */
   appliedPaymentId: uuid('applied_payment_id'),
-  /** Booking paid in shares and each pays their part (#642, D294): the parts, set on the last yes. A part's payment is held (`payment.refund_held_at`) until every part is in. Null when one person pays */
+  /** Booking paid in shares and each pays their part (#642, D288): the parts, set on the last yes. A part's payment is held (`payment.refund_held_at`) until every part is in. Null when one person pays */
   parts: jsonb('parts').$type<WeatherChangePart[]>(),
-  /** Booking paid in shares (#642, D294): what goes back of whose payment, set when it applied. Null on any other booking */
+  /** Booking paid in shares (#642, D288): what goes back of whose payment, set when it applied. Null on any other booking */
   backs: jsonb('backs').$type<WeatherChangeBack[]>(),
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
@@ -1133,7 +1133,7 @@ export const bankTransfer = pgTable('bank_transfer', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
-  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D293) */
+  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D287) */
   direction: text('direction').notNull().default('in'),
   /** The day it reached the account, or left it when it was paid back */
   receivedOn: date('received_on').notNull(),

@@ -317,7 +317,7 @@ export async function splitView(groupId: string, memberId: string | null) {
       : [],
     /** Each payer's row id by number, for the organisers' reminder times (#102); not sent to the page */
     payerIds: payers.map(p => ({ id: p.id, number: p.number })),
-    /** Weather changes the group is paying in parts, or that went ahead (#642, D294) */
+    /** Weather changes the group is paying in parts, or that went ahead (#642, D288) */
     changes: b.split ? await groupChanges(b.id) : [],
     started: payments.length > 0,
     /** The member who booked: payer 1, who covers what others don't */

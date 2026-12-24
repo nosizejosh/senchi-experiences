@@ -43,7 +43,7 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * it, what's left of the total.
  */
 export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
-  // Cancelled on credit (#632, D293): what's left of the charge
+  // Cancelled on credit (#632, D287): what's left of the charge
   if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
@@ -157,7 +157,7 @@ export function nextUp(o: {
   partnerBy?: string | null
   /** The usual window in words, when no deadline is known yet */
   partnerWindow?: string
-  /** Cancelled on credit (#632, D293): the charge and what's left of it, in words; `left` null once it's paid */
+  /** Cancelled on credit (#632, D287): the charge and what's left of it, in words; `left` null once it's paid */
   charge?: { total: string, left: string | null } | null
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }

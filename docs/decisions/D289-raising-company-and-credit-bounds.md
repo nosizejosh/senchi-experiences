@@ -1,4 +1,4 @@
-## 2026-12-24 — D295: Company and credit bounds can be raised past today's
+## 2026-12-24 — D289: Company and credit bounds can be raised past today's
 
 - **Decision (#687, D267):** the bounds in System → Bookings, **Companies and credit**, can now go above the numbers as built. The defaults stay what they were, so nothing changes until 82Brands raises one.
 

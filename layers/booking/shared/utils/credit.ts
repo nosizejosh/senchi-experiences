@@ -6,7 +6,7 @@ import type { Problem } from './corporate'
 import { cedis } from './receipt'
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
 
-/** The most one recorded bank transfer or payback can be: the database's own check on bank_transfer (#687, D295) */
+/** The most one recorded bank transfer or payback can be: the database's own check on bank_transfer (#687, D289) */
 export const BANK_ENTRY_MAX_PESEWAS = 100_000_000
 
 /** A bank's reference as it is written on a statement: letters, digits, spaces and / - . _ # */
@@ -76,7 +76,7 @@ export function creditRefusal(a: CreditAsk): string | null {
 
 const ENDED = ['cancelled', 'refunded', 'expired']
 
-/** What a booking on credit is owed in all: its total, or once it has ended the cancellation charge the app invoiced (#632, D293), else nothing */
+/** What a booking on credit is owed in all: its total, or once it has ended the cancellation charge the app invoiced (#632, D287), else nothing */
 export const owedInAll = (b: { status: string, totalPesewas: number | null, cancelChargePesewas: number | null }) => ENDED.includes(b.status) ? b.cancelChargePesewas ?? 0 : b.totalPesewas ?? 0
 
 export interface CreditCancelMoney {
@@ -91,7 +91,7 @@ export interface CreditCancelMoney {
 }
 
 /**
- * The money of cancelling a booking on credit (#632, D293). The company owes
+ * The money of cancelling a booking on credit (#632, D287). The company owes
  * the charge its terms keep. Transfers cover it first, so that what goes back
  * goes by Paystack wherever it can (the app sends that itself); only
  * transfers above the whole charge are left for a person to pay back.
@@ -116,7 +116,7 @@ export function byHandMoney(o: { termsKeepPesewas: number, paystackPesewas: numb
 }
 
 /**
- * Bank transfers a cancelled booking still has to pay back (#632, D293):
+ * Bank transfers a cancelled booking still has to pay back (#632, D287):
  * what is in above its charge, up to what came by bank. Paystack's part goes
  * back by itself; one it refused counts here until it has gone.
  */
@@ -129,7 +129,7 @@ export function chargeDueOn(b: { onDate: string, nights: number | null, creditDu
   return addDays(cancelledOn, Math.max(1, net))
 }
 
-/** Why money paid back can't be recorded, in words, or null (#632, D293): after a cancellation the app settled, up to the transfers above its charge */
+/** Why money paid back can't be recorded, in words, or null (#632, D287): after a cancellation the app settled, up to the transfers above its charge */
 export function paybackRefusal(t: { amountPesewas: number, sentOn: string, reference: string }, b: { settled: boolean, backPesewas: number }, today: string): string | null {
   if (!b.settled || b.backPesewas <= 0) return 'There is no bank transfer to pay back on this booking.'
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'

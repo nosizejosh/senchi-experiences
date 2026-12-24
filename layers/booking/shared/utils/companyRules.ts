@@ -4,7 +4,7 @@
  * company's allowance, a team's budget, a rate card's dates, a company's
  * credit terms), so a change applies to the next save of a record and never
  * to one already granted. Each default is the code's number as built. The
- * most each allows (`COMPANY_LIMITS`, #687, D295) is what the database's own
+ * most each allows (`COMPANY_LIMITS`, #687, D289) is what the database's own
  * checks on corporate_account and rate_card hold, a fixed guarantee: raising
  * those needs the checks widened first, in a labelled migration.
  */
@@ -25,7 +25,7 @@ export interface CompanyRules {
   creditLimitMinPesewas: number
   /** …to */
   creditLimitMaxPesewas: number
-  /** A booking on credit is cancelled (#632, D293): Finance invoices the charge and pays transfers back by hand, or the app invoices it and lists what to pay back */
+  /** A booking on credit is cancelled (#632, D287): Finance invoices the charge and pays transfers back by hand, or the app invoices it and lists what to pay back */
   cancelCharge: 'by_hand' | 'invoice'
 }
 
@@ -34,7 +34,7 @@ export const COMPANY_DEFAULTS: CompanyRules = { teamMoneyMinPesewas: 100, teamMo
 
 /**
  * The furthest any bound can be set, and what a record already granted is
- * checked against when something else on it changes (#687, D295): the
+ * checked against when something else on it changes (#687, D289): the
  * database's own checks. Ten times GH₵1,000,000, two years, 120 days.
  */
 export const COMPANY_LIMITS = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 1_000_000_000, cardMaxMonths: 24, creditDaysMax: 120, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 1_000_000_000 }

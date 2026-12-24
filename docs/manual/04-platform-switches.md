@@ -76,7 +76,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 24 months |
 | Credit's longest terms, after the trip | 60 days | 7 to 120 days |
 | A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵10,000,000 |
-| When a booking on credit is cancelled (#632, D293) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
+| When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
 
 A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
 
@@ -108,7 +108,7 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Setting | Default | Range |
 | --- | --- | --- |
 | A payment after the deadline, or a second one for the same change | Refund it in full by itself | Refund by itself, or raise it for the host to refund |
-| Groups paying in shares | Not offered: ask a person | Not offered; offered, with the organiser paying what is more; or offered, with each paying their part by their share (#642, D294) |
+| Groups paying in shares | Not offered: ask a person | Not offered; offered, with the organiser paying what is more; or offered, with each paying their part by their share (#642, D288) |
 | Time to pay a dearer change after the last yes | 24 hours | 1 to 72 hours |
 | …but never later than this before the stop | 2 hours | 0 to 24 hours |
 | What a swap gives back for the dropped stop | Its own terms on the day | Its own terms, always in full (the host bears it), or a set percentage (0 to 100%) |

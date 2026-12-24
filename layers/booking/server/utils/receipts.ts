@@ -145,7 +145,7 @@ async function receiptInput(
   // This payment is going straight back: the booking had ended, or it was more than the booking needed (D71)
   const back = kind === 'payment' ? refunds.find(r => r.paymentId === pay.id && r.status !== 'failed' && (r.reason === 'late_payment' || r.reason === 'overpaid')) ?? null : null
   const goingBack = back?.reason ?? null
-  // Cancelled on credit (#632, D293): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
+  // Cancelled on credit (#632, D287): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
   const charged = !!b.onCreditAt && !!b.cancelChargePesewas
   const transfers = b.onCreditAt ? await transfersPesewas(db, b.id) : 0
   return {
@@ -166,7 +166,7 @@ async function receiptInput(
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
     goingBackPesewas: back?.amountPesewas ?? null,
-    // Held, for a weather change, and not left for a person: a part waiting for the others' (#642, D294)
+    // Held, for a weather change, and not left for a person: a part waiting for the others' (#642, D288)
     waitingPart: kind === 'payment' && !!pay.weatherChangeId && !!pay.refundHeldAt && await isWaitingPart(db, pay.weatherChangeId, pay.id),
     team: kind === 'payment' ? await teamOf(b, pay, payments, refunds) : null,
     giftCardLast4: card?.last4 ?? null,

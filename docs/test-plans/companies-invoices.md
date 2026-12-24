@@ -377,7 +377,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 
 ## I. The bounds of companies and credit
 
-The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered, or raised to a fixed most (#687, D295). Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).
+The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered, or raised to a fixed most (#687, D289). Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).
 
 ### I1. See the bounds · 2 min · sysadmin
 **Steps:** Open **System → Bookings** and scroll to **Companies and credit**.
@@ -434,7 +434,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 
 ## J. Cancelling a booking on credit
 
-What a company owes when a booking on credit is cancelled (#632, D293). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
+What a company owes when a booking on credit is cancelled (#632, D287). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
 
 ### J1. By hand, the default · 4 min · sysadmin
 **Steps:** System → Bookings, **Companies and credit**: check **When a booking on credit is cancelled**. Open the booking, **Cancel the booking**, **The guest asked to cancel**, read the window, then confirm.
