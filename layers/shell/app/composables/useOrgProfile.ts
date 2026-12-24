@@ -17,7 +17,7 @@ export interface OrgProfile {
   myRole: string | null
   hostRequest: { id: string, status: 'pending' | 'approved' | 'declined', createdAt: string, decidedAt: string | null } | null
   /** A business that signed itself up: where its application stands (#68); null for the rest */
-  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined' } | null
+  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', kind: 'host' | 'creator' } | null
 }
 
 export function useOrgProfile() {

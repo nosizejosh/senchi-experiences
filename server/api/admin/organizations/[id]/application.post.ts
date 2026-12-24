@@ -6,7 +6,7 @@ const note = z.string().trim().min(10).max(1000)
 /** When the one they read was sent, so a decision never lands on another */
 const readAt = z.iso.datetime().nullable()
 const body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('approve'), readAt, checks: z.object({ identity: z.literal(true), licence: z.literal(true), agreement: z.literal(true) }), note: z.string().trim().max(1000).optional() }),
+  z.object({ action: z.literal('approve'), readAt, checks: z.object({ identity: z.literal(true), licence: z.literal(true), agreement: z.literal(true) }), hostId: z.uuid().optional(), partnerType: z.enum(['cook', 'driver', 'other']).optional(), note: z.string().trim().max(1000).optional() }),
   z.object({ action: z.literal('changes'), readAt, note }),
   z.object({ action: z.literal('decline'), readAt, note })
 ])
@@ -14,7 +14,7 @@ const body = z.discriminatedUnion('action', [
 /**
  * POST /api/admin/organizations/:id/application — 82Brands decides a sent
  * application (#68, D291): approve, with every check ticked, which makes the
- * organisation a host; send it back for a change; or decline it, both with a
+ * organisation a host, or a guide, cook or maker a partner of `hostId` (#138); send it back for a change; or decline it, both with a
  * note the business reads. One declined can be sent back too, which opens it again. A sys-admin with two-step sign-in, because a host
  * sells to guests and is paid. Audited, and the business is emailed.
  */

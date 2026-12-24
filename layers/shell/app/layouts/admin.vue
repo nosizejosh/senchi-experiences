@@ -56,6 +56,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }]), {
+    // What the partner offers, in its own words (#138, D292)
+    label: partnerOnly.value ? 'Your experiences' : 'Partner experiences',
+    icon: 'i-lucide-map',
+    to: `/admin/${tenantSlug.value}/partner/experiences`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     // The partner's own stops by day, and their payouts and statements (#64, D169)
     label: partnerOnly.value ? 'Trips' : 'Partner trips',
     icon: 'i-lucide-calendar-days',

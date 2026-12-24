@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** Home for a business that signed itself up, until 82Brands approves it (#68, D291): where its application stands and the one thing to do next */
-import { APPLICATION_WORDS, type ApplicationStatus } from '../../../../shared/shared/utils/orgApplication'
+import { applicationWords, type ApplicationKind, type ApplicationStatus } from '../../../../shared/shared/utils/orgApplication'
 
-const props = defineProps<{ slug: string, status: ApplicationStatus }>()
-const w = computed(() => APPLICATION_WORDS[props.status])
+const props = defineProps<{ slug: string, status: ApplicationStatus, kind: ApplicationKind }>()
+const w = computed(() => applicationWords(props.kind, props.status))
 const action = computed(() => props.status === 'draft' ? 'Start your application' : props.status === 'changes' ? 'Read our note and change it' : 'Open your application')
 </script>
 

@@ -294,7 +294,7 @@ async function onSubmit(event: any) {
 
       <div v-else class="space-y-4">
         <p class="text-sm text-muted">
-          Make an account for your business, then tell us about it. 82Brands reads every application before a business can sell.
+          Make an account for your business, or for yourself if you guide, cook or make things. Then tell us about it. 82Brands reads every application before anyone can sell.
         </p>
         <template v-if="platformInfo?.google">
           <UButton

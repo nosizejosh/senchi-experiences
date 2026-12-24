@@ -4,13 +4,13 @@
  * Read each application and approve it with every check ticked, send it back
  * with a note, or decline it. docs/manual/02-organisations.md
  */
-import { APPLICATION_WORDS, APPROVAL_CHECKS, BUSINESS_WORDS, LICENCE_WORDS, type ApplicationFields, type ApplicationStatus } from '../../../shared/shared/utils/orgApplication'
+import { APPLICATION_WORDS, APPROVAL_CHECKS, KIND_WORDS, BUSINESS_WORDS, LICENCE_WORDS, type ApplicationFields, type ApplicationStatus } from '../../../shared/shared/utils/orgApplication'
 
 interface Row extends ApplicationFields { id: string, name: string, slug: string, status: ApplicationStatus, signedUpAt: string, submittedAt: string | null, decisionNote: string | null, licenceFile: string | null }
 
 const emit = defineEmits<{ decided: [] }>()
 const toast = useToast()
-const { data, error, refresh } = await useFetch<{ applications: Row[] }>('/api/admin/organizations/applications', { default: () => ({ applications: [] }) })
+const { data, error, refresh } = await useFetch<{ applications: Row[], hosts: { id: string, name: string }[] }>('/api/admin/organizations/applications', { default: () => ({ applications: [], hosts: [] }) })
 const waiting = computed(() => data.value.applications.filter(a => a.status === 'submitted'))
 const others = computed(() => data.value.applications.filter(a => a.status !== 'submitted'))
 const showOthers = ref(false)
@@ -22,6 +22,11 @@ const note = ref('')
 const checks = reactive<Record<string, boolean>>({})
 const busy = ref(false)
 const problem = ref('')
+// A guide, cook or maker works with a host 82Brands picks (#138)
+const isCreator = computed(() => deciding.value?.row.kind === 'creator')
+const hostId = ref<string>()
+const partnerType = ref('other')
+const TYPE_ITEMS = [{ value: 'other', label: 'Guide, maker or storyteller' }, { value: 'cook', label: 'Cook' }, { value: 'driver', label: 'Driver' }]
 const reopening = computed(() => deciding.value?.row.status === 'declined')
 const TITLE: Record<Action, string> = { approve: 'Make them a host?', changes: 'Send it back?', decline: 'Decline it?' }
 const BUTTON: Record<Action, string> = { approve: 'Approve', changes: 'Send it back', decline: 'Decline' }
@@ -29,16 +34,18 @@ function start(row: Row, action: Action) {
   note.value = ''
   problem.value = ''
   for (const c of APPROVAL_CHECKS) checks[c.key] = false
+  hostId.value = data.value.hosts.length === 1 ? data.value.hosts[0]!.id : undefined
+  partnerType.value = 'other'
   deciding.value = { row, action }
 }
-const ready = computed(() => deciding.value?.action === 'approve' ? APPROVAL_CHECKS.every(c => checks[c.key]) : note.value.trim().length >= 10)
+const ready = computed(() => deciding.value?.action === 'approve' ? APPROVAL_CHECKS.every(c => checks[c.key]) && (!isCreator.value || !!hostId.value) : note.value.trim().length >= 10)
 async function decide() {
   const d = deciding.value!
   busy.value = true
   problem.value = ''
   try {
-    await $fetch(`/api/admin/organizations/${d.row.id}/application`, { method: 'POST', body: d.action === 'approve' ? { action: 'approve', readAt: d.row.submittedAt, checks: { ...checks }, ...(note.value.trim() ? { note: note.value.trim() } : {}) } : { action: d.action, readAt: d.row.submittedAt, note: note.value.trim() } })
-    toast.add({ title: d.action === 'approve' ? `${d.row.name} is now a host` : d.action === 'changes' ? `Sent back to ${d.row.name}` : `${d.row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
+    await $fetch(`/api/admin/organizations/${d.row.id}/application`, { method: 'POST', body: d.action === 'approve' ? { action: 'approve', readAt: d.row.submittedAt, checks: { ...checks }, ...(isCreator.value ? { hostId: hostId.value, partnerType: partnerType.value } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } : { action: d.action, readAt: d.row.submittedAt, note: note.value.trim() } })
+    toast.add({ title: d.action === 'approve' ? `${d.row.name} is now a ${d.row.kind === 'creator' ? 'partner' : 'host'}` : d.action === 'changes' ? `Sent back to ${d.row.name}` : `${d.row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     deciding.value = null
     await refresh()
     emit('decided')
@@ -83,6 +90,7 @@ async function decide() {
           {{ a.about }}
         </p>
         <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+          <dt class="text-muted">Sells</dt><dd>{{ KIND_WORDS[a.kind].label }}</dd>
           <dt class="text-muted">Where</dt><dd>{{ a.area }}</dd>
           <dt class="text-muted">Business</dt><dd>{{ a.businessType ? BUSINESS_WORDS[a.businessType] : '' }}<template v-if="a.registrationNumber">, {{ a.registrationNumber }}</template></dd>
           <dt class="text-muted">Tourism licence</dt>
@@ -109,14 +117,22 @@ async function decide() {
       </ul>
     </div>
 
-    <UModal :open="!!deciding" :title="deciding ? reopening ? 'Open it again?' : TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
+    <UModal :open="!!deciding" :title="deciding ? reopening ? 'Open it again?' : deciding.action === 'approve' && isCreator ? 'Make them a partner?' : TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
       <template #body>
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
             <p class="text-sm">
-              They can publish what they sell straight away. 82Brands takes their guests' money, and the payout list doesn't pay a host for its own stays and experiences yet: agree how you'll pay them before you approve.
+              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money, and the payout list doesn\'t pay a host for its own stays and experiences yet: agree how you\'ll pay them before you approve.' }}
             </p>
-            <UCheckbox v-for="c in APPROVAL_CHECKS" :key="c.key" v-model="checks[c.key]" :name="`check-${c.key}`" :label="c.label" />
+            <template v-if="isCreator">
+              <UFormField label="The host they'll work with" name="host">
+                <USelect v-model="hostId" :items="data.hosts.map(h => ({ value: h.id, label: h.name }))" placeholder="Choose a host" class="w-full" />
+              </UFormField>
+              <UFormField label="What they are" name="partner-type">
+                <USelect v-model="partnerType" :items="TYPE_ITEMS" class="w-full" />
+              </UFormField>
+            </template>
+            <UCheckbox v-for="c in APPROVAL_CHECKS" :key="c.key" v-model="checks[c.key]" :name="`check-${c.key}`" :label="isCreator ? c.creator : c.host" />
           </template>
           <UFormField :label="deciding?.action === 'approve' ? 'A note to them (optional)' : deciding?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="decision-note" help="They read this in the back office and by email.">
             <UTextarea v-model="note" :rows="3" maxlength="1000" class="w-full" />

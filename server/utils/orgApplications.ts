@@ -1,23 +1,23 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
-import { file, member, organization, orgApplication, user as userTable } from '../database/schema'
-import { applicationProblems, APPLICATION_WORDS, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
+import { file, member, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
+import { D9_SCALE } from '../database/schema/organization'
+import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
 import { attentionRecipients } from '../../layers/booking/server/utils/attention'
-import { receiptSettings } from '../../layers/booking/shared/utils/receipt'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
-import { resendInstance } from './drivers'
+import { emailAboutOrg, ownersAndAdmins } from './orgEmail'
 import { setOrgKinds } from './orgKinds'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem } from './plainText'
-import { safeSubject, sendStatus } from './outbox'
 
 /**
  * Businesses that sign themselves up (#68, D291). Signing up makes an
  * organisation that is nothing yet: no host, no partner. Its owners and
  * admins fill in an application, 82Brands reviews it in System →
  * Organisations, and only an approval makes it a host (`setOrgKinds()`), which
- * is what every host route checks. Fails closed: any other state has no access.
+ * is what every host route checks. A guide, cook or maker (#138, D292) becomes
+ * a partner of the host 82Brands chooses. Fails closed: any other state has no access.
  */
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -77,7 +77,7 @@ export async function refuseWhileApplying(orgId: string) {
 /** As its own members read it */
 export function applicationView(a: ApplicationRow) {
   return {
-    kind: a.kind,
+    kind: a.kind as ApplicationKind,
     status: a.status as ApplicationStatus,
     businessType: a.businessType as ApplicationFields['businessType'],
     registrationNumber: a.registrationNumber,
@@ -102,11 +102,16 @@ export async function saveApplication(orgId: string, fields: ApplicationFields) 
     if (!f) throw fail(400, 'Choose the licence from your own Files.')
   }
   // The status is checked again in the write: it may have been sent from another tab
-  const [saved] = await db.update(orgApplication).set({
-    ...fields,
-    registrationNumber: fields.businessType === 'registered' ? fields.registrationNumber : null,
-    licenceFileId: fields.licence === 'have' ? fields.licenceFileId : null
-  }).where(and(eq(orgApplication.organizationId, orgId), inArray(orgApplication.status, ['draft', 'changes']))).returning()
+  const saved = await db.transaction(async (tx) => {
+    const [a] = await tx.update(orgApplication).set({
+      ...fields,
+      registrationNumber: fields.businessType === 'registered' ? fields.registrationNumber : null,
+      licenceFileId: fields.licence === 'have' ? fields.licenceFileId : null
+    }).where(and(eq(orgApplication.organizationId, orgId), inArray(orgApplication.status, ['draft', 'changes']))).returning()
+    // It hasn't joined as anything yet: what it joins as follows the application until 82Brands approves it, then never changes (D25)
+    if (a) await tx.update(organization).set({ joinedAs: a.kind === 'creator' ? 'partner' : 'host' }).where(eq(organization.id, orgId))
+    return a
+  })
   if (!saved) throw await notEditable(orgId)
   return applicationView(saved)
 }
@@ -128,7 +133,7 @@ export async function submitApplication(org: { id: string, name: string, slug: s
   })
   if (!row) throw await notEditable(org.id)
   await logAuditEvent({ userId, category: 'organization', action: 'application.submitted', targetType: 'organization', targetId: org.id, status: 'success', details: JSON.stringify({ kind: row.kind }) })
-  await email(attentionRecipients(), `${org.name} applied to sell on the site`, [`${org.name} has sent its application to become a ${row.kind}.`, '', 'Read it in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: org.id, action: 'application.platform_told' })
+  await emailAboutOrg(attentionRecipients(), `${org.name} applied to sell on the site`, [`${org.name} has sent its application to become a ${row.kind === 'creator' ? 'partner' : 'host'}.`, '', 'Read it in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: org.id, action: 'application.platform_told' })
   return applicationView(row)
 }
 
@@ -142,15 +147,21 @@ export async function applicationsToReview() {
   return rows.map(r => ({ id: r.a.organizationId, name: r.name, slug: r.slug, signedUpAt: r.createdAt.toISOString(), licenceFile: r.licenceFile, ...applicationView(r.a) }))
 }
 
-export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string } | { action: 'changes' | 'decline', note: string }
+export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string, hostId?: string, partnerType?: string } | { action: 'changes' | 'decline', note: string }
 
-/** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes the organisation a host */
+/** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes it a host, or a partner of the host chosen */
 export async function decideApplication(orgId: string, d: Decision, readAt: string | null, by: string) {
   const status: ApplicationStatus = d.action === 'approve' ? 'approved' : d.action === 'changes' ? 'changes' : 'declined'
   const db = getAdminDB()
   const [org] = await db.select({ id: organization.id, name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  // A guide, cook or maker sells through a host: 82Brands says which (#138, D292)
+  const kind = ((await applicationOf(orgId))?.kind ?? 'host') as ApplicationKind
+  const [through] = d.action === 'approve' && kind === 'creator' && d.hostId
+    ? await db.select({ id: organization.id }).from(organization).where(and(eq(organization.id, d.hostId), eq(organization.isHost, true))).limit(1)
+    : []
+  if (d.action === 'approve' && kind === 'creator' && !through) throw fail(400, 'Choose the host they\'ll work with')
   const [row] = await db.update(orgApplication).set({ status, decisionNote: d.note?.trim() || null, decidedBy: by, decidedAt: new Date() })
-    .where(and(eq(orgApplication.organizationId, orgId),
+    .where(and(eq(orgApplication.organizationId, orgId), eq(orgApplication.kind, kind),
       // Only the one that was read: a business may have sent another since. One declined can be opened again for a change
       or(and(eq(orgApplication.status, 'submitted'), sql`date_trunc('milliseconds', ${orgApplication.submittedAt}) = ${readAt}::timestamptz`), d.action === 'changes' ? eq(orgApplication.status, 'declined') : undefined))).returning()
   if (!row || !org) {
@@ -160,32 +171,22 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
   }
   if (status === 'approved') {
     try {
-      await setOrgKinds(orgId, { isHost: true }, by, 'application approved')
+      if (through && d.action === 'approve') {
+        // The same agreement terms as a partner 82Brands adds by hand (partners/index.post.ts); each rate is the one they send in writing
+        await db.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active' }).onConflictDoNothing({ target: partnerProfile.organizationId })
+        await db.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: D9_SCALE, ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
+        await setOrgKinds(orgId, { isPartner: true }, by, 'application approved')
+      }
+      else await setOrgKinds(orgId, { isHost: true }, by, 'application approved')
     }
     catch (err) {
-      // Never approved without being a host: back to waiting, to decide again
+      // Never approved without being a host or partner: back to waiting, to decide again
       await db.update(orgApplication).set({ status: 'submitted', decidedAt: null, decidedBy: null }).where(eq(orgApplication.id, row.id))
       throw err
     }
   }
   await logAuditEvent({ userId: by, category: 'organization', action: `application.${status}`, targetType: 'organization', targetId: orgId, status: 'success', details: JSON.stringify({ kind: row.kind, ...(d.action === 'approve' ? { checked: APPROVAL_CHECKS.map(c => c.key) } : {}) }) })
-  const owners = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-    .where(and(eq(member.organizationId, orgId), inArray(member.role, ['owner', 'admin'])))).map(m => m.email)
-  const w = APPLICATION_WORDS[status]
-  await email(owners, `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
+  const w = applicationWords(kind, status)
+  await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
   return { status }
-}
-
-/** One email through the outbox (D88); a failure is kept in the audit log and never undoes what happened. No address is logged */
-async function email(to: string[], subject: string, lines: string[], o: { orgId: string, action: string }) {
-  const s = receiptSettings()
-  let status = 'no_address'
-  if (to.length && s.missing.length) status = 'not_configured'
-  else if (to.length) {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to, subject: subject.slice(0, 150), text: lines.join('\n').replaceAll('{base}', s.base) })
-      .catch((err: Error) => ({ data: null, error: { message: err.message } }))
-    status = sendStatus(res as { data?: unknown, error?: unknown })
-    if (status === 'failure') console.error(`[applications] email refused: ${safeSubject(String((res.error as { message?: string } | null)?.message ?? ''))}`)
-  }
-  await logAuditEvent({ category: 'organization', action: o.action, targetType: 'organization', targetId: o.orgId, status: status === 'success' || status === 'held' ? 'success' : 'failure', details: JSON.stringify({ email: status }) })
 }

@@ -5,7 +5,11 @@
  */
 export type ApplicationStatus = 'draft' | 'submitted' | 'changes' | 'approved' | 'declined'
 
+/** A host runs its own place and guests; a creator (#138, D292) guides, cooks or makes, and sells through a host as its partner */
+export type ApplicationKind = 'host' | 'creator'
+
 export interface ApplicationFields {
+  kind: ApplicationKind
   businessType: 'person' | 'registered' | null
   registrationNumber: string | null
   about: string | null
@@ -54,13 +58,25 @@ export const APPLICATION_WORDS: Record<ApplicationStatus, { label: string, title
   declined: { label: 'Declined', title: 'We can\'t take this on', text: 'Our note says why. Write to us if something has changed: we can open it again.', color: 'error' }
 }
 
+/** The same, for a guide, cook or maker (#138) */
+const CREATOR_WORDS: Partial<typeof APPLICATION_WORDS> = {
+  draft: { ...APPLICATION_WORDS.draft, title: 'Tell us about what you do', text: 'Fill in your application and send it. 82Brands reads every one before anyone can sell.' },
+  approved: { label: 'Approved', title: 'You\'re a partner', text: 'Open Your experiences, write your first one and send it to your host.', color: 'success' }
+}
+export const applicationWords = (kind: ApplicationKind, status: ApplicationStatus) => (kind === 'creator' ? CREATOR_WORDS[status] : undefined) ?? APPLICATION_WORDS[status]
+
+export const KIND_WORDS = {
+  host: { label: 'My own place or business', text: 'I run it and look after my own guests: a stay, a farm, a boat company.' },
+  creator: { label: 'What I guide, cook or make', text: 'A host sells it with their stays and trips, and I\'m paid for each one.' }
+} as const
+
 export const LICENCE_WORDS = { have: 'Has one', applied: 'Applied, waiting', none: 'None' } as const
 export const BUSINESS_WORDS = { person: 'A person, not registered', registered: 'A registered business' } as const
 
 /** What 82Brands confirms before it approves; every one is needed, and each is kept in the audit log */
 export const APPROVAL_CHECKS = [
-  { key: 'identity', label: 'I spoke to the contact and know who runs this business' },
-  { key: 'licence', label: 'It holds the licences it needs for what it wants to sell, or needs none' },
-  { key: 'agreement', label: 'It has signed our agreement, which says how and when we pay it' }
+  { key: 'identity', host: 'I spoke to the contact and know who runs this business', creator: 'I spoke to them and saw their ID' },
+  { key: 'licence', host: 'It holds the licences it needs for what it wants to sell, or needs none', creator: 'They hold the licences they need for what they want to sell, or need none' },
+  { key: 'agreement', host: 'It has signed our agreement, which says how and when we pay it', creator: 'They\'ve signed our partner agreement' }
 ] as const
 export type ApprovalCheck = typeof APPROVAL_CHECKS[number]['key']

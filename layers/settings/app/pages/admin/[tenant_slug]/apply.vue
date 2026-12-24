@@ -5,7 +5,7 @@
  * when nothing is missing, read only while it is being reviewed.
  * docs/manual/33-signing-up-to-sell.md
  */
-import { ABOUT_MIN, APPLICATION_LIMITS as MAX, APPLICATION_WORDS, applicationProblems, canEditApplication, type ApplicationFields, type ApplicationStatus } from '../../../../../shared/shared/utils/orgApplication'
+import { ABOUT_MIN, APPLICATION_LIMITS as MAX, applicationProblems, applicationWords, canEditApplication, KIND_WORDS, type ApplicationKind, type ApplicationFields, type ApplicationStatus } from '../../../../../shared/shared/utils/orgApplication'
 
 interface Application extends ApplicationFields { status: ApplicationStatus, submittedAt: string | null, decisionNote: string | null, decidedAt: string | null, canEdit: boolean }
 
@@ -15,16 +15,17 @@ const toast = useToast()
 const { refresh: refreshProfile } = useOrgProfile()
 const { data, error } = await useFetch<Application>('/api/org/application', { query: computed(() => ({ slug: slug.value })) })
 
-const KEYS = ['about', 'area', 'businessType', 'registrationNumber', 'licence', 'licenceFileId', 'contactName', 'contactPhone'] as const
-const form = reactive({ about: '', area: '', businessType: undefined as 'person' | 'registered' | undefined, registrationNumber: '', licence: undefined as 'have' | 'applied' | 'none' | undefined, licenceFileId: undefined as string | undefined, contactName: '', contactPhone: '' })
+const KEYS = ['kind', 'about', 'area', 'businessType', 'registrationNumber', 'licence', 'licenceFileId', 'contactName', 'contactPhone'] as const
+const form = reactive({ kind: 'host' as ApplicationKind, about: '', area: '', businessType: undefined as 'person' | 'registered' | undefined, registrationNumber: '', licence: undefined as 'have' | 'applied' | 'none' | undefined, licenceFileId: undefined as string | undefined, contactName: '', contactPhone: '' })
 const fill = (a: ApplicationFields) => {
   for (const k of KEYS) Object.assign(form, { [k]: a[k] ?? (['businessType', 'licence', 'licenceFileId'].includes(k) ? undefined : '') })
 }
 if (data.value) fill(data.value)
 
 const editable = computed(() => !!data.value?.canEdit && canEditApplication(data.value.status))
-const w = computed(() => APPLICATION_WORDS[data.value?.status ?? 'draft'])
+const w = computed(() => applicationWords(editable.value ? form.kind : data.value?.kind ?? 'host', data.value?.status ?? 'draft'))
 const asFields = (): ApplicationFields => ({
+  kind: form.kind,
   about: form.about.trim() || null,
   area: form.area.trim() || null,
   businessType: form.businessType ?? null,
@@ -120,7 +121,10 @@ async function send() {
 
         <form class="flex flex-col gap-5" @submit.prevent="send">
           <fieldset :disabled="!editable" class="flex flex-col gap-5">
-            <UFormField label="What would you like to sell?" name="about" :help="`At least ${ABOUT_MIN} characters. What guests do, how many at a time, and how long you've done it.`" :error="problem('about')">
+            <UFormField label="What will you sell?" name="kind">
+              <URadioGroup v-model="form.kind" :disabled="!editable" :items="[{ value: 'host', label: KIND_WORDS.host.label, description: KIND_WORDS.host.text }, { value: 'creator', label: KIND_WORDS.creator.label, description: KIND_WORDS.creator.text }]" />
+            </UFormField>
+            <UFormField :label="form.kind === 'creator' ? 'What do you guide, cook or make?' : 'What would you like to sell?'" name="about" :help="`At least ${ABOUT_MIN} characters. What guests do, how many at a time, and how long you've done it.`" :error="problem('about')">
               <UTextarea v-model="form.about" :rows="5" :maxlength="MAX.about" class="w-full" />
             </UFormField>
             <UFormField label="Where?" name="area" help="Town and region" :error="problem('area')">
@@ -132,7 +136,7 @@ async function send() {
             <UFormField v-if="form.businessType === 'registered'" label="Registration number" name="registration-number" :error="problem('registrationNumber')">
               <UInput v-model="form.registrationNumber" :maxlength="MAX.registrationNumber" autocomplete="off" class="w-full" />
             </UFormField>
-            <UFormField label="Do you have a Ghana Tourism Authority licence?" name="licence" :error="problem('licence')">
+            <UFormField label="Do you have a Ghana Tourism Authority licence?" name="licence" :help="form.kind === 'creator' ? 'Tour guides need one. If you cook or make things, you may not.' : undefined" :error="problem('licence')">
               <URadioGroup v-model="form.licence" :disabled="!editable" :items="[{ label: 'Yes', value: 'have' }, { label: 'I\'ve applied', value: 'applied' }, { label: 'No', value: 'none' }]" />
             </UFormField>
             <UFormField v-if="form.licence === 'have'" label="The licence" name="licence-file" :error="problem('licenceFileId')">
@@ -150,7 +154,7 @@ async function send() {
             <UFormField label="Who should we talk to?" name="contact-name" :error="problem('contactName')">
               <UInput v-model="form.contactName" :maxlength="MAX.contactName" autocomplete="name" class="w-full" />
             </UFormField>
-            <UFormField label="Their phone number" name="contact-phone" help="We ring every business before it can sell. Guests never see this." :error="problem('contactPhone')">
+            <UFormField label="Their phone number" name="contact-phone" help="We ring everyone before they can sell. Guests never see this." :error="problem('contactPhone')">
               <UInput v-model="form.contactPhone" type="tel" :maxlength="MAX.contactPhone" autocomplete="tel" class="w-full" />
             </UFormField>
           </fieldset>

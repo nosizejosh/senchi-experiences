@@ -17,6 +17,6 @@ export default defineEventHandler(async (event) => {
     myRole: role,
     hostRequest: request ? { id: request.id, status: request.status, createdAt: request.createdAt, decidedAt: request.decidedAt } : null,
     /** A business that signed itself up: where its application stands (#68, D291); null for the rest */
-    application: application ? { status: application.status } : null
+    application: application ? { status: application.status, kind: application.kind } : null
   }
 })

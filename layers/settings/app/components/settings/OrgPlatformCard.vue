@@ -67,7 +67,7 @@ async function askToHost() {
         <span class="text-muted">Partner since</span> {{ fmt(profile.partnerSince) }}.
       </p>
       <p v-if="profile.application && profile.application.status !== 'approved'">
-        <span class="text-muted">Application:</span> {{ APPLICATION_WORDS[profile.application.status].label }}.
+        <span class="text-muted">Application:</span> {{ applicationWords(profile.application.kind, profile.application.status).label }}.
         <ULink :to="`/admin/${profile.slug}/apply`" class="font-medium text-primary underline">Open it</ULink>
       </p>
       <p v-if="profile.myRole" class="text-muted">Your role here: {{ profile.myRole }}</p>

@@ -6,6 +6,7 @@ import { requireOrgAccess } from '../../../utils/orgKinds'
 const text = (max: number) => z.string().trim().max(max).nullable().transform(v => v || null)
 const body = z.object({
   slug: z.string().min(1).max(80),
+  kind: z.enum(['host', 'creator']),
   businessType: z.enum(['person', 'registered']).nullable(),
   registrationNumber: text(MAX.registrationNumber),
   about: text(MAX.about),
