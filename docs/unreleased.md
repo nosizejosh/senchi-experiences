@@ -166,21 +166,20 @@ How to write it:
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
-- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new); AL (AL11 new); H (H4), R, T, U, W, Y, AM (AM1, AM5, AM9) changed
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3, H7 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
 - [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)
+- [Senchi test plan: back office](test-plans/back-office.md): O, P, Q (new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1, T6, T8 changed); A, B, J, K, O (the studio is now F5a, with new amounts)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): A (changed)
+- [Senchi test plan: files and trust](test-plans/files-and-trust.md): H (new)
+- [Senchi test plan: motion and media](test-plans/motion-media.md): G (new)
+- [Senchi test plan: near you](test-plans/near-you.md): F (new); A, D (changed)
+- [Senchi test plan: groups](test-plans/groups.md): O (new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): A, B, C, D, E, F, G (new)
-
-**Retest**
-- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new)
-- [Senchi test plan: back office](test-plans/back-office.md): P (new)
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): A (new; the rest need WhatsApp on)
 - [Senchi test plan: host brand](test-plans/host-brand.md): A, B, C (new)
 - [Senchi test plan: treasure trails and Look around](test-plans/trails.md): A, B, C, D, E, F, G, H (new)
-- [Senchi test plan: near you](test-plans/near-you.md): A
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), R, W
-- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new)
-- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new), F (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), R, T, U, W, AL
-- [Senchi test plan: bookings and payments](test-plans/booking-payment.md): A, J, K, O
-- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B
+- [Senchi test plan: channels](test-plans/channels.md): A, B, C, D, F (new)
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B (changed: F2's prices)
