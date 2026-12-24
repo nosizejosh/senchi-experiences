@@ -76,7 +76,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - **The planner's lists (#641, D291):** `POST /api/plan/company-prices` (`{ company, date }` → `{ prices: { slug: pesewas } }`, the link's host's published products on the card that day) feeds `useCompanyPrices()`, which the swap and add sheets and the Keep or skip cards read; `POST /api/stays/suggest` is the GET plus `company` and passes the card to `stayOptions()` (`agreed`), so stays are ranked and priced at it. The token goes only in a body.
 - **Pages:** `/c/[token]` (guest, `noindex`) checks the link with `GET /api/company-links/:token` (name and last day only, 30 a minute per address) and keeps it on the phone; the planner (`plan/[theme]/index.vue`, `ideas.vue`) sends it, not for a group's shared plan. The company page's **Booking link** card makes and ends it.
 - **Routes:** `POST`/`DELETE /api/host/:slug/companies/:id/link` (owners, admins, sys-admins).
-- **Checks:** `scripts/company-link-check.mjs` (smoke step "Company booking links", money group), `tests/unit/booking/company-link.test.ts`, the link lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+- **Checks:** `scripts/company-link-check.mjs` (smoke step "Company booking links", company group), `tests/unit/booking/company-link.test.ts`, the link lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
 
 ## Emailing an invoice (D255, #584)
 
@@ -92,7 +92,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 - **Server:** `layers/booking/server/utils/credit.ts`. `confirmOnCredit()` locks the booking, then the company (`for update`, so two bookings can't use the same credit), checks `creditRefusal()` with `creditOwed()` (the company's other bookings on credit, less what they received), checks the total staff saw, takes the places with `takePlaces()` (from `settleCharge.ts`), accepts the lines, starts a partner's clock, and sets `confirmed` or `awaiting_partner` with `credit_due_on` as `balance_due_date` too, so Today and the late alerts follow it. `recordTransfer()` and `reverseTransfer()` work under the booking's lock and move it to `paid` and back. `mustBeHosts()` answers 404 for another host's booking, company or transfer before any role or two-step check.
 - **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).
 - **Routes:** `PUT /api/host/:slug/companies/:id/credit` (sys-admin, two-step), `POST /api/host/:slug/bookings/:code/credit` (owners and admins, two-step, `confirm: true`, `expectPesewas`), `POST /api/host/:slug/bookings/:code/transfers` (sys-admin, two-step, `seen: true`), `POST /api/host/:slug/transfers/:id/reverse` (sys-admin, two-step, a reason).
-- **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", money group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+- **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", company group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
 
 ## Reminders to a company on credit (D292, #633)
 
