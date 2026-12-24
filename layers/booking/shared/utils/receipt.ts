@@ -33,6 +33,10 @@ export interface ReceiptInput {
   balanceDueDate?: string | null
   /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
   goingBack?: 'late_payment' | 'overpaid' | null
+  /** How much of it goes back, when that is only a part (#632, D284) */
+  goingBackPesewas?: number | null
+  /** The booking was cancelled on credit and this is towards its charge (#632, D284): `totalPesewas` is then the charge */
+  cancellationCharge?: boolean
   /**
    * A team budget's booking (#103, D220): the company's receipt says what it
    * paid for (up to the allowance for each person); a team member's says
@@ -81,6 +85,9 @@ export function ghanaDate(d: Date | string): string {
 
 const CHANNELS: Record<string, string> = { mobile_money: 'mobile money', card: 'card', bank: 'bank', bank_transfer: 'bank transfer', ussd: 'USSD', gift_card: 'gift card' }
 
+/** Only a part of the payment goes back */
+const isPart = (r: ReceiptInput) => r.goingBackPesewas != null && r.goingBackPesewas < r.amountPesewas
+
 export function receiptMessage(r: ReceiptInput): { subject: string, text: string } {
   const lines: string[] = []
   if (r.kind === 'payment') {
@@ -91,13 +98,16 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     lines.push(`Reference: ${r.reference}`)
     if (r.team) lines.push(...teamText(r.team, r.amountPesewas))
     const net = r.paidPesewas - r.refundedPesewas
-    if (r.goingBack) {
+    if (r.goingBack && isPart(r)) {
+      lines.push('', `${r.cancellationCharge ? 'The booking was cancelled, and this was more than its cancellation charge' : 'This was more than the booking needed'}, so ${cedis(r.goingBackPesewas!)} of this payment is being refunded. You will get another email when it is on its way.`)
+    }
+    else if (r.goingBack) {
       lines.push('', r.goingBack === 'late_payment'
         ? 'This booking had already ended, so this payment is being refunded in full. You will get another email when it is on its way.'
         : 'This was more than the booking needed, so this payment is being refunded in full. You will get another email when it is on its way.')
     }
     else if (r.totalPesewas != null) {
-      lines.push(`Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
+      lines.push(r.cancellationCharge ? `The booking was cancelled. Paid of its cancellation charge: ${cedis(net)} of ${cedis(r.totalPesewas)}` : `Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
       const left = r.totalPesewas - net
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
       lines.push(...taxText(r))
@@ -176,10 +186,11 @@ export function receiptSms(r: ReceiptInput): string {
   }
   else {
     body = `${ghs(r.amountPesewas)} paid for ${r.code}${r.team ? (r.team.payer === 'company' ? ` by ${r.team.company.slice(0, 30)} for the team` : `, your part beyond ${r.team.company.slice(0, 30)}'s allowance`) : ''}, ref ${r.reference}.`
-    if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
+    if (r.goingBack && isPart(r)) body += ` ${ghs(r.goingBackPesewas!)} of it is being refunded.`
+    else if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
     else if (r.totalPesewas != null) {
       const left = r.totalPesewas - net
-      body += ` Paid ${ghs(net)} of ${ghs(r.totalPesewas)}.`
+      body += r.cancellationCharge ? ` Paid ${ghs(net)} of the ${ghs(r.totalPesewas)} cancellation charge.` : ` Paid ${ghs(net)} of ${ghs(r.totalPesewas)}.`
       if (left > 0 && r.balanceDueDate) body += ` ${ghs(left)} due by ${ghanaDate(r.balanceDueDate)}.`
     }
   }

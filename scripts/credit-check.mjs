@@ -223,6 +223,7 @@ try {
   rulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.reminders'`)).rows[0]?.value ?? null
   // From midnight, so the check runs at any hour; the rest as the defaults
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.reminders', '{"companyFrom": 0}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"companyFrom": 0}'`)
+  await sleep(16_000) // the server keeps its rules 15 s: without this the check below could pass because it is still before 08:00
   const reminders = async code => (await db.query('SELECT credit_reminders AS r FROM booking WHERE code = $1', [code])).rows[0].r
   /** Waits for `ok`, at most 150 s (the job runs each minute, and a process keeps its rules 15 s) */
   const until = async (code, ok) => {
@@ -243,10 +244,11 @@ try {
   await due(a.code, 7)
   await due(c.code, 7, 0)
   check(await runs() && await reminders(c.code) === null, 'none on the day it went on credit')
-  await due(c.code, 7)
+  // Two days before, not seven: a booking put on credit late still gets its first (short terms, or a setting raised meanwhile)
+  await due(c.code, 2)
   let rem = await until(c.code, x => x?.before)
   s = await owner('GET', `${B}/bookings/${c.code}`)
-  check(rem?.before?.status === 'not_sent' && rem.before.why === 'no_billing_email' && s.json?.credit?.reminders?.[0] === 'Reminder before the due day not sent: the company has no billing email.', `a week before, with no billing email: not sent, and the card says why (${JSON.stringify(s.json?.credit?.reminders)})`)
+  check(rem?.before?.status === 'not_sent' && rem.before.why === 'no_billing_email' && s.json?.credit?.reminders?.[0] === 'Reminder before the due day not sent: the company has no billing email.', `before the due day, with no billing email: not sent, and the card says why (${JSON.stringify(s.json?.credit?.reminders)})`)
   await db.query('UPDATE corporate_account SET billing_email = $1 WHERE id = $2', [`credit-hr-${suffix}@acme.example`, accountId])
   await db.query(`UPDATE booking SET credit_reminders = jsonb_set(credit_reminders, '{before,at}', to_jsonb((now() - interval '61 minutes')::text)) WHERE code = $1`, [c.code])
   rem = await until(c.code, x => x?.before?.status === 'held')

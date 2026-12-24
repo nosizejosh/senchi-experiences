@@ -83,9 +83,9 @@ async function onCredit() {
   return { ...b, inv }
 }
 /** Paystack takes a charge and tells the server */
-async function paid(reference, amount) {
+async function paid(reference, amount, paidAt) {
   const id = paystack.state.nextId++
-  paystack.state.charges.set(reference, { amount, status: 'success', id })
+  paystack.state.charges.set(reference, { amount, status: 'success', id, ...(paidAt ? { paidAt } : {}) })
   await notify(H, sk, 'charge.success', { id, reference, amount, currency: 'GHS', status: 'success' })
   eventKeys.push(`charge.success:${id}`)
   await handled(db, `charge.success:${id}`, 80)
@@ -130,6 +130,17 @@ try {
   let s = await view(hand.code)
   check(r.status === 200 && s.status === 'cancelled' && s.credit?.chargePesewas == null && s.invoices.length === 1 && s.invoices[0].paid.state === 'ended', `cancelled; no charge is invoiced, and the trip's invoice says the booking ended (${r.status}, ${s.invoices?.[0]?.paid?.state})`)
 
+  const hand2 = await onCredit()
+  await transfer(hand2.code, 1_000_000, 'GCB IN 0')
+  const handPay = await admin('POST', `/api/bookings/${hand2.code}/pay`, { token: hand2.token }, `10.95.2.${++ip}`)
+  await paid(handPay.json.reference, 584_000)
+  p = await preview(hand2.code)
+  check(p?.refundPesewas === 0 && p.credit.backPesewas === TOTAL - HALF && p.credit.leftPesewas === 0, `by bank and by card: Finance is told all that is over, GH₵7,920, not only the transfers above the charge (${p?.credit?.backPesewas})`)
+  r = await cancel(hand2.code, { why: 'full_refund', reason: 'The boat operator stopped the day', expectRefundPesewas: 584_000 })
+  await refundsDone(hand2.code)
+  s = await view(hand2.code)
+  check(r.status === 200 && s.status === 'refunded' && s.credit.backPesewas === 0, `and by hand a booking whose card payment went back is refunded, as before this setting (${s.status})`)
+
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
   await sleep(16_000)
 
@@ -160,8 +171,8 @@ try {
   check(owed.n === 1 && owed.pesewas === 350_000 && handOwed.n === 0, `its partner is owed what its terms keep, half of GH₵7,000 (${owed.pesewas}; ${handOwed.n} stops on the one settled by hand)`)
 
   console.log('== paying the charge')
-  r = await transfer(a.code, HALF + 1, 'GCB IN 1')
-  check(r.status === 409 && /more than is left to pay \(GH₵7,920\.00\)/.test(r.text), `never more than the charge (${r.status})`)
+  r = await transfer(a.code, TOTAL + 1, 'GCB IN 1')
+  check(r.status === 409 && /more than the trip had left to pay \(GH₵15,840\.00\)/.test(r.text), `never more than the trip had left (${r.status})`)
   r = await transfer(a.code, 200_000, 'GCB IN 1')
   check(r.status === 200 && r.json.leftPesewas === HALF - 200_000 && !r.json.paid, `GH₵2,000 by transfer: GH₵5,920 left (${r.json?.leftPesewas})`)
   const pay = await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.95.2.${++ip}`)
@@ -178,8 +189,12 @@ try {
   const b = await onCredit()
   const early = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.95.2.${++ip}`)
   await cancel(b.code, { expectChargePesewas: HALF })
-  await paid(early.json.reference, TOTAL)
+  // The payer comes back to the page as Paystack's notice lands: both settle the same payment, and its part goes back once
+  await Promise.all([paid(early.json.reference, TOTAL), ...[1, 2, 3].map(() => admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}&check=1`, undefined, `10.95.3.${++ip}`))])
+  await sleep(4000)
   let backs = await refundsDone(b.code)
+  const receipt = await one(`SELECT count(*)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [b.code])
+  check(receipt.n === 1, `one refund for it, however many times it is settled (${receipt.n})`)
   s = await view(b.code)
   check(early.json.amountPesewas === TOTAL && backs.join() === String(TOTAL - HALF) && s.status === 'cancelled' && s.credit.leftPesewas === 0, `GH₵15,840 came in for a charge of GH₵7,920: the other GH₵7,920 went back (${backs}, ${s.status})`)
 
@@ -194,6 +209,9 @@ try {
   backs = await refundsDone(c.code)
   s = await view(c.code)
   check(r.status === 200 && backs.join() === '584000' && s.status === 'cancelled' && s.credit.backPesewas === 208_000 && s.invoices.find(i => i.status === 'issued')?.paid.state === 'paid', `refunded by Paystack; still cancelled, not refunded, with GH₵2,080 to pay back; the charge is paid (${backs}, ${s.status}, ${s.credit?.backPesewas})`)
+  const raised = () => one(`SELECT status, amount_pesewas AS n FROM money_attention WHERE dedupe_key = $1`, [`transfer_back:${c.code}`])
+  let note = await raised()
+  check(note?.status === 'open' && note.n === 208_000, `what needs Josh lists it (${JSON.stringify(note)})`)
   r = await payback(c.code, { amountPesewas: 208_000 }, owner)
   check(r.status === 403 && /Only 82Brands/.test(r.text), `a host's owner can't record a payback (${r.status})`)
   await twoStep(false)
@@ -207,6 +225,8 @@ try {
   const both = await Promise.all([payback(c.code, { amountPesewas: 208_000 }), payback(c.code, { amountPesewas: 208_000 })])
   s = await view(c.code)
   check(both.map(x => x.status).sort().join() === '200,409' && s.credit.backPesewas === 0 && s.credit.leftPesewas === 0, `two at once record one; nothing left to pay back, and the charge is still paid (${both.map(x => x.status)}, ${s.credit?.backPesewas})`)
+  note = await raised()
+  check(note?.status === 'resolved', `and it leaves the list (${note?.status})`)
   const into = s.credit.transfers.find(t => t.direction === 'in')
   const out = s.credit.transfers.find(t => t.direction === 'out')
   r = await admin('POST', `${B}/transfers/${out.id}/reverse`, { reason: 'The bank sent it back' })
@@ -228,6 +248,21 @@ try {
   r = await admin('POST', `${B}/transfers/${s.credit.transfers.find(t => t.direction === 'in').id}/reverse`, { reason: 'Wrong booking' })
   check(r.status === 409 && /Reverse the payback first/.test(r.text), `the transfer in can't be reversed while its payback stands (${r.status})`)
   check(!!into, 'a transfer in keeps its direction')
+
+  console.log('== money that was on its way when it was cancelled')
+  const e = await onCredit()
+  await cancel(e.code, { expectChargePesewas: HALF })
+  r = await transfer(e.code, TOTAL, 'GCB IN 4')
+  s = await view(e.code)
+  check(r.status === 200 && s.credit.leftPesewas === 0 && s.credit.backPesewas === TOTAL - HALF && s.invoices.find(i => i.status === 'issued')?.paid.state === 'paid', `the whole trip's transfer, seen after: the charge is paid and GH₵7,920 is to be paid back (${r.status} ${s.credit?.backPesewas})`)
+  const f = await onCredit()
+  const opened = await admin('POST', `/api/bookings/${f.code}/pay`, { token: f.token }, `10.95.2.${++ip}`)
+  const justBefore = new Date().toISOString()
+  await cancel(f.code, { why: 'full_refund', reason: 'The boat operator stopped the day', expectChargePesewas: 0 })
+  await paid(opened.json.reference, TOTAL, justBefore)
+  backs = await refundsDone(f.code)
+  s = await view(f.code)
+  check(backs.join() === String(TOTAL) && s.status === 'refunded', `a checkout paid as it was cancelled in full: all of it goes back (${backs}, ${s.status})`)
   check((await one(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = ANY($1) AND details LIKE '%credit-cancel@%'`, [[...codes]])).n === 0, 'no contact in the history')
 }
 catch (err) {

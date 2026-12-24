@@ -287,8 +287,8 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <UCheckbox v-model="payback.sent" label="I have sent this from the account" />
           <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the payback" :loading="busy" :disabled="!payback.sent || !paybackPesewas || payback.reference.trim().length < 3" />
         </form>
-        <form v-if="canRecordTransfers && credit.leftPesewas > 0" class="space-y-2" @submit.prevent="recordTransfer">
-          <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.</p>
+        <form v-if="canRecordTransfers && (credit.leftPesewas > 0 || credit.chargePesewas != null)" class="space-y-2" @submit.prevent="recordTransfer">
+          <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.{{ credit.chargePesewas != null ? ' One that arrived before the cancellation counts too: what is above the charge is then to be paid back.' : '' }}</p>
           <div class="flex flex-wrap gap-2">
             <UFormField label="Amount, GH₵" name="transferAmount" class="grow">
               <UInput v-model="transfer.cedis" inputmode="decimal" class="w-full" />

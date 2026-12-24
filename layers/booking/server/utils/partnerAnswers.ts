@@ -8,6 +8,7 @@ import { refundPayment } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
+import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { auditCreditCancel, settleCreditCancel } from './corporate'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
@@ -85,7 +86,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     const toRefund = payments.filter(p => paymentNet(p, refunds).refundable > 0).map(p => p.id)
-    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled }
+    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled, transferBack: settled ? await transfersPesewas(tx, b!.id) : 0 }
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
@@ -100,6 +101,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
   }
   await logAuditEvent({ userId: by?.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, reason: result.reason }) })
   if (result.settled) await auditCreditCancel(result.code, result.settled, by?.userId ?? null)
+  if (result.transferBack > 0) await raiseTransferBack(result.code, result.transferBack)
   // After the commit, as for late payments: Paystack is called outside the lock; a failure is retried by the reconciliation (#312) or by hand
   const refunded: string[] = []
   for (const id of result.toRefund) {
@@ -113,7 +115,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but Paystack refused the refund: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${refunded.length ? `Refund started for ${refunded.join(', ')}.` : 'Nothing had been paid.'}` })
+  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${refunded.length ? `Refund started for ${refunded.join(', ')}.` : result.transferBack > 0 ? '' : 'Nothing had been paid.'}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}` })
   return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}` }
 }
 

@@ -13,7 +13,7 @@ import { outcomeOfCharge } from '../../shared/utils/settle'
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { refundPayment, type RefundReason } from './refundPayment'
+import { prepareRefund, refundPayment, sendRefund, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
@@ -148,6 +148,34 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
 
+type PaymentRow = typeof payment.$inferSelect
+type RefundRow = typeof paymentRefund.$inferSelect
+
+/** A payer's payments less what went back, or is on its way back */
+const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => payments.filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
+
+/**
+ * Sends back the part of a payment its booking can't keep, once (#632): the
+ * extra is worked out under the booking's lock and reserved there as a
+ * pending refund, so Paystack's notice and our own check of the same payment
+ * at the same moment send it once, never twice. A refund for a whole payment
+ * can't be made twice anyway; a part could. The amount sent, or 0.
+ */
+async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf: (tx: Tx, now: { bookingId: string, payments: PaymentRow[], refunds: RefundRow[] }) => Promise<number>): Promise<number> {
+  const prepared = await getAdminDB().transaction(async (tx) => {
+    const [pay] = await tx.select().from(payment).where(eq(payment.id, paymentId)).limit(1)
+    await tx.execute(sql`select id from booking where id = ${pay!.bookingId}::uuid for update`)
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, pay!.bookingId))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay!.bookingId))
+    if (refunds.some(r => r.paymentId === paymentId && r.status !== 'failed')) return null
+    const extra = Math.min(await extraOf(tx, { bookingId: pay!.bookingId, payments, refunds }), pay!.amountPesewas)
+    return extra > 0 ? prepareRefund(tx, paymentId, { amountPesewas: extra, reason }) : null
+  })
+  if (!prepared) return 0
+  await sendRefund(prepared, { reason })
+  return prepared.amount
+}
+
 /**
  * Gives a payment back in full when its booking can't keep it: a booking
  * that ended (expired, cancelled, refunded) keeps nothing, any other keeps
@@ -182,25 +210,32 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
   // Cancelled on credit (#632, D284): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
-  if (b!.status === 'cancelled' && b!.cancelChargePesewas) {
-    const extra = Math.min(money.netPesewas - money.refundPendingPesewas - b!.cancelChargePesewas, pay.amountPesewas)
-    if (extra <= 0) return null
-    await refundPayment(pay.id, { reason: 'overpaid', amountPesewas: extra })
-    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'overpaid', cancellationCharge: true }) })
-    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The booking was cancelled and owes only its cancellation charge, so ${(extra / 100).toFixed(2)} cedis of this payment was refunded (overpaid).` })
-    return { reason: 'overpaid' }
+  if (['cancelled', 'refunded'].includes(b!.status) && b!.cancelChargePesewas != null) {
+    const charge = b!.cancelChargePesewas
+    const reason: RefundReason = charge ? 'overpaid' : 'cancelled'
+    const extra = await refundExtraOnce(pay.id, reason, async (tx, now) => bookingMoney(now.payments, now.refunds).netPesewas - bookingMoney(now.payments, now.refunds).refundPendingPesewas + await transfersPesewas(tx, now.bookingId) - charge)
+    if (!extra) return null
+    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason, cancellationCharge: true }) })
+    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The booking was cancelled and owes ${charge ? 'only its cancellation charge' : 'nothing'}, so ${(extra / 100).toFixed(2)} cedis of this payment was refunded (${reason}).` })
+    return { reason }
   }
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
-  const ownExtra = payer ? overpaidBy(payer, payments.filter(p => p.payerId === payer.id).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))) : 0
+  const ownExtra = payer ? overpaidBy(payer, kept(payments, refunds, payer.id)) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
-  const partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
+  let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
-  await refundPayment(pay.id, { reason, ...(partial ? { amountPesewas: partial } : {}) })
+  if (partial) {
+    // Worked out again under the lock: a notice and a check of the same payment at once must not each send this part
+    const sent = await refundExtraOnce(pay.id, reason, async (_tx, now) => overpaidBy(payer!, kept(now.payments, now.refunds, payer!.id)))
+    if (!sent) return null
+    partial = sent
+  }
+  else await refundPayment(pay.id, { reason })
   await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
   const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its hold ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
   await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })

@@ -1,9 +1,10 @@
 /** Cancelling a booking on credit (#632, D284): what is charged, what goes back and how, and the invoice for it */
 import { describe, expect, it } from 'vitest'
-import { chargeDueOn, creditCancelMoney, owedInAll, paybackRefusal, transferRefusal } from '../../../layers/booking/shared/utils/credit'
+import { byHandMoney, chargeDueOn, creditCancelMoney, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack } from '../../../layers/booking/shared/utils/credit'
 import { chargeInvoice } from '../../../layers/booking/shared/utils/corporate'
 import { planCancel } from '../../../layers/booking/shared/utils/cancel'
 import { guestPayAmount, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
+import { receiptMessage, receiptSms } from '../../../layers/booking/shared/utils/receipt'
 import { statusAfterRefund } from '../../../layers/booking/shared/utils/settle'
 
 const money = (termsKeepPesewas: number, paystackPesewas: number, transfersPesewas: number) => creditCancelMoney({ termsKeepPesewas, paystackPesewas, transfersPesewas })
@@ -31,6 +32,16 @@ describe('the money of a cancellation on credit', () => {
       expect(m.leftPesewas === 0 || (m.refundPesewas === 0 && m.backPesewas === 0)).toBe(true)
     }
   })
+  it('by hand: Finance is told what is over after Paystack\'s own refund, not only the transfers above the charge', () => {
+    expect(byHandMoney({ termsKeepPesewas: 792_000, paystackPesewas: 584_000, transfersPesewas: 1_000_000, refundPesewas: 0 })).toMatchObject({ backPesewas: 792_000, leftPesewas: 0 })
+    expect(byHandMoney({ termsKeepPesewas: 792_000, paystackPesewas: 0, transfersPesewas: 200_000, refundPesewas: 0 })).toMatchObject({ backPesewas: 0, leftPesewas: 592_000 })
+    expect(byHandMoney({ termsKeepPesewas: 0, paystackPesewas: 200_000, transfersPesewas: 500_000, refundPesewas: 200_000 })).toMatchObject({ backPesewas: 500_000, leftPesewas: 0 })
+  })
+  it('what is still to be paid back by bank: what is above the charge, up to the transfers', () => {
+    expect(transfersToPayBack({ chargePesewas: 792_000, paystackPesewas: 0, transfersPesewas: 1_000_000 })).toBe(208_000)
+    expect(transfersToPayBack({ chargePesewas: 792_000, paystackPesewas: 792_000, transfersPesewas: 1_000_000 })).toBe(1_000_000) // the charge was paid by card, then the transfer was seen
+    expect(transfersToPayBack({ chargePesewas: null, paystackPesewas: 0, transfersPesewas: 1_000_000 })).toBe(0)
+  })
   it('the charge is what the terms keep, though nothing was paid', () => {
     const plan = planCancel({ why: 'guest', status: 'confirmed', tripDate: '2027-03-20', today: '2027-03-10', policy: [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }], lines: [{ amountPesewas: 1_584_000, status: 'accepted', refundTiers: null }], payments: [], totalPesewas: 1_584_000 })
     expect(plan).toMatchObject({ termsKeepPesewas: 792_000, keptPesewas: 0, refundPesewas: 0 })
@@ -48,12 +59,14 @@ describe('when it is due, and what may be recorded', () => {
     expect(owedInAll({ status: 'cancelled', totalPesewas: 1_584_000, cancelChargePesewas: null })).toBe(0)
     expect(owedInAll({ status: 'confirmed', totalPesewas: 1_584_000, cancelChargePesewas: null })).toBe(1_584_000)
   })
-  it('a transfer towards the charge; none on one settled by hand', () => {
+  it('a transfer up to what the trip had left, even above the charge; none on one settled by hand', () => {
     const t = { amountPesewas: 100_000, receivedOn: '2027-03-12', reference: 'GCB FT1' }
-    const b = { onCredit: true, status: 'cancelled', leftPesewas: 792_000 }
+    const b = { onCredit: true, status: 'cancelled', leftPesewas: 792_000, roomPesewas: 1_584_000 }
     expect(transferRefusal(t, { ...b, chargePesewas: 792_000 }, '2027-03-12')).toBeNull()
     expect(transferRefusal(t, { ...b, chargePesewas: null }, '2027-03-12')).toMatch(/nothing more is due/)
-    expect(transferRefusal(t, { ...b, chargePesewas: 0 }, '2027-03-12')).toMatch(/nothing more is due/)
+    expect(transferRefusal(t, { ...b, chargePesewas: 0 }, '2027-03-12')).toBeNull()
+    expect(transferRefusal({ ...t, amountPesewas: 1_584_000 }, { ...b, chargePesewas: 792_000 }, '2027-03-12')).toBeNull()
+    expect(transferRefusal({ ...t, amountPesewas: 1_584_001 }, { ...b, chargePesewas: 792_000 }, '2027-03-12')).toBe('That is more than the trip had left to pay (GH₵15,840.00).')
   })
   it('a payback up to what is owed back, once sent, with the bank\'s reference', () => {
     const t = { amountPesewas: 208_000, sentOn: '2027-03-12', reference: 'GCB OUT 1' }
@@ -79,6 +92,16 @@ describe('what the invoice and the booking page say', () => {
     expect(i.taxes.map(t => t.amountPesewas)).toEqual([103_305, 17_218])
     expect(i.netPesewas + 103_305 + 17_218).toBe(792_000)
     expect(i.note).toContain('was cancelled on 2027-03-19, 1 day before it')
+  })
+  it('its receipts name the charge, not the trip, and only the part that goes back', () => {
+    const r = { kind: 'payment' as const, appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://x.test/b', code: 'SNCH-ABC234', tripDate: '2027-03-20', amountPesewas: 792_000, reference: 'SNCH-ABC234-1', at: '2027-03-12', channel: 'mobile_money', paidPesewas: 792_000, refundedPesewas: 0, totalPesewas: 792_000, balanceDueDate: '2027-04-09', cancellationCharge: true }
+    expect(receiptMessage(r).text).toContain('Paid of its cancellation charge: GH₵7,920.00 of GH₵7,920.00')
+    expect(receiptMessage(r).text).not.toContain('Still to pay')
+    expect(receiptSms(r)).toContain('of the GHS 7,920.00 cancellation charge')
+    const over = { ...r, amountPesewas: 1_584_000, paidPesewas: 1_584_000, goingBack: 'overpaid' as const, goingBackPesewas: 792_000 }
+    expect(receiptMessage(over).text).toContain('so GH₵7,920.00 of this payment is being refunded')
+    expect(receiptMessage(over).text).not.toContain('refunded in full')
+    expect(receiptSms(over)).toContain('GHS 7,920.00 of it is being refunded')
   })
   it('the page asks for what is left of the charge, then says it is paid', () => {
     expect(guestPayAmount({ status: 'cancelled', totalPesewas: 1_584_000, depositPesewas: 0, netPesewas: 200_000, cancelCharge: { leftPesewas: 592_000 } })).toBe(592_000)

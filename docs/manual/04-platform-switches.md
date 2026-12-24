@@ -134,7 +134,7 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | A company with a booking on credit is reminded, before the due day | 7 days | 0 (never) to 30 days |
 | …and after the due day | 1 day | 0 (never) to 14 days |
 | …from this time of day (Ghana time) | 08:00 | 00:00 to 12:00, on the hour |
-| …and still up to this many days late | 3 days | 1 to 7 days |
+| …the one after the due day still up to this many days late | 3 days | 1 to 7 days |
 | A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
 | A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
 | The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |

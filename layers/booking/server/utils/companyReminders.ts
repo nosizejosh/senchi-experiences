@@ -21,12 +21,13 @@ const NOT_ASKED = ['cancelled', 'refunded', 'expired', 'paid', 'awaiting_partner
 
 /**
  * Every minute from the hour System → Reminders sets (08:00 by default):
- * a company with a booking on credit is emailed its invoice again a week
- * before the due day and the day after it, once each, while money is left
- * (#633, D283). Through the outbox (D88): held unless messages are live or
+ * a company with a booking on credit is emailed its invoice again before
+ * the due day and after it (7 days and 1 day by default), once each, while
+ * money is left (#633, D283). Through the outbox (D88): held unless messages are live or
  * the address is allowed. Each is claimed in `booking.credit_reminders`
  * under the booking's row before anything is sent, so two servers send one,
- * and one left `sending` by a crash is never sent again: a missed reminder
+ * and one left `sending` by a crash, or by an email service that gave no
+ * clear answer, is never sent again: a missed reminder
  * is better than two. Audited with the invoice and the result, never the
  * address; log lines carry booking codes only.
  */
@@ -50,6 +51,8 @@ export async function remindCompanies(now = new Date()): Promise<string[]> {
 
 /** A cancelled booking's charge is asked for like any booking on credit (#632, D284) */
 const chargeOpen = sql`(${booking.status} = 'cancelled' and ${booking.cancelChargePesewas} > 0)`
+/** An error that says the email was refused: with a status. None (the connection dropped) may mean it went */
+const refused = (e: unknown) => typeof (e as { statusCode?: unknown }).statusCode === 'number'
 
 const mayTry = (s: CompanyReminderState | undefined, now: Date) => !s || ((s.status === 'failed' || s.status === 'not_sent') && now.getTime() - Date.parse(s.at) >= RETRY_MS)
 
@@ -68,10 +71,10 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     const why: NotSentWhy | null = s.missing.length ? 'not_configured' : !a?.billingEmail ? 'no_billing_email' : !i ? 'no_invoice' : i.totalPesewas !== owedInAll(b) ? 'out_of_date' : null
     if (why) {
       await tx.update(booking).set({ creditReminders: mark({ status: 'not_sent', at: now.toISOString(), why, ...(i ? { invoice: i.number } : {}) }) as never }).where(eq(booking.id, b.id))
-      return { code: b.code, why, first: before?.why !== why }
+      return { code: b.code, why, first: before?.status !== 'not_sent' || before.why !== why }
     }
     await tx.update(booking).set({ creditReminders: mark({ status: 'sending', at: now.toISOString(), invoice: i!.number }) as never }).where(eq(booking.id, b.id))
-    return { code: b.code, orgId: b.organizationId, to: a!.billingEmail!, invoice: i!, dueOn: b.creditDueOn, why: null }
+    return { code: b.code, orgId: b.organizationId, to: a!.billingEmail!, invoice: i!, dueOn: b.creditDueOn, why: null, first: before?.status !== 'failed' }
   })
   if (!claim) return null
   const audit = (details: Record<string, unknown>, status = 'success') => logAuditEvent({ category: 'booking', action: 'invoice.reminded', targetType: 'booking', targetId: claim.code, status, details: JSON.stringify({ when: kind, ...details }) })
@@ -82,7 +85,8 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
   }
 
   const { invoice: i, dueOn } = claim as { invoice: { number: string, content: { buyer: { name: string }, seller: { name: string }, booking: { occasion: string, date: string }, cancellation?: true } }, dueOn: string }
-  let result: 'sent' | 'held' | 'failed' | 'not_sent' | 'paid'
+  let result: 'sent' | 'held' | 'failed' | 'not_sent' | 'paid' | 'unclear'
+  let asked = false
   try {
     const doc = await invoiceDocument({ orgId: claim.orgId!, number: i.number }, s.base)
     // Paid or voided since the claim: nothing to ask for
@@ -90,19 +94,22 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     else {
       const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, appName: s.appName, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
       const pdf = textPdf({ title: `Invoice ${i.number}`, lines: doc.lines, footer: doc.footer })
+      asked = true
       const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
-      result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_sent' : 'failed') : sendStatus(res) === 'held' ? 'held' : 'sent'
+      result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_sent' : refused(res.error) ? 'failed' : 'unclear') : sendStatus(res) === 'held' ? 'held' : 'sent'
     }
   }
   catch {
-    result = 'failed'
+    result = asked ? 'unclear' : 'failed'
   }
   // Nothing was owed: the claim comes off, so a transfer reversed within the days still gets its reminder
   if (result === 'paid') {
     await db.update(booking).set({ creditReminders: sql`${booking.creditReminders} - ${kind}::text` as never }).where(eq(booking.id, bookingId))
     return null
   }
-  await db.update(booking).set({ creditReminders: mark({ status: result, at: now.toISOString(), invoice: i.number, ...(result === 'not_sent' ? { why: 'not_configured' as const } : {}) }) as never }).where(eq(booking.id, bookingId))
-  await audit({ invoice: i.number, result }, result === 'failed' || result === 'not_sent' ? 'failure' : result === 'held' ? 'held' : 'success')
+  // No clear answer: the claim stays `sending`, so it is never sent twice
+  await db.update(booking).set({ creditReminders: mark({ status: result === 'unclear' ? 'sending' : result, at: now.toISOString(), invoice: i.number, ...(result === 'not_sent' ? { why: 'not_configured' as const } : {}) }) as never }).where(eq(booking.id, bookingId))
+  // One refused again and again is said once
+  if (result !== 'failed' || claim.first) await audit({ invoice: i.number, result }, result === 'failed' || result === 'not_sent' || result === 'unclear' ? 'failure' : result === 'held' ? 'held' : 'success')
   return result
 }

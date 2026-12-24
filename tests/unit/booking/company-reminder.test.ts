@@ -8,9 +8,9 @@ const b = { dueOn: '2027-03-20', onCreditOn: '2027-02-01' }
 const on = (day: string, rules: Partial<typeof D> = {}, booking = b) => companyReminderDue(booking, day, { ...D, ...rules } as typeof D)
 
 describe('which reminder is due', () => {
-  it('a week before and the day after, each up to 3 days late', () => {
+  it('from a week before until the day before; and from the day after, up to 3 days late', () => {
     expect(['2027-03-12', '2027-03-13', '2027-03-16', '2027-03-17', '2027-03-20', '2027-03-21', '2027-03-24', '2027-03-25'].map(d => on(d)))
-      .toEqual([null, 'before', 'before', null, null, 'after', 'after', null])
+      .toEqual([null, 'before', 'before', 'before', null, 'after', 'after', null])
   })
   it('the first never reaches the due day, however late it may be', () => {
     expect(['2027-03-18', '2027-03-19', '2027-03-20'].map(d => on(d, { companyBeforeDays: 2, companyCatchUpDays: 7 }))).toEqual(['before', 'before', null])
@@ -19,6 +19,10 @@ describe('which reminder is due', () => {
     const late = { dueOn: '2027-03-20', onCreditOn: '2027-03-14' }
     expect(on('2027-03-14', {}, late)).toBeNull()
     expect(on('2027-03-15', {}, late)).toBe('before')
+  })
+  it('short terms, or a setting raised once its day had passed, still get one before the due day (#633 review)', () => {
+    expect(on('2027-03-19', {}, { dueOn: '2027-03-20', onCreditOn: '2027-03-18' })).toBe('before')
+    expect(on('2027-03-12', { companyBeforeDays: 14 })).toBe('before')
   })
   it('0 turns each one off', () => {
     expect(on('2027-03-20', { companyBeforeDays: 0 })).toBeNull()
@@ -41,6 +45,13 @@ describe('what it says', () => {
     expect(m.text).toContain('we don\'t have the full payment yet')
     expect(m.text).toContain('already sent it by bank transfer')
     expect(m.text).not.toContain('Pay by mobile money')
+  })
+  it('one that never went says so only while it can still go', () => {
+    const at = '2027-03-13T08:00:00.000Z'
+    expect(companyReminderWords('before', { status: 'failed', at })).toBe('Reminder before the due day refused 2027-03-13; it is tried again.')
+    expect(companyReminderWords('before', { status: 'failed', at }, false)).toBe('Reminder before the due day refused 2027-03-13.')
+    expect(companyReminderWords('before', { status: 'not_sent', at, why: 'no_billing_email' }, false)).toBeNull()
+    expect(companyReminderWords('after', { status: 'sending', at })).toBe('Reminder after the due day started 2027-03-13; it isn\'t clear that it went.')
   })
   it('staff read what became of each', () => {
     const at = '2027-03-13T08:00:00.000Z'

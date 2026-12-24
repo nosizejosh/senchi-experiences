@@ -105,7 +105,7 @@ async function answer(product: string, verdict: 'accept' | 'decline') {
 }
 
 // ── Cancel (#323): the guest asked, or a partner or the weather stopped the day; preview first, then confirm
-interface CancelPreview { daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, cancellable: boolean }
+interface CancelPreview { daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, cancellable: boolean, /** On credit (#632, D284) */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number } | null }
 const cancelWhy = ref<'guest' | 'full_refund'>('guest')
 const cancelPreview = ref<CancelPreview | null>(null)
 const cancelling = ref(false)
@@ -127,7 +127,7 @@ async function confirmCancel() {
   if (!result.value?.hostSlug || !cancelPreview.value) return
   cancelling.value = true
   try {
-    const r = await $fetch<{ refundPesewas: number, refundsStarted: string[], refundsNotStarted: string[] }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { method: 'POST', body: { why: cancelWhy.value, expectRefundPesewas: cancelPreview.value.refundPesewas, reason: cancelWhy.value === 'full_refund' ? 'Test booking from System → Payments' : undefined } })
+    const r = await $fetch<{ refundPesewas: number, refundsStarted: string[], refundsNotStarted: string[] }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { method: 'POST', body: { why: cancelWhy.value, expectRefundPesewas: cancelPreview.value.refundPesewas, ...(cancelPreview.value.credit?.mode === 'invoice' ? { expectChargePesewas: cancelPreview.value.credit.chargePesewas } : {}), reason: cancelWhy.value === 'full_refund' ? 'Test booking from System → Payments' : undefined } })
     toast.add({ title: 'Cancelled', description: r.refundPesewas ? `Refund of ${cedis(r.refundPesewas)} started${r.refundsNotStarted.length ? `; not started for ${r.refundsNotStarted.join(', ')}` : ''}` : 'Nothing to refund', color: r.refundsNotStarted.length ? 'warning' : 'success' })
     cancelPreview.value = null
     await refresh()
@@ -291,7 +291,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
         <p class="font-medium">Cancel it</p>
         <URadioGroup v-model="cancelWhy" orientation="horizontal" :items="[{ label: 'The guest asked (their terms apply)', value: 'guest' }, { label: 'Full refund (partner or weather)', value: 'full_refund' }]" />
         <div v-if="cancelPreview" class="rounded-md bg-elevated p-2">
-          <p>{{ cancelPreview.daysBefore }} days before. {{ cancelPreview.termsApply ? `Keeps ${cedis(cancelPreview.keptPesewas)} by the terms.` : cancelPreview.refundPesewas ? 'Everything paid goes back.' : 'Nothing has been paid.' }} Refund <strong>{{ cedis(cancelPreview.refundPesewas) }}</strong><span v-if="cancelPreview.perPayment.length">: {{ cancelPreview.perPayment.map(p => `${cedis(p.amountPesewas)} from ${p.reference}`).join(', ') }}</span>.</p>
+          <p>{{ cancelPreview.daysBefore }} days before. {{ cancelPreview.termsApply ? `Keeps ${cedis(cancelPreview.keptPesewas)} by the terms.` : cancelPreview.refundPesewas ? 'Everything paid goes back.' : 'Nothing has been paid.' }} Refund <strong>{{ cedis(cancelPreview.refundPesewas) }}</strong><span v-if="cancelPreview.perPayment.length">: {{ cancelPreview.perPayment.map(p => `${cedis(p.amountPesewas)} from ${p.reference}`).join(', ') }}</span>.<template v-if="cancelPreview.credit?.mode === 'invoice' && cancelPreview.credit.chargePesewas"> The company is invoiced <strong>{{ cedis(cancelPreview.credit.chargePesewas) }}</strong> for cancelling.</template></p>
         </div>
         <div class="flex flex-wrap gap-2">
           <UButton label="Preview the refund" variant="soft" icon="i-lucide-calculator" :loading="cancelling && !cancelPreview" @click="previewCancel" />

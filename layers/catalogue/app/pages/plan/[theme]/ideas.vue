@@ -208,7 +208,6 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
       // The company's link has ended (#585, D256): forget it and price the day as anyone's
       if (((e as { data?: { data?: { companyLink?: string } } }).data?.data?.companyLink) === 'ended') {
         forgetCompanyLink()
-        agreed.reload()
         try {
           quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}) } })
           return

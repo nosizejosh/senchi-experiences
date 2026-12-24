@@ -287,6 +287,11 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** No email. The Company card says "Reminder before the due day not sent: the company has no billing email." Add the address again: the reminder goes within the hour.
 
+### F13. Put on credit late · 4 min · sysadmin
+**Steps:** On another booking on credit with money left, set its due day (`credit_due_on` and `balance_due_date`) to 2 days from today and `on_credit_at` to yesterday, in staging's Supabase table editor. After 08:00, wait two minutes and open the booking.
+
+**Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
@@ -358,7 +363,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H7. The link ends while booking · 4 min · sysadmin
 **Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
 
-**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name. Close the sheet instead of booking: the swap list shows usual prices too, with no mark.
 
 ### H8. The company's prices in the lists · 5 min · guest
 **Steps:** The cruise must be **Published** in Senchi Retreat's catalogue (ask a sys-admin if it's a draft: drafts are never in these lists). On the phone with the live link, plan an **Anniversary or birthday** for 2 in the card's dates, tap an activity and look under **Or swap for**. Then open the ideas (Keep or skip) and tap **see them all as a list**. Then move the plan to a day after the card's last day and look at both again. Then tap "Stop using this link" on the link's page and look once more.
@@ -424,7 +429,7 @@ What a company owes when a booking on credit is cancelled (#632, D284). As Josh,
 ### J1. By hand, the default · 4 min · sysadmin
 **Steps:** System → Bookings, **Companies and credit**: check **When a booking on credit is cancelled**. Open the booking, **Cancel the booking**, **The guest asked to cancel**, read the window, then confirm.
 
-**Expected:** The setting says "Finance invoices the charge and pays transfers back by hand". The window: "Refund GH₵0.00 · kept GH₵0.00" and "On credit, settled by hand: the terms keep GH₵7,920.00. Finance invoices what is left of it and pays back any bank transfer above it." After: **Cancelled**; the invoice says **Booking ended**; no new invoice.
+**Expected:** The setting says "Finance invoices the charge and pays transfers back by hand". The window: "Refund GH₵0.00 · kept GH₵0.00" and "On credit, settled by hand: the terms keep GH₵7,920.00. Finance invoices the GH₵7,920.00 not paid yet." After: **Cancelled**; the invoice says **Booking ended**; no new invoice.
 
 ### J2. Switch it on · 2 min · sysadmin
 **Steps:** Set it to **Invoice the charge, and list what to pay back by bank**, with a reason.
@@ -444,12 +449,12 @@ What a company owes when a booking on credit is cancelled (#632, D284). As Josh,
 ### J5. More came in than the charge · 6 min · sysadmin
 **Steps:** On a fresh booking, record a transfer of GH₵10,000 and pay the other GH₵5,840 by the link. Cancel it as the guest asked.
 
-**Expected:** The window: charged GH₵7,920.00, "paid from what is in", "GH₵5,840.00 goes back through Paystack." and "GH₵2,080.00 of its bank transfers is to be paid back from 82Brands' account." After: the refund starts, the charge's invoice is **Paid**, and the Company card says "GH₵2,080.00 to pay back to Test Company Ltd by bank."
+**Expected:** The window: charged GH₵7,920.00, "paid from what is in", "GH₵5,840.00 goes back through Paystack." and "GH₵2,080.00 of its bank transfers is to be paid back from 82Brands' account." After: the refund starts, the charge's invoice is **Paid**, the Company card says "GH₵2,080.00 to pay back to Test Company Ltd by bank.", and System → Payments lists it under what needs you.
 
 ### J6. Record the payback · 4 min · sysadmin
 **Steps:** On J5's card, type GH₵2,081 and record it; then GH₵2,080, today, "GCB OUT 1", ticked. Then **Reverse** it with a reason. Then record it again.
 
-**Expected:** The first: "That is more than is to be paid back (GH₵2,080.00)." The second: **Payback recorded**, listed as "Paid back by bank GCB OUT 1" with −GH₵2,080.00. Reversed: GH₵2,080.00 to pay back again. The history has each step.
+**Expected:** The first: "That is more than is to be paid back (GH₵2,080.00)." The second: **Payback recorded**, listed as "Paid back by bank GCB OUT 1" with −GH₵2,080.00. Reversed: GH₵2,080.00 to pay back again. The history has each step, and once it has all gone back System → Payments no longer lists it.
 
 ### J7. A full refund · 4 min · sysadmin
 **Steps:** On a fresh booking with a transfer of GH₵5,000 recorded, cancel with **Full refund** and a reason. Record the GH₵5,000 paid back.
@@ -465,3 +470,8 @@ What a company owes when a booking on credit is cancelled (#632, D284). As Josh,
 **Steps:** Set the setting back to **Finance invoices the charge and pays transfers back by hand**.
 
 **Expected:** Saved. The bookings cancelled in J3 to J7 keep their charges and invoices.
+
+### J10. A transfer that arrives late · 5 min · sysadmin
+**Steps:** With the setting on, cancel a fresh booking as the guest asked, with nothing recorded. Then record a transfer of GH₵15,840 that reached the account the day before.
+
+**Expected:** Recorded. The charge's invoice is **Paid**, and GH₵7,920.00 is to pay back by bank.

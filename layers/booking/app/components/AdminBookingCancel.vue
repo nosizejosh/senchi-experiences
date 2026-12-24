@@ -87,7 +87,7 @@ async function confirm() {
             </template>
             <p v-else class="font-medium text-highlighted">Refund {{ staffCedis(plan.refundPesewas) }} · kept {{ staffCedis(plan.keptPesewas) }}</p>
             <p class="text-muted">{{ plan.daysBefore === 0 ? 'The trip is today' : `${plan.daysBefore} ${plan.daysBefore === 1 ? 'day' : 'days'} before the trip` }}{{ plan.termsApply ? '; the cancellation terms apply' : '; everything paid goes back' }}.</p>
-            <p v-if="plan.credit?.mode === 'by_hand' && (plan.credit.chargePesewas || plan.credit.backPesewas)" class="mt-2">On credit, settled by hand: the terms keep {{ staffCedis(plan.credit.chargePesewas) }}. Finance invoices what is left of it and pays back any bank transfer above it.</p>
+            <p v-if="plan.credit?.mode === 'by_hand' && (plan.credit.chargePesewas || plan.credit.backPesewas)" class="mt-2">On credit, settled by hand: the terms keep {{ staffCedis(plan.credit.chargePesewas) }}. {{ plan.credit.leftPesewas ? `Finance invoices the ${staffCedis(plan.credit.leftPesewas)} not paid yet.` : plan.credit.backPesewas ? `Finance pays ${staffCedis(plan.credit.backPesewas)} back by bank.` : 'What is in covers it.' }}</p>
             <ul v-if="plan.perPayment.length" class="mt-2 list-disc pl-5 text-muted">
               <li v-for="p in plan.perPayment" :key="p.reference">{{ staffCedis(p.amountPesewas) }} back on {{ p.reference }}</li>
             </ul>

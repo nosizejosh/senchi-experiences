@@ -4,10 +4,11 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { paymentNet } from '../../shared/utils/payments'
 import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, splitRefund, type CancelPayment, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
-import { chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
+import { byHandMoney, chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { auditCreditCancel, CorporateError, settleCreditCancel } from './corporate'
+import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
@@ -60,7 +61,9 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   if (b!.onCreditAt && b!.creditDueOn) {
     const transfers = await transfersPesewas(db, bookingId)
     const paystack = paid.reduce((n, p) => n + Math.max(0, p.refundable), 0)
-    const money = creditCancelMoney({ termsKeepPesewas: plan.termsKeepPesewas, paystackPesewas: paystack, transfersPesewas: transfers })
+    const sums = { termsKeepPesewas: plan.termsKeepPesewas, paystackPesewas: paystack, transfersPesewas: transfers }
+    // By hand, Paystack's refund stays as D254 built it, so the sums for Finance start from it
+    const money = mode === 'invoice' ? creditCancelMoney(sums) : byHandMoney({ ...sums, refundPesewas: plan.refundPesewas })
     credit = { mode, ...money, dueOn: money.leftPesewas > 0 ? chargeDueOn({ onDate: b!.onDate, nights: b!.nights, creditDueOn: b!.creditDueOn }, today) : null }
     if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: money.refundPesewas, perPayment: splitRefund(money.refundPesewas, paid) }
   }
@@ -139,6 +142,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
 
   await logAuditEvent({ userId: opts.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: done.code, details: JSON.stringify({ from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas, ...(done.settled ? { chargePesewas: done.credit!.chargePesewas, payBackByBankPesewas: done.credit!.backPesewas } : {}) }) })
   if (done.settled) await auditCreditCancel(done.code, done.settled, opts.userId ?? null)
+  if (done.settled && done.credit!.backPesewas > 0) await raiseTransferBack(done.code, done.credit!.backPesewas)
   const started: string[] = []
   const notStarted: string[] = []
   for (const { share, prepared } of done.shares) {

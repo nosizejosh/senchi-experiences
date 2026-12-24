@@ -101,6 +101,25 @@ export function creditCancelMoney(o: { termsKeepPesewas: number, paystackPesewas
   return { chargePesewas, refundPesewas: Math.max(0, paystack - short), backPesewas: Math.max(0, transfers - chargePesewas), leftPesewas: Math.max(0, short - paystack) }
 }
 
+/**
+ * What Finance does itself when a cancellation is settled by hand (D254):
+ * Paystack's own refund is worked out without the transfers, so everything
+ * in above the charge is paid back by bank, or what is short is invoiced.
+ */
+export function byHandMoney(o: { termsKeepPesewas: number, paystackPesewas: number, transfersPesewas: number, refundPesewas: number }): CreditCancelMoney {
+  const chargePesewas = Math.max(0, o.termsKeepPesewas)
+  const held = Math.max(0, o.paystackPesewas - o.refundPesewas) + Math.max(0, o.transfersPesewas)
+  return { chargePesewas, refundPesewas: o.refundPesewas, backPesewas: Math.max(0, held - chargePesewas), leftPesewas: Math.max(0, chargePesewas - held) }
+}
+
+/**
+ * Bank transfers a cancelled booking still has to pay back (#632, D284):
+ * what is in above its charge, up to what came by bank. Paystack's part goes
+ * back by itself; one it refused counts here until it has gone.
+ */
+export const transfersToPayBack = (o: { chargePesewas: number | null, paystackPesewas: number, transfersPesewas: number }) =>
+  o.chargePesewas == null ? 0 : Math.max(0, Math.min(o.transfersPesewas, o.paystackPesewas + o.transfersPesewas - o.chargePesewas))
+
 /** The day a cancellation charge is due: the booking's own net days (its due day less the trip's last day) after the day it was cancelled */
 export function chargeDueOn(b: { onDate: string, nights: number | null, creditDueOn: string }, cancelledOn: string): string {
   const net = Math.round((Date.parse(`${b.creditDueOn}T00:00:00Z`) - Date.parse(`${creditDueOn(b.onDate, b.nights, 0)}T00:00:00Z`)) / 86_400_000)
@@ -118,12 +137,15 @@ export function paybackRefusal(t: { amountPesewas: number, sentOn: string, refer
   return null
 }
 
-/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference; after a cancellation, only towards its charge (#632) */
-export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number, chargePesewas?: number | null }, today: string): string | null {
+/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference. After a cancellation the app settled, up to what the trip had left (`roomPesewas`): money can reach the bank before the cancellation and be seen after it, and what is above the charge is then paid back (#632) */
+export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number, chargePesewas?: number | null, roomPesewas?: number }, today: string): string | null {
   if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
-  if (ENDED.includes(b.status) && !b.chargePesewas) return `This booking is ${b.status}; nothing more is due on it.`
+  if (ENDED.includes(b.status) && b.chargePesewas == null) return `This booking is ${b.status}; nothing more is due on it.`
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
-  if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
+  if (ENDED.includes(b.status)) {
+    if (t.amountPesewas > (b.roomPesewas ?? 0)) return `That is more than the trip had left to pay (${cedis(b.roomPesewas ?? 0)}).`
+  }
+  else if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.receivedOn) || Number.isNaN(Date.parse(`${t.receivedOn}T00:00:00Z`))) return 'Give the day it reached the account.'
   if (t.receivedOn > today) return 'The day it reached the account can\'t be in the future.'
   if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'

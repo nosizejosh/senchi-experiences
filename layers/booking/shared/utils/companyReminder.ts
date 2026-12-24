@@ -18,16 +18,16 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
 export type CompanyReminderRules = Pick<ReminderRules, 'companyBeforeDays' | 'companyAfterDays' | 'companyCatchUpDays'>
 
 /**
- * Which reminder is due today, or null: `companyBeforeDays` before the due
- * day, and `companyAfterDays` after it (0 turns one off), each up to
- * `companyCatchUpDays` late in case the job was down or something had to be
- * put right first. Never the first one on or after the due day, nor on the
- * day the booking went on credit (they have just agreed to it).
+ * Which reminder is due today, or null: from `companyBeforeDays`
+ * before the due day until the day before it, so a booking put on credit
+ * later than that, or a setting raised meanwhile, still gets one; and from
+ * `companyAfterDays` after it, up to `companyCatchUpDays` late in case the
+ * job was down or something had to be put right first (0 turns either off).
+ * Never on the day the booking went on credit (they have just agreed to it).
  */
 export function companyReminderDue(b: { dueOn: string, onCreditOn: string }, today: string, r: CompanyReminderRules): CompanyReminderKind | null {
   if (r.companyBeforeDays > 0) {
-    const from = addDays(b.dueOn, -r.companyBeforeDays)
-    if (today >= from && today <= addDays(from, r.companyCatchUpDays) && today < b.dueOn && today > b.onCreditOn) return 'before'
+    if (today >= addDays(b.dueOn, -r.companyBeforeDays) && today < b.dueOn && today > b.onCreditOn) return 'before'
   }
   if (r.companyAfterDays > 0) {
     const from = addDays(b.dueOn, r.companyAfterDays)
@@ -69,11 +69,18 @@ const WHY: Record<NotSentWhy, string> = {
   out_of_date: 'the invoice no longer says the booking\'s total: issue it again',
   not_configured: 'email isn\'t set up here'
 }
-/** One reminder as staff read it on the booking's Company card */
-export function companyReminderWords(kind: CompanyReminderKind, s: CompanyReminderState): string {
+/**
+ * One reminder as staff read it on the booking's Company card. `trying`: it
+ * is still due, so one that didn't go is tried again; otherwise one that
+ * never went has nothing left to say (null).
+ */
+export function companyReminderWords(kind: CompanyReminderKind, s: CompanyReminderState, trying = true): string | null {
+  if (!trying && s.status === 'not_sent') return null
   const what = kind === 'before' ? 'Reminder before the due day' : 'Reminder after the due day'
   const day = s.at.slice(0, 10)
   if (s.status === 'not_sent') return `${what} not sent: ${s.why ? WHY[s.why] : 'something is missing'}.`
-  if (s.status === 'failed') return `${what} refused ${day}; it is tried again.`
-  return `${what} ${s.status === 'held' ? 'held in the outbox' : s.status === 'sending' ? 'started' : 'emailed'} ${day}.`
+  if (s.status === 'failed') return `${what} refused ${day}${trying ? '; it is tried again' : ''}.`
+  // Claimed, with no clear answer from the email service: never sent again, so staff can ask or send the invoice themselves
+  if (s.status === 'sending') return `${what} started ${day}; it isn't clear that it went.`
+  return `${what} ${s.status === 'held' ? 'held in the outbox' : 'emailed'} ${day}.`
 }
