@@ -19,6 +19,11 @@
  *   are refused.
  * - Can't do it: a member's no takes it off and leaves the money owed; an owner without two-step
  *   sign-in can't send it; with it, exactly the item's price goes back, once.
+ * - A gift card (#724) pays for all of an order or none of it, once; its refund goes back onto it.
+ * - A guest moves or cancels their own order (#724) inside the window it was placed with, and
+ *   never one on its way or a partner's that costs money; the refund goes once, lost answer included.
+ * - On a company's credit (#723) an order is on the bill, inside the host's most and the company's
+ *   credit left; nothing is paid or refunded; the invoice has it once, after they leave.
  * - No contact, note or first name in the log or the audit rows.
  *
  * With KEEP_IN_STAY=1 it leaves a staying booking and writes the flat's page to .in-stay-page and
@@ -57,7 +62,10 @@ const plus = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 1
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const cardCode = () => Array.from({ length: 12 }, () => ALPHABET[Math.floor(Math.random() * 32)]).join('')
 const keep = process.env.KEEP_IN_STAY === '1'
-const made = { products: [], users: [], codes: [], orgs: [], events: [] }
+const made = { products: [], users: [], codes: [], orgs: [], events: [], cards: [], companies: [] }
+const adminEmail = adminEmails.split(',')[0].trim()
+let adminTwoStep = false
+let ruleWas
 let ip = 0
 const from = () => `10.66.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 const admin = person(H)
@@ -111,6 +119,15 @@ try {
 
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  adminTwoStep = (await one(`SELECT two_factor_enabled AS t FROM "user" WHERE email = $1`, [adminEmail])).t ?? false
+  ruleWas = (await one(`SELECT value FROM platform_setting WHERE key = 'rules.in-stay'`))?.value ?? null
+  /** Changes System's in-stay rules, as a sys-admin with two-step sign-in */
+  const rule = async (patch) => {
+    await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+    const now = (await admin('GET', '/api/admin/rules/in-stay', undefined, from())).json
+    const x = await admin('PUT', '/api/admin/rules/in-stay', { settings: { ...now.settings, ...patch }, reason: 'In-stay check', basedOn: now.updatedAt }, from())
+    if (x.status !== 200) throw new Error(`in-stay rules not saved: ${x.status} ${x.text.slice(0, 200)}`)
+  }
   const staff = {}
   for (const [role, org] of [['member', host], ['owner', host], ['outsider', null], ...(keep ? [['second', host]] : [])]) {
     const email = `instay-${role}-${suffix}@example.com`
@@ -333,6 +350,161 @@ try {
   r = await staff.owner('POST', `/api/host/senchi/bookings/${stay.code}/move`, { date: plus(9), reason: 'In-stay check', keepPrice: true }); check(r.status === 409, `a stay with orders can't change its day (got ${r.status})`)
 
   if (!keep) {
+    // No notice and two sittings, tomorrow, so it works at any hour the check runs
+    S.supper = `check-supper-${suffix}`
+    const supper = await product(S.supper, { kind: 'meal', name: 'Check supper', basis: 'per_person', price: 10000, inStay: 'only', times: ['18:00', '21:00'], places: 4 })
+    const T2 = { product: S.supper, date: plus(1), time: '18:00', people: 2 }
+    const items = async (label, st) => (await menu()).orders.flatMap(o => o.items).filter(i => i.label.startsWith(label) && (!st || i.status === st))
+    const total = async () => (await bk(stay.code)).total_pesewas
+    const change = (what, id, body, p = pass, card = A) => guest('POST', `/api/in-stay/${card}/items/${id}/${what}`, { pass: p, body })
+
+    console.log('== a gift card pays for an order (#724)')
+    const giftCode = (n) => { const c = Array.from({ length: 12 }, () => '23456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(Math.random() * 30)]).join(''); return { n, code: `SNX-${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}` } }
+    const gc = giftCode(50000)
+    const small = giftCode(5000)
+    for (const c of [gc, small]) made.cards.push((await one(`INSERT INTO gift_card (id, code, code_last4, status, source, amount_pesewas, balance_pesewas, valid_until, extend_days, issued_at) VALUES (gen_random_uuid(), $1, $2, 'active', 'sale', $3, $3, current_date + 300, 30, now()) RETURNING id`, [c.code, c.code.slice(-4), c.n])).id)
+    const balance = async i => (await one(`SELECT balance_pesewas AS n FROM gift_card WHERE id = $1`, [made.cards[i]])).n
+    const before = await total()
+    const inits = paystack.state.inits.length
+    r = await order([T2], { total: 20000, extra: { hold: true } })
+    const gifted = r.json
+    check(r.status === 200 && !gifted.authorizationUrl && paystack.state.inits.length === inits, `placed for a card to pay: no checkout is opened (got ${r.status} ${r.text.slice(0, 80)})`)
+    const byCard = (id, code, p = pass) => guest('POST', `/api/in-stay/${A}/orders/${id}/gift-card`, { pass: p, body: { code } })
+    r = await byCard(gifted.order, 'SNX-2222-2222-2222'); check(r.status === 404, `a card nobody has → 404 (got ${r.status})`)
+    r = await byCard(gifted.order, small.code); check(r.status === 409 && /has GH₵50 left and this order is GH₵200/.test(r.json?.statusMessage) && await balance(1) === 5000, `a card with too little pays none of it (got ${r.status} ${r.json?.statusMessage})`)
+    r = await byCard(gifted.order, gc.code, 'x'); check(r.status === 401, `without a pass → 401 (got ${r.status})`)
+    const two = await Promise.all([byCard(gifted.order, gc.code), byCard(gifted.order, gc.code)])
+    check(two.map(x => x.status).sort().join() === '200,409' && await balance(0) === 30000, `two taps: paid once, GH₵300 left on the card (got ${two.map(x => x.status)}, ${await balance(0)})`)
+    check(await total() === before + 20000 && (await items('Check supper', 'new')).length === 1, 'and the order is on the booking like any other')
+    let sl = await slot(supper, plus(1), '18:00'); check(sl.booked === 2 && sl.held === 0, `its places are booked (got ${JSON.stringify(sl)})`)
+
+    console.log('== the guest moves it, and cancels it (#724)')
+    let it = (await items('Check supper', 'new'))[0]
+    check(it.change?.until === `${plus(1)}T16:00:00.000Z`, `until 2 hours before by default (got ${JSON.stringify(it.change)})`)
+    r = await change('move', it.id, { date: plus(1), time: '21:00' }, 'x'); check(r.status === 401, `without a pass → 401 (got ${r.status})`)
+    r = await change('move', it.id, { date: plus(5), time: '21:00' }); check(r.status === 409, `to after they leave → 409 (got ${r.status})`)
+    await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, '18:00', 4, 3) ON CONFLICT (product_id, on_date, start_time) DO UPDATE SET booked = 3`, [host, supper, plus(2)])
+    r = await change('move', it.id, { date: plus(1), time: '18:00' }); check(r.status === 400, `to its own time → 400 (got ${r.status})`)
+    const old = { id: randomUUID(), kind: 'seen', item: it.id, at: new Date().toISOString() }
+    r = await change('move', it.id, { date: plus(1), time: '21:00' }); check(r.status === 200, `to 21:00 (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    r = await change('move', it.id, { date: plus(1), time: '21:00' }); check(r.status === 200, `the same move sent twice is one move (got ${r.status})`)
+    const [was, is] = [await slot(supper, plus(1), '18:00'), await slot(supper, plus(1), '21:00')]
+    check(was.booked === 0 && is.booked === 2, `its places moved with it (got ${was.booked}, ${is.booked})`)
+    const ln = await one(`SELECT l.start_time, l.on_date::text AS d FROM booking_line l JOIN stay_order_item i ON i.booking_line_id = l.id WHERE i.id = $1`, [it.id])
+    check(ln.start_time.startsWith('21:00') && await total() === before + 20000, `so did its line, at the same price (got ${JSON.stringify(ln)})`)
+    r = await tap(staff.member, [old]); d = await day(staff.member)
+    check(r.json.results[0].result === 'too_late' && d.items.find(i => i.id === it.id).status === 'new' && !!d.items.find(i => i.id === it.id).movedAt, `a tap made before the move says nothing of the new time (got ${r.json.results[0].result})`)
+    const pushed = c => one(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'push_in_stay_change' AND target_id = $1 AND details LIKE $2`, [stay.code, `%${c}%`])
+    check((await pushed('moved')).n === 1, 'the host\'s phones are told once')
+    r = await change('cancel', it.id, {}); check(r.status === 400, `cancelling asks to confirm → 400 (got ${r.status})`)
+    const cancels = await Promise.all([change('cancel', it.id, { confirm: true }), change('cancel', it.id, { confirm: true })])
+    check(cancels.every(x => x.status === 200) && await balance(0) === 50000, `two taps: all GH₵200 back on the card, once (got ${cancels.map(x => x.status)}, ${await balance(0)})`)
+    check(await total() === before && (await slot(supper, plus(1), '21:00')).booked === 0, 'off the booking, and its places are free')
+    m = await menu(); check(m.orders.flatMap(o => o.items).find(i => i.id === it.id)?.title === 'You cancelled this', 'the page says they cancelled it')
+    r = await staff.owner('POST', `${HD}/items/${it.id}/cant`, { reason: 'cook', confirm: true }); check(r.status === 409, `the host can't refuse it too (got ${r.status} ${r.json?.statusMessage})`)
+
+    // Paid at Paystack, and its answer to the refund is lost: never sent twice (#752's trap)
+    r = await order([T2], { total: 20000 }); const byMomo = r.json
+    await paid(byMomo.reference, 20000)
+    it = (await items('Check supper', 'new'))[0]
+    paystack.state.refundLost = true
+    const askedBefore = paystack.state.refunds.length
+    r = await change('cancel', it.id, { confirm: true })
+    paystack.state.refundLost = false
+    const askedOnce = paystack.state.refunds.length
+    check(r.status === 200 && r.json.refund === 'unclear', `no clear answer from Paystack: a person checks (got ${r.status} ${r.json?.refund})`)
+    r = await change('cancel', it.id, { confirm: true })
+    const sr = await staff.owner('POST', `${HD}/items/${it.id}/refund`, { confirm: true })
+    check(r.json?.refund === 'sent' && sr.status === 409 && paystack.state.refunds.length === askedOnce, `it isn't sent again, by them or by the host (got ${r.json?.refund}, ${sr.status}; ${askedOnce - askedBefore} asked)`)
+    back = await refundsOf(byMomo.reference); check(back.length === 1 && back[0].amount_pesewas === 20000 && back[0].reason === 'cancelled' && back[0].status === 'pending', `one refund, counted as going back (got ${JSON.stringify(back)})`)
+
+    // The window is the order's own: a rule changed since doesn't touch it
+    r = await order([T2, { product: S.boat, date: plus(1), time: '', people: 2 }], { total: 60000 }); const kept = r.json
+    await paid(kept.reference, 60000)
+    it = (await items('Check supper', 'new'))[0]
+    const trip = (await items('Check boat', 'new'))[0]
+    r = await change('cancel', trip.id, { confirm: true }); check(r.status === 409 && /Someone outside/.test(r.json.statusMessage) && /Someone outside/.test(trip.change.why), `a partner's thing it would cost money to drop: ask a person (got ${r.status} ${r.json?.statusMessage})`)
+    await rule({ changeHours: 48 })
+    r = await order([C1], { total: 20000, extra: { hold: true } })
+    check((await one(`SELECT change_hours AS h FROM stay_order WHERE id = $1`, [r.json.order])).h === 48 && (await one(`SELECT change_hours AS h FROM stay_order WHERE id = $1`, [kept.order])).h === 2, 'a new window is for new orders; this one keeps its 2 hours')
+    r = await change('move', it.id, { date: plus(1), time: '21:00' }); check(r.status === 200, `so it still moves (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    await db.query(`UPDATE stay_order SET change_hours = 48 WHERE id = $1`, [kept.order])
+    r = await change('cancel', it.id, { confirm: true }); check(r.status === 409 && /too close/.test(r.json.statusMessage), `past its window → 409 (got ${r.status} ${r.json?.statusMessage})`)
+    await db.query(`UPDATE stay_order SET change_hours = 2 WHERE id = $1`, [kept.order])
+    await tap(staff.member, [{ id: randomUUID(), kind: 'on_way', item: it.id, at: at(0) }])
+    r = await change('cancel', it.id, { confirm: true }); check(r.status === 409 && /already on it/.test(r.json.statusMessage), `on its way → 409 (got ${r.status} ${r.json?.statusMessage})`)
+    await rule({ changeHours: 2 })
+    // Back as it was for what follows: only what those checks made is left
+    for (const id of [it.id, trip.id]) await staff.owner('POST', `${HD}/items/${id}/cant`, { reason: 'other', confirm: true })
+    await db.query(`UPDATE stay_order SET hold_until = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'awaiting_payment'`, [stay.code])
+
+    console.log('== on a stay a company pays for on credit (#723)')
+    await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+    r = await admin('POST', '/api/host/senchi/companies', { name: `In-stay Works ${suffix} Ltd`, tin: 'C0012345678' }, from())
+    const co = r.json?.id
+    made.companies.push(co)
+    r = await admin('PUT', `/api/host/senchi/companies/${co}/credit`, { credit: { days: 30, limitPesewas: 200_000 } }, from())
+    if (r.status !== 200) throw new Error(`credit not granted: ${r.status} ${r.text.slice(0, 160)}`)
+    r = await admin('POST', '/api/bookings', { theme: 'romantic-weekend', date: today, nights: 2, guests: 2, stops: [S.other], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, from())
+    const work = r.json
+    made.codes.push(work.code)
+    await admin('POST', `/api/host/senchi/bookings/${work.code}/company`, { accountId: co }, from())
+    r = await admin('POST', `/api/host/senchi/bookings/${work.code}/invoices`, {}, from())
+    const inv1 = r.json?.number
+    const stayCost = (await bk(work.code)).total_pesewas
+    r = await admin('POST', `/api/host/senchi/bookings/${work.code}/credit`, { confirm: true, expectPesewas: stayCost }, from())
+    check(r.status === 200 && (await bk(work.code)).status === 'confirmed', `a stay on credit, nothing paid (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+    const wPass = (await open(B, { booking: work.code, token: work.token })).json.pass
+    const wMenu = async () => (await guest('GET', `/api/in-stay/${B}/menu`, { pass: wPass })).json
+    const wOrder = (list, t, o = {}) => guest('POST', `/api/in-stay/${B}/orders`, { pass: wPass, body: { items: list, idempotencyKey: o.key ?? randomUUID(), expectedTotalPesewas: t } })
+    let w = await wMenu()
+    check(w.cant === null && w.onCompany?.roomPesewas === 100000 && w.giftCards === false && !/200000|2,000/.test(JSON.stringify(w.onCompany)), `the menu opens, with GH₵1,000 of room by default and nothing about the company's own credit (got ${JSON.stringify([w.cant, w.onCompany])})`)
+    const asks = paystack.state.inits.length
+    const wKey = randomUUID()
+    r = await wOrder([T2], 1); check(r.status === 409, `a price that isn't the server's → 409 (got ${r.status})`)
+    r = await wOrder([T2], 20000, { key: wKey })
+    const billed = r.json
+    check(r.status === 200 && billed.onCredit === true && billed.authorizationUrl === null && paystack.state.inits.length === asks, `ordered with no payment asked for (got ${r.status} ${r.text.slice(0, 100)})`)
+    r = await wOrder([T2], 20000, { key: wKey }); check(r.json?.order === billed.order, 'the same key: the same order')
+    let wb = await bk(work.code)
+    const pays = async () => (await one(`SELECT count(*)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [work.code])).n
+    check(wb.status === 'confirmed' && wb.total_pesewas === stayCost + 20000 && wb.in_stay_pesewas === 0 && await pays() === 0, `it is in what the company owes, and nothing is marked paid (got ${JSON.stringify(wb)})`)
+    r = await admin('GET', `/api/host/senchi/companies/${co}`, undefined, from()); check(r.json?.credit?.owedPesewas === stayCost + 20000, `and in its credit used (got ${r.json?.credit?.owedPesewas})`)
+    r = await guest('POST', `/api/in-stay/${B}/orders/${billed.order}/pay`, { pass: wPass, body: {} }); check(r.status === 409, `there is nothing to pay on it (got ${r.status})`)
+    d = await day(staff.member); check(d.items.some(i => i.unit === `B${suffix}` && i.onCredit && i.status === 'new'), 'the host has it, marked as on the bill')
+    w = await wMenu(); check(w.onCompany.roomPesewas === 80000 && w.orders[0].items[0].title === 'Ordered. I\'m letting your host know', `the guest reads that it's ordered, never paid (got ${w.orders[0].items[0].title})`)
+    // The host's most for one stay, then the company's own credit left
+    r = await wOrder([0, 1, 2].map(n => ({ ...C1, date: plus(n) })).concat([{ product: S.boat, date: plus(1), time: '', people: 2 }]), 100000); check(r.status === 409 && /can't take that/.test(r.json.statusMessage), `past GH₵1,000 for the stay → 409 (got ${r.status} ${r.json?.statusMessage})`)
+    await db.query(`UPDATE corporate_account SET credit_limit_pesewas = $1 WHERE id = $2`, [stayCost + 30000, co])
+    r = await wOrder([C1], 20000); check(r.status === 409, `past the company's credit left → 409 (got ${r.status})`)
+    await db.query(`UPDATE corporate_account SET credit_limit_pesewas = 200000 WHERE id = $1`, [co])
+    check((await bk(work.code)).total_pesewas === stayCost + 20000, 'and nothing of either was kept')
+    const race = await Promise.all([1, 2, 3].map(() => wOrder([{ ...C1, date: plus(1) }, { ...C1, date: plus(2) }], 40000)))
+    check(race.filter(x => x.status === 200).length === 2 && (await bk(work.code)).total_pesewas === stayCost + 100000, `three orders at once: only the two that fit (got ${race.map(x => x.status)})`)
+    // Taken off: by the guest, and by the host
+    w = await wMenu()
+    const [c1, c2] = w.orders.flatMap(o => o.items).filter(i => i.label === 'Check cake')
+    r = await change('cancel', c1.id, { confirm: true }, wPass, B); check(r.status === 200 && r.json.refund === 'none', `the guest cancels one: off the bill, nothing to refund (got ${r.status} ${r.json?.refund})`)
+    r = await staff.member('POST', `${HD}/items/${c2.id}/cant`, { reason: 'stock', confirm: true }); check(r.status === 200 && r.json.refund === 'none', `the host refuses one: the same (got ${r.status} ${r.json?.refund})`)
+    r = await staff.owner('POST', `${HD}/items/${c2.id}/refund`, { confirm: true }); check(r.status === 409, `and it can't be "refunded" (got ${r.status})`)
+    wb = await bk(work.code)
+    check(wb.total_pesewas === stayCost + 60000 && (await one(`SELECT count(*)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [work.code])).n === 0 && (await one(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1`, [work.code])).n === 0, `GH₵400 less owed, with no refund made or asked for (got ${JSON.stringify(wb)})`)
+    // The company pays its bill by bank, then its guest orders again: it owes that, so the booking isn't paid any more
+    r = await admin('POST', `/api/host/senchi/bookings/${work.code}/transfers`, { amountPesewas: wb.total_pesewas, receivedOn: today, reference: `IS-${suffix}`, seen: true }, from())
+    check(r.status === 200 && (await bk(work.code)).status === 'paid', `paid by bank (got ${r.status} ${r.text.slice(0, 120)})`)
+    r = await wOrder([C1], 20000); wb = await bk(work.code)
+    check(r.status === 200 && wb.status === 'confirmed' && wb.total_pesewas === stayCost + 80000, `another cake: the company owes GH₵200 again (got ${r.status} ${JSON.stringify(wb)})`)
+    r = await change('cancel', (await wMenu()).orders[0].items[0].id, { confirm: true }, wPass, B); check(r.status === 200 && (await bk(work.code)).status === 'paid', `cancelled: paid again (got ${(await bk(work.code)).status})`)
+    // The invoice: left alone during the stay, then replaced once
+    const invoices = async () => (await db.query(`SELECT i.number, i.status, i.total_pesewas AS total, i.content::text AS words FROM invoice i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1 ORDER BY i.issued_at`, [work.code])).rows
+    let inv = await invoices(); check(inv.length === 1 && inv[0].number === inv1 && inv[0].total === stayCost, `during the stay the invoice is left alone (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
+    await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [work.code])
+    for (let i = 0; i < 90 && (inv = await invoices()).length < 2; i++) await sleep(1000)
+    check(inv.length === 2 && inv[0].status === 'void' && inv[1].status === 'issued' && inv[1].total === stayCost + 60000 && inv[1].words.includes('Check supper') && inv[1].words.includes('Check cake'), `after they leave, one invoice with what was ordered (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
+    await sleep(61_000)
+    check((await invoices()).length === 2, 'and it is replaced once, not every minute')
+    await db.query(`UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2`, [adminTwoStep, adminEmail])
+
     console.log('== the stay is cancelled with money still owed for an order')
     r = await order([C1], { total: 20000 })
     const lastOrder = r.json
@@ -421,12 +593,19 @@ finally {
   if (!keep) {
     const ids = (await db.query(`SELECT id FROM booking WHERE code = ANY($1)`, [made.codes])).rows.map(r => r.id)
     const del = async (q, v) => { await db.query(q, v).catch(e => console.error(`clean-up: ${e.message}`)) }
+    await del(`UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2`, [adminTwoStep, adminEmail])
+    if (ruleWas !== undefined) await del(ruleWas === null ? `DELETE FROM platform_setting WHERE key = 'rules.in-stay' AND $1::jsonb IS NULL` : `UPDATE platform_setting SET value = $1 WHERE key = 'rules.in-stay'`, [ruleWas === null ? null : JSON.stringify(ruleWas)])
+    await del(`DELETE FROM gift_card_entry WHERE gift_card_id = ANY($1)`, [made.cards])
+    await del(`DELETE FROM bank_transfer WHERE booking_id = ANY($1)`, [ids])
+    await del(`DELETE FROM invoice WHERE booking_id = ANY($1)`, [ids])
     await del(`UPDATE stay_order_item SET booking_line_id = NULL WHERE booking_id = ANY($1)`, [ids])
     await del(`UPDATE payment SET weather_change_id = NULL WHERE booking_id = ANY($1)`, [ids])
     for (const t of ['weather_change', 'stay_tap', 'stay_order_item', 'stay_order', 'receipt', 'payment_refund', 'payment', 'booking_payer', 'hold', 'booking_line']) await del(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
     await del(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [made.codes])
     await del(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [made.events])
     await del(`DELETE FROM booking WHERE id = ANY($1)`, [ids])
+    await del(`DELETE FROM gift_card WHERE id = ANY($1)`, [made.cards])
+    await del(`DELETE FROM corporate_account WHERE id = ANY($1)`, [made.companies])
     for (const t of ['stay_unit', 'slot', 'schedule_rule']) await del(`DELETE FROM ${t} WHERE product_id = ANY($1)`, [made.products])
     await del(`DELETE FROM product WHERE id = ANY($1)`, [made.products])
     await del(`DELETE FROM "user" WHERE id = ANY($1)`, [made.users])

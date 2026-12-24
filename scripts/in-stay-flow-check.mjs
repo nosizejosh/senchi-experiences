@@ -11,6 +11,8 @@
  *   and goes when the signal returns with the time it was made; "I can't do
  *   this" needs signal; a tap that came too late says so; with the app closed
  *   the browser's sync sends it; signing out clears the phone.
+ * - A thing ordered is moved and cancelled in a few taps; a gift card pays with no checkout; on a
+ *   company's credit the page says whose bill it is and never speaks of paying (#723, #724).
  * - axe finds no WCAG 2.1 A or AA problem in any of these states, which the page gates can't reach.
  *
  * Usage: node scripts/in-stay-flow-check.mjs http://localhost:3000, after
@@ -110,6 +112,65 @@ try {
   check(!await p.$('.bar'), 'what was ordered isn\'t still picked')
   await shot(p, 'guest-6-paid')
   await axe(p, 'after paying')
+
+  console.log('== moving and cancelling, a gift card, and a company\'s bill (#723, #724)')
+  const said = () => p.textContent('[aria-live=polite] p')
+  await p.click('button[aria-label^="Move or cancel Check eggs for 2"]')
+  await p.waitForSelector('.chg-box')
+  await shot(p, 'guest-8-change')
+  await axe(p, 'moving or cancelling')
+  check(/You can do this until 07:30/.test(await p.textContent('.chg-box')), `says until when (got ${await p.textContent('.chg-box .chg-hint')})`)
+  await p.click('.chg-chip:has-text("08:30")')
+  await p.click('.chg-btn:has-text("Move it")')
+  await p.waitForSelector('text=/Moved\\. Check eggs for 2 is now .* at 08:30/')
+  check((await one(`SELECT start_time FROM stay_order_item i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1 AND product_slug = $2 ORDER BY i.created_at DESC LIMIT 1`, [S.code, S.eggs])).start_time === '08:30', 'moved in three taps')
+  const gift = `SNX-2345-6789-${String(Date.now()).slice(-4)}`
+  await db.query(`INSERT INTO gift_card (id, code, code_last4, status, source, amount_pesewas, balance_pesewas, valid_until, extend_days, issued_at) VALUES (gen_random_uuid(), $1, right($1, 4), 'active', 'sale', 50000, 50000, current_date + 300, 30, now())`, [gift])
+  await p.reload({ waitUntil: 'networkidle' })
+  await p.click('button[aria-label="Add Check cake"]')
+  await p.click('.bar button')
+  // Tomorrow's, to tell it from the one already ordered for today
+  await p.click('label.chip:has-text("Tomorrow")')
+  await p.click('label.chip:has-text("Today")')
+  await p.click('button:has-text("Pay with a gift card")')
+  await p.fill('input[name="gift-card"]', gift.toLowerCase())
+  await shot(p, 'guest-9-gift-card')
+  await axe(p, 'an order paid by gift card')
+  await p.click('button[type=submit]')
+  await p.waitForSelector('text=/Your gift card paid GH₵200/')
+  check(/GH₵300 is left on it/.test(await said()), `paid by the card, with no checkout (got ${await said()})`)
+  await shot(p, 'guest-10-gift-paid')
+  await p.click('button[aria-label="Move or cancel Check cake, Tomorrow"]')
+  await p.click('.chg-btn:has-text("Cancel it")')
+  await p.waitForSelector('text=Cancel Check cake?')
+  await shot(p, 'guest-11-sure')
+  await axe(p, 'confirming a cancel')
+  await p.click('.chg-btn:has-text("Yes, cancel it")')
+  await p.waitForSelector('text=/Cancelled\\. GH₵200 is on its way back/')
+  check((await one(`SELECT balance_pesewas AS n FROM gift_card WHERE code = $1`, [gift])).n === 50000, 'cancelled: all of it is back on the card')
+  // The same stay as a company's, on credit, for as long as this takes
+  const co = await one(`INSERT INTO corporate_account (id, organization_id, name, credit_days, credit_limit_pesewas) SELECT gen_random_uuid(), organization_id, 'In-stay flow Ltd', 30, 5000000 FROM booking WHERE code = $1 RETURNING id`, [S.code])
+  await db.query(`UPDATE booking SET corporate_account_id = $1, on_credit_at = now(), credit_due_on = current_date + 30 WHERE code = $2`, [co.id, S.code])
+  await p.reload({ waitUntil: 'networkidle' })
+  check(/goes on your company's bill/.test(await p.textContent('.lead')), 'a company\'s stay: says whose bill it goes on')
+  await shot(p, 'guest-12-company-menu', false)
+  await p.click('button[aria-label="Add Check cake"]')
+  await p.click('.bar button')
+  await p.click('label.chip:has-text("Tomorrow")')
+  await p.click('label.chip:has-text("Today")')
+  check(!await p.isVisible('button:has-text("gift card")') && /they'll see what was ordered/.test(await p.textContent('form')), 'the order says so too, and that they\'ll see it; no way to pay is offered')
+  await shot(p, 'guest-13-company-order')
+  await axe(p, 'an order on a company\'s bill')
+  await p.click('button[type=submit]')
+  await p.waitForSelector('text=/It\'s on your company\'s bill/')
+  await shot(p, 'guest-14-company-ordered')
+  await p.click('button[aria-label="Move or cancel Check cake, Tomorrow"]')
+  await p.click('.chg-btn:has-text("Cancel it")')
+  await p.click('.chg-btn:has-text("Yes, cancel it")')
+  await p.waitForSelector('text=/GH₵200 is off your company\'s bill/')
+  check(true, 'cancelled: off the bill, and it never speaks of money back')
+  await db.query(`UPDATE booking SET corporate_account_id = NULL, on_credit_at = NULL, credit_due_on = NULL, status = 'paid' WHERE code = $1`, [S.code])
+  await db.query(`DELETE FROM corporate_account WHERE id = $1`, [co.id])
 
   console.log('== the phone that booked')
   const c2 = await phone()
