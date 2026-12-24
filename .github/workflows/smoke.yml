@@ -1009,6 +1009,9 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/pickup-check.mjs http://localhost:3000
+          echo "== the flight home, and flights on a shared plan (#644, D300)"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/flights-check.mjs http://localhost:3000
 
       - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
         if: matrix.group == 'money'
