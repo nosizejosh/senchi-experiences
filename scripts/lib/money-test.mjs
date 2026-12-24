@@ -168,3 +168,9 @@ export async function handled(db, key, tries = 40) {
 }
 
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+
+/** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */
+export async function savePrice(who, path, body, reason = 'A check changes the price') {
+  const read = await who('GET', path)
+  return who('PATCH', path, { seenAt: read.json?.product?.updatedAt, reason, ...body })
+}

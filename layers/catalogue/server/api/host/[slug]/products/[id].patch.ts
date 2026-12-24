@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
@@ -15,6 +16,11 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
  * refused with reasons until every check passes; the database enforces the
  * same rule. Saving one already on sale is refused only for what the save
  * itself would break (saveBlockers(), #618, D281).
+ *
+ * A save that changes the price (what guests pay, or anything it is worked
+ * out from) asks for two-step sign-in, a reason and `seenAt`, and is kept in
+ * the product's price history (#710, D326). Forward only: a booking already
+ * made has its own copy of its prices.
  */
 const money = z.number().int().min(0).max(100_000_000).nullable()
 const lines = z.array(z.string().trim().min(1).max(160)).max(20)
@@ -90,7 +96,11 @@ const body = z.object({
   }).optional(),
   status: z.enum(['draft', 'published', 'unpublished']).optional(),
   /** When the product the page loaded was last saved: another save since (a partner's change taken on, #138) is never undone by an old page */
-  seenAt: z.iso.datetime().optional()
+  seenAt: z.iso.datetime().optional(),
+  /** Work the guest price out again from the same rate, after Paystack's fee or the agreement changed (#710) */
+  reprice: z.boolean().optional(),
+  /** Why the price changes (#710): needed only when it does */
+  reason: z.string().trim().max(300).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -98,7 +108,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, seenAt, ...input } = parsed.data
+  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, seenAt, reason, reprice, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
@@ -120,7 +130,8 @@ export default defineEventHandler(async (event) => {
 
   const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
-  if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
+  const stale = () => createError({ statusCode: 409, statusMessage: 'This changed since you opened it. Reload the page, then make your change again.' })
+  if (seenAt && p.updatedAt.toISOString() !== new Date(seenAt).toISOString()) throw stale()
   const [deal] = p.partnershipId
     ? await db.select({ rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
     : []
@@ -156,7 +167,7 @@ export default defineEventHandler(async (event) => {
   if (next.airportDropoff && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can drop off at the airport' })
   if (next.airportPickup && next.airportDropoff) throw createError({ statusCode: 400, statusMessage: 'A pick-up and a drop-off are two products, so each has its own price and flight' })
 
-  // Paystack's fee from System → Payments (#659): a change reaches a product's guest price when it is saved
+  // Paystack's fee from System → Payments (#659)
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   const priceAt = (rate: number | null) => guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: rate, publicPricePesewas: rate, markupPercent: next.markupPercent }, fee)
   next.guestPricePesewas = priceAt((deal?.rateBasis ?? 'net_rate') === 'commission' ? next.publicPricePesewas : next.netRatePesewas)
@@ -167,6 +178,12 @@ export default defineEventHandler(async (event) => {
   }
   next.weekendGuestPricePesewas = priceAt(next.weekendRatePesewas)
   next.peakGuestPricePesewas = priceAt(next.peakRatePesewas)
+  // A save that touches no price never moves what guests pay (#710, D326): a new Paystack fee or agreement
+  // reaches it when its price is changed or worked out again, or when it goes on sale
+  const goingOnSale = next.status === 'published' && p.status !== 'published'
+  if (p.guestPricePesewas != null && !reprice && !goingOnSale && !priceInputsChanged(p, next)) {
+    Object.assign(next, { guestPricePesewas: p.guestPricePesewas, weekendGuestPricePesewas: p.weekendGuestPricePesewas, peakGuestPricePesewas: p.peakGuestPricePesewas })
+  }
   const ratesProblem = stayRatesProblem({ weekday: next.guestPricePesewas, weekend: next.weekendGuestPricePesewas, peak: next.peakGuestPricePesewas, peakDates: next.peakDates })
   if (ratesProblem) throw createError({ statusCode: 422, statusMessage: ratesProblem })
 
@@ -184,19 +201,33 @@ export default defineEventHandler(async (event) => {
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
-  await db.update(product).set({
-    name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
-    netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
-    weekendRatePesewas: next.weekendRatePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakRatePesewas: next.peakRatePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas,
-    partOfProductId: next.partOfProductId,
-    weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
-    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
-    airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes,
-    noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
-    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
-    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
-  }).where(eq(product.id, p.id))
+  // A new price is changed as a business rule is (#710, D267, D326)
+  const prices = pricesToExplain(p, next)
+  if (prices.length) {
+    await requireTwoStep(user.id, 'change a price')
+    if (!seenAt) throw createError({ statusCode: 400, statusMessage: 'Reload the page, then change the price again.' })
+    if ((reason?.length ?? 0) < 3) throw createError({ statusCode: 400, statusMessage: 'Say why the price changes, in a few words (up to 300 characters).', data: { prices } })
+  }
+
+  await db.transaction(async (tx) => {
+    // Another save may have finished since this one read the product
+    const [now] = await tx.select({ updatedAt: product.updatedAt }).from(product).where(eq(product.id, p.id)).for('update').limit(1)
+    if (now?.updatedAt.toISOString() !== p.updatedAt.toISOString()) throw stale()
+    if (prices.length) await keepPriceChange(tx, p.id, { before: p, after: next, reason: reason!, userId: user.id })
+    await tx.update(product).set({
+      name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
+      netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
+      weekendRatePesewas: next.weekendRatePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakRatePesewas: next.peakRatePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas,
+      partOfProductId: next.partOfProductId,
+      weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
+      guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
+      meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+      airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes,
+      noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
+      rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
+      testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
+    }).where(eq(product.id, p.id))
+  })
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written
   if (next.status === 'published' && next.requiredChecks.length) {
@@ -207,7 +238,7 @@ export default defineEventHandler(async (event) => {
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason, prices: prices.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}), ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()

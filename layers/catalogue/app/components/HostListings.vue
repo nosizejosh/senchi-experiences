@@ -20,23 +20,27 @@ const answering = ref<{ row: Row, action: Action } | null>(null)
 const note = ref('')
 // On water or a guided tour (D7): asked, never guessed, so a licence is never forgotten
 const licence = ref<'yes' | 'no'>()
+// Taking on a new price is changing a price (#710): it needs a reason, kept in the product's price history
+const reason = ref('')
+const newPrice = computed(() => answering.value?.action === 'accept' && answering.value.row.kind === 'change' && answering.value.row.changes.some(c => c.key === 'pricePesewas'))
 const busy = ref(false)
 const problem = ref('')
 const TITLE: Record<Action, string> = { accept: 'Take it on?', changes: 'Send it back?', decline: 'Decline it?' }
 const BUTTON: Record<Action, string> = { accept: 'Take it on', changes: 'Send it back', decline: 'Decline' }
 function start(row: Row, action: Action) {
   note.value = ''
+  reason.value = ''
   problem.value = ''
   licence.value = undefined
   answering.value = { row, action }
 }
-const ready = computed(() => answering.value?.action === 'accept' ? answering.value.row.kind === 'change' || !!licence.value : note.value.trim().length >= 10)
+const ready = computed(() => answering.value?.action === 'accept' ? (answering.value.row.kind === 'change' || !!licence.value) && (!newPrice.value || reason.value.trim().length >= 3) : note.value.trim().length >= 10)
 async function answer() {
   const { row, action } = answering.value!
   busy.value = true
   problem.value = ''
   try {
-    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
+    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(newPrice.value ? { reason: reason.value.trim() } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
     toast.add({ title: action === 'accept' ? `You took on ${row.name}` : action === 'changes' ? `Sent back to ${row.partner}` : `${row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     answering.value = null
     await refresh()
@@ -44,8 +48,8 @@ async function answer() {
     if (action === 'accept' && row.kind === 'new' && res.productId) await navigateTo(`/admin/${props.slug}/catalogue/products/${res.productId}`)
   }
   catch (e) {
-    const p = e as { data?: { data?: { blockers?: string[] } } }
-    problem.value = [fetchProblem(e).message, ...(p.data?.data?.blockers ?? [])].join(' ')
+    const p = e as { data?: { message?: string, data?: { blockers?: string[] } } }
+    problem.value = [p.data?.message ?? fetchProblem(e).message, ...(p.data?.data?.blockers ?? [])].join(' ')
   }
   finally {
     busy.value = false
@@ -114,6 +118,9 @@ async function answer() {
           </p>
           <UFormField v-if="answering?.action === 'accept' && answering.row.kind === 'new'" label="Is it on water, or a guided tour?" name="needs-licence" help="If it is, their licence and insurance must be on file before you can publish it.">
             <URadioGroup v-model="licence" :items="[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]" />
+          </UFormField>
+          <UFormField v-if="newPrice" label="Why does the price change?" name="price-reason" help="Kept in the product's price history. You need two-step sign-in on.">
+            <UInput v-model="reason" maxlength="300" class="w-full" />
           </UFormField>
           <UFormField :label="answering?.action === 'accept' ? 'A note to them (optional)' : answering?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="listing-note" :help="answering?.action === 'accept' ? 'They read this by email.' : 'They read this in the back office and by email.'">
             <UTextarea v-model="note" :rows="3" maxlength="1000" class="w-full" />

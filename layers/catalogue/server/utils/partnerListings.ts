@@ -8,6 +8,9 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
+import { requireTwoStep } from '../../../booking/server/utils/twoStep'
+import { pricesToExplain } from '../../shared/utils/priceChange'
+import { keepPriceChange } from './priceHistory'
 import { canEditListing, EMPTY_LISTING, LISTING_SENDS_AN_HOUR, LISTINGS_OPEN_MAX, listingProblems, listingRows, listingSlug, LISTING_KINDS, LISTING_WORDS, partnersChanges, type ListingDetails, type ListingKind, type ListingStatus } from '../../shared/utils/partnerListing'
 
 /**
@@ -209,8 +212,8 @@ export async function hostListings(hostId: string) {
 /** Our markup on a new partner product until the host sets another: the column's own default */
 const DEFAULT_MARKUP = 15
 
-/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7) */
-export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string } | { action: 'changes' | 'decline', note: string })
+/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason`, for a change that moves the price (#710) */
+export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string } | { action: 'changes' | 'decline', note: string })
 
 /**
  * The host's answer. The listing and its product are written together, under
@@ -247,7 +250,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
         productId = made.id
         wrote = { fields: ['new'], guestPricePesewas: made.guestPricePesewas }
       }
-      else wrote = await applyChange(tx, l, x, deal, kept, fee)
+      else wrote = await applyChange(tx, l, x, deal, kept, fee, { reason: d.reason?.trim() ?? '', userId: by })
     }
     await tx.update(partnerListing).set({ status, productId, decisionNote: d.note?.trim() || null, decidedAt: new Date(), decidedBy: by }).where(eq(partnerListing.id, id))
     return { l, productId, isNew, wrote }
@@ -289,7 +292,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
 }
 
 /** Writes only what the partner changed since it started; what the host set meanwhile stays. One on sale keeps passing its checks or is refused (D281) */
-async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number) {
+async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number, by: { reason: string, userId: string }) {
   const [p] = await tx.select().from(product).where(and(eq(product.id, l.productId!), eq(product.organizationId, l.organizationId))).for('update').limit(1)
   if (!p) throw fail(404, 'Product not found')
   if (p.priceBasis !== x.priceBasis) throw fail(409, 'You changed what its price is for since they wrote this. Send it back so they can check it.')
@@ -312,6 +315,12 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
     const facts = { licenceOnFile: true, partnershipStatus: deal.status }
     const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkBlockers(next, kept, ghanaToday())]
     if (blockers.length) throw fail(422, 'This would break the product on sale. Open it in Catalogue first.', { blockers })
+  }
+  // A partner's new price is a price change like the host's own (#710, D326)
+  if (pricesToExplain(p, next).length) {
+    await requireTwoStep(by.userId, 'take on a new price')
+    if (by.reason.length < 3) throw fail(400, 'Say why the price changes, in a few words (up to 300 characters).')
+    await keepPriceChange(tx, p.id, { before: p, after: next, ...by })
   }
   await tx.update(product).set({
     name: next.name, description: next.description, included: next.included, excluded: next.excluded, meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes,

@@ -29,6 +29,8 @@ interface Detail {
   /** Stays (#208): occasions to pick from and the together keys this host's other stays use */
   occasions: Array<{ slug: string, name: string, status: string }>
   togetherKeys: Array<{ key: string, stays: string[] }>
+  /** What its price was, who changed it and why (#710) */
+  priceHistory: Array<{ id: string, at: string, by: string, reason: string, changes: PriceChange[] }>
   /** Paystack's fee as a fraction (System → Payments, #659) */
   feeRate?: number
 }
@@ -174,6 +176,23 @@ const feeWords = computed(() => `${Math.round((data.value?.feeRate ?? 0.0195) * 
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
 
+// A new price needs a reason (#710, D326): the same rule the server refuses by, on what the form would save
+const reason = ref('')
+const reprice = ref(false)
+watch(data, () => { reason.value = ''; reprice.value = false })
+const priceNow = computed(() => data.value!.product as unknown as PriceFacts)
+const priceNext = computed((): PriceSnapshot => {
+  const night = byNight.value
+  return {
+    netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent ?? 0, priceBasis: f.priceBasis,
+    weekendRatePesewas: night ? toPesewas(f.weekendRate) : null, peakRatePesewas: night ? toPesewas(f.peakRate) : null, weekendNights: f.weekendNights, peakDates: f.peakDates,
+    guestPricePesewas: previewPrice.value, weekendGuestPricePesewas: night ? weekendPrice.value : null, peakGuestPricePesewas: night ? peakPrice.value : null
+  }
+})
+/** The rate is the same but Paystack's fee or the agreement changed since: guests keep paying the old price until it is worked out again */
+const oldPrice = computed(() => !!data.value && priceNow.value.guestPricePesewas != null && !priceInputsChanged(priceNow.value, priceNext.value) && priceChanges(priceNow.value, priceNext.value).length > 0)
+/** Working it out again is a choice while it's on sale; going on sale always does */
+const priceMoves = computed(() => !!data.value && pricesToExplain(priceNow.value, priceNext.value).length > 0 && (!oldPrice.value || reprice.value || status.value !== 'published'))
 const saving = ref(false)
 // Live from the form; the server checks again when publishing
 const blockers = computed(() => [
@@ -249,12 +268,19 @@ function fitBody() {
 }
 
 async function save(extra: Record<string, unknown> = {}) {
+  // Taking it off sale never waits for a reason: the server keeps the price when the rate is the same
+  if (priceMoves.value && !oldPrice.value && reason.value.trim().length < 3) {
+    toast.add({ title: 'Say why the price changes', description: 'Under Price, in a few words.', color: 'error' })
+    document.getElementById('price-reason')?.focus()
+    return
+  }
   saving.value = true
   try {
     const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
         seenAt: data.value?.product.updatedAt,
+        ...(priceMoves.value && reason.value.trim() ? { reason: reason.value.trim() } : {}), ...(reprice.value ? { reprice: true } : {}),
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
@@ -275,7 +301,8 @@ async function save(extra: Record<string, unknown> = {}) {
     if (answer?.bookableThemes?.length) toast.add({ title: 'An occasion guests can book still has this', description: `${answer.bookableThemes.map(t => t.name).join(', ')} now shows this stop without a price, until it's published again or taken out of the occasion.`, color: 'warning' })
   } catch (caught) {
     const e = asApiError(caught)
-    toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
+    // Two-step sign-in says where to turn it on in its message
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; ') ?? (e?.data?.message !== e?.data?.statusMessage ? e?.data?.message : undefined), color: 'error' })
   } finally {
     saving.value = false
   }
@@ -475,8 +502,22 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 </div>
                 <p v-if="ratesError" class="text-sm text-error" role="alert">{{ ratesError }}</p>
               </div>
+              <UCheckbox v-if="oldPrice && status === 'published'" v-model="reprice" name="reprice" :label="`Work the guest price out again: ${formatCedis(previewPrice) ?? 'no price'}`" :description="`Guests pay ${formatCedis(data.product.guestPricePesewas)} now. Paystack's fee or the agreement changed since it was set.`" />
+              <!-- Changing a price (#710, D326): two-step sign-in and a reason; bookings already made keep theirs -->
+              <UFormField v-if="priceMoves" label="Why does the price change?" name="price-reason" help="Kept in the price history below. You need two-step sign-in on. Bookings already made keep their price.">
+                <UInput id="price-reason" v-model="reason" maxlength="300" class="w-full" />
+              </UFormField>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
             </fieldset>
+            <details v-if="data.priceHistory.length" class="mt-4 text-sm">
+              <summary class="cursor-pointer text-muted">Price history ({{ data.priceHistory.length }})</summary>
+              <ul class="mt-2 space-y-2 text-muted">
+                <li v-for="h in data.priceHistory" :key="h.id">
+                  {{ h.at.slice(0, 16).replace('T', ' ') }} · {{ h.by }} · “{{ h.reason }}”
+                  <span v-for="c in h.changes" :key="c.field" class="block">{{ c.label }}: {{ c.before }} → {{ c.after }}</span>
+                </li>
+              </ul>
+            </details>
           </UCard>
 
           <UCard>
