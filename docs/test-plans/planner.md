@@ -2039,7 +2039,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 1. In **System → Themes**, Edit **Business trip**, open **Status**, set **Plans start on** to Thursday, then **Review and publish**.
 2. Open `/plan/business-trip` in a private window (no plan saved on the phone).
 
-**Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday".
+**Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday". Then set **Plans start on** back to Tuesday and publish; the change is in the theme's own versions, not in System → Planner's History.
 
 ### AM6. Arrivals and bags a pick-up takes · 6 min · guest
 **Steps:**
@@ -2064,6 +2064,6 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 **Expected:** the booked trip's card still says pick-up 07:00 and home 18:30; the new plan says "About 150 minutes on the Akosombo road" and home at 19:30.
 
 ### AM9. Put them back · 2 min · sysadmin
-**Steps:** Set every setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
+**Steps:** Set every System → Planner setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
 
 **Expected:** each card says "Nothing changed" at the defaults, and History lists every change with its reason.
