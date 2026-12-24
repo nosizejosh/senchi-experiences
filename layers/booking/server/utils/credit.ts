@@ -6,11 +6,14 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
-import { creditDueOn, creditLeft, creditProblems, creditRefusal, transferRefusal, type CreditTerms } from '../../shared/utils/credit'
+import { creditDueOn, creditLeft, creditProblems, creditRefusal, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack, type CreditTerms } from '../../shared/utils/credit'
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
+import { clearTransferBack, raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
+import { REMINDER_RULES } from '../../shared/utils/reminderRules'
+import { companyReminderDue, companyReminderWords } from '../../shared/utils/companyReminder'
 
 /**
  * Credit terms (#583, D254): 82Brands grants a company credit; staff confirm
@@ -42,21 +45,24 @@ async function gotFor(db: Db | Tx, bookingId: string) {
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  return { paystack: bookingMoney(payments, refunds).netPesewas, transfers: await transfersPesewas(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
+  // Refunds on their way have left the booking already
+  const m = bookingMoney(payments, refunds)
+  return { paystack: m.netPesewas - m.refundPendingPesewas, transfers: await transfersPesewas(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
 }
 
 /**
  * What a company's bookings on credit still owe, and whether one is overdue
- * (past its day with money left). Bookings that ended owe nothing.
+ * (past its day with money left). Bookings that ended owe nothing, except a
+ * cancellation charge the app invoiced (#632, D287).
  */
 export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId: string | null = null) {
   const r = await db.execute(sql`
-    select b.total_pesewas, b.credit_due_on::text as due,
+    select case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end as total_pesewas, b.credit_due_on::text as due,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0)) from payment p where p.booking_id = b.id and p.status = 'success'), 0)
-      + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0) as got
+      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0) as got
     from booking b
     where b.corporate_account_id = ${accountId}::uuid and b.on_credit_at is not null
-      and b.status not in ('cancelled', 'refunded', 'expired') ${exceptBookingId ? sql`and b.id <> ${exceptBookingId}::uuid` : sql``}`)
+      and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0) ${exceptBookingId ? sql`and b.id <> ${exceptBookingId}::uuid` : sql``}`)
   const day = today()
   let owed = 0
   let overdue = false
@@ -150,16 +156,51 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     if (!found) throw new CorporateError(404, 'Booking not found')
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     const got = await gotFor(tx, b!.id)
-    const left = Math.max(0, (b!.totalPesewas ?? 0) - got.paystack - got.transfers)
-    const why = transferRefusal(t, { onCredit: !!b!.onCreditAt, status: b!.status, leftPesewas: left }, today())
+    const left = Math.max(0, owedInAll(b!) - got.paystack - got.transfers)
+    const why = transferRefusal(t, { onCredit: !!b!.onCreditAt, status: b!.status, leftPesewas: left, chargePesewas: b!.cancelChargePesewas, roomPesewas: Math.max(0, (b!.totalPesewas ?? 0) - got.paystack - got.transfers) }, today())
     if (why) throw new CorporateError(409, why)
     const [row] = await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, bankReference: t.reference.trim(), recordedBy: by }).returning({ id: bankTransfer.id })
     const paid = t.amountPesewas >= left && (b!.status === 'confirmed' || b!.status === 'balance_due')
     if (paid) await tx.update(booking).set({ status: 'paid' }).where(eq(booking.id, b!.id))
-    return { id: row!.id, leftPesewas: left - t.amountPesewas, paid, from: b!.status }
+    // Money seen after the cancellation: what is above the charge is to be paid back, so a booking already refunded isn't any more (#632, D287)
+    const back = backOwed(b!, { ...got, transfers: got.transfers + t.amountPesewas })
+    if (back > 0 && b!.status === 'refunded') await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, b!.id))
+    return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back }
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_recorded', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, reference: t.reference.trim() }) })
+  if (out.back) await raiseTransferBack(code, out.back)
   if (out.paid) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: code, details: JSON.stringify({ from: out.from, by: 'bank transfer' }) })
+  return out
+}
+
+/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D287) */
+const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, transfers: number }) => transfersToPayBack({ chargePesewas: b.cancelChargePesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers })
+
+/**
+ * Records that a bank transfer was paid back after a cancellation (#632,
+ * D287), by a sys-admin with two-step sign-in who has sent it from the
+ * account (the route checks). The app moves no money here: it keeps what
+ * left, when and the bank's reference, never more than is to go back,
+ * worked out under the booking's lock. With nothing kept and everything
+ * back, the booking is refunded.
+ */
+export async function recordPayback(orgId: string, code: string, t: { amountPesewas: number, sentOn: string, reference: string }, by: string) {
+  const out = await getAdminDB().transaction(async (tx) => {
+    const [found] = (await tx.execute(sql`select id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string }>
+    if (!found) throw new CorporateError(404, 'Booking not found')
+    const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
+    const got = await gotFor(tx, b!.id)
+    const back = backOwed(b!, got)
+    const why = paybackRefusal(t, { settled: b!.cancelChargePesewas != null, backPesewas: back }, today())
+    if (why) throw new CorporateError(409, why)
+    await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, direction: 'out', amountPesewas: t.amountPesewas, receivedOn: t.sentOn, bankReference: t.reference.trim(), recordedBy: by })
+    const refunded = b!.status === 'cancelled' && !b!.cancelChargePesewas && t.amountPesewas >= back && got.paystack <= 0
+    if (refunded) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, b!.id))
+    return { leftPesewas: back - t.amountPesewas, refunded }
+  })
+  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_paid_back', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim() }) })
+  if (!out.leftPesewas) await clearTransferBack(code)
+  if (out.refunded) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.refunded', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'cancelled', by: 'bank transfer paid back' }) })
   return out
 }
 
@@ -176,11 +217,15 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
     if (!done) throw new CorporateError(409, 'This transfer is reversed already.')
     const [b] = await tx.select().from(booking).where(eq(booking.id, t.bookingId)).limit(1)
     const got = await gotFor(tx, t.bookingId)
+    // Money was paid back out of it (#632): the payback goes first, or the booking would have paid back what it never had
+    if (got.transfers < 0) throw new CorporateError(409, 'Some of this was paid back to the company. Reverse the payback first.')
+    // A payback that didn't happen after all: the booking still holds the company's money
+    if (t.direction === 'out' && b!.status === 'refunded') await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, t.bookingId))
     const back = b!.status === 'paid' && got.paystack + got.transfers < (b!.totalPesewas ?? 0)
     if (back) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, t.bookingId))
-    return { code: b!.code, amountPesewas: t.amountPesewas, back }
+    return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction }
   })
-  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_reversed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ amountPesewas: out.amountPesewas, reason: why }) })
+  await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_reversed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ amountPesewas: out.amountPesewas, reason: why, ...(out.direction === 'out' ? { paidBack: true } : {}) }) })
   if (out.back) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: 'paid', by: 'transfer reversed' }) })
   return { status: 'reversed' as const }
 }
@@ -190,10 +235,13 @@ export async function creditView(b: typeof booking.$inferSelect) {
   if (!b.onCreditAt) return null
   const db = getAdminDB()
   const got = await gotFor(db, b.id)
-  const left = Math.max(0, (b.totalPesewas ?? 0) - got.paystack - got.transfers)
-  const transfers = await db.select({ id: bankTransfer.id, amountPesewas: bankTransfer.amountPesewas, receivedOn: bankTransfer.receivedOn, reference: bankTransfer.bankReference, status: bankTransfer.status, reverseReason: bankTransfer.reverseReason, recordedAt: bankTransfer.recordedAt })
+  const left = Math.max(0, owedInAll(b) - got.paystack - got.transfers)
+  const open = !ENDED.includes(b.status) || !!b.cancelChargePesewas
+  const transfers = await db.select({ id: bankTransfer.id, direction: bankTransfer.direction, amountPesewas: bankTransfer.amountPesewas, receivedOn: bankTransfer.receivedOn, reference: bankTransfer.bankReference, status: bankTransfer.status, reverseReason: bankTransfer.reverseReason, recordedAt: bankTransfer.recordedAt })
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, leftPesewas: ENDED.includes(b.status) ? 0 : left, transferredPesewas: got.transfers, overdue: !ENDED.includes(b.status) && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers }
+  // A reminder that didn't go is tried again only while it is still due and money is left (#633)
+  const trying = open && left > 0 && b.creditDueOn ? companyReminderDue({ dueOn: b.creditDueOn, onCreditOn: b.onCreditAt.toISOString().slice(0, 10) }, today(), await rulesNow(REMINDER_RULES)) : null
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D287); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got), leftPesewas: open ? left : 0, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D286), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

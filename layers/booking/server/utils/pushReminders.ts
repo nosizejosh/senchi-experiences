@@ -7,7 +7,9 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
+import { owedBackPesewas } from './changesOwedBack'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { transfersPesewas } from './transfers'
 
 export const PUSH_REMINDER_QUEUE = 'push.reminders'
@@ -63,7 +65,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
     try {
       const money = bookingMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
       // A booking on credit: bank transfers count as paid (#583, D254)
-      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0), themeName: b.themeName }
+      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
       for (const r of remindersDue(rb, today, rules.pushDaysAhead)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)
@@ -114,7 +116,7 @@ async function sendReminder (b: Row, rb: ReminderBooking, kind: PushReminderKind
     return finish('held', subs.length, 0, 'Held by the outbox: NUXT_MESSAGES_LIVE is off')
   }
 
-  const msg = reminderText(kind, rb, today, `/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`)
+  const msg = reminderText(kind, rb, today, `/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`)
   let count = 0
   let gone = 0
   let lastError: string | null = null

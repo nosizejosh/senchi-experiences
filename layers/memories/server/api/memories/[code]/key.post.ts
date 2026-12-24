@@ -1,7 +1,7 @@
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { loadGroup, memberOf } from '../../../../../groups/server/utils/groupData'
-import { MEMORY_KEY_HEADER, albumState } from '../../../../shared/utils/memories'
-import { albumGroup, issueKey, albumNotFound, albumNoKey, onTheTrip, requireAlbum, setAlbumCookies, albumToday } from '../../../utils/memoryData'
+import { MEMORY_KEY_HEADER } from '../../../../shared/utils/memories'
+import { albumGroup, issueKey, albumNotFound, albumNoKey, onTheTrip, requireAlbum, setAlbumCookies, albumStateOf } from '../../../utils/memoryData'
 
 /**
  * POST /api/memories/:code/key — the album key for this phone (#133, D210,
@@ -27,13 +27,13 @@ export default defineEventHandler(async (event) => {
     setAlbumCookies(event, code, String(getRequestHeader(event, MEMORY_KEY_HEADER)), a.state.keptUntil)
     return { keptUntil: a.state.keptUntil }
   }
-  // A new key needs the group: within D160's 60 days, as a member who hasn't left
+  // A new key needs the group: within D160's days after the trip, as a member who hasn't left
   const known = await albumGroup(code)
   if (!known) throw albumNotFound()
   const g = await loadGroup(code)
   const gm = await memberOf(event, g.id)
   if (!gm) throw albumNoKey()
-  const state = albumState(g.onDate, g.endsOn, albumToday())
+  const state = await albumStateOf(g)
   if (state.state === 'ended') throw albumNotFound()
   // Only people on the trip (D208, D243): someone who joined from the link after its last day gets nothing, as a stranger
   if (!onTheTrip(gm, g.endsOn)) throw albumNotFound()

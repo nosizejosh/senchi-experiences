@@ -78,10 +78,11 @@ jobs:
       fail-fast: false
       matrix:
         # admin: smoke lines, security, back office, partners and the restart
-        # money: bookings, payments, quotes, receipts, payouts, gift cards, taxes, splits
+        # money: bookings, payments, quotes, receipts, payouts, gift cards, splits
+        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633)
         # guest: public API and agents, axe, and every real-browser check
         # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
-        group: [admin, money, guest, lighthouse]
+        group: [admin, money, company, guest, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
     services:
@@ -219,7 +220,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "company", "guest", "lighthouse"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -860,30 +861,36 @@ jobs:
           check -b /tmp/cj $H/api/host/senchi/products/$pid; grep -q 'A boat on the lake' /tmp/body
           echo "== who a stay suits: stays only, members only, occasions that exist, saved and read back (#208, D263)"
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend"]}}' $H/api/host/senchi/products/$pid; [ "$code" = 400 ]; grep -q 'Only a night' /tmp/body
-          if [ -f seeds/test-stays.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/test-stays.json").stockUntil')" ]; then
-            check -b /tmp/cj $H/api/host/senchi/products; sid=$(jq -r '.products[] | select(.slug == "test-riverside-room") | .id' /tmp/body)
-            check -b /tmp/cj $H/api/host/senchi/products/$sid; [ "$code" = 200 ]; jq -e '(.occasions | length) > 5 and .togetherKeys == []' /tmp/body  # Senchi's flats are another supplier's: their key isn't offered
-            jq -c '{stayFit: .product.stayFit}' /tmp/body > /tmp/fit-was.json
-            check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 403 ]
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["beach-party"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]; grep -q 'No occasion called beach-party' /tmp/body
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"comfortableFor":3}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Senchi-Retreat","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
-            check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"senchi-retreat","comfortableFor":1}' /tmp/body
-            sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
-            check "$H/api/stays/suggest?date=$sat&nights=1&guests=10&occasion=team-day-out"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("senchi-f1") and test("senchi-f2"))) | length) > 0 and (.options | map(select(.key | test("senchi-f.*riverside|riverside.*senchi-f"))) | length) == 0' /tmp/body  # one key, two suppliers: never put together
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/fit-was.json $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
-            echo "== Senchi's own test flats, on sale at estimated rates: words save, a new estimated rate or a lost check doesn't (#618, D281)"
-            check -b /tmp/cj $H/api/host/senchi/products; fid=$(jq -r '.products[] | select(.slug == "senchi-f2") | .id' /tmp/body); F=$H/api/host/senchi/products/$fid
-            check -b /tmp/cj $F; [ "$code" = 200 ]; jq -e '.product.status == "published" and .product.rateIsEstimate' /tmp/body; jq -c '.product | {description, stayFit, netRatePesewas, publicPricePesewas, markupPercent, rateIsEstimate, rateInWriting, termsOnFile}' /tmp/body > /tmp/flat-was.json
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d "$(jq -c '.description = "Saved by the smoke test" | .stayFit.band = "treat"' /tmp/flat-was.json)" $F; [ "$code" = 200 ]
-            check -b /tmp/cj $F; jq -e '.product.description == "Saved by the smoke test" and .product.stayFit.band == "treat" and .product.status == "published" and .product.rateIsEstimate' /tmp/body
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"markupPercent":20}' $F; [ "$code" = 422 ]; grep -q 'still marked as an estimate' /tmp/body
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"priceBasis":"per_person"}' $F; [ "$code" = 422 ]
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"termsOnFile":false}' $F; [ "$code" = 422 ]; grep -q 'terms are not on file' /tmp/body; nogrep -q 'estimate' /tmp/body
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/flat-was.json $F; [ "$code" = 200 ]
-          else
-            echo "skip: who a stay suits (#208) and saving a flat on sale at an estimated rate (#618) need the test stays until #625 makes its own"
-          fi
+          # Three stays of its own, made and published through the host API, so these run after the seeded test stays go (#625):
+          # two of Senchi's (sleeping 8 and 6) and a partner's (8), all typing the same together key
+          check -b /tmp/cj $H/api/host/senchi/partners; [ "$code" = 200 ]; lodge=$(jq -r '.partners[] | select(.slug == "launch-lodge") | .partnershipId' /tmp/body)
+          mkstay() {  # slug, partnership id or null, sleeps: leaves the new stay's id in $sid
+            check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"partnershipId\":$2,\"name\":\"Smoke stay $1\",\"slug\":\"$1\",\"kind\":\"stay_night\",\"priceBasis\":\"night\",\"bookingMode\":\"instant\"}" $H/api/host/senchi/products; [ "$code" = 200 ]; sid=$(jq -r '.id' /tmp/body)
+            check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"daysOfWeek\":[0,1,2,3,4,5,6],\"startTimes\":[],\"capacityPerSlot\":1,\"validFrom\":\"$(date -u +%F)\",\"validTo\":null}" $H/api/host/senchi/products/$sid/rules; [ "$code" = 200 ]
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d "{\"netRatePesewas\":50000,\"publicPricePesewas\":50000,\"rateIsEstimate\":false,\"rateInWriting\":true,\"termsOnFile\":true,\"tested\":true,\"maxGuests\":$3,\"stayFit\":{\"together\":\"smoke-stay\"},\"status\":\"published\"}" $H/api/host/senchi/products/$sid; [ "$code" = 200 ] || { cat /tmp/body; return 1; }
+          }
+          mkstay smoke-stay-six null 6; s6=$sid
+          mkstay smoke-stay-partner "\"$lodge\"" 8; sp=$sid
+          mkstay smoke-stay-eight null 8
+          check -b /tmp/cj $H/api/host/senchi/products/$sid; [ "$code" = 200 ]; jq -e '(.occasions | length) > 5 and (.togetherKeys | map(select(.key == "smoke-stay").stays) == [["Smoke stay smoke-stay-six"]])' /tmp/body  # its supplier's other stays only: the partner's, with the same key, isn't offered
+          check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 403 ]
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["beach-party"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]; grep -q 'No occasion called beach-party' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"comfortableFor":9}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Smoke-Stay","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"smoke-stay","comfortableFor":1}' /tmp/body
+          sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
+          check "$H/api/stays/suggest?date=$sat&nights=1&guests=14"; [ "$code" = 200 ]; jq -e '[.options[].key | select(test("smoke-stay"))] as $k | ($k | map(select(test("eight") and test("six"))) | length) == 1 and ($k | map(select(test("partner"))) | length) == 0' /tmp/body  # one key, two suppliers: Senchi's two meet, the partner's never joins them
+          check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; [ "$code" = 200 ]; jq -e '.options | map(.key) | index("smoke-stay-partner") != null' /tmp/body  # and the partner's is on sale by itself, so the line above could have seen it
+          for x in $s6 $sp $sid; do check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"unpublished"}' $H/api/host/senchi/products/$x; [ "$code" = 200 ]; done
+          echo "== Senchi's own test flats, on sale at estimated rates: words save, a new estimated rate or a lost check doesn't (#618, D281)"
+          check -b /tmp/cj $H/api/host/senchi/products; fid=$(jq -r '.products[] | select(.slug == "senchi-f2") | .id' /tmp/body); F=$H/api/host/senchi/products/$fid
+          check -b /tmp/cj $F; [ "$code" = 200 ]; jq -e '.product.status == "published" and .product.rateIsEstimate' /tmp/body; jq -c '.product | {description, stayFit, netRatePesewas, publicPricePesewas, markupPercent, rateIsEstimate, rateInWriting, termsOnFile}' /tmp/body > /tmp/flat-was.json
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d "$(jq -c '.description = "Saved by the smoke test" | .stayFit.band = "treat"' /tmp/flat-was.json)" $F; [ "$code" = 200 ]
+          check -b /tmp/cj $F; jq -e '.product.description == "Saved by the smoke test" and .product.stayFit.band == "treat" and .product.status == "published" and .product.rateIsEstimate' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"markupPercent":20}' $F; [ "$code" = 422 ]; grep -q 'still marked as an estimate' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"priceBasis":"per_person"}' $F; [ "$code" = 422 ]
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"termsOnFile":false}' $F; [ "$code" = 422 ]; grep -q 'terms are not on file' /tmp/body; nogrep -q 'estimate' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/flat-was.json $F; [ "$code" = 200 ]
           # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
@@ -1073,7 +1080,7 @@ jobs:
           NODE_ENV=test node scripts/terms-fees-check.mjs http://localhost:3000
 
       - name: Companies and credit bounds as settings (#663, D273)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/company-rules-check.mjs http://localhost:3000
@@ -1089,6 +1096,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/weather-change-check.mjs http://localhost:3000
+
+      - name: Weather changes on a booking paid in shares (#642)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
 
       - name: Back office Today, bookings list and one booking (#45)
         if: matrix.group == 'admin'
@@ -1193,32 +1206,39 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
 
       - name: Taxes as settings, itemised on every bill, withholding on payouts (#549)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== taxes: settings, quotes, bookings, what guests see, Kept, withholding"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/tax-check.mjs http://localhost:3000
 
       - name: Companies, annual rate cards and invoices (#63)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== companies, rate cards and invoices"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corporate-check.mjs http://localhost:3000
 
       - name: Credit terms and bank transfers (#583)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== credit terms and bank transfers"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/credit-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/credit-check.mjs http://localhost:3000
+
+      - name: Cancelling a booking on credit (#632)
+        if: matrix.group == 'company'
+        run: |
+          echo "== the cancellation charge of a booking on credit"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/credit-cancel-check.mjs http://localhost:3000
 
       - name: Company booking links (#585)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== company booking links"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'admin'
@@ -1246,6 +1266,13 @@ jobs:
           echo "== the monthly retention job"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/retention-check.mjs http://localhost:3000
+
+      - name: How long data is kept as settings, forward only, with the privacy notice (#664, D282)
+        if: matrix.group == 'admin'
+        run: |
+          echo "== retention settings"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/retention-rules-check.mjs http://localhost:3000
 
       - name: A bookable theme flagged when a bundle product goes off sale (#428)
         if: matrix.group == 'admin'
@@ -1369,6 +1396,12 @@ jobs:
         run: |
           sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
           node scripts/backoffice-check.mjs http://localhost:3000
+
+      - name: Linking Google on Your profile, with a stand-in for Google (#367, D27)
+        if: matrix.group == 'guest'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/google-link-check.mjs http://localhost:3000
 
       - name: The AI concierge in the planner, in a real browser (#61, D248)
         if: matrix.group == 'guest'

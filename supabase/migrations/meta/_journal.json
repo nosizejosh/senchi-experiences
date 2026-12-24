@@ -593,8 +593,36 @@
     {
       "idx": 84,
       "version": "7",
-      "when": 1798104299315,
-      "tag": "0084_split_payouts",
+      "when": 1798104465332,
+      "tag": "0084_company_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798104567330,
+      "tag": "0085_credit_cancellation",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798111469578,
+      "tag": "0086_weather_change_shares",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798112402117,
+      "tag": "0087_raise_company_bounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798125746006,
+      "tag": "0088_split_payouts",
       "breakpoints": true
     }
   ]

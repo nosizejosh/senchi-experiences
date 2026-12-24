@@ -158,7 +158,19 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 ### F4. A partner that is also an affiliate · 10 min · sysadmin
 **Steps:** In System → Gift cards and codes → Affiliates, make **Test Partner Kitchen** the partner organisation of an affiliate. Complete a booking made through that affiliate's link. Open the partner's **Your money**. Then, after the booking's month has ended and only if the affiliate's earnings that month are at least the smallest monthly payout (GH₵50, D171), build the Payouts list, pay the affiliate's payout with a reference, and open **Your money** again.
 
-**Expected:** Below the partner's own figures, **Owed to you as an affiliate** and **Paid as an affiliate** sit apart from the partner payouts. In the booking's month, the line for what is earned but not on a payout yet shows the booking's earning, and nothing is paid yet. After the payout is paid, **Paid as an affiliate** shows it with its date, amount and reference. An earning marked paid by hand in System (this month's, D228) shows only in the statement, not under **Paid as an affiliate** (#648). **Affiliate statements** lists each month and host with PDF and CSV, naming booking codes only and no guest. The partner's own **Owed to you now** and statements do not change. A partner that is no affiliate sees none of this.
+**Expected:** Below the partner's own figures, **Owed to you as an affiliate** and **Paid as an affiliate** sit apart from the partner payouts. In the booking's month, the line for what is earned but not on a payout yet shows the booking's earning, and nothing is paid yet. After the payout is paid, **Paid as an affiliate** shows it with its date, amount and reference. **Affiliate statements** lists each month and host with PDF and CSV, naming booking codes only and no guest. The partner's own **Owed to you now** and statements do not change. A partner that is no affiliate sees none of this.
+
+### F5. An affiliate's earnings paid by hand · 5 min · sysadmin
+**Steps:**
+1. With F4's affiliate and nothing left under "more earned" from an ended month, complete another booking through its link this month, worth at least the smallest monthly payout (GH₵50). In System → Gift cards and codes → Affiliates, note how many bookings and how much it is owed, then mark it paid with the reference HAND1.
+2. Open the partner's **Your money**.
+
+**Expected:** **Paid as an affiliate** has a row with today's date, the amount sent, at the top of the list, "Paid by hand, not on a payout · 1 booking, ref HAND1" (this pays everything owed that is not on a payout, so if System showed more bookings, that number) and a **Paid** badge (with withholding tax on: also what was due and the tax). The line for what is earned but not on a payout yet no longer counts it, and "No affiliate payouts paid yet." is gone.
+
+### F6. Home counts what is owed as an affiliate · 4 min · sysadmin
+**Steps:** Build the Payouts list so that both a stop of Test Partner Kitchen's and its affiliate's earnings from an ended month are on payouts, unpaid. Open the partner's **Home**, then **Your money**.
+
+**Expected:** Home's **Owed to you, not paid yet** is the two together, with "GH₵… for your stops, GH₵… as an affiliate" under it. Your money shows the same two amounts apart. With only the affiliate payout open, the second line says "All as an affiliate". A partner that is no affiliate sees one figure and no second line.
 
 ## G. Access and layout
 
