@@ -404,6 +404,12 @@ try {
 
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
+  // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
+  const noFields = { businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
+  r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/org/application', { slug: 'senchi', ...noFields }); check(r.status === 403, `PUT Senchi's application → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/org/application/submit', { slug: 'senchi', declare: true }); check(r.status === 403, `send Senchi's application → 403 (got ${r.status})`)
+  r = await b.call('GET', '/api/admin/organizations/applications'); check(r.status === 403, `GET every application as a host owner → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/host-request', { slug: 'senchi' }); check(r.status === 403, `POST a host request for Senchi → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/auth/organization/set-active', { organizationId: senchi.id }); check(refused(r), `make Senchi the active organisation → refused (got ${r.status})`)
   // A refused switch leaves no organisation active; switch back as the back office would

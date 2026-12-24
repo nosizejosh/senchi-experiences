@@ -14,6 +14,7 @@ import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
+import { slugProblem } from './orgSlug'
 import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
 // The app URL is baked into runtime config at build time. Fall back to the
@@ -190,30 +191,20 @@ export const createBetterAuth = () => betterAuth({
               const { v7: uuidv7 } = await import('uuid')
               const adminDb = await getAdminDB()
               const { organization, member } = await import('../database/schema')
-              
-              orgId = uuidv7()
-              
-              // Create organization
-              // A business that signs itself up joins as a host (D25)
-              await adminDb.insert(organization).values({
-                id: orgId,
-                name: companyName,
-                slug: companySlug,
-                isHost: true,
-                hostSince: new Date(),
-                joinedAs: 'host',
-                joinedVia: 'self_signup'
+              const { startApplication } = await import('./orgApplications')
+              const id = uuidv7()
+
+              // A business that signs itself up applies to be a host (D25, #68, D291): it is
+              // none until 82Brands approves its application. All or nothing; without it the
+              // person names the business after signing in (/signup/business)
+              await adminDb.transaction(async (tx) => {
+                await tx.insert(organization).values({ id, name: companyName.trim(), slug: companySlug })
+                await startApplication(tx, id)
+                await tx.insert(member).values({ id: uuidv7(), organizationId: id, userId: user.id, role: 'owner' })
               })
-              
-              // Add user as owner
-              await adminDb.insert(member).values({
-                id: uuidv7(),
-                organizationId: orgId,
-                userId: user.id,
-                role: 'owner'
-              })
-              
-              console.log(`[databaseHooks] Created organization "${companyName}" (${companySlug}) for user ${user.id}`)
+              orgId = id
+
+              console.log(`[databaseHooks] Created organization ${companySlug} for user ${user.id}`)
             }
           } catch (error) {
             // Log error but don't fail user creation
@@ -266,7 +257,16 @@ export const createBetterAuth = () => betterAuth({
       if (ctx.path === '/admin/remove-user') {
         throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
       }
-      if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
+      if (ctx.path !== '/sign-up/email') return
+      if (isTenantSignupEnabled()) {
+        // The business's name and address, checked before the account is made (#68): afterwards a refusal could only be swallowed
+        const { companyName, companySlug } = (ctx.body ?? {}) as { companyName?: unknown, companySlug?: unknown }
+        if (companyName == null && companySlug == null) return
+        if (typeof companyName !== 'string' || companyName.trim().length < 2 || companyName.trim().length > 100) throw new APIError('BAD_REQUEST', { message: 'Give your business a name of 2 to 100 characters.' })
+        const problem = typeof companySlug === 'string' ? await slugProblem(companySlug) : 'Give your business an address.'
+        if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+        return
+      }
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return
       if (!(await hasPendingInvitation(email))) {
@@ -370,16 +370,36 @@ export const createBetterAuth = () => betterAuth({
       // Record how organisations created through Better-Auth joined (D25).
       // POST /api/admin/organizations then sets the kind 82Brands chose.
       organizationHooks: {
+        // Someone signing up their own business (#68): a proper address, and one application at a time
+        beforeCreateOrganization: async ({ organization: org, user: creator }) => {
+          if ((creator as { role?: string }).role === 'sys-admin') return
+          const problem = await slugProblem(String(org.slug ?? ''))
+          if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+          const { hasOpenApplication } = await import('./orgApplications')
+          if (await hasOpenApplication(creator.id)) throw new APIError('FORBIDDEN', { message: 'You already have a business waiting for 82Brands. Finish that application first.' })
+        },
+        // The same address rule when one is changed, and no invitations in the site's name from a business 82Brands hasn't approved
+        beforeUpdateOrganization: async ({ organization: change, member: m }) => {
+          if (!change.slug) return
+          const { eq } = await import('drizzle-orm')
+          const [current] = await getAdminDB().select({ slug: schema.organization.slug }).from(schema.organization).where(eq(schema.organization.id, m.organizationId)).limit(1)
+          const problem = change.slug === current?.slug ? null : await slugProblem(String(change.slug))
+          if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+        },
+        beforeCreateInvitation: async ({ organization: org }) => {
+          const { isApplying } = await import('./orgApplications')
+          if (await isApplying(org.id)) throw new APIError('FORBIDDEN', { message: 'You can invite people once 82Brands approves your business.' })
+        },
         afterCreateOrganization: async ({ organization: org, user: creator }) => {
+          // A business a person makes for itself is no host until its application is approved (#68, D291)
+          if ((creator as { role?: string }).role !== 'sys-admin') {
+            const { startApplication } = await import('./orgApplications')
+            await startApplication(getAdminDB(), org.id)
+            return
+          }
           const { organization: orgTable } = await import('../database/schema')
           const { eq } = await import('drizzle-orm')
-          const viaPlatform = (creator as any).role === 'sys-admin'
-          await getAdminDB().update(orgTable).set({
-            joinedAs: 'host',
-            joinedVia: viaPlatform ? 'platform' : 'self_signup',
-            isHost: true,
-            hostSince: new Date()
-          }).where(eq(orgTable.id, org.id))
+          await getAdminDB().update(orgTable).set({ joinedAs: 'host', joinedVia: 'platform', isHost: true, hostSince: new Date() }).where(eq(orgTable.id, org.id))
         }
       },
       membershipLimit: 100,

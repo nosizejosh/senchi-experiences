@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../../utils/auth'
+import { applicationOf } from '../../../../utils/orgApplications'
 import { isSystemAdmin } from '../../../../utils/isSystemAdmin'
 import { decideKindRequest, setOrgKinds } from '../../../../utils/orgKinds'
 
@@ -19,6 +20,9 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const body = await readValidatedBody(event, bodySchema.parse)
   if (body.action === 'set') {
+    // A business that signed itself up becomes a host by its application, never around it (#68, D291)
+    const application = body.isHost ? await applicationOf(id) : null
+    if (application && application.status !== 'approved') throw createError({ statusCode: 409, statusMessage: 'This business applied to sell. Decide its application instead.' })
     const org = await setOrgKinds(id, { isHost: body.isHost, isPartner: body.isPartner }, user.id, 'set by 82Brands')
     return { id, isHost: org.isHost, isPartner: org.isPartner }
   }

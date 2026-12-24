@@ -1,8 +1,11 @@
 import { Buffer } from 'node:buffer'
 import { format } from 'date-fns'
+import { count, eq } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { file } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { isApplying } from '~~/server/utils/orgApplications'
+import { APPLICANT_FILES_MAX } from '~~/layers/shared/shared/utils/orgApplication'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { UploadRateLimiter } from '~~/server/services/file/rateLimiter'
 import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
@@ -16,6 +19,11 @@ import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
  */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireOrgFiles(event)
+  // A business 82Brands hasn't approved keeps its licence and little else (#68): anyone may sign up
+  if (await isApplying(org.id)) {
+    const [kept] = await getAdminDB().select({ n: count() }).from(file).where(eq(file.organizationId, org.id))
+    if ((kept?.n ?? 0) >= APPLICANT_FILES_MAX) throw createError({ statusCode: 409, statusMessage: `You can keep ${APPLICANT_FILES_MAX} files until 82Brands approves your business` })
+  }
   // Refuse a big body before reading it into memory (the form adds a little around the file)
   if (Number(getHeader(event, 'content-length') ?? 0) > ORG_FILE_MAX_BYTES + 64 * 1024) throw createError({ statusCode: 413, statusMessage: 'That file is over 10 MB' })
   const parts = (await readMultipartFormData(event)) ?? []

@@ -99,7 +99,10 @@ export const COVERED = [
   'org/files/index.get.ts',
   'org/files/index.post.ts',
   'org/files/[id].get.ts',
-  'org/files/[id].delete.ts'
+  'org/files/[id].delete.ts',
+  'org/application/index.get.ts',
+  'org/application/index.put.ts',
+  'org/application/submit.post.ts'
 ]
 
 /**

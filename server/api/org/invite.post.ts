@@ -11,12 +11,14 @@ import { invitation, organization } from '../../database/schema'
 import { eq, and } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 import { checkOrgPermission, getActiveOrgId } from '../../utils/orgHelpers'
+import { refuseWhileApplying } from '../../utils/orgApplications'
 import { resendInstance } from '../../utils/drivers'
 import { runtimeConfig } from '../../utils/runtimeConfig'
 
 export default defineEventHandler(async (event) => {
   await checkOrgPermission(event, { invitation: ['create'] })
   const activeOrgId = await getActiveOrgId(event)
+  await refuseWhileApplying(activeOrgId)
   
   const session = await getAuthSession(event)
   if (!session?.user) {
