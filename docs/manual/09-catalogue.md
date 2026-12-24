@@ -63,7 +63,7 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 The **Partners** tab shows each partner. Tap one to set:
 - the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
-- their details: WhatsApp for notices, and payout method with the Paystack recipient code;
+- their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
 - their **time to answer** (below);
 - their **licences and checks** (below).
 
@@ -86,7 +86,7 @@ On a partner's page, **Licences and checks** lists what you've seen for them, ea
 
 **On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days (System → Reminders), the products that need it, and how many booked stops fall after that day; and any water or tour product published before checks existed that still has none chosen ("choose the checks it needs"). On the Partners tab a card says "1 check ran out" or "1 check runs out soon". **By email:** each check is also emailed to you twice, once when it comes within 30 days of running out and once on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note). It goes to the organisation's attention addresses, or its owners if none are set, and once a renewal is recorded the old check's reminders stop.
 
-Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here; payouts use the recipient code from System → Payments.
+Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here.
 
 **New partner** (82Brands staff only): **+ Partner** on the Partners tab creates the partner's organisation and links it to this host with the launch agreement's terms.
 

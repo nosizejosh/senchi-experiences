@@ -65,7 +65,7 @@ If you are the trip's photographer, the group can have your photos in their trip
 - We don't pay the new account for 24 hours (82Brands can change this), and the page says from when.
 - Every owner and admin on your team gets an email. If you get one and nobody on your team made the change, tell us straight away and change your password.
 
-Sometimes Paystack pays you **when the guest pays**, close to the day. That money is yours already, so your payout after the day shows it and pays only what's left. If that booking is then refunded because the day couldn't happen, it comes off your next payout.
+Sometimes Paystack pays you **when the guest pays**, close to the day. That money is yours already, so your payout after the day shows it and pays only what's left. Until then it's listed under **Paid when the guest paid**. If that booking is then refunded because the day couldn't happen, it comes off your next payout.
 
 A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. The statements list booking codes only.
 

@@ -202,7 +202,7 @@ Payouts must be on (`NUXT_PAYOUTS_ENABLED=true` on staging, with Paystack's test
 **Expected:** The new last three digits, and "Changed. We can pay it from" with this time tomorrow. Each owner and admin whose address is on staging's allowlist gets an email headed "Your payout account was changed", with the last three digits and never the whole number.
 
 ### H5. Pay now waits · 3 min · sysadmin
-**Steps:** As a sys-admin, open the host's Payouts within a day of H4 and tap **Pay now** on this partner's payout.
+**Steps:** The partner needs something owed: book and pay one of its stops for tomorrow, and come back the day after. Change the account again (H4), then as a sys-admin tap **Build the list now** on the host's Payouts and **Pay now** on this partner's payout.
 
 **Expected:** It isn't sent. The message says the partner changed its payout account and from when it can be paid.
 

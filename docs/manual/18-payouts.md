@@ -45,15 +45,18 @@ The payout turns **Paid** when Paystack's own record says the money went.
 
 ## Partners paid at checkout
 
-82Brands can switch on **Pay partners their share at checkout** (System → Payments). Paystack then sends a partner its share the moment the guest pays, but only on the payment that completes a booking, once no stop is waiting for an answer, and only when the partner would keep all of it if the guest cancelled (under 7 days before, on the usual terms). Everything else is paid from this list.
+82Brands can switch on **Pay partners their share at checkout** (System → Payments). Paystack then sends a partner its share the moment the guest pays, but only on the payment that completes a booking, once no stop is waiting for an answer, and only when the partner would keep all of it if the guest cancelled (under 7 days before, on the usual terms). If the payment is a balance and doesn't cover the whole share, part of it goes and the list pays the rest. Everything else is paid from this list.
 
 The list takes off what a partner already has:
 
 - A payout covered whole goes straight to **Paid**, "by Paystack at checkout". One covered in part says how much went when the guests paid and what's **left to pay**. Pay only that.
 - **Paid at checkout** lists shares no payout has counted yet:
   - **Paid ahead of the day:** nothing to do. It comes off that stop's payout after the day.
-  - **Comes off their next payout:** the booking was refunded or the stop ended, so the partner has money it isn't owed. If Paystack took it back with the refund, or the partner returned it, a sys-admin taps **It came back**.
-  - **Check in Paystack:** Paystack's record didn't show the share we asked for. That payout can't be paid until a sys-admin looks the payment up in Paystack and taps **It reached them** or **It never left**.
+  - **Theirs: the guest cancelled late:** nothing to do. The next list counts it.
+  - **Comes off their next payout:** the booking was refunded, the stop ended, or the partner was paid for it twice, so the partner has money it isn't owed. If Paystack took it back with the refund, or the partner returned it, a sys-admin taps **It came back**.
+  - **Check in Paystack:** Paystack's record didn't show the share we asked for. That payout can't be paid until a sys-admin looks the payment up in Paystack and taps **It reached them** (with how much did) or **It never left**.
+
+A booking whose share has gone to a partner can't be moved to another day: cancel it and book the new one.
 
 ## Monthly statement
 

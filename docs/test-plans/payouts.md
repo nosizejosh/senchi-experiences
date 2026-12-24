@@ -113,7 +113,7 @@ As a sys-admin with two-step sign-in, on staging with `NUXT_PAYOUTS_ENABLED=true
 ### C3. Register a partner's mobile money · 3 min · sysadmin
 **Steps:** In **Partner mobile money for pay now** tap **Register an account**. Choose the partner and MTN, type a name and Paystack's test mobile-money number `0551234987`, then tap **Register with Paystack**.
 
-**Expected:** "Mobile money registered with Paystack". The partner reads **Registered**, and **Pay now** appears on its payout. The number is not shown anywhere afterwards.
+**Expected:** "Mobile money registered with Paystack". The partner reads **MTN ••• 987**, and **Pay now** appears on its payout. The whole number is not shown anywhere afterwards.
 
 ### C4. Pay now · 3 min · sysadmin
 **Steps:** Tap **Pay now**, read the dialog, then tap **Send the transfer**.
@@ -232,7 +232,7 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 ## G. Partners paid at checkout
 
-On staging with payouts on (0.2), as a sys-admin with two-step sign-in. Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.
+On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and withholding tax off (System → Taxes). Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.
 
 ### G1. The setting is off to begin with · 2 min · sysadmin
 **Steps:** System → Payments → **Partner payouts**.
@@ -254,8 +254,8 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in. Paystack
 
 **Expected:** The guest pays the usual total. **Paid at checkout** lists Dodi World with the booking's code, GH₵700.00 and "Paid ahead of the day". The transaction in Paystack's dashboard shows the split. If it says "Check in Paystack" instead, report G4: Paystack's record came back in a shape we don't read.
 
-### G5. No share on a deposit · 5 min · sysadmin
-**Steps:** Book the same day for 30 days ahead and pay the deposit. Open Payouts.
+### G5. No share on a deposit · 8 min · sysadmin
+**Steps:** In Catalogue, give the island cruise its own cancellation terms: the partner keeps 100% from 0 days. Book the same day for 30 days ahead and pay the deposit. Open Payouts. Set the terms back afterwards.
 
 **Expected:** Nothing new under **Paid at checkout**.
 
@@ -280,7 +280,7 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in. Paystack
 **Expected:** The share leaves the list, and nothing comes off Dodi World's next payout.
 
 ### G10. An owner can't settle a share · 2 min · sysadmin
-**Steps:** Open Payouts as the owner from 0.1 while a share is listed.
+**Steps:** Do this between G8 and G9: open Payouts as the owner from 0.1 while G8's share says "Comes off their next payout".
 
 **Expected:** The owner sees the shares but no **It came back**, **It reached them** or **It never left**.
 
