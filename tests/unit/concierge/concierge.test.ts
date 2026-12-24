@@ -118,7 +118,7 @@ describe('the settings (D251)', () => {
     expect(conciergeWithDefaults({ capCedis: 800, usdToCedis: 'x' })).toEqual({ ...CONCIERGE_DEFAULTS, capCedis: 800 })
   })
   it('start at GH₵500 and 80%, at Haiku 5.5\'s prices and GH₵12.80 to the dollar', () => {
-    expect(CONCIERGE_DEFAULTS).toEqual({ capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, usdToCedis: 12.80 })
+    expect(CONCIERGE_DEFAULTS).toEqual({ capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, whatsappUsdPerMessage: 0.004, usdToCedis: 12.80 })
   })
   it('refuse values out of bounds', () => {
     expect(conciergeProblems(CONCIERGE_DEFAULTS)).toEqual([])

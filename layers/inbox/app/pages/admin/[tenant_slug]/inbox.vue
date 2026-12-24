@@ -5,7 +5,7 @@
  * bookings here, and a reply goes back on WhatsApp. Owners and admins of a
  * host (the server refuses everyone else). docs/manual/34-whatsapp.md
  */
-interface ChatRow { id: string, waiting: boolean, withPerson: boolean, why: string | null, waitingSince: string | null, lastGuestAt: string, last: string }
+interface ChatRow { id: string, waiting: boolean, withPerson: boolean, why: string | null, waitingSince: string | null, lastGuestAt: string }
 interface Chat { id: string, phone: string | null, withPerson: boolean, waiting: boolean, why: string | null, messages: Array<{ from: 'guest' | 'concierge' | 'person' | 'site', text: string, at: string }>, lastGuestAt: string, canReply: boolean, bookings: Array<{ code: string, status: string, date: string }> }
 
 const { t } = useI18n()
@@ -118,7 +118,7 @@ const waiting = computed(() => data.value?.chats.filter(c => c.waiting).length ?
                   <span class="font-medium" :class="c.waiting ? 'text-highlighted' : 'text-muted'">{{ c.waiting ? 'Waiting for you' : c.withPerson ? 'Answered' : 'Done' }}</span>
                   <span class="shrink-0 text-xs text-muted">{{ when(c.lastGuestAt) }}</span>
                 </span>
-                <span class="mt-0.5 block truncate text-sm text-muted">{{ c.last }}</span>
+                <span class="mt-0.5 block truncate text-sm text-muted">{{ c.why ?? 'With the concierge' }}</span>
               </button>
             </li>
           </ul>

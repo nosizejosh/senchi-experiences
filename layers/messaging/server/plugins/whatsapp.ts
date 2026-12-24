@@ -1,8 +1,8 @@
 import type { PgBoss } from 'pg-boss'
 import { sweepCovers } from '~~/server/utils/messageLog'
 import { whatsappSettings } from '~~/server/utils/whatsapp'
-import { runNotices } from '../utils/notices'
-import { deleteOldChats } from '../utils/whatsappChats'
+import { coverTimes, runNotices } from '../utils/notices'
+import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
 
 const RETENTION_QUEUE = 'whatsapp.retention'
@@ -39,7 +39,8 @@ export default defineNitroPlugin((nitroApp) => {
       }
       await boss.work(WHATSAPP_SWEEP_QUEUE, async () => {
         for (const l of await runNotices()) console.log(`[whatsapp] ${l}`)
-        for (const l of await sweepCovers()) console.log(`[whatsapp] ${l}`)
+        for (const l of await sweepCovers(await coverTimes())) console.log(`[whatsapp] ${l}`)
+        await tellHostsAgain()
         const n = await requeueEvents()
         if (n) console.log(`[whatsapp] ${n} notices queued again`)
       })

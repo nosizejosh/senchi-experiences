@@ -41,7 +41,7 @@ With the variables in 01 not set.
 ### A4. System says off and what it needs · 2 min · sysadmin
 **Steps:** System → Reminders, the **WhatsApp** card. Open **Message templates**.
 
-**Expected:** **Off**, so messages go by text and email as before; it names the verified number and the settings. 16 templates, each with example words, and no button to send them.
+**Expected:** **Off**, so messages go by text and email as before; it names the verified number and the settings. 17 templates, each with example words, and no button to send them.
 
 ### A5. Partners are asked as before · 6 min · backoffice
 **Steps:** Book and pay a stop the partner must confirm.
@@ -88,7 +88,7 @@ With the variables in 01 not set.
 ### B8. The trip's reminders · 5 min · guest
 **Steps:** Have a booking 2 days away that was made at least 3 days ago. Look at the phone after 08:00.
 
-**Expected:** **Your trip is coming up:** the occasion, the day, where to meet and the code, once. On the morning of the trip, after 08:00 and before the first stop, **Today is the day:**, with the driver's name and number if there is a pick-up.
+**Expected:** **Your trip is coming up:** the occasion, the day, where to meet and the code, once. On the morning of the trip, from 08:00 or 90 minutes before an earlier start, **Today is the day:**, with the driver's name and number if there is a pick-up.
 
 ### B9. The balance · 4 min · guest
 **Steps:** Have a booking with a balance due in 3 days, made earlier than that.
@@ -109,6 +109,11 @@ With the variables in 01 not set.
 **Steps:** Right after switching WhatsApp on (01), search the audit log for **booking_confirmed**.
 
 **Expected:** No rows for bookings confirmed more than two hours before.
+
+### B13. A quote you send · 5 min · backoffice
+**Steps:** Send a quote to a guest who gave a phone and an email.
+
+**Expected:** It comes on WhatsApp with the price and what to pay by when, and by email too, with every stop.
 
 ## C. A partner's Yes
 
@@ -147,6 +152,16 @@ With the variables in 01 not set.
 
 **Expected:** "Please answer on your bookings page:" and the link. The booking still waits.
 
+### C8. The partner's phone has no data · 40 min · backoffice
+**Steps:** Turn off mobile data and Wi-Fi on the partner's phone, then book and pay a stop they must confirm. Wait 30 minutes.
+
+**Expected:** One text with the link arrives. Back online, WhatsApp may show the ask too; Yes there still works.
+
+### C9. Changing the partner's number · 4 min · backoffice
+**Steps:** As a host owner **without** two-step sign-in, change the partner's WhatsApp number and save. Turn on two-step sign-in and try again.
+
+**Expected:** Refused the first time: two-step sign-in is required to change this number. Saved the second time.
+
 ## D. A partner's No
 
 ### D1. No asks why · 3 min · backoffice
@@ -162,7 +177,7 @@ With the variables in 01 not set.
 ### D3. Say no · 4 min · backoffice
 **Steps:** Tap **No**, pick **We're full that day**, tap **Say no**.
 
-**Expected:** "You said no to …" and that the guest is being refunded. The booking is cancelled, a refund of everything paid starts, and staff see the reason. The guest gets the refund message, never the reason.
+**Expected:** "You said no to …" and that the guest is being refunded. The booking is cancelled, a refund of everything paid starts, and staff see the reason. The guest reads "I'm sorry: your booking … can't go ahead, because a partner couldn't confirm it", then the refund message, never the reason.
 
 ### D4. After the deadline · 10 min · sysadmin
 **Steps:** Tap **Yes** on an ask whose time has passed.
@@ -181,7 +196,7 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 ### E1. A price · 5 min · guest
 **Steps:** Ask `How much is a lake day out for 4 on Saturday week?` and answer what it asks.
 
-**Expected:** Short answers. Any price is the same as the planner shows for the same stops, day and group. A link opens the planner with them.
+**Expected:** First, once: "Hello, I'm an AI helper. What you write here goes to" the provider and its country, and how to get a person. Then short answers. Any price is the same as the planner shows for the same stops, day and group. A link opens the planner with them.
 
 ### E2. Something else · 2 min · guest
 **Steps:** Ask `Who will win the league?`
@@ -218,7 +233,7 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 ### F2. Reading a chat · 3 min · backoffice
 **Steps:** From another phone, send `My number is 024 555 0177, call me` and have the chat passed to a person. Open it in **Inbox**.
 
-**Expected:** Their WhatsApp number at the top, why it came to you, any bookings they have here, and their words with **[number removed]** in place of the number they typed. The list shows no numbers.
+**Expected:** Their WhatsApp number at the top, why it came to you, any bookings they have here, and their words with **[number removed]** in place of the number they typed. The list shows no numbers or words, only why each came to you.
 
 ### F3. Reply · 3 min · backoffice
 **Steps:** Type a reply and send it.
@@ -245,12 +260,17 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 
 **Expected:** The copy has the WhatsApp chat. After forgetting, the chat is gone from Inbox.
 
+### F8. After STOP · 3 min · backoffice
+**Steps:** Have the guest send `STOP`, open their chat and reply.
+
+**Expected:** The chat shows STOP, and the reply is refused: they replied STOP, so nothing more goes to them on WhatsApp.
+
 ## G. System
 
 ### G1. Sending the templates · 5 min · sysadmin
 **Steps:** On a fresh set-up, **Send to Meta for approval** without two-step sign-in, then with it.
 
-**Expected:** Refused without it. With it, a window says what will happen; then 16 are sent and each says **With Meta**.
+**Expected:** Refused without it. With it, a window says what will happen; then 17 are sent and each says **With Meta**.
 
 ### G2. The figures · 3 min · sysadmin
 **Steps:** After sections B to D, read the card.

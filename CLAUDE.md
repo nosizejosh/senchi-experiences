@@ -163,7 +163,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
-| `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D280): on only with all of them; off, messages go by SMS and email (`docs/code/56-whatsapp.md`) |
+| `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D280): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/56-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D283); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 

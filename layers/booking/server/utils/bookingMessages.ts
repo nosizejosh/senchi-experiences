@@ -85,12 +85,15 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   async function deliver() {
   let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'no_address'
   let error: string | null = null
+  let viaWhatsApp: 'sent' | 'held' | null = null
   if (b?.contactPhone && whatsappOn()) {
     const w = await sendTemplate({ bookingId: b.id, code, audience: 'guest', kind: kind === 'quote' ? 'quote_ready' : 'booking_details', subject: `${b.id}:${Date.now()}` }, b.contactPhone, staffMessageWhatsApp(input), bookingSms(input))
     if (reached(w.outcome)) {
       const went = w.outcome === 'held' ? 'held' as const : 'sent' as const
       await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.message_sent', targetType: 'booking', targetId: code, status: 'success', details: JSON.stringify({ kind, channel: 'whatsapp', result: went }) })
-      return { result: went, channel: 'whatsapp' as const }
+      // The email still goes as the copy (D148): it has the stops and the note, and it's there if WhatsApp can't deliver
+      if (channel !== 'email') return { result: went, channel: 'whatsapp' as const }
+      viaWhatsApp = went
     }
   }
   if (channel === 'sms') {
@@ -112,6 +115,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     else result = res.data?.id === 'outbox' ? 'held' : 'sent'
   }
   await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.message_sent', targetType: 'booking', targetId: code, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ kind, channel, result }) })
+  if (viaWhatsApp) return { result: viaWhatsApp, channel: 'whatsapp' as const }
   if (result === 'failed' || result === 'not_configured' || result === 'no_address') {
     throw new BookingError(502, `Not sent${error ? `: ${error}` : ''}. It's in the history; try again later, or WhatsApp the guest.`)
   }

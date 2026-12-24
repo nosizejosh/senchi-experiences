@@ -398,7 +398,7 @@ async function go(a: BookingAnswer) {
 
       <form v-else class="mt-5" novalidate @submit.prevent="submit">
         <h3 class="text-lg font-extrabold">Who's booking?</h3>
-        <p class="mt-0.5 text-[0.8125rem] text-ds-ink-muted">For messages about this booking, by WhatsApp, text or email. Only your host and I see it.</p>
+        <p class="mt-0.5 text-[0.8125rem] text-ds-ink-muted">For messages about this booking. Only your host and I see it.</p>
         <div class="mt-3 space-y-3">
           <label class="field">Your name<input ref="nameInput" v-model="name" type="text" autocomplete="name" maxlength="80" required></label>
           <label class="field">Phone (WhatsApp)<input v-model="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="024 123 4567"></label>

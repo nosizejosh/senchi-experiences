@@ -15,26 +15,27 @@ Once it is on, guests and partners hear from us on WhatsApp first. A text goes o
 A guest who writes to the business number is answered by the concierge, if it is on for WhatsApp ([32 The concierge](32-concierge.md)). A person takes over when the guest asks for one, when the concierge can't make out what they need twice in a row (82Brands can change this), or when it can't answer. If it isn't on, every message comes to you.
 
 1. The chat shows on **Today** under **Waiting on WhatsApp**, and you get one email with a link.
-2. Open it in **Inbox**. You see their words with phone numbers, emails and booking codes taken out, and why it came to you.
+2. Open it in **Inbox**. The list says who waits and why; opening a chat shows their words with phone numbers, emails and booking codes taken out, and why it came to you.
 3. Type a reply and tap **Send**. It goes to them on WhatsApp, from the business number.
 4. Tap **Done** when it's finished. The next time they write, the concierge answers again if it is on.
 
-You can reply for 24 hours after their last message; that is WhatsApp's rule. After that, find their booking and call them, or wait for them to write again. Opening a chat and replying are recorded, without the words. A chat is deleted 30 days after its last message.
+You can reply for 24 hours after their last message; that is WhatsApp's rule. After that, find their booking and call them, or wait for them to write again. If their last message was **STOP**, nothing more can be sent until they write again. Opening a chat and replying are recorded, without the words. If they write again and still wait, you get another email, at most once an hour by default. A chat is deleted 30 days after its last message.
 
 ## What partners see
 
-A partner who must confirm a stop gets the ask on their business number with **Yes** and **No**. Yes confirms it. No asks for a reason, then asks once more, because it cancels the guest's whole booking and refunds them in full. Partners need no login for this: **the number on the partner's page answers for that business**, so check it is right, and change it there when their phone changes hands. More: [23 For partners](23-partners.md).
+A partner who must confirm a stop gets the ask on their business number with **Yes** and **No**. Yes confirms it. No asks for a reason, then asks once more, because it cancels the guest's whole booking and refunds them in full. Partners need no login for this: **the number on the partner's page answers for that business**, so check it is right, and change it there when their phone changes hands. Changing it needs two-step sign-in, because that number can refund a guest. More: [23 For partners](23-partners.md).
 
 ## The messages
 
 | To | When |
 | --- | --- |
 | Guest | Payment or refund, booking received, booking confirmed, a quote or booking you send, a share to pay, weather news |
-| Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the driver's number |
+| Guest | A partner couldn't confirm, so the booking can't go ahead and is refunded |
+| Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the driver's number: from 08:00, or 90 minutes before an earlier start |
 | Guest | How was it?, the day after |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
 
-The days and hours are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
 
 ## Switching it on (82Brands) <!-- for: sys-admin -->
 

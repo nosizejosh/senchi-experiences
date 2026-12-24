@@ -57,7 +57,7 @@ The first time they tap the talk box, a line above it says it is an AI helper, w
 
 ## WhatsApp
 
-When WhatsApp is switched on (it ships off; [34 WhatsApp](34-whatsapp.md)), a guest who gave a phone number hears there first: the payment, that we have the booking, that they're booked and where to meet, a balance coming due, the trip coming up, the driver's number that morning, and How was it? the day after. If WhatsApp can't deliver one, a text comes instead, and the email still comes as the copy. Replying **STOP** ends the WhatsApp messages (texts and emails carry on); **START** brings them back. They can also ask a question there: the AI helper answers if it is on for WhatsApp, and a person does when they ask for one or when it can't.
+When WhatsApp is switched on (it ships off; [34 WhatsApp](34-whatsapp.md)), a guest who gave a phone number hears there first: the payment, that we have the booking, that they're booked and where to meet, a balance coming due, the trip coming up, the driver's number that morning, and How was it? the day after by default. If WhatsApp can't deliver one, a text comes instead, and the email still comes as the copy. Replying **STOP** ends the WhatsApp messages (texts and emails carry on); **START** brings them back. They can also ask a question there: the AI helper answers if it is on for WhatsApp, and a person does when they ask for one or when it can't.
 
 ## Planning together
 

@@ -203,7 +203,8 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
         kind: 'weather_alert',
-        subject: r.line_id,
+        // The day and time too: a stop that moved is warned about afresh
+        subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
         booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
         payer: { isOrganiser: true, email: null, phone: null },
         ledger: lineLedger(r.line_id),

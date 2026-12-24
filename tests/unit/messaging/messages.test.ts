@@ -5,7 +5,7 @@ import { TEMPLATE_NAMES, template, templateDefinition, templateForMeta, template
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, confirmNo, partnerNotice, readTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
 import { canReply, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
-import { reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
+import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { gsmText } from '../../../server/utils/sms'
 import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
@@ -26,7 +26,7 @@ describe('templates, as Meta approves them (D280)', () => {
   })
   it('is sent for approval as a utility template with its buttons on this site', () => {
     expect(templateForMeta('partner_ask', 'https://site.test')).toMatchObject({
-      name: 'partner_ask', language: 'en', category: 'UTILITY',
+      name: 'partner_ask', language: 'en', category: 'UTILITY', message_send_ttl_seconds: 3600,
       components: [{ type: 'BODY' }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }, { type: 'QUICK_REPLY', text: 'No' }, { type: 'URL', url: 'https://site.test/admin/{{1}}' }] }]
     })
   })
@@ -54,7 +54,7 @@ describe('guests\' messages', () => {
   })
   const n = (o: Partial<GuestNotice>): GuestNotice => ({ kind: 'booking_confirmed', appName: 'Site', code: 'SNCH-7KQ2MD', link: LINK, occasion: 'Lake day-out', date: '2027-02-13', guests: 1, today: '2027-02-06', ...o })
   it('every notice builds its template and a text of plain characters, with no guest\'s name asked for', () => {
-    for (const kind of ['booking_received', 'booking_confirmed', 'balance_due', 'trip_reminder', 'trip_today'] as const) {
+    for (const kind of ['booking_received', 'booking_confirmed', 'booking_cancelled', 'balance_due', 'trip_reminder', 'trip_today'] as const) {
       const m = guestNotice(n({ kind, waitingFor: 'partner', leftPesewas: 140000, balanceDueDate: '2027-02-06', meet: { time: '09:45', place: 'the jetty', pickup: false } }))
       expect(m.template.name).toBe(kind)
       expect(m.sms).toContain(LINK)
@@ -82,6 +82,19 @@ describe('which reminder is due (D281)', () => {
     expect(due('2027-02-08', '2027-02-08')).toBeNull()
     expect(due('2027-02-11', '2027-02-08')).toBe('second')
     expect(due('2027-02-12', '2027-02-12')).toBeNull()
+  })
+})
+
+describe('the morning message, and the day\'s hours (D281)', () => {
+  const due = (hhmm: string, starts: string | null) => morningDue({ minute: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)), starts, from: 480, lead: 90, until: 1200 })
+  it('goes from 08:00, or 90 minutes before an earlier start, and never once the day has started', () => {
+    expect([due('07:59', '10:00'), due('08:00', '10:00'), due('10:00', '10:00')]).toEqual([false, true, false])
+    // Accra's usual 07:00 pick-up is the one that needs the driver's number most
+    expect([due('05:29', '07:00'), due('05:30', '07:00'), due('07:00', '07:00')]).toEqual([false, true, false])
+    expect([due('08:00', null), due('20:00', null)]).toEqual([true, false])
+  })
+  it('reminders go inside the day\'s hours only', () => {
+    expect([479, 480, 1199, 1200].map(m => inDaylight(m, { pushFrom: 480, pushUntil: 1200 }))).toEqual([false, true, true, false])
   })
 })
 

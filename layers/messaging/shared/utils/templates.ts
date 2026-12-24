@@ -18,6 +18,8 @@ export interface TemplateDefinition {
   examples: string[]
   /** A button that opens the site: its label, the address before the value, and an example value */
   link?: { text: string, path: string, example: string }
+  /** No use late: Meta is told to drop it after an hour */
+  urgent?: boolean
   /** Quick replies, before the link */
   replies?: string[]
 }
@@ -68,6 +70,13 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['Lake day-out', 'Sat 13 Feb 2027', '4 people', 'Meet at 09:45 at the Dodi World jetty.', 'SNCH-7KQ2MD'],
     link: BOOKING_LINK
   },
+  booking_cancelled: {
+    to: 'guest',
+    when: 'A partner said no, or didn\'t answer in time',
+    body: 'I\'m sorry: your booking {{1}}, {{2}} on {{3}}, can\'t go ahead, because a partner couldn\'t confirm it. Everything you paid is being refunded. You can plan another day whenever you like.',
+    examples: ['SNCH-7KQ2MD', 'Lake day-out', 'Sat 13 Feb 2027'],
+    link: BOOKING_LINK
+  },
   quote_ready: {
     to: 'guest',
     when: 'Staff send a quote',
@@ -84,20 +93,21 @@ export const WHATSAPP_TEMPLATES = {
   },
   balance_due: {
     to: 'guest',
-    when: 'Before a balance is due, and on the day',
+    when: 'Before a balance is due (3 days by default), and on the day',
     body: 'The rest of your booking {{1}}, {{2}}, is due {{3}}. Pay it on your booking page, by mobile money or card, to keep your day.',
     examples: ['SNCH-7KQ2MD', 'GH₵1,400.00', 'by Sat 6 Feb 2027'],
     link: BOOKING_LINK
   },
   trip_reminder: {
     to: 'guest',
-    when: 'A week and two days before a trip',
+    when: 'Twice before a trip: 7 and 2 days by default',
     body: 'Your trip is coming up: {{1}} on {{2}}. {{3}} Your booking is {{4}}, and its page has the plan, directions and the weather.',
     examples: ['Lake day-out', 'Sat 13 Feb 2027', 'Meet at 09:45 at the Dodi World jetty.', 'SNCH-7KQ2MD'],
     link: BOOKING_LINK
   },
   trip_today: {
     to: 'guest',
+    urgent: true,
     when: 'The morning of the trip, with the driver\'s number when there is a pick-up',
     body: 'Today is the day: {{1}}. {{2}} Your booking is {{3}}: follow the day on its page.',
     examples: ['Lake day-out', 'Pick-up at 07:00 with Volta Cabs, +233 20 000 0000.', 'SNCH-7KQ2MD'],
@@ -105,12 +115,13 @@ export const WHATSAPP_TEMPLATES = {
   },
   review_request: {
     to: 'guest',
-    when: 'The day after a trip',
+    when: 'After a trip: the day after by default',
     body: 'Thank you for travelling with us on {{1}}. How was it? Reply here with a few words, good or bad: a person reads every one.',
     examples: ['Sat 13 Feb 2027']
   },
   partner_ask: {
     to: 'partner',
+    urgent: true,
     when: 'A guest has paid for a stop the partner must confirm',
     body: 'A guest has paid for {{1}}, {{2}}, {{3}}. {{4}} Please answer by {{5}}, Ghana time: no answer by then counts as no, and the guest is refunded. This is booking {{6}}; tap Yes or No.',
     examples: ['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', 'You\'re paid GH₵800.00.', '14:30 today', 'SNCH-7KQ2MD'],
@@ -126,7 +137,7 @@ export const WHATSAPP_TEMPLATES = {
   },
   partner_reconfirm: {
     to: 'partner',
-    when: 'A day before the stop starts',
+    when: 'Before the stop starts: 24 hours by default',
     body: 'Coming up: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest.',
     examples: ['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', 'You\'re paid GH₵800.00.', 'SNCH-7KQ2MD', '+233 24 000 0000'],
     link: PARTNER_LINK
@@ -163,6 +174,8 @@ export function templateForMeta(name: TemplateName, site: string): Record<string
     name,
     language: 'en',
     category: 'UTILITY',
+    // Meta drops one it can't deliver in this time, so an old message never turns up after its text (12 hours is the longest it takes)
+    message_send_ttl_seconds: d.urgent ? 3600 : 43200,
     components: [{ type: 'BODY', text: d.body, example: { body_text: [d.examples] } }, ...(buttons.length ? [{ type: 'BUTTONS', buttons }] : [])]
   }
 }

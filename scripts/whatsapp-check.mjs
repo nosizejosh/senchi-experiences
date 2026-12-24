@@ -27,6 +27,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { closeSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -68,6 +69,8 @@ const suffix = randomUUID().slice(0, 6)
 const wa = []
 const listed = {}
 const refuse = new Map([[GUEST_REFUSED.slice(1), { code: 131026, message: 'Message undeliverable' }]])
+/* Templates Meta says to slow down on */
+const busy = new Map()
 const meta = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
@@ -80,7 +83,7 @@ const meta = createServer((req, res) => {
       return send(200, { id: '1', status: 'PENDING' })
     }
     const body = JSON.parse(raw)
-    const no = refuse.get(body.to)
+    const no = refuse.get(body.to) ?? busy.get(body.template?.name)
     if (no) return send(400, { error: no })
     const id = `wamid.${suffix}${wa.length}`
     wa.push({ id, path: req.url, ...body })
@@ -125,6 +128,9 @@ const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+let ticking
 const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   env: {
@@ -211,6 +217,12 @@ try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
 
+  // The minute's jobs, asked for every few seconds so the check doesn't wait for the clock (CI minutes, D68)
+  await boss.start()
+  ticking = setInterval(() => {
+    for (const q of ['whatsapp.sweep', 'bookings.partner-timeouts']) boss.send(q, {}).catch(() => {})
+  }, 3000)
+
   console.log('== the webhook answers Meta only')
   let g = await fetch(`${H}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=12345`)
   check(g.status === 200 && await g.text() === '12345', `Meta's set-up call gets its challenge back (got ${g.status})`)
@@ -285,6 +297,8 @@ try {
   await waitFor(async () => (await row(b2.code)).status === 'cancelled', 20_000)
   const no = await lineOf(b2.code)
   const refunds = (await db.query(`SELECT r.amount_pesewas, p.amount_pesewas AS paid FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [b2.code])).rows
+  const sorry = await waitFor(() => sent(GUEST, 'booking_cancelled')[0])
+  check(!!sorry && values(sorry)[0] === b2.code, 'and the guest is told it can\'t go ahead')
   check((await row(b2.code)).cancel_reason === 'partner_declined' && no.partner_reason === 'full' && refunds.length === 1 && refunds[0].amount_pesewas === refunds[0].paid, `Say no cancels and refunds in full, with the reason kept (${no.partner_reason}, ${refunds[0]?.amount_pesewas} of ${refunds[0]?.paid})`)
 
   console.log('== not delivered, or refused: one text instead')
@@ -302,8 +316,21 @@ try {
   l = await logs(b3.code, 'payment_receipt')
   check(sent(GUEST_REFUSED).length === 0 && l[0]?.status === 'failed' && l[0].cover === 'sent' && texts(GUEST_REFUSED).filter(t => t.message.includes('paid for')).length === 1, `a number that isn't on WhatsApp gets the receipt by text (${l[0]?.cover})`)
   check(texts(GUEST_REFUSED).some(t => t.message.includes('you\'re booked')), 'and "you\'re booked" by text')
-  const fresh = await waitFor(() => sent(PARTNER, 'partner_booking')[0])
-  check(!!fresh && values(fresh)[4] === b3.code, 'the partner hears of an instant booking')
+  const fresh = await waitFor(() => sent(PARTNER, 'partner_booking').find(m => values(m)[4] === b3.code))
+  check(!!fresh, 'the partner hears of an instant booking')
+
+  console.log('== accepted by Meta but never delivered: the ask is texted before its time runs out')
+  const b6 = await book(GUEST, [ASK], inDays(36))
+  await pay(b6)
+  await waitFor(() => sent(PARTNER, 'partner_ask').length === 3)
+  const texted = () => texts(PARTNER).filter(t => t.message.includes('waiting') || t.message.includes('answer by') || t.message.includes('Answer by'))
+  await waitFor(async () => (await logs(b6.code, 'partner_ask'))[0]?.status === 'sent', 10_000)
+  const beforeText = texts(PARTNER).length
+  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_ask' AND subject = $1`, [(await lineOf(b6.code)).id])
+  await waitFor(() => texts(PARTNER).length > beforeText)
+  l = await logs(b6.code, 'partner_ask')
+  check(texts(PARTNER).length === beforeText + 1 && l[0].cover === 'sent' && l[0].cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${l[0].cover})`)
+  check(texted().length <= 1 && !(await logs(b6.code, 'payment_receipt'))[0].cover, 'and none yet for a receipt, which can wait')
 
   console.log('== a booking they had heard of is cancelled')
   const c = await admin('GET', `/api/host/senchi/bookings/${b3.code}/cancel?why=full_refund`)
@@ -318,25 +345,34 @@ try {
   await says(GUEST_STOP, 'Stop')
   await waitFor(() => lastText(GUEST_STOP).startsWith('Done: no more WhatsApp'), 15_000)
   check(lastText(GUEST_STOP).startsWith('Done: no more WhatsApp'), 'STOP is confirmed')
+  // Meta says to slow down on this one: the partner's text covers it, and it isn't sent again when Meta is free
+  busy.set('partner_booking', { code: 130429, message: 'Rate limit hit' })
+  const partnerTexts = texts(PARTNER).length
   const b4 = await book(GUEST_STOP, [INSTANT], inDays(34))
   await pay(b4)
-  await waitFor(() => texts(GUEST_STOP).length)
-  check(sent(GUEST_STOP).filter(m => m.template).length === 0 && texts(GUEST_STOP).length >= 1, 'after STOP the receipt comes by text, not WhatsApp')
+  const receiptText = () => texts(GUEST_STOP).some(t => t.message.includes('paid for'))
+  await waitFor(receiptText)
+  check(sent(GUEST_STOP).filter(m => m.template).length === 0 && receiptText(), 'after STOP the receipt comes by text, not WhatsApp')
   await says(GUEST_STOP, 'START')
   await waitFor(async () => !(await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 10_000)
   check(!(await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 'START turns it back on')
+  await waitFor(() => texts(PARTNER).length > partnerTexts)
+  l = await logs(b4.code, 'partner_booking')
+  check(texts(PARTNER).length === partnerTexts + 1 && l.find(x => x.channel === 'whatsapp' || x.template)?.cover === 'sent', 'the partner\'s notice Meta held up went by text')
+  busy.clear()
+  await db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE kind = 'partner_booking' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b4.code])
   const b5 = await book(HELD, [INSTANT], inDays(35))
   await pay(b5)
   await waitFor(async () => (await logs(b5.code, 'payment_receipt'))[0]?.status === 'held')
   check((await logs(b5.code, 'payment_receipt'))[0]?.status === 'held' && sent(HELD).length === 0 && texts(HELD).length === 0, 'a number not on the allowlist: held, and no text in its place')
 
   console.log('== the calendar\'s messages')
-  const hour = new Date().getUTCHours()
   await db.query(`UPDATE booking SET on_date = current_date + 2, created_at = now() - interval '20 days', balance_due_date = current_date, balance_pesewas = 40000, total_pesewas = deposit_pesewas + 40000 WHERE code = $1`, [b1.code])
   await db.query(`UPDATE booking_line SET on_date = current_date + 1, start_time = to_char(now() at time zone 'UTC' - interval '20 minutes', 'HH24:MI') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
   await db.query(`UPDATE booking SET on_date = current_date - 1, nights = null, created_at = now() - interval '20 days' WHERE code = $1`, [b4.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 1 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b4.code])
-  if (hour >= 8 && hour < 19) {
+  // The stand-in keeps the day's hours open, so these run at any hour; the hours themselves are unit-tested
+  {
     const trip = await waitFor(() => sent(GUEST, 'trip_reminder')[0])
     check(!!trip && values(trip)[3] === b1.code, 'two days before: the trip reminder')
     const due = await waitFor(() => sent(GUEST, 'balance_due')[0], 15_000)
@@ -345,21 +381,20 @@ try {
     check(!!eve && values(eve)[4] === b1.code, 'a day before: the partner')
     const how = await waitFor(() => sent(GUEST_STOP, 'review_request')[0], 15_000)
     check(!!how, 'the day after: How was it?')
-    await sleep(65_000)
-    check(['trip_reminder', 'balance_due'].every(k => sent(GUEST, k).length === 1) && sent(PARTNER, 'partner_reconfirm').length === 1 && sent(GUEST_STOP, 'review_request').length === 1, 'each once, a minute later too')
+    await sleep(12_000)
+    check(!sent(PARTNER, 'partner_booking').some(m => values(m)[4] === b4.code), 'and the one Meta held up didn\'t follow its text')
+    check(['trip_reminder', 'balance_due'].every(k => sent(GUEST, k).length === 1) && sent(PARTNER, 'partner_reconfirm').length === 1 && sent(GUEST_STOP, 'review_request').length === 1, 'each once, several runs later too')
     await says(GUEST_STOP, 'It was lovely, thank you')
     await waitFor(() => lastText(GUEST_STOP).startsWith('Thank you for telling us'), 15_000)
     const chat = (await db.query(`SELECT state, reason FROM whatsapp_chat WHERE contact = $1`, [GUEST_STOP])).rows[0]
     check(chat?.state === 'person' && chat.reason === 'review', `their answer goes to a person (${chat?.reason})`)
   }
-  else {
-    await sleep(65_000)
-    check(sent(GUEST, 'trip_reminder').length === 0 && sent(GUEST_STOP, 'review_request').length === 0, 'outside the day\'s hours nothing goes')
-  }
 
   console.log('== a guest writes: the concierge, then a person')
   await says(GUEST_CHAT, `how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
-  await waitFor(() => lastText(GUEST_CHAT), 25_000)
+  await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
+  const lines = sent(GUEST_CHAT).filter(m => m.text).map(m => m.text.body)
+  check(lines.length === 2 && lines[0].startsWith('Hello, I\'m an AI helper. What you write here goes to Anthropic') && lines[0].includes('talk to a person'), 'first, that an AI answers, whose, and how to get a person')
   check(lastText(GUEST_CHAT).startsWith('That day is GH₵789.') && lastText(GUEST_CHAT).includes(`${H}/plan/lake-day-out`), `the engine's price and a link to the plan (${lastText(GUEST_CHAT).slice(0, 80)})`)
   const seen = asked.join('\n')
   check(!seen.includes('555 0177') && !seen.includes('AB12CD') && !seen.includes('240000094') && seen.includes('[number removed]') && !seen.includes('change_plan'), 'the model got no number or code, and not the planner\'s screen tool')
@@ -372,6 +407,7 @@ try {
   await waitFor(() => lastText(GUEST_CHAT).startsWith('I\'ve passed this'), 15_000)
   const chat = (await db.query(`SELECT * FROM whatsapp_chat WHERE contact = $1`, [GUEST_CHAT])).rows[0]
   check(chat.state === 'person' && chat.reason === 'not_understood' && !!chat.waiting_since, `two in a row it couldn't make out: a person (${chat.reason})`)
+  check(sent(GUEST_CHAT).filter(m => m.text?.body.startsWith('Hello, I\'m an AI')).length === 1, 'the AI line comes once')
   const calls = asked.length
   await says(GUEST_CHAT, 'are you there?')
   await sleep(4000)
@@ -379,7 +415,13 @@ try {
   r = await admin('GET', '/api/host/senchi/today')
   check(r.json?.chats?.some(x => x.code === chat.id) && !r.text.includes('240000094'), 'it waits on the host\'s Today')
   r = await admin('GET', '/api/host/senchi/chats')
-  check(r.status === 200 && r.json.chats.some(x => x.id === chat.id && x.waiting) && !r.text.includes('240000094'), 'and in Inbox, without the number in the list')
+  check(r.status === 200 && r.json.chats.some(x => x.id === chat.id && x.waiting) && !r.text.includes('240000094') && !r.text.includes('are you there'), 'and in Inbox, without the number or the words in the list')
+  // The same notice's job again, as after a crash: nothing is said twice
+  const said = sent(GUEST_CHAT).length
+  const [again] = (await db.query(`SELECT m->>'ref' AS ref FROM whatsapp_chat, jsonb_array_elements(messages) m WHERE id = $1 AND m->>'from' = 'concierge' LIMIT 1`, [chat.id])).rows
+  await db.query(`UPDATE whatsapp_event SET state = 'received', data = $2, received_at = now() - interval '5 minutes' WHERE id = $1`, [again.ref, JSON.stringify({ type: 'guest', chatId: chat.id, text: 'how much', media: null, contextId: null, partnerIds: [], stop: null })])
+  await waitFor(async () => (await db.query(`SELECT note FROM whatsapp_event WHERE id = $1 AND state = 'processed'`, [again.ref])).rows[0]?.note === 'answered before')
+  check(sent(GUEST_CHAT).length === said && asked.length === calls, 'a job run again after a crash says nothing twice')
   r = await admin('GET', `/api/host/senchi/chats/${chat.id}`)
   check(r.json?.phone === GUEST_CHAT && r.json.messages.at(-1).text === 'are you there?' && !r.text.includes('555 0177'), 'opened: who it is and the words, their typed number taken out')
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/reply`, { text: 'Yes, Josh here.' })
@@ -389,6 +431,13 @@ try {
   check(r.status === 409, `after 24 hours it is refused (got ${r.status})`)
   r = await admin('POST', `/api/host/senchi/chats/${chat.id}/done`, {})
   check(r.status === 200 && (await db.query(`SELECT state FROM whatsapp_chat WHERE id = $1`, [chat.id])).rows[0].state === 'concierge', 'Done hands it back to the concierge')
+  await says(GUEST_CHAT, 'STOP')
+  await waitFor(() => lastText(GUEST_CHAT).startsWith('Done: no more'), 15_000)
+  r = await admin('POST', `/api/host/senchi/chats/${chat.id}/reply`, { text: 'One more thing' })
+  check(r.status === 409 && lastText(GUEST_CHAT).startsWith('Done: no more'), `after STOP nobody can write to them (got ${r.status})`)
+  const deal = (await db.query(`SELECT id FROM partnership WHERE partner_organization_id = ANY($1) LIMIT 1`, [made.orgs])).rows[0].id
+  r = await admin('PATCH', `/api/host/senchi/partners/${deal}`, { profile: { whatsappContact: '+233205550199' } })
+  check(r.status === 403, `changing the number a partner answers from needs two-step sign-in (got ${r.status})`)
   r = await person(H)('GET', '/api/host/senchi/chats')
   check(r.status === 401, `signed out → 401 (got ${r.status})`)
   await says(PARTNER, 'I will be late tomorrow')
@@ -397,7 +446,7 @@ try {
 
   console.log('== System: the templates')
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 16 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 16 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  check(r.status === 200 && r.json.on && r.json.templates.length === 17 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 17 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 
@@ -415,6 +464,8 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  clearInterval(ticking)
+  await boss.stop({ graceful: false }).catch(() => {})
   server.kill('SIGTERM')
   await Promise.race([exited, sleep(15_000)])
   if (server.exitCode === null) server.kill('SIGKILL')

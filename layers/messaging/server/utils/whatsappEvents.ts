@@ -10,7 +10,7 @@ import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNotice'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
-import { answerGuest, chatFor } from './whatsappChats'
+import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
 /** Delivery notices and partners' taps; guests' words apart, so a slow answer never holds up a Yes */
 export const WHATSAPP_EVENT_QUEUE = 'whatsapp.event'
@@ -71,7 +71,7 @@ export async function processEvent(id: string): Promise<string> {
   const [e] = await db.update(whatsappEvent).set({ attempts: sql`${whatsappEvent.attempts} + 1` }).where(sql`${whatsappEvent.id} = ${id}::uuid and ${whatsappEvent.state} = 'received'`).returning()
   if (!e?.data) return 'already done'
   try {
-    const note = await run(e.data)
+    const note = await run(e.data, e.id)
     // The words have been used: only the note stays
     await db.update(whatsappEvent).set({ state: 'processed', data: null, note: note.slice(0, 200), processedAt: new Date() }).where(eq(whatsappEvent.id, id))
     return note
@@ -86,7 +86,7 @@ export async function processEvent(id: string): Promise<string> {
   }
 }
 
-async function run(d: WhatsAppEventData): Promise<string> {
+async function run(d: WhatsAppEventData, eventId: string): Promise<string> {
   if (d.type === 'status') return applyStatus(d)
   if (d.type === 'partner') {
     if (!d.stop) return answerPartnerTap(d.partnerIds, d.payload)
@@ -95,11 +95,12 @@ async function run(d: WhatsAppEventData): Promise<string> {
     return `partner ${d.stop}`
   }
   if (d.stop) {
+    await noteStop(d.chatId, d.stop, eventId)
     const [c] = (await getAdminDB().execute(sql`select contact from whatsapp_chat where id = ${d.chatId}::uuid`)).rows as Array<{ contact: string }>
     if (c) await sendWhatsApp(c.contact, { type: 'text', text: d.stop === 'stop' ? CHAT_LINES.stopped : CHAT_LINES.started }, 'Chat reply')
     return d.stop
   }
-  return answerGuest(d.chatId, d, d.partnerIds.length ? await partnerPage(d.partnerIds) : null, receiptSettings().base)
+  return answerGuest(d.chatId, d, d.partnerIds.length ? await partnerPage(d.partnerIds) : null, receiptSettings().base, eventId)
 }
 
 /** Notices that never reached a queue, or failed: queued again, oldest first */

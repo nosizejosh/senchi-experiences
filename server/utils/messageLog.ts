@@ -96,7 +96,7 @@ export async function sendTemplate (t: LogTarget, phone: string, template: Whats
 
 /** A text is about to go in place of a refused WhatsApp message: from here WhatsApp isn't tried again for it */
 export async function markCovered (t: LogTarget, cover: string | null) {
-  await getAdminDB().update(messageLog).set({ cover }).where(and(eq(messageLog.kind, t.kind), eq(messageLog.subject, t.subject), eq(messageLog.channel, 'whatsapp')))
+  await getAdminDB().update(messageLog).set({ cover, ...(cover && cover !== 'sending' ? { coverText: null } : {}) }).where(and(eq(messageLog.kind, t.kind), eq(messageLog.subject, t.subject), eq(messageLog.channel, 'whatsapp')))
 }
 
 /** Where a message that wasn't delivered goes now: the guest's number on the booking or their own share, or the partner's business number */
@@ -109,18 +109,30 @@ async function numberFor (row: { bookingId: string, lineId: string | null, audie
   return (found as Array<{ phone: string | null }>).map(r => r.phone).find(p => p && contactHash(p) === row.toHash) ?? null
 }
 
-/** The text for a WhatsApp message that didn't get there, once: the row is claimed by clearing the words in the same statement */
+/**
+ * The text for a WhatsApp message that didn't get there, once: `cover` is
+ * claimed in one statement before the text goes. A text the provider clearly
+ * refused keeps its words, and the sweep tries again; anything else settles it.
+ */
 export async function coverBySms (logId: string): Promise<string> {
   const db = getAdminDB()
   const row = (await db.execute(sql`
-    with was as (select id, cover_text from message_log where id = ${logId}::uuid and cover_text is not null and cover is null for update)
-    update message_log m set cover = 'sending', cover_text = null, updated_at = now() from was where m.id = was.id
-    returning m.booking_id, m.line_id, m.audience, m.to_hash, m.kind, m.subject, was.cover_text as text,
+    update message_log m set cover = 'sending', updated_at = now()
+    where m.id = ${logId}::uuid and m.cover_text is not null and (m.cover is null or m.cover = 'failed')
+    returning m.booking_id, m.line_id, m.audience, m.to_hash, m.kind, m.subject, m.cover_text as text,
       (select code from booking b where b.id = m.booking_id) as code`)).rows[0] as { booking_id: string, line_id: string | null, audience: 'guest' | 'partner', to_hash: string | null, kind: string, subject: string, text: string, code: string } | undefined
   if (!row) return 'nothing to cover'
-  const phone = await numberFor({ bookingId: row.booking_id, lineId: row.line_id, audience: row.audience, toHash: row.to_hash })
+  let phone: string | null
+  try {
+    phone = await numberFor({ bookingId: row.booking_id, lineId: row.line_id, audience: row.audience, toHash: row.to_hash })
+  }
+  catch (err) {
+    // Nothing has gone: the sweep takes it again
+    await db.update(messageLog).set({ cover: 'failed' }).where(eq(messageLog.id, logId))
+    throw err
+  }
   const r = phone ? await sendSms(phone, gsmText(row.text), `${row.kind} for ${row.code}`) : { status: 'no_address' as const, error: 'The number changed or was removed' }
-  await db.update(messageLog).set({ cover: r.status }).where(eq(messageLog.id, logId))
+  await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code, audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)
   return `${row.kind} for ${row.code}: covered by SMS, ${r.status}`
 }
@@ -157,12 +169,38 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
   return `${row.kind}: ${e.status}`
 }
 
-/** Texts for sends that got no clear answer and no word from Meta since; and words kept for cover go after a day */
-export async function sweepCovers (): Promise<string[]> {
+/** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change'] as const
+
+export interface CoverTimes {
+  /** Minutes an urgent message may wait to be delivered before its text goes */
+  urgentMinutes: number
+  /** Hours any other may */
+  laterHours: number
+  /** Inside the day's hours: the ones that aren't urgent wait for them */
+  daytime: boolean
+}
+
+/**
+ * Texts for messages that haven't arrived: no clear answer and no word from
+ * Meta; accepted but never delivered (a phone with no data: Meta keeps
+ * trying and tells us nothing); and a text the provider refused, tried again
+ * less and less often. An ask already answered or out of time gets none.
+ * Words kept for cover go after two days.
+ */
+export async function sweepCovers (t: CoverTimes): Promise<string[]> {
   const db = getAdminDB()
-  const rows = (await db.execute(sql`select id from message_log where channel = 'whatsapp' and status = 'unclear' and cover_text is not null and cover is null and updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}) limit 50`)).rows as Array<{ id: string }>
+  const urgent = sql`m.kind in (${sql.join(URGENT_KINDS.map(k => sql`${k}`), sql`, `)})`
+  const rows = (await db.execute(sql`
+    select m.id from message_log m where m.channel = 'whatsapp' and m.cover_text is not null and (
+      (m.cover is null and m.status = 'unclear' and m.updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}))
+      or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
+      or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
+      or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
+      and (m.kind <> 'partner_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
+    limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []
   for (const r of rows) out.push(await coverBySms(r.id))
-  await db.execute(sql`update message_log set cover_text = null where cover_text is not null and created_at < now() - interval '1 day'`)
+  await db.execute(sql`update message_log set cover_text = null where cover_text is not null and created_at < now() - interval '2 days'`)
   return out
 }

@@ -1,11 +1,11 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { booking, messageLog, payment, paymentRefund, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { claimLog, auditMessage, sendTemplate, type LogTarget } from '~~/server/utils/messageLog'
+import { claimLog, auditMessage, markCovered, sendTemplate, type CoverTimes, type LogTarget } from '~~/server/utils/messageLog'
 import { MessageRetry, notifyGuest, reached, type Ledger } from '~~/server/utils/notify'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { gsmText, sendSms } from '~~/server/utils/sms'
-import { whatsappOn } from '~~/server/utils/whatsapp'
+import { whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { liveStops } from '../../../booking/server/utils/liveTrip'
 import { transfersPesewas } from '../../../booking/server/utils/transfers'
@@ -16,7 +16,7 @@ import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { meetPoint } from '../../../booking/shared/utils/tripCard'
 import { guestNotice, type GuestNotice, type NoticeKind } from '../../shared/utils/guestMessages'
 import { MESSAGE_RULES, type MessageRules } from '../../shared/utils/messageRules'
-import { reminderDue } from '../../shared/utils/noticeTimes'
+import { inDaylight, morningDue, reminderDue } from '../../shared/utils/noticeTimes'
 import { partnerNotice, type PartnerNoticeKind, type PartnerStopWords } from '../../shared/utils/partnerMessages'
 
 /**
@@ -118,14 +118,19 @@ async function tellPartner(r: PartnerRow, kind: PartnerNoticeKind, subject: stri
   const m = partnerNotice(kind, stop, { appName: s.appName || 'Senchi Experiences', support, base: s.base })
   const target: LogTarget = { bookingId: r.booking_id, code: r.code, audience: 'partner', kind, subject, lineId: r.id }
   const text = gsmText(m.sms)
+  let refused = false
   if (r.phone) {
     const w = await sendTemplate(target, r.phone, m.template, text)
     if (reached(w.outcome)) return `${kind} for ${r.code}: whatsapp ${w.outcome}`
+    refused = w.outcome === 'failed'
   }
   const c = await claimLog(target, 'sms')
   if (c.claimed === null) return null
+  // Marked before the text goes, as notifyGuest() does: WhatsApp isn't tried again once a text covers it
+  if (refused) await markCovered(target, 'sending')
   const sms = r.phone ? await sendSms(r.phone, text, `${kind} for ${r.code}`) : { status: 'no_address' as const, error: 'The partner has no business number' }
   await getAdminDB().update(messageLog).set({ status: sms.status, error: sms.error ?? null, sentAt: sms.status === 'sent' || sms.status === 'unclear' ? now : null }).where(eq(messageLog.id, c.claimed))
+  if (refused) await markCovered(target, sms.status === 'failed' || sms.status === 'not_configured' ? null : sms.status)
   await auditMessage(target, 'sms', sms.status, sms.error)
   return `${kind} for ${r.code}: sms ${sms.status}`
 }
@@ -160,6 +165,8 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
       for (const l of lines) out.push(await tellPartner(l, 'partner_booking', l.id, now))
     }
     if (['cancelled', 'refunded'].includes(b.status) && had('booking.cancelled')) {
+      // They were told a partner was confirming: a no, or no answer, is told too. Someone who cancelled knows
+      if (['partner_declined', 'partner_timeout'].includes(b.cancelReason ?? '')) out.push(await tellGuest(b, 'booking_cancelled', b.id, {}, now))
       // Only partners who had heard of it, and not the one whose no ended it
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and l.status = 'cancelled' and l.swapped_at is null
         and (l.partner_notified_at is not null or exists (select 1 from message_log m where m.line_id = l.id and m.kind = 'partner_booking' and m.status in ('sent', 'delivered', 'read', 'unclear', 'held')))`)).rows as unknown as PartnerRow[]
@@ -170,7 +177,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
 }
 
 /** The hours and the day a run works in */
-interface Clock { now: Date, today: string, rules: MessageRules }
+interface Clock { now: Date, today: string, minute: number, until: number, rules: MessageRules }
 
 /** A guest's two reminders before the trip */
 async function tripReminders({ now, today, rules }: Clock): Promise<Array<string | null>> {
@@ -226,12 +233,12 @@ async function partnersAhead({ now, rules }: Clock): Promise<Array<string | null
 }
 
 /** The morning of the trip, until it starts */
-async function mornings({ now, today }: Clock): Promise<Array<string | null>> {
+async function mornings({ now, today, minute, until, rules }: Clock): Promise<Array<string | null>> {
   const out: Array<string | null> = []
   const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date = ${today}::date`).limit(PER_RUN)
   for (const b of trips) {
     const meet = await meetOf(b)
-    if (meet && meet.time <= now.toISOString().slice(11, 16)) continue
+    if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
     out.push(await tellGuest(b, 'trip_today', `${b.id}:${today}`, { meet }, now))
   }
   return out
@@ -241,10 +248,11 @@ async function mornings({ now, today }: Clock): Promise<Array<string | null>> {
 export async function runNotices(now = new Date()): Promise<string[]> {
   if (!whatsappOn()) return []
   const [rules, hours] = await Promise.all([rulesNow(MESSAGE_RULES), rulesNow(REMINDER_RULES)])
-  const clock: Clock = { now, today: now.toISOString().slice(0, 10), rules }
   const minute = now.getUTCHours() * 60 + now.getUTCMinutes()
-  const daylight = minute >= hours.pushFrom && minute < hours.pushUntil
-  const parts = [events, ...(daylight ? [tripReminders, balances, reviews, partnersAhead] : []), ...(minute >= rules.tripTodayFrom && minute < hours.pushUntil ? [mornings] : [])]
+  const clock: Clock = { now, today: now.toISOString().slice(0, 10), minute, until: hours.pushUntil, rules }
+  // With a stand-in Meta (tests, on localhost only) the day's hours are always open, so the check proves the same at any hour
+  const daylight = inDaylight(minute, hours) || whatsappSettings().standIn
+  const parts = [events, ...(daylight ? [tripReminders, balances, reviews, partnersAhead] : []), mornings]
   const out: string[] = []
   for (const part of parts) {
     try {
@@ -255,4 +263,10 @@ export async function runNotices(now = new Date()): Promise<string[]> {
     }
   }
   return out
+}
+
+/** How long a message may wait to be delivered before its text goes, and whether the others may go now */
+export async function coverTimes(now = new Date()): Promise<CoverTimes> {
+  const [rules, hours] = await Promise.all([rulesNow(MESSAGE_RULES), rulesNow(REMINDER_RULES)])
+  return { urgentMinutes: rules.urgentTextMinutes, laterHours: rules.undeliveredHours, daytime: inDaylight(now.getUTCHours() * 60 + now.getUTCMinutes(), hours) || whatsappSettings().standIn }
 }

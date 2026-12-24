@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/utils/conciergeRules'
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -10,7 +10,7 @@ import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import {
-  CONCIERGE_FIXED, CONCIERGE_LIMITS, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
+  CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
   conciergeSystemPrompt, conciergeWhatsAppPrompt, conciergeWhatsAppTools, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
   type ConciergeSettings, type ConciergeToolDef
 } from '../../shared/utils/concierge'
@@ -207,6 +207,8 @@ interface AnswerInput {
   system: string
   tools: ConciergeToolDef[]
   ctx: ToolContext
+  /** Messages this turn sends on WhatsApp, counted at the rate in the settings */
+  whatsappMessages?: number
 }
 
 /** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D283), so one cap covers both */
@@ -253,7 +255,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
     console.error(`[concierge] turn failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
   }
 
-  const cost = costMicroUsd(usage, settings)
+  const cost = costMicroUsd(usage, settings) + Math.ceil((o.whatsappMessages ?? 0) * settings.whatsappUsdPerMessage * 1_000_000)
   const now = new Date().toISOString()
   const outcome = !reply ? 'error' : reply === CONCIERGE_FIXED.englishOnly ? 'english_only' : effects.person ? 'person' : effects.link ? 'plan_link' : effects.plan ? 'plan_changed' : c.outcome === 'error' ? 'open' : c.outcome
   const added: ConciergeStoredMessage[] = [
@@ -294,13 +296,27 @@ export type WhatsAppTurn =
   | { ended: 'off' | 'limit' }
   | { conversationId: string, reply: string | null, link: string | null, person: boolean, missed: boolean }
 
+/** What a number's conversations are found by; the number itself is never kept with them */
+const whatsAppDevice = (contactHash: string) => sha(`concierge-whatsapp:${contactHash}`)
+
+/** Forgets these numbers' WhatsApp conversations with the concierge (D125, D283); what they cost stays counted */
+export async function forgetWhatsAppConversations(contactHashes: string[]) {
+  if (contactHashes.length) await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, contactHashes.map(whatsAppDevice)))
+}
+
+/** Said once in a chat before the first answer (D239): that an AI answers, who runs it and where, and how to get a person */
+export function conciergeWhatsAppIntro(): string {
+  const p = CONCIERGE_PROVIDERS[conciergeEnv().provider]
+  return `Hello, I'm an AI helper. What you write here goes to ${p.name}, which runs the AI in ${p.country}, without phone numbers or emails, so I can answer. Say "talk to a person" at any time.`
+}
+
 /**
  * One guest message from WhatsApp (#61, D238, D283): the same limits, cap,
  * tools and record as the planner's chat, with no plan on a screen, so a
  * day comes back as a link. `contactHash` stands for the guest's phone in
  * the 5 conversations a day; the caller has already checked the switch.
  */
-export async function conciergeWhatsAppTurn(input: { contactHash: string, conversationId: string | null, text: string }, origin: string): Promise<WhatsAppTurn> {
+export async function conciergeWhatsAppTurn(input: { introduced: boolean, contactHash: string, conversationId: string | null, text: string }, origin: string): Promise<WhatsAppTurn> {
   const on = await conciergeOn()
   if (!on.on) return { ended: on.why === 'cap' ? 'limit' : 'off' }
   const env = conciergeEnv()
@@ -319,7 +335,7 @@ export async function conciergeWhatsAppTurn(input: { contactHash: string, conver
     }
   }
   if (!c) {
-    const deviceHash = sha(`concierge-whatsapp:${input.contactHash}`)
+    const deviceHash = whatsAppDevice(input.contactHash)
     const dayStart = new Date(`${conciergeToday()}T00:00:00Z`)
     c = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`concierge-device:${deviceHash}`}))`)
@@ -339,7 +355,8 @@ export async function conciergeWhatsAppTurn(input: { contactHash: string, conver
     stored: words,
     system: conciergeWhatsAppPrompt({ siteName: conciergeSite(), today: conciergeToday() }),
     tools: conciergeWhatsAppTools(lim.availabilityDays),
-    ctx: { theme: { slug: '', name: '' }, origin, plan: { date: conciergeToday(), guests: 2, stops: [] }, effects: {}, availabilityDays: lim.availabilityDays, channel: 'whatsapp' }
+    ctx: { theme: { slug: '', name: '' }, origin, plan: { date: conciergeToday(), guests: 2, stops: [] }, effects: {}, availabilityDays: lim.availabilityDays, channel: 'whatsapp' },
+    whatsappMessages: input.introduced ? 1 : 2
   })
   return { conversationId: c.id, reply, link: effects.link?.url ?? null, person: !!effects.person, missed: !reply || !!effects.notUnderstood }
 }

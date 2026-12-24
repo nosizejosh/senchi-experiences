@@ -42,7 +42,7 @@ export const messageLog = pgTable('message_log', {
   errorCode: integer('error_code'),
   /** Refused for now (a rate limit): the job may try WhatsApp again, unless a text has covered it */
   retry: boolean('retry').notNull().default(false),
-  /** The text to send if Meta says later that this wasn't delivered; cleared as soon as that is known, and after a day */
+  /** The text to send if Meta says later that this wasn't delivered; cleared as soon as that is known, and after two days */
   coverText: text('cover_text'),
   /** What a text did for a WhatsApp message that didn't get there: sending, then SMS's own outcome */
   cover: text('cover'),
@@ -68,6 +68,10 @@ export interface WhatsAppChatMessage {
   from: 'guest' | 'concierge' | 'person' | 'site'
   text: string
   at: string
+  /** The notice it came from or answers, so a job run again neither repeats a line nor a reply */
+  ref?: string
+  /** The line that says an AI answers (D239), sent once */
+  intro?: boolean
 }
 
 /** Why a chat is waiting for a person (D283) */

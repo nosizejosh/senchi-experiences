@@ -33,8 +33,8 @@ const monthName = computed(() => data.value ? new Date(`${data.value.month.month
 /* The settings: edit, review, save with a reason */
 const draft = ref<ConciergeSettings | null>(null)
 watch(() => data.value?.settings, (s) => { if (s) draft.value = { ...s } }, { immediate: true })
-const KEYS: Array<keyof ConciergeSettings> = ['capCedis', 'alertPercent', 'inputUsdPerMillion', 'cachedUsdPerMillion', 'outputUsdPerMillion', 'usdToCedis']
-const STEP: Record<keyof ConciergeSettings, number> = { capCedis: 50, alertPercent: 5, inputUsdPerMillion: 0.01, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.01, usdToCedis: 0.01 }
+const KEYS: Array<keyof ConciergeSettings> = ['capCedis', 'alertPercent', 'inputUsdPerMillion', 'cachedUsdPerMillion', 'outputUsdPerMillion', 'whatsappUsdPerMessage', 'usdToCedis']
+const STEP: Record<keyof ConciergeSettings, number> = { capCedis: 50, alertPercent: 5, inputUsdPerMillion: 0.01, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.01, whatsappUsdPerMessage: 0.001, usdToCedis: 0.01 }
 const changes = computed(() => data.value && draft.value ? KEYS.filter(k => draft.value![k] !== data.value!.settings[k]).map(k => ({ k, before: data.value!.settings[k], after: draft.value![k] })) : [])
 const reviewing = ref(false)
 const reason = ref('')

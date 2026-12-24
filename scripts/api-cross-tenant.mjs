@@ -200,7 +200,7 @@ try {
     r = await b.call(m, `/api/host/senchi${path}`, body)
     check(r.status === 403 && !r.text.includes('XT words'), `${m} Senchi's ${path.split('/').filter(x => x !== chatId).join('/')} under Senchi's address → 403 (got ${r.status})`)
     r = await b.call(m, `${base}${path}`, body)
-    check(!r.text.includes('XT words') && !r.text.includes(chatId) && r.status === (path === '/chats' ? 200 : 404), `${m} ${path.split('/').filter(x => x !== chatId).join('/')} under host B's address finds none of Senchi's (got ${r.status})`)
+    check(!r.text.includes('XT words') && !(r.json?.chats ?? []).length && r.status === (path === '/chats' ? 200 : 404), `${m} ${path.split('/').filter(x => x !== chatId).join('/')} under host B's address finds none of Senchi's (got ${r.status})`)
   }
   await db.query(`DELETE FROM whatsapp_chat WHERE id = $1`, [chatId])
   r = await b.call('GET', '/api/host/senchi/today')

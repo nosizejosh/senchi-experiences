@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
-import { organization, partnerProfile, partnership } from '~~/server/database/schema'
+import { organization, partnerProfile, partnership, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { whatsappOn } from '~~/server/utils/whatsapp'
 
 /**
  * PATCH /api/host/:slug/partners/:id — the agreement terms and the
@@ -59,6 +60,14 @@ export default defineEventHandler(async (event) => {
     const phone = normalisePhone(input.profile.whatsappContact)
     if (!phone) throw createError({ statusCode: 400, statusMessage: 'That WhatsApp number does not look right' })
     input.profile.whatsappContact = phone
+  }
+
+  // While WhatsApp is on, a tap from this number can cancel and refund a booking (#507, D282): changing it asks for
+  // what every refund does (D61, D84)
+  if (input.profile?.whatsappContact !== undefined && whatsappOn()) {
+    const [now] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).limit(1)
+    const [me] = await db.select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, user.id)).limit(1)
+    if ((now?.phone ?? null) !== input.profile.whatsappContact && !me?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required to change this number', message: 'Turn on two-step sign-in in Settings → Security first: a tap from this number can refund a guest' })
   }
 
   await db.transaction(async (tx) => {

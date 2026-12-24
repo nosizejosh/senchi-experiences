@@ -14,3 +14,15 @@ export function reminderDue(t: { today: string, on: string, bookedOn: string, fi
   if (left <= t.second) return booked > t.second ? 'second' : null
   return left <= t.first && booked > t.first ? 'first' : null
 }
+
+/** Which of a run's parts are open now: the day's hours for reminders, and covers that can wait for them */
+export const inDaylight = (minute: number, hours: { pushFrom: number, pushUntil: number }) => minute >= hours.pushFrom && minute < hours.pushUntil
+
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+
+/** The morning message: from its time, or `lead` minutes before the day starts when that is earlier, until it starts */
+export function morningDue(t: { minute: number, starts: string | null, from: number, lead: number, until: number }): boolean {
+  const start = t.starts ? toMinutes(t.starts) : null
+  const from = start === null ? t.from : Math.max(0, Math.min(t.from, start - t.lead))
+  return t.minute >= from && t.minute < (start ?? t.until)
+}

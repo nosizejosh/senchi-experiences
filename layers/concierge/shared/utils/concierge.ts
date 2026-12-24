@@ -252,12 +252,14 @@ export interface ConciergeSettings {
   inputUsdPerMillion: number
   cachedUsdPerMillion: number
   outputUsdPerMillion: number
+  /** What Meta charges for one WhatsApp reply, in US dollars, counted in the same cap (D239, D283) */
+  whatsappUsdPerMessage: number
   /** Cedis to one US dollar, for counting */
   usdToCedis: number
 }
 
 /** The first values (D239, D251): GH₵500, Claude Haiku 5.5's prices on 19 Dec 2026, GH₵12.80 to the dollar (D132's card rate) */
-export const CONCIERGE_DEFAULTS: ConciergeSettings = { capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, usdToCedis: 12.80 }
+export const CONCIERGE_DEFAULTS: ConciergeSettings = { capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, whatsappUsdPerMessage: 0.004, usdToCedis: 12.80 }
 
 const BOUNDS: Record<keyof ConciergeSettings, [number, number, string]> = {
   capCedis: [0, 20000, 'Whole cedis from 0 to 20,000'],
@@ -265,6 +267,7 @@ const BOUNDS: Record<keyof ConciergeSettings, [number, number, string]> = {
   inputUsdPerMillion: [0, 100, 'From 0 to 100 US dollars'],
   cachedUsdPerMillion: [0, 100, 'From 0 to 100 US dollars'],
   outputUsdPerMillion: [0, 200, 'From 0 to 200 US dollars'],
+  whatsappUsdPerMessage: [0, 1, 'From 0 to 1 US dollar'],
   usdToCedis: [1, 100, 'From 1 to 100']
 }
 export const CONCIERGE_LABELS: Record<keyof ConciergeSettings, string> = {
@@ -273,6 +276,7 @@ export const CONCIERGE_LABELS: Record<keyof ConciergeSettings, string> = {
   inputUsdPerMillion: 'Input, US$ a million tokens',
   cachedUsdPerMillion: 'Cached input, US$ a million',
   outputUsdPerMillion: 'Output, US$ a million tokens',
+  whatsappUsdPerMessage: 'A WhatsApp reply, US$ each',
   usdToCedis: 'GH₵ to one US$'
 }
 

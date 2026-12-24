@@ -50,7 +50,7 @@ export function staffMessageWhatsApp(m: BookingMessageInput): WhatsAppTemplate {
 
 /* ---- the messages that came with WhatsApp (D281) ---- */
 
-export type NoticeKind = 'booking_received' | 'booking_confirmed' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
+export type NoticeKind = 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
 
 export interface GuestNotice {
   kind: NoticeKind
@@ -103,6 +103,12 @@ export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subje
         sms: sms(`you're booked, ${ghanaDate(n.date)}. ${meet} ${n.code}.`)
       }
     }
+    case 'booking_cancelled':
+      return {
+        template: template('booking_cancelled', [n.code, n.occasion, on], { link }),
+        ...mail(`Your booking ${n.code} can't go ahead`, [`I'm sorry: your booking ${n.code}, ${n.occasion} on ${on}, can't go ahead, because a partner couldn't confirm it.`, 'Everything you paid is being refunded. You can plan another day whenever you like.']),
+        sms: sms(`sorry, ${n.code} on ${ghanaDate(n.date)} can't go ahead: a partner couldn't confirm it. You're refunded in full.`)
+      }
     case 'balance_due': {
       const left = n.leftPesewas ?? 0
       const by = !n.balanceDueDate || n.balanceDueDate === n.today ? 'today' : `by ${dayWords(n.balanceDueDate)}`
