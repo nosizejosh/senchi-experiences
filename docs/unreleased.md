@@ -11,5 +11,8 @@ How to write it:
 
 ## Unreleased
 
+**Your profile** <!-- for: tester, host, partner -->
+- When Google sign-in is on, **Link Google** brings you back to your profile, which says you're linked, or which Google account to choose when the address was a different one (#697).
+
 **A partner's own time to answer** <!-- for: tester, host, partner -->
 - Catalogue → Partners → a partner has a **Time to answer** card: the owner can give one partner its own hours (1 to 12) in place of the Booking rules' for its asks from then on. It replaces **Confirm requests within (hours)**, which was saved but never used (#677).
