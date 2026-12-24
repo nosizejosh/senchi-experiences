@@ -175,6 +175,7 @@ catch (e) {
 finally {
   await chrome?.close()
   if (users.length) {
+    await db.query('DELETE FROM invitation WHERE inviter_id = ANY($1)', [users])
     for (const table of ['member', 'session', 'account']) await db.query(`DELETE FROM ${table} WHERE user_id = ANY($1)`, [users])
     await db.query('DELETE FROM "user" WHERE id = ANY($1)', [users])
   }
