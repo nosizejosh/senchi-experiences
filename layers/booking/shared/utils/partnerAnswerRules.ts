@@ -6,7 +6,7 @@
  * the window it was made under: its deadline is stored on the line
  * (`booking_line.partner_due_at`) when it is asked.
  */
-import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import type { NumberField, RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 
 export interface PartnerAnswerRules {
   [k: string]: number | string
@@ -39,6 +39,18 @@ export const PARTNER_ANSWER_RULES: RuleGroup<PartnerAnswerRules> = {
     ? 'The next morning\'s answer must come after partners start answering.'
     : s.answerHours > s.closeHour - s.openHour ? 'The time to answer must fit between the opening and closing hours.' : null
 }
+
+/**
+ * One partner's own hours (#677, D280), from its agreement: they replace the
+ * host's `answerHours` for that partner's asks and nothing else. The hours
+ * partners answer in and the next morning's hour stay the host's.
+ */
+const answerField = PARTNER_ANSWER_RULES.fields.find(f => f.key === 'answerHours') as NumberField
+export const PARTNER_HOURS_MIN = answerField.min
+export const PARTNER_HOURS_MAX = answerField.max
+
+export const partnerWindow = (host: PartnerAnswerRules, ownHours: number | null | undefined): PartnerAnswerRules =>
+  ownHours == null ? host : { ...host, answerHours: ownHours }
 
 /** "7am", "8pm", "12pm": an hour as the guest pages say it */
 export function hourWords(h: number): string {
