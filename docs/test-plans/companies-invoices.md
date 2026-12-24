@@ -343,7 +343,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H7. The link ends while booking · 4 min · sysadmin
 **Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
 
-**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name. Close the sheet instead of booking: the swap list shows usual prices too, with no mark.
 
 ### H8. The company's prices in the lists · 5 min · guest
 **Steps:** The cruise must be **Published** in Senchi Retreat's catalogue (ask a sys-admin if it's a draft: drafts are never in these lists). On the phone with the live link, plan an **Anniversary or birthday** for 2 in the card's dates, tap an activity and look under **Or swap for**. Then open the ideas (Keep or skip) and tap **see them all as a list**. Then move the plan to a day after the card's last day and look at both again. Then tap "Stop using this link" on the link's page and look once more.
