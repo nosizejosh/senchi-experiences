@@ -48,8 +48,8 @@ export const HOST_CHARGE_RULES: RuleGroup<HostChargeRules> = {
   title: 'What 82Brands charges a host',
   inSentence: 'what 82Brands charges a host',
   intro: 'A share of the host\'s own stops, or a subscription a month. Both come off what 82Brands pays the host, and the host sees them on its Payouts. At 0, nothing is charged.',
-  applies: 'Bookings made from now on carry the new commission. A subscription starts, changes or stops with the next whole month.',
-  appliesTo: 'Bookings made from now on carry the new commission; earlier ones keep theirs. A subscription starts, changes or stops with the next whole month.',
+  applies: 'Bookings made from now on carry a new commission percent. Changing between the two, or the subscription\'s amount, starts with the next month.',
+  appliesTo: 'Bookings made from now on carry a new commission percent; earlier ones keep theirs. Changing between the two, or the subscription\'s amount, starts with the next month.',
   hostOwned: true,
   platformOnly: true,
   fields: [

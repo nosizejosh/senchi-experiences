@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { hostCharge, hostChargeTake, payout } from '~~/server/database/schema'
 import type { getAdminDB } from '~~/server/utils/db-admin'
 import { hostRulesOverTime } from '~~/server/utils/ruleSettings'
@@ -23,7 +23,7 @@ function lastMonth(today: string): string {
   return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10)
 }
 
-/** Makes last month's charge for each host that owes one, once. Only the month just over, and only when the host was already paid from the list as it began, so switching on never charges for the past. Under the list's lock */
+/** Makes last month's charge for each host that owes one, once. Only the month just over, and only when the host was already switched on as it began (payouts themselves switched off meanwhile leave no trace), so switching on never charges for the past. Under the list's lock */
 export async function chargeSubscriptions(tx: Tx, orgId: string | null, today: string): Promise<number> {
   const month = lastMonth(today)
   let made = 0
@@ -39,10 +39,10 @@ export async function chargeSubscriptions(tx: Tx, orgId: string | null, today: s
   return made
 }
 
-/** Works out again what a host's payout still to pay takes of the months owed, the oldest first, after tax. Any other payout is left alone. Under the list's lock */
+/** Works out again what a host's payout still to pay takes of the months owed, the oldest first, after tax. One that failed keeps what it took when it was sent: taking more could leave it with nothing to send, and new stops never join it. Any other payout is left alone. Under the list's lock */
 export async function takeSubscription(tx: Tx, payoutId: string): Promise<void> {
   const [p] = await tx.select().from(payout)
-    .where(and(eq(payout.id, payoutId), inArray(payout.status, ['owed', 'failed']), sql`${payout.partnerOrganizationId} = ${payout.organizationId}`)).for('update').limit(1)
+    .where(and(eq(payout.id, payoutId), eq(payout.status, 'owed'), sql`${payout.partnerOrganizationId} = ${payout.organizationId}`)).for('update').limit(1)
   if (!p) return
   await tx.delete(hostChargeTake).where(eq(hostChargeTake.payoutId, p.id))
   const charges = (await tx.execute(sql`

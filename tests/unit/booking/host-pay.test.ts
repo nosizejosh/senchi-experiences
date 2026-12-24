@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostStops, subscriptionFor, takeCharges, termsKept, type HostPayBooking, type HostPayLine } from '../../../layers/booking/shared/utils/hostPay'
+import { commissionAt, hostStops, subscriptionFor, takeCharges, termsKept, type HostPayBooking, type HostPayLine } from '../../../layers/booking/shared/utils/hostPay'
 import { HOST_CHARGE_DEFAULTS } from '../../../layers/booking/shared/utils/hostPayRules'
 import { planCancel } from '../../../layers/booking/shared/utils/cancel'
 import { DEFAULT_TAX_SETTINGS } from '../../../layers/catalogue/shared/utils/tax'
@@ -102,6 +102,26 @@ describe('what 82Brands charges on a stop (#731, D329)', () => {
   })
   it('on a late cancellation, of what was kept', () => {
     expect(hostStops(booking({ commissionPercent: 10, kind: 'late_cancel', daysBefore: 10 }))[0]).toMatchObject({ grossPesewas: 30_000, chargePesewas: 3_000, amountPesewas: 27_000 })
+  })
+})
+
+describe('the commission a booking carries (#731, D329)', () => {
+  const at = (changes: [string, { chargeBy: string, commissionPercent: number, monthlyCedis: number }][]) => (d: Date) => changes.filter(([on]) => new Date(on) <= d).at(-1)?.[1] ?? HOST_CHARGE_DEFAULTS
+  const five = { chargeBy: 'commission', commissionPercent: 5, monthlyCedis: 0 }
+  const monthly = { chargeBy: 'subscription', commissionPercent: 5, monthlyCedis: 200 }
+  it('the percent set when it was made', () => {
+    const rules = at([['2027-02-10', five], ['2027-02-20', { ...five, commissionPercent: 8 }]])
+    expect(['2027-02-09', '2027-02-11', '2027-02-21'].map(d => commissionAt(rules, new Date(d)))).toEqual([0, 5, 8])
+  })
+  it('moving to a subscription in a month keeps that month on commission: never neither', () => {
+    const rules = at([['2027-01-01', five], ['2027-02-10', monthly]])
+    expect([commissionAt(rules, new Date('2027-02-11')), subscriptionFor('2027-02-01', { hostSince: null, at: rules })]).toEqual([5, 0])
+    expect([commissionAt(rules, new Date('2027-03-01')), subscriptionFor('2027-03-01', { hostSince: null, at: rules })]).toEqual([0, 20_000])
+  })
+  it('moving to commission in a month keeps that month on the subscription: never both', () => {
+    const rules = at([['2027-01-01', monthly], ['2027-02-10', five]])
+    expect([commissionAt(rules, new Date('2027-02-11')), subscriptionFor('2027-02-01', { hostSince: null, at: rules })]).toEqual([0, 20_000])
+    expect([commissionAt(rules, new Date('2027-03-01')), subscriptionFor('2027-03-01', { hostSince: null, at: rules })]).toEqual([5, 0])
   })
 })
 

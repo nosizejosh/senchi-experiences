@@ -132,8 +132,16 @@ export function hostStops(b: HostPayBooking): HostStopPay[] {
   return out
 }
 
-/** The commission in force, 0 while the host is on a subscription */
-export const commissionOf = (r: HostChargeRules) => r.chargeBy === 'commission' ? r.commissionPercent : 0
+/**
+ * The commission a booking carries: the percent set when it was made. How a
+ * host is charged changes with the month, so it is none in a month that began
+ * on a subscription, and a month that began on commission stays on it: never
+ * both, never neither.
+ */
+export function commissionAt(at: (d: Date) => HostChargeRules, booked: Date): number {
+  const start = new Date(Date.UTC(booked.getUTCFullYear(), booked.getUTCMonth(), 1))
+  return at(start).chargeBy === 'commission' ? at(booked).commissionPercent : 0
+}
 
 /**
  * What a host owes for one whole month (its first day, YYYY-MM-DD) by

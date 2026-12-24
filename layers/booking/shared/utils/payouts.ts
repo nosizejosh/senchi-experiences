@@ -146,7 +146,7 @@ export interface Statement {
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null, /** A host's own stop (#730): its price, and the taxes in it */ grossPesewas?: number | null, taxesPesewas?: number | null, /** 82Brands' commission on it (#731) */ chargePercent?: number | null, chargePesewas?: number | null }[]
   totals: { owedPesewas: number, paidPesewas: number, stillOwedPesewas: number }
   /** The payouts these stops are on, with withholding tax (#549, D216): due, withheld, sent */
-  payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, /** A host's subscription (#731) */ chargePesewas?: number, sentPesewas: number, status: string }[]
+  payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, /** A host's subscription (#731), and the months it was for */ chargePesewas?: number, charges?: { month: string, amountPesewas: number }[], sentPesewas: number, status: string }[]
 }
 
 const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share' } as Record<string, string>
@@ -165,7 +165,7 @@ export function statementCsv(st: Statement): string {
     // Withholding tax on each payout these stops are on (D216): due, the rate, withheld for GRA, sent
     ...(st.payouts ?? []).filter(p => p.withheldPesewas).map(p => csvRow([`payout ${p.code}`, 'withholding tax', `${p.whtRateBp / 100}%`, `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.withheldPesewas), '', p.status, '', '', `${p.splitPesewas || p.chargePesewas ? 'after tax' : 'sent'} ${plainCedis(p.duePesewas - p.withheldPesewas)}`])),
     // 82Brands' subscription on each payout these stops are on (#731, D329)
-    ...(st.payouts ?? []).filter(p => p.chargePesewas).map(p => csvRow([`payout ${p.code}`, 'subscription to 82Brands', '', `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.chargePesewas!), '', p.status, '', '', `sent ${plainCedis(p.sentPesewas)}`])),
+    ...(st.payouts ?? []).flatMap(p => (p.charges ?? []).map(c => csvRow([`payout ${p.code}`, 'subscription to 82Brands', c.month, `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-c.amountPesewas), '', p.status, '', '', `${p.status === 'paid' ? 'sent' : 'left to send'} ${plainCedis(p.sentPesewas)}`]))),
     // What the partner already had when guests paid (#67, D290)
     ...(st.payouts ?? []).filter(p => p.splitPesewas).map(p => csvRow([`payout ${p.code}`, 'paid at checkout', '', `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.splitPesewas!), '', p.status, '', '', `sent ${plainCedis(p.sentPesewas)}`]))
   ]
@@ -210,9 +210,9 @@ export function statementLines(st: Statement): string[] {
       : []),
     ...((st.payouts ?? []).some(p => p.chargePesewas)
       ? ['', 'Your subscription to 82Brands, taken off these payouts:', ...(st.payouts ?? []).filter(p => p.chargePesewas).flatMap(p => [
-          total(`${p.code}: subscription`, -p.chargePesewas!),
+          ...(p.charges ?? []).map(c => total(`${p.code}: for ${c.month}`, -c.amountPesewas)),
           total(`  ${p.status === 'paid' ? 'sent' : 'left to send'}`, p.sentPesewas)
-        ])]
+        ]), 'What you are owed above is before the subscription.']
       : []),
     ...((st.payouts ?? []).some(p => p.splitPesewas)
       ? ['', 'Paid to you by Paystack when the guests paid:', ...(st.payouts ?? []).filter(p => p.splitPesewas).flatMap(p => [

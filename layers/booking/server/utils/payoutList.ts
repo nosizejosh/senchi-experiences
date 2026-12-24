@@ -1,7 +1,7 @@
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { withholdingOn, type TaxSettings } from '../../../catalogue/shared/utils/tax'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, hostCharge, hostChargeTake, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { safeSubject } from '~~/server/utils/outbox'
@@ -234,6 +234,8 @@ async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, wee
     if (!off.length) continue
     removed += off.length
     await tx.delete(payoutItem).where(inArray(payoutItem.id, off.map(i => i.id)))
+    // The months it took are owed again: worked out below, or by the next payout when this one failed (#731)
+    await tx.delete(hostChargeTake).where(eq(hostChargeTake.payoutId, p.id))
     // What was withheld from a failed one follows its new amount; an owed one is worked out again below
     await tx.execute(sql`update payout set split_pesewas = 0, charge_pesewas = 0, amount_pesewas = t.n, withheld_pesewas = floor(t.n::numeric * wht_rate_bp / 10000)::int
       from (select coalesce(sum(amount_pesewas), 0)::int as n from payout_item where payout_id = ${p.id}::uuid) t where payout.id = ${p.id}::uuid`)
@@ -700,7 +702,9 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
 async function statementPayouts(codes: string[]) {
   if (!codes.length) return []
   const rows = await getAdminDB().select({ code: payout.code, due: payout.amountPesewas, rate: payout.whtRateBp, withheld: payout.withheldPesewas, split: payout.splitPesewas, charge: payout.chargePesewas, status: payout.status }).from(payout).where(inArray(payout.code, codes)).orderBy(payout.code)
-  return rows.map(r => ({ code: r.code, duePesewas: r.due, whtRateBp: r.rate, withheldPesewas: r.withheld, splitPesewas: r.split, chargePesewas: r.charge, sentPesewas: r.due - r.withheld - r.split - r.charge, status: r.status }))
+  const months = await getAdminDB().select({ code: payout.code, month: hostCharge.month, amountPesewas: hostChargeTake.amountPesewas }).from(hostChargeTake)
+    .innerJoin(payout, eq(payout.id, hostChargeTake.payoutId)).innerJoin(hostCharge, eq(hostCharge.id, hostChargeTake.hostChargeId)).where(inArray(payout.code, codes)).orderBy(hostCharge.month)
+  return rows.map(r => ({ code: r.code, charges: months.filter(m => m.code === r.code).map(m => ({ month: String(m.month).slice(0, 7), amountPesewas: m.amountPesewas })), duePesewas: r.due, whtRateBp: r.rate, withheldPesewas: r.withheld, splitPesewas: r.split, chargePesewas: r.charge, sentPesewas: r.due - r.withheld - r.split - r.charge, status: r.status }))
 }
 
 /**

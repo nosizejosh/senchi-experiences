@@ -6,7 +6,7 @@ import { rulesSince } from '../../../shared/shared/utils/ruleSettings'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
 import { HOST_CHARGE_RULES, HOST_PAY_RULES, type HostChargeRules } from '../../shared/utils/hostPayRules'
 import { accraDate, daysBetween } from '../../shared/utils/payouts'
-import { commissionOf, hostStops, termsKept, type HostPayBooking, type HostPayLine, type HostStopPay } from '../../shared/utils/hostPay'
+import { commissionAt, hostStops, termsKept, type HostPayBooking, type HostPayLine, type HostStopPay } from '../../shared/utils/hostPay'
 
 /**
  * A host's own stops for the payout list (#730, D328): what is owed now, and
@@ -127,7 +127,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
   const charges = new Map<string, (at: Date) => HostChargeRules>()
   for (const id of new Set(rows.map(r => r.organization_id))) charges.set(id, (await hostRulesOverTime(HOST_CHARGE_RULES, id, tx)).at)
   for (const b of rows) {
-    const chargePercent = commissionOf(charges.get(b.organization_id)!(new Date(b.created_at)))
+    const chargePercent = commissionAt(charges.get(b.organization_id)!, new Date(b.created_at))
     const cancelled = b.status === 'cancelled'
     // Settled with the company by hand (D287): the host's share is paid by hand too
     if (cancelled && b.on_credit && b.cancel_charge_pesewas == null) continue
