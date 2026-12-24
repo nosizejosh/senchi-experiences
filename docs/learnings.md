@@ -275,3 +275,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The flights check's planner swapped Flat F1 for F5 | #762's check booked F1 that night and then opened the planner on it; #274 made a sold night gone everywhere, so the planner rightly picked another | The check frees the flat before the planner, as it already did before booking | `scripts/flights-check.mjs` on the merged build |
 | Two chats each added "section O" to the same test plan, and two gave the same manual page number, feature-map id and migration number | Chats branch from the same `develop` and count from the same last number | Renumber at merge time (the later branch moves); `tests/unit/testlab`, `tests/unit/docs` and the migration journal say which | The unit tests, once the branches are merged into one tree |
 | A character-level merge of `rls-cross-tenant.mjs` lost two commas, and `node --check` still passed | `[...]\n// comment\n[...]` parses as a property access, so the next table rows vanished silently | Commas restored; `npm run lint` (`no-unexpected-multiline`) is the check that sees it | `npm run lint` on the merged tree |
+
+## Ratings, sold-out departures and shared cars (24 Dec 2026, #811)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The booking page jumped when How was it? arrived: layout shift 0.105, over the 0.1 bar (#742, found before opening the pull request) | The card fetched its stops once the page was up, then pushed the day down; CI measures an upcoming trip's page, which has no such card | The card's stops come with the page (`useFetch`, not `onMounted`) | The Lighthouse gate measures a past trip and a rated product (`.rating-pages`) |
+| Moving a booking to a full day said "Not open on the new day", and a stop staff added to a quote would have waited for an answer nobody was asked for (#734) | The quote engine learned a departure's sold places, and two callers read `full` as they had for a stay's nights | Each caller says what a full departure means to it | `scripts/move-check.mjs`; the quote path by the fresh review |
+| The check that a moved booking keeps its shared cars passed with the fix taken out (#737) | It changed a setting nothing reads on that path | It stores flights 85 minutes apart, which today's 60 would split | Taking the fix out and watching for the red line (D86) |
+| The Cloudflare address check failed one run in 250 (#816) | Two addresses drawn at random from the same 250 were the same one | Each part draws from its own network | `scripts/client-ip-check.mjs` |
