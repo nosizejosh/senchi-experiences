@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { aimFrom, bearingTo, ease, farWords, isOpen, isWalking, laidAround, metresBetween, off, offScreen, pinsOn, placeAt, pointWords, trailNow, wayWords, type Fix } from '../../../layers/trails/app/lib/trailView'
+import { acrossOf, aimFrom, bearingTo, compassMatch, ease, farWords, isOpen, isWalking, laidAround, metresBetween, off, offScreen, pinsOn, placeAt, pointWords, trailNow, wayWords, type Fix } from '../../../layers/trails/app/lib/trailView'
 import type { Treasure } from '../../../layers/trails/shared/utils/trail'
 
 const rules = { found: 25, see: 400, water: 30, walkKmh: 2, clipSeconds: 20 }
 const start = { lat: 6.24, lng: 0.095 }
 const t = (id: string, bearing: number, metres: number, more: Partial<Treasure> = {}): Treasure => ({ id, kind: 'story', name: `Name ${id}`, hint: 'A hint', story: 'A story long enough to keep.', ...placeAt(start, bearing, metres), byWater: false, opens: null, closes: null, photo: null, audio: null, ...more })
-const fix = (o: Partial<Fix> = {}): Fix => ({ ...start, accuracy: 8, speed: 0, at: 1_000_000, ...o })
 const noon = new Date('2026-12-24T12:00:00Z')
+const fix = (o: Partial<Fix> = {}): Fix => ({ ...start, accuracy: 8, speed: 0, at: noon.getTime(), ...o })
 const now = (treasures: Treasure[], o: Partial<Parameters<typeof trailNow>[0]> = {}) => trailNow({ mode: 'walk', treasures, rules, fixes: [fix()], heading: 0, found: new Set(), at: noon, ...o })
 
 describe('places and turns', () => {
@@ -48,6 +48,19 @@ describe('which way the camera points', () => {
   it('flat on a table it looks straight down', () => expect(aimFrom(123, 0, 0).pitch).toBeCloseTo(-90))
 })
 
+describe('an iPhone\'s compass', () => {
+  // The phone's own frame started 70° off north, and its top edge really points at 40°
+  const alpha = 360 - (40 - 70 + 360)
+  it('ties the two together however the phone leans', () => {
+    for (const beta of [0, 30, 69]) expect(compassMatch(alpha, beta, 40)).toBeCloseTo(70)
+    // Leaning 15° sideways: matching the camera's heading instead would be 28° out
+    const lean = aimFrom(alpha, 30, 15).heading
+    expect(Math.abs(off(lean + compassMatch(alpha, 30, 40)!, aimFrom((alpha + 360 - 70) % 360, 30, 15).heading))).toBeLessThan(0.001)
+    expect(Math.abs(off(lean, 40) - 70)).toBeGreaterThan(20)
+  })
+  it('doesn\'t trust it upright, when the top edge points at the sky', () => expect(compassMatch(alpha, 88, 40)).toBeNull())
+})
+
 describe('what is around', () => {
   it('sorts by distance and opens only what is within 25 m', () => {
     const r = now([t('faraway', 10, 300), t('nearby', 90, 20), t('justout', 180, 27)])
@@ -77,21 +90,35 @@ describe('what is around', () => {
 
 describe('when the camera must be off', () => {
   const wet = (m: number) => [t('wet', 0, m, { byWater: true })]
-  it('near water: 30 m, plus what the place could be wrong by', () => {
+  it('near water: 30 m, plus all of what the place could be wrong by', () => {
     expect(now(wet(37)).cover).toBe('water')
     expect(now(wet(39)).cover).toBeNull()
-    expect(now(wet(55), { fixes: [fix({ accuracy: 500 })] }).cover).toBe('water')
-    expect(now(wet(65), { fixes: [fix({ accuracy: 500 })] }).cover).toBeNull()
+    expect(now(wet(85), { fixes: [fix({ accuracy: 58 })] }).cover).toBe('water')
+    expect(now(wet(90), { fixes: [fix({ accuracy: 58 })] }).cover).toBeNull()
+  })
+  it('whenever the phone doesn\'t know where it is: no place, an old one, a vague one', () => {
+    expect(now(wet(500), { fixes: [] }).cover).toBe('place')
+    expect(now(wet(500), { fixes: [fix({ at: noon.getTime() - 21_000 })] }).cover).toBe('place')
+    expect(now(wet(500), { fixes: [fix({ at: noon.getTime() - 19_000 })] }).cover).toBeNull()
+    expect(now(wet(500), { fixes: [fix({ accuracy: 61 })] }).cover).toBe('place')
+    expect(now(wet(10), { fixes: [fix({ at: noon.getTime() - 60_000 })] }).cover).toBe('water') // the last word was water: keep it
+    expect(now(wet(10), { fixes: [], mode: 'boat' }).cover).toBeNull()
+    expect(now(wet(10), { fixes: [], practice: true }).cover).toBeNull()
   })
   it('while walking, by the phone\'s own speed: 2 km/h is 0.56 m/s', () => {
     expect(isWalking([fix({ speed: 0.6 })], 2)).toBe(true)
     expect(isWalking([fix({ speed: 0.5 })], 2)).toBe(false)
   })
   it('while walking, by how far it moved when it gives no speed', () => {
-    const to = (m: number, s: number) => fix({ ...placeAt(start, 0, m), speed: null, at: 1_000_000 + s * 1000 })
+    const to = (m: number, s: number) => fix({ ...placeAt(start, 0, m), speed: null, at: noon.getTime() + s * 1000 })
     expect(isWalking([fix({ speed: null }), to(9, 5)], 2)).toBe(true) // 9 m less 4 in 5 s: 1 m/s
     expect(isWalking([fix({ speed: null }), to(5, 5)], 2)).toBe(false) // wandering while still
     expect(isWalking([fix({ speed: null })], 2)).toBe(false)
+  })
+  it('sees 4 km/h with a place every second, 10 m out, and stops within 10 seconds of standing still', () => {
+    const every = (metres: (s: number) => number, until: number) => Array.from({ length: until + 1 }, (_, s) => fix({ ...placeAt(start, 0, metres(s)), accuracy: 10, speed: null, at: noon.getTime() + s * 1000 })).slice(-12)
+    expect(isWalking(every(s => s * 1.11, 12), 2)).toBe(true)
+    expect(isWalking(every(s => Math.min(s, 12) * 1.11, 22), 2)).toBe(false)
   })
   it('water wins over walking', () => expect(now(wet(10), { fixes: [fix({ speed: 2 })] }).cover).toBe('water'))
   it('a boat trip has no camera to close, and practice at home isn\'t near its water', () => {
@@ -103,7 +130,7 @@ describe('when the camera must be off', () => {
 describe('pins on the picture', () => {
   const shape = { width: 390, height: 844 }
   const level = { heading: 0, pitch: 0 }
-  const pins = (list: Treasure[], aim = level) => pinsOn(now(list).seen, aim, shape, 400)
+  const pins = (list: Treasure[], aim = level) => pinsOn(now(list).seen, aim, shape, 400, 52)
   it('straight ahead is the middle; right is right; behind is not drawn', () => {
     expect(pins([t('ahead', 0, 100)])[0]!.x).toBeCloseTo(0.5)
     expect(pins([t('right', 15, 100)])[0]!.x).toBeGreaterThan(0.7)
@@ -120,10 +147,18 @@ describe('pins on the picture', () => {
     expect(p.map(x => x.id)).toEqual(['far', 'near'])
     expect(p[1]!.size).toBeGreaterThan(p[0]!.size)
   })
+  it('knows how much of the camera a tall screen shows', () => {
+    const tall = { width: 390, height: 844 }
+    // A 65° long side is all shown down the screen; across, the crop leaves about 33°
+    expect(acrossOf({ width: 720, height: 1280 }, tall)).toBeCloseTo(32.8, 0)
+    expect(acrossOf({ width: 1280, height: 720 }, { width: 1280, height: 720 })).toBeCloseTo(65)
+    // Bigger video, same view
+    expect(acrossOf({ width: 1080, height: 1920 }, tall)).toBeCloseTo(acrossOf({ width: 720, height: 1280 }, tall))
+  })
   it('never draws one by the water', () => expect(pins([t('wet', 0, 200, { byWater: true })])).toEqual([]))
   it('counts what is off each side', () => {
     const seen = now([t('ahead', 0, 100), t('right', 100, 100), t('left', 200, 100), t('wet', 90, 200, { byWater: true })]).seen
-    expect(offScreen(seen, pinsOn(seen, level, shape, 400))).toEqual({ left: 1, right: 1 })
+    expect(offScreen(seen, pinsOn(seen, level, shape, 400, 52))).toEqual({ left: 1, right: 1 })
   })
 })
 
@@ -138,6 +173,6 @@ it('practice lays every treasure around you, near enough to see, with no water o
   for (const x of laid) expect(metresBetween(start, x)).toBeLessThan(100)
   expect(bearingTo(start, laid[0]!)).toBeCloseTo(90, 1)
   expect(laid.every(x => !x.byWater && x.opens === null)).toBe(true)
-  expect(metresBetween(start, laid[0]!)).toBeCloseTo(25)
+  expect(metresBetween(start, laid[0]!)).toBeCloseTo(26)
   expect(trailNow({ mode: 'walk', treasures: laid, rules, fixes: [fix()], heading: 90, found: new Set(), at: noon, practice: true }).seen).toHaveLength(10)
 })

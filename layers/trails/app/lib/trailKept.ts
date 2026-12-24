@@ -42,11 +42,11 @@ export async function keepForWalk (t: GuestTrail): Promise<{ ok: boolean, photos
     const worker = await Promise.race([navigator.serviceWorker.ready, new Promise<null>(r => setTimeout(() => r(null), 8000))])
     if (!worker) return { ok: false, photos: 0, of: srcs.length }
     // The view's own code, then every build file this page has used
-    await Promise.all([import('../components/TrailView.vue'), import('./trailRecorder'), import('../components/TrailClip.vue')])
+    await Promise.all([import('../components/TrailView.vue'), import('./trailRecorder'), import('../components/TrailClip.vue'), import('../../../memories/app/lib/memoriesQueue')])
     const files = [...new Set(performance.getEntriesByType('resource').map(e => e.name).filter(n => n.startsWith(`${location.origin}/_nuxt/`) && !n.includes('/_nuxt/builds/')))]
     const build = await caches.open('senchi-build')
     await Promise.all(files.map(async (f) => { if (!await build.match(f)) await build.add(f) }))
-    const pages = await caches.open('senchi-pages')
+    const pages = await caches.open('senchi-trails')
     await pages.add(new Request(`/trail/${t.slug}`, { headers: { accept: 'text/html' } }))
   }
   catch {

@@ -84,6 +84,12 @@ export const pwaOptions = {
         options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }
       },
       {
+        // A treasure trail's page (#128): people keep it days before a walk with no signal, so it has a store of its own and lasts 60 days
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && !url.searchParams.has('preview') && url.pathname.startsWith('/trail/'),
+        handler: 'NetworkFirst' as const,
+        options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
+      },
+      {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')

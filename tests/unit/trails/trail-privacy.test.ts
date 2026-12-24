@@ -41,8 +41,9 @@ describe('nothing leaves the phone', () => {
   it('no guest file here posts anything; the clip goes only through the album\'s own queue, on a tap', () => {
     for (const f of guest) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
     const clip = code(read('layers/trails/app/components/TrailClip.vue'))
-    expect(clip).toMatch(/@click="addToAlbum"/)
-    expect(clip.match(/addToAlbum/g)).toHaveLength(2)
+    expect(clip).toMatch(/@click="addToAlbum\(\)"/)
+    // Its definition, the button, and a button for each trip: never called by itself
+    expect(clip.match(/addToAlbum/g)).toHaveLength(3)
   })
   it('the guest route takes a slug and nothing else', () => {
     const r = code(read('layers/trails/server/api/trails/[slug].get.ts'))

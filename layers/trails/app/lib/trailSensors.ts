@@ -4,7 +4,7 @@
  * (tests/unit/trails/trail-privacy.test.ts). What they give stays in the
  * page: no picture, place or heading is sent or kept.
  */
-import { aimFrom, ease, off, turn, type Aim, type Fix } from './trailView'
+import { aimFrom, compassMatch, ease, turn, type Aim, type Fix } from './trailView'
 
 /** The back camera, without sound: a clip never records what people nearby say (D286) */
 export async function openCamera (): Promise<MediaStream> {
@@ -13,18 +13,28 @@ export async function openCamera (): Promise<MediaStream> {
 }
 export const closeCamera = (s: MediaStream | null) => s?.getTracks().forEach(t => t.stop())
 
+/**
+ * Where the phone is, until stopped. Some phones say nothing while they stand
+ * still, so it is also asked every 5 seconds: the water rule needs a fresh
+ * place (STALE_MS). `at` is when we heard it, by this phone's own clock.
+ */
 export function watchPlace (on: { fix: (f: Fix) => void, refused: () => void, lost: () => void }): () => void {
   if (!('geolocation' in navigator)) {
     on.refused()
     return () => {}
   }
-  const id = navigator.geolocation.watchPosition(
-    p => on.fix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed, at: p.timestamp }),
-    // 1: the guest said no; anything else is no signal from the sky yet, and it keeps trying
-    e => e.code === 1 ? on.refused() : on.lost(),
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 20_000 }
-  )
-  return () => navigator.geolocation.clearWatch(id)
+  let done = false
+  const heard = (p: GeolocationPosition) => { if (!done) on.fix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed, at: Date.now() }) }
+  // 1: the guest said no; anything else is no signal from the sky yet, and it keeps trying
+  const failed = (e: GeolocationPositionError) => { if (!done) (e.code === 1 ? on.refused : on.lost)() }
+  const how = { enableHighAccuracy: true, maximumAge: 1000, timeout: 15_000 }
+  const id = navigator.geolocation.watchPosition(heard, failed, how)
+  const again = setInterval(() => { if (document.visibilityState === 'visible') navigator.geolocation.getCurrentPosition(heard, failed, how) }, 5000)
+  return () => {
+    done = true
+    clearInterval(again)
+    navigator.geolocation.clearWatch(id)
+  }
 }
 
 type AppleEvent = DeviceOrientationEvent & { webkitCompassHeading?: number }
@@ -44,9 +54,8 @@ export async function askMotion (): Promise<boolean> {
 /**
  * Where the camera points, eased. Android gives angles from north
  * (`deviceorientationabsolute`). An iPhone's angles start from wherever it
- * was, beside a compass reading of its top edge; the two are matched while
- * the phone is held low, where the top edge and the camera agree, and that
- * match is kept as it comes up. A laptop gives neither: `on` is never called.
+ * was, beside a compass reading of its top edge; compassMatch() ties the two
+ * together, and the tie is kept once the phone is upright. A laptop gives neither: `on` is never called.
  */
 export function watchAim (on: (a: Aim) => void): () => void {
   let heading: number | null = null
@@ -57,7 +66,10 @@ export function watchAim (on: (a: Aim) => void): () => void {
     const compass = (e as AppleEvent).webkitCompassHeading
     let north = aim.heading
     if (typeof compass === 'number' && compass >= 0) {
-      if (match == null || (e.beta > 10 && e.beta < 70)) match = ease(match, off(aim.heading, compass), 0.2)
+      const m = compassMatch(e.alpha, e.beta, compass)
+      if (m != null) match = ease(match, m, 0.2)
+      // Held upright from the start: no tie yet, so wait for the phone to dip
+      if (match == null) return
       north = turn(aim.heading + match)
     }
     else if (!e.absolute) return

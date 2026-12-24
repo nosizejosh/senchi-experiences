@@ -3,15 +3,16 @@
  * Your clip (#129, D286): watch it, then share it, put it in the group's
  * album or save it. It is only on this phone until the guest does one of
  * those; closing throws it away. Asks about other people in it every time.
- * An album is offered only on a phone that has its key (D241); the clip goes
+ * An album is offered only on a phone that has its key (D241), by its trip's
+ * name when there are several; the clip goes
  * through the album's own queue and checks. Guest: no Nuxt UI.
  */
 import type { GuestTrail } from '../../shared/utils/trail'
 import type { Clip } from '../lib/trailRecorder'
 import { MEMORY_KEY_HEADER } from '../../../memories/shared/utils/memories'
-import { readAlbumKey } from '../../../memories/app/composables/useMemories'
+import { readAlbumKey, useMemoriesApi } from '../../../memories/app/composables/useMemories'
 
-const props = defineProps<{ clip: Clip, trail: GuestTrail }>()
+const props = defineProps<{ clip: Clip, trail: GuestTrail, nearWater?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const box = ref<HTMLElement | null>(null)
@@ -38,21 +39,29 @@ async function share () {
   }
 }
 
-/* The group's album, when this phone has a key to one that is still open: the one kept longest is the newest trip */
-function album (): string | null {
+/* The group albums this phone has a key to, while they are open, newest trip first */
+function albums (): string[] {
   const today = new Date().toISOString().slice(0, 10)
   try {
     return Object.keys(localStorage).filter(k => k.startsWith('senchi:album:')).map(k => k.slice(13))
       .map(code => ({ code, until: readAlbumKey(code)?.keptUntil ?? '' })).filter(a => a.until >= today)
-      .sort((a, b) => a.until < b.until ? 1 : -1)[0]?.code ?? null
+      .sort((a, b) => a.until < b.until ? 1 : -1).map(a => a.code).slice(0, 5)
   }
   catch {
-    return null
+    return []
   }
 }
-const code = album()
-const adding = ref<'no' | 'busy' | 'done'>('no')
-async function addToAlbum () {
+const codes = albums()
+const adding = ref<'no' | 'choose' | 'busy' | 'done'>('no')
+/** Which trip each is, asked only when there is a choice to make; with no signal, its code */
+const names = ref<Record<string, string>>({})
+async function addToAlbum (code?: string) {
+  if (!code && codes.length > 1) {
+    adding.value = 'choose'
+    for (const c of codes) useMemoriesApi(c).get().then((a) => { if ('title' in a) names.value = { ...names.value, [c]: a.title } }, () => {})
+    return
+  }
+  code ??= codes[0]
   if (!code) return
   adding.value = 'busy'
   said.value = ''
@@ -68,7 +77,7 @@ async function addToAlbum () {
       return
     }
     adding.value = 'done'
-    said.value = r.waiting ? 'No signal yet. It goes in when you next open the album with one, within 3 days.' : 'It\'s in your group\'s album.'
+    said.value = r.waiting ? 'It hasn\'t gone yet. It goes in when you next open the album with a signal, within 3 days.' : 'It\'s in your group\'s album.'
   }
   catch {
     adding.value = 'no'
@@ -79,6 +88,7 @@ async function addToAlbum () {
 
 <template>
   <div ref="box" class="clip" role="region" aria-label="Your clip" tabindex="-1">
+    <p v-if="nearWater" class="ask mb-3"><b>You're near the water.</b> Step back from the edge first.</p>
     <div class="flex items-center justify-between gap-3">
       <h2 class="text-xl font-extrabold">Your clip</h2>
       <button type="button" class="round" aria-label="Throw it away and go back" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
@@ -88,8 +98,12 @@ async function addToAlbum () {
     <p class="ask mt-3"><b>Anyone else in it?</b> Ask them before you share it.</p>
     <button v-if="canShare" type="button" class="btn-main mt-3" @click="share">Share it</button>
     <div class="mt-2.5 flex gap-2.5">
-      <button v-if="code && adding !== 'done'" type="button" class="btn-quiet" :disabled="adding === 'busy'" @click="addToAlbum">{{ adding === 'busy' ? 'Adding…' : 'Add to our album' }}</button>
+      <button v-if="codes.length && adding !== 'done' && adding !== 'choose'" type="button" class="btn-quiet" :disabled="adding === 'busy'" @click="addToAlbum()">{{ adding === 'busy' ? 'Adding…' : 'Add to our album' }}</button>
       <a :href="url" :download="name" :class="canShare ? 'btn-quiet' : 'btn-main'">Save it</a>
+    </div>
+    <div v-if="adding === 'choose'" class="mt-3" role="group" aria-labelledby="which-h">
+      <p id="which-h" class="font-bold">Which trip's album?</p>
+      <button v-for="c in codes" :key="c" type="button" class="btn-quiet mt-2" @click="addToAlbum(c)">{{ names[c] ?? `Trip ${c}` }}</button>
     </div>
     <p v-if="said" class="mt-3 text-sm font-bold" role="status">{{ said }}</p>
     <p v-if="kind === 'webm'" class="mt-3 text-sm">This browser made a WebM file. WhatsApp and iPhones may not play it.</p>

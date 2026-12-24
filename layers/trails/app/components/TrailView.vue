@@ -4,12 +4,13 @@
  * treasures are, or a ring that turns with you when there's no camera (a
  * boat, near water, a laptop, "without the camera", or the phone said no).
  * Loaded on Start looking; the camera, place and compass start only on Allow.
- * The camera is really off near water (its light goes out) and its picture is
- * blank while walking. Leaving the page or the view stops everything.
+ * On a walk the camera opens only once the phone knows where it is, and is
+ * really off (its light goes out) near water or when that place is lost, old
+ * or vague; its picture is blank while walking. Leaving stops everything.
  * Nothing seen here is sent anywhere. Guest: no Nuxt UI.
  */
 import { TREASURE_KINDS, type GuestTrail, type Treasure } from '../../shared/utils/trail'
-import { farWords as howFar, isOpen, laidAround, offScreen, pinsOn, pointWords, trailNow, wayWords, type Aim, type Fix, type Seen } from '../lib/trailView'
+import { acrossOf, farWords as howFar, isOpen, laidAround, offScreen, pinsOn, pointWords, trailNow, wayWords, type Aim, type Fix, type Seen } from '../lib/trailView'
 import { askMotion, closeCamera, openCamera, watchAim, watchPlace } from '../lib/trailSensors'
 import { keepFound, treasurePhoto } from '../lib/trailKept'
 import type { Clip, Recording } from '../lib/trailRecorder'
@@ -42,10 +43,14 @@ const byId = computed(() => new Map(treasures.value.map(t => [t.id, t])))
 const got = computed(() => practice.value ? practiceFound.value : found.value)
 const gotHere = computed(() => treasures.value.filter(t => got.value.has(t.id)).length)
 const now = computed(() => trailNow({ mode: props.trail.mode, treasures: treasures.value, rules: props.trail.rules, fixes: fixes.value, heading: aim.value?.heading ?? null, found: got.value, at: clock.value, practice: practice.value }))
-const cover = computed(() => wantsCamera.value ? now.value.cover : null)
-const camera = computed(() => wantsCamera.value && running.value && !boat.value && cover.value !== 'water')
+/** With or without the camera: the page promises the view closes while you walk */
+const cover = computed(() => phase.value === 'look' ? now.value.cover : null)
+/** Near water, or not sure where they are: the camera must be off, not hidden */
+const mustBeOff = computed(() => cover.value === 'water' || cover.value === 'place')
+const camera = computed(() => wantsCamera.value && running.value && !boat.value && !mustBeOff.value)
 const shape = ref({ width: 390, height: 844 })
-const pins = computed(() => camera.value && aim.value && !cover.value ? pinsOn(now.value.seen, aim.value, shape.value, props.trail.rules.see) : [])
+const film = ref({ width: 0, height: 0 })
+const pins = computed(() => camera.value && aim.value && !cover.value ? pinsOn(now.value.seen, aim.value, shape.value, props.trail.rules.see, acrossOf(film.value, shape.value)) : [])
 const aside = computed(() => offScreen(now.value.seen, pins.value))
 const seenBy = computed(() => new Map(now.value.seen.map(s => [s.id, s])))
 const nameOf = (id: string) => got.value.has(id) ? byId.value.get(id)!.name : byId.value.get(id)!.hint
@@ -60,16 +65,22 @@ let stopPlace: (() => void) | null = null
 let stopAim: (() => void) | null = null
 let tick: ReturnType<typeof setInterval> | undefined
 let turnNo = 0
+let opening = false
+let noCompass: ReturnType<typeof setTimeout> | undefined
 
 async function startCamera () {
+  if (opening || running.value) return
   const mine = turnNo
+  opening = true
   try {
     const s = await openCamera()
-    // Closed, or near water, while the phone was asking: let it go at once
-    if (mine !== turnNo || !open.value || cover.value === 'water') {
+    // Closed, put away, or no longer safe while the phone was asking: let it go at once
+    if (mine !== turnNo || !open.value || mustBeOff.value || !wantsCamera.value || document.visibilityState === 'hidden') {
       closeCamera(s)
       return
     }
+    // It may open while they are already walking
+    s.getVideoTracks().forEach((t) => { t.enabled = cover.value !== 'walking' })
     closeCamera(stream)
     stream = s
     running.value = true
@@ -77,6 +88,7 @@ async function startCamera () {
     if (video.value) {
       video.value.srcObject = s
       await video.value.play().catch(() => {})
+      film.value = { width: video.value.videoWidth, height: video.value.videoHeight }
     }
   }
   catch {
@@ -85,13 +97,20 @@ async function startCamera () {
     running.value = false
     note.value = 'Your camera is off, so here is the ring instead. It has the same treasures.'
   }
+  finally {
+    opening = false
+    // What changed while it was opening (safe again, back on screen) had nothing to start
+    if (mine === turnNo && canRun() && !running.value) startCamera()
+  }
 }
+const canRun = () => open.value && wantsCamera.value && !mustBeOff.value && document.visibilityState === 'visible'
 function stopCamera () {
   recording?.stop()
   closeCamera(stream)
   stream = null
   running.value = false
 }
+const FINDING = 'Still finding where you are. It\'s quicker under open sky.'
 /** `withCamera` false: the ring. Straight from the tap: an iPhone gives its compass only then */
 async function begin (withCamera: boolean) {
   const motion = askMotion()
@@ -101,7 +120,7 @@ async function begin (withCamera: boolean) {
   wantsCamera.value = withCamera && !boat.value
   place.value = 'waiting'
   clock.value = new Date()
-  tick = setInterval(() => { clock.value = new Date() }, 15_000)
+  tick = setInterval(() => { clock.value = new Date() }, 2000)
   if (practice.value) {
     // Pretend to stand at the first treasure: practice never asks where you are
     const first = props.trail.treasures[0]!
@@ -111,21 +130,47 @@ async function begin (withCamera: boolean) {
   }
   else {
     stopPlace = watchPlace({
-      fix: (f) => { place.value = 'on'; fixes.value = [...fixes.value.slice(-9), f] },
-      refused: () => { place.value = 'refused' },
-      lost: () => { if (!fixes.value.length) note.value = 'Still finding where you are. It\'s quicker under open sky.' }
+      fix: (f) => {
+        place.value = 'on'
+        clock.value = new Date()
+        fixes.value = [...fixes.value.filter(x => f.at - x.at < 12_000), f]
+        if (note.value === FINDING) note.value = ''
+      },
+      // No place, no camera: nothing could close it at the water
+      refused: () => {
+        place.value = 'refused'
+        fixes.value = []
+        wantsCamera.value = false
+        stopCamera()
+      },
+      lost: () => { if (!fixes.value.length) note.value = FINDING }
     })
   }
-  if (await motion && open.value) {
+  const mine = turnNo
+  const turning = await motion
+  if (mine !== turnNo) return
+  if (!turning && wantsCamera.value) {
+    wantsCamera.value = false
+    note.value = 'Your phone didn\'t share which way you face, so here is the ring instead. It has the same treasures.'
+  }
+  if (turning) {
     let first = true
     stopAim = watchAim((a) => {
       aim.value = a
       // Practice lays them out around the way you were facing
       if (first && practice.value) laid.value = laidAround(props.trail.treasures, props.trail.treasures[0]!, a.heading)
       first = false
+      clearTimeout(noCompass)
     })
+    // A laptop has a camera and no compass: pins would never come
+    noCompass = setTimeout(() => {
+      if (aim.value || !wantsCamera.value) return
+      wantsCamera.value = false
+      stopCamera()
+      note.value = 'I can\'t tell which way this one faces, so here is the ring instead.'
+    }, 12_000)
   }
-  if (wantsCamera.value) await startCamera()
+  if (canRun()) await startCamera()
 }
 function stopAll () {
   turnNo++
@@ -134,6 +179,11 @@ function stopAll () {
   stopAim?.()
   stopPlace = stopAim = null
   clearInterval(tick)
+  clearTimeout(noCompass)
+  recording = null
+  arming = false
+  seconds.value = null
+  clip.value = null
   fixes.value = []
   aim.value = null
   phase.value = 'ask'
@@ -142,17 +192,16 @@ function stopAll () {
   story.value = null
   note.value = ''
 }
-/* Near water the camera goes off for real; while walking its picture goes blank and comes straight back */
-watch(cover, (c, was) => {
+/* Unsafe: the camera goes off for real. Walking: its picture goes blank and comes straight back */
+watch(cover, (c) => {
   if (c) recording?.stop()
-  if (c === 'water') stopCamera()
-  else if (was === 'water' && wantsCamera.value && open.value) startCamera()
+  if (mustBeOff.value) stopCamera()
+  else if (canRun()) startCamera()
   stream?.getVideoTracks().forEach((t) => { t.enabled = c !== 'walking' })
 })
 useEventListener(document, 'visibilitychange', () => {
-  if (phase.value !== 'look' || !wantsCamera.value) return
   if (document.visibilityState === 'hidden') stopCamera()
-  else if (!running.value && cover.value !== 'water') startCamera()
+  else if (phase.value === 'look' && canRun()) startCamera()
 })
 
 let opener: HTMLElement | null = null
@@ -207,6 +256,8 @@ function tapPin (id: string) {
 
 /* The clip (#129) */
 let recording: Recording | null = null
+/** Record tapped, its code still loading: a second tap must not start a second one */
+let arming = false
 const seconds = ref<number | null>(null)
 const clip = shallowRef<Clip | null>(null)
 async function record () {
@@ -214,11 +265,20 @@ async function record () {
     recording.stop()
     return
   }
+  if (arming) return
+  arming = true
   note.value = ''
-  const { recordClip } = await import('../lib/trailRecorder')
+  const mine = turnNo
+  const code = await import('../lib/trailRecorder').catch(() => null)
+  arming = false
+  if (mine !== turnNo) return
+  if (!code) {
+    note.value = 'Recording didn\'t load. Try again with a signal.'
+    return
+  }
   if (!video.value || !camera.value || cover.value) return
   seconds.value = 0
-  recording = recordClip({
+  recording = code.recordClip({
     video: video.value,
     shape: shape.value,
     pins: () => pins.value.map(p => ({ ...p, label: got.value.has(p.id) ? byId.value.get(p.id)!.name : byId.value.get(p.id)!.hint, found: got.value.has(p.id) })),
@@ -226,12 +286,18 @@ async function record () {
     seconds: props.trail.rules.clipSeconds,
     tick: (s) => { if (seconds.value !== Math.floor(s)) seconds.value = Math.floor(s) },
     done: (c) => {
+      // Closed while it was finishing: closing throws it away
+      if (mine !== turnNo) return
       recording = null
       seconds.value = null
       if (c) clip.value = c
-      else if (open.value) note.value = 'That clip was too short to keep, or this browser can\'t record. Try again.'
+      else note.value = 'That clip was too short to keep. Try again.'
     }
   })
+  if (!recording) {
+    seconds.value = null
+    note.value = 'This browser can\'t record a clip.'
+  }
 }
 
 /* The ring: distance out from the middle, squashed so near ones spread and far ones stay on it */
@@ -279,10 +345,6 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
             <p v-if="aside.right" class="side is-right">{{ aside.right }} to your right →</p>
             <p v-if="!aim" class="side is-mid">Move your phone in a figure of eight to wake its compass</p>
           </div>
-          <div v-else class="cover" role="status">
-            <p class="text-3xl font-extrabold leading-tight">Eyes up while you walk</p>
-            <p class="mt-2">Stop somewhere safe and the view comes back.</p>
-          </div>
         </template>
 
         <!-- The ring (B): a boat, near water, no camera, no compass -->
@@ -292,12 +354,14 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
             <p class="text-xl font-extrabold leading-tight">You're near the water, so the camera is off</p>
             <p class="mt-1">Step back from the edge before you read.</p>
           </div>
+          <p v-else-if="cover === 'place' && place === 'on'" class="mb-3 font-bold" role="status">I'm not sure where you are right now{{ wantsCamera ? ', so the camera is off' : '' }}. It's quicker under open sky.</p>
+          <p v-else-if="wantsCamera && place === 'waiting'" role="status">I'll open your camera once I know where you are.</p>
           <p v-else-if="wantsCamera && !running" role="status" class="pt-16 text-center">Opening your camera…</p>
           <template v-if="place === 'refused'">
             <p class="text-xl font-extrabold">I can't tell where you are</p>
-            <p class="mt-1">Location is off for this site, so nothing can open. Turn it on in your browser's settings for this page, then start again.</p>
+            <p class="mt-1">Location is off for this site, so nothing can open and your camera stays off. Turn it on in your browser's settings for this page, then start again.</p>
           </template>
-          <p v-else-if="!now.seen.length && place === 'waiting'" role="status">Finding where you are…</p>
+          <p v-else-if="!now.seen.length && place === 'waiting'" role="status" class="mt-2">Finding where you are…</p>
           <template v-else-if="away">
             <p class="text-xl font-extrabold">The trail is {{ howFar(now.awayMetres!) }} from here</p>
             <p class="mt-1">Come back to this page on the day, or close this and choose Practise where you are.</p>
@@ -327,12 +391,10 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
 
         <!-- What's here, or what's next; Record -->
         <div v-if="camera && !cover" class="foot">
-          <p v-if="place === 'refused'" class="text-sm font-bold">Location is off for this site, so nothing can open. Turn it on in your browser's settings for this page.</p>
-          <p v-else-if="place === 'waiting'" role="status">Finding where you are…</p>
-          <template v-else>
+          <template v-if="place === 'on'">
             <p class="text-lg font-extrabold leading-snug" aria-live="polite">{{ away ? `The trail is ${howFar(now.awayMetres!)} from here` : lead }}</p>
             <p v-if="here" class="text-sm">{{ TREASURE_KINDS[here.kind] }} · {{ nameOf(here.id) }}</p>
-            <p v-else-if="practice" class="text-sm">Tap any treasure to open it.</p>
+            <p v-else-if="practice" class="text-sm">Stand somewhere safe, then tap any treasure to open it.</p>
             <p v-else-if="now.next && !away" class="text-sm">{{ nameOf(now.next.id) }}</p>
           </template>
           <div class="mt-3 flex items-center gap-2.5">
@@ -346,7 +408,8 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
       </template>
 
       <!-- The story -->
-      <div v-if="story" ref="storyBox" class="story" role="region" :aria-label="story.name" tabindex="-1">
+      <div v-if="story" ref="storyBox" class="story" role="region" :aria-label="story.name" tabindex="-1" :inert="cover === 'walking'">
+        <p v-if="cover === 'water'" class="edge mb-3">You're near the water. Step back from the edge before you read.</p>
         <div class="flex items-center gap-3"><TrailGem state="found" /><p><b class="text-xl leading-tight">{{ story.name }}</b><br><span class="text-sm">{{ TREASURE_KINDS[story.kind] }} · {{ gotHere }} of {{ treasures.length }} found</span></p></div>
         <figure v-if="story.photo && !photoOff" class="mt-3"><img :src="treasurePhoto(story.photo.src)" :alt="story.photo.alt" class="story-pic" @error="photoOff = true"><figcaption v-if="story.photo.credit" class="mt-1 text-[0.8125rem]">{{ story.photo.credit }}</figcaption></figure>
         <p class="mt-3 whitespace-pre-line leading-relaxed">{{ story.story }}</p>
@@ -354,7 +417,13 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
         <audio v-if="story.audio" class="mt-3 w-full" controls preload="none" :src="story.audio" :aria-label="`Hear ${story.name}`" />
         <button type="button" class="btn-main mt-4" @click="story = null">Keep looking</button>
       </div>
-      <LazyTrailClip v-if="clip" :clip="clip" :trail="trail" @close="clip = null" />
+      <LazyTrailClip v-if="clip" :clip="clip" :trail="trail" :near-water="cover === 'water'" :inert="cover === 'walking'" @close="clip = null" />
+      <!-- Over everything, a story and a clip too -->
+      <div v-if="cover === 'walking'" class="cover" role="status">
+        <p class="text-3xl font-extrabold leading-tight">Eyes up while you walk</p>
+        <p class="mt-2">Stop somewhere safe and it all comes back.</p>
+        <button type="button" class="round cover-close" aria-label="Close the trail" @click="open = false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+      </div>
     </div>
   </dialog>
 </template>
@@ -383,6 +452,8 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
 .is-right { right: 0.75rem; }
 .is-mid { left: 1rem; right: 1rem; text-align: center; border-radius: var(--ds-radius-m); }
 .cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 2rem; background: #222; color: #fff; }
+.cover-close { position: absolute; right: 1rem; top: 0.875rem; }
+.edge { padding: 0.625rem 0.875rem; border-radius: var(--ds-radius-m); background: var(--ds-calm); font-weight: 700; }
 .water { margin-bottom: 1rem; padding: 1rem; border-radius: var(--ds-radius-l); background: var(--ds-calm); color: var(--ds-ink); }
 .lead { font-size: 1.375rem; font-weight: 800; text-align: center; }
 .around { position: relative; width: min(100%, 19rem); aspect-ratio: 1; margin: 0.875rem auto; border-radius: 999px; background: var(--ds-calm); overflow: hidden; }

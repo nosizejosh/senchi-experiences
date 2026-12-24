@@ -39,14 +39,21 @@ useHead(() => ({
   script: t.value.draft
     ? []
     : ldScript([
-        { '@type': 'TouristTrip', 'name': t.value.title, 'description': t.value.intro, 'url': trailUrl(site, slug), 'provider': { '@type': 'Organization', 'name': t.value.partner }, 'isRelatedTo': { '@type': 'Product', 'name': t.value.product, 'url': experienceUrl(site, slug) } },
+        { '@type': 'TouristTrip', 'name': t.value.title, 'description': t.value.intro, 'url': trailUrl(site, slug), 'provider': { '@type': 'Organization', 'name': t.value.partner } },
         breadcrumbLd(site, [{ name: t.value.product, path: `/experiences/${slug}` }, { name: t.value.title, path: `/trail/${slug}` }])
       ])
 }))
 
 const looking = ref(false)
 const used = ref(false)
-function start () {
+const loading = ref(false)
+const lost = ref(false)
+async function start () {
+  // Fetched here, so a lost signal says so instead of doing nothing
+  loading.value = true
+  lost.value = !await import('../../components/TrailView.vue').then(() => true, () => false)
+  loading.value = false
+  if (lost.value) return
   used.value = true
   looking.value = true
 }
@@ -77,7 +84,8 @@ async function keep () {
       <p><b>{{ foundHere }} of {{ total }} found</b><br><span class="text-sm">Kept on this phone only</span></p>
     </div>
 
-    <button type="button" class="btn-main mt-4" @click="start">Start looking</button>
+    <button type="button" class="btn-main mt-4" :disabled="loading" @click="start">Start looking</button>
+    <p v-if="lost" class="mt-2 text-sm font-bold" role="alert">It didn't load. Check your signal and try again.</p>
     <button type="button" class="btn-quiet mt-2.5" :disabled="keeping === 'busy'" @click="keep">{{ keeping === 'busy' ? 'Keeping it…' : 'Keep it for the walk, no signal needed' }}</button>
     <p class="mt-2 text-sm" role="status">{{ keptWords }}</p>
 
@@ -88,7 +96,7 @@ async function keep () {
       </template>
       <template v-else>
         <li><b>Stop, then look.</b> The view closes while you walk.</li>
-        <li><b>Never at the water's edge.</b> Your camera stays off there; the story opens as a card.</li>
+        <li><b>Never at the water's edge.</b> Your camera stays off there, and whenever your phone can't tell where you are.</li>
       </template>
       <li><b>Your guide leads.</b> If they say put it away, put it away.</li>
       <li><b>It stays with you.</b> What your camera sees and where you are never leave your phone.</li>

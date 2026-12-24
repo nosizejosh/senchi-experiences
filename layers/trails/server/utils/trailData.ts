@@ -132,5 +132,5 @@ export async function guestTrail (event: H3Event, slug: string): Promise<GuestTr
   const draft = preview && await mayPreview(event, [row.hostId, row.supplierId])
   const doc = (draft ? row.draft : row.status === 'published' ? row.live : null) as TrailDoc | null
   if (!doc) return null
-  return { ...doc, slug: row.slug, product: row.name, partner: row.partner, draft, rules: phoneRules(await rulesNow(TRAIL_RULES)) }
+  return { ...doc, slug: row.slug, product: row.name, partner: row.partner, draft, rules: phoneRules(await rulesNow(TRAIL_RULES), doc.mode) }
 }

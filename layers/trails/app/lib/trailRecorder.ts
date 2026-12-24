@@ -11,7 +11,8 @@ export interface Recording { stop: () => void }
 const TYPES = ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
 export const clipType = () => typeof MediaRecorder === 'undefined' ? null : TYPES.find(t => MediaRecorder.isTypeSupported(t)) ?? null
 
-const WIDE = 720
+/** The clip's long side; the other keeps the screen's shape, so pins sit where the guest saw them */
+const LONG = 1280
 function round (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath()
   c.moveTo(x + r, y)
@@ -29,10 +30,12 @@ export function drawFrame (c: CanvasRenderingContext2D, video: HTMLVideoElement,
   const [vw, vh] = [video.videoWidth || w, video.videoHeight || h]
   const k = Math.max(w / vw, h / vh)
   c.drawImage(video, (w - vw * k) / 2, (h - vh * k) / 2, vw * k, vh * k)
+  // Sizes are for a picture 720 across its short side
+  const u = Math.min(w, h) / 720
   c.textBaseline = 'middle'
   c.textAlign = 'center'
   for (const p of pins) {
-    const r = 46 * p.size
+    const r = 46 * p.size * u
     const [x, y] = [p.x * w, p.y * h]
     c.beginPath()
     c.arc(x, y, r, 0, Math.PI * 2)
@@ -51,37 +54,35 @@ export function drawFrame (c: CanvasRenderingContext2D, video: HTMLVideoElement,
     c.moveTo(x - 0.48 * r, y - 0.1 * r)
     c.lineTo(x + 0.48 * r, y - 0.1 * r)
     c.stroke()
-    c.font = '700 26px system-ui, sans-serif'
+    c.font = `700 ${26 * u}px system-ui, sans-serif`
     const tw = Math.min(w * 0.8, c.measureText(p.label).width)
-    const tx = Math.max(tw / 2 + 24, Math.min(w - tw / 2 - 24, x))
-    round(c, tx - tw / 2 - 16, y + r + 10, tw + 32, 44, 22)
+    const tx = Math.max(tw / 2 + 24 * u, Math.min(w - tw / 2 - 24 * u, x))
+    round(c, tx - tw / 2 - 16 * u, y + r + 10 * u, tw + 32 * u, 44 * u, 22 * u)
     c.fillStyle = 'rgba(20,24,22,.82)'
     c.fill()
     c.fillStyle = '#fff'
-    c.fillText(p.label, tx, y + r + 33, w * 0.8)
+    c.fillText(p.label, tx, y + r + 33 * u, w * 0.8)
   }
   c.fillStyle = 'rgba(20,24,22,.82)'
-  c.fillRect(0, h - 128, w, 128)
+  c.fillRect(0, h - 128 * u, w, 128 * u)
   c.textAlign = 'left'
   c.fillStyle = '#fff'
-  c.font = '800 34px system-ui, sans-serif'
-  c.fillText(words.title, 32, h - 82, w - 64)
-  c.font = '500 25px system-ui, sans-serif'
-  c.fillText(words.line, 32, h - 40, w - 64)
+  c.font = `800 ${34 * u}px system-ui, sans-serif`
+  c.fillText(words.title, 32 * u, h - 82 * u, w - 64 * u)
+  c.font = `500 ${25 * u}px system-ui, sans-serif`
+  c.fillText(words.line, 32 * u, h - 40 * u, w - 64 * u)
 }
 
-/** Records until `seconds` pass or stop() is called; `done` gets null when the browser gave nothing */
-export function recordClip (o: { video: HTMLVideoElement, shape: { width: number, height: number }, pins: () => DrawnPin[], words: { title: string, line: string }, seconds: number, tick: (s: number) => void, done: (c: Clip | null) => void }): Recording {
+/** Records until `seconds` pass or stop() is called; `done` gets null when it was too short. Null when this browser can't record at all */
+export function recordClip (o: { video: HTMLVideoElement, shape: { width: number, height: number }, pins: () => DrawnPin[], words: { title: string, line: string }, seconds: number, tick: (s: number) => void, done: (c: Clip | null) => void }): Recording | null {
   const type = clipType()
   const canvas = document.createElement('canvas')
-  canvas.width = WIDE
-  // Even numbers: video encoders refuse odd sizes. Never taller than a phone's own video
-  canvas.height = Math.min(1280, Math.max(720, Math.round(WIDE * o.shape.height / Math.max(1, o.shape.width) / 2) * 2))
+  // Even numbers: video encoders refuse odd sizes
+  const k = LONG / Math.max(1, o.shape.width, o.shape.height)
+  canvas.width = Math.max(2, Math.round(o.shape.width * k / 2) * 2)
+  canvas.height = Math.max(2, Math.round(o.shape.height * k / 2) * 2)
   const c = canvas.getContext('2d')
-  if (!type || !c) {
-    o.done(null)
-    return { stop: () => {} }
-  }
+  if (!type || !c) return null
   const stream = canvas.captureStream(30)
   const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2_500_000 })
   const parts: Blob[] = []

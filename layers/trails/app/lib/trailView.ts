@@ -50,6 +50,16 @@ export function aimFrom (alpha: number, beta: number, gamma: number): Aim {
   return { heading: turn(Math.atan2(east, north) / D), pitch: Math.asin(Math.max(-1, Math.min(1, up))) / D }
 }
 
+/**
+ * An iPhone's angles start from wherever the phone was, beside a compass
+ * reading of its top edge. The top edge points at −alpha in the phone's own
+ * frame however far it leans sideways, so that is what the reading is matched
+ * with: matching the camera's heading was up to 28° out on a leaning phone.
+ * Null once the phone is nearly upright: there the top edge points at the sky.
+ */
+export const compassMatch = (alpha: number, beta: number, compass: number): number | null =>
+  Math.cos(beta * D) > 0.17 ? off(turn(-alpha), compass) : null
+
 /** Eases a jumpy compass towards its new reading, the short way round */
 export const ease = (was: number | null, now: number, part = 0.25) => was == null ? turn(now) : turn(was + off(was, now) * part)
 
@@ -79,16 +89,16 @@ export const isOpen = (t: Pick<Treasure, 'opens' | 'closes'>, at: Date) => {
 
 /**
  * Walking, from the last places the phone gave: its own speed where it says
- * one, else how far it moved between two places at least 2 seconds apart,
- * taking off what the places could be wrong by (a phone standing still under
- * trees wanders).
+ * one, else how far it moved over the longest stretch it has of 2 to 10
+ * seconds, taking off what the places could be wrong by (a phone standing
+ * still under trees wanders).
  */
 export function isWalking (fixes: Fix[], walkKmh: number): boolean {
   const last = fixes.at(-1)
   if (!last) return false
   const limit = walkKmh / 3.6
   if (last.speed != null && Number.isFinite(last.speed)) return last.speed > limit
-  const before = [...fixes].reverse().find(f => last.at - f.at >= 2000 && last.at - f.at <= 10_000)
+  const before = fixes.find(f => last.at - f.at >= 2000 && last.at - f.at <= 10_000)
   if (!before) return false
   const moved = metresBetween(before, last) - Math.max(before.accuracy, last.accuracy) / 2
   return moved / ((last.at - before.at) / 1000) > limit
@@ -106,7 +116,11 @@ export interface Seen {
   here: boolean
   byWater: boolean
 }
-export type Cover = 'walking' | 'water' | null
+/** `place`: I don't know where you are well enough to keep the camera on safely */
+export type Cover = 'walking' | 'water' | 'place' | null
+/** A place older than this, or vaguer, can't keep anyone away from water. The phone is asked again every 5 seconds */
+export const STALE_MS = 20_000
+export const VAGUE_METRES = 60
 export interface TrailNow {
   /** Everything within sight, nearest first */
   seen: Seen[]
@@ -120,19 +134,27 @@ export interface TrailNow {
   awayMetres: number | null
 }
 
-/** Everything the view needs from one place and heading */
+/**
+ * Everything the view needs from one place and heading. On a walk the camera
+ * may be on only while the phone knows where it is: with no place, an old one
+ * or a vague one, `cover` is `place`, so the water rule never fails open.
+ */
 export function trailNow (o: { mode: TrailMode, treasures: Treasure[], rules: TrailRulesForPhone, fixes: Fix[], heading: number | null, found: ReadonlySet<string>, at: Date, practice?: boolean }): TrailNow {
   const me = o.fixes.at(-1)
-  if (!me) return { seen: [], next: null, here: null, cover: null, awayMetres: null }
+  const guarded = !o.practice && o.mode === 'walk'
+  if (!me) return { seen: [], next: null, here: null, cover: guarded ? 'place' : null, awayMetres: null }
   const all: Seen[] = o.treasures.map((t) => {
     const metres = metresBetween(me, t)
     const bearing = bearingTo(me, t)
     const open = isOpen(t, o.at)
     return { id: t.id, metres, bearing, delta: o.heading == null ? null : off(o.heading, bearing), found: o.found.has(t.id), open, here: open && metres <= o.rules.found, byWater: t.byWater }
   }).sort((a, b) => a.metres - b.metres)
-  // The phone's place could be out by its accuracy, so the guard reaches that much further (30 m at most: a bad fix must not close it everywhere)
-  const guard = o.rules.water + Math.min(30, me.accuracy)
-  const cover: Cover = o.practice || o.mode === 'boat' ? null : all.some(s => s.byWater && s.metres <= guard) ? 'water' : isWalking(o.fixes, o.rules.walkKmh) ? 'walking' : null
+  // The phone's place could be out by its accuracy, so the guard reaches that much further
+  const cover: Cover = !guarded
+    ? null
+    : all.some(s => s.byWater && s.metres <= o.rules.water + me.accuracy)
+      ? 'water'
+      : o.at.getTime() - me.at > STALE_MS || me.accuracy > VAGUE_METRES ? 'place' : isWalking(o.fixes, o.rules.walkKmh) ? 'walking' : null
   const here = all.filter(s => s.here)
   const seen = all.filter(s => s.metres <= o.rules.see)
   return {
@@ -144,10 +166,19 @@ export function trailNow (o: { mode: TrailMode, treasures: Treasure[], rules: Tr
   }
 }
 
-/** The back camera's usual view across a phone held upright, in degrees; most main cameras are close to it */
-export const ACROSS = 52
-/** The same camera with the phone on its side */
-export const ACROSS_SIDEWAYS = 72
+/** A phone's main camera sees about this much along the long side of its video, in degrees */
+export const LONG_SIDE = 65
+/**
+ * How much of that the screen shows across: the picture fills the screen, so
+ * a tall phone crops its sides. Taking the camera's whole view instead made
+ * pins drift against the scene as the phone turned.
+ */
+export function acrossOf (video: { width: number, height: number }, shape: { width: number, height: number }): number {
+  const [vw, vh] = [video.width || shape.width, video.height || shape.height]
+  const reach = Math.max(vw, vh) / 2 / Math.tan(LONG_SIDE / 2 * D)
+  const k = Math.max(shape.width / vw, shape.height / vh)
+  return 2 * Math.atan(shape.width / k / 2 / reach) / D
+}
 
 export interface Pin { id: string, x: number, y: number, size: number }
 /**
@@ -155,8 +186,8 @@ export interface Pin { id: string, x: number, y: number, size: number }
  * ones first so near ones draw on top. Pins sit on the level line, a little
  * lower as they get near, so the nearest reads as standing on the path.
  */
-export function pinsOn (seen: Seen[], aim: Aim, shape: { width: number, height: number }, see: number): Pin[] {
-  const across = Math.tan((shape.width > shape.height ? ACROSS_SIDEWAYS : ACROSS) / 2 * D)
+export function pinsOn (seen: Seen[], aim: Aim, shape: { width: number, height: number }, see: number, wide: number): Pin[] {
+  const across = Math.tan(wide / 2 * D)
   const down = across * shape.height / Math.max(1, shape.width)
   const out: Pin[] = []
   for (const s of seen) {
@@ -183,5 +214,5 @@ export function offScreen (seen: Seen[], pins: Pin[]): { left: number, right: nu
 /** Practice: the same treasures laid out around where you stand, so anyone can try it at home. The first is straight ahead and nearest */
 export function laidAround (treasures: Treasure[], me: Place, heading: number): Treasure[] {
   const n = Math.max(1, treasures.length)
-  return treasures.map((t, i) => ({ ...t, byWater: false, opens: null, closes: null, ...placeAt(me, turn(heading + i * 360 / n), i ? 35 + (i % 3) * 25 : 25) }))
+  return treasures.map((t, i) => ({ ...t, byWater: false, opens: null, closes: null, ...placeAt(me, turn(heading + i * 360 / n), i ? 35 + (i % 3) * 25 : 26) }))
 }

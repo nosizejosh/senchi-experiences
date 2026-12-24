@@ -53,7 +53,8 @@ describe('its settings (D267)', () => {
     expect(f.walkKmh!.max).toBeLessThanOrEqual(4)
     expect(f.clipSeconds!.max).toBeLessThanOrEqual(30)
   })
-  it('gives the phone only what it follows', () => expect(phoneRules(TRAIL_RULES.defaults)).toEqual({ found: 25, see: 400, water: 30, walkKmh: 2, clipSeconds: 20 }))
+  it('gives the phone only what it follows', () => expect(phoneRules(TRAIL_RULES.defaults, 'walk')).toEqual({ found: 25, see: 400, water: 30, walkKmh: 2, clipSeconds: 20 }))
+  it('opens from much further off on a boat, which passes its landmarks', () => expect(phoneRules(TRAIL_RULES.defaults, 'boat')).toMatchObject({ found: 300, see: 600 }))
 })
 
 describe('the seeded test walk', () => {
