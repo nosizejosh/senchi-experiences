@@ -1,4 +1,4 @@
-## 2026-12-24 — D285: Four partner types for the occasions' add-ons
+## 2026-12-24 — D305: Four partner types for the occasions' add-ons
 
 **Decision:** #94. A partner can be a photographer, branded banners, food trays or laundry, beside the six types before and Other. One list (`layers/catalogue/shared/utils/partnerTypes.ts`) feeds the routes, both back-office pickers and the words guests read; `partner_profile_type_check` lists the same values, and `partner-types.test.ts` fails if they differ. No partners or products are seeded: themes' add-ons stay listed as waiting (`addOnsWithoutPartner`) until a partner signs and its rate is in writing.
 
