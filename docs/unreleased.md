@@ -81,6 +81,9 @@ How to write it:
 **System → Themes**
 - Each occasion has its own **Plans start on** (Edit → Status): the weekday the planner opens on when the guest hasn't chosen. Every occasion keeps the day it had; System → Planner's last card is now **Ideas**, with the deck's size only (#679, D294). Plans: theme editing, I new; planner, AM (sys-admin only).
 
+**System → Concierge**
+- **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
 **Booking rules: your own group size and Today** <!-- for: tester, host -->
 - **Settings → Booking rules** has **Group size and Today**: the largest group that books straight away (10), when a quote request turns red (24 hours) and how long before they fall due balances show (7 days). They're the platform's until your owner sets your own (#674, D295).
 - Home's list is now **Balances coming due**.
