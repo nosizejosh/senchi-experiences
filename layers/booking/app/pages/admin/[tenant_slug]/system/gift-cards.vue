@@ -17,6 +17,7 @@ const tabs = [
   { label: 'Referral codes', value: 'referral' },
   { label: 'Affiliates', value: 'affiliates' },
   { label: 'Offer codes', value: 'offers' },
+  { label: 'Founding guests', value: 'founding' },
   { label: 'Settings', value: 'settings' }
 ]
 const problem = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong'
@@ -192,6 +193,19 @@ const hostPick = computed({
   get: () => draft.value.giftCards.hostIds ?? [],
   set: (v: string[]) => { draft.value.giftCards.hostIds = v }
 })
+/** A founding guest's hosts: every host, or the hosts chosen (#65) */
+const foundingWhere = computed({
+  get: () => draft.value.founding.hostIds ? 'some' : 'all',
+  set: (v: string) => { draft.value.founding.hostIds = v === 'all' ? null : (draft.value.founding.hostIds ?? []) }
+})
+const foundingHosts = computed({
+  get: () => draft.value.founding.hostIds ?? [],
+  set: (v: string[]) => { draft.value.founding.hostIds = v }
+})
+const foundingStart = computed({
+  get: () => draft.value.founding.startsOn ?? '',
+  set: (v: string) => { draft.value.founding.startsOn = v || null }
+})
 const hostName = (id: string) => orgs.value.find(o => o.id === id)?.name ?? id
 const changes = computed(() => current.value ? settingsDiff(current.value.settings, draft.value) : [])
 const show = (v: unknown) => Array.isArray(v) ? (v.every(x => typeof x === 'string') ? v.map(x => hostName(String(x))).join(', ') || 'no host' : v.join(', ')) : v === null ? 'every host' : String(v)
@@ -316,9 +330,12 @@ async function saveSettings() {
       <AdminCodeHistory :rows="current?.offerHistory ?? []" />
     </section>
 
+    <!-- Founding guests (#65) -->
+    <AdminFoundingGuests v-else-if="tab === 'founding'" />
+
     <!-- Settings -->
     <section v-else class="space-y-6" aria-label="Settings">
-      <div class="grid gap-6 lg:grid-cols-3">
+      <div class="grid gap-6 md:grid-cols-2">
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
           <legend class="px-1 text-sm font-semibold">Gift cards</legend>
           <USwitch v-model="draft.giftCards.selling" label="Sell gift cards" />
@@ -366,6 +383,22 @@ async function saveSettings() {
             <UFormField label="Smallest payout (GH₵)"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" /></UFormField>
           </div>
           <p class="text-xs text-muted">The link window is also how long a campaign link's tags count, and the privacy notice says so.</p>
+        </fieldset>
+        <fieldset class="space-y-3 rounded-lg border border-default p-4">
+          <legend class="px-1 text-sm font-semibold">Founding guests</legend>
+          <USwitch v-model="draft.founding.enabled" label="Accept founding guest codes" />
+          <div class="grid grid-cols-2 gap-3">
+            <UFormField label="Off the room (%)" help="The host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
+            <UFormField label="Stays, at most"><UInputNumber v-model="draft.founding.maxStays" :min="1" :max="200" /></UFormField>
+            <UFormField label="First night"><UInput v-model="foundingStart" type="date" /></UFormField>
+            <UFormField label="For arrivals over (weeks)"><UInputNumber v-model="draft.founding.weeks" :min="1" :max="52" /></UFormField>
+          </div>
+          <UFormField label="Whose rooms">
+            <USelect v-model="foundingWhere" :items="[{ label: 'Every host\'s own rooms', value: 'all' }, { label: 'Chosen hosts', value: 'some' }]" class="w-full" />
+          </UFormField>
+          <UFormField v-if="foundingWhere === 'some'" label="Hosts"><USelectMenu v-model="foundingHosts" :items="hostItems" value-key="value" multiple class="w-full" placeholder="Choose hosts" /></UFormField>
+          <UFormField label="What we ask in return" help="Guests read this before they book"><UTextarea v-model="draft.founding.asks" :rows="3" autoresize maxlength="300" class="w-full" /></UFormField>
+          <p class="text-xs text-muted">Not a review: Google takes down reviews given for a discount. Ask every guest for one after their stay instead.</p>
         </fieldset>
       </div>
       <div class="flex flex-wrap items-center gap-2">

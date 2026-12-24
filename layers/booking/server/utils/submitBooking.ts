@@ -5,13 +5,14 @@ import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/serv
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
+import { foundingStays, planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
 import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { lockFounding } from './founding'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
@@ -158,13 +159,20 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
         let codeTerms: Record<string, unknown> | null = null
         if (promo?.code) {
-          const [row] = (await tx.execute(sql`select max_uses, active, kind, owner_booking_id from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean, kind: string, owner_booking_id: string | null }>
+          const [row] = (await tx.execute(sql`select max_uses, active, kind, founding, owner_booking_id from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean, kind: string, founding: boolean, owner_booking_id: string | null }>
           if (!row?.active) throw new BookingError(409, `${promoMessage('unknown')} The price is without it now.`, { promo: 'unknown', code: promo.code })
           if (row.kind === 'referral') {
             // A friend's code (D171): not on the owner's own phone or email, and only for a first booking
             const refusal = await referralRefusal(tx, row.owner_booking_id, { phone, email: body.contact.email?.toLowerCase() ?? null })
             if (refusal) throw new BookingError(409, `${refusal} The price is without it now.`, { promo: 'referral', code: promo.code })
             codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
+          }
+          else if (row.founding) {
+            // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D282)
+            await lockFounding(tx)
+            const f = settings.founding
+            if (!f.enabled || await promoUses(tx, promo.code) > 0 || await foundingStays(tx) >= f.maxStays) throw new BookingError(409, `${promoMessage('used_up')}`, { promo: 'used_up', code: promo.code })
+            codeTerms = { kind: 'founding', code: promo.code, percentOff: f.percentOff, maxStays: f.maxStays, asks: f.asks }
           }
           else if (await promoUses(tx, promo.code) >= row.max_uses) {
             throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })

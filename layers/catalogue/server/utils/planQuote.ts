@@ -1,7 +1,8 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
+import { foundingOff, foundingUntil } from '../../../booking/shared/utils/codes'
 import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
 import { taxBreakdown } from '../../shared/utils/tax'
@@ -300,7 +301,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
   let promo: PromoOutcome | null = companyHere
     ? null
     : input.code
-      ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
+      ? code ? await checkPromo(code, t.slug, today, input.date) : { ok: false, code: '', reason: 'unknown' }
       : input.ref ? await checkAffiliateLink(input.ref) : null
   const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
   let quote = quoteDay(stops, terms)
@@ -310,6 +311,15 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
   // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
   // a day the host prices keeps its own message, since spending more wouldn't help
   if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
+  // A founding guest's invitation (#65, D282): its percent of what the host's own rooms cost on this trip
+  if (promo?.ok && promo.founding) {
+    const { percentOff, hostIds } = promo.founding
+    const rooms = quote.lines.reduce((n, l) => {
+      const p = bySlug.get(l.product)
+      return p?.priceBasis === 'night' && p.supplierOrganizationId === p.organizationId && (!hostIds || hostIds.includes(p.organizationId)) ? n + (l.amountPesewas ?? 0) : n
+    }, 0)
+    promo = rooms > 0 ? { ...promo, amountPesewas: foundingOff(rooms, percentOff) } : { ok: false, code: promo.code, reason: 'no_room' }
+  }
   // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
   if (promo?.ok && quote.totalPesewas != null && !hostPrices) {
     const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
@@ -353,7 +363,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}): Pro
     hostPrices,
     company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
     // Applied only when the code is good and the day is fully priced
-    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }
+    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas, promo.dates) }
   }
 }
 
@@ -366,10 +376,12 @@ const LIVE_STATUSES = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', '
  * request, or a booking a partner turned down or that was refunded in full
  * gives its use back (#275, D100).
  */
-export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, code: string, excludeBookingId?: string) {
+export const promoUses = (db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, code: string, excludeBookingId?: string) => usesOf(db, sql`promo_code = ${code}`, excludeBookingId)
+
+async function usesOf(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, which: SQL, excludeBookingId?: string) {
   const r = await db.execute(sql`
     select count(*)::int as n from booking
-    where promo_code = ${code}
+    where ${which}
       and (status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)})
         or (status = 'awaiting_payment' and hold_expires_at > now())
         or (status = 'cancelled' and cancel_reason = 'guest'))
@@ -384,9 +396,10 @@ export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute
  * is the guest's first booking and not the owner's own is checked at submit,
  * where the contact is known.
  */
-export async function checkPromo(code: string, themeSlug: string, today: string): Promise<PromoOutcome> {
+export async function checkPromo(code: string, themeSlug: string, today: string, arrives: string): Promise<PromoOutcome> {
   const db = getAdminDB()
   const [row] = await db.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
+  if (row?.founding) return checkFounding(row, arrives)
   if (row && row.kind === 'referral') {
     const r = (await getCodeSettings()).settings.referral
     const rule = { ...row, active: row.active && r.enabled, amounts: { [themeSlug]: r.friendOffPesewas }, minSpend: { [themeSlug]: r.friendMinPesewas }, maxUses: REFERRAL_USES }
@@ -399,6 +412,24 @@ export async function checkPromo(code: string, themeSlug: string, today: string)
   const uses = row ? await promoUses(db, code) : 0
   return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
 }
+
+/**
+ * A founding guest's invitation (#65, D282): one booking each, while the
+ * offer is on, for an arrival in its first weeks, and only until the stays
+ * it is capped at are taken. The amount follows once the day is priced.
+ */
+async function checkFounding(row: { code: string, label: string, active: boolean }, arrives: string): Promise<PromoOutcome> {
+  const f = (await getCodeSettings()).settings.founding
+  const to = foundingUntil(f)
+  if (!row.active || !f.enabled || !f.startsOn || !to) return { ok: false, code: row.code, reason: 'unknown' }
+  const db = getAdminDB()
+  if (await promoUses(db, row.code) > 0 || await foundingStays(db) >= f.maxStays) return { ok: false, code: row.code, reason: 'used_up' }
+  if (arrives < f.startsOn || arrives > to) return { ok: false, code: row.code, reason: 'other_dates', dates: { from: f.startsOn, to } }
+  return { ok: true, code: row.code, label: row.label, amountPesewas: 0, left: null, minSpendPesewas: null, founding: { percentOff: f.percentOff, hostIds: f.hostIds, asks: f.asks } }
+}
+
+/** Bookings that carry any founding invitation, counted as one code's uses are */
+export const foundingStays = (db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, excludeBookingId?: string) => usesOf(db, sql`promo_code in (select code from promo_code where founding)`, excludeBookingId)
 
 /** A referral code has no use limit of its own: each friend's first booking is checked at submit */
 const REFERRAL_USES = 1_000_000

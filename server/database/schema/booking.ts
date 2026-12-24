@@ -527,6 +527,11 @@ export const promoCode = pgTable('promo_code', {
   /** A referral code's owner: the booking that earned it; the owner's own phone and email can't use it (D171) */
   ownerBookingId: uuid('owner_booking_id'),
   affiliateId: uuid('affiliate_id'),
+  /**
+   * A founding guest's invitation (#65, D282): one booking, a percent off the host's own rooms from
+   * System → Gift cards and codes → Settings, never the amounts above. Not an offer code: listed apart
+   */
+  founding: boolean('founding').notNull().default(false),
   /** Set once a sys-admin changes the code in the dashboard: the seed file no longer overwrites it (D171) */
   editedAt: timestamp('edited_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

@@ -391,7 +391,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
 export async function listOfferCodes() {
   const rows = (await getAdminDB().execute(sql`
     select c.*, (select count(*)::int from booking b where b.promo_code = c.code and b.status not in ('expired', 'requested')) as used
-    from promo_code c where c.kind = 'offer' order by c.created_at`)).rows as Array<Record<string, unknown>>
+    from promo_code c where c.kind = 'offer' and not c.founding order by c.created_at`)).rows as Array<Record<string, unknown>>
   return rows.map(r => ({
     code: r.code as string, label: r.label as string, amounts: r.amounts as Record<string, number>, minSpend: r.min_spend as Record<string, number>,
     maxUses: r.max_uses as number, startsOn: r.starts_on ? String(r.starts_on).slice(0, 10) : null, endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
@@ -413,7 +413,7 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
     if (opts.create && before) throw new BookingError(409, 'That code is taken.')
-    if (!opts.create && (!before || before.kind !== 'offer')) throw new BookingError(404, 'Offer code not found')
+    if (!opts.create && (!before || before.kind !== 'offer' || before.founding)) throw new BookingError(404, 'Offer code not found')
     const values = { label: input.label.trim(), amounts: input.amounts, minSpend: input.minSpend, maxUses: input.maxUses, startsOn: input.startsOn, endsOn: input.endsOn, active: input.active, editedAt: new Date() }
     if (before) await tx.update(promoCode).set(values).where(eq(promoCode.code, code))
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
