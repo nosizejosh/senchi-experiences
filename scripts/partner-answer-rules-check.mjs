@@ -12,7 +12,11 @@
  * - an ask paid after the host's change gets the host's window; one paid
  *   before keeps the deadline it was given; another host's change never
  *   reaches the terms;
- * - "Use the platform's" takes the host back, audited.
+ * - "Use the platform's" takes the host back, audited;
+ * - a partner's own hours (#677, D280) replace the host's for that partner's
+ *   asks alone, still inside the host's opening hours; the owner changes them
+ *   with two-step sign-in, a reason and the value read; migration 0083 keeps
+ *   a number someone had typed and drops the default nobody chose.
  *
  * Usage: NODE_ENV=test node scripts/partner-answer-rules-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -20,6 +24,7 @@
  * catalogue seeds. Puts every rule back and removes what it made.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -53,7 +58,10 @@ const adminEmail = adminEmails.split(',')[0].trim()
 const codes = new Set()
 const eventKeys = []
 const userIds = []
+const PARTNER_ASK = `test-answer-partner-${suffix}`
 let productId = null
+let partnerProductId = null
+let deal = null
 let hostId = null
 let twoStepWas = null
 let platformWas = null
@@ -63,8 +71,8 @@ const HOST = '/api/host/senchi/rules/partner-answers'
 /** The rules are kept 15 seconds in each process (D268): wait it out after a save */
 const settle = () => sleep(15_500)
 
-async function book() {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(31), guests: 2, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: 'Answer check guest', phone: '024 000 0071' }, acceptTerms: true }, `10.87.0.${++ip}`)
+async function book(stops = [ASK]) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(31), guests: 2, stops, idempotencyKey: randomUUID(), contact: { name: 'Answer check guest', phone: '024 000 0071' }, acceptTerms: true }, `10.87.0.${++ip}`)
   if (r.json?.code) codes.add(r.json.code)
   return r.json
 }
@@ -78,8 +86,9 @@ async function payAndDue(b) {
   await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
   eventKeys.push(`charge.success:${id}`)
   await handled(db, `charge.success:${id}`)
-  const due = (await db.query(`SELECT l.partner_due_at FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b.code])).rows[0]?.partner_due_at
-  return { at, due: due ? new Date(due).getTime() : null }
+  const rows = (await db.query(`SELECT l.product_slug, l.partner_due_at FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b.code])).rows
+  const dueOf = slug => { const d = rows.find(x => x.product_slug === slug)?.partner_due_at; return d ? new Date(d).getTime() : null }
+  return { at, due: dueOf(ASK), partnerDue: dueOf(PARTNER_ASK) }
 }
 /** A user who is a member of Senchi with this role, signed in, two-step sign-in on */
 async function member(who, role) {
@@ -103,6 +112,15 @@ try {
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Answer check boat', 'per_person', 20000, 'on_request', 'published', true, true, current_date) RETURNING id`, [hostId, ASK])).rows[0].id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
     VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [hostId, productId])
+  // Dodi World's stop, for a partner's own hours (#677)
+  deal = (await db.query(`SELECT p.id, p.partner_organization_id AS partner, p.answer_hours AS hours FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'dodi-world'`, [hostId])).rows[0]
+  if (!deal) throw new Error('Seed the catalogue first (no dodi-world partnership)')
+  await db.query('UPDATE partnership SET answer_hours = NULL WHERE id = $1', [deal.id])
+  partnerProductId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Answer check partner walk', 'per_person', 10000, 20000, 'on_request', 'published', true, true, current_date) RETURNING id`, [hostId, deal.partner, deal.id, PARTNER_ASK])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{14:00}', 20, current_date)`, [hostId, partnerProductId])
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0].two_factor_enabled
@@ -187,6 +205,47 @@ try {
   const page = (await admin('GET', `/api/bookings/${after.code}?token=${encodeURIComponent(after.token)}`)).json
   check(page?.lines?.[0]?.partnerDueAt && Math.abs(Date.parse(page.lines[0].partnerDueAt) - paidAfter.due) < 1000, 'the booking page has the stop\'s own time to show')
 
+  console.log('== one partner\'s own hours, on its agreement (#677, D280)')
+  const HOURS = `/api/host/senchi/partners/${deal.id}/answer-hours`
+  const set = (who, b) => who('PUT', HOURS, { reason: 'Answer check: agreed', was: null, ...b }, `10.87.4.${++ip}`)
+  r = await owner('GET', `/api/host/senchi/partners/${deal.id}`)
+  check(r.json?.answer?.own === null && r.json.answer.host === 1 && r.json.answer.canEdit === true, `with none of its own, the partner follows the host's 1 hour (${JSON.stringify({ own: r.json?.answer?.own, host: r.json?.answer?.host })})`)
+  const refused = [(await anon('PUT', HOURS, { hours: 2, was: null, reason: 'xxx' })).status, (await plain('PUT', HOURS, { hours: 2, was: null, reason: 'xxx' })).status, (await helper('PUT', HOURS, { hours: 2, was: null, reason: 'xxx' })).status]
+  check(refused.join() === '401,403,403', `signed out 401; a member and the host's admin 403 (${refused})`)
+  await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [ownerId])
+  r = await set(owner, { hours: 2 })
+  check(r.status === 403 && /Two-step/.test(r.text), `the owner without two-step sign-in: 403 (${r.status})`)
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [ownerId])
+  const bad = [(await set(owner, { hours: 0 })).status, (await set(owner, { hours: 13 })).status, (await set(owner, { hours: 2, reason: '' })).status, (await set(owner, { hours: 2, was: 5 })).status]
+  check(bad.join() === '422,422,400,409', `0 and 13 hours 422, no reason 400, another value read 409 (${bad})`)
+  r = await set(owner, { hours: 2 })
+  const hoursAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.answer_hours_changed' AND target_id = $1 AND created_at >= $2`, [deal.id, START])).rows
+  check(r.status === 200 && hoursAudit.length === 1 && hoursAudit[0].details.includes('the host\'s window → 2 hours'), `the owner saves 2 hours, audited (${r.status} ${hoursAudit[0]?.details ?? 'no row'})`)
+  const both = await payAndDue(await book([ASK, PARTNER_ASK]))
+  // The host's 05:00 to 23:00, else 07:00, with 2 hours in place of 1
+  const ownDue = t => t < day(t) + 5 * HOUR ? day(t) + 7 * HOUR : t + 2 * HOUR <= day(t) + 23 * HOUR ? t + 2 * HOUR : day(t) + 31 * HOUR
+  const near = (due, f) => { for (let t = both.at; t <= Date.now(); t += 500) if (due != null && Math.abs(f(t) - due) < 1_000) return true; return false }
+  check(near(both.partnerDue, ownDue), `on one booking, the partner's stop is due by its own 2 hours (${new Date(both.partnerDue ?? 0).toISOString()})`)
+  check(near(both.due, hostDue), `…and the host's own stop by the host's 1 hour (${new Date(both.due ?? 0).toISOString()})`)
+  r = await owner('GET', `/api/host/senchi/partners/${deal.id}`)
+  check(r.json?.answer?.own === 2 && r.json.answer.history?.[0]?.reason === 'Answer check: agreed', 'the partner\'s page shows its own hours and why')
+  r = await set(owner, { hours: null, was: 2 })
+  check(r.status === 200 && (await db.query('SELECT answer_hours FROM partnership WHERE id = $1', [deal.id])).rows[0].answer_hours === null, `back to the host's window (${r.status})`)
+  await db.query('BEGIN')
+  try {
+    const moved = {}
+    const backfill = readFileSync(new URL('../supabase/migrations/0083_partner_answer_hours.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')[1]
+    for (const h of [4, 8, 72]) {
+      await db.query('UPDATE partnership SET confirmation_window_hours = $2, answer_hours = NULL WHERE id = $1', [deal.id, h])
+      await db.query(backfill)
+      moved[h] = (await db.query('SELECT answer_hours FROM partnership WHERE id = $1', [deal.id])).rows[0].answer_hours
+    }
+    check(moved[4] === null && moved[8] === 8 && moved[72] === 12, `migration 0083: the default 4 → the host's window, 8 → 8, 72 → 12 (${JSON.stringify(moved)})`)
+  }
+  finally {
+    await db.query('ROLLBACK')
+  }
+
   console.log('== back to the platform\'s')
   r = await owner('GET', HOST)
   r = await owner('DELETE', HOST, { reason: 'Answer check: the platform\'s again', basedOn: r.json.updatedAt }, `10.87.3.${++ip}`)
@@ -216,11 +275,12 @@ finally {
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
-  if (productId) {
-    await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
-    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
-    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [productId])
-    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  if (deal) await db.query('UPDATE partnership SET answer_hours = $2 WHERE id = $1', [deal.id, deal.hours])
+  for (const pid of [productId, partnerProductId].filter(Boolean)) {
+    await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [pid])
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [pid])
+    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [pid])
+    await db.query(`DELETE FROM product WHERE id = $1`, [pid])
   }
   if (userIds.length) {
     await db.query(`DELETE FROM member WHERE user_id = ANY($1)`, [userIds])
