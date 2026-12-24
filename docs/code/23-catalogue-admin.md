@@ -27,11 +27,24 @@ All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` 
 | `PUT partners/:id/answer-hours` | One partner's own time to answer, or null for the host's window: the owner or a sys-admin with two-step sign-in, a reason and the value read (#677, D280; in `layers/booking`) |
 | `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
 | `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
-| `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`). Saving a product already on sale is refused only for a blocker the save adds, and a new price needs every check (`saveBlockers()`, #618, D281) |
+| `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason): links, and uploads the product already has (#744). **A changed price** (`pricesToExplain()`, `shared/utils/priceChange.ts`) needs two-step sign-in, `seenAt` and `reason`, and is kept under `product.price@<id>` in `setting_change` in the same transaction (#710, D326); `reprice: true` works the guest price out again after a new fee or agreement, and any other save leaves it alone (D327). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`). Saving a product already on sale is refused only for a blocker the save adds, and a new price needs every check (`saveBlockers()`, #618, D281) |
 | `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to, and for stays `minNights` (1 to 30, optional) for arrivals on those days (#215) |
-| `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day |
+| `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day. Saving over one the partner closed makes it the host's (#745) |
 
 Every change writes an audit entry (`category: catalogue`).
+
+## Partners' own days and closed dates (#745, D325)
+
+`layers/catalogue/server/utils/partnerSchedule.ts`, for experiences, meals and extras priced by the person or group (`canChange()`), under an agreement in force. The organisation is the partner's; pages under `/admin/<partner>/partner/experiences/days/<product>`.
+
+| Route | Does |
+| --- | --- |
+| `GET /api/partner/:slug/products/:id/schedule` | The sets of days still to come, closed dates and whose they are, departures booked (numbers only), `version`, and `daysAreMine` (the host rule `rules.partner-schedule`) |
+| `PUT …/schedule` | `{ version, rules: [{ id, days, times }] }`, whole: `nextRules()` keeps each set's places and dates; one left out goes; at least one stays. 409 on another version, 403 where the host sets the days |
+| `POST …/closed` | `{ from, to }`, up to 62 days, today to the last bookable day |
+| `DELETE …/closed/:exId` | Opens one the partner closed; the host's is 404 |
+
+Each locks the product, remakes its slots before answering (`syncSlots()`, one at a time for a product under an advisory lock), clears the public caches, audits (`schedule.partner_days`, `partner_closed`, `partner_opened`) and emails the host's owners and admins (`schedule.host_told`). At most 30 changes an hour for a partner.
 
 ## Price and publishing rules (shared by the page and the server)
 
@@ -52,7 +65,8 @@ Every change writes an audit entry (`category: catalogue`).
 
 ## Checks
 
-- **Unit:** `tests/unit/catalogue/pricing.test.ts` covers worked prices, whole-cedi rounding over 375 rates, the commission basis, margins and every publishing blocker.
+- **Scripts:** `price-change-check.mjs` (#710), `partner-photos-days-check.mjs` (#744, #745).
+- **Unit:** `price-change.test.ts`, `partner-schedule.test.ts`; `tests/unit/catalogue/pricing.test.ts` covers worked prices, whole-cedi rounding over 375 rates, the commission basis, margins and every publishing blocker.
 - **Smoke:**
   - signed out → 401;
   - a user outside the host → 403, for reads and writes;

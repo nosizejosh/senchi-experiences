@@ -1,0 +1,12 @@
+## 2026-12-24 — D325: Partners change their own days, start times and closed dates, live at once, with the host told
+
+- **Decision (#745, Josh, 24 Dec 2026):** a partner opens **Days and times** beside a product it supplies and changes when it runs. There is no review: guests see it at once, and the host's owners and admins are emailed what it was, what it is, and what stays booked.
+  - **What a partner can change:** the days and start times of each set, a new set of days, and closed dates (a day or a run of up to 62). **Not** how many each time takes, the dates a season starts and ends, or a stay's or a car's schedule: those stay the host's. A new set takes as many as the first one.
+  - **Anything booked stays as booked.** A booking has its own copy of its day, time and price. A departure somebody booked that the new days no longer make is kept and closed to anyone new, as when the host changes the schedule (#34). The partner's page and the host's email list what stays, in numbers, with no guest. A partner that can't do one tells its host; closing a date never cancels.
+  - **Never no days at all:** the planner reads a product with no schedule as one that confirms on request any day. A partner that stops for a while closes the dates.
+  - **Whose closed date it is** is kept (`schedule_exception.closed_by_organization_id`, migration 0108). The partner opens only its own again; one the host closed stays closed. The host's page says which are the partner's, and the host can open them. A day the host had given fewer places gets them back when the partner opens it.
+  - **Two people at once:** days are saved against the version read (409).
+  - **Who:** the partner's owners and admins, with an agreement in force; its members read. No two-step sign-in: no money moves.
+  - **A host rule (D267):** **Partners' days and times** (`rules.partner-schedule`, System → Bookings, and each host's own in Settings → Booking rules) says who changes days and start times: the partner (the default), or the host. Closing a date is the partner's either way, because it only sells less.
+- **Why:** the partner knows first when it can't run. Every change going through the host left dates on sale that nobody would run, and each of those ends in a no and a refund (D80).
+- **Replaces:** D292's "after that the host changes the schedule". #745 asked for new days and times to go through the host's review; Josh chose at once with the host told, and the host rule keeps the other way open.

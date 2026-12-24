@@ -162,13 +162,22 @@ How to write it:
 **Founding guests' invitations**
 - System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.
 
+**Your own photos, days and closed dates** <!-- for: tester, host, partner -->
+- Partners add photos from their phone to what they write: up to six, with words for each and a cover they choose. Your host sees them with the rest, and guests only once it's on sale. Where a photo was taken is removed ([Writing a new one](manual/34-your-experiences.md#writing-a-new-one)) (#744).
+- Partners change their own days and start times, and close dates, under **Days and times**. Guests see it at once, the host is emailed, and anything already booked stays as booked ([Days and times](manual/34-your-experiences.md#days-and-times)) (#745).
+- Hosts that would rather set the days themselves: Settings → Booking rules → **Partners' days and times**.
+
+**Changing a price** <!-- for: tester, host -->
+- A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
+- Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
+
 **Retest** <!-- for: tester -->
-- [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D, F, G (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new); AL (AL11 new); H (H4), R, T, U, W, Y, AM (AM1, AM5, AM9) changed
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3, H7 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
 - [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
-- [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): H, I (new)
 - [Senchi test plan: back office](test-plans/back-office.md): O, P, Q (new)
 - [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1, T6, T8 changed); A, B, J, K, O (the studio is now F5a, with new amounts)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): A (changed)

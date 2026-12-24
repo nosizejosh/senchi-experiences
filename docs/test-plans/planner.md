@@ -486,7 +486,7 @@ These rely on the cruise schedule from 0.4 (weekends at 10:00 and 14:00, 20 plac
 **Expected:** "Closed that day" straight away (schedules aren't cached). Remove the date afterwards.
 
 ### F10. In the back office change Riverside lunch's net rate to GH₵400 (guest… · 2 min · backoffice
-**Steps:** In the back office change Riverside lunch's net rate to GH₵400 (guest price **GH₵470**), save, wait 5 minutes, reload the lake day for 2 people.
+**Steps:** In the back office change Riverside lunch's net rate to GH₵400 (guest price **GH₵470**), say why the price changes (two-step sign-in on), save, wait 5 minutes, reload the lake day for 2 people.
 
 **Expected:** Lunch **GH₵940**. Set it back to GH₵350 (GH₵411).
 
@@ -964,7 +964,7 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 **Test data**
 
 ### O0. Back office → Catalogue → Partners → Launch lodge · 4 min · backoffice
-**Steps:** Back office → Catalogue → Partners → **Launch lodge**: rename it **Volta Test Lodge**, save. Then Products → **Night with breakfast**: net rate **800**, markup **15**, Max guests **2**, turn off "This rate is an estimate", turn on rate in writing and terms on file, **Mark tested today**, **Save and publish**.
+**Steps:** Back office → Catalogue → Partners → **Launch lodge**: rename it **Volta Test Lodge**, save. Then Products → **Night with breakfast**: net rate **800**, markup **15**, Max guests **2**, say why the price changes if it asks (two-step sign-in on), turn off "This rate is an estimate", turn on rate in writing and terms on file, **Mark tested today**, **Save and publish**.
 
 **Expected:** Guest price **GH₵939**, published. (If it says the partnership is not active, make it active on the partner's page first.)
 
@@ -2007,7 +2007,7 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 ### AL11. Senchi's own flat, still at an estimated rate, can be edited · 4 min · backoffice
 **Steps:**
 1. Catalogue → Products → **F2, a flat for two**. **This rate is an estimate** is on. Add " Garden view." to the end of its description and press **Save**. Reload.
-2. Set the markup to 20 and press **Save**. Reload.
+2. Set the markup to 20, say why the price changes, and press **Save**. Reload.
 3. Untick **Partner's terms are on file** and press **Save**. Reload, then take " Garden view." out again and save.
 
 **Expected:** 1: "Saved"; after the reload the words are there and it still says **Published**. 2: "Not ready to publish", with "The rate is still marked as an estimate"; the markup reloads as 15. 3: "Not ready to publish", with "The partner's terms are not on file"; the box reloads ticked. Taking the words out saves.
@@ -2078,7 +2078,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 ## AN. Weekday, weekend and peak rates for a stay (#209, D313)
 
-F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Saturday nights, GH₵1,115 on peak dates (Easter, 26 to 28 March 2027; Christmas and New Year, 15 December 2027 to 5 January 2028; Easter, 14 to 16 April 2028). A night is the day it starts on: Friday night is Friday into Saturday. Unless a test says otherwise, use a Thursday at least three weeks ahead whose weekend isn't a peak date, 2 guests.
+F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Saturday nights, GH₵1,115 on peak dates (Easter, 26 to 28 March 2027; Christmas and New Year, 15 December 2027 to 5 January 2028; Easter, 14 to 16 April 2028). A night is the day it starts on: Friday night is Friday into Saturday. Unless a test says otherwise, use a Thursday at least three weeks ahead whose weekend isn't a peak date, 2 guests. Saving a new rate asks **Why does the price change?** and needs two-step sign-in (#710): turn it on first, and type any few words.
 
 ### AN1. The stay's page lists what a night costs · 3 min · guest
 **Steps:** Open `/stays/senchi-f2`.
