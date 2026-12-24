@@ -1206,7 +1206,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/credit-check.mjs http://localhost:3000
 
       - name: Cancelling a booking on credit (#632)
-        if: matrix.group == 'money'
+        if: matrix.group == 'company'
         run: |
           echo "== the cancellation charge of a booking on credit"
           sleep 11  # let the sign-in rate-limit window pass (#126)
