@@ -95,7 +95,7 @@ How to write it:
 - **Settings → Profile** has **Photo**: add, change or remove your own. It's cropped to a square and seen by your team and 82Brands, never by guests (#501, D296).
 
 **Your business's logo** <!-- for: tester, host, partner -->
-- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751).
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751). Plan: back office, R (new).
 
 **A moment for each occasion** <!-- for: everyone -->
 - Tap the Lake day-out's postcard and the water answers. When a booking is confirmed, its occasion plays a small moment of its own: caps for a graduation, balloons for a birthday, two rings for a honeymoon. The funeral weekend stays quiet, and Less motion turns them off (#360, D297). Plan: motion and media, G new.
@@ -122,7 +122,7 @@ How to write it:
 - A partner's **Type** in Catalogue now offers Photographer, Branded banner, Food trays and Laundry, for the occasions' add-ons.
 - The Romantic weekend and Team day out questions no longer offer a photographer or a branded banner: no partner supplies them yet.
 - **Retest:**
-  - [Senchi test plan: back office](test-plans/back-office.md): Q (new)
+  - [Senchi test plan: back office](test-plans/back-office.md): Q, R (new)
 
 **Treasure trails and Look around** <!-- for: tester, host, partner -->
 - **Treasure trails:** an experience can have stories and viewpoints hidden along the way. **See the trail**, then **Start looking**: your phone shows where they are and each opens when you reach it. The view closes while you walk, and the camera goes off near water. Without the camera it's a ring that turns with you. **Practise where you are** works anywhere: try it on the experience called Guided gorge walk, a made-up test trail (#128).
