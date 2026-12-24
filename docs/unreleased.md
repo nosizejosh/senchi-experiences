@@ -10,3 +10,9 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Your own brand** <!-- for: host, tester -->
+- A paid add-on: a host's own logo and colours on its pages, set up in Settings → Your brand, switched on and invoiced by 82Brands.
+
+**Retest**
+- [Senchi test plan: host brand](test-plans/host-brand.md): A, B, C (new)

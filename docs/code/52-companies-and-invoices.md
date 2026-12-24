@@ -2,6 +2,8 @@
 
 Decisions D223 and D224 (#63); team trips linked to a company D253 (#614). The manual page is [31 Companies and invoices](../manual/31-companies-and-invoices.md); the test plan is `docs/test-plans/companies-invoices.md`.
 
+The host brand add-on raises its own `BRD` invoices on the same billing rules: [56](56-host-brand.md).
+
 ## Tables (migration 0061)
 
 | Table | What | Owner |

@@ -1,0 +1,9 @@
+## 2026-12-24 — D284: A host's brand is a paid add-on on its own storefront pages, switched by a sys-admin and invoiced by 82Brands
+
+- **Decision (#142, D38):**
+  - **What changes:** on a host's experience and stay pages: its logo, accent, accent text colour, heading font and corners, with a small **Booked through** mark under the logo. On an occasion page whose stops on sale are all that host's: the logo and the mark only; the occasion keeps its colours. Nothing else: not the planner, home, lists, checkout, receipts, emails or the back office. Where two hosts' stops share an occasion, the site's brand stays.
+  - **Who:** owners and admins save the brand (Settings → Your brand). It is off for every host until a sys-admin with two-step sign-in switches it on, with a reason. While it is on, their edits show at once.
+  - **Rules it must pass to be saved or switched on:** 4.5:1 for text on the accent and for the accent on the white page; a logo on `https://` or `/media/`; a font from the self-hosted list; corners from a list.
+  - **Payment:** 82Brands raises an invoice per agreed period, in its own series (`BRD-YYYY-NNNN`), with the amount typed each time, any add-on taxes shown as parts of it, paid by bank transfer and marked paid by a sys-admin who has seen the money. A day is billed once. Invoices are downloaded as PDF, not emailed. Raising or paying one does not switch anything.
+- **Why:** D38 makes host branding paid and off by default, and leaves the price to the business, so no price is in code or settings. The companies' `INV` invoices each belong to a guest booking, so the add-on has its own small table and series that follow the same rules (D223, D224): billing details, numbering, void with a reason, PDF. Occasion pages keep their colours because the design system applies the occasion's theme on top of the host's brand (Surfaces).
+- **Replaces:** nothing; builds D38.
