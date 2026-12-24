@@ -596,6 +596,13 @@
       "when": 1798102711352,
       "tag": "0084_theme_start_day",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798103171981,
+      "tag": "0085_host_booking_rules",
+      "breakpoints": true
     }
   ]
 }

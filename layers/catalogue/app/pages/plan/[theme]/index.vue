@@ -60,7 +60,7 @@ interface Option {
   /** An airport pick-up (#540, D262): big bags a car and children's seats */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The host prices it first, so booking asks (#674); and its own group size */ hostPrices?: boolean, quoteAboveGuests?: number, /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -1678,7 +1678,7 @@ useHead({ titleTemplate: null })
             <p v-if="pickupMissing && quote" class="mt-1 text-[0.8125rem] font-semibold">Add each flight number and landing time to book.</p>
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
-          <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null ? 'Book' : 'Ask to book' }}</button>
+          <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>
           <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">

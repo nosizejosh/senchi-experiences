@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
  * System → Bookings (#657, D267, D270): how long places are held while a
- * guest pays, the bookings one contact may keep waiting, the group size that
- * asks for a quote, how far ahead people can book, departures are made and
- * closed dates are listed, and when Today calls a quote request late or shows
- * a balance coming due. Sys-admins only (the server's System guard refuses
+ * guest pays, the bookings one contact may keep waiting, how far ahead people
+ * can book, departures are made and closed dates are listed. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason, and
- * applies to bookings made from then on. Below it, the platform's partner
+ * applies to bookings made from then on. Below it, the platform's group size
+ * that asks for a quote and Today's two windows (#674, D297), and its partner
  * answer window (#658, D271), which each host may change for its own in
  * Settings → Booking rules. Last, the bounds of what a company and a team
  * trip can be given (#663, D273): allowance and budget, a rate card's
@@ -24,6 +23,7 @@
       </p>
     </div>
     <AdminRuleSettings group="booking" />
+    <AdminRuleSettings group="host-bookings" />
     <AdminRuleSettings group="partner-answers" />
     <AdminRuleSettings group="companies" />
   </div>

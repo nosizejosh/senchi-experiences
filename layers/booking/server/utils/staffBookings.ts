@@ -11,7 +11,7 @@ import { bookingToken } from './bookingLink'
 import { cardPricesFor, invoicesOf } from './corporate'
 import { creditOffer, creditView } from './credit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { BOOKING_RULES } from '../../shared/utils/bookingRules'
+import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 
 /**
  * The back office's bookings (#45, D104), for one host. The host comes from
@@ -151,8 +151,8 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     : []
   const byBooking = new Map<string, TodayBooking['lines']>()
   for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
-  // System → Bookings (#657): when a quote request is late, and how soon a balance shows
-  const { quoteLateHours, balanceAheadDays } = await rulesNow(BOOKING_RULES)
+  // The host's own, else System → Bookings' (#657, #674): when a quote request is late, and how soon a balance shows
+  const { quoteLateHours, balanceAheadDays } = await rulesNow(HOST_BOOKING_RULES, organizationId)
   return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays })
 }
 

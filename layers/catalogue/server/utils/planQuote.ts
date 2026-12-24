@@ -13,6 +13,7 @@ import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutc
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
@@ -116,12 +117,28 @@ export interface PlannedDay {
   company: (LinkedCompany & { carded: boolean }) | null
   /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
   hostPrices: boolean
+  /** The largest group this day's host takes without pricing it first (#674, D297): its own, else the platform's */
+  quoteAboveGuests: number
+}
+
+/**
+ * Whose day it is, for the rules a host sets for its own bookings (#674): the
+ * one host selling every published stop, or, when none is published yet, the
+ * one listing them, as submit finds it. Null when stops belong to several
+ * hosts (submit refuses those) or to none: the platform's rules apply.
+ */
+async function hostOfDay(wanted: string[], bySlug: Map<string, { organizationId: string }>): Promise<string | null> {
+  const hosts = new Set(wanted.flatMap(slug => bySlug.get(slug)?.organizationId ?? []))
+  if (!hosts.size && wanted.length) {
+    for (const r of await getAdminDB().selectDistinct({ org: product.organizationId }).from(product).where(inArray(product.slug, wanted))) hosts.add(r.org)
+  }
+  return hosts.size === 1 ? [...hosts][0]! : null
 }
 
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
-  // System → Bookings (#657): how far ahead, and the group size the host prices
+  // System → Bookings (#657): how far ahead
   const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
   if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
@@ -276,7 +293,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   let quote = quoteDay(stops, terms)
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
-  const hostPrices = startingStatus(quote, t.bookingMode, bookingNow.quoteAboveGuests) === 'requested'
+  const { quoteAboveGuests } = await rulesNow(HOST_BOOKING_RULES, await hostOfDay(wanted, bySlug))
+  const hostPrices = startingStatus(quote, t.bookingMode, quoteAboveGuests) === 'requested'
   // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
   // a day the host prices keeps its own message, since spending more wouldn't help
   if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
@@ -321,6 +339,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     today,
     arrivals,
     hostPrices,
+    quoteAboveGuests,
     company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
     // Applied only when the code is good and the day is fully priced
     promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }

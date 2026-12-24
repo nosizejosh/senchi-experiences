@@ -59,13 +59,14 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
   if (!allowRequest(`quote:${ip}`, 60, 60_000)) throw tooMany('Too many quotes from this address. Wait a minute and try again.')
   const parsed = quoteBody.safeParse(raw)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
-  const { theme, policy, quote, products, taxes, taxSettings, hostPrices } = await planDay(noArrivals(parsed.data))
+  const { theme, policy, quote, products, taxes, taxSettings, hostPrices, quoteAboveGuests } = await planDay(noArrivals(parsed.data))
   return v1Quote({
     theme: theme.slug,
     quote,
     policy,
     ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, refundTiers: products.get(l.product)!.ownTerms! }] : []),
     needsQuote: hostPrices,
+    quoteAboveGuests,
     taxes: guestTaxes(taxes, taxSettings.show)
   }, origin)
 }

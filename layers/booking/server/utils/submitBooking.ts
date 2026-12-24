@@ -82,7 +82,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
-  // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
+  // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
   // The launch terms now (#659, D272): kept on the booking, so a later change never reaches it
@@ -104,7 +104,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   let plan = await planDay(trip)
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
-  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode, rules.quoteAboveGuests) === 'requested') plan = await planDay({ ...trip, code: undefined })
+  if (plan.promo?.applied && plan.hostPrices) plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
@@ -135,7 +135,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (hosts.size > 1) throw new BookingError(409, 'These stops are sold by different hosts and can\'t be booked together yet.')
   const hostId = [...hosts][0]!
 
-  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, rules.quoteAboveGuests)
+  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, plan.quoteAboveGuests)
   const scheduled = new Set([...plan.products.values()].filter(p => p.hasSchedule).map(p => p.slug))
   const needs = status === 'awaiting_payment' ? holdNeeds(quote, plan.stops, scheduled, body.times) : []
   const productIds = new Map([...plan.products.values()].map(p => [p.slug, p.id]))

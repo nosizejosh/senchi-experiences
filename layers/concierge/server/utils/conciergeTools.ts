@@ -76,6 +76,7 @@ export function quoteForModel(d: PlannedDay) {
     ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
     ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
     hostPricesIt: d.hostPrices,
+    ...(d.hostPrices && q.guests > d.quoteAboveGuests ? { whyHostPricesIt: `groups over ${d.quoteAboveGuests} are priced by the host` } : {}),
     canBook: q.bookable,
     cancellation: short(d.policy?.wording?.cancellation, 400)
   }
