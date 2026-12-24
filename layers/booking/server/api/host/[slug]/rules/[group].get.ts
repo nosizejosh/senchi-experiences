@@ -1,6 +1,6 @@
 import { getRules, rulesHistory } from '~~/server/utils/ruleSettings'
 import { hostRulesAccess } from '../../../../utils/hostRules'
-import { titleInSentence } from '../../../../../../shared/shared/utils/ruleSettings'
+import { RULES_APPLY, titleInSentence } from '../../../../../../shared/shared/utils/ruleSettings'
 
 /**
  * GET /api/host/:slug/rules/:group — the host's members (#658, D271): a host
@@ -12,5 +12,5 @@ export default defineEventHandler(async (event) => {
   const { g, org, canEdit } = await hostRulesAccess(event)
   const [mine, platform] = await Promise.all([getRules(g, { fresh: true, host: org.id }), getRules(g, { fresh: true })])
   setHeader(event, 'cache-control', 'no-store')
-  return { key: g.key, title: g.title, intro: g.intro, reviewNote: g.reviewNote, appliesTo: g.appliesTo, inSentence: titleInSentence(g), fields: g.fields, defaults: platform.settings, settings: mine.settings, updatedAt: mine.updatedAt, own: !!mine.own, canEdit, history: await rulesHistory(g, 30, org.id) }
+  return { key: g.key, title: g.title, intro: g.intro, applies: g.applies ?? RULES_APPLY, reviewNote: g.reviewNote, appliesTo: g.appliesTo, inSentence: titleInSentence(g), fields: g.fields, defaults: platform.settings, settings: mine.settings, updatedAt: mine.updatedAt, own: !!mine.own, canEdit, history: await rulesHistory(g, 30, org.id) }
 })

@@ -197,7 +197,8 @@ describe('the agent path (#119, D85)', () => {
       quote: { date: '2027-03-10', guests: 2, nights: 0, lines: [{ product: 'dodi-island-cruise', label: 'Dodi Island cruise', day: 0, date: '2027-03-10', availability: 'open', startTimes: ['10:00'], units: 2, unitLabel: 'guest', unitPricePesewas: 41100, amountPesewas: 82200, note: null, minNights: null, netRatePesewas: 30000 } as never], totalPesewas: 82200, depositPesewas: 82200, balancePesewas: 0, balanceDueDate: null, bookable: true, markupPercent: 20 } as never,
       policy: { name: 'Day trip', depositPercent: 100, refundTiers: [{ minDaysBefore: 14, refundPercent: 100 }], wording: { cancellation: 'Cancel 14 or more days before for a full refund.' }, slug: 'day-trip', usesPartnerTerms: false } as never,
       ownTerms: [{ product: 'dodi-island-cruise', refundTiers: [{ minDaysBefore: 3, refundPercent: 50 }] }],
-      needsQuote: false
+      needsQuote: false,
+      quoteAboveGuests: 10
     }, origin)
     expectNoPrivate(q)
     expect(q.lines[0]!.ownTerms).toEqual([{ minDaysBefore: 3, refundPercent: 50 }])

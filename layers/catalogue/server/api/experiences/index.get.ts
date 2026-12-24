@@ -26,6 +26,7 @@ export default defineEventHandler(async () => {
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
     // An airport pick-up's big bags a car, children's seats and wait after landing, for the planner (#540, D262)
     pickup: e.pickup ?? null,
+    dropoff: e.dropoff ?? null,
     // The cover only: the list feeds cards and the planner (#193)
     photo: e.photos[0] ?? null,
     // Every photo, for the planner's stop sheet (#228)

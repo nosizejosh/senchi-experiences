@@ -9,10 +9,6 @@
     "settings": "Settings",
     "billing": "Billing"
   },
-  "inbox": {
-    "all": "All",
-    "unread": "Unread"
-  },
   "settings": {
     "general": "General",
     "profile": "Profile",

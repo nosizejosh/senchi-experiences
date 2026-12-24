@@ -26,6 +26,7 @@ export default defineNuxtConfig({
     './layers/groups',
     './layers/memories',
     './layers/concierge',
+    './layers/messaging',
     './layers/manual',
     './layers/auth'
   ],

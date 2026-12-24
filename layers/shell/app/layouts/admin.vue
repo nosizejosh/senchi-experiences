@@ -16,6 +16,7 @@ const { profile: orgProfile } = useOrgProfile()
 // Browser tab follows the page (#77)
 usePageTitle()
 const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
+const applying = computed(() => !!orgProfile.value?.application && orgProfile.value.application.status !== 'approved')
 const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 // Partner pages (#64, D169): a partner-only organisation's Home is its partner Home;
 // an organisation that is a host too gets "To answer" beside its host pages
@@ -39,7 +40,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, ...(isPartnerOrg.value ? [
+}, ...(applying.value ? [{
+  // A business that signed itself up: its application, until 82Brands approves it (#68, D291)
+  label: 'Your application',
+  icon: 'i-lucide-clipboard-list',
+  to: `/admin/${tenantSlug.value}/apply`,
+  onSelect: () => {
+    open.value = false
+  }
+}] : []), ...(isPartnerOrg.value ? [
   ...(partnerOnly.value ? [] : [{
     label: 'To answer',
     icon: 'i-lucide-bell-ring',
@@ -49,6 +58,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }]), {
+    // What the partner offers, in its own words (#138, D292)
+    label: partnerOnly.value ? 'Your experiences' : 'Partner experiences',
+    icon: 'i-lucide-map',
+    to: `/admin/${tenantSlug.value}/partner/experiences`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     // The partner's own stops by day, and their payouts and statements (#64, D169)
     label: partnerOnly.value ? 'Trips' : 'Partner trips',
     icon: 'i-lucide-calendar-days',
@@ -106,7 +123,6 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
   to: `/admin/${tenantSlug.value}/inbox`,
-  badge: '4',
   onSelect: () => {
     open.value = false
   }

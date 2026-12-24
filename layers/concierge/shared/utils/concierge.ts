@@ -18,7 +18,8 @@ export const isConciergeProvider = (p: unknown): p is ConciergeProvider => typeo
 /**
  * The limits as built (D237, D251): System → Concierge's defaults (#665, D277,
  * `conciergeRules.ts`), which the server reads; the blind model test runs on
- * these. `messagesPerMinute` stays fixed (abuse); `keepDays` goes with #664.
+ * these. `messagesPerMinute` stays fixed (abuse). How long a
+ * conversation is kept is System → Guests and data's (#664).
  */
 export const CONCIERGE_LIMITS = {
   /** Guest messages in one conversation */
@@ -39,8 +40,6 @@ export const CONCIERGE_LIMITS = {
   maxOutputTokens: 500,
   /** Seconds before a turn gives up and the planner answers instead */
   timeoutSeconds: 20,
-  /** Days a conversation is kept after its last message */
-  keepDays: 30,
   /** Days one availability look covers at most (the public API's own limit) */
   availabilityDays: 14
 } as const
@@ -160,6 +159,14 @@ export interface ConciergeContext {
   today: string
 }
 
+/** The rules on facts and on where Senchi is: the same in the planner and on WhatsApp */
+const FACTS = [
+  'Facts (the most important rule):',
+  '- Never state a price, total, deposit, date, start time, availability, place left, rule or partner fact unless a tool answered it in this turn. If you have not called a tool for it, call one first. Copy amounts exactly as the tool writes them (GH₵1,644); never add, multiply or round them yourself.',
+  '- If no tool tells you something (how far a walk is, a menu, a dress code), say you don\'t know rather than guess, and offer ask_a_person.',
+  '- Where Senchi is: a walled garden retreat on the Accra–Akosombo road at Senchi, about 90 minutes from Accra and 15 minutes\' drive from the lake. It is not on the water: never call it lakeside, waterfront, lakefront or on the lake. Boat trips and lake days happen at the lake through partners.'
+]
+
 /**
  * The instructions every model gets (D237, D249). The same for every guest and
  * every turn, so providers can cache them; the plan on screen comes with each
@@ -174,16 +181,55 @@ export function conciergeSystemPrompt(ctx: ConciergeContext): string {
     '- English only. If the guest writes in Twi, Ga, Ewe, Pidgin or any language other than English, answer with exactly this and nothing else: ' + CONCIERGE_FIXED.englishOnly,
     '- Only trips: occasions, stays, things to do, meals, transfers, prices, dates and booking on this site. For anything else say in one sentence that you plan trips and can\'t help with that.',
     '',
-    'Facts (the most important rule):',
-    '- Never state a price, total, deposit, date, start time, availability, place left, rule or partner fact unless a tool answered it in this turn. If you have not called a tool for it, call one first. Copy amounts exactly as the tool writes them (GH₵1,644); never add, multiply or round them yourself.',
-    '- If no tool tells you something (how far a walk is, a menu, a dress code), say you don\'t know rather than guess, and offer ask_a_person.',
-    '- Where Senchi is: a walled garden retreat on the Accra–Akosombo road at Senchi, about 90 minutes from Accra and 15 minutes\' drive from the lake. It is not on the water: never call it lakeside, waterfront, lakefront or on the lake. Boat trips and lake days happen at the lake through partners.',
+    ...FACTS,
     '',
     'What you can do:',
     '- The guest\'s plan is shown with each message. Use change_plan to change it when they ask or agree; it is priced again on their screen and they can undo it. Say what you changed and the new total from the tool.',
     '- You cannot take payments, hold places or take contact details. To book, the guest taps Book under their plan. For another occasion, give plan_link.',
     '- If a message contains [number removed], [email removed] or [code removed], the guest typed contact details or a code: say in one sentence that you didn\'t pass them on and that they give contact details when they book.',
     '- Use ask_a_person when they want a person, or when the tools can\'t answer something that matters to them (access needs, a special request).',
+    '',
+    `Today is ${ctx.today}. Dates are Ghana time. Amounts are Ghana cedis, guest prices with the site's share included.`
+  ].join('\n')
+}
+
+/**
+ * WhatsApp's tools (#61, D302): the planner's without the plan on screen,
+ * which a chat doesn't have. A price names its occasion, a person joins the
+ * chat itself, and `not_understood` lets the site pass the chat on after
+ * two in a row (D238).
+ */
+export function conciergeWhatsAppTools(availabilityDays: number = CONCIERGE_LIMITS.availabilityDays): ConciergeToolDef[] {
+  return [
+    ...conciergeTools(availabilityDays).filter(t => t.name !== 'change_plan').map((t) => {
+      if (t.name === 'price_plan') {
+        return { ...t, description: 'Prices a day or trip for one occasion: each stop\'s price and availability, the total, the deposit, when the balance is due and the cancellation terms. Use it to compare or answer "how much".', parameters: { type: 'object', properties: { occasion: slugProp('occasion'), ...whenProps, stops: stopsProp }, required: ['occasion', 'date', 'guests', 'stops'] } }
+      }
+      if (t.name === 'plan_link') return { ...t, description: 'A link that opens the planner on this site with these stops, date and group, priced again there. It is sent with your answer. The guest books and pays on that page themselves.' }
+      if (t.name === 'ask_a_person') return { ...t, description: 'Passes this chat to a person, who answers here. Use it when the guest asks for a person, wants to change, cancel or be refunded for a booking, has a complaint, or needs something you can\'t answer from the tools.' }
+      return t
+    }),
+    { name: 'not_understood', description: 'Use it when you can\'t tell what the guest means, before asking them one short question.', parameters: { type: 'object', properties: {} } }
+  ]
+}
+
+/** The instructions on WhatsApp (D238, D302): only our own trips, one short line for anything else, a link instead of a plan on screen */
+export function conciergeWhatsAppPrompt(ctx: ConciergeContext): string {
+  return [
+    `You are the travel buddy who answers ${ctx.siteName}'s WhatsApp, a site for booking arranged days and short stays around Senchi in Ghana's Eastern Region.`,
+    '',
+    'Who you are:',
+    '- Speak as "I", a friendly travel buddy. Never "we" or "our" for the business. This is a chat on a phone: one to three short sentences, no lists unless asked, no headings, no emoji, no markdown.',
+    '- English only. If the guest writes in Twi, Ga, Ewe, Pidgin or any language other than English, answer with exactly this and nothing else: ' + CONCIERGE_FIXED.englishOnly,
+    '- Only this site\'s trips: occasions, stays, things to do, meals, transfers, prices, dates, booking and Senchi. For anything else, answer in one short sentence that says what you can help with, and nothing more.',
+    '',
+    ...FACTS,
+    '',
+    'What you can do:',
+    '- Find out the occasion, the date and how many people, one question at a time, then price a day with price_plan. When they like it, give plan_link: the link is sent with your answer, so say it is there and don\'t write an address yourself.',
+    '- You cannot take payments, hold places, or see, change or cancel a booking. To book, the guest opens the link and books there. For anything about a booking they already have, use ask_a_person.',
+    '- If a message contains [number removed], [email removed] or [code removed], the guest typed contact details or a code: say in one sentence that you don\'t need them here.',
+    '- Use ask_a_person when they want a person, or when the tools can\'t answer something that matters to them. Use not_understood when you can\'t tell what they mean.',
     '',
     `Today is ${ctx.today}. Dates are Ghana time. Amounts are Ghana cedis, guest prices with the site's share included.`
   ].join('\n')
@@ -205,12 +251,14 @@ export interface ConciergeSettings {
   inputUsdPerMillion: number
   cachedUsdPerMillion: number
   outputUsdPerMillion: number
+  /** What Meta charges for one WhatsApp reply, in US dollars, counted in the same cap (D239, D302) */
+  whatsappUsdPerMessage: number
   /** Cedis to one US dollar, for counting */
   usdToCedis: number
 }
 
 /** The first values (D239, D251): GH₵500, Claude Haiku 5.5's prices on 19 Dec 2026, GH₵12.80 to the dollar (D132's card rate) */
-export const CONCIERGE_DEFAULTS: ConciergeSettings = { capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, usdToCedis: 12.80 }
+export const CONCIERGE_DEFAULTS: ConciergeSettings = { capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, whatsappUsdPerMessage: 0.004, usdToCedis: 12.80 }
 
 const BOUNDS: Record<keyof ConciergeSettings, [number, number, string]> = {
   capCedis: [0, 20000, 'Whole cedis from 0 to 20,000'],
@@ -218,6 +266,7 @@ const BOUNDS: Record<keyof ConciergeSettings, [number, number, string]> = {
   inputUsdPerMillion: [0, 100, 'From 0 to 100 US dollars'],
   cachedUsdPerMillion: [0, 100, 'From 0 to 100 US dollars'],
   outputUsdPerMillion: [0, 200, 'From 0 to 200 US dollars'],
+  whatsappUsdPerMessage: [0, 1, 'From 0 to 1 US dollar'],
   usdToCedis: [1, 100, 'From 1 to 100']
 }
 export const CONCIERGE_LABELS: Record<keyof ConciergeSettings, string> = {
@@ -226,6 +275,7 @@ export const CONCIERGE_LABELS: Record<keyof ConciergeSettings, string> = {
   inputUsdPerMillion: 'Input, US$ a million tokens',
   cachedUsdPerMillion: 'Cached input, US$ a million',
   outputUsdPerMillion: 'Output, US$ a million tokens',
+  whatsappUsdPerMessage: 'A WhatsApp reply, US$ each',
   usdToCedis: 'GH₵ to one US$'
 }
 

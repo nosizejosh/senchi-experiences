@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
   try {
     const o = await changeOffers(b.id, { product, day })
-    return { why: o.why, nextDay: o.nextDay, nextDayWhy: o.nextDayWhy, swaps: o.swaps }
+    return { why: o.why, shares: o.shares, nextDay: o.nextDay, nextDayWhy: o.nextDayWhy, swaps: o.swaps }
   }
   catch (e) {
     if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message })

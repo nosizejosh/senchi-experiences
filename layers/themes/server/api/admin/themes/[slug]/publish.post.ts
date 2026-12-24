@@ -3,7 +3,7 @@ import { theme, themeDraft, themeVersion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { blockersFor, clearThemeCaches, loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
-import { rowToRecord, themeChanges, themeProblems, themeRecordSchema } from '../../../../../shared/utils/themeRules'
+import { rowToRecord, themeChanges, themeProblems, themeRecordSchema, withStartDay } from '../../../../../shared/utils/themeRules'
 
 /**
  * POST /api/admin/themes/:slug/publish — sys-admins only (#124). A one-way
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success || problems.length) {
     throw createError({ statusCode: 422, statusMessage: 'Fix the problems before publishing', data: { problems } })
   }
-  const next = parsed.data
+  const next = withStartDay(parsed.data, row)
   const live = rowToRecord(row)
   const blockers = await blockersFor(next, live)
   if (blockers.length) {
@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
       if (!still || still.at.getTime() !== draft.updatedAt.getTime()) throw createError({ statusCode: 409, statusMessage: 'The draft changed after you opened the review. Review it again.' })
       await tx.insert(themeVersion).values({ themeId: row.id, version, data: next, changes, publishedBy: user.id })
     await tx.update(theme).set({
-      name: next.name, status: next.status, sortOrder: next.order, bookingMode: next.booking, policyPresetSlug: next.policyPreset, splitPays: next.splitPays ?? null,
+      name: next.name, status: next.status, sortOrder: next.order, bookingMode: next.booking, policyPresetSlug: next.policyPreset, splitPays: next.splitPays ?? null, startDay: next.startDay,
       groupSize: next.groupSize, defaultBundle: next.defaultBundle as unknown as Array<Record<string, string>>, addOns: next.addOns,
       upsell: next.upsell, tokens: next.tokens as unknown as Record<string, string>, photoSet: next.photoSet,
       content: next.content as Record<string, unknown>, updatedAt: new Date()

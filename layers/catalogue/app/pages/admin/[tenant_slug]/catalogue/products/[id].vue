@@ -42,7 +42,7 @@ const f = reactive({
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, deliversPhotos: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null,
+  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -57,7 +57,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null,
+    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -206,12 +206,13 @@ async function save(extra: Record<string, unknown> = {}) {
     const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
+        seenAt: data.value?.product.updatedAt,
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, bagsPerCar: f.airportPickup ? f.bagsPerCar || null : null, childSeats: f.airportPickup ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null } : { airportPickup: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...(f.kind === 'stay_night' && data.value?.product.kind === 'stay_night' ? fitBody() : {}),
@@ -443,11 +444,13 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
-                <UCheckbox v-model="f.airportPickup" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
-                <div v-if="f.airportPickup" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
+                <UCheckbox v-model="f.airportPickup" :disabled="f.airportDropoff" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
+                <UCheckbox v-model="f.airportDropoff" :disabled="f.airportPickup" label="Drops off at the airport for the flight home" description="Guests give each flight's number and when it leaves, and the car's time is worked back from it. A pick-up and a drop-off are two products, each with its own price." />
+                <div v-if="f.airportPickup || f.airportDropoff" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
                   <UFormField label="Big bags a car" hint="System → Planner's when empty"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
                   <UFormField label="Children's seats" hint="How many you have; 0 = none, empty = not said"><UInputNumber v-model="f.childSeats" :min="0" :max="20" class="w-full" /></UFormField>
-                  <UFormField label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportDropoff" label="Minutes before the flight" hint="At the airport by then; System → Planner's when empty"><UInputNumber v-model="f.dropoffLeadMinutes" :min="60" :max="360" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportPickup" label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
                 </div>
               </div>
             </fieldset>

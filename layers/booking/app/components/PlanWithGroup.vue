@@ -5,7 +5,8 @@
  * occasion's cover goes as a file with the words (the link inside them, since
  * WhatsApp drops a link sent beside a file); otherwise WhatsApp opens with the
  * words and the link's preview shows the cover. The card's link and the cover
- * are fetched only on tap. No names, contact details or amounts are shared.
+ * are fetched only on tap, which adds one to the occasion's count (#320). No
+ * names, contact details or amounts are shared.
  */
 import type { TripStop } from '../../shared/utils/tripCard'
 
@@ -22,7 +23,7 @@ async function share() {
   busy.value = true
   note.value = null
   try {
-    const { path } = await $fetch<{ path: string }>(`/api/bookings/${props.code}/trip`, { query: { token: props.token } })
+    const { path } = await $fetch<{ path: string }>(`/api/bookings/${props.code}/trip`, { query: { token: props.token, tap: 1 } })
     const trip = await $fetch<Trip>(`/api/trips/${path.slice(3)}`)
     const url = sharedLink(window.location.origin, path)
     const dateWords = formatDate(new Date(`${trip.date}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
