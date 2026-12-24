@@ -296,6 +296,23 @@ try {
   b = await bookingRow(codeA)
   check(b.status === 'awaiting_payment' && fake.state.refunds.length === refundsBefore + 1 && fake.state.refunds.at(-1).transaction === p.id, `her second payment never stands in for Ama's share: refunded in full, the booking still waits (${b.status}, ${p.row?.note})`)
 
+  // Kwame's late payment went back in full, then his share rose by the same (#690, D283): he is asked for it, not told he has paid.
+  // Weather changes on split bookings are off until #642, so the rows are written here as they will leave them
+  const owes = async () => (await view(A.code, A.tokens[1])).booking.payers.find(x => x.number === 2)
+  await db.query(`WITH b AS (SELECT id, organization_id FROM booking WHERE code = $1),
+    pay AS (INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at)
+      SELECT gen_random_uuid(), b.organization_id, b.id, y.id, 'share', 90, $1 || '-P2-90', 20000, 'success', now() FROM b JOIN booking_payer y ON y.booking_id = b.id AND y.number = 2 RETURNING id, organization_id, booking_id)
+    INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, 20000, 'late_payment', 'processed' FROM pay`, [codeA])
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas + 20000 WHERE code = $1', [codeA])
+  await db.query('UPDATE booking_payer SET share_pesewas = share_pesewas + 20000 WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)', [codeA])
+  const rose = await owes()
+  r = await payShare(A.code, A.tokens[1])
+  check(r.status === 200 && r.json?.amountPesewas === 20000 && rose?.leftPesewas === 20000 && rose.nowPesewas === 20000, `a payment refunded as late lowers nothing: his share rose by GH₵200 and that is asked (${r.status} ${r.json?.amountPesewas}, left ${rose?.leftPesewas})`)
+  await db.query(`DELETE FROM payment_refund WHERE payment_id = (SELECT id FROM payment WHERE reference = $1 || '-P2-90')`, [codeA])
+  await db.query(`DELETE FROM payment WHERE reference IN ($1 || '-P2-90', $2)`, [codeA, r.json?.reference ?? ''])
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas - 20000 WHERE code = $1', [codeA])
+  await db.query('UPDATE booking_payer SET share_pesewas = share_pesewas - 20000 WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)', [codeA])
+
   p = await paid(`${codeA}-1`)
   b = await bookingRow(codeA)
   s = await slot()
