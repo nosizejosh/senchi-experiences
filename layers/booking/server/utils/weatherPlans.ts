@@ -15,6 +15,7 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText, sendSms } from '~~/server/utils/sms'
+import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -23,6 +24,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -188,6 +190,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
     // Told once: only a channel that failed is tried again on the next run (the ledger keeps the rest)
     const sent = Object.values(r.weather_told ?? {})
     if (w.over && !r.weather_kept_at && !r.move_asked_at && (!sent.length || sent.includes('failed'))) {
+      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
       const msg = weatherWarning({
         label: r.label,
         day: shortDay(r.on_date),
@@ -195,18 +198,21 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         words: weatherWords(w, lines),
         better: w.better?.time ?? null,
         askable,
-        link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+        link: bookingLink,
         appName: s.appName || 'Senchi Experiences'
       })
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
         kind: 'weather_alert',
+        // The day and time too: a stop that moved is warned about afresh
+        subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
         booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
         payer: { isOrganiser: true, email: null, phone: null },
         ledger: lineLedger(r.line_id),
         content: {
           email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` }
+          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
+          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
         }
       }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
       told = `; ${summary}`
@@ -415,24 +421,27 @@ export async function tellMoveAnswers(): Promise<string[]> {
   const out: string[] = []
   for (const r of rows) {
     // After a yes the line's start is already the new departure, so a yes names only that
+    const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({
       label: r.label,
       day: shortDay(r.on_date),
       from: r.start_time.slice(0, 5),
       to: r.move_to,
       answer: r.move_answer,
-      link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+      link: bookingLink,
       appName: s.appName || 'Senchi Experiences'
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
     const { summary } = await notifyGuest({
       kind: 'weather_move_answer',
+      subject: `${r.id}:${r.asked}`,
       booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
       payer: { isOrganiser: true, email: null, phone: null },
       ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
       content: {
         email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
-        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` }
+        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },
+        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
       }
     }).catch((err: Error) => ({ summary: `answer message failed: ${String(err.message).slice(0, 60)}` }))
     out.push(`${r.code} ${r.product_slug}: ${r.move_answer}; ${summary}`)

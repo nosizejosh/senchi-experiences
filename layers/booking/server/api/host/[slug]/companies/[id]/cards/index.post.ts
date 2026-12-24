@@ -6,7 +6,7 @@ import { cardBody, corporateFail } from '../../../../../../utils/corporateRoute'
  * POST /api/host/:slug/companies/:id/cards — adds a rate card (#63, D223):
  * owners and admins, or a sys-admin. Body: { validFrom, validTo, note?,
  * prices: [{ productId, unitPricePesewas }] }, prices per the product's own
- * unit, taxes included. At most a year, never overlapping the company's
+ * unit, taxes included. At most System → Bookings' months, never overlapping the company's
  * other cards, only the host's products, never below what a product costs
  * us (422 names each with its lowest price).
  */

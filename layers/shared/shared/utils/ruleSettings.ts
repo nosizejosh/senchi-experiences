@@ -167,3 +167,11 @@ export function rulesAsMade<T extends RuleValues>(g: RuleGroup<T>, snapshot: unk
   }
   return out as T
 }
+
+/** The rules in force from `from` (null: from the start) until `to` (null: still) */
+export interface RuleEra<T> { from: Date | null, to: Date | null, rules: T }
+
+/** The rules something made at `at` was made under */
+export function eraAt<T>(eras: RuleEra<T>[], at: Date): T {
+  return (eras.find(e => (!e.from || at >= e.from) && (!e.to || at < e.to)) ?? eras.at(-1)!).rules
+}

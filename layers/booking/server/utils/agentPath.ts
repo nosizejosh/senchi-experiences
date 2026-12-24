@@ -11,6 +11,7 @@ import { isBookingCode } from '../../shared/utils/holds'
 import { BookingError, submitBody, submitBooking } from './submitBooking'
 import { bookingView } from './bookingView'
 import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 
 /**
  * The agent path (#119, D34, D85): a quote, a booking that holds for 15
@@ -59,13 +60,14 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
   if (!allowRequest(`quote:${ip}`, 60, 60_000)) throw tooMany('Too many quotes from this address. Wait a minute and try again.')
   const parsed = quoteBody.safeParse(raw)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
-  const { theme, policy, quote, products, taxes, taxSettings, hostPrices } = await planDay(noArrivals(parsed.data))
+  const { theme, policy, quote, products, taxes, taxSettings, hostPrices, quoteAboveGuests } = await planDay(noArrivals(parsed.data))
   return v1Quote({
     theme: theme.slug,
     quote,
     policy,
     ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, refundTiers: products.get(l.product)!.ownTerms! }] : []),
     needsQuote: hostPrices,
+    quoteAboveGuests,
     taxes: guestTaxes(taxes, taxSettings.show)
   }, origin)
 }
@@ -101,7 +103,7 @@ export async function agentBook(input: { raw: unknown, key: string, ip: string, 
     const view = (await bookingView(r.bookingId))!
     return {
       created: r.created,
-      booking: v1Booking(view, { page: bookingToken(r.bookingId, view.date), status: bookingStatusToken(r.bookingId, view.date) }, origin, { priceChanged: r.priceChanged })
+      booking: v1Booking(view, { page: bookingToken(r.bookingId, view.date, await linkKeep()), status: bookingStatusToken(r.bookingId, view.date, await linkKeep()) }, origin, { priceChanged: r.priceChanged })
     }
   }
   catch (err) {

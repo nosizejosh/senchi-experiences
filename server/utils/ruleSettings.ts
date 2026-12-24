@@ -1,8 +1,8 @@
-import { desc, eq, sql } from 'drizzle-orm'
+import { asc, desc, eq, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { checkRules, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
+import { checkRules, rulesAsMade, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
  * Business rules as settings (D267, #650): each group is the platform
@@ -39,6 +39,23 @@ async function readRow<T extends RuleValues>(g: RuleGroup<T>, key: string, fresh
 
 /** The rules now, without the version; for a host rule, the host's (its own, else the platform's) */
 export const rulesNow = async <T extends RuleValues>(g: RuleGroup<T>, host?: string | null) => (await getRules(g, { host })).settings
+
+/**
+ * A platform group's values over time, oldest first, from its history: for a
+ * rule read long after what it covers was made (how long data is kept, #664),
+ * where every record would otherwise need its own copy. Before the first
+ * change they were the defaults. Always read fresh: the jobs that delete by
+ * them run once a day, and a wrong answer can't be undone.
+ */
+export async function rulesEras<T extends RuleValues>(g: RuleGroup<T>): Promise<RuleEra<T>[]> {
+  const rows = await getAdminDB().select({ before: settingChange.before, after: settingChange.after, at: settingChange.createdAt }).from(settingChange)
+    .where(eq(settingChange.key, rulesKey(g))).orderBy(asc(settingChange.createdAt), asc(settingChange.id))
+  if (!rows.length) return [{ from: null, to: null, rules: await rulesNow(g) }]
+  return [
+    { from: null, to: rows[0]!.at, rules: rulesAsMade(g, rows[0]!.before) },
+    ...rows.map((r, i) => ({ from: r.at, to: rows[i + 1]?.at ?? null, rules: rulesAsMade(g, r.after) }))
+  ]
+}
 
 export function clearRules() {
   cache.clear()
@@ -114,4 +131,6 @@ export async function rulesHistory<T extends RuleValues>(g: RuleGroup<T>, limit 
     .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
     .where(eq(settingChange.key, rulesKey(g, host))).orderBy(desc(settingChange.createdAt)).limit(limit)
   return rows.map(r => ({ id: r.id, at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, changes: rulesDiff(g, rulesFrom(g, r.before), rulesFrom(g, r.after)) }))
+    // A change only to settings since moved to another group shows there (#674), not as an empty line here
+    .filter(r => r.changes.length > 0)
 }

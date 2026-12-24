@@ -9,10 +9,6 @@
     "settings": "Settings",
     "billing": "Billing"
   },
-  "inbox": {
-    "all": "All",
-    "unread": "Unread"
-  },
   "settings": {
     "general": "General",
     "profile": "Profile",
@@ -22,6 +18,7 @@
     "security": "Security",
     "roles": "Roles & Permissions",
     "bookingRules": "Booking rules",
+    "brand": "Your brand",
     "documentation": "Documentation"
   },
   "user": {
@@ -29,6 +26,9 @@
     "billing": "Billing",
     "settings": "Settings",
     "language": "Language",
+    "appearance": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
     "documentation": "Documentation",
     "logout": "Log out"
   },

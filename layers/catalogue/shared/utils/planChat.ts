@@ -6,8 +6,8 @@
  */
 import type { Mood } from '../../../themes/shared/utils/occasions'
 import type { StopKind } from './dayLayout'
-import { nextWeekday, startDayOf } from './stayDates'
-import type { DeckRules } from './plannerDefaults'
+import { nextWeekday } from './stayDates'
+import { startDayOf, WEEKDAYS } from '../../../themes/shared/utils/startDay'
 
 export type ChatStep = 'what' | 'when' | 'who' | 'feel'
 
@@ -80,15 +80,13 @@ export interface WhenTile extends Tile { date: string | null }
 const DAY_MS = 86_400_000
 const isoAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
-const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-
-/** "Which day?": the occasion's own day (a Saturday unless it says otherwise, #167) after today, the one after, or the calendar */
-export function whenTiles(today: string, slug?: string, deck?: DeckRules): WhenTile[] {
-  const day = startDayOf(slug, deck)
+/** "Which day?": the occasion's own first day (System → Themes, #679) after today, the one after, or the calendar */
+export function whenTiles(today: string, startDay?: number | null): WhenTile[] {
+  const day = startDayOf(startDay)
   const first = nextWeekday(isoAfter(today, 1), day)
   return [
-    { label: `This ${WEEKDAY_NAMES[day]}`, date: first },
-    { label: `Next ${WEEKDAY_NAMES[day]}`, date: isoAfter(first, 7) },
+    { label: `This ${WEEKDAYS[day]}`, date: first },
+    { label: `Next ${WEEKDAYS[day]}`, date: isoAfter(first, 7) },
     { label: 'Pick a date', sub: 'Open the calendar', date: null }
   ]
 }

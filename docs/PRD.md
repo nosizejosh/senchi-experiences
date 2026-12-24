@@ -32,9 +32,9 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 | Host (tenant) | Senchi Retreat first; other retreats and lodges later | Yes: owner, admin or member, by invitation | Only its own products, schedules, partners, bookings and payouts |
 | Partner | Dodi World, Afrikiko and the other launch partners | Not in Phase 0 (WhatsApp notices); later by invitation | Later: its own bookings with the hosts it supplies |
 
-A partner is linked to each host it supplies by a partnership record holding the agreement. A business can be both a host and a partner. Tenants join by invitation; self sign-up is a switch (`NUXT_TENANT_SIGNUP_ENABLED`). Phase 0 builds the screens for one host; the data model is multi-tenant from the start.
+A partner is linked to each host it supplies by a partnership record holding the agreement. A business can be both a host and a partner. Tenants join by invitation; self sign-up is a switch (`NUXT_TENANT_SIGNUP_ENABLED`), and a business that uses it applies first: 82Brands approves it before it can sell (D291). Phase 0 builds the screens for one host; the data model is multi-tenant from the start.
 
-**One login, menus by organisation (D25).** Each person has one login. After signing in they see the organisations they belong to, and switch between them; the menu follows the organisation they are in and their role there. Each organisation records what it joined as (platform, host or partner), how (set up with the platform, added by 82Brands, or self sign-up) and when; this never changes. A partner becoming a host later is recorded with its date. A partner's owner or admin can ask to become a host from Settings → Organizations; 82Brands approves or declines in System → Organisations (automatic when self sign-up is on).
+**One login, menus by organisation (D25).** Each person has one login. After signing in they see the organisations they belong to, and switch between them; the menu follows the organisation they are in and their role there. Each organisation records what it joined as (platform, host or partner), how (set up with the platform, added by 82Brands, or self sign-up) and when; this never changes. A partner becoming a host later is recorded with its date. A partner's owner or admin can ask to become a host from Settings → Organizations; 82Brands approves or declines in System → Organisations (D291).
 
 ## Goals and non-goals
 
@@ -152,7 +152,7 @@ Josh runs Phase 0 from one admin area that works on a phone. The site does the a
 | Guests and data | Find a guest; export or delete their data on request; see consent history | Deletion keeps the financial records the law requires, without personal details |
 | Interest list | See sign-ups by theme; export | Contact only those who ticked consent |
 
-In Phase 0 the site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, and a reconfirm reminder 24 hours before. Partners reply to Josh, who records accept or decline; tap-to-confirm buttons come in Phase 1.
+In Phase 0 the site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, and a reconfirm reminder 24 hours before. Partners reply to Josh (or, once WhatsApp is on, tap Yes or No: D301), who records accept or decline; tap-to-confirm buttons come in Phase 1.
 
 ## Policies, payments, compliance and quality
 
@@ -354,7 +354,7 @@ Goal: features Airbnb Experiences doesn't offer in our markets, built in order o
 | Surprise mode | Plan a birthday, proposal or anniversary the guest of honour can't see, with a teaser invite and a reveal on the day | Phase 1 | S–M | #134 |
 | Weather-aware plans | I suggest moving outdoor stops before rain or wind, one tap under the change terms | Phase 1 | S–M | #135 |
 | Trip companion | On the day: live timeline, pick-up and boarding status, arrival check-in, share-my-trip with family | Phase 1 | M, then L | #132 |
-| Memories | A shared album for the group, then a short story to share and a reminder a year later. Private to the people on the trip, kept 13 months, a public link only as a one-way door (D208 to D211, `docs/code/49-memories.md`) | Phase 1 (album), Phase 2 (story) | M + M | #133 |
+| Memories | A shared album for the group, then a short story to share and a reminder a year later. Private to the people on the trip, kept 13 months (by default), a public link only as a one-way door (D208 to D211, `docs/code/49-memories.md`) | Phase 1 (album), Phase 2 (story) | M + M | #133 |
 | AR treasure trail | Hidden stories and viewpoints overlaid on a hike or boat trip, collected as you go | Phase 2 (one pilot route) | L | #128 |
 | Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2 | M | #129 |
 | VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2 | S–M | #137 |

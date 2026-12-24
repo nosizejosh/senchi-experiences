@@ -7,7 +7,7 @@ import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import {
+import { conciergeWhatsAppPrompt, conciergeWhatsAppTools,
   CONCIERGE_DEFAULTS, CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, availabilityDaysFor, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
   conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact
 } from '../../../layers/concierge/shared/utils/concierge'
@@ -80,7 +80,7 @@ describe('the tools (D249)', () => {
   it('every tool has a case on the server, and the server has no tool the model is not told about', () => {
     const src = readFileSync('layers/concierge/server/utils/conciergeTools.ts', 'utf8')
     const cases = [...src.matchAll(/case '([a-z_]+)':/g)].map(m => m[1])
-    expect(cases.sort()).toEqual(CONCIERGE_TOOLS.map(t => t.name).sort())
+    expect(cases.sort()).toEqual([...new Set([...CONCIERGE_TOOLS, ...conciergeWhatsAppTools()].map(t => t.name))].sort())
   })
   it('the plan line carries no amount unless the engine gave one', () => {
     const line = planContextLine({ occasion: 'Lake day-out', date: '2027-03-13', guests: 2, stops: [{ label: 'Island cruise on the Volta', product: 'dodi-island-cruise' }] })
@@ -118,7 +118,7 @@ describe('the settings (D251)', () => {
     expect(conciergeWithDefaults({ capCedis: 800, usdToCedis: 'x' })).toEqual({ ...CONCIERGE_DEFAULTS, capCedis: 800 })
   })
   it('start at GH₵500 and 80%, at Haiku 5.5\'s prices and GH₵12.80 to the dollar', () => {
-    expect(CONCIERGE_DEFAULTS).toEqual({ capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, usdToCedis: 12.80 })
+    expect(CONCIERGE_DEFAULTS).toEqual({ capCedis: 500, alertPercent: 80, inputUsdPerMillion: 0.10, cachedUsdPerMillion: 0.01, outputUsdPerMillion: 0.50, whatsappUsdPerMessage: 0.004, usdToCedis: 12.80 })
   })
   it('refuse values out of bounds', () => {
     expect(conciergeProblems(CONCIERGE_DEFAULTS)).toEqual([])
@@ -130,8 +130,8 @@ describe('the settings (D251)', () => {
 })
 
 describe('the limits (D237)', () => {
-  it('20 messages a conversation, 5 conversations a browser a day, 20 seconds a turn, 30 days kept', () => {
-    expect(CONCIERGE_LIMITS).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, timeoutSeconds: 20, keepDays: 30, messageChars: 500 })
+  it('20 messages a conversation, 5 conversations a browser a day, 20 seconds a turn', () => {
+    expect(CONCIERGE_LIMITS).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, timeoutSeconds: 20, messageChars: 500 })
   })
 })
 
@@ -179,5 +179,26 @@ describe('the concierge\'s limits as settings (#665, D277)', () => {
   it('keeps room in a reply for what the model may write', () => {
     expect(checkRules(CONCIERGE_LIMIT_RULES, { ...CONCIERGE_LIMIT_RULES.defaults, replyChars: 900 })).toEqual({ error: 'Characters kept of one reply must be at least twice the tokens the model may write a call.' })
     expect(checkRules(CONCIERGE_LIMIT_RULES, { ...CONCIERGE_LIMIT_RULES.defaults, timeoutSeconds: 21 })).toHaveProperty('error')
+  })
+})
+
+describe('the concierge on WhatsApp (#61, D238, D302)', () => {
+  const tools = conciergeWhatsAppTools()
+  it('has the planner\'s tools but the one that needs a screen, and a way to say it didn\'t understand', () => {
+    expect(tools.map(t => t.name)).not.toContain('change_plan')
+    expect(tools.map(t => t.name)).toContain('not_understood')
+    expect((tools.find(t => t.name === 'price_plan')!.parameters as { required: string[] }).required).toContain('occasion')
+    // Nothing that books, holds, pays or reads a booking
+    expect(tools.some(t => /book|hold|pay|refund|cancel/.test(t.name))).toBe(false)
+  })
+  it('keeps the planner\'s rules on facts and on where Senchi is, and answers only about our trips', () => {
+    const p = conciergeWhatsAppPrompt({ siteName: 'Site', today: '2026-12-24' })
+    const web = conciergeSystemPrompt({ siteName: 'Site', today: '2026-12-24' })
+    for (const rule of ['Never state a price, total, deposit', 'It is not on the water']) {
+      expect(p).toContain(rule)
+      expect(web).toContain(rule)
+    }
+    expect(p).toMatch(/For anything else, answer in one short sentence/)
+    expect(p).not.toContain('change_plan')
   })
 })
