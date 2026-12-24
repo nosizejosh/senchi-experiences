@@ -40,7 +40,7 @@ export function attentionMessage(a: { kind: string, bookingCode: string | null, 
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
     title,
-    what: what ? `${what}.` : '',
+    what: what ? `${what.replaceAll(' · ', ', ')}.` : '',
     subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
