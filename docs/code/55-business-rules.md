@@ -103,7 +103,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/bookingLink.ts` | 4 | a booking link's life (batch 9) |
 | `layers/booking/server/utils/cardTotals.ts` | 3 | months in a report (technical) |
 | `layers/booking/server/utils/monthlyTotals.ts` | 2 | the same |
-| `layers/booking/server/utils/groupTaps.ts` | 1 | the same (a double tap within 10 seconds counts once: technical, D295) |
+| `layers/booking/server/utils/groupTaps.ts` | 1 | the same (a double tap within 10 seconds counts once: technical, D293) |
 | `layers/booking/server/utils/withheld.ts` | 3 | the same |
 | `layers/booking/server/utils/giftCards.ts` | 1 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting) |
 | `layers/booking/server/utils/referrals.ts` | 1 | rewards a year (the year of `referrerCapPerYear`, a setting) |
