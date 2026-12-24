@@ -176,7 +176,7 @@ export const booking = pgTable('booking', {
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
-  /** The company's reminders about it (#633, D292): one before the due day, one after, each with what became of it; no address */
+  /** The company's reminders about it (#633, D286): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   corporateAccountId: uuid('corporate_account_id'),

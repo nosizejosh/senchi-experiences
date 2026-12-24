@@ -197,7 +197,7 @@ export async function creditView(b: typeof booking.$inferSelect) {
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
   // A reminder that didn't go is tried again only while it is still due and money is left (#633)
   const trying = !ENDED.includes(b.status) && left > 0 && b.creditDueOn ? companyReminderDue({ dueOn: b.creditDueOn, onCreditOn: b.onCreditAt.toISOString().slice(0, 10) }, today(), await rulesNow(REMINDER_RULES)) : null
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, leftPesewas: ENDED.includes(b.status) ? 0 : left, transferredPesewas: got.transfers, overdue: !ENDED.includes(b.status) && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D292), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, leftPesewas: ENDED.includes(b.status) ? 0 : left, transferredPesewas: got.transfers, overdue: !ENDED.includes(b.status) && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D286), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

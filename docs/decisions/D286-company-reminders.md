@@ -1,4 +1,4 @@
-## 2026-12-24 — D292: A company with a booking on credit is reminded by email a week before its due day and the day after, once each
+## 2026-12-24 — D286: A company with a booking on credit is reminded by email a week before its due day and the day after, once each
 
 - **Decision (#633):** while money is left on a booking on credit (D254), its invoice goes again to the company's billing email, by itself:
 
