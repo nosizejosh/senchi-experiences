@@ -380,7 +380,7 @@ try {
   check(surpriseSv.surprise?.hasPhone === true && surpriseSv.locked === false && surpriseSv.stops.length === stops.length && surpriseSv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
   check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseYaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
   r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })
-  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the text, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
+  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the message, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
   const codesBefore = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
   r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900232', group: surpriseGroup })
   const codesAfter = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
