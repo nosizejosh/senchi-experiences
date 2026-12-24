@@ -272,6 +272,26 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** The move: "This booking is on credit with its company, so its day can't change here. Cancel it and book the new day, or ask 82Brands." The company: "This booking is on credit with its company, so the company can't change." The second booking: "The invoice in force says GH₵15,840.00, not the booking's GH₵…: issue it again first."
 
+### F10. A reminder a week before · 5 min · sysadmin
+**Steps:** With an address of your own that gets mail from staging (yours, on the allowlist) as the test company's billing email, take a booking on credit with money left. In staging's Supabase table editor set its `credit_due_on` and `balance_due_date` to 7 days from today and `on_credit_at` to yesterday. Wait two minutes (after 08:00 Ghana time). Then wait two more.
+
+**Expected:** One email: "Invoice INV-… is due on <that day>", with what is left, the pay link and the PDF attached, and no guest's name. No second one. The Company card says "Reminder before the due day emailed <today>." and the history has **Company reminded**.
+
+### F11. The day after · 3 min · sysadmin
+**Steps:** On the same booking set `credit_due_on` and `balance_due_date` to yesterday. Wait two minutes. Then record the rest as a bank transfer (F6) and set the days 7 days ahead on another paid booking on credit.
+
+**Expected:** One email: "Invoice INV-… was due on <yesterday>", saying the full payment isn't in yet. Nothing for the paid booking.
+
+### F12. No billing email · 4 min · sysadmin
+**Steps:** Take the billing email off the test company. On another booking on credit with money left, set the days as in F10 and wait two minutes. Open the booking.
+
+**Expected:** No email. The Company card says "Reminder before the due day not sent: the company has no billing email." Add the address again: the reminder goes within the hour.
+
+### F13. Put on credit late · 4 min · sysadmin
+**Steps:** On another booking on credit with money left, set its due day (`credit_due_on` and `balance_due_date`) to 2 days from today and `on_credit_at` to yesterday, in staging's Supabase table editor. After 08:00, wait two minutes and open the booking.
+
+**Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
@@ -323,7 +343,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H3. The company's prices in the planner · 5 min · guest
 **Steps:** Tap **Start planning**, plan a day for 2 with the Volta cruise and another stop not on the card, on a day in the card's dates.
 
-**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add still shows usual prices (#641). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
+**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add shows the same prices (H8). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
 
 ### H4. Book it · 5 min · sysadmin
 **Steps:** Book the day from H3 (booking is open to sys-admins before launch), then open it in the back office and the company's page.
@@ -343,21 +363,31 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H7. The link ends while booking · 4 min · sysadmin
 **Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
 
-**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name. Close the sheet instead of booking: the swap list shows usual prices too, with no mark.
+
+### H8. The company's prices in the lists · 5 min · guest
+**Steps:** The cruise must be **Published** in Senchi Retreat's catalogue (ask a sys-admin if it's a draft: drafts are never in these lists). On the phone with the live link, plan an **Anniversary or birthday** for 2 in the card's dates, tap an activity and look under **Or swap for**. Then open the ideas (Keep or skip) and tap **see them all as a list**. Then move the plan to a day after the card's last day and look at both again. Then tap "Stop using this link" on the link's page and look once more.
+
+**Expected:** In the card's dates the cruise says "GH₵367 a person (your company's price)" in both places; a stop not on the card has its usual price and no mark. After the card's last day, and once the link is no longer used: the usual price, no mark. The total agrees with the list each time.
+
+### H9. A stay on the card · 5 min · sysadmin
+**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
+
+**Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
 
 ## I. The bounds of companies and credit
 
-The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered but not raised past today's numbers. Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).
+The bounds of what each company and team trip can be given are settings in System → Bookings (#663, D273): a company's allowance and a team's budget, a rate card's length, credit's terms and limits. A change applies to the next save, never to what's already granted, and each can be lowered, or raised to a fixed most (#687, D289). Signed in as Josh (a sys-admin with two-step sign-in on). Expected results were worked out by running the code (`scripts/company-rules-check.mjs`, `tests/unit/booking/company-rules.test.ts` and the production build, 20 Dec 2026). Some tests set things up before I3 (I4's allowance, I6's credit, I7's budget). Put the defaults back at the end (I8).
 
 ### I1. See the bounds · 2 min · sysadmin
 **Steps:** Open **System → Bookings** and scroll to **Companies and credit**.
 
-**Expected:** Six fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**. The intro says a change applies the next time a company, card or budget is saved, and that each can be set lower, not higher.
+**Expected:** Seven fields, as built: a company's allowance or a team's budget from **GH₵1** up to **GH₵1,000,000**; a rate card runs at most **12 months**; credit's longest terms **60 days**; a credit limit from **GH₵1** up to **GH₵1,000,000**; when a booking on credit is cancelled, **Finance invoices the charge and pays transfers back by hand**. The intro says a change applies the next time a company, card or budget is saved, and "Raise one only when a company asks for more".
 
-### I2. Nothing past today's numbers · 3 min · sysadmin
-**Steps:** On the card, set the rate card to **13** months and save with a reason. Then put it back to 12, set credit's longest terms to **61** days and save.
+### I2. Nothing past the most allowed · 3 min · sysadmin
+**Steps:** On the card, set the rate card to **25** months and save with a reason. Then put it back to 12, set credit's longest terms to **121** days and save.
 
-**Expected:** Neither saves. The first says "A rate card runs at most: a whole number from 1 month to 12 months."; the second "Credit's longest terms, after the trip: a whole number from 7 days to 60 days."
+**Expected:** Neither saves. The first says "A rate card runs at most: a whole number from 1 month to 24 months."; the second "Credit's longest terms, after the trip: a whole number from 7 days to 120 days."
 
 ### I3. Tighten them · 4 min · sysadmin
 **Steps:** Before this, give the test company a **Team allowance per person** of **10** (**Change** under Details) and save it. Then on the card set: allowance and budget from **GH₵50** up to **GH₵20,000**, rate card **6** months, credit **30** days, credit limit from **GH₵100** up to **GH₵100,000**. Save with the reason "Test I3".
@@ -391,3 +421,67 @@ The bounds of what each company and team trip can be given are settings in Syste
 **Steps:** On the card, set each field back to I1's numbers (GH₵1, GH₵1,000,000, 12, 60, GH₵1, GH₵1,000,000) and save with a reason. Then take the test company's credit off (**No credit**) if F's tests come later.
 
 **Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
+
+### I9. Raise them · 6 min · sysadmin
+**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029.
+
+**Expected:** The review lists the four changes. Everything saves: 120 days after the trip, up to GH₵1,500,000.00; GH₵2,000,000 a person; the two-year card. The credit hint says "1 to 120".
+
+### I10. Lowered again, it keeps what it has · 4 min · sysadmin
+**Steps:** Set the four fields back to I1's numbers and save. Wait 15 seconds. On the same company change only its TIN and save; change only the two-year card's note and save; then try credit of **90** days.
+
+**Expected:** The TIN and the note save, with the GH₵2,000,000, the two years and the 120 days as they were. The 90 days are refused: "Net days from 1 to 60 after the trip".
+
+## J. Cancelling a booking on credit
+
+What a company owes when a booking on credit is cancelled (#632, D287). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
+
+### J1. By hand, the default · 4 min · sysadmin
+**Steps:** System → Bookings, **Companies and credit**: check **When a booking on credit is cancelled**. Open the booking, **Cancel the booking**, **The guest asked to cancel**, read the window, then confirm.
+
+**Expected:** The setting says "Finance invoices the charge and pays transfers back by hand". The window: "Refund GH₵0.00 · kept GH₵0.00" and "On credit, settled by hand: the terms keep GH₵7,920.00. Finance invoices the GH₵7,920.00 not paid yet." After: **Cancelled**; the invoice says **Booking ended**; no new invoice.
+
+### J2. Switch it on · 2 min · sysadmin
+**Steps:** Set it to **Invoice the charge, and list what to pay back by bank**, with a reason.
+
+**Expected:** Saved, with the change in its history. Refused without two-step sign-in or without a reason.
+
+### J3. Nothing paid · 5 min · sysadmin
+**Steps:** On a fresh booking, open the cancel window, read it, and confirm. Open the new invoice and the company's page.
+
+**Expected:** The window: "The company is charged GH₵7,920.00", "A new invoice replaces the one for the trip: GH₵7,920.00 left to pay by <30 days from today>." After: the new invoice is **Unpaid**, GH₵7,920.00; the old one is **Void**, "Replaced: the booking was cancelled." The PDF has one line, **Cancellation charge**, the due day and the pay link. The company's **Credit** card owes GH₵7,920.00.
+
+### J4. The company pays it · 6 min · guest
+**Steps:** Record a bank transfer of GH₵2,000 on it (Josh). Open the booking's own link on a phone and pay with a Paystack test card.
+
+**Expected:** The page says **Cancelled**, "Pay the cancellation charge by <day>", "The booking terms keep GH₵7,920; GH₵5,920 is left to pay." and **Pay the charge, GH₵5,920**, with no gift card. After paying: "The cancellation charge, GH₵7,920, is paid. Nothing more is due." The invoice is **Paid**; the booking is still **Cancelled**.
+
+### J5. More came in than the charge · 6 min · sysadmin
+**Steps:** On a fresh booking, record a transfer of GH₵10,000 and pay the other GH₵5,840 by the link. Cancel it as the guest asked.
+
+**Expected:** The window: charged GH₵7,920.00, "paid from what is in", "GH₵5,840.00 goes back through Paystack." and "GH₵2,080.00 of its bank transfers is to be paid back from 82Brands' account." After: the refund starts, the charge's invoice is **Paid**, the Company card says "GH₵2,080.00 to pay back to Test Company Ltd by bank.", and System → Payments lists it under what needs you.
+
+### J6. Record the payback · 4 min · sysadmin
+**Steps:** On J5's card, type GH₵2,081 and record it; then GH₵2,080, today, "GCB OUT 1", ticked. Then **Reverse** it with a reason. Then record it again.
+
+**Expected:** The first: "That is more than is to be paid back (GH₵2,080.00)." The second: **Payback recorded**, listed as "Paid back by bank GCB OUT 1" with −GH₵2,080.00. Reversed: GH₵2,080.00 to pay back again. The history has each step, and once it has all gone back System → Payments no longer lists it.
+
+### J7. A full refund · 4 min · sysadmin
+**Steps:** On a fresh booking with a transfer of GH₵5,000 recorded, cancel with **Full refund** and a reason. Record the GH₵5,000 paid back.
+
+**Expected:** "Nothing is charged", "The trip's invoice becomes void." After: the invoice is **Void**, GH₵5,000.00 to pay back; once recorded, the booking is **Refunded**.
+
+### J8. A host's owner · 3 min · backoffice
+**Steps:** As Senchi Retreat's owner (not a sys-admin), open J5's booking before the payback is recorded.
+
+**Expected:** The card says how much is to be paid back; there is no form to record it.
+
+### J9. Put it back · 1 min · sysadmin
+**Steps:** Set the setting back to **Finance invoices the charge and pays transfers back by hand**.
+
+**Expected:** Saved. The bookings cancelled in J3 to J7 keep their charges and invoices.
+
+### J10. A transfer that arrives late · 5 min · sysadmin
+**Steps:** With the setting on, cancel a fresh booking as the guest asked, with nothing recorded. Then record a transfer of GH₵15,840 that reached the account the day before.
+
+**Expected:** Recorded. The charge's invoice is **Paid**, and GH₵7,920.00 is to pay back by bank.

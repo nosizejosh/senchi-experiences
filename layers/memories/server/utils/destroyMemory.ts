@@ -16,7 +16,7 @@ import { mayDestroy, type DestroyBy } from '../../shared/utils/memories'
  * Who may: the member who added it, an organiser of the album, a sys-admin
  * removing it for abuse (D208, through System, never seeing it), a sys-admin
  * forgetting the guest who added it (D259), the photographer taking back
- * their own set's item (#587, D208), or the nightly job at 13 months. The audit row has ids and who did it, never the
+ * their own set's item (#587, D208), or the nightly job at 13 months (by default). The audit row has ids and who did it, never the
  * photo, its name or a person's name.
  */
 export class MemoryRefused extends Error {

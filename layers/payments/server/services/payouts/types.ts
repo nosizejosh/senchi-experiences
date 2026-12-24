@@ -80,6 +80,8 @@ export interface PayoutAdapter {
   /** Provider-compatible, unique reference seeded from our payout id. */
   generateReference(seed: string): string
   createRecipient(input: CreateRecipientInput): Promise<CreateRecipientResult>
+  /** The same account as a subaccount a guest's payment can be split to (#67, D290); undefined where the provider has no split */
+  createSubaccount?(input: CreateRecipientInput & { businessName: string }): Promise<{ subaccountCode: string }>
   disburse(input: DisburseInput): Promise<DisburseResult>
   /**
    * Approve a transfer held for an OTP (D25). Paystack holds API transfers with

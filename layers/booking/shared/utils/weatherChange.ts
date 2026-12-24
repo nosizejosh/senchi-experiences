@@ -41,12 +41,12 @@ export function cantChange(o: {
   over: boolean
   openChange: boolean
   moveWaiting: boolean
-  /** Groups paying in shares are offered changes (System → Weather; off until #642) */
+  /** Groups paying in shares are offered changes (System → Weather, #642, D288; not by default) */
   sharesOn?: boolean
 }): string | null {
   if (o.holdLive || o.status === 'awaiting_payment') return 'Your booking is being paid right now. Try again once that\'s done.'
   if (!(CHANGE_STATUSES as readonly string[]).includes(o.status)) return 'This booking isn\'t going ahead, so nothing can change.'
-  // A group paying in shares: who pays the difference is the organiser's call, so a person arranges it (D261, for now)
+  // A group paying in shares: not offered unless System → Weather says who pays what is more (D261, #642)
   if (o.split && !o.sharesOn) return 'Your group pays in shares, so ask us and we\'ll arrange a change.'
   if (!o.outdoors || !o.over) return 'Changes are for outdoor stops whose forecast crosses the partner\'s line.'
   if (o.onDate <= o.today) return 'The day has started: ask us to change anything now.'
@@ -261,6 +261,10 @@ export function changeGuestMessage(a: {
   answer?: 'yes' | 'no'
   payPesewas: number
   backPesewas: number
+  /** Paid in shares (#642, D288): money back goes to each payer */
+  shared?: boolean
+  /** Each payer pays their part (#642): the organiser's own */
+  group?: { yourPesewas: number, youPaid: boolean } | null
   holdUntil?: Date | null
   endedReason?: string | null
   link: string
@@ -290,6 +294,12 @@ export function changeGuestMessage(a: {
       sms = `${a.appName}: ${a.supplier ?? 'A partner'} can't do it; ${kept}. Nothing charged.`
       break
     case 'held':
+      if (a.group) {
+        subject = `Held until ${until}: ${a.group.yourPesewas ? `pay your part, ${ghCedis(a.group.yourPesewas)}` : 'the others pay their parts'}`
+        line = `Everyone said yes to ${what}. It's held until ${until}, for ${ghCedis(a.payPesewas)} more in all, and each of you pays a part by your share.${a.group.yourPesewas ? ` Yours is ${ghCedis(a.group.yourPesewas)}: pay it on your booking page, where you can also pay for anyone who hasn't.` : ''} I've told the others theirs. If a part is missing by then, ${kept} and every part paid goes back in full.`
+        sms = `${a.appName}: yes to ${what}. ${a.group.yourPesewas ? `Pay your part, ${ghCedis(a.group.yourPesewas)},` : 'The others pay their parts'} by ${until} to keep it.`
+        break
+      }
       subject = `Held for you until ${until}: pay ${ghCedis(a.payPesewas)} to keep it`
       line = `Everyone said yes to ${what}. It's held for you until ${until}: pay ${ghCedis(a.payPesewas)} on your booking page to keep it. Not paid by then? ${kept}, nothing is charged, and the places go back.`
       sms = `${a.appName}: yes to ${what}. Pay ${ghCedis(a.payPesewas)} by ${until} to keep it.`
@@ -297,25 +307,25 @@ export function changeGuestMessage(a: {
     case 'applied':
       subject = `Changed: ${what}`
       line = a.backPesewas > 0
-        ? `Done: ${what}. ${ghCedis(a.backPesewas)} goes back to you by the terms; I'll tell you when it's on its way.`
+        ? `Done: ${what}. ${ghCedis(a.backPesewas)} goes back ${a.shared ? 'to your group by the terms, to each by their share and how they paid' : 'to you by the terms'}; I'll tell you when it's on its way.`
         : `Done: ${what}. Your booking page shows the new plan.`
-      sms = `${a.appName}: done, ${what}.${a.backPesewas > 0 ? ` ${ghCedis(a.backPesewas)} back to you.` : ''}`
+      sms = `${a.appName}: done, ${what}.${a.backPesewas > 0 ? ` ${ghCedis(a.backPesewas)} back to ${a.shared ? 'your group' : 'you'}.` : ''}`
       break
     case 'ended':
       subject = kept
       line = a.endedReason === 'unpaid'
-        ? `The time to pay ran out, so ${kept}. Nothing was charged and the places went back.`
+        ? a.group ? `Not every part came in time, so ${kept}. The places went back, and everyone who paid their part gets it back in full.` : `The time to pay ran out, so ${kept}. Nothing was charged and the places went back.`
         : a.endedReason === 'day_started'
           ? `The day came before everyone could answer, so ${kept}. Nothing was charged.`
           : a.endedReason === 'booking_ended'
-            ? `Your booking has ended, so this change won't happen. Nothing was charged for it.`
-            : `The places went before everyone answered, so ${kept}. Nothing was charged.`
-      sms = `${a.appName}: ${kept}; nothing charged.`
+            ? `Your booking has ended, so this change won't happen. ${a.group ? 'Any part paid for it goes back in full.' : 'Nothing was charged for it.'}`
+            : a.group ? `The places went before the last part was in, so ${kept}. Everyone who paid their part gets it back in full.` : `The places went before everyone answered, so ${kept}. Nothing was charged.`
+      sms = `${a.appName}: ${kept}; ${a.group ? 'any part paid goes back' : 'nothing charged'}.`
       break
     default:
-      subject = `${ghCedis(a.backPesewas)} on its way back to you`
-      line = `${ghCedis(a.backPesewas)} is on its way back to how you paid, for ${what}. It usually takes 1 to 3 days.`
-      sms = `${a.appName}: ${ghCedis(a.backPesewas)} on its way back to you.`
+      subject = `${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}`
+      line = `${ghCedis(a.backPesewas)} is on its way back to how ${a.shared ? 'each of you' : 'you'} paid, for ${what}. It usually takes 1 to 3 days.`
+      sms = `${a.appName}: ${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}.`
   }
   return {
     subject,
@@ -324,13 +334,44 @@ export function changeGuestMessage(a: {
   }
 }
 
+/**
+ * What everyone but the organiser is told when a change waits for each
+ * payer's part (#642, D288): what it is, theirs, by when, and what happens if
+ * a part is missing. The link is the group's plan, where they pay it.
+ */
+export function changePartMessage(a: { change: ChangeSummary, firstName: string | null, payPesewas: number, holdUntil: Date, link: string, appName: string }): { subject: string, text: string, sms: string } {
+  const until = a.holdUntil.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
+  const what = changeWords(a.change)
+  return {
+    subject: `Your part of a weather change: ${ghCedis(a.payPesewas)} by ${until}`,
+    text: [
+      `Hello${a.firstName ? ` ${a.firstName}` : ''},`, '',
+      `Because of the weather, your group's organiser asked for ${what}, and everyone who runs it said yes. It costs more, and each of you pays a part by your share: yours is ${ghCedis(a.payPesewas)}, by ${until}.`, '',
+      'If a part is missing by then, nothing changes and every part paid goes back in full.', '',
+      `Pay it on your group's plan: ${a.link}`, '', a.appName
+    ].join('\n'),
+    sms: `${a.appName}: weather change for your trip: ${what}. Your part is ${ghCedis(a.payPesewas)} by ${until}, or nothing changes. ${a.link}`
+  }
+}
+
 /** A weather change as the guest's booking page gets it: no partner ids or rates */
-export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, suppliers: Array<{ name: string, role: string, answer: string | null }> }
+export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D288) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
 /** The priced choices for one stop, as the booking page gets them */
 export interface GuestOffers {
   why: string | null
-  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, suppliers: string[] } | null
+  /** A booking paid in shares (#642, D288): who pays what is more; null for any other */
+  shares?: 'organiser' | 'everyone' | null
+  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, suppliers: string[] } | null
   nextDayWhy: string | null
-  swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, supplier: string }>
+  swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
+}
+
+/** Who pays what a choice adds, or gets what it saves, after "GH₵120 more" (#642, D288 for a booking paid in shares) */
+export function whoPaysWords(o: { differencePesewas: number, yourPartPesewas?: number | null }, shares: GuestOffers['shares']): string {
+  if (o.differencePesewas > 0) {
+    if (shares === 'everyone') return ` · each of you pays a part once they say yes${o.yourPartPesewas ? `; yours is ${ghCedis(o.yourPartPesewas)}` : ''}`
+    return ' · you pay it once they say yes'
+  }
+  return o.differencePesewas < 0 && shares ? ' · back to each of you by your share' : ''
 }
 

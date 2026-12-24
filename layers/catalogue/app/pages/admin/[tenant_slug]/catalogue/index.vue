@@ -48,6 +48,8 @@ const isSysAdmin = computed(() => (user.value as any)?.role === 'sys-admin')
 const tab = ref((route.query.tab as string) || 'products')
 const { data: products, refresh: refreshProducts, error: productsError } = await useFetch<{ canEdit: boolean, products: ProductRow[] }>(() => `/api/host/${slug.value}/products`)
 const { data: partners, refresh: refreshPartners } = await useFetch<{ canEdit: boolean, partners: PartnerRow[] }>(() => `/api/host/${slug.value}/partners`)
+// What partners sent and wait for an answer on (#138); the tab itself loads them again
+const { data: sent, refresh: refreshSent } = await useFetch<{ listings: { id: string }[] }>(() => `/api/host/${slug.value}/listings`)
 const canEdit = computed(() => !!products.value?.canEdit)
 
 const search = ref('')
@@ -179,7 +181,8 @@ async function createPartner() {
 
 const tabs = computed(() => [
   { label: `Products (${products.value?.products.length ?? 0})`, value: 'products', slot: 'products' as const },
-  { label: `Partners (${partners.value?.partners.length ?? 0})`, value: 'partners', slot: 'partners' as const }
+  { label: `Partners (${partners.value?.partners.length ?? 0})`, value: 'partners', slot: 'partners' as const },
+  { label: `From partners (${sent.value?.listings.length ?? 0})`, value: 'listings', slot: 'listings' as const }
 ])
 watch(tab, t => navigateTo({ query: { ...route.query, tab: t } }, { replace: true }))
 onMounted(() => {
@@ -208,7 +211,7 @@ onMounted(() => {
         You can view the catalogue. Owners and admins of this organisation can change it.
       </p>
 
-      <UTabs v-model="tab" :items="tabs" :content="false" class="mb-4" />
+      <UTabs v-model="tab" :items="tabs" :content="false" :ui="{ trigger: 'px-1.5 sm:px-3', label: 'text-xs sm:text-sm' }" class="mb-4" />
 
       <div v-if="tab === 'products'" class="space-y-3">
         <div class="flex flex-wrap gap-2">
@@ -225,6 +228,8 @@ onMounted(() => {
           Guest price = partner rate plus markup, with Paystack's fee built in (System → Payments), rounded up to the cedi. A product shows to guests only once it is published.
         </p>
       </div>
+
+      <HostListings v-else-if="tab === 'listings'" :slug="slug" @changed="() => { refreshSent(); refreshProducts() }" />
 
       <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <NuxtLink
