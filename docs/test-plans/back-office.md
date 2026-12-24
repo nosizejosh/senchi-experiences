@@ -769,3 +769,18 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
+
+## O. Partner types for add-ons (#94)
+
+### O1. Add a partner of each new type · 5 min · sysadmin
+**Steps:** Catalogue → **Partners** → **+ Partner**. Add "Test Lens" with **Type** Photographer, then "Test Print" (Branded banner), "Test Trays" (Food trays) and "Test Wash" (Laundry).
+**Expected:** **Type** lists, in order: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry, Other. Each partner opens on its own page with that type, and the Partners tab shows it under the name (Photographer, Branded banner, Food trays, Laundry).
+
+### O2. Change a partner's type · 3 min · backoffice
+**Steps:** Open a partner, note its **Type**, choose **Food trays** and **Save**. Reload. Then put the type back and **Save**.
+**Expected:** after the reload it says Food trays, on the page and on the Partners tab; after putting it back, the old type.
+
+### O3. Guests see a new partner only with something published · 4 min · guest
+**Steps:** With "Test Lens" from O1 (nothing published), open /partners/test-lens and then /experiences, signed out. Open Romantic weekend and go through its plan.
+**Expected:** /partners/test-lens is a 404, Test Lens is listed nowhere, and the plan offers no photographer.
+

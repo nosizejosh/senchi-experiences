@@ -10,3 +10,10 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**More kinds of partner** <!-- for: tester, host -->
+
+- When you add or edit a partner in Catalogue, **Type** now offers Photographer, Branded banner, Food trays and Laundry, for the occasions' add-ons.
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): O (new)
+

@@ -92,7 +92,7 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 | Simple decorated set-up | Lodge (to be chosen) | GH₵1,200 | `senchi-brief.md` ("from") |
 | Celebration cake, group transfer, venue transport, lodge night with breakfast, resort day pass with lunch | — | Quoted | No public price |
 
-Three partners are placeholders (`placeholder: true`: driver, lodge, resort day pass) until Build and Operations signs them. Rename them in the admin when they are chosen. The add-ons photographer, branded banner, food trays and laundry have no partner yet (#94). Theme pages must hide them until one is signed.
+Three partners are placeholders (`placeholder: true`: driver, lodge, resort day pass) until Build and Operations signs them. Rename them in the admin when they are chosen. The add-ons photographer, branded banner, food trays and laundry have no partner yet (#94): each has a partner type for when one signs (`PARTNER_TYPES` in `layers/catalogue/shared/utils/partnerTypes.ts`, mirrored by `partner_profile_type_check`, D285). Guests see nothing of them until a product is published: theme pages show the bundle's stops, never the add-on list, and the planner offers only published products.
 
 **Tests:** `tests/unit/seeds/catalogue.test.ts` checks the shapes; the PRD and D14 terms; that no preset refunds more than the D9 scale lets us recover, at any notice from 0 to 60 days; that cruise products need the licence; and that every bundle item, add-on and preset a theme names exists.
 
