@@ -1334,6 +1334,7 @@ jobs:
           export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
           [ -n "$BOOKING" ]
+          [ -s .in-stay-page ] || { echo "::error::no .in-stay-page: the flat's card wasn't checked"; exit 1; }
 
       - name: Accessibility gate, the back office signed in (#471)
         # Every host and System page as the sys-admin, at 390 and 1280 px, then partner mode as a partner's owner (#592),
@@ -1411,6 +1412,7 @@ jobs:
           export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM $INSTAY"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
+          [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
 
       - name: Lighthouse numbers per page
         if: always() && matrix.group == 'lighthouse'

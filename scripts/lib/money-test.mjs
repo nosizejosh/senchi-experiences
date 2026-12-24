@@ -61,6 +61,8 @@ export async function fakePaystack(sk) {
         const b = JSON.parse(body)
         const id = state.nextId++
         state.refunds.push({ id, transaction: b.transaction, amount: b.amount })
+        // Taken, but the answer never arrives (#66)
+        if (state.refundLost) return req.socket.destroy()
         return send(200, { status: true, message: 'Refund has been queued', data: { id, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {

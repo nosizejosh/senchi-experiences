@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { clampTap, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
+import { clampTap, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, onDay, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
 
 // #66, D284 to D287
 const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
@@ -65,6 +65,17 @@ describe('the host\'s Today', () => {
     expect([r.fresh, r.next, r.tomorrow, r.done].map(l => l.map(x => x.key))).toEqual([['ia'], ['al', 'ic'], ['ib'], ['id']])
     expect(r.owed.map(i => i.id)).toEqual(['e'])
   })
+  it('keeps an order for a later day in sight once it is seen', () => {
+    expect(hostRows(day([item({ status: 'seen', date: '2026-12-27' })])).later.map(x => x.key)).toEqual(['ia'])
+  })
+  it('works tomorrow from what was kept, when midnight passes with no signal', () => {
+    const kept = day([item({ status: 'seen' })])
+    expect(hostRows(kept).tomorrow.map(r => r.key)).toEqual(['ia'])
+    const r = hostRows(onDay(kept, '2026-12-25'))
+    expect([r.next.map(x => x.key), r.next[0]!.tap!.kind]).toEqual([['ia'], 'on_way'])
+    // A phone whose clock is behind never goes back
+    expect(onDay(kept, '2020-01-01').today).toBe('2026-12-24')
+  })
   it('shows a phone\'s own waiting taps at once, without changing the kept copy', () => {
     const kept = day([item({})])
     const now = withTaps(kept, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:10:00.000Z' }, { id: '2', kind: 'arrived', line: 'l', at: '2026-12-24T14:05:00.000Z' }])
@@ -79,6 +90,9 @@ describe('what the guest reads', () => {
   it('asks them to ask a person once nobody has seen it for the setting\'s minutes', () => {
     expect(guestItemWords({ ...i, status: 'new' }, o).askPerson).toBe(true)
     expect(guestItemWords({ ...i, status: 'new' }, { ...o, unseenMinutes: 30 })).toMatchObject({ askPerson: false, line: 'Not seen yet. If it\'s still like this at 09:30, ask a person.' })
+  })
+  it('says a cancelled booking\'s orders went with it, not that the host is still being told', () => {
+    expect(guestItemWords({ ...i, status: 'new' }, { ...o, ended: true }).title).toBe('Cancelled with your booking')
   })
   it('never says money was sent back before it was', () => {
     expect(guestItemWords({ ...i, status: 'cant', cantReason: 'cook' }, o).line).toMatch(/is coming back to you; your host is sending it/)

@@ -255,6 +255,9 @@ try {
     await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
     await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
   }
+  // Its copy has what they ordered in the flat and when they came and went (#66)
+  r = await admin('POST', '/api/admin/guests/export', { q: PHONE })
+  check(r.json.bookings.every(b => b.role !== 'organiser' || (Array.isArray(b.orderedInTheFlat) && Array.isArray(b.arrivedAndLeft))), 'their copy has a place for orders in the flat, and for arriving and leaving')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 1, signups: 1 } })
   check(r.status === 409 && /changed/.test(r.text), `what matches changed: refused (${r.status})`)
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])

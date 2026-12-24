@@ -84,8 +84,8 @@ try {
   if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
   // Two flats and a menu of this run's own, so the seeds and other checks are untouched
   const product = async (slug, o) => {
-    const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, notice_hours, min_guests, max_guests, in_stay, status, rate_in_writing, terms_on_file, tested_on)
-      VALUES (gen_random_uuid(), $1, $1, $2, $3, $4, $5, $6, $6, $7, $8, 1, $9, $10, 'published', true, true, current_date) RETURNING id`, [host, slug, o.kind, o.name, o.basis, o.price, o.mode ?? 'instant', o.notice ?? 0, o.max ?? null, o.inStay ?? 'no'])
+    const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, notice_hours, min_guests, max_guests, in_stay, status, rate_in_writing, terms_on_file, tested_on, partnership_id)
+      VALUES (gen_random_uuid(), $1, $11, $2, $3, $4, $5, $6, $6, $7, $8, 1, $9, $10, 'published', true, true, current_date, $12) RETURNING id`, [host, slug, o.kind, o.name, o.basis, o.price, o.mode ?? 'instant', o.notice ?? 0, o.max ?? null, o.inStay ?? 'no', o.partner?.org ?? host, o.partner?.id ?? null])
     made.products.push(id)
     if (o.times) await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host, id, o.times, o.places])
     return id
@@ -96,6 +96,10 @@ try {
   const breakfast = await product(S.breakfast, { kind: 'meal', name: 'Check breakfast', basis: 'per_person', price: 15000, inStay: 'only', times: ['08:30'], places: 3 })
   const cake = await product(S.cake, { kind: 'add_on', name: 'Check cake', basis: 'group', price: 20000, inStay: 'also' })
   await product(S.asked, { kind: 'meal', name: 'Check asked', basis: 'per_person', price: 9000, mode: 'on_request', inStay: 'also' })
+  // A partner's trip, for what its partner is told
+  const partner = await one(`SELECT p.id, p.partner_organization_id AS org FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'dodi-world'`, [host])
+  S.boat = `check-boat-${suffix}`
+  if (!keep) await product(S.boat, { kind: 'experience', name: 'Check boat', basis: 'group', price: 40000, inStay: 'also', partner })
   // For the browser check: no notice, so it works at any hour the check runs
   if (keep) {
     await product(`check-eggs-${suffix}`, { kind: 'meal', name: 'Check eggs', basis: 'per_person', price: 15000, inStay: 'only', times: ['08:30', '09:30'], places: 8 })
@@ -108,7 +112,7 @@ try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const staff = {}
-  for (const [role, org] of [['member', host], ['owner', host], ['outsider', null]]) {
+  for (const [role, org] of [['member', host], ['owner', host], ['outsider', null], ...(keep ? [['second', host]] : [])]) {
     const email = `instay-${role}-${suffix}@example.com`
     const password = `Is-${suffix}-Passw0rd!`
     r = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Ama ${role}`, role: 'user' })
@@ -121,7 +125,7 @@ try {
       made.orgs.push(into)
       await db.query(`INSERT INTO organization (id, name, slug, is_host, joined_as) VALUES ($1, $2, $3, true, 'host')`, [into, `Other host ${suffix}`, `other-host-${suffix}`])
     }
-    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), into, id, org ? role : 'owner'])
+    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), into, id, org ? (role === 'second' ? 'member' : role) : 'owner'])
     staff[role] = Object.assign(person(H), { id })
     r = await staff[role]('POST', '/api/auth/sign-in/email', { email, password }, from())
     if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
@@ -169,7 +173,7 @@ try {
   console.log('== the menu')
   const menu = async (p = pass) => (await guest('GET', `/api/in-stay/${A}/menu`, { pass: p })).json
   let m = await menu()
-  const mine = m.items.filter(i => i.product.endsWith(suffix) && !/eggs|dinner/.test(i.product))
+  const mine = m.items.filter(i => i.product.endsWith(suffix) && !/eggs|dinner|boat/.test(i.product))
   const bf = m.items.find(i => i.product === S.breakfast)
   check(mine.map(i => i.product).sort().join() === [S.breakfast, S.cake].sort().join(), `the instant things marked for it, not one that asks first (got ${mine.map(i => i.product).join()})`)
   check(m.firstName === 'Abena' && !JSON.stringify(m).includes('Instay') && !JSON.stringify(m).includes('0066') && !/net/i.test(JSON.stringify(m)), 'first name only; no phone, surname or partner rate')
@@ -225,6 +229,13 @@ try {
   let back = await refundsOf(lateOne.reference)
   check(back.length === 1 && back[0].amount_pesewas === 15000 && back[0].reason === 'late_payment', `paid after its time: refunded in full (got ${JSON.stringify(back)})`)
   check((await bk(stay.code)).total_pesewas === start.total_pesewas + 50000, 'and the booking is as it was')
+  m = await menu(); check(m.orders.find(o => o.id === lateOne.order)?.moneyBack === true, 'and the page can say all of it is on its way back')
+  // Ordered again before paying, then the first payment lands: it buys nothing twice
+  const replaced = (await order([C1], { total: 20000 })).json
+  const newer = (await order([{ ...C1, date: plus(1) }], { total: 20000 })).json
+  await paid(replaced.reference, 20000)
+  back = await refundsOf(replaced.reference); check(back.length === 1 && back[0].amount_pesewas === 20000 && (await bk(stay.code)).total_pesewas === start.total_pesewas + 50000, `an order replaced by a newer one goes back when its payment lands (got ${JSON.stringify(back)})`)
+  await db.query(`UPDATE stay_order SET hold_until = now() - interval '1 minute' WHERE id = $1`, [newer.order])
   // Paid at Paystack in time, the notice after the sweep let it go: kept, because its place is still free
   r = await order([{ ...B2, people: 1 }], { total: 15000 })
   const slow = r.json
@@ -240,6 +251,17 @@ try {
   await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, stay_order_id) VALUES (gen_random_uuid(), $1, $2, $3, 'balance', 90, $4, 50000, $5)`, [payer.organization_id, payer.booking_id, payer.payer_id, twice, first.order])
   await paid(twice, 50000)
   back = await refundsOf(twice); check(back.length === 1 && back[0].amount_pesewas === 50000, `a second payment for one order goes back (got ${JSON.stringify(back)})`)
+
+  console.log('== an order is not a stop of the trip, nor the company\'s')
+  r = await guest('POST', `/api/bookings/${stay.code}/weather`, { body: { token: stay.token, product: S.cake, day: 0, keep: true } })
+  check(r.status === 404, `the weather never moves or keeps an order (got ${r.status} ${r.json?.statusMessage})`)
+  const company = randomUUID()
+  await db.query(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, $3)`, [company, host, `In-stay company ${suffix}`])
+  await db.query(`UPDATE booking SET corporate_account_id = $1 WHERE code = $2`, [company, stay.code])
+  r = await admin('POST', `/api/host/senchi/bookings/${stay.code}/invoices`, {}, from())
+  const inv = await one(`SELECT i.total_pesewas, i.content::text AS words FROM invoice i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1`, [stay.code])
+  check(r.status === 200 && inv?.total_pesewas === start.total_pesewas && !inv.words.includes('Check cake'), `a company's invoice has the stay, not the guest's cake (got ${r.status} ${inv?.total_pesewas})`)
+  await db.query(`DELETE FROM invoice WHERE account_id = $1`, [company]); await db.query(`UPDATE booking SET corporate_account_id = NULL WHERE code = $1`, [stay.code]); await db.query(`DELETE FROM corporate_account WHERE id = $1`, [company])
 
   console.log('== a checkout is for one thing')
   // A balance still to pay that comes to the same as a weather change's own open checkout (or an order's) must not reuse it
@@ -310,6 +332,60 @@ try {
   b = await bk(stay.code); check(b.total_pesewas === start.total_pesewas + 15000, `one breakfast left on the booking (got ${JSON.stringify(b)})`)
   r = await staff.owner('POST', `/api/host/senchi/bookings/${stay.code}/move`, { date: plus(9), reason: 'In-stay check', keepPrice: true }); check(r.status === 409, `a stay with orders can't change its day (got ${r.status})`)
 
+  if (!keep) {
+    console.log('== the stay is cancelled with money still owed for an order')
+    r = await order([C1], { total: 20000 })
+    const lastOrder = r.json
+    await paid(lastOrder.reference, 20000)
+    d = await day(staff.member)
+    const owedId = d.items.find(i => i.label === 'Check cake' && i.unit === `A${suffix}` && i.status === 'new').id
+    // Two mornings in one order, and a partner's boat
+    r = await order([{ ...C1, date: plus(1) }, { ...C1, date: plus(2) }, { product: S.boat, date: plus(1), time: '', people: 2 }], { total: 80000 })
+    check(r.status === 200 && r.json.amountPesewas === 80000, `the same thing on two days, and a boat, in one payment (got ${r.status} ${r.text.slice(0, 80)})`)
+    await paid(r.json.reference, 80000)
+    const three = (await day(staff.member)).items.filter(i => i.status === 'new' && i.unit === `A${suffix}` && !(i.id === owedId))
+    const boat = three.find(i => i.label === 'Check boat').id
+    const told = action => one(`SELECT count(*)::int AS n FROM audit_log WHERE action = $1 AND target_id = $2`, [action, stay.code])
+    for (let i = 0; i < 90 && !(await told('partner.in_stay_told')).n; i++) await sleep(1000)
+    check((await told('partner.in_stay_told')).n === 1, 'its partner is told')
+    r = await staff.member('POST', `${HD}/items/${boat}/cant`, { reason: 'other', confirm: true })
+    check(r.status === 200 && (await told('partner.in_stay_off')).n === 1, `and told not to come when the host calls it off (got ${r.status})`)
+    // Paystack takes a refund but its answer is lost: never sent twice
+    paystack.state.refundLost = true
+    const asked = paystack.state.refunds.length
+    r = await staff.owner('POST', `${HD}/items/${boat}/refund`, { confirm: true }); check(r.status === 502, `no clear answer from Paystack (got ${r.status})`)
+    paystack.state.refundLost = false
+    r = await staff.owner('POST', `${HD}/items/${boat}/refund`, { confirm: true }); check(r.status === 409 && paystack.state.refunds.length - asked <= 2, `it isn't sent again (got ${r.status}; ${paystack.state.refunds.length - asked} asked)`)
+    check((await one(`SELECT r.status FROM stay_order_item i JOIN payment_refund r ON r.id = i.refund_id WHERE i.id = $1`, [boat])).status === 'pending', 'its money stays counted as going back')
+    // One already on a partner's payout
+    const cakeTomorrow = three.find(i => i.label === 'Check cake').id
+    const po = randomUUID()
+    await db.query(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, status, amount_pesewas, method, reference, paid_at) VALUES ($1, $2, $3, $4, current_date, 'paid', 100, 'manual', 'x', now())`, [po, host, partner.org, `PO-IS-${suffix}`])
+    await db.query(`INSERT INTO payout_item (id, organization_id, payout_id, booking_line_id, booking_code, label, on_date, kind, units, unit_net_pesewas, amount_pesewas) SELECT gen_random_uuid(), $1, $2, booking_line_id, 'x', label, on_date, 'delivered', 1, 100, 100 FROM stay_order_item WHERE id = $3`, [host, po, cakeTomorrow])
+    r = await staff.owner('POST', `${HD}/items/${cakeTomorrow}/cant`, { reason: 'other', confirm: true }); check(r.status === 409, `one whose partner's payout is made up can't be refused (got ${r.status} ${r.json?.statusMessage})`)
+    await db.query(`DELETE FROM payout_item WHERE payout_id = $1`, [po]); await db.query(`DELETE FROM payout WHERE id = $1`, [po])
+    // Its refund is refused by Paystack later: owed again, and the guest isn't told it was sent
+    r = await staff.owner('POST', `${HD}/items/${owedId}/cant`, { reason: 'stock', confirm: true })
+    const sent = await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])
+    const refundRow = await one(`SELECT paystack_refund_id FROM payment_refund WHERE id = $1`, [sent.refund_id])
+    await notify(H, sk, 'refund.failed', { id: Number(refundRow.paystack_refund_id), amount: 20000, currency: 'GHS', status: 'failed', transaction_reference: lastOrder.reference })
+    for (let i = 0; i < 40 && (await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])).refund_id; i++) await sleep(250)
+    m = await menu(); const again = m.orders.flatMap(o => o.items).find(i => i.id === owedId)
+    check(again.refundSent === false && /your host is sending it/.test(again.line), `Paystack couldn't send it: owed again (got ${again.line})`)
+    await db.query(`UPDATE booking SET status = 'completed' WHERE code = $1`, [stay.code])
+    let t = (await staff.owner('GET', '/api/host/senchi/today')).json.orders.find(o => o.item === owedId); check(t?.owed, 'the stay is over: Today still asks for it')
+    await db.query(`UPDATE booking SET status = 'paid' WHERE code = $1`, [stay.code])
+    const had = (await one(`SELECT coalesce(sum(r.amount_pesewas), 0)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status <> 'failed'`, [stay.code])).n
+    const paidIn = (await one(`SELECT sum(p.amount_pesewas)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'`, [stay.code])).n
+    r = await staff.owner('GET', `/api/host/senchi/bookings/${stay.code}/cancel?why=full_refund`)
+    r = await staff.owner('POST', `/api/host/senchi/bookings/${stay.code}/cancel`, { why: 'full_refund', expectRefundPesewas: paidIn - had, reason: 'In-stay check' }); check(r.status === 200, `cancelled with a full refund of what's left, GH₵${(paidIn - had) / 100} (got ${r.status} ${r.text.slice(0, 160)})`)
+    r = await staff.owner('POST', `${HD}/items/${owedId}/refund`, { confirm: true }); check(r.status === 409, `the order's money can't be sent a second time (got ${r.status})`)
+    const now = (await one(`SELECT sum(r.amount_pesewas)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status <> 'failed'`, [stay.code])).n
+    check(now === paidIn, `all of it went back, once (got ${now} of ${paidIn})`)
+    check(!(await staff.owner('GET', '/api/host/senchi/today')).json.orders.some(o => o.code === stay.code), 'and Today asks for nothing more')
+    check((await one(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND status = 'open' AND dedupe_key LIKE 'in_stay_cant:%'`, [stay.code])).n === 0, 'nor does the money list')
+  }
+
   console.log('== cards and the menu')
   r = await staff.owner('GET', `${HD}/setup`); check(r.json?.flats?.find(f => f.product === flatA)?.unit.code === A, `an owner sees each flat's code (got ${r.status})`)
   r = await staff.owner('PUT', `${HD}/menu/${made.products[4]}`, { inStay: 'only' }); check(r.status === 409, `something that asks first can't go on (got ${r.status} ${r.json?.statusMessage})`)
@@ -328,12 +404,13 @@ try {
   const audits = (await db.query(`SELECT details FROM audit_log WHERE target_id = ANY($1)`, [made.codes])).rows.map(a => a.details ?? '').join('\n')
   check(!/Instay|0066|No fish/.test(audits), 'no name, number or note in the audit rows')
   const log = process.env.SERVER_LOG ?? 'server.log'
+  if (process.env.SERVER_LOG && !existsSync(log)) check(false, `${log} is missing, so the log wasn't checked`)
   if (existsSync(log)) check(!new RegExp(`Instay${suffix}|240000066|${NOTE}`).test(readFileSync(log, 'utf8')), 'nor in the server log')
   if (keep) {
     // Off sale, so no later check meets these flats on a public page; the stay in them goes on
     await db.query(`UPDATE product SET status = 'unpublished' WHERE id = ANY($1)`, [[flatA, flatB]])
     writeFileSync('.in-stay-page', `/in/${A}`)
-    writeFileSync('.in-stay-stay', JSON.stringify({ card: A, unit: `A${suffix}`, code: stay.code, token: stay.token, last4: '0066', eggs: `check-eggs-${suffix}`, dinner: `check-dinner-${suffix}`, member: { email: `instay-member-${suffix}@example.com`, password: `Is-${suffix}-Passw0rd!` } }))
+    writeFileSync('.in-stay-stay', JSON.stringify({ card: A, unit: `A${suffix}`, code: stay.code, token: stay.token, last4: '0066', eggs: `check-eggs-${suffix}`, dinner: `check-dinner-${suffix}`, second: { email: `instay-second-${suffix}@example.com`, password: `Is-${suffix}-Passw0rd!` }, member: { email: `instay-member-${suffix}@example.com`, password: `Is-${suffix}-Passw0rd!` } }))
   }
 }
 catch (e) {

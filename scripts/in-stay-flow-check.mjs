@@ -140,7 +140,17 @@ try {
   const kept = await h.evaluate(async () => ({ scopes: (await navigator.serviceWorker.getRegistrations()).map(x => new URL(x.scope).pathname).sort(), page: !!await (await caches.open('senchi-host-v1')).match(location.origin + location.pathname), guest: await caches.has('senchi-pages') && !!await (await caches.open('senchi-pages')).match(location.href) }))
   check(kept.scopes.includes('/host/') && kept.page && !kept.guest, `its own worker keeps the page; the guest app's doesn't (got ${JSON.stringify(kept)})`)
   const html = await (await c3.request.get(`${H}/host/senchi`)).text()
-  check(!html.includes('Abena'), 'the page the server sends holds no guest\'s name')
+  check(!html.includes('Abena') && !html.includes(S.member.email) && !html.includes('Ama member'), 'the page the server sends, and the phone keeps, names nobody: no guest, nor who is signed in')
+  // A newer page that arrived while the old one shows is not kept until it runs itself: its files aren't here
+  const survives = await h.evaluate(async () => {
+    const key = location.origin + location.pathname
+    await (await caches.open('senchi-host-next-v1')).put(key, new Response('<script type="module" src="/_nuxt/newer.js"></script>'))
+    const files = (await (await caches.open('senchi-host-v1')).keys()).map(r => r.url).filter(u => u.includes('/_nuxt/'))
+    ;(await navigator.serviceWorker.getRegistration('/host/')).active.postMessage({ type: 'keep', page: location.href, files })
+    await new Promise(r => setTimeout(r, 1500))
+    return !(await (await (await caches.open('senchi-host-v1')).match(key)).text()).includes('newer.js')
+  })
+  check(survives, 'a new version on a weak signal never replaces the page that works')
 
   await c3.setOffline(true)
   await h.reload({ waitUntil: 'domcontentloaded' })
@@ -204,12 +214,31 @@ try {
   for (let i = 0; i < 20 && done !== 'seen'; i++) { await sleep(500); done = (await item(S.dinner)).status }
   check(done === 'seen', `the browser's sync sends it (got ${done})`)
 
+  console.log('== someone else signs in on this phone')
+  await other.goto(`${H}/host/senchi`, { waitUntil: 'networkidle' })
+  await other.waitForSelector('text=Up to date')
+  await c3.setOffline(true)
+  const eggs = other.locator('li.card', { hasText: S.unit }).filter({ hasText: 'Check breakfast' }).filter({ has: other.locator('button', { hasText: 'I\'ve seen it' }) }).first()
+  await eggs.locator('button', { hasText: 'I\'ve seen it' }).click()
+  await other.waitForSelector('text=waiting to send')
+  // Their session ended and a second member signed in, without the first person signing out
+  await c3.setOffline(false)
+  await c3.clearCookies()
+  const second = await c3.request.post(`${H}/api/auth/sign-in/email`, { data: S.second, headers: { origin: H } })
+  check(second.ok(), `a second member signs in (got ${second.status()})`)
+  await other.reload({ waitUntil: 'domcontentloaded' })
+  await other.waitForSelector('text=Up to date', { timeout: 20_000 }).catch(async (e) => { console.log((await other.textContent('body')).slice(0, 300)); throw e })
+  await other.waitForFunction(() => !document.body.textContent.includes('waiting to send'))
+  check((await one(`SELECT count(*)::int AS n FROM stay_tap t JOIN booking b ON b.id = t.booking_id JOIN stay_order_item i ON i.id = t.item_id WHERE b.code = $1 AND i.product_slug LIKE 'check-breakfast-%' AND t.kind = 'seen' AND t.created_at > now() - interval '30 seconds'`, [S.code])).n === 0, 'they see Today, and the first member\'s tap isn\'t sent as theirs')
+
   console.log('== signing out')
   await other.goto(`${H}/host/senchi`, { waitUntil: 'networkidle' })
   other.on('dialog', d => d.accept())
   await other.click('button:has-text("Sign out")')
   await other.waitForURL(/signin/)
   const left = await other.evaluate(async () => (await indexedDB.databases()).map(d => d.name))
+  const keptAfter = await other.evaluate(async () => (await caches.keys()).filter(k => k.startsWith('senchi-host')))
+  check(!keptAfter.length, `nor the kept page (got ${keptAfter.join()})`)
   check(!left.includes('senchi-host'), `nothing of Today is left on the phone (got ${left.join()})`)
   await c3.close()
   await c1.close()
