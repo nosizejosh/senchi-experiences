@@ -17,10 +17,10 @@ describe('cleanStayFit', () => {
   })
 
   it('saves the studio\'s seeded fit in the order the page shows it', () => {
-    const studio = stays.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f4-studio')
-    expect(cleanStayFit(studio.fit, themes, 2)).toEqual({ fit: {
-      suits: ['business-trip', 'lake-day-out', 'stay-by-the-volta', 'wellness-reset'],
-      feel: ['quiet', 'solo', 'work'], band: 'light', together: 'senchi-retreat', comfortableFor: 1
+    const studio = stays.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f5b')
+    expect(cleanStayFit(studio.fit, themes, 4)).toEqual({ fit: {
+      suits: ['business-trip', 'graduation', 'stay-by-the-volta', 'wellness-reset'],
+      feel: ['quiet', 'work'], band: 'middle', together: 'senchi-retreat', comfortableFor: 2
     } })
   })
 
