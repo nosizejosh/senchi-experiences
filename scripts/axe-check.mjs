@@ -47,11 +47,13 @@ async function backofficeRecords(request) {
   const code = (await json('/api/host/senchi/bookings'))?.bookings?.[0]?.code
   const products = (await json('/api/host/senchi/products'))?.products ?? []
   const product = (products.find(p => p.partnershipId) ?? products[0])?.id
+  // The seeded test walk's trail (#128), so the editor is checked with treasures in it, not empty
+  const trail = products.find(p => p.slug === 'test-gorge-walk')?.id ?? product
   const partner = (await json('/api/host/senchi/partners'))?.partners?.[0]?.partnershipId
   // A company (#63): the corporate check runs in another smoke group, so make one here when none exists
   let company = (await json('/api/host/senchi/companies'))?.companies?.[0]?.id
   if (!company) company = (await (await request.post(`${base}/api/host/senchi/companies`, { data: { name: 'Axe gate company' }, headers: { origin: base } })).json().catch(() => null))?.id
-  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
+  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, trail: trail && `/admin/senchi/catalogue/trails/${trail}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
   const missing = Object.keys(pages).filter(k => !pages[k])
   if (missing.length) {
     console.error(`FAIL no ${missing.join(', ')} to open: those pages would drop out unseen`)
@@ -66,7 +68,9 @@ async function catalogPages() {
     const list = await (await fetch(`${base}/api/experiences`)).json()
     const stay = list.find(p => p.kind === 'stay_night')
     const thing = list.find(p => p.kind !== 'stay_night')
-    return [stay && `/stays/${stay.slug}`, thing && `/experiences/${thing.slug}`].filter(Boolean)
+    // The seeded walk has Look around and a treasure trail (#128, #137); while it's there, both of its pages are checked
+    const walk = list.find(p => p.trail)
+    return [...new Set([stay && `/stays/${stay.slug}`, thing && `/experiences/${thing.slug}`, walk && `/experiences/${walk.slug}`, walk && `/trail/${walk.slug}`])].filter(Boolean)
   }
   catch {
     return []
