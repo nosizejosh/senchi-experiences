@@ -3,6 +3,7 @@ import { member, session as sessionTable, tester, user as userTable } from '~~/s
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 
 export class RemoveUserError extends Error {
   constructor(public statusCode: number, message: string, public reason: string) {
@@ -21,7 +22,7 @@ export class RemoveUserError extends Error {
  */
 export async function removeUserAccount(by: string, input: { userId: string, confirmEmail: string }) {
   const db = getAdminDB()
-  const [u] = await db.select({ id: userTable.id, email: userTable.email, role: userTable.role, banned: userTable.banned, createdAt: userTable.createdAt })
+  const [u] = await db.select({ id: userTable.id, email: userTable.email, role: userTable.role, banned: userTable.banned, createdAt: userTable.createdAt, image: userTable.image })
     .from(userTable).where(eq(userTable.id, input.userId)).limit(1)
   if (!u) throw new RemoveUserError(404, 'No such person', 'not_found')
 
@@ -64,6 +65,8 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   })
   if (outcome) throw await refuse(outcome.status, outcome.message, outcome.reason)
 
+  // Their profile photo goes with them (#501)
+  await deleteStaffPhoto(u.image)
   // Sessions live in the cache too (secondaryStorage); drop theirs so a signed-in tab stops at once
   for (const t of tokens) await cacheClient.delete(t).catch(() => {})
   await cacheClient.delete(`active-sessions-${u.id}`).catch(() => {})

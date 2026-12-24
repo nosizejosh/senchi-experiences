@@ -6,8 +6,8 @@ const toast = useToast()
 const loading = ref(false)
 
 // ── Profile ───────────────────────────────────────────────────────────────────
-// Only the name is saved here (#472, D175). The email you sign in with and
-// closing an account go through 82Brands; a photo upload waits for #501.
+// The name is saved here (#472, D175) and the photo as it is chosen
+// (SettingsProfilePhoto, #501, D298). The email you sign in with and closing an account go through 82Brands.
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Too short').max(80, 'Too long')
@@ -113,6 +113,14 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
     </UPageCard>
 
     <UPageCard variant="subtle">
+      <UFormField
+        label="Photo"
+        description="JPEG, PNG or WebP, up to 10 MB. It's cropped to a square, and only your team and 82Brands see it."
+        class="flex max-sm:flex-col justify-between items-start gap-4"
+      >
+        <SettingsProfilePhoto />
+      </UFormField>
+      <USeparator />
       <UFormField
         name="name"
         label="Name"

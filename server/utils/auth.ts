@@ -257,7 +257,7 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
-      // Settings → Profile saves the name only (#472, D175): no photo until #501, a name of 2 to 80 characters, trimmed
+      // Settings → Profile saves the name only (#472, D175): never a photo's address (#501: POST /api/profile/photo), a name of 2 to 80 characters, trimmed
       if (ctx.path === '/update-user') {
         checkProfileUpdate(ctx.body)
         return
