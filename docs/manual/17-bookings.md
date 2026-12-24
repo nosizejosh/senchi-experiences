@@ -51,7 +51,7 @@ Under the cards, **Needs doing** lists what needs action, in six boxes. Each row
 - **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
 - **Today and tomorrow:** trips that are booked for today or tomorrow.
 
-When guests in your flats have ordered something, **Orders from the flats** sits above the six: what they paid for, red when nobody has seen it in time, and **Send it back** for something you couldn't do ([33 In-stay ordering](33-in-stay-ordering.md)).
+When guests in your flats have ordered something, **Orders from the flats** sits above the six: what they paid for, red when nobody has seen it in time, and **Send it back** for something you couldn't do ([37 In-stay ordering](37-in-stay-ordering.md)).
 
 When a quote request, quote or balance turns red, 82Brands is emailed once, within a minute or two: the booking code, what is late and when it was due, with a link to the booking (D129). The email goes to the same addresses as money that needs attention, and never names the guest. A partner who doesn't answer in time is emailed by the partner deadline itself, when the stop is cancelled. WhatsApp alerts to you replace it later (#43); until then, a look at Home morning and evening still helps.
 

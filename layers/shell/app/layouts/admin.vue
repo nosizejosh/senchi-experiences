@@ -86,7 +86,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
-  // QR cards in the flats and what guests order from them (#66, D284)
+  // QR cards in the flats and what guests order from them (#66, D310)
   label: 'In-stay ordering',
   icon: 'i-lucide-qr-code',
   to: `/admin/${tenantSlug.value}/in-stay`,

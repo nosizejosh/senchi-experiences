@@ -329,4 +329,4 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
 
 ## Orders during the stay (#66)
 
-A stay paid in full can order from its flat's card: `docs/code/56-in-stay.md`. An order's payment, holds and lines carry `stay_order_id`; `booking.total_pesewas` includes them and `booking.in_stay_pesewas` says how much. The trip's balance, refunds and checkout leave them out.
+A stay paid in full can order from its flat's card: `docs/code/62-in-stay.md`. An order's payment, holds and lines carry `stay_order_id`; `booking.total_pesewas` includes them and `booking.in_stay_pesewas` says how much. The trip's balance, refunds and checkout leave them out.

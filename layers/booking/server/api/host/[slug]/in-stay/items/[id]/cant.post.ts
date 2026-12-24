@@ -10,7 +10,7 @@ const body = z.object({ reason: z.enum(['cook', 'time', 'stock', 'other']), conf
 
 /**
  * POST /api/host/:slug/in-stay/items/:id/cant — any member of the host, or a
- * sys-admin (#66, D287): the host can't do this. The item comes off the
+ * sys-admin (#66, D313): the host can't do this. The item comes off the
  * booking and its money is owed back. It is sent at once only when the one
  * saying so is an owner or admin with two-step sign-in on (D104); otherwise
  * it waits for one. Another host's item is 404; a done one is 409.

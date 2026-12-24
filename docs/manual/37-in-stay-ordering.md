@@ -1,10 +1,10 @@
 ---
 title: "In-stay ordering and the host app: the card in each flat, orders, no signal"
-order: 33
+order: 37
 audience: [host]
 ---
 
-# 33 In-stay ordering and the host app
+# 37 In-stay ordering and the host app
 
 A card with a QR code in each flat opens a menu on the guest's phone. They order breakfast, dinner, a celebration or a car, and pay by MoMo or card. You see the order the moment it's paid, on Home and in the host app on your phone (#66).
 

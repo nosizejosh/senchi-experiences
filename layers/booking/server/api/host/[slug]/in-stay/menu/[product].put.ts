@@ -5,7 +5,7 @@ import { said } from '../../../../../utils/inStayRoute'
 
 const body = z.object({ inStay: z.enum(['no', 'also', 'only']) }).strict()
 
-/** PUT /api/host/:slug/in-stay/menu/:product — owners and admins (#66, D284): a published thing on the in-stay menu, or off it */
+/** PUT /api/host/:slug/in-stay/menu/:product — owners and admins (#66, D310): a published thing on the in-stay menu, or off it */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
   const id = routeId(event, 'product')

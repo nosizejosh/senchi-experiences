@@ -1,4 +1,4 @@
-## 2026-12-24 — D285: An in-stay order is paid by itself, then becomes lines on the booking
+## 2026-12-24 — D311: An in-stay order is paid by itself, then becomes lines on the booking
 
 - **Decision (#66):** an order (`stay_order`, `stay_order_item`) is priced by the server and holds its places while the guest pays Paystack (15 minutes by default). The request says what, when and for how many; it carries the total the guest saw only to refuse the order when the price has changed. The payment is a row of its own (`payment.stay_order_id`). Once Paystack's record agrees, `settleOrderPayment()` turns each item into a booking line and raises `booking.total_pesewas` and `booking.in_stay_pesewas`; taxes are worked out again.
   - **Kept or returned, whole:** paid in time but the notice came late, an order is kept if its places are still free. Paid after its time, with a place gone, twice, after the guest ordered again, or on a booking that has ended, the payment goes back in full (`late_payment`) and nothing joins the booking.

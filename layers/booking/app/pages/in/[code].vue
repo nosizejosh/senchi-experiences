@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * In your flat, /in/<code> (#66, D284, D285; canvas "In your flat", A chosen
+ * In your flat, /in/<code> (#66, D310, D311; canvas "In your flat", A chosen
  * 24 Dec): where the QR card in a flat leads. The phone that booked goes
  * straight in with its booking's link; any other gives the booking code and
  * the last four digits of the phone that booked, once. Then a menu by when
  * you want it, one order, and Paystack. The server prices everything and only
  * it marks anything paid; nothing is ordered without a signal. Guest page:
- * no Nuxt UI. docs/code/56-in-stay.md
+ * no Nuxt UI. docs/code/62-in-stay.md
  */
 import type { GuestOrder, MenuItem } from '../../../server/utils/inStayOrders'
 

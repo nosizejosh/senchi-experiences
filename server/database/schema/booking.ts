@@ -146,7 +146,7 @@ export const booking = pgTable('booking', {
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
-  /** The part of total_pesewas that is in-stay orders (#66, D285), each paid by itself: the trip's own money leaves it out (`tripMoney()`) */
+  /** The part of total_pesewas that is in-stay orders (#66, D311), each paid by itself: the trip's own money leaves it out (`tripMoney()`) */
   inStayPesewas: integer('in_stay_pesewas').notNull().default(0),
   /** The affiliate whose link brought the booking (#62, D171), and the code terms it was made under, copied at submit */
   affiliateId: uuid('affiliate_id'),
@@ -288,7 +288,7 @@ export const bookingLine = pgTable('booking_line', {
    * never in the public API, logs or audit details
    */
   arrival: jsonb('arrival').$type<LineArrival>(),
-  /** Ordered in the flat during the stay (#66, D285): shown under In your flat, never on the trip card or the live day */
+  /** Ordered in the flat during the stay (#66, D311): shown under In your flat, never on the trip card or the live day */
   stayOrderId: uuid('stay_order_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
@@ -335,7 +335,7 @@ export const hold = pgTable('hold', {
   status: text('status').notNull().default('active'),
   /** Places held for a weather change (#590, D261) on a booking that already has its own: kept until the guest pays the difference */
   weatherChangeId: uuid('weather_change_id'),
-  /** Places held for one item of an in-stay order (#66, D285) while the guest pays for it */
+  /** Places held for one item of an in-stay order (#66, D311) while the guest pays for it */
   stayOrderItemId: uuid('stay_order_item_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -434,7 +434,7 @@ export const payment = pgTable('payment', {
   giftCardId: uuid('gift_card_id'),
   /** The weather change this pays the difference for (#590, D261): applied only once the server has verified it; a balance payment otherwise */
   weatherChangeId: uuid('weather_change_id'),
-  /** The in-stay order this pays for (#66, D285): applied only once the server has verified it; never part of the trip's own money */
+  /** The in-stay order this pays for (#66, D311): applied only once the server has verified it; never part of the trip's own money */
   stayOrderId: uuid('stay_order_id'),
   /** Owed back in full but left for a person to refund (System → Weather, D268): it counts as nothing on the booking until the host's owners or admins refund it */
   refundHeldAt: timestamp('refund_held_at', { withTimezone: true }),

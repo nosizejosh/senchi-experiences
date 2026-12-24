@@ -117,7 +117,7 @@ From the trip's first day to the day after its last, the guest's booking page le
 
 ## In the flat
 
-A guest staying in a flat with a card can order from their phone and pay there and then ([33 In-stay ordering](33-in-stay-ordering.md)). Their booking page shows **In your flat**, with what they ordered and the way to the menu.
+A guest staying in a flat with a card can order from their phone and pay there and then ([37 In-stay ordering](37-in-stay-ordering.md)). Their booking page shows **In your flat**, with what they ordered and the way to the menu.
 
 ## Sign-ups
 

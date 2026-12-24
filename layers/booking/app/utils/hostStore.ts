@@ -1,5 +1,5 @@
 /**
- * What the host app keeps on the phone (#66, D286), in IndexedDB
+ * What the host app keeps on the phone (#66, D312), in IndexedDB
  * `senchi-host`: the last Today the server gave for each host, the taps
  * waiting to be sent, and taps the server said came too late. The worker
  * (public/host/sw.js) reads the same stores to send taps with the app

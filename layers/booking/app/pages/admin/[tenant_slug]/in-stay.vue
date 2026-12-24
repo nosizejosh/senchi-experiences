@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * In-stay ordering (#66, D284): each flat's QR card (on or off, its short
+ * In-stay ordering (#66, D310): each flat's QR card (on or off, its short
  * name, print it, a new code), and which published things are on the menu
  * guests order from. The host's owners and admins; the server refuses
- * everyone else. docs/manual/33-in-stay-ordering.md
+ * everyone else. docs/manual/37-in-stay-ordering.md
  */
 import { renderSVG } from 'uqr'
 import { fetchProblem } from '../../../../shared/utils/staff'

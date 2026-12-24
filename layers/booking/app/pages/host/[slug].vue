@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The host app, /host/<organisation> (#66, D286; canvas "Host app", A chosen
+ * The host app, /host/<organisation> (#66, D312; canvas "Host app", A chosen
  * 24 Dec): today by the clock, on the phone of whoever looks after the
  * guests, with or without signal. The page itself holds nothing about
  * anyone, so its own worker (public/host/sw.js) can keep it; Today comes

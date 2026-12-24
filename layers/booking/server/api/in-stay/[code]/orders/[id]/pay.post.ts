@@ -4,7 +4,7 @@ import { stayOfRequest } from '../../../../../utils/inStayRoute'
 import { BookingError } from '../../../../../utils/submitBooking'
 
 /**
- * POST /api/in-stay/:code/orders/:id/pay — with a phone's pass (#66, D285):
+ * POST /api/in-stay/:code/orders/:id/pay — with a phone's pass (#66, D311):
  * opens the checkout of an order still waiting to be paid. The amount is the
  * order's own; the body is ignored. 20 a minute per address.
  */

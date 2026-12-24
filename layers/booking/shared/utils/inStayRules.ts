@@ -1,5 +1,5 @@
 /**
- * In-stay ordering as settings (#66, D267, D285, D286): a host rule with a
+ * In-stay ordering as settings (#66, D267, D311, D312): a host rule with a
  * platform default. System → Bookings sets the platform's; a host's owner may
  * set its own in Settings → Booking rules. An order keeps the time to pay it
  * was given (`stay_order.hold_until`).

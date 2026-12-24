@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { clampTap, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, onDay, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
 
-// #66, D284 to D287
+// #66, D310 to D313
 const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
 const slot = (date: string, time: string, free = 2, closed = false) => ({ date, time, free, closed })
 

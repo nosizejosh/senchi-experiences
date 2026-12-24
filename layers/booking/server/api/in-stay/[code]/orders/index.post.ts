@@ -17,7 +17,7 @@ const body = z.object({
 }).strict()
 
 /**
- * POST /api/in-stay/:code/orders — with a phone's pass (#66, D285): places an
+ * POST /api/in-stay/:code/orders — with a phone's pass (#66, D311): places an
  * order and opens its checkout. The request says what, when and for how many;
  * the server prices it, and `expectedTotalPesewas` (what the guest saw) only
  * refuses a price that changed. The same `idempotencyKey` gives the same

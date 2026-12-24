@@ -14,7 +14,7 @@ export async function said<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The flat in the address of a public in-stay route (#66, D284), inside a limit per address; a code nobody has, or one switched off, is 404 */
+/** The flat in the address of a public in-stay route (#66, D310), inside a limit per address; a code nobody has, or one switched off, is 404 */
 export async function stayUnitOf(event: H3Event, limit: { key: string, max: number }) {
   if (!allowRequest(`in-stay-${limit.key}:${clientIp(event)}`, limit.max, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   setHeader(event, 'cache-control', 'no-store')

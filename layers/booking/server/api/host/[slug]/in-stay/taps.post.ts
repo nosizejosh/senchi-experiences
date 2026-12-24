@@ -15,7 +15,7 @@ const body = z.object({
 
 /**
  * POST /api/host/:slug/in-stay/taps — the host's members, or a sys-admin
- * (#66, D286): the host app's taps, sent now or when the signal returned.
+ * (#66, D312): the host app's taps, sent now or when the signal returned.
  * Each has the phone's own id, so a repeat counts once, and the answer says
  * for each whether it counted. Nothing here moves money or tells anyone.
  */

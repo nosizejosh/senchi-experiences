@@ -1,6 +1,6 @@
-# 56 In-stay ordering and the host app (#66)
+# 62 In-stay ordering and the host app (#66)
 
-A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D284 (cards, who may order, the menu), D285 (money), D286 (the host app), D287 (can't do it). For hosts: `docs/manual/33-in-stay-ordering.md`.
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D310 (cards, who may order, the menu), D311 (money), D312 (the host app), D313 (can't do it). For hosts: `docs/manual/37-in-stay-ordering.md`.
 
 ## Files
 

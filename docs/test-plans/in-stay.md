@@ -1,6 +1,6 @@
 # Senchi test plan: in-stay ordering
 
-Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D284 to D287). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
+Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D310 to D313). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
 
 ## 0. Test data
 

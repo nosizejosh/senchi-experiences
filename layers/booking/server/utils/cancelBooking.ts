@@ -91,7 +91,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       .where(sql`${bookingLine.bookingId} = ${b.id}::uuid and ${bookingLine.status} not in ('declined', 'cancelled')`)
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
-    // Refused in-stay items' money is in this refund (#66, D287): nobody is asked to send it again
+    // Refused in-stay items' money is in this refund (#66, D313): nobody is asked to send it again
     await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), like(moneyAttention.dedupeKey, 'in_stay_cant:%')))
     const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []
     for (const share of plan.perPayment) {

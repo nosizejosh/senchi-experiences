@@ -47,7 +47,7 @@ export default defineNitroPlugin((nitroApp) => {
             console.error(`[bookings] Could not ${what} (#590):`, String((err as Error)?.message ?? err).slice(0, 160))
           }
         }
-        // In-stay orders (#66, D285, D286): unpaid ones let go; the host's phones, partners and, when nobody has looked, the host's owners told
+        // In-stay orders (#66, D311, D312): unpaid ones let go; the host's phones, partners and, when nobody has looked, the host's owners told
         for (const [what, job] of [['end unpaid in-stay orders', endOrders], ['tell the host of in-stay orders', tellHostOrders], ['tell partners of in-stay orders', tellPartnerOrders], ['tell owners of orders not seen', tellLateOrders]] as const) {
           try {
             for (const line of await job()) console.log(`[in-stay] ${line}`)

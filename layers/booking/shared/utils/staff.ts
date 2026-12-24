@@ -67,7 +67,7 @@ export interface Today {
   balances: TodayItem[]
   holds: TodayItem[]
   trips: TodayItem[]
-  /** In-stay orders to do, and money to send back for one that couldn't be (#66, D286) */
+  /** In-stay orders to do, and money to send back for one that couldn't be (#66, D312) */
   orders: Array<TodayItem & { item: string, owed: boolean, amountPesewas: number }>
   /** How many are late across every list */
   late: number

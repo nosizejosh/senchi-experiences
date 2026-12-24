@@ -156,7 +156,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
       (l.supplier_organization_id is not null) as answerable
     from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
     where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
-      -- An in-stay order isn't a stop of the trip: the host does it or refunds it (#66, D287)
+      -- An in-stay order isn't a stop of the trip: the host does it or refunds it (#66, D313)
       and l.stay_order_id is null
       and p.outdoors and p.lat is not null and (p.weather_rain_mm is not null or p.weather_wind_kmh is not null)
       and l.start_time <> '' and l.on_date between ${day}::date and (${day}::date + 7)

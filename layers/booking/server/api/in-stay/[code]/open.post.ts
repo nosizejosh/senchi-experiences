@@ -11,7 +11,7 @@ const body = z.object({
 }).strict().refine(b => !!b.token !== !!b.last4)
 
 /**
- * POST /api/in-stay/:code/open — public (#66, D284): a phone in the flat gets
+ * POST /api/in-stay/:code/open — public (#66, D310): a phone in the flat gets
  * its pass, with the booking's own link (the phone that booked) or its code
  * and the last four digits of the phone that booked. Only for a booking
  * staying in this flat today; one answer (404) for every mismatch. 10 a

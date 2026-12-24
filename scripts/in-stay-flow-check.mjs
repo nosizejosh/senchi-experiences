@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * In-stay ordering and the host app in a real browser (#66, D284 to D287):
+ * In-stay ordering and the host app in a real browser (#66, D310 to D313):
  * what the API check can't see.
  * - A guest's phone types the code and digits once, picks, changes the time,
  *   and Pay sends what, when and how many, never an amount to charge; with no

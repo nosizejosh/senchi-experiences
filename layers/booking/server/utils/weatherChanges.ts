@@ -85,7 +85,7 @@ async function lineQuantity(db: Db | Tx, lineId: string, units: number | null): 
   return r?.q || units || 1
 }
 
-/** What's paid in for the trip, less refunds sent or on their way; in-stay orders are paid and refunded by themselves (D285) */
+/** What's paid in for the trip, less refunds sent or on their way; in-stay orders are paid and refunded by themselves (D311) */
 async function netPaid(db: Db | Tx, bookingId: string) {
   const [pays, refs] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
