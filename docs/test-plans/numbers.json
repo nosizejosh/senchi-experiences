@@ -71,7 +71,7 @@
   },
   "partner-logins": {
     "name": "Senchi test plan: partner logins",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "E1", "E2", "E3", "F1", "F2", "F3", "G1", "G2", "G3", "F4"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "E1", "E2", "E3", "F1", "F2", "F3", "G1", "G2", "G3", "F4", "F5", "F6"],
     "retired": []
   },
   "payouts": {

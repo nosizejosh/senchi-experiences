@@ -27,5 +27,8 @@ How to write it:
 **Splitting a booking**
 - A share's late or second payment that went back in full no longer counts as paid in what checkout asks, the reminders and the group page. Nobody meets it until weather changes reach split bookings (#642); in place before then (#690).
 
+**Your money for partners who are also affiliates** <!-- for: tester, host, partner -->
+- **Paid as an affiliate** also shows what 82Brands paid you by hand, with its reference; before, it showed nowhere but the statement. Home's owed figure now counts affiliate payouts too, and says how much is which (#648).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)

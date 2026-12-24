@@ -22,7 +22,7 @@ Migration `0046_partner_logins.sql` only adds.
 
 | Route | What |
 | --- | --- |
-| `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (payouts not paid), `canAnswer` |
+| `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (partner payouts not paid), `affiliateOwedPesewas` (its affiliate payouts not paid, null when it isn't an affiliate, #648, D284), `canAnswer` |
 | `GET /api/partner/:slug/trips?when=upcoming\|past` | Stops from today on (up to 300), or before today, newest first (100) |
 | `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement. `affiliate` is null unless an `affiliate` row has this organisation as its `partner_organization_id` (#610, D228); then it holds the affiliate payouts (`payout.affiliate_id`), apart from the partner payouts, with their own owed total, the earnings not yet on a payout (`waitingPesewas`) and each host's months with an affiliate statement |
 | `GET /api/partner/:slug/statement?host=&month=&format=` | `partnerStatement(host, partner, month)` (D124) as CSV or PDF; 404 for a host they don't supply. With `&affiliate=<id>`, `affiliateStatement()` (D228) for an affiliate that is this organisation (`ownAffiliate()`); 404 for any other |
