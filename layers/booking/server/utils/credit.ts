@@ -3,7 +3,7 @@ import { bankTransfer, booking, bookingLine, corporateAccount, invoice, payment,
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney } from '../../shared/utils/payments'
-import { partnerDeadline } from '../../shared/utils/partner'
+import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
 import { creditDueOn, creditLeft, creditProblems, creditRefusal, owedInAll, paybackRefusal, transferRefusal, type CreditTerms } from '../../shared/utils/credit'
@@ -49,7 +49,7 @@ async function gotFor(db: Db | Tx, bookingId: string) {
 /**
  * What a company's bookings on credit still owe, and whether one is overdue
  * (past its day with money left). Bookings that ended owe nothing, except a
- * cancellation charge the app invoiced (#632, D282).
+ * cancellation charge the app invoiced (#632, D284).
  */
 export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId: string | null = null) {
   const r = await db.execute(sql`
@@ -126,8 +126,8 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} in ('held', 'quoted')`)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
     const partner = lines.some(l => l.status === 'requested')
-    // The partner's clock starts now, as when money comes in (D8, D80), on the host's window (#658)
-    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at, answerWindow) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    // The partner's clock starts now, as when money comes in (D8, D80), on the host's window or their own hours (#658, #677)
+    if (partner) await startPartnerClocks(tx, b!, at, answerWindow)
     const dueOn = creditDueOn(b!.onDate, b!.nights, terms!.days)
     const status = partner ? 'awaiting_partner' as const : 'confirmed' as const
     // The due day is the balance's day, so Today, the late alerts and the booking page show it
@@ -165,12 +165,12 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
   return out
 }
 
-/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D282) */
+/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D284) */
 const backOwed = (b: typeof booking.$inferSelect, transfers: number) => b.cancelChargePesewas == null ? 0 : Math.max(0, transfers - b.cancelChargePesewas)
 
 /**
  * Records that a bank transfer was paid back after a cancellation (#632,
- * D282), by a sys-admin with two-step sign-in who has sent it from the
+ * D284), by a sys-admin with two-step sign-in who has sent it from the
  * account (the route checks). The app moves no money here: it keeps what
  * left, when and the bank's reference, never more than is to go back,
  * worked out under the booking's lock. With nothing kept and everything
@@ -230,7 +230,7 @@ export async function creditView(b: typeof booking.$inferSelect) {
   const open = !ENDED.includes(b.status) || !!b.cancelChargePesewas
   const transfers = await db.select({ id: bankTransfer.id, direction: bankTransfer.direction, amountPesewas: bankTransfer.amountPesewas, receivedOn: bankTransfer.receivedOn, reference: bankTransfer.bankReference, status: bankTransfer.status, reverseReason: bankTransfer.reverseReason, recordedAt: bankTransfer.recordedAt })
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D282); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got.transfers), leftPesewas: open ? left : 0, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D281), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!)] : []) }
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D284); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got.transfers), leftPesewas: open ? left : 0, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D283), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!)] : []) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

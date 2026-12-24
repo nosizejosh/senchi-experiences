@@ -419,7 +419,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 
 ## J. Cancelling a booking on credit
 
-What a company owes when a booking on credit is cancelled (#632, D282). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
+What a company owes when a booking on credit is cancelled (#632, D284). As Josh, a sys-admin with two-step sign-in. Each test starts from a team day-out on credit at GH₵15,840.00 (F4) for the test company with net days 30. In staging's Supabase table editor, set the booking's `on_date` to 10 days from today and `credit_due_on` and `balance_due_date` to 40 days from today; its occasion's terms must give half back from 7 to 13 days before (the launch terms do). Expected results were worked out by running the code (`scripts/credit-cancel-check.mjs`, `tests/unit/booking/credit-cancel.test.ts` and the production build, 24 Dec 2026).
 
 ### J1. By hand, the default · 4 min · sysadmin
 **Steps:** System → Bookings, **Companies and credit**: check **When a booking on credit is cancelled**. Open the booking, **Cancel the booking**, **The guest asked to cancel**, read the window, then confirm.

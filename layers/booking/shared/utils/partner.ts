@@ -9,8 +9,8 @@ const HOUR = 3_600_000
 
 /**
  * When a partner must answer an ask made at `askedAt`, under the host's
- * window (#658: Settings → Booking rules, else System → Bookings; D8's by
- * default: "4 hours between 7am and 8pm, otherwise by 10am the next day").
+ * window (#658: Settings → Booking rules, else System → Bookings, with the
+ * partner's own hours when its agreement has them, #677; D8's by default: "4 hours between 7am and 8pm, otherwise by 10am the next day").
  * An ask in the day gets `answerHours`, unless those would run past the
  * closing hour, when it gets until `nextMorningHour` the next morning; an ask
  * before the opening hour gets until that morning's `nextMorningHour`. Accra

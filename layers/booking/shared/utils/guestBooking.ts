@@ -43,7 +43,7 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * it, what's left of the total.
  */
 export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
-  // Cancelled on credit (#632, D282): what's left of the charge
+  // Cancelled on credit (#632, D284): what's left of the charge
   if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
@@ -117,6 +117,17 @@ export function dueWords(iso: string): string {
   return `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
+/**
+ * When the partners asked must answer (#658, #677): "By Sat 26 Dec, 14:30",
+ * or each stop with its own time when they differ, since a no or no answer to
+ * any one of them ends the booking. Null while nobody's time is known.
+ */
+export function partnerByWords(lines: Array<{ label: string, partnerDueAt: string }>): string | null {
+  const asks = [...lines].sort((a, b) => a.partnerDueAt.localeCompare(b.partnerDueAt)).map(l => ({ label: l.label, by: dueWords(l.partnerDueAt) }))
+  if (!asks.length) return null
+  return new Set(asks.map(a => a.by)).size === 1 ? `By ${asks[0]!.by}` : asks.map(a => `${a.label} by ${a.by}`).join('; ')
+}
+
 export interface NextUp { title: string, line: string | null, action: 'pay' | 'directions' | 'plan-again' | 'plan-another' | null }
 
 /**
@@ -146,7 +157,7 @@ export function nextUp(o: {
   partnerBy?: string | null
   /** The usual window in words, when no deadline is known yet */
   partnerWindow?: string
-  /** Cancelled on credit (#632, D282): the charge and what's left of it, in words; `left` null once it's paid */
+  /** Cancelled on credit (#632, D284): the charge and what's left of it, in words; `left` null once it's paid */
   charge?: { total: string, left: string | null } | null
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
@@ -171,7 +182,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? o.partnerBy : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':

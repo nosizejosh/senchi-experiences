@@ -1,5 +1,5 @@
 {
-  "id": "60feef47-7cf6-40d9-b19f-c60913f2c7fd",
+  "id": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "prevId": "1b265e9b-eae8-43b0-bbd3-b17215655991",
   "version": "7",
   "dialect": "postgresql",
@@ -3016,6 +3016,12 @@
           "notNull": true,
           "default": 4
         },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cancellation_scale": {
           "name": "cancellation_scale",
           "type": "jsonb",
@@ -5784,12 +5790,6 @@
         "credit_due_on": {
           "name": "credit_due_on",
           "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credit_reminders": {
-          "name": "credit_reminders",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

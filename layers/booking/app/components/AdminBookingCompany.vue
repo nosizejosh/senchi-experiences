@@ -19,7 +19,7 @@ const props = defineProps<{
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D282) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D284) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
   /** What credit would do for a company with terms; `refusal` says why not */
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
@@ -145,7 +145,7 @@ async function recordTransfer() {
     busy.value = false
   }
 }
-/* Money paid back by bank after a cancellation (#632, D282): recorded once a person has sent it */
+/* Money paid back by bank after a cancellation (#632, D284): recorded once a person has sent it */
 const payback = reactive({ cedis: '', sentOn: new Date().toISOString().slice(0, 10), reference: '', sent: false })
 watch(() => props.credit?.backPesewas, (n) => { payback.cedis = n ? String(n / 100) : '' }, { immediate: true })
 const paybackPesewas = computed(() => {

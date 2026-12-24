@@ -1,4 +1,4 @@
-## 2026-12-24 — D281: A company with a booking on credit is reminded by email a week before its due day and the day after, once each
+## 2026-12-24 — D283: A company with a booking on credit is reminded by email a week before its due day and the day after, once each
 
 - **Decision (#633):** while money is left on a booking on credit (D254), its invoice goes again to the company's billing email, by itself:
 
@@ -15,6 +15,6 @@
   - **Through the outbox (D88)**, like every message: held until messages are live, unless the address is on the allowlist. Audited (**Company reminded**) with the invoice and the result, never the address.
   - **Owner:** the platform. 82Brands is the seller and carries the credit (D254), so it sets how companies are chased. As D274: from the next run, nothing kept on the booking but what was sent.
 - **Not in this:** more than one reminder after the due day, SMS or WhatsApp to a company, and reminders for a company's bookings that aren't on credit (its booker gets the usual ones).
-- **Schema:** `booking.credit_reminders` (jsonb, nullable; migration 0083).
+- **Schema:** `booking.credit_reminders` (jsonb, nullable; migration 0084).
 - **Why:** #633. D254 told only the host when a company was late; the company itself heard nothing unless staff sent the invoice again.
 - **Replaces:** D254's "automatic reminders to the company are a later issue (#633)".

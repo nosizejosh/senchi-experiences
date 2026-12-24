@@ -17,7 +17,7 @@
  *   the invoice says "On credit: due in full by", and its paid state counts
  *   transfers;
  * - overdue: the company's page says so, and Today lists the booking late;
- * - reminders (#633, D281): once before the due day and once after, through
+ * - reminders (#633, D283): once before the due day and once after, through
  *   the outbox, to the billing email; none on the day it went on credit, none
  *   when paid; without a billing email it says so and goes once there is one;
  *   audited without the address.

@@ -36,7 +36,7 @@ type Answer = 'accept' | 'decline' | 'timeout'
  */
 export async function answerLine(code: string, product: string, answer: Answer, by?: { userId?: string, organizationId?: string, supplierOrganizationId?: string, lineId?: string, partnerReason?: PartnerReason }) {
   const db = getAdminDB()
-  // Who settles a booking on credit that ends (#632, D282), read before the transaction
+  // Who settles a booking on credit that ends (#632, D284), read before the transaction
   const creditMode = answer === 'accept' ? null : (await rulesNow(COMPANY_RULES)).cancelCharge
   const result = await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: booking.id, organizationId: booking.organizationId }).from(booking).where(eq(booking.code, code)).limit(1)
@@ -80,7 +80,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     await releasePlaces(tx, b!.id)
     const reason = answer === 'timeout' ? 'partner_timeout' : 'partner_declined'
     await tx.update(booking).set({ status: 'cancelled', cancelReason: reason, holdExpiresAt: null }).where(eq(booking.id, b!.id))
-    // On credit, a partner's no charges nothing (D80): the company's invoice is void, and its transfers are to be paid back (#632, D282)
+    // On credit, a partner's no charges nothing (D80): the company's invoice is void, and its transfers are to be paid back (#632, D284)
     const settled = b!.onCreditAt && creditMode === 'invoice' ? await settleCreditCancel(tx, b!, 0, by?.userId ?? null) : null
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))

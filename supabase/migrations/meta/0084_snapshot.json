@@ -1,6 +1,6 @@
 {
-  "id": "8a61cc38-81de-4bbc-a9dd-be5841197221",
-  "prevId": "60feef47-7cf6-40d9-b19f-c60913f2c7fd",
+  "id": "cbd39a59-1959-4923-9ebd-3c0d4ba7a6c7",
+  "prevId": "44b40523-16f5-48ec-90da-051e0f2f744c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3016,6 +3016,12 @@
           "notNull": true,
           "default": 4
         },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cancellation_scale": {
           "name": "cancellation_scale",
           "type": "jsonb",
@@ -5337,13 +5343,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "direction": {
-          "name": "direction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'in'"
-        },
         "received_on": {
           "name": "received_on",
           "type": "date",
@@ -5472,10 +5471,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "bank_transfer_direction_check": {
-          "name": "bank_transfer_direction_check",
-          "value": "\"bank_transfer\".\"direction\" in ('in', 'out')"
-        },
         "bank_transfer_amount_check": {
           "name": "bank_transfer_amount_check",
           "value": "\"bank_transfer\".\"amount_pesewas\" > 0 and \"bank_transfer\".\"amount_pesewas\" <= 100000000"
@@ -5798,12 +5793,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cancel_charge_pesewas": {
-          "name": "cancel_charge_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "credit_reminders": {
           "name": "credit_reminders",
           "type": "jsonb",
@@ -6065,10 +6054,6 @@
         "booking_cancel_reason_check": {
           "name": "booking_cancel_reason_check",
           "value": "\"booking\".\"cancel_reason\" is null or \"booking\".\"cancel_reason\" in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')"
-        },
-        "booking_cancel_charge_check": {
-          "name": "booking_cancel_charge_check",
-          "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
         },
         "booking_split_check": {
           "name": "booking_split_check",

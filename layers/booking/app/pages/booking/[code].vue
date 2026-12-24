@@ -195,11 +195,8 @@ const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your 
 const now = ref(Date.now())
 const countdown = computed(() => holdLeft(v.value.holdExpiresAt, now.value))
 const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
-/** When the last partner asked must answer (#658): each stop keeps the time it was given, on its host's window */
-const partnerBy = computed(() => {
-  const due = v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => String(l.partnerDueAt)).sort().at(-1)
-  return due ? dueWords(due) : null
-})
+/** When the partners asked must answer (#658, #677): each stop keeps the time it was given */
+const partnerBy = computed(() => partnerByWords(v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => ({ label: l.label, partnerDueAt: String(l.partnerDueAt) }))))
 const next = computed(() => nextUp({
   status: v.value.status,
   today: todayIso(),

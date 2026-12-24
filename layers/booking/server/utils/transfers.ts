@@ -7,7 +7,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 /**
  * What the bank transfers recorded on a booking on credit add up to,
  * reversed ones left out and money paid back after a cancellation taken off
- * (#583, D254; #632, D282). The one place that sums them: every
+ * (#583, D254; #632, D284). The one place that sums them: every
  * money decision for a booking on credit adds this to what Paystack took
  * (settling, the pay link, the partner's yes, invoices, the booking page,
  * reminders), so no two places disagree on what is left.

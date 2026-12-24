@@ -10,7 +10,7 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
-import { partnerDeadline } from '../../shared/utils/partner'
+import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
 import { refundPayment, type RefundReason } from './refundPayment'
@@ -181,7 +181,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
-  // Cancelled on credit (#632, D282): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
+  // Cancelled on credit (#632, D284): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
   if (b!.status === 'cancelled' && b!.cancelChargePesewas) {
     const extra = Math.min(money.netPesewas - money.refundPendingPesewas - b!.cancelChargePesewas, pay.amountPesewas)
     if (extra <= 0) return null
@@ -260,7 +260,7 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
 export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
-  // Towards the charge of a cancelled booking on credit (#632, D282): the booking stays cancelled
+  // Towards the charge of a cancelled booking on credit (#632, D284): the booking stays cancelled
   if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
@@ -303,10 +303,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
   }
   if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
-  // The partner's clock starts when the money is in (D8, D80): their answer is due by the host's window (#658; stored, so the ask keeps it)
+  // The partner's clock starts when the money is in (D8, D80): their answer is due by the host's window, or their own hours (#658, #677; stored, so the ask keeps it)
   if (outcome.status === 'awaiting_partner') {
-    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date(), answerWindow ?? await rulesNow(PARTNER_ANSWER_RULES, b.organizationId)) })
-      .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    await startPartnerClocks(tx, b, new Date(), answerWindow ?? await rulesNow(PARTNER_ANSWER_RULES, b.organizationId))
   }
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
 }

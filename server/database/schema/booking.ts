@@ -177,11 +177,11 @@ export const booking = pgTable('booking', {
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
   /**
-   * Cancelled on credit with the app invoicing the charge (#632, D282): what the terms keep, 0 for nothing; the day it is
+   * Cancelled on credit with the app invoicing the charge (#632, D284): what the terms keep, 0 for nothing; the day it is
    * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
    */
   cancelChargePesewas: integer('cancel_charge_pesewas'),
-  /** The company's reminders about it (#633, D281): one before the due day, one after, each with what became of it; no address */
+  /** The company's reminders about it (#633, D283): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   corporateAccountId: uuid('corporate_account_id'),
@@ -932,7 +932,7 @@ export interface InvoiceContent {
   note?: string | null
   /** The payer whose share this bills (1, the company, on a team trip split by its budget); absent: the whole booking */
   share?: { payer: number } | null
-  /** The cancellation charge of a booking on credit (#632, D282), not the trip */
+  /** The cancellation charge of a booking on credit (#632, D284), not the trip */
   cancellation?: true
 }
 
@@ -1115,7 +1115,7 @@ export const bankTransfer = pgTable('bank_transfer', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
-  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D282) */
+  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D284) */
   direction: text('direction').notNull().default('in'),
   /** The day it reached the account, or left it when it was paid back */
   receivedOn: date('received_on').notNull(),

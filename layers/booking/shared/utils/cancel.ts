@@ -31,7 +31,7 @@ export interface CancelPlan {
   termsApply: boolean
   keptPesewas: number
   refundPesewas: number
-  /** What the terms keep whatever was paid: on credit, the charge the company owes (#632, D282) */
+  /** What the terms keep whatever was paid: on credit, the charge the company owes (#632, D284) */
   termsKeepPesewas: number
   /** The refund split over the payments, newest first, each up to what it still has */
   perPayment: Array<{ id: string, reference: string, amountPesewas: number }>

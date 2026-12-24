@@ -145,7 +145,7 @@ export async function bookingView(id: string) {
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
     /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
-    /** Cancelled on credit (#632, D282): the charge the company owes, what's left of it and by when; null for everyone else */
+    /** Cancelled on credit (#632, D284): the charge the company owes, what's left of it and by when; null for everyone else */
     cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: Math.max(0, b.cancelChargePesewas - money.netPesewas), dueOn: b.creditDueOn } : null,
     createdAt: b.createdAt
   }

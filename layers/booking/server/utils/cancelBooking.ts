@@ -17,7 +17,7 @@ import { raiseAttention } from './attention'
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
-/** How cancelling settles a booking on credit (#632, D282): the app invoices the charge, or Finance does it by hand (the amounts are then only for them to read) */
+/** How cancelling settles a booking on credit (#632, D284): the app invoices the charge, or Finance does it by hand (the amounts are then only for them to read) */
 export type CreditCancelPlan = CreditCancelMoney & { mode: 'by_hand' | 'invoice', dueOn: string | null }
 
 /** Who settles a cancelled booking on credit, now (System → Bookings); read before a transaction so it never waits on a second connection */
@@ -55,7 +55,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     if (err instanceof CancelTermsMissing) throw new BookingError(409, err.message)
     throw err
   }
-  // On credit (#632, D282): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
+  // On credit (#632, D284): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
   let credit: CreditCancelPlan | null = null
   if (b!.onCreditAt && b!.creditDueOn) {
     const transfers = await transfersPesewas(db, bookingId)
@@ -96,7 +96,7 @@ export async function previewCancel(code: string, why: CancelWhy, organizationId
  * Refund.processed makes a booking with nothing kept `refunded`; one that
  * keeps something stays `cancelled`.
  *
- * A booking on credit (#632, D282), when System → Bookings has the app settle
+ * A booking on credit (#632, D284), when System → Bookings has the app settle
  * it: the charge its terms keep is invoiced in the same transaction, the
  * charge the caller saw must still be the charge (409), and bank transfers
  * above it wait for a sys-admin to pay back (`recordPayback()`).

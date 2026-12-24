@@ -78,7 +78,7 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
         (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status in ('held', 'accepted', 'quoted') and l.on_date <= ${upTo}::date)
         or (b.status = 'cancelled' and b.cancel_reason = 'guest'
           and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null
-          -- On credit the charge is owed, not paid yet (#632, D282): 82Brands carries it, so the partner is owed its share as for any booking on credit (D254)
+          -- On credit the charge is owed, not paid yet (#632, D284): 82Brands carries it, so the partner is owed its share as for any booking on credit (D254)
           and (coalesce(b.cancel_charge_pesewas, 0) > 0 or exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success')))
         -- Swapped out for an indoor stop because of the weather (#590, D261): its partner keeps what its terms keep, as a late cancellation
         or (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status = 'cancelled' and l.swapped_at is not null
