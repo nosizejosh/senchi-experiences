@@ -1061,6 +1061,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/channel-check.mjs http://localhost:3000
 
+      - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
+
       - name: Airport pick-ups, one line per arrival with its flight (#540, D262)
         if: matrix.group == 'money'
         run: |

@@ -7,6 +7,7 @@ import { stayRateColumns } from '../../utils/stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { soldOutDays } from '../../../shared/utils/slots'
 import type { PriceBasis } from '../../../shared/utils/quote'
+import { productRating } from '../../../../booking/server/utils/ratings'
 import { readDepartures } from '../../../../booking/server/utils/staySpace'
 import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
 
@@ -99,6 +100,8 @@ export default defineEventHandler(async (event) => {
     trail: trailLive ? { title: String(trailLive.title ?? ''), count: (trailLive.treasures as unknown[] | undefined)?.length ?? 0, boat: trailLive.mode === 'boat' } : null,
     // Who runs this (#194): only facts on file, worked out here
     trust: trustFacts({ testedOn, needsLicence, requiredChecks, checks: (await keptChecks(hostId, [supplierId])).get(supplierId) ?? [], kind: rest.kind, partnerType: rest.partnerType }, today),
+    // Guests who went (#742, D334): null until enough have rated it; never a name, date or booking
+    rating: await productRating(id),
     draft: status !== 'published',
     // Its own cancellation terms, as guest terms (D62, D75); null when the booking's terms apply
     ownTerms: ownTerms(partnerCancellation),

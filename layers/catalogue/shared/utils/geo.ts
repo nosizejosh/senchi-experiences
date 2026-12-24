@@ -321,7 +321,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -345,6 +345,8 @@ export function experienceLd(
     // The partner's checks in date, on the one who runs it (#136)
     ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
+  // The same average and count the page shows (D96), on the types schema.org gives a rating to: never on a trip with no price
+  if (e.rating && (priced || kind === 'Service')) node.aggregateRating = { '@type': 'AggregateRating', 'ratingValue': e.rating.average, 'ratingCount': e.rating.count, 'bestRating': 5, 'worstRating': 1 }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
   if (e.guestPricePesewas) {

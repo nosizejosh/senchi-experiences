@@ -15,6 +15,8 @@ const props = defineProps<{
     partnerSlug: string
     partnerType: string | null
     trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null } | null
+    /** From guests who went (#742); null until enough have rated it */
+    rating?: { average: number, count: number, words: string[] } | null
     draft: boolean
     minNights?: number
     guestPricePesewas?: number | null
@@ -93,6 +95,15 @@ const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.saf
       <p v-if="safety" class="mt-4 rounded-ds-l bg-ds-surface p-3 text-sm">
         <strong>{{ safety.title }}.</strong> {{ safety.text }}
       </p>
+    </section>
+
+    <!-- Guests who went (#742, D334): only once enough have rated it; words a person has read, no names -->
+    <section v-if="e.rating" class="mt-8" aria-labelledby="rated-h">
+      <h2 id="rated-h" class="font-heading text-lg">Guests who went</h2>
+      <p class="mt-1 text-sm"><b>{{ e.rating.average }} out of 5</b>, from {{ e.rating.count }} ratings. Only someone who booked it and went can rate it.</p>
+      <ul v-if="e.rating.words.length" class="mt-3 space-y-2 text-sm">
+        <li v-for="(w, i) in e.rating.words" :key="i" class="rounded-ds-l bg-ds-surface-muted p-3">"{{ w }}"</li>
+      </ul>
     </section>
 
     <section class="mt-8" aria-labelledby="when-h">
