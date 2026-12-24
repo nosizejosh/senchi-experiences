@@ -58,7 +58,7 @@ onNuxtReady(() => { toastWanted.value = true })
         </NuxtLink>
         <NuxtLink v-else to="/" class="flex min-w-0 flex-col justify-center leading-none" data-host-brand>
           <!-- A set box, so the header doesn't move when the logo arrives -->
-          <img v-if="brand.logo" :src="brand.logo" :alt="brand.name" width="128" height="28" class="h-6 w-32 object-contain object-left sm:h-7">
+          <img v-if="brand.logo" :src="brand.logo" :alt="brand.name" referrerpolicy="no-referrer" width="128" height="28" class="h-6 w-32 object-contain object-left sm:h-7">
           <span v-else class="font-heading truncate text-base font-semibold sm:text-lg">{{ brand.name }}</span>
           <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ appName }}</span>
         </NuxtLink>

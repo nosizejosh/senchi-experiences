@@ -20,6 +20,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { chromium } from 'playwright-core'
 import { checker, inDays, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -128,6 +129,25 @@ try {
   r = await page('/stays/senchi-f2')
   check(r.status === 200 && !branded(r), `another host's page is unchanged (${r.status})`)
 
+  // What a guest sees, not only what the page holds: the Book button and the corners
+  await db.query(`UPDATE product SET kind = 'stay_night', price_basis = 'night' WHERE slug = $1`, [productSlug])
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await tab.route(u => u.hostname !== new URL(H).hostname, x => x.abort())
+    await tab.goto(`${H}/stays/${productSlug}`, { waitUntil: 'networkidle' })
+    const button = await tab.locator('.book-btn').first().evaluate(el => ({ colour: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, radius: getComputedStyle(el).borderTopLeftRadius }))
+    check(button.colour === 'rgb(31, 78, 121)' && button.ink === 'rgb(255, 255, 255)' && button.radius === '0px', `on screen: the Book button takes the accent, its text colour and square corners (${button.colour}, ${button.ink}, ${button.radius})`)
+  }
+  finally {
+    await browser.close()
+  }
+  // A host that is also a partner has its own page too
+  await db.query('UPDATE organization SET is_partner = true WHERE id = $1', [host])
+  await db.query(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES (gen_random_uuid(), $1, 'other')`, [host])
+  r = await page(`/partners/${hostSlug}`)
+  check(r.status === 200 && branded(r), `the host's own partner page is branded (${r.status})`)
+
   console.log('== occasion pages')
   bundleWas = (await db.query('SELECT default_bundle FROM theme WHERE slug = $1', [OCCASION])).rows[0].default_bundle
   await setBundle([productSlug])
@@ -179,6 +199,7 @@ finally {
     await db.query('DELETE FROM host_brand WHERE organization_id = $1', [id])
     await db.query('DELETE FROM product WHERE organization_id = $1', [id])
     await db.query('DELETE FROM member WHERE organization_id = $1', [id])
+    await db.query('DELETE FROM partner_profile WHERE organization_id = $1', [id])
   }
   for (const id of made.users) await db.query('DELETE FROM "user" WHERE id = $1', [id]).catch(() => {})
   for (const id of made.orgs) await db.query('DELETE FROM organization WHERE id = $1', [id]).catch(() => {})

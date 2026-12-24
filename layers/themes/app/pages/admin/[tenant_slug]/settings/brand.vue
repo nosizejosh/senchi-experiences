@@ -92,7 +92,7 @@ const STATUS = { issued: { label: 'To pay', color: 'warning' }, paid: { label: '
 <template>
   <UAlert v-if="error" color="error" variant="subtle" title="Could not load the brand" :description="error.statusMessage || error.message" />
   <template v-else-if="data">
-    <UPageCard variant="subtle" title="Your brand on your own pages" description="A paid add-on that 82Brands switches on. While it is on, your occasion and experience pages show your logo over a small Booked through mark, and your experience and stay pages use your colours, heading font and corners. Occasion pages keep their occasion's look. Checkout, receipts and emails stay 82Brands'.">
+    <UPageCard variant="subtle" title="Your brand on your own pages" description="A paid add-on that 82Brands switches on. While it is on, your stay, experience, partner and occasion pages show your logo over a small Booked through mark. Your stay, experience and partner pages also use your colours, heading font and corners; occasion pages keep their occasion's look. Checkout, receipts and emails stay 82Brands'.">
       <div>
         <UBadge :color="data.enabled ? 'success' : 'neutral'" variant="subtle" :label="data.enabled ? 'On: guests see it' : 'Off: guests see the site\'s brand'" />
       </div>
@@ -126,7 +126,7 @@ const STATUS = { issued: { label: 'To pay', color: 'warning' }, paid: { label: '
 
         <!-- The guest's colours, light whatever the back office shows -->
         <div class="theme-scope flex flex-col items-start gap-3 rounded-lg border border-default p-4" :style="`${previewStyle}; background: var(--theme-bg); color: var(--theme-ink); color-scheme: light`" data-brand-preview>
-          <img v-if="form.logoUrl" :src="form.logoUrl" :alt="data.host" class="h-7 w-32 object-contain object-left">
+          <img v-if="form.logoUrl" :src="form.logoUrl" :alt="data.host" referrerpolicy="no-referrer" class="h-7 w-32 object-contain object-left">
           <p v-else class="font-semibold" style="font-family: var(--theme-font-heading)">{{ data.host }}</p>
           <p class="text-xl font-bold" style="font-family: var(--theme-font-heading)">A morning on the lake</p>
           <p class="text-sm underline" style="color: var(--theme-accent)">See what's included</p>

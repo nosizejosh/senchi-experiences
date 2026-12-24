@@ -9,7 +9,7 @@ import { accountProblems, tidyAccount, wrap } from '../../../booking/shared/util
 import { PDF_LINE } from '../../../booking/shared/utils/payouts'
 import { percentOf } from '../../../catalogue/shared/utils/tax'
 import { THEME_FONTS } from './themeRules'
-import { contrastRatio, DEFAULT_THEME_TOKENS, type ThemeTokens } from './themeSkin'
+import { contrastRatio, DEFAULT_THEME_TOKENS, mix, safeTokens, type ThemeTokens } from './themeSkin'
 
 export const BRAND_RADII = ['0rem', '0.25rem', '0.5rem', '0.75rem', '1rem', '1.5rem'] as const
 
@@ -99,11 +99,31 @@ export function brandProblems(b: Required<BrandInput>): BrandProblem[] {
   return out
 }
 
+/**
+ * The design system's variables a brand changes on its own pages: main buttons
+ * and corners (guest buttons read these, not the theme's accent). The corners
+ * keep the design system's steps around the chosen one. Focus, success,
+ * warning, spacing and type sizes are never touched.
+ */
+export function brandStyle(tokens: PublicBrand['tokens']): string {
+  const t = safeTokens(tokens)
+  const step = (times: number) => `calc(${t.radius} * ${times})`
+  return Object.entries({
+    '--ds-primary': t.accent,
+    '--ds-primary-hover': mix(t.accent, '#000000', 0.88),
+    '--ds-on-primary': t.accentInk,
+    '--ds-radius-s': step(0.5),
+    '--ds-radius-m': step(1),
+    '--ds-radius-l': step(1.5),
+    '--ds-radius-xl': step(2)
+  }).map(([k, v]) => `${k}: ${v}`).join('; ')
+}
+
 /** BRD-2027-0001: 82Brands' series for the add-on, apart from guests' and companies' INV */
 export const brandInvoiceNumber = (year: number, seq: number) => `BRD-${year}-${String(seq).padStart(4, '0')}`
 export const BRAND_INVOICE_RE = /^BRD-\d{4}-\d{4,}$/
 
-const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+export const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
 
 export interface BrandInvoiceInput { amountPesewas: number, from: string, to: string, po?: string | null }
 
@@ -162,7 +182,7 @@ export function brandInvoiceLines(i: { number: string, issuedOn: string, status:
       ? [money('  of which, before taxes', c.netPesewas), ...c.taxes.map(t => money(`  ${t.label} ${percentOf(t.rateBp)}`, t.amountPesewas))]
       : ['  Includes no taxes or levies.']),
     '',
-    i.status === 'paid' ? `Paid ${i.paidOn}. Thank you.` : i.status === 'void' ? 'This invoice is void.' : `Due by bank transfer to ${c.seller.name}. Quote ${i.number}.`,
+    i.status === 'paid' ? `Paid ${i.paidOn}. Thank you.` : i.status === 'void' ? 'This invoice is void.' : `Due by bank transfer. ${c.seller.name} gives you the account to pay into; quote ${i.number}.`,
     '',
     'Amounts in Ghana cedis.'
   ]

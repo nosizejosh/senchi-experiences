@@ -8,7 +8,7 @@ import { CorporateError } from '../../../booking/server/utils/corporate'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import {
   brandInvoiceLines, brandInvoiceNumber, brandInvoiceProblems, brandProblems, tidyBrand,
-  type BrandInput, type BrandInvoiceContent, type BrandInvoiceInput, type PublicBrand
+  isDay, type BrandInput, type BrandInvoiceContent, type BrandInvoiceInput, type PublicBrand
 } from '../../shared/utils/hostBrand'
 
 /**
@@ -56,14 +56,14 @@ export async function switchBrand(orgId: string, on: boolean, reason: string, by
 }
 
 /**
- * Every storefront page that shows a host's brand, keyed 'p:<product slug>'
- * and 'o:<occasion slug>'. Empty while no host has the add-on on. An occasion
+ * Every storefront page that shows a host's brand, keyed 'p:<product slug>',
+ * 'h:<host slug>' (its own partner page) and 'o:<occasion slug>'. Empty while no host has the add-on on. An occasion
  * is a host's when all its published stops are that host's. A product slug two
  * hosts use belongs to the older product, as its page does.
  */
 export async function liveBrands(): Promise<Record<string, PublicBrand>> {
   const db = getAdminDB()
-  const rows = await db.select({ orgId: hostBrand.organizationId, name: organization.name, logo: hostBrand.logoUrl, accent: hostBrand.accent, accentInk: hostBrand.accentInk, headingFont: hostBrand.headingFont, radius: hostBrand.radius })
+  const rows = await db.select({ orgId: hostBrand.organizationId, name: organization.name, slug: organization.slug, logo: hostBrand.logoUrl, accent: hostBrand.accent, accentInk: hostBrand.accentInk, headingFont: hostBrand.headingFont, radius: hostBrand.radius })
     .from(hostBrand).innerJoin(organization, eq(organization.id, hostBrand.organizationId))
     .where(and(eq(hostBrand.enabled, true), eq(organization.isHost, true)))
   if (!rows.length) return {}
@@ -81,6 +81,7 @@ export async function liveBrands(): Promise<Record<string, PublicBrand>> {
   for (const p of published) if (!hostOf.has(p.slug)) hostOf.set(p.slug, p.hostId)
 
   const out: Record<string, PublicBrand> = {}
+  for (const r of rows) out[`h:${r.slug}`] = brands.get(r.orgId)!
   for (const [slug, hostId] of hostOf) if (brands.has(hostId)) out[`p:${slug}`] = brands.get(hostId)!
   for (const t of themes) {
     const hosts = new Set((t.bundle ?? []).map(i => hostOf.get(i.product)).filter(Boolean) as string[])
@@ -136,7 +137,7 @@ export async function payBrandInvoice(orgId: string, number: string, paid: { pai
   const reference = paid.reference.trim()
   if (reference.length < 3 || reference.length > 60) throw new CorporateError(400, 'The bank\'s reference, 3 to 60 characters.')
   const today = new Date().toISOString().slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(paid.paidOn) || Number.isNaN(Date.parse(paid.paidOn)) || paid.paidOn > today) throw new CorporateError(400, 'The day it reached the account: today or earlier.')
+  if (!isDay(paid.paidOn) || paid.paidOn > today) throw new CorporateError(400, 'The day it reached the account: today or earlier.')
   const [done] = await getAdminDB().update(brandInvoice).set({ status: 'paid', paidOn: paid.paidOn, paidReference: reference, paidBy: by })
     .where(and(eq(brandInvoice.number, number), eq(brandInvoice.organizationId, orgId), eq(brandInvoice.status, 'issued'))).returning({ total: brandInvoice.totalPesewas })
   if (!done) throw new CorporateError(409, 'That invoice isn\'t waiting for payment. Look again.')

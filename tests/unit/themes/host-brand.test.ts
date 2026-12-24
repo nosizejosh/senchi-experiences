@@ -11,6 +11,7 @@ import {
   brandInvoiceNumber,
   brandInvoiceProblems,
   brandProblems,
+  brandStyle,
   tidyBrand
 } from '../../../layers/themes/shared/utils/hostBrand'
 import { storefrontKey } from '../../../layers/themes/shared/utils/storefront'
@@ -51,16 +52,32 @@ describe('a host\'s brand', () => {
   })
 })
 
+describe('what a brand changes on screen', () => {
+  it('colours the main buttons and keeps the design system\'s corner steps', () => {
+    const style = brandStyle({ accent: '#1F4E79', accentInk: '#FFFFFF', headingFont: 'Fraunces', radius: '0.25rem' })
+    expect(style).toContain('--ds-primary: #1F4E79')
+    expect(style).toContain('--ds-on-primary: #FFFFFF')
+    expect(style).toContain('--ds-primary-hover: #1B456A')
+    expect(style).toContain('--ds-radius-l: calc(0.25rem * 1.5)')
+    expect(style).not.toMatch(/focus|success|warning|space/)
+  })
+
+  it('takes no value that could break out of the style', () => {
+    expect(brandStyle({ accent: 'red; background: url(x)', accentInk: '#FFFFFF', headingFont: 'Fraunces', radius: '1px;}' })).not.toContain('url(')
+  })
+})
+
 describe('which pages a brand is listed for', () => {
   it.each([
     ['/experiences/island-cruise', 'p:island-cruise'],
     ['/stays/senchi-f2?date=2027-03-01', 'p:senchi-f2'],
-    ['/lake-day-out/', 'o:lake-day-out']
+    ['/lake-day-out/', 'o:lake-day-out'],
+    ['/partners/senchi', 'h:senchi']
   ])('%s', (path, key) => {
     expect(storefrontKey(path)).toBe(key)
   })
 
-  it.each(['/', '/plan/lake-day-out', '/partners/dodi-world', '/admin/senchi/home', '/b/ABC123', '/experiences'])('%s gets none unless an occasion has its name', (path) => {
+  it.each(['/', '/plan/lake-day-out', '/admin/senchi/home', '/b/ABC123', '/experiences'])('%s gets none unless an occasion has its name', (path) => {
     expect(storefrontKey(path)).toBe(path === '/experiences' ? 'o:experiences' : null)
   })
 })
@@ -92,6 +109,6 @@ describe('the invoice for the add-on', () => {
     expect(text).toContain('Invoice BRD-2027-0001')
     expect(text).toMatch(/Total\s+500\.00/)
     expect(text).toContain('Purchase order: PO-7')
-    expect(text).toContain('Quote BRD-2027-0001.')
+    expect(text).toContain('quote BRD-2027-0001.')
   })
 })

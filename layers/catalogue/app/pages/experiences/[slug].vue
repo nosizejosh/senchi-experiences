@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
 /**
  * One product's public page, /experiences/<slug> (#26, TRD routes).
  * Published products only; a sys-admin can preview a draft with ?preview=1.
@@ -52,7 +53,7 @@ if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw cre
 
 // The site's own look, or the host's colours, font and corners with the brand add-on on (#142, D284)
 const brand = useHostBrand()
-useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens } : null))
+useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens, extra: brandStyle(brand.value.tokens) } : null))
 const e = computed(() => x.value!)
 const seller = useRuntimeConfig().public.sellerName as string
 const price = computed(() => formatCedis(e.value.guestPricePesewas))
