@@ -10,3 +10,17 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Ordering in your flat** <!-- for: everyone -->
+- Changed your mind? Move or cancel what you ordered yourself, until 2 hours before by default. Your money goes back by itself (#724, D338).
+- A gift card can pay for an order, if it covers all of it (#724, D337).
+- When your company pays for your stay on credit, order from the card in your flat and it goes on the company's bill (#723, D336).
+
+**Orders in your flats** <!-- for: tester, host -->
+- An order a guest moves comes back as New at its new time; one they cancel is listed on Today, so nobody makes it. Your phone gets a notification for both (#724).
+- Guests on a company's credit can order: Today says it's on the company's bill, and the company's invoice is replaced with the orders on it the morning after they leave. Settings → Booking rules sets how much a stay can put on it, GH₵1,000 by default (#723).
+- A company's booking with orders its guest paid for no longer says its invoice is out of date (#723).
+- A weather change on a stay with orders no longer marks it paid while something is still owed (#772).
+
+**Retest**
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
