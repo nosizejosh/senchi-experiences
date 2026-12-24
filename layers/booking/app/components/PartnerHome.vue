@@ -16,7 +16,7 @@ interface Stop { lineId: string, code: string, host: string, label: string, onDa
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
 /** A weather change a guest asked for (#590, D261): the next day, one more night, or a swap; the roles this partner answers for */
 interface Change { id: string, code: string, words: string, roles: Array<'stop' | 'stay' | 'swap'>, others: string, surprise?: boolean }
-interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], changes?: Change[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], changes?: Change[], today?: TodayStop[], owedPesewas: number, affiliateOwedPesewas: number | null, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -257,7 +257,7 @@ async function no() {
       </section>
 
       <section class="flex items-center justify-between rounded-xl border border-default bg-elevated px-4 py-3">
-        <span class="flex flex-col"><span class="text-sm text-muted">Owed to you, not paid yet</span><span class="text-lg font-extrabold">{{ formatCedis(data.owedPesewas) }}</span></span>
+        <span class="flex flex-col"><span class="text-sm text-muted">Owed to you, not paid yet</span><span class="text-lg font-extrabold">{{ formatCedis(data.owedPesewas + (data.affiliateOwedPesewas ?? 0)) }}</span><span v-if="data.affiliateOwedPesewas" class="text-sm text-muted">{{ formatCedis(data.owedPesewas) }} for your stops, {{ formatCedis(data.affiliateOwedPesewas) }} as an affiliate</span></span>
         <ULink :to="`/admin/${slug}/partner/money`" class="font-bold text-primary">Your money</ULink>
       </section>
     </template>

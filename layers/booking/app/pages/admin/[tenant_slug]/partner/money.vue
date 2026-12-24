@@ -10,8 +10,10 @@ import { ghanaDate } from '../../../../../shared/utils/receipt'
 
 interface Payout { id: string, code: string, host: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, paidAt: string | null, createdAt: string, stops: number }
 interface Statement { hostId: string, host: string, month: string, affiliateId?: string }
+/** Affiliate earnings marked paid outside the payout list (#648) */
+interface ByHand { paidAt: string | null, reference: string | null, bookings: number, amountPesewas: number, withheldPesewas: number, host: string }
 /** Present only when this organisation is also an affiliate (#610, D228) */
-interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Payout[], statements: Required<Statement>[] }
+interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Payout[], paidByHand: ByHand[], statements: Required<Statement>[] }
 interface Money { owedPesewas: number, payouts: Payout[], statements: Statement[], affiliate: AffiliateSide | null }
 
 const route = useRoute()
@@ -96,11 +98,16 @@ const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' :
               <h2 id="aff-paid" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">
                 Paid as an affiliate
               </h2>
-              <p v-if="!affPaid.length" class="text-sm text-muted py-3 border-t border-default">
+              <p v-if="!affPaid.length && !data.affiliate.paidByHand.length" class="text-sm text-muted py-3 border-t border-default">
                 No affiliate payouts paid yet.
               </p>
               <div v-for="p in affPaid" :key="p.id" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
                 <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ percentOf(p.whtRateBp) }} −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'booking' : 'bookings' }} · by {{ how(p) }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
+                <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
+              </div>
+              <!-- Paid before its month ended, outside the payout list (#648, D228) -->
+              <div v-for="(p, i) in data.affiliate.paidByHand" :key="`hand-${i}`" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
+                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">Paid by hand, not on a payout · {{ p.bookings }} {{ p.bookings === 1 ? 'booking' : 'bookings' }}{{ p.reference ? ` · ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
                 <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
               </div>
             </section>
