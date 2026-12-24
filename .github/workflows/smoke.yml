@@ -1062,8 +1062,8 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/channel-check.mjs http://localhost:3000
 
       - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
-        # In the guest group, before its accessibility gate, which checks the pages it keeps
-        if: matrix.group == 'guest'
+        # Before the accessibility and Lighthouse gates, which check the pages it keeps
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           KEEP_RATINGS=1 NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
@@ -1577,10 +1577,13 @@ jobs:
           [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
           INSTAY=$(cat .in-stay-page 2>/dev/null)  # a flat's card (#66), left by the in-stay check
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY"
+          RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
+          for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
+          [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }
 
       - name: Lighthouse numbers per page
         if: always() && matrix.group == 'lighthouse'
