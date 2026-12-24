@@ -15,13 +15,13 @@ How to write it:
 - When Google sign-in is on, **Link Google** brings you back to your profile, which says you're linked, or which Google account to choose when the address was a different one (#697).
 
 **Reports** <!-- for: tester, host -->
-- Under the monthly totals, how often booked guests tapped **Plan it with your group**, by month and occasion. Only the number is kept, never whose booking it was (#320, D295). Plan: reports and guest data, E new (sys-admin only).
+- Under the monthly totals, how often booked guests tapped **Plan it with your group**, by month and occasion. Only the number is kept, never whose booking it was (#320, D293). Plan: reports and guest data, E new (sys-admin only).
 
 **System → Themes**
-- Each occasion has its own **Plans start on** (Edit → Status): the weekday the planner opens on when the guest hasn't chosen. Every occasion keeps the day it had; System → Planner's last card is now **Ideas**, with the deck's size only (#679, D296). Plans: theme editing, I new; planner, AM (sys-admin only).
+- Each occasion has its own **Plans start on** (Edit → Status): the weekday the planner opens on when the guest hasn't chosen. Every occasion keeps the day it had; System → Planner's last card is now **Ideas**, with the deck's size only (#679, D294). Plans: theme editing, I new; planner, AM (sys-admin only).
 
 **Booking rules: your own group size and Today** <!-- for: tester, host -->
-- **Settings → Booking rules** has **Group size and Today**: the largest group that books straight away (10), when a quote request turns red (24 hours) and how long before they fall due balances show (7 days). They're the platform's until your owner sets your own (#674, D297).
+- **Settings → Booking rules** has **Group size and Today**: the largest group that books straight away (10), when a quote request turns red (24 hours) and how long before they fall due balances show (7 days). They're the platform's until your owner sets your own (#674, D295).
 - Home's list is now **Balances coming due**.
 
 **Booking for a big group** <!-- for: tester, host, partner -->
@@ -31,13 +31,13 @@ How to write it:
 - The three numbers moved to a card of their own, with the values and history they had. The review of any rule now says what a change reaches (some said "current.applies", #703). The API answers a quote with its host's own group size (1.4.0). Plans: back office, O new (O1 is backoffice); booking and payment T1, T6, T8.
 
 **Your photo** <!-- for: tester, host, partner -->
-- **Settings → Profile** has **Photo**: add, change or remove your own. It's cropped to a square and seen by your team and 82Brands, never by guests (#501, D298).
+- **Settings → Profile** has **Photo**: add, change or remove your own. It's cropped to a square and seen by your team and 82Brands, never by guests (#501, D296).
 
 **A moment for each occasion** <!-- for: everyone -->
-- Tap the Lake day-out's postcard and the water answers. When a booking is confirmed, its occasion plays a small moment of its own: caps for a graduation, balloons for a birthday, two rings for a honeymoon. The funeral weekend stays quiet, and Less motion turns them off (#360, D299). Plan: motion and media, G new.
+- Tap the Lake day-out's postcard and the water answers. When a booking is confirmed, its occasion plays a small moment of its own: caps for a graduation, balloons for a birthday, two rings for a honeymoon. The funeral weekend stays quiet, and Less motion turns them off (#360, D297). Plan: motion and media, G new.
 - With **Less motion** on, the trip page no longer goes blank the first time a booking shows as confirmed (#727).
 
 **The flight home, and flights for a group** <!-- for: tester, host, partner -->
-- Flying home after the trip? The planner offers **Add the drop-off**: give your flight and I say when the car leaves, and the day ends at the airport (#644, D300).
+- Flying home after the trip? The planner offers **Add the drop-off**: give your flight and I say when the car leaves, and the day ends at the airport (#644, D298).
 - On a shared plan, each person adds their own **Flights**. Only they and the organisers see them, and the organiser's pick-up and drop-off start with everyone's.
 - Drivers: a transfer can be **Drops off at the airport for the flight home** (Catalogue), and your card shows when your car leaves and for which flight. Plans: near you, F new (F6 is backoffice); groups, O new.

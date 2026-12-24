@@ -5,7 +5,7 @@
  * can book, departures are made and closed dates are listed. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason, and
  * applies to bookings made from then on. Below it, the platform's group size
- * that asks for a quote and Today's two windows (#674, D297), and its partner
+ * that asks for a quote and Today's two windows (#674, D295), and its partner
  * answer window (#658, D271), which each host may change for its own in
  * Settings → Booking rules. Last, the bounds of what a company and a team
  * trip can be given (#663, D273): allowance and budget, a rate card's

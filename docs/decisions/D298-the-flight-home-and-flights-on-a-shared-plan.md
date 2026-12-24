@@ -1,4 +1,4 @@
-## 2026-12-24 — D300: The flight home is an airport drop-off timed back from the flight; on a shared plan each member gives their own flights, seen by them and the organisers
+## 2026-12-24 — D298: The flight home is an airport drop-off timed back from the flight; on a shared plan each member gives their own flights, seen by them and the organisers
 
 - **Decision (#644):**
   - **An airport drop-off is its own product:** a transfer by the car with **Drops off at the airport for the flight home** ticked (Catalogue). A pick-up and a drop-off are two products, so each has its own price, seats, bags and children's seats.

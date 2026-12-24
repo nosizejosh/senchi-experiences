@@ -101,7 +101,7 @@ export interface PickupRules {
 
 export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, leadMinutes: 180, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
 
-/** The keep-or-skip deck (`deck.ts`). Each occasion's first day is the theme's own, set in System → Themes (#679, D296) */
+/** The keep-or-skip deck (`deck.ts`). Each occasion's first day is the theme's own, set in System → Themes (#679, D294) */
 export interface DeckRules {
   [k: string]: number | string
   /** Cards in the keep-or-skip deck */

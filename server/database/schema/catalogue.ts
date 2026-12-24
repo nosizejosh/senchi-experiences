@@ -60,7 +60,7 @@ export const theme = pgTable('theme', {
   policyPresetSlug: text('policy_preset_slug'),
   /** How a group's split is paid (#548, D192): 'full' (all at once by the deadline, the default when null) or 'deposit' (each share's deposit part by the deadline, the rest by the balance date) */
   splitPays: text('split_pays'),
-  /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D296) */
+  /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D294) */
   startDay: integer('start_day').notNull().default(6),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
@@ -292,7 +292,7 @@ export const product = pgTable('product', {
   childSeats: smallint('child_seats'),
   pickupWaitMinutes: smallint('pickup_wait_minutes'),
   /**
-   * Drops off at the airport for the flight home (#644, D300): a car transfer that asks each
+   * Drops off at the airport for the flight home (#644, D298): a car transfer that asks each
    * departure for its flight, like a pick-up; dropoff_lead_minutes is how long before the flight
    * it gets there (System → Planner's when null). A product is a pick-up or a drop-off, not both
    */
@@ -352,7 +352,7 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
-  // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D300)
+  // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D298)
   check('product_airport_dropoff_check', sql`(not ${t.airportDropoff} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and not ${t.airportPickup})) and (${t.dropoffLeadMinutes} is null or ${t.dropoffLeadMinutes} between 60 and 360)`),
   // Only a transfer priced by the car picks up from the airport (#540, D262)
   check('product_airport_pickup_check', sql`(not ${t.airportPickup} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.bagsPerCar} is null or ${t.bagsPerCar} between 1 and 20) and (${t.childSeats} is null or ${t.childSeats} between 0 and 20) and (${t.pickupWaitMinutes} is null or ${t.pickupWaitMinutes} between 0 and 180)`),

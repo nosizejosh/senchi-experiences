@@ -76,7 +76,7 @@ try {
     // stockUntil; content is rewritten from the repository on every seed, so it goes by itself after that
     const stockHero = stockLive && !own.media?.photo ? stock.themeHeroes?.[slug] : null
     const content = stockHero ? { ...own, media: { ...(own.media ?? {}), photo: stockHero } } : own
-    // The first day (#679, D296) is written only with a new theme: one already here keeps its own, which 0084 took from System → Planner
+    // The first day (#679, D294) is written only with a new theme: one already here keeps its own, which 0084 took from System → Planner
     const upsert = await client.query(
       `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content, start_day)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)

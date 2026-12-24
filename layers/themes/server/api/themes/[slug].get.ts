@@ -10,7 +10,7 @@ import { interestConsentSentence, PRIVACY_VERSION } from '../../../shared/utils/
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
  * with everything its page needs: tokens, wording, FAQs, and the bundle's
  * stops with their partner and guest price where the product is published.
- * `quoteAboveGuests` is its host's own group size (#674, D297).
+ * `quoteAboveGuests` is its host's own group size (#674, D295).
  * Hidden or unknown themes are 404. Platform content only (D24, D27).
  * `consentToken` signs the "Tell me when" sentence this page shows and the
  * privacy notice's version (#493, D174), so a sign-up sent after the words

@@ -32,7 +32,7 @@ Travel time from where the guest starts, on Home and on the /near pages, and pla
 
 The flight is guest data: the guest's booking page, the staff booking page and the pick-up partner's stops (Home, Trips and Today, for 30 days after the trip) show it (`arrivalWords()`); pricing requests, the quote, the public API, logs and audit details never do. A group's shared plan doesn't keep it (`checkPlan()` keeps only the stop); members' own flights are on `group_member.flights` (below). Forgetting a guest and the retention job remove `arrival.flight` (`guestData.ts`); the guest's copy has it. Products set **Picks up from the airport**, **Big bags a car**, **Children's seats** and **Minutes after landing** in Catalogue (a transfer priced by the car only; the database checks it). `scripts/pickup-check.mjs` (smoke test, money) proves the quote, the refusals, the public API taking no flights, the held cars, the booking's lines and the staff quote's sharing; `scripts/axe-check.mjs` checks the planner's arrival cards from Kotoka.
 
-## The flight home and flights on a shared plan (#644, D300)
+## The flight home and flights on a shared plan (#644, D298)
 
 - **Product:** `product.airport_dropoff` and `dropoff_lead_minutes`; never with `airport_pickup` (the database checks it). Public options carry `dropoff: { bagsPerCar, childSeats, leadMinutes }`.
 - **A departure is an `Arrival` with `out: true`,** so the cars, quote lines, staff quote and forgetting are the pick-up's. Its `day` in a request is the **flight's** day (up to one after the last); on a line it is the **car's**, with `startTime` when the car leaves and `arrival.nextDay` when the flight is the day after.

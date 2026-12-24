@@ -60,7 +60,7 @@ interface Option {
   place?: { lat: number, lng: number } | null
   /** An airport pick-up (#540, D262): big bags a car and children's seats */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
-  /** An airport drop-off for the flight home (#644, D300) */
+  /** An airport drop-off for the flight home (#644, D298) */
   dropoff?: { bagsPerCar: number, childSeats: number | null, leadMinutes: number } | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The host prices it first, so booking asks (#674); and its own group size */ hostPrices?: boolean, quoteAboveGuests?: number, /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
@@ -235,7 +235,7 @@ const groupNote = ref<string | null>(null)
 const groupStart = ref(false)
 /** How many are on the group's list of who's coming (#100, D176): the size can't go below it, and each stop's count follows their choices */
 const groupNamed = ref(0)
-/** The flights members gave on the shared plan, for the organisers (#644, D300): the pick-up and the drop-off start with them */
+/** The flights members gave on the shared plan, for the organisers (#644, D298): the pick-up and the drop-off start with them */
 const groupFlights = ref<{ in: Arrival[], out: Arrival[] }>({ in: [], out: [] })
 /** What a pick-up or a drop-off starts with: the group's own flights, else everyone on one */
 function startingFlights(out: boolean): Arrival[] {
@@ -414,7 +414,7 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
 })))
 /** How the day is laid out: the trip's nights and System → Planner's rules */
 const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
-/* The flight home (#644, D300): its own day, and the car it needs, as the server works it out */
+/* The flight home (#644, D298): its own day, and the car it needs, as the server works it out */
 const lastDay = computed(() => hasStayStops.value ? nights.value : 0)
 const homeDay = (a: Arrival) => Math.min(a.day ?? lastDay.value, lastDay.value + 1)
 function carOf(product: string, a: Arrival) {
@@ -1075,7 +1075,7 @@ function pickupFrom(list: unknown, groupSize: number, tripNights?: number): { ar
 }
 const pickupOption = computed(() => (options.value ?? []).find(o => o.pickup && o.kind === 'transfer') ?? null)
 const pickupStop = computed(() => stops.value.find(s => !!s.arrivals?.length && !s.arrivals[0]!.out) ?? null)
-/** The drive back for the flight home (#644, D300) */
+/** The drive back for the flight home (#644, D298) */
 const dropoffOption = computed(() => (options.value ?? []).find(o => o.dropoff && o.kind === 'transfer') ?? null)
 const dropoffStop = computed(() => stops.value.find(s => !!s.arrivals?.[0]?.out) ?? null)
 /** Where the guest starts, as Home keeps it on the phone (#131); read after the page loads */

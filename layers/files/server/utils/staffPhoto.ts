@@ -10,7 +10,7 @@ import { sniffFileType } from '../../shared/utils/orgFiles'
 import { STAFF_PHOTO_EDGE, STAFF_PHOTO_WORDS, staffPhotoAddress, staffPhotoKey } from '../../shared/utils/staffPhoto'
 
 /**
- * Staff profile photos (#501, D298): only a picture we drew ourselves is ever
+ * Staff profile photos (#501, D296): only a picture we drew ourselves is ever
  * kept or served. The bytes say what was sent (never its name or the
  * browser's type; SVG isn't taken), then it is decoded, turned upright,
  * cropped to a small square and written again as WebP, which leaves behind

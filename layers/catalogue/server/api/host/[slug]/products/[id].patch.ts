@@ -53,7 +53,7 @@ const body = z.object({
   childSeats: z.number().int().min(0).max(20).nullable().optional(),
   /** The partner's minutes from landing to the car leaving (45 when null) */
   pickupWaitMinutes: z.number().int().min(0).max(180).nullable().optional(),
-  /** A car transfer to the airport for the flight home (#644, D300), and how long before the flight it gets there */
+  /** A car transfer to the airport for the flight home (#644, D298), and how long before the flight it gets there */
   airportDropoff: z.boolean().optional(),
   dropoffLeadMinutes: z.number().int().min(60).max(360).nullable().optional(),
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),

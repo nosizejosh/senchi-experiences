@@ -9,7 +9,7 @@
  * The flight is guest data: it goes to the guest, the host's staff and the
  * pick-up's partner, never to the public API, logs or audit details.
  *
- * A drop-off for the flight home (#644, D300) is the same thing the other way:
+ * A drop-off for the flight home (#644, D298) is the same thing the other way:
  * each departure gives its flight and when it leaves, and the car leaves
  * early enough for the drive and the time to check in (`carToAirport()`).
  * A departure's `day` is the flight's own day, which may be the one after
@@ -167,7 +167,7 @@ export function arrivalWords(a: Pick<Arrival, 'at' | 'people' | 'childSeats' | '
 
 /**
  * The flights a group's members gave, as the organiser's planner starts with
- * them (#644, D300): people on the same flight share its car or cars, their
+ * them (#644, D298): people on the same flight share its car or cars, their
  * people, children's seats and big bags added up; earliest first. Never more
  * people than the group, nor more flights than one product takes: `left` says
  * how many people that leaves out, and `bagsLeft` how many big bags are past

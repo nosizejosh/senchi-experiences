@@ -81,7 +81,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
-    // The drive back for the flight home (#644, D300)
+    // The drive back for the flight home (#644, D298)
     const dropoff = airportDropoff && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, leadMinutes: dropoffLeadMinutes ?? pickupRules.leadMinutes } : null
     experiences.push({ ...p, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)

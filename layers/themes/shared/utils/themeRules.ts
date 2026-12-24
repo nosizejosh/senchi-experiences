@@ -66,7 +66,7 @@ export const themeRecordSchema = z.object({
   policyPreset: slug.nullable(),
   /** How a group's split is paid (#548, D192); missing in drafts made before it = all at once */
   splitPays: z.enum(['full', 'deposit']).nullable().optional(),
-  /** The weekday its plans start on, 0 Sunday to 6 Saturday (#679, D296); missing in drafts and versions made before it: see withStartDay() */
+  /** The weekday its plans start on, 0 Sunday to 6 Saturday (#679, D294); missing in drafts and versions made before it: see withStartDay() */
   startDay: z.number().int().min(0).max(6).optional(),
   groupSize: z.object({ min: z.number().int().min(1).max(500), max: z.number().int().min(1).max(500), aboveMaxBy: z.literal('quote').optional() }).strict().nullable(),
   defaultBundle: z.array(bundleItemSchema).max(12),

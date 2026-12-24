@@ -372,7 +372,7 @@ export interface GroupView {
   /** Minutes a surprise's stop opens before it starts, revealed one at a time (System → Groups and split payment, #662, D276) */
   surpriseOpensBefore: number
   /**
-   * Flights on the plan (#644, D300), for members: which ways the site has a
+   * Flights on the plan (#644, D298), for members: which ways the site has a
    * car for, my own, how many gave one, and, for organisers only, everyone's.
    * Another member never sees whose flight or when.
    */

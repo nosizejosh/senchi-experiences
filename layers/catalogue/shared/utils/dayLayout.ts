@@ -36,7 +36,7 @@
  *   a place (D182), or about 90 minutes when none has one; the day goes on
  *   once the last car is in. An arrival on a later day sits at its landing
  *   time on that day.
- * - Airport drop-offs (#644, D300): each departure is its own stop at the
+ * - Airport drop-offs (#644, D298): each departure is its own stop at the
  *   time its car leaves: the flight, less the partner's time at the airport
  *   (System → Planner's when not set) and the drive from the day's last stop
  *   with a place, else the stay. A departure on the trip's last day ends it

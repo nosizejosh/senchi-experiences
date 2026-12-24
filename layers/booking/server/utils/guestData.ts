@@ -241,7 +241,7 @@ export async function exportGuest(q: string, by: string) {
       firstName: p.firstName,
       role: p.role,
       joinedAt: p.joinedAt,
-      // Their own flights in and home (#644, D300)
+      // Their own flights in and home (#644, D298)
       flights: p.flights ?? null,
       onTheList: places.filter(x => x.memberId === p.id).map(({ memberId: _m, ...x }) => x)[0] ?? null,
       comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)

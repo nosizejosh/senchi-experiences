@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * My flights on a shared plan (#644, D300): the one in and the one home,
+ * My flights on a shared plan (#644, D298): the one in and the one home,
  * with the same card as the planner's airport stops. Only I and the
  * organisers see them; the organisers' planner starts its cars from them.
  * Organisers see everyone's here. Loaded only when tapped.

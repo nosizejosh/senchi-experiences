@@ -29,7 +29,7 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('organiser'), member: ID }),
   z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() }),
   // Who is coming (#100, D176)
-  // My own flight in or home (#644, D300); null takes it back
+  // My own flight in or home (#644, D298); null takes it back
   z.object({ do: z.literal('flight'), way: z.enum(['in', 'out']), flight: z.object({ flight: z.string().max(12), at: z.string().max(5), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.number(), childSeats: z.number(), bags: z.number() }).nullable() }),
   z.object({ do: z.literal('coming') }),
   z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
@@ -78,7 +78,7 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   them off (`drop`). The group size and each stop's headcount follow on
  *   the server, so the prices do; a change that would leave a stop with
  *   nobody is 409.
- * - flights (#644, D300): any member gives, changes or takes back their own
+ * - flights (#644, D298): any member gives, changes or takes back their own
  *   flight in or home (`flight`); only they and the organisers are shown it.
  *   Refused once the trip is booked: the cars are booked from what was given.
  * Every change goes through the quote engine's checks when it touches the

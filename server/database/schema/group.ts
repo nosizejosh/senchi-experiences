@@ -113,7 +113,7 @@ export const groupMember = pgTable('group_member', {
   role: text('role').notNull().default('member'),
   /** sha256 of the member's token, which only their phone holds */
   tokenHash: text('token_hash').unique(),
-  /** Their own flights in and home (#644, D300): seen by them and the organisers only; null once they leave or are forgotten */
+  /** Their own flights in and home (#644, D298): seen by them and the organisers only; null once they leave or are forgotten */
   flights: jsonb('flights').$type<MemberFlights>(),
   leftAt: timestamp('left_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

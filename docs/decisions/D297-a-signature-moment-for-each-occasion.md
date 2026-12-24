@@ -1,4 +1,4 @@
-## 2026-12-24 — D299: Each occasion has one signature moment, drawn in CSS; all but the lake's play once, over the pass, when it's booked
+## 2026-12-24 — D297: Each occasion has one signature moment, drawn in CSS; all but the lake's play once, over the pass, when it's booked
 
 - **Decision (#360):** on top of its motion mood (D95), each occasion has one small moment of its own.
   - **Lake day-out:** tapping its page's hero opens rings on the water where the finger was.

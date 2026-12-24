@@ -103,7 +103,7 @@ A guest starting from Kotoka airport (chosen on the sheet, or planning Diaspora 
 
 ### The flight home
 
-A guest who starts from Kotoka, or has a pick-up in their plan, sees **Flying home after?** with **Add the drop-off** (#644, D300). They give the flight number, when it leaves (Ghana time, and which day: the morning after the last day counts, for a flight just after midnight), people, children's seats and big bags. The card says when the car leaves: 3 hours at the airport before the flight unless the driver or System → Planner says otherwise, and the drive from the day's last stop. The day then ends at the airport. A stop that would still be running when the car leaves says so, and a flight too late for the trip says to add a night. The booking page shows when each car leaves and for which flight.
+A guest who starts from Kotoka, or has a pick-up in their plan, sees **Flying home after?** with **Add the drop-off** (#644, D298). They give the flight number, when it leaves (Ghana time, and which day: the morning after the last day counts, for a flight just after midnight), people, children's seats and big bags. The card says when the car leaves: 3 hours at the airport before the flight unless the driver or System → Planner says otherwise, and the drive from the day's last stop. The day then ends at the airport. A stop that would still be running when the car leaves says so, and a flight too late for the trip says to add a night. The booking page shows when each car leaves and for which flight.
 
 ### Flights on a shared plan
 

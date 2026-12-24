@@ -1,4 +1,4 @@
-## 2026-12-24 — D298: A staff profile photo is drawn again by the server, kept in the private store and seen only by the person's teams
+## 2026-12-24 — D296: A staff profile photo is drawn again by the server, kept in the private store and seen only by the person's teams
 
 - **Decision (#501):** Settings → Profile has **Photo**: add, change or remove your own, saved as soon as it's chosen.
   - **What is taken:** one JPEG, PNG or WebP, told by its first bytes (never its name or the browser's type; SVG isn't taken), up to 10 MB and 50 megapixels, 10 tries a minute. Fixed as technical limits (docs/code/55 section 4), not business rules: the photo is never kept as sent.

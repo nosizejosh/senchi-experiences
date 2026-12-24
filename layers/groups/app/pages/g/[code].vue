@@ -102,7 +102,7 @@ const stopOpen = ref<GroupStopView | null>(null)
 const people = ref<null | 'people' | 'suggest'>(null)
 const surpriseOpen = ref(false)
 const roster = ref(false)
-/** My flights, and everyone's for organisers (#644, D300); until the trip is booked, when the cars are too */
+/** My flights, and everyone's for organisers (#644, D298); until the trip is booked, when the cars are too */
 const flightsOpen = ref(false)
 const flightsOn = computed(() => !!view.value.flights?.open && (view.value.flights.ways.in || view.value.flights.ways.out || !!view.value.flights.mine.in || !!view.value.flights.mine.out))
 const flightMoved = computed(() => (['in', 'out'] as const).some(w => view.value.flights?.mine[w]?.day === null))

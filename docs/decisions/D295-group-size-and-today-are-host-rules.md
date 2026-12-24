@@ -1,4 +1,4 @@
-## 2026-12-24 — D297: The quote group size and Today's windows are host rules, with the platform's in System → Bookings
+## 2026-12-24 — D295: The quote group size and Today's windows are host rules, with the platform's in System → Bookings
 
 - **Decision (#674, D267):** three of D270's numbers become a group of their own, **Group size and Today** (`rules.host-bookings`), on D271's host-rule pattern: 82Brands sets the platform's in System → Bookings, a host's owner may set its own in **Settings → Booking rules**, and **Use the platform's** goes back. Defaults and bounds don't change:
 

@@ -1,4 +1,4 @@
-## 2026-12-24 — D296: Each occasion says its own first day in System → Themes
+## 2026-12-24 — D294: Each occasion says its own first day in System → Themes
 
 - **Decision (#679, D267):** the weekday a plan starts on when the guest hasn't chosen one belongs to the occasion: `theme.start_day` (0 Sunday to 6 Saturday), set in **System → Themes → Edit → Status** as **Plans start on**. A business trip starts on a Tuesday, the romantic and funeral weekends on a Friday and every other occasion on a Saturday, as before; a new occasion starts on a Saturday until someone chooses. Any weekday is allowed, and it is still never sooner than three days ahead.
   - **Edited as everything else on an occasion is:** a draft, a preview, a review that names both days ("First day: Tuesday → Thursday"), then Publish, kept in the versions and the audit log (D121). That is this rule's guard in place of D267's reason and two-step sign-in, which the theme editor doesn't ask for.

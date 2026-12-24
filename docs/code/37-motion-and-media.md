@@ -19,7 +19,7 @@ How guest pages move, what an occasion's hero shows, and the guest's own Data an
 - `useBuzz()` (`layers/themes/app/composables/useGuestPrefs.ts`) vibrates with `buzzPattern(mood, kind)`: once for a pick or a keep, twice for a booking. Only where `navigator.vibrate` exists (Android; iPhones have none), only if the guest hasn't turned it off, never on Still pages. Browsers ignore a vibration without a recent tap, so the booking's buzz comes only when the guest got there by tapping.
 - **Booked moment:** `layers/booking/app/components/BookedMoment.vue`, over the trip hub's pass, the first time this phone sees the booking confirmed (`confirmed`, `balance_due`, `paid`; codes kept in local storage `senchi:celebrated`, the last 30). Decorative and `aria-hidden`; the pass's headline is what screen readers hear. Gone after 2.4 s; never shown with less motion.
 
-## A signature moment for each occasion (#360, D299)
+## A signature moment for each occasion (#360, D297)
 
 One small thing of the occasion's own, on top of its mood. `layers/themes/shared/utils/signature.ts` has the shapes; `BookedMoment.vue` moves them over the pass with the mood's moment, so they load only then and play once.
 

@@ -221,7 +221,7 @@
       ]
     }
   ],
-  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D300), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
+  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D298), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
     {
       "slug": "test-airport-cars",

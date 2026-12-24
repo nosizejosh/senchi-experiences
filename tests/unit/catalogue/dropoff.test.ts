@@ -1,5 +1,5 @@
 /**
- * The flight home (#644, D300): when the car leaves for it, the day ending at
+ * The flight home (#644, D298): when the car leaves for it, the day ending at
  * the airport, a stop that runs past the car, and a group's flights put
  * together for the organiser's planner.
  */

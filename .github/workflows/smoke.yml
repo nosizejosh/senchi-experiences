@@ -1009,7 +1009,7 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/pickup-check.mjs http://localhost:3000
-          echo "== the flight home, and flights on a shared plan (#644, D300)"
+          echo "== the flight home, and flights on a shared plan (#644, D298)"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/flights-check.mjs http://localhost:3000
 
@@ -1058,7 +1058,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-answer-rules-check.mjs http://localhost:3000
 
-      - name: Each host's own quote group size and Today's windows (#674, D297)
+      - name: Each host's own quote group size and Today's windows (#674, D295)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1245,7 +1245,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
 
-      - name: Each occasion's own first day, and the migration that carried them over (#679, D296)
+      - name: Each occasion's own first day, and the migration that carried them over (#679, D294)
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1301,7 +1301,7 @@ jobs:
           NODE_ENV=test node scripts/destroy-file-check.mjs http://localhost:3000
           if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
 
-      - name: Staff profile photos, drawn again and private to their teams (#501, D298)
+      - name: Staff profile photos, drawn again and private to their teams (#501, D296)
         if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1362,7 +1362,7 @@ jobs:
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
-      - name: Each occasion's signature moment (#360, D299)
+      - name: Each occasion's signature moment (#360, D297)
         if: matrix.group == 'guest'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

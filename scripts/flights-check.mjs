@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The flight home and flights on a shared plan (#644, D300), end to end
+ * The flight home and flights on a shared plan (#644, D298), end to end
  * against the production build, with the seeded test driver's pick-up and
  * drop-off (seeds/test-stays.json):
  *

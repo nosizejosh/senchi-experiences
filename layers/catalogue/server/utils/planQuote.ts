@@ -30,7 +30,7 @@ export const HOST_PRICES_CODE = 'Your host prices this day for your group, so a 
  * anything the request says about money. Throws the same 400/404/409
  * errors the quote route always gave.
  */
-/** One arrival on an airport pick-up (#540, D262) or departure on a drop-off (#644, D300); the flight and time may be blank while planning, and are needed to book */
+/** One arrival on an airport pick-up (#540, D262) or departure on a drop-off (#644, D298); the flight and time may be blank while planning, and are needed to book */
 const arrivalBody = z.object({
   flight: z.string().max(12).optional(),
   at: z.string().max(5).optional(),
@@ -89,7 +89,7 @@ export interface PlannedProduct {
   partnerTerms: CancellationTier[] | null
   /** Picks up from the airport (#540, D262): booked on the guest site only with its arrivals */
   airportPickup: boolean
-  /** Drops off at the airport (#644, D300): booked on the guest site only with its departures */
+  /** Drops off at the airport (#644, D298): booked on the guest site only with its departures */
   airportDropoff: boolean
 }
 
@@ -120,7 +120,7 @@ export interface PlannedDay {
   company: (LinkedCompany & { carded: boolean }) | null
   /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
   hostPrices: boolean
-  /** The largest group this day's host takes without pricing it first (#674, D297): its own, else the platform's */
+  /** The largest group this day's host takes without pricing it first (#674, D295): its own, else the platform's */
   quoteAboveGuests: number
 }
 

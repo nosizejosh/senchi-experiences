@@ -175,7 +175,7 @@ try {
   check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
 
-  console.log('== Plan it with your group is counted per occasion: a number, never whose booking (#320, D295)')
+  console.log('== Plan it with your group is counted per occasion: a number, never whose booking (#320, D293)')
   {
     const taps = async () => Number((await db.query('select coalesce(sum(count), 0)::int as n from group_share_tap where organization_id = (select organization_id from booking where code = $1) and theme_slug = (select theme_slug from booking where code = $1) and on_date = (now() at time zone \'UTC\')::date', [b.code])).rows[0].n)
     const ask = (token, tap) => anon('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(token)}${tap}`, undefined, `10.93.0.${++ip}`)

@@ -8,7 +8,7 @@ import { orgFileStorage } from '../../../../utils/orgFiles'
 
 /**
  * GET /api/people/:userId/photo/:photoId — a teammate's profile photo (#501,
- * D298): yourself, someone in an organisation you're in, or anyone for a
+ * D296): yourself, someone in an organisation you're in, or anyone for a
  * sys-admin. Signed out 401; everyone else, a replaced photo and no such
  * person the same 404. Only the address the person's record holds now is
  * served, always as the WebP we drew.

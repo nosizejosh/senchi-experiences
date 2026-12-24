@@ -4,7 +4,7 @@
  * (#540)", A): the flight number, when it lands (Ghana time), people,
  * children's seats and big bags, and the car or cars the quote engine priced
  * for it. The planner shows one per arrival as the day's first stops, and one
- * per flight home on a drop-off (#644, D300), with when its car leaves. The
+ * per flight home on a drop-off (#644, D298), with when its car leaves. The
  * shared plan's own flight sheet uses the same fields without a price.
  * Guest page: no Nuxt UI; loaded only when a pick-up is in the plan.
  */

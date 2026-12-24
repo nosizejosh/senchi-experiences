@@ -117,7 +117,7 @@ useHead(() => ({
   script: draftPreview ? [] : ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }, t.value.bundle.map(b => ({ slug: b.product, name: b.label, published: !!b.partnerSlug }))))
 }))
 
-/* The lake answers a tap (#360, D299): the ring opens where the finger was, except on See it move */
+/* The lake answers a tap (#360, D297): the ring opens where the finger was, except on See it move */
 const ring = ref<{ x: number, y: number, n: number } | null>(null)
 function tapWater(e: MouseEvent) {
   // An occasion set to Still in System → Themes stays still
