@@ -129,7 +129,7 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
                     <UBadge v-if="o.isHost" label="Host" variant="subtle" />
                     <UBadge v-if="o.isPartner" label="Partner" color="info" variant="subtle" />
                   </div>
-                  <div v-if="o.hostSince && o.joinedAs !== 'host'" class="text-xs text-muted mt-1">Host since {{ fmt(o.hostSince) }}</div>
+                  <div v-if="o.hostSince && (o.joinedAs !== 'host' || o.joinedVia === 'self_signup')" class="text-xs text-muted mt-1">Host since {{ fmt(o.hostSince) }}</div>
                 </td>
                 <td class="py-2 pr-3">
                   <div class="capitalize">{{ o.joinedAs }}</div>

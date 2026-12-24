@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { requireAuth } from '../../../../utils/auth'
+import { requireMoneyAdmin, requireSysAdmin } from '../../../../../layers/payments/server/utils/requireSysAdmin'
 import { applicationOf } from '../../../../utils/orgApplications'
-import { isSystemAdmin } from '../../../../utils/isSystemAdmin'
 import { decideKindRequest, setOrgKinds } from '../../../../utils/orgKinds'
 
 /**
@@ -15,10 +14,11 @@ const bodySchema = z.union([
 ])
 
 export default defineEventHandler(async (event) => {
-  const user = await requireAuth(event)
-  if (!isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
+  const user = await requireSysAdmin(event)
   const id = getRouterParam(event, 'id')!
   const body = await readValidatedBody(event, bodySchema.parse)
+  // Making a host lets a business sell to guests: two-step sign-in, as for an application (#68, D291)
+  if (body.action === 'approve' || (body.action === 'set' && body.isHost)) await requireMoneyAdmin(event)
   if (body.action === 'set') {
     // A business that signed itself up becomes a host by its application, never around it (#68, D291)
     const application = body.isHost ? await applicationOf(id) : null

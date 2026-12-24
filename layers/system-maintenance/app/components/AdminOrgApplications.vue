@@ -22,6 +22,7 @@ const note = ref('')
 const checks = reactive<Record<string, boolean>>({})
 const busy = ref(false)
 const problem = ref('')
+const reopening = computed(() => deciding.value?.row.status === 'declined')
 const TITLE: Record<Action, string> = { approve: 'Make them a host?', changes: 'Send it back?', decline: 'Decline it?' }
 const BUTTON: Record<Action, string> = { approve: 'Approve', changes: 'Send it back', decline: 'Decline' }
 function start(row: Row, action: Action) {
@@ -36,7 +37,7 @@ async function decide() {
   busy.value = true
   problem.value = ''
   try {
-    await $fetch(`/api/admin/organizations/${d.row.id}/application`, { method: 'POST', body: d.action === 'approve' ? { action: 'approve', checks: { ...checks }, ...(note.value.trim() ? { note: note.value.trim() } : {}) } : { action: d.action, note: note.value.trim() } })
+    await $fetch(`/api/admin/organizations/${d.row.id}/application`, { method: 'POST', body: d.action === 'approve' ? { action: 'approve', readAt: d.row.submittedAt, checks: { ...checks }, ...(note.value.trim() ? { note: note.value.trim() } : {}) } : { action: d.action, readAt: d.row.submittedAt, note: note.value.trim() } })
     toast.add({ title: d.action === 'approve' ? `${d.row.name} is now a host` : d.action === 'changes' ? `Sent back to ${d.row.name}` : `${d.row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     deciding.value = null
     await refresh()
@@ -100,12 +101,15 @@ async function decide() {
       <ul v-if="showOthers" class="mt-2 divide-y divide-default text-sm">
         <li v-for="a in others" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
           <span>{{ a.name }} <span class="text-xs text-muted">signed up {{ day(a.signedUpAt) }}</span></span>
-          <UBadge :color="APPLICATION_WORDS[a.status].color" variant="subtle" :label="APPLICATION_WORDS[a.status].label" />
+          <span class="flex items-center gap-2">
+            <UBadge :color="APPLICATION_WORDS[a.status].color" variant="subtle" :label="APPLICATION_WORDS[a.status].label" />
+            <UButton v-if="a.status === 'declined'" label="Open it again" size="xs" color="neutral" variant="outline" @click="start(a, 'changes')" />
+          </span>
         </li>
       </ul>
     </div>
 
-    <UModal :open="!!deciding" :title="deciding ? TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
+    <UModal :open="!!deciding" :title="deciding ? reopening ? 'Open it again?' : TITLE[deciding.action] : ''" :description="deciding?.row.name" @update:open="v => { if (!v) deciding = null }">
       <template #body>
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
@@ -125,7 +129,7 @@ async function decide() {
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not yet" color="neutral" variant="ghost" @click="deciding = null" />
-          <UButton :label="deciding ? BUTTON[deciding.action] : ''" :color="deciding?.action === 'decline' ? 'error' : 'primary'" :disabled="!ready" :loading="busy" @click="decide" />
+          <UButton :label="deciding ? reopening ? 'Open it again' : BUTTON[deciding.action] : ''" :color="deciding?.action === 'decline' ? 'error' : 'primary'" :disabled="!ready" :loading="busy" @click="decide" />
         </div>
       </template>
     </UModal>

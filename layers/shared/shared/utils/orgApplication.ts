@@ -51,7 +51,7 @@ export const APPLICATION_WORDS: Record<ApplicationStatus, { label: string, title
   submitted: { label: 'With 82Brands', title: 'We\'re reading your application', text: 'We\'ll email your owners and admins when we\'ve decided. You can\'t change it while we read it.', color: 'info' },
   changes: { label: 'Needs a change', title: 'We need something more', text: 'Read our note, change your application and send it again.', color: 'warning' },
   approved: { label: 'Approved', title: 'You\'re a host', text: 'Your Catalogue is open. Add what you sell, then publish it.', color: 'success' },
-  declined: { label: 'Declined', title: 'We can\'t take this on', text: 'Our note says why. Write to us if something has changed.', color: 'error' }
+  declined: { label: 'Declined', title: 'We can\'t take this on', text: 'Our note says why. Write to us if something has changed: we can open it again.', color: 'error' }
 }
 
 export const LICENCE_WORDS = { have: 'Has one', applied: 'Applied, waiting', none: 'None' } as const
