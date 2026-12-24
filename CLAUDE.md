@@ -96,7 +96,7 @@ nuxt.config.ts extends: [
   layers/files,          # S3/R2 file manager
   layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
   layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
-  layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D285, D286, docs/code/56)
+  layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
   layers/auth            # Better-Auth (must be last)
 ]

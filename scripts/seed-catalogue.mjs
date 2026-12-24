@@ -279,7 +279,7 @@ try {
     }
   }
 
-  // A test guide with a published walk and its treasure trail (#128, D285): added once, like the test lodges, until stockUntil
+  // A test guide with a published walk and its treasure trail (#128, D306): added once, like the test lodges, until stockUntil
   if (testStays?.walks && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
     const a = catalogue.agreement
     for (const guide of testStays.walks) {

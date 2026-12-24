@@ -1,5 +1,5 @@
 /**
- * The treasure trail (#128, D285): what a trail holds, and the checks the
+ * The treasure trail (#128, D306): what a trail holds, and the checks the
  * editor and the server share. A trail belongs to one product. The host or
  * its partner writes a draft; only the host publishes it, and guests see the
  * published copy. Pure; unit-tested in tests/unit/trails/trail.test.ts.
@@ -7,7 +7,7 @@
  */
 export const TREASURE_KINDS = { story: 'Story', history: 'History', viewpoint: 'Viewpoint', offer: 'Offer' } as const
 export type TreasureKind = keyof typeof TREASURE_KINDS
-/** walk: the camera may open; boat: never, the stories come as cards (D285) */
+/** walk: the camera may open; boat: never, the stories come as cards (D306) */
 export type TrailMode = 'walk' | 'boat'
 
 export interface Treasure {
@@ -21,7 +21,7 @@ export interface Treasure {
   story: string
   lat: number
   lng: number
-  /** By the water's edge: never opens the camera, and closes it nearby (D285) */
+  /** By the water's edge: never opens the camera, and closes it nearby (D306) */
   byWater: boolean
   /** Ghana time, both or neither */
   opens: string | null

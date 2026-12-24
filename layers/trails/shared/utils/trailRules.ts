@@ -1,7 +1,7 @@
 /**
- * The treasure trail's rules as settings (#128, #129, D267, D285): System →
+ * The treasure trail's rules as settings (#128, #129, D267, D306): System →
  * Planner. The phone gets them with the trail. That the camera stays off near
- * water, on a boat and while walking is fixed (D285): only the distance and
+ * water, on a boat and while walking is fixed (D306): only the distance and
  * the speed can change, inside bounds that keep the rule real.
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'

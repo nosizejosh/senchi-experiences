@@ -11,7 +11,7 @@ import { cleanTrail, EMPTY_TRAIL, sameTrail, trailBlockers, type GuestTrail, typ
 import { phoneRules, TRAIL_RULES } from '../../shared/utils/trailRules'
 
 /**
- * The treasure trail's records (#128, D285). One trail a product: a draft the
+ * The treasure trail's records (#128, D306). One trail a product: a draft the
  * host or the supplying partner writes, and the live copy only the host's
  * Publish makes. Guests read the live copy of a published product; nothing
  * about a guest is ever sent here (tests/unit/trails/trail-privacy.test.ts).

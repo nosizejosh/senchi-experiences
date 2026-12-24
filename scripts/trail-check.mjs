@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The treasure trail's routes and Look around's (#128, #137, D285, D287),
+ * The treasure trail's routes and Look around's (#128, #137, D306, D308),
  * against a running server and its database, on the seeded test walk. Puts it
  * back as it was.
  *

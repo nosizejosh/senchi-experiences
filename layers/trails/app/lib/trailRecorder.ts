@@ -1,5 +1,5 @@
 /**
- * The clip (#129, D286): the camera's picture with the treasures drawn on it
+ * The clip (#129, D307): the camera's picture with the treasures drawn on it
  * and a light frame, recorded on the phone by the browser itself. No sound.
  * Loaded on the first tap of Record. MP4 first (WhatsApp, Instagram and
  * iPhones take it); WebM where a browser can't make MP4.

@@ -1,6 +1,6 @@
 # Senchi test plan: treasure trails and Look around
 
-Tests for treasure trails (#128, D285), the clip a guest can share (#129, D286) and Look around (#137, D287). Run them on staging, on a real phone with a camera: Chrome on Android, or Safari on an iPhone. Say which phone in every report. Report failures by number (A2, C3). Expected results were worked out by running the code: `tests/unit/trails/`, `scripts/trail-check.mjs` and `scripts/trail-flow-check.mjs` against the production build (24 Dec 2026). A real compass and camera were not tested there, so A to E matter most.
+Tests for treasure trails (#128, D306), the clip a guest can share (#129, D307) and Look around (#137, D308). Run them on staging, on a real phone with a camera: Chrome on Android, or Safari on an iPhone. Say which phone in every report. Report failures by number (A2, C3). Expected results were worked out by running the code: `tests/unit/trails/`, `scripts/trail-check.mjs` and `scripts/trail-flow-check.mjs` against the production build (24 Dec 2026). A real compass and camera were not tested there, so A to E matter most.
 
 ## 0. Test data
 

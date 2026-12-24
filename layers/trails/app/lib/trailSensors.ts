@@ -1,12 +1,12 @@
 /**
- * The phone's camera, place and compass for the treasure trail (#128, D285).
+ * The phone's camera, place and compass for the treasure trail (#128, D306).
  * Loaded with the view, and nothing here runs until the guest taps Allow
  * (tests/unit/trails/trail-privacy.test.ts). What they give stays in the
  * page: no picture, place or heading is sent or kept.
  */
 import { aimFrom, compassMatch, ease, turn, type Aim, type Fix } from './trailView'
 
-/** The back camera, without sound: a clip never records what people nearby say (D286) */
+/** The back camera, without sound: a clip never records what people nearby say (D307) */
 export async function openCamera (): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera')
   return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })

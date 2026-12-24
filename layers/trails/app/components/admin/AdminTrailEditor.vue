@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The treasure editor (#128, D285), the same for the host (Catalogue → a
+ * The treasure editor (#128, D306), the same for the host (Catalogue → a
  * product → Treasure trail) and the partner who runs the walk (Treasure
  * trails). Either saves a draft; only the host has Publish, after saying
  * someone walked it with a phone. "Use where I'm standing" is for the person

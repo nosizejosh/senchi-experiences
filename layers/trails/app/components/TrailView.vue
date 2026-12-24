@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Looking for treasure (#128, D285): the camera with pins where the
+ * Looking for treasure (#128, D306): the camera with pins where the
  * treasures are, or a ring that turns with you when there's no camera (a
  * boat, near water, a laptop, "without the camera", or the phone said no).
  * Loaded on Start looking; the camera, place and compass start only on Allow.

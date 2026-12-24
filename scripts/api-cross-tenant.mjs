@@ -364,7 +364,7 @@ try {
   for (const [m, path] of [['GET', `${pBase}/photo-sets`], ['GET', `${pBase}/photo-sets/${made.lineId}`], ['POST', `${pBase}/photo-sets/${made.lineId}/items`], ['GET', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`], ['DELETE', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`]]) {
     r = await b.call(m, path, m === 'POST' ? {} : undefined); check(r.status === 403, `${m} ${path.replace(pBase, 'Senchi\'s partner')} as host B's owner → 403 (got ${r.status})`)
   }
-  // Treasure trails (#128, D285): another organisation's, under its address and under host B's
+  // Treasure trails (#128, D306): another organisation's, under its address and under host B's
   const aTrail = { trail: { mode: 'walk', title: 'Taken over', intro: '', treasures: [] }, version: 0 }
   for (const [m, path, body] of [['GET', `${pBase}/trails`], ['GET', `${pBase}/trails/${sProduct.id}`], ['PUT', `${pBase}/trails/${sProduct.id}`, aTrail], ['GET', `/api/host/senchi/trails/${sProduct.id}`], ['PUT', `/api/host/senchi/trails/${sProduct.id}`, aTrail], ['POST', `/api/host/senchi/trails/${sProduct.id}/publish`, { on: true, version: 1, walked: true }]]) {
     r = await b.call(m, path, body); check(r.status === 403, `${m} ${path.replace(sProduct.id, 'Senchi\'s product')} as host B's owner → 403 (got ${r.status})`)

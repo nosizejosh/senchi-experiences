@@ -1,4 +1,4 @@
-## 2026-12-24 — D287: Look around takes a 360 photo, a panorama or a wide photo and says which; our own pages may ask for the camera, microphone and place
+## 2026-12-24 — D308: Look around takes a 360 photo, a panorama or a wide photo and says which; our own pages may ask for the camera, microphone and place
 
 - **Decision (#137).** A product can have up to 6 **places to look around**, by link like its photos, set on its page in the Catalogue. Each is a full 360 photo, a phone panorama (half way round) or a wide photo, and the guest is told which. A wide photo is never called 360°.
   - Guests drag, use the arrow keys, or tap **Tilt to look**. **Open in the headset** shows only in a browser that has one (WebXR VR: Meta Quest, Apple Vision Pro).

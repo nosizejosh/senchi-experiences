@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Your clip (#129, D286): watch it, then share it, put it in the group's
+ * Your clip (#129, D307): watch it, then share it, put it in the group's
  * album or save it. It is only on this phone until the guest does one of
  * those; closing throws it away. Asks about other people in it every time.
  * An album is offered only on a phone that has its key (D241), by its trip's

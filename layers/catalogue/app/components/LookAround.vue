@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Look around before you book (#137, D287): the places at this venue a guest
+ * Look around before you book (#137, D308): the places at this venue a guest
  * can turn round in, as small cards. The viewer, its graphics and the big
  * photos load only when one is tapped. Every card says what it really is
  * (360°, a panorama, a wide photo). Guest page: no Nuxt UI.

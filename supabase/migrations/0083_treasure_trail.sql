@@ -20,6 +20,6 @@ ALTER TABLE "trail" ADD CONSTRAINT "trail_organization_id_organization_id_fk" FO
 ALTER TABLE "trail" ADD CONSTRAINT "trail_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trail" ADD CONSTRAINT "trail_published_by_user_id_fk" FOREIGN KEY ("published_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trail" ADD CONSTRAINT "trail_product_same_org_fk" FOREIGN KEY ("product_id","organization_id") REFERENCES "public"."product"("id","organization_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
--- The host's members and the supplying partner's read a trail; only the server writes (D285, D27)
+-- The host's members and the supplying partner's read a trail; only the server writes (D306, D27)
 ALTER TABLE "trail" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "trail_select_member" ON "trail" FOR SELECT TO authenticated USING (rls.is_org_member(organization_id::text) OR EXISTS (SELECT 1 FROM product p WHERE p.id = product_id AND rls.is_org_member(p.supplier_organization_id::text)));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The treasure trail, its clip and Look around in a real browser (#128, #129,
- * #137, D285 to D287), against the production build with the seeded test walk.
+ * #137, D306 to D308), against the production build with the seeded test walk.
  * Chrome's pretend camera, a set place and pretend compass events stand in
  * for a phone. Checks what a unit test can't:
  *
@@ -103,7 +103,7 @@ const open = async (page) => {
   await page.getByRole('button', { name: 'Start looking' }).click()
 }
 
-/* The header (D287) */
+/* The header (D308) */
 for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   const h = (await fetch(base + path)).headers.get('permissions-policy') ?? ''
   expect(['camera', 'microphone', 'geolocation'].every(k => h.includes(`${k}=(self)`)) && h.includes('payment=()'), `${path}: our own page may ask for the camera, microphone and place, nobody else's (${h})`)
@@ -314,7 +314,7 @@ for (const path of ['/', `/trail/${SLUG}`, '/plan/lake-day-out']) {
   await ctx.close()
 }
 
-/* 3b. The clip into the group's album (D286): through the album's own checks */
+/* 3b. The clip into the group's album (D307): through the album's own checks */
 const albumCode = /\/g\/([a-z0-9]{12})\/memories/.exec(process.env.ALBUM_PAGE ?? '')?.[1]
 if (process.env.ALBUM_PAGE !== undefined || process.env.ALBUM_KEY !== undefined) {
   const key = (process.env.ALBUM_KEY ?? '').trim()

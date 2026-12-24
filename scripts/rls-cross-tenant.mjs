@@ -115,7 +115,7 @@ try {
       `INSERT INTO product_save_day (id, organization_id, product_id, on_date, saves) VALUES ($1, $2, $3, current_date, 1)`,
       [id(), org, pid]
     )
-    // A treasure trail (#128, D285): the host's and the supplying partner's members read it, drafts included
+    // A treasure trail (#128, D306): the host's and the supplying partner's members read it, drafts included
     await client.query(`INSERT INTO trail (id, organization_id, product_id, draft) VALUES ($1, $2, $3, '{}')`, [id(), org, pid])
   }
   // Organisation tables (#74): an invitation from A, P's request to become a

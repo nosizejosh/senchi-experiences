@@ -1341,7 +1341,7 @@ jobs:
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
-      - name: The treasure trail, its clip and Look around (#128, #129, #137, D285 to D287)
+      - name: The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)
         if: matrix.group == 'guest'
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -1350,7 +1350,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/trail-check.mjs http://localhost:3000
           echo "== a walk in a real browser: camera, water, walking, a clip, no signal, looking around"
-          # The album the memories check kept takes a clip (D286); missing, the check fails rather than skipping it
+          # The album the memories check kept takes a clip (D307); missing, the check fails rather than skipping it
           ALBUM_PAGE="$(cat .memories-page 2>/dev/null)" ALBUM_KEY="$(cat .memories-key 2>/dev/null)" node scripts/trail-flow-check.mjs http://localhost:3000
 
       - name: Content security policy in a real browser (#51, D109)

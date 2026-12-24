@@ -1,5 +1,5 @@
 /**
- * Look around before you book (#137, D287): places at a venue a guest can
+ * Look around before you book (#137, D308): places at a venue a guest can
  * turn round in. Each is one picture by link, as product photos are (#193):
  * a full 360 photo (twice as wide as it's high), a phone's panorama, or an
  * ordinary wide photo. `spread` is how many degrees across it shows, so the

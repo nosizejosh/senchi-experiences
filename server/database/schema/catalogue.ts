@@ -244,7 +244,7 @@ export const product = pgTable('product', {
   photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
   /** Photos by link, first is the cover (#193). Null until set: only then may the seed add stock photos for testing; [] means none on purpose (#50) */
   photos: jsonb('photos').$type<{ src: string, alt: string, credit?: string }[]>(),
-  /** Places to look around before booking (#137, D287): 360 photos, panoramas or wide photos by link. Null until set, as photos are; checked by cleanScenes() */
+  /** Places to look around before booking (#137, D308): 360 photos, panoramas or wide photos by link. Null until set, as photos are; checked by cleanScenes() */
   scenes: jsonb('scenes').$type<{ name: string, src: string, alt: string, credit?: string, spread: number }[]>(),
   /** per_person | group | car | night */
   priceBasis: text('price_basis').notNull(),
@@ -469,7 +469,7 @@ export const productSaveDay = pgTable('product_save_day', {
 ])
 
 /**
- * The treasure trail of one product (#128, D285): stories and viewpoints
+ * The treasure trail of one product (#128, D306): stories and viewpoints
  * pinned to places on a walk or a boat trip. `draft` is what the host or the
  * supplying partner is writing; `live` is the copy guests see, written only
  * when the host publishes (null: not published). `version` goes up with each

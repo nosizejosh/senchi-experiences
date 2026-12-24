@@ -1,4 +1,4 @@
-## 2026-12-24 — D286: A trail clip is made on the phone, has no sound, and goes nowhere until the guest sends it
+## 2026-12-24 — D307: A trail clip is made on the phone, has no sound, and goes nowhere until the guest sends it
 
 - **Decision (#129).** **Record** on the trail's camera view films what the guest sees, with the treasures drawn on it and a light frame (the trail, the date, the site's name; the brand mark replaces the name when there is one).
   - **Up to 20 seconds** by default (System → Planner, 10 to 30), 1,280 pixels on its long side in the shape of the guest's screen, at about 2.5 Mbit/s: about 6 MB at most by default. It stops by itself when the view closes (walking, water, a story).

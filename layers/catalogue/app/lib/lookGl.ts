@@ -1,5 +1,5 @@
 /**
- * Turning round inside a photo (#137, D287), drawn with the browser's own
+ * Turning round inside a photo (#137, D308), drawn with the browser's own
  * WebGL: no 3D library, so it is a few kilobytes and loads only when a guest
  * opens a place. One picture is wrapped round the viewer as far as it goes
  * (360 for a full photo, less for a panorama or a wide photo); the same few

@@ -1,4 +1,4 @@
-# 56 Treasure trails, clips and Look around (#128, #129, #137, D285 to D287)
+# 56 Treasure trails, clips and Look around (#128, #129, #137, D306 to D308)
 
 A treasure trail pins stories, viewpoints and offers to real places on a walk or a boat trip. A guest finds them through the camera, or from a ring without one, and can share a short clip. Look around lets a guest turn round inside a venue's photo before booking. Design: the "AR treasure trail, share the clip, look around first" row of the v2 guest concepts canvas (A, the camera, with B, the ring, inside it).
 

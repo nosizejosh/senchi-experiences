@@ -1,5 +1,5 @@
 /**
- * What the phone remembers of a trail (#128, D285): which treasures it has
+ * What the phone remembers of a trail (#128, D306): which treasures it has
  * found, in this browser only, and the trail kept for a walk with no signal.
  * Never a place, a picture or a time, and nothing is sent.
  */

@@ -62,7 +62,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
-    // The stories and viewpoints they pin along a walk or a boat trip (#128, D285)
+    // The stories and viewpoints they pin along a walk or a boat trip (#128, D306)
     label: 'Treasure trails',
     icon: 'i-lucide-gem',
     to: `/admin/${tenantSlug.value}/partner/trails`,

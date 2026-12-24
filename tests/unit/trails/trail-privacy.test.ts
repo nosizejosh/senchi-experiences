@@ -1,5 +1,5 @@
 /**
- * The trail and Look around stay light and private (D285 to D287): the
+ * The trail and Look around stay light and private (D306 to D308): the
  * sensors run only in the view, which loads on a tap; the camera never has
  * sound; nothing here can send a place, a heading or a picture; guest files
  * use no Nuxt UI.

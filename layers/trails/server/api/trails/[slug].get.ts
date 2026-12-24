@@ -1,7 +1,7 @@
 import { guestTrail } from '../../utils/trailData'
 
 /**
- * GET /api/trails/:slug — public (#128, D285): a published product's
+ * GET /api/trails/:slug — public (#128, D306): a published product's
  * published trail, whole, so a phone can keep it for a walk with no signal.
  * ?preview=1 shows the draft to a sys-admin and to the host's and partner's
  * own people, never cached. Takes nothing about where the guest is.

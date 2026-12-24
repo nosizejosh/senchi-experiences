@@ -7,7 +7,7 @@
  * the microphone (talking to the planner) and the place (Near me, Tell me when I
  * arrive, the trail); a page inside ours never may. The browser still asks the
  * person each time, and only after a tap (D37). It was `=()` for all three until
- * D287, which refused them on every page without asking.
+ * D308, which refused them on every page without asking.
  */
 export default defineEventHandler((event) => {
   setResponseHeaders(event, {

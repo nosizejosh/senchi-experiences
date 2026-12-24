@@ -1,5 +1,5 @@
 /**
- * Where a treasure sits on the screen (#128, D285): plain geometry from the
+ * Where a treasure sits on the screen (#128, D306): plain geometry from the
  * phone's place, the way its camera points, and each treasure's place. Works
  * the same on Android and iPhone, with no AR library: that places a marker
  * well enough for "look this way", not to pin it to a rock. Pure and small;

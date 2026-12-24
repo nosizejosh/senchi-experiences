@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A treasure trail's own page, /trail/<product> (#128, D285; canvas "AR
+ * A treasure trail's own page, /trail/<product> (#128, D306; canvas "AR
  * treasure trail"): what's hidden, what this phone has found, how to stay
  * safe, and Start looking. Drawn on the server and light: the camera view
  * loads on that tap, and only then are the camera, place and compass asked

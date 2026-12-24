@@ -23,7 +23,7 @@ How to write it:
 - **Look around** on a product's page: up to 6 places, from a 360 photo, a phone panorama or a wide photo (#137).
 
 **Platform** <!-- for: sys-admin -->
-- System → Planner has a **Treasure trails** card (D285).
+- System → Planner has a **Treasure trails** card (D306).
 
 **Retest**
 - [Senchi test plan: treasure trails and Look around](test-plans/trails.md): A, B, C, D, E, F, G, H (new)

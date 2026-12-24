@@ -87,7 +87,7 @@ const photosChanged = computed(() => {
   return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
 })
 
-// Places to look around before booking (#137, D287): kept with the form on Save, sent only when changed, as photos are
+// Places to look around before booking (#137, D308): kept with the form on Save, sent only when changed, as photos are
 const scenes = ref<Scene[]>([])
 watch(data, () => { scenes.value = (data.value?.product.scenes ?? []).map(s => ({ ...s })) }, { immediate: true })
 const newScene = reactive({ name: '', src: '', alt: '', credit: '', spread: 360 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Turning round inside one of a venue's photos (#137, D287): drag, arrow
+ * Turning round inside one of a venue's photos (#137, D308): drag, arrow
  * keys, plus and minus, or tilt the phone (asked for only when tapped). Open
  * in a headset shows only where the browser has one. When the browser can't
  * draw it (no WebGL, or the photo's host won't share its pixels) the flat
