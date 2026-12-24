@@ -30,6 +30,11 @@ describe('a host\'s own product has no partner page', () => {
     expect(output()).not.toContain('/partners/senchi')
   })
 
+  it('its breadcrumb is Home then the product, not the site\'s home page named after the host', () => {
+    const crumbs = experienceLd(site, own, []).find(n => n['@type'] === 'BreadcrumbList') as { itemListElement: { name: string }[] }
+    expect(crumbs.itemListElement.map(c => c.name)).toEqual(['Home', 'Garden supper'])
+  })
+
   it('a partner\'s product still links to the partner', () => {
     for (const s of [sitemapXml(site, records), llmsTxt(site, records), llmsFullTxt(site, records), JSON.stringify(experienceLd(site, partners, []))]) {
       expect(s).toContain('https://example.test/partners/dodi-world')

@@ -371,7 +371,7 @@ export function experienceLd(
   }
   const crumbs = stay
     ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
-    : [e.ownProduct ? { name: e.partnerName, path: '/' } : { name: e.partnerName, path: `/partners/${e.partnerSlug}` }, { name: e.name, path: `/experiences/${e.slug}` }]
+    : [...(e.ownProduct ? [] : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }]), { name: e.name, path: `/experiences/${e.slug}` }]
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 
