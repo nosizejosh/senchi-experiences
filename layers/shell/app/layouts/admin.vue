@@ -70,7 +70,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
-  // Every stay by night, from this site and every channel (#145, D324)
+  // Every stay by night, from this site and every channel (#145, D317)
   label: 'Calendar',
   icon: 'i-lucide-calendar-range',
   to: `/admin/${tenantSlug.value}/calendar`,

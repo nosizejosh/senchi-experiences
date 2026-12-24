@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Airbnb, Booking.com and other channels' calendars (#65, D323), against a
+ * Airbnb, Booking.com and other channels' calendars (#65, D316), against a
  * running server, its database, a stand-in Paystack (scripts/lib) and a
  * stand-in channel on NUXT_CHANNEL_TEST_BASE (localhost only). A suite with
  * a studio, and a room of its own, made for this run:
@@ -315,7 +315,7 @@ try {
   calendars.set('roombooking', [plus(D, 14), C].map(on => ({ on, words: 'CLOSED - Not available' })))
   await db.query(`UPDATE channel_feed SET last_read_at = now() - interval '5 minutes' WHERE id = $1`, [bk.id])
   same((await ours(bk.ourLink)).has(C), true, 'Booking.com sold a night just before we told it the night was taken')
-  // A quote's price was agreed with the guest, so paying it takes the night whoever has it (D321)
+  // A quote's price was agreed with the guest, so paying it takes the night whoever has it (D314)
   const Q = plus(D, 24)
   const q = (await book([SUITE], Q, 1, 4, 'team-day-out')).json
   await admin('POST', `/api/host/senchi/bookings/${q.code}/quote`, { lines: [{ product: SUITE, amountPesewas: 50000, reason: 'Channel check price' }], validUntil: inDays(5) })

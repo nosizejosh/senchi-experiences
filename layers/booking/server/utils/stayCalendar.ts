@@ -10,7 +10,7 @@ import { readChannelNights } from './channelNights'
 import { readStaySpace } from './staySpace'
 
 /**
- * Every stay a host sells, night by night, whoever sold it (#145, D324):
+ * Every stay a host sells, night by night, whoever sold it (#145, D317):
  * bookings here, guests paying now, each channel's nights, dates not on sale
  * and rooms taken by one sharing their space, from the same tables that
  * decide what a guest can book. Our own nights coming back from a channel

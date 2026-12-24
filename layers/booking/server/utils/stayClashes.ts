@@ -12,7 +12,7 @@ import { findClashes, type StayRow } from '../../shared/utils/stayClash'
 import { shortDay } from '../../shared/utils/partnerPortal'
 import { readChannelNights } from './channelNights'
 
-/** Every night from today with more parties than rooms, whatever the cause: a channel, a paid quote, staff (#65, D321, D323) */
+/** Every night from today with more parties than rooms, whatever the cause: a channel, a paid quote, staff (#65, D314, D316) */
 async function clashesNow(now: Date) {
   const db = getAdminDB()
   const today = ghanaToday(now)

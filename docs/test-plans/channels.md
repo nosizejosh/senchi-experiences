@@ -1,6 +1,6 @@
 # Senchi test plan: channels
 
-A stay's calendars on Airbnb, Booking.com and other channels, both ways, and nights sold twice (#65, D323). Run on staging (develop) with Senchi's test listings. `scripts/channel-check.mjs` checks the same against a stand-in Airbnb; these tests use a Google Calendar as the channel, because a real Airbnb listing needs a real home.
+A stay's calendars on Airbnb, Booking.com and other channels, both ways, and nights sold twice (#65, D316). Run on staging (develop) with Senchi's test listings. `scripts/channel-check.mjs` checks the same against a stand-in Airbnb; these tests use a Google Calendar as the channel, because a real Airbnb listing needs a real home.
 
 ## 0. Test data
 

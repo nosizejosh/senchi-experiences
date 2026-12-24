@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * System → Gift cards and codes → Founding guests (#65, D322): invitations
+ * System → Gift cards and codes → Founding guests (#65, D315): invitations
  * for a host's first weeks, each good for one booking. The rules are in
  * Settings; the codes are sent by hand, and nothing is kept about who has one.
  */

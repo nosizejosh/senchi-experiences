@@ -7,7 +7,7 @@ import { BookingError } from '../../../../../../utils/submitBooking'
 
 const body = z.object({ channel: z.enum(CHANNELS), name: z.string().trim().max(60).nullish(), importUrl: z.string().trim().min(1).max(2000), closedCounts: z.boolean().default(true) })
 
-/** POST /api/host/:slug/products/:id/channels — connects a channel by its calendar link and reads it once (#65, D323). Owners and admins; the link is kept on the server and audited by its site only */
+/** POST /api/host/:slug/products/:id/channels — connects a channel by its calendar link and reads it once (#65, D316). Owners and admins; the link is kept on the server and audited by its site only */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
   const stay = await hostStay(org.id, routeId(event))

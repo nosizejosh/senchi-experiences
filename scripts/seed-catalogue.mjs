@@ -303,7 +303,7 @@ try {
       count.testUnits += 1
       addedUnits.push(p.slug)
     }
-    // The two units the F4 and F5 split replaced (#274, D321) come off sale in the run that adds the new ones, and only then:
+    // The two units the F4 and F5 split replaced (#274, D314) come off sale in the run that adds the new ones, and only then:
     // a host who puts one back on sale keeps it. Bookings already made on them stay
     if (addedUnits.includes('senchi-f5')) {
       const off = await client.query(`UPDATE product SET status = 'unpublished' WHERE organization_id = $1 AND slug = ANY($2) AND status = 'published'`, [host.id, testStays.retiredUnits])
@@ -322,7 +322,7 @@ try {
     }
   }
 
-  // Weekend and peak rates on test stays (#209, D320): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
+  // Weekend and peak rates on test stays (#209, D313): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
   if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
     for (const p of testStays.hostUnits) {
       if (!p.rates) continue

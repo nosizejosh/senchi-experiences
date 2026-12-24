@@ -1,5 +1,5 @@
 /**
- * @fileoverview Channel calendars (#65, D323)
+ * @fileoverview Channel calendars (#65, D316)
  *
  * A stay sold on Airbnb, Booking.com or another channel as well as here:
  * the calendar link the channel gives us, the nights it shows as taken, the

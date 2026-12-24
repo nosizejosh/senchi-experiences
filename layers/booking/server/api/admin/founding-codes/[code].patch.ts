@@ -6,7 +6,7 @@ import { normaliseCode } from '../../../../../catalogue/shared/utils/promo'
 
 const body = z.object({ active: z.boolean(), reason: z.string().trim().min(3).max(300) })
 
-/** PATCH /api/admin/founding-codes/:code — turns one invitation off or on (#65, D322). A sys-admin with two-step sign-in and a reason */
+/** PATCH /api/admin/founding-codes/:code — turns one invitation off or on (#65, D315). A sys-admin with two-step sign-in and a reason */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
   const b = body.safeParse(await readBody(event).catch(() => null))

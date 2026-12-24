@@ -1,6 +1,6 @@
 /**
  * The part of iCalendar (RFC 5545) that Airbnb, Booking.com and the rest use
- * to swap which nights are taken (#65, D323). Pure and unit-tested. Reading
+ * to swap which nights are taken (#65, D316). Pure and unit-tested. Reading
  * is careful on purpose: a calendar that can't be read whole is an error,
  * never "nothing is booked", because an empty answer frees nights.
  */

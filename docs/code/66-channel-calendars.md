@@ -1,6 +1,6 @@
 # 66 Channel calendars
 
-Airbnb, Booking.com and other channels for a stay, by iCal (#65, D323). The host's guide is [09 Catalogue](../manual/09-catalogue.md#channels).
+Airbnb, Booking.com and other channels for a stay, by iCal (#65, D316). The host's guide is [09 Catalogue](../manual/09-catalogue.md#channels).
 
 ## Where things are
 
@@ -43,7 +43,7 @@ A channel that imports our calendar closes those dates, then exports them back. 
 
 `calendarFor()` reads their calendar before answering with ours, so a booking they took just before they fetched ours is seen first. If that read fails, new nights are told but not noted: a real clash then still shows, at the cost of a false one.
 
-## One calendar (#145, D324)
+## One calendar (#145, D317)
 
 `readStayCalendar()` (`layers/booking/server/utils/stayCalendar.ts`) puts together, for one host and a run of nights, the same reads the site sells from: holds and booked places, `readChannelNights()` without echoes, `slotsFor()` for what is on sale, and `readStaySpace()` for rooms sharing a space. `stayRows()` (`shared/utils/stayCalendar.ts`) lays each stay's parties into rows, a second one only where two share a night. Dates closed by hand on a channel whose `closed_counts` is off are left out, because they are on sale here. `channel_night.event_on` keeps two of a channel's bookings in a row apart. `GET /api/host/:slug/calendar` answers members with names and codes, never contact details; the page is `/admin/:slug/calendar`.
 

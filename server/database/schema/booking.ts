@@ -237,7 +237,7 @@ export const bookingLine = pgTable('booking_line', {
   /** Null on a stay whose nights cost different rates: `nightRates` has each (#209) */
   unitPricePesewas: integer('unit_price_pesewas'),
   amountPesewas: integer('amount_pesewas'),
-  /** A stay's nights by rate, as priced (#209, D320): guest prices only; null when every night was the weekday rate */
+  /** A stay's nights by rate, as priced (#209, D313): guest prices only; null when every night was the weekday rate */
   nightRates: jsonb('night_rates').$type<{ rate: 'weekday' | 'weekend' | 'peak', nights: number, unitPricePesewas: number }[]>(),
   /** held (space kept) | requested (the partner confirms) | to_price (quote path) | quoted (priced by a quote, #39) | accepted | declined | cancelled */
   status: text('status').notNull(),
@@ -280,7 +280,7 @@ export const bookingLine = pgTable('booking_line', {
   unitNetPesewas: integer('unit_net_pesewas'),
   /**
    * What the partner is paid for the whole line, copied at submit, when its nights have different rates (#209,
-   * D320): `unitNetPesewas` is then the average a unit, for show. Null: units × `unitNetPesewas`
+   * D313): `unitNetPesewas` is then the average a unit, for show. Null: units × `unitNetPesewas`
    */
   netPesewas: integer('net_pesewas'),
   /** What the partner keeps when the guest cancels, copied at submit (D9 scale or the product's Schedule A row, #46) */
@@ -528,7 +528,7 @@ export const promoCode = pgTable('promo_code', {
   ownerBookingId: uuid('owner_booking_id'),
   affiliateId: uuid('affiliate_id'),
   /**
-   * A founding guest's invitation (#65, D322): one booking, a percent off the host's own rooms from
+   * A founding guest's invitation (#65, D315): one booking, a percent off the host's own rooms from
    * System → Gift cards and codes → Settings, never the amounts above. Not an offer code: listed apart
    */
   founding: boolean('founding').notNull().default(false),

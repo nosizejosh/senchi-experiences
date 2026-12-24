@@ -7,7 +7,7 @@ import { readCalendarKey } from '../../utils/channelLink'
 
 /**
  * GET /api/calendar/:feed.:version.:signature.ics — public with its own
- * signed link (#65, D323): a stay's taken nights, for the one channel it was
+ * signed link (#65, D316): a stay's taken nights, for the one channel it was
  * made for. Dates only: no guest, code, price or reason. A wrong, replaced
  * or removed link answers 404. Opened in a browser it shows the same and
  * notes nothing: only the channel's own reads tell our echoes from its nights.

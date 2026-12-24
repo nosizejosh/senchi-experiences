@@ -6,7 +6,7 @@ import { emptySpace, spaceKey, takenOn, takeNights } from '../../../layers/booki
 
 const cal = (...events: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flatMap(e => ['BEGIN:VEVENT', ...e.split('\n'), 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
 
-describe('reading a channel\'s calendar (#65, D323)', () => {
+describe('reading a channel\'s calendar (#65, D316)', () => {
   it('reads Airbnb\'s and Booking.com\'s events as nights, the day of leaving free', () => {
     const e = parseCalendar(cal('DTSTART;VALUE=DATE:20280407\nDTEND;VALUE=DATE:20280409\nSUMMARY:Reserved\nUID:a@airbnb.com', 'DTSTART;VALUE=DATE:20280410\nDTEND;VALUE=DATE:20280411\nSUMMARY:CLOSED - Not available'))
     expect(e).toEqual([{ startsOn: '2028-04-07', endsOn: '2028-04-09', summary: 'Reserved' }, { startsOn: '2028-04-10', endsOn: '2028-04-11', summary: 'CLOSED - Not available' }])

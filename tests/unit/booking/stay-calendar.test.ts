@@ -5,7 +5,7 @@ const here = (from: string, to: string, code = 'SNCH-A'): StayCalendarSpan => ({
 const air = (from: string, to: string): StayCalendarSpan => ({ productId: 'f2', from, to, via: 'airbnb', label: 'Airbnb', kind: 'booking' })
 const shape = (rows: ReturnType<typeof stayRows>) => rows.map(r => r.map(c => c.span ? `${c.before ? '<' : ''}${c.span.code ?? c.span.label}×${c.nights}${c.after ? '>' : ''}` : c.state ?? '-').join(' '))
 
-describe('the stay calendar (#145, D324)', () => {
+describe('the stay calendar (#145, D317)', () => {
   it('joins nights in a row for one party, and keeps two parties and a gap apart', () => {
     const n = (key: string, date: string) => ({ key, date })
     expect(joinNights([n('a', '2028-04-08'), n('a', '2028-04-07'), n('b', '2028-04-09'), n('a', '2028-04-11'), n('a', '2028-04-08')]).map(r => [r.first.key, r.from, r.to]))

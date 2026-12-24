@@ -1,5 +1,5 @@
 /**
- * Nights with more parties than rooms (#65, D323), the rooms that share a
+ * Nights with more parties than rooms (#65, D316), the rooms that share a
  * space included (#274): two bookings in F2, or F5 sold whole while F5a has
  * a guest from Airbnb. Pure and unit-tested; the job that keeps and tells
  * them is server/utils/stayClashes.ts.

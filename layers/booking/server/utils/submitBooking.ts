@@ -106,7 +106,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const existing = await findByKey(idempotencyKey)
   if (existing) return replay(existing, hash)
 
-  // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D323)
+  // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
   if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
   let plan = await planDay(trip)
   // An occasion's own bundle names no stops: read now, and the locked check below sees it
@@ -173,7 +173,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
           }
           else if (row.founding) {
-            // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D322)
+            // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D315)
             await lockFounding(tx)
             const f = settings.founding
             if (!f.enabled || await promoUses(tx, promo.code) > 0 || await foundingStays(tx) >= f.maxStays) throw new BookingError(409, `${promoMessage('used_up')}`, { promo: 'used_up', code: promo.code })

@@ -12,7 +12,7 @@
  * - Free space on a slot is capacity − booked − active unexpired holds. A
  *   closed slot has none.
  * - A stay's night also counts what the rooms sharing its space have sold or
- *   hold (#274, D321, staySpace.ts).
+ *   hold (#274, D314, staySpace.ts).
  */
 import { addDaysIso, type Quote, type QuoteStop } from '../../../catalogue/shared/utils/quote'
 import { emptySpace, takeNights, takenOn, type StaySpace } from './staySpace'

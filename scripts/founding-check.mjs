@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Founding guests' invitations (#65, D322), against a running server, its
+ * Founding guests' invitations (#65, D315), against a running server, its
  * database and a stand-in Paystack (scripts/lib):
  *
  * - only a sys-admin with two-step sign-in makes one or turns it off;

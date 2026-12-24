@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Calendar (#145, D324): every stay by night, whoever sold it: this site,
+ * Calendar (#145, D317): every stay by night, whoever sold it: this site,
  * Airbnb, Booking.com or another channel, dates not on sale, and nights sold
  * twice. A real table, so a stay's nights are cells that can be read out.
  * docs/manual/17-bookings.md#the-calendar

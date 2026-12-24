@@ -141,7 +141,7 @@ const ratesError = computed(() => {
 const ratesBody = () => byNight.value
   ? { weekendRatePesewas: toPesewas(f.weekendRate), peakRatePesewas: toPesewas(f.peakRate), weekendNights: f.weekendNights, peakDates: f.peakDates, peakMinNights: f.peakMinNights || null }
   : {}
-// The space a stay shares (#274, D321)
+// The space a stay shares (#274, D314)
 const wholeItems = computed(() => [{ label: 'Nothing: it is a stay of its own', value: 'none' }, ...(data.value?.wholes ?? []).map(w => ({ label: w.name, value: w.id }))])
 const newPeak = reactive({ name: '', from: '', to: '' })
 const peakError = ref('')
@@ -416,7 +416,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>
-              <!-- Weekend and peak nights (#209, D320): settings of this stay -->
+              <!-- Weekend and peak nights (#209, D313): settings of this stay -->
               <div v-if="byNight" class="space-y-3 rounded-md border border-default p-3">
                 <div>
                   <h3 class="text-sm font-semibold">Weekend and peak nights</h3>
@@ -535,7 +535,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night' && f.priceBasis === 'night'">
             <template #header>
               <h2 class="font-semibold">Part of another stay</h2>
-              <p class="text-sm text-muted">For a suite you also sell as separate rooms (D321). On any night, booking the suite takes its rooms, and booking a room takes the suite. The rooms don't take each other.</p>
+              <p class="text-sm text-muted">For a suite you also sell as separate rooms (D314). On any night, booking the suite takes its rooms, and booking a room takes the suite. The rooms don't take each other.</p>
             </template>
             <fieldset :disabled="!canEdit" class="space-y-3">
               <template v-if="data.parts.length">

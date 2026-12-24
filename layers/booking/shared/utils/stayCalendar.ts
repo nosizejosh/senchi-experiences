@@ -1,5 +1,5 @@
 /**
- * The stay calendar (#145, D324): every stay by night, whoever sold it. Pure
+ * The stay calendar (#145, D317): every stay by night, whoever sold it. Pure
  * and unit-tested (tests/unit/booking/stay-calendar.test.ts); the server
  * reads the nights in server/utils/stayCalendar.ts.
  */
