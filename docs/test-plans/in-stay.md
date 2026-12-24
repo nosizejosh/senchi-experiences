@@ -266,7 +266,7 @@ Use the stay from 01, with breakfast ordered for tomorrow. Settings → Booking 
 ### H3. Cancel it · 3 min · guest
 **Steps:** Tap **Move or cancel**, **Cancel it**, then **Yes, cancel it**.
 
-**Expected:** before you confirm it says all of its price goes back to what you paid with. After: "Cancelled. GH₵… is on its way back to what you paid with." and the thing says **Refunded**.
+**Expected:** before you confirm it says all of its price goes back to what you paid with. After: "Cancelled. GH₵… is on its way back to what you paid with." The breakfast says you cancelled it and its money is on its way.
 
 ### H4. The host doesn't make it · 2 min · backoffice
 **Steps:** Open the host app after H3.
@@ -286,7 +286,7 @@ Use the stay from 01, with breakfast ordered for tomorrow. Settings → Booking 
 **Expected:** no **Move or cancel** on it any more.
 
 ### H7. Pay with a gift card · 4 min · backoffice
-**Steps:** Use a test gift card with GH₵500 on it. Order the celebration set-up or a dinner that costs less, tap **Pay with a gift card**, type the code in small letters and pay.
+**Steps:** Use a test gift card with GH₵500 on it. Order **Chef dinner in your flat** for 1 (GH₵250), tap **Pay with a gift card**, type the code in small letters and pay.
 
 **Expected:** no Paystack page. "Your gift card paid GH₵…. GH₵… is left on it." The order is on the menu page like any other.
 
@@ -320,11 +320,11 @@ As a sys-admin with two-step sign-in: give a test company credit terms with a li
 **Expected:** the order page says how much room the bill has, and the button is off until you take something off. Put the setting back to GH₵1,000.
 
 ### I4. Off the bill · 2 min · backoffice
-**Steps:** Cancel one thing from the guest's phone, and refuse another from the host app.
+**Steps:** Order a second thing, a dinner for tomorrow. Cancel the breakfast from the guest's phone, and refuse the dinner from the host app.
 
-**Expected:** both say it's off the company's bill. Nobody is asked to send money back.
+**Expected:** both say it's off the company's bill, on the menu and on the booking page. Nobody is asked to send money back.
 
 ### I5. The invoice · 5 min · sysadmin
 **Steps:** The day after the stay ends, open the booking's **Company** card.
 
-**Expected:** one new invoice in force, with the stay and each order on it, and the earlier one void: "Replaced: what was ordered during the stay was added." It isn't emailed until you send it.
+**Expected:** one new invoice in force, with the stay and each order on it, and the earlier one void: "Replaced: it now lists what was ordered during the stay." It isn't emailed until you send it.
