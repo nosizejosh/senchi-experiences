@@ -22,7 +22,7 @@ export interface StayAskInput {
  * the public GET /api/stays/suggest and System → Suggestions' preview, which
  * also asks for each option's score and breakdown. The caller checks dates.
  */
-export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean } = {}) {
+export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean, /** A company's card prices by product id, for its host's stays (#641, D280) */ agreed?: { organizationId: string, prices: Map<string, number> } } = {}) {
   const { date, nights, guests, occasion, spend, feel } = input
   const limit = opts.limit ?? 12
   const withScore = !!opts.withScore
@@ -49,6 +49,9 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     .where(and(eq(product.status, 'published'), eq(product.kind, 'stay_night')))
     .orderBy(asc(product.createdAt))
   // The public pages show the oldest published product with a slug; use the same one
+  const agreedPrice = (p: { id: string, organizationId: string }) => p.organizationId === opts.agreed?.organizationId ? opts.agreed.prices.get(p.id) : undefined
+  // Ranked and priced at what this person pays: the company's card, else the usual price (planDay() does the same)
+  for (const r of rows) r.guestPricePesewas = agreedPrice(r) ?? r.guestPricePesewas
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
   const chosen = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
@@ -101,6 +104,8 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
       tight: o.tight,
       ...(withScore ? { score: o.score, breakdown: o.breakdown } : {}),
       totalPesewas: q.totalPesewas,
+      /** At least one of its units is at the company's price (#641) */
+      agreed: o.picks.some(pk => agreedPrice(bySlug.get(pk.slug)!) != null),
       bookable: q.bookable,
       picks: o.picks.map((pk, i) => {
         const p = bySlug.get(pk.slug)!

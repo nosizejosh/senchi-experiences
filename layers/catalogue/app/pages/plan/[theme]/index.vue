@@ -74,7 +74,7 @@ type PlanStop = {
 }
 /** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
 interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
-interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
+interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -332,6 +332,8 @@ async function requote() {
     // The company's link has ended (#585, D256): forget it and price the day as anyone's
     if ((err.data?.data as { companyLink?: string } | undefined)?.companyLink === 'ended') {
       forgetCompanyLink()
+      agreed.reload()
+      suggest()
       return requote()
     }
     // A price for the plan as it was is wrong for the plan as it is now (#255)
@@ -414,7 +416,12 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   too_short: { label: 'More nights needed', tone: 'no' }
 }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
-const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(o.guestPricePesewas)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() : 'Price to confirm'
+/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D280); not for a group's shared plan */
+const agreed = useCompanyPrices(date, computed(() => ready.value && !groupCode.value))
+const optionPrice = (o: Option) => {
+  const price = agreed.priceOf(o.slug, o.guestPricePesewas)
+  return price != null ? `${formatCedis(price)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() + (agreed.isAgreed(o.slug) ? ' (your company\'s price)' : '') : 'Price to confirm'
+}
 
 /* The sheet: one stop, or a free gap */
 const sheet = ref<HTMLDialogElement | null>(null)
@@ -646,7 +653,12 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const res = await $fetch<{ options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
+    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
+    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }
+    const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
+    // Through a company's link (#641, D280): its stays at its prices; the token goes in the body, never the address. A link that has ended: the usual prices
+    const company = groupCode.value ? undefined : companyToken()
+    const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch(usual) : await usual()
     if (n === asked) {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
@@ -1541,7 +1553,7 @@ useHead({ titleTemplate: null })
             <li v-for="o in otherStays" :key="o.key">
               <button type="button" class="stay-alt" @click="chooseStay(o)">
                 <span class="block font-bold">{{ names(o) }}</span>
-                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all</template></span>
+                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all<template v-if="o.agreed"> (with your company's prices)</template></template></span>
                 <span class="mt-0.5 block text-[0.8125rem]">{{ why(o).replace(/^./, c => c.toUpperCase()) }}</span>
               </button>
             </li>
