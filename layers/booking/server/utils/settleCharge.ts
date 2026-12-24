@@ -18,7 +18,7 @@ import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
-import { changeLatePayment, changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { changeLatePayment, changePaymentExtra, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { changesOwedBack } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 
@@ -126,7 +126,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     }).where(eq(payment.id, pay.id))
 
     // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
-    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
+    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, coversRest: pay.coversRest, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
 
@@ -152,8 +152,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 type PaymentRow = typeof payment.$inferSelect
 type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null }
 
-/** A payer's payments less what went back, or is on its way back; one held for a person to refund is owed back on its own, so it isn't extra here too (#690) */
-const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
+/** A payer's payments less what went back, or is on its way back; one held for a person to refund is owed back on its own, so it isn't extra here too (#690), and what a weather change gave back stays off their share even if Paystack refused it (#642) */
+const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && (r.status !== 'failed' || r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
 
 /**
  * Sends back the part of a payment its booking can't keep, once (#632): the
@@ -192,10 +192,16 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
   if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
   // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
-  // …and one it keeps on a booking paid in shares can still be more than the parts left (the organiser paid for everyone as someone else did): the extra goes back below (#642)
-  const changeOwes = await changePaymentRefund(db, pay)
-  if (pay.weatherChangeId && !changeOwes && !b!.split) return null
-  if (pay.weatherChangeId && changeOwes) {
+  if (pay.weatherChangeId) {
+    if (!await changePaymentRefund(db, pay)) {
+      // Kept, but the organiser paid for everyone while someone paid their own part (#642, D294): what it brought above the parts goes back
+      if (await changePaymentExtra(db, pay) <= 0) return null
+      const extra = await refundExtraOnce(pay.id, 'overpaid', tx => changePaymentExtra(tx, pay))
+      if (!extra) return null
+      await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'overpaid', weatherChange: true }) })
+      await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: extra, detail: `The organiser paid every part left of a weather change while someone else paid their own, so ${(extra / 100).toFixed(2)} cedis of it was refunded (overpaid).` })
+      return { reason: 'overpaid' }
+    }
     // System → Weather may leave it for the host's owners and admins to refund (D268): raised once, nothing sent here
     if (await changeLatePayment(db, { weatherChangeId: pay.weatherChangeId, paidAt: pay.paidAt }) === 'raise') {
       // Held: it counts as nothing on the booking (paymentNet) until a person refunds it

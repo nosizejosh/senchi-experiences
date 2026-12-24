@@ -1,5 +1,5 @@
 {
-  "id": "05503faa-f186-4062-a756-c88e117a3cf1",
+  "id": "d65ea541-6eea-4103-8084-b721f3dbfcb5",
   "prevId": "73f55438-17d9-41b9-a620-52f3bbb6e2d9",
   "version": "7",
   "dialect": "postgresql",
@@ -7532,6 +7532,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "covers_rest": {
+          "name": "covers_rest",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "refund_held_at": {
           "name": "refund_held_at",

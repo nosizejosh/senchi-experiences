@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -8,6 +8,7 @@ import { byHandMoney, chargeDueOn, creditCancelMoney, type CreditCancelMoney } f
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { auditCreditCancel, CorporateError, settleCreditCancel } from './corporate'
+import { changesOwedBack } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
@@ -34,7 +35,10 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   ])
   // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
   const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
-  const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable, payerId: p.payerId }))
+  // Paid in shares (#642, D294): what a cheaper weather change already owes each payer is theirs whatever the terms keep, so it is set aside first and sent with the rest
+  const owedBack = b!.split ? await changesOwedBack(db, bookingId) : []
+  const aside = (id: string) => owedBack.filter(x => x.paymentId === id).reduce((n, x) => n + x.amountPesewas, 0)
+  const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), payerId: p.payerId }))
   let plan: CancelPlan
   try {
     plan = planCancel({
@@ -55,6 +59,15 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   catch (err) {
     if (err instanceof CancelTermsMissing) throw new BookingError(409, err.message)
     throw err
+  }
+  if (owedBack.length) {
+    const back = new Map(plan.perPayment.map(x => [x.id, x]))
+    for (const p of payments) {
+      const more = Math.min(aside(p.id), paymentNet(p, refunds).refundable)
+      if (more > 0) back.set(p.id, { id: p.id, reference: p.reference, amountPesewas: (back.get(p.id)?.amountPesewas ?? 0) + more })
+    }
+    const perPayment = [...back.values()]
+    plan = { ...plan, perPayment, refundPesewas: perPayment.reduce((n, x) => n + x.amountPesewas, 0) }
   }
   // On credit (#632, D293): the company owes what the terms keep, whatever is in, and its bank transfers count towards it
   let credit: CreditCancelPlan | null = null
@@ -125,6 +138,8 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       .where(sql`${bookingLine.bookingId} = ${b.id}::uuid and ${bookingLine.status} not in ('declined', 'cancelled')`)
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
+    // What weather changes still owed back goes with these refunds (#642)
+    if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []
     for (const share of plan.perPayment) {
       shares.push({ share, prepared: await prepareRefund(tx, share.id, { amountPesewas: share.amountPesewas, reason: 'cancelled', userId: opts.userId }) })

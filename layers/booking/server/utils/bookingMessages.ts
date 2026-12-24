@@ -8,6 +8,7 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingMessage, bookingSms, messageKindFor, type BookingMessageKind } from '../../shared/utils/bookingMessage'
+import { owedBackPesewas } from './changesOwedBack'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { bookingView } from './bookingView'
@@ -62,7 +63,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     balanceDueDate: b.balanceDueDate,
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
-    netPaidPesewas: bookingMoney(payments, refunds).netPesewas
+    netPaidPesewas: bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
   }
 
   // One send at a time per booking and kind: two taps or two tabs wait here, and the second finds the first in the history

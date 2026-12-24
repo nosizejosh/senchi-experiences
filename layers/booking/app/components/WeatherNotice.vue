@@ -130,12 +130,9 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
           <!-- Each payer pays a part (#642, D294) -->
           <template v-if="changeOf(l)!.group">
             <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once your group has paid {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
-            <ul class="mt-2 space-y-1 text-sm">
-              <li v-if="changeOf(l)!.group!.yourPesewas" class="flex justify-between gap-2"><span>You · {{ ghCedis(changeOf(l)!.group!.yourPesewas) }}</span><b>{{ changeOf(l)!.group!.youPaid ? 'Paid' : 'To pay' }}</b></li>
-              <li v-for="(p, i) in changeOf(l)!.group!.people" :key="i" class="flex justify-between gap-2"><span>{{ p.firstName }} · {{ ghCedis(p.payPesewas) }}</span><b>{{ p.paid ? 'Paid' : 'To pay' }}</b></li>
-            </ul>
+            <p class="mt-2 text-sm"><b>{{ changeOf(l)!.group!.paid }} of {{ changeOf(l)!.group!.of }} parts are in</b>{{ changeOf(l)!.group!.youPaid ? ', yours too' : '' }}. Each of you pays a part by your share; your group's plan says whose are in.</p>
             <button v-if="!changeOf(l)!.group!.youPaid" type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay my part, {{ ghCedis(changeOf(l)!.group!.yourPesewas) }}</button>
-            <button v-if="changeOf(l)!.group!.people.some(p => !p.paid)" type="button" class="wx-quiet mt-2 w-full" :disabled="busy" @click="payChange(changeOf(l)!, true)">Pay everything left, {{ ghCedis(changeOf(l)!.group!.restPesewas) }}</button>
+            <button v-if="changeOf(l)!.group!.restPesewas > (changeOf(l)!.group!.youPaid ? 0 : changeOf(l)!.group!.yourPesewas)" type="button" class="wx-quiet mt-2 w-full" :disabled="busy" @click="payChange(changeOf(l)!, true)">Pay everything left, {{ ghCedis(changeOf(l)!.group!.restPesewas) }}</button>
             <p class="mt-2 text-[0.8125rem]">A part missing by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, the places go back, and every part paid goes back in full.</p>
           </template>
           <template v-else>

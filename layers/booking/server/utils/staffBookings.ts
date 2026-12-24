@@ -25,11 +25,12 @@ const PAGE = 25
 
 const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
 
-/** Money received per booking: paid less processed refunds */
+/** Money received per booking: paid less processed refunds; not a payment held for a refund or a weather change's other parts (D268, #642), nor what a cheaper change still owes back */
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
-const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
+const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success' and p.refund_held_at is null), 0)
   - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  - coalesce((select sum((x->>'amountPesewas')::int) from weather_change w cross join lateral jsonb_array_elements(w.backs) x where w.booking_id = "booking"."id" and w.status = 'applied' and w.refund_sent_at is null and jsonb_typeof(w.backs) = 'array'), 0)
   + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */

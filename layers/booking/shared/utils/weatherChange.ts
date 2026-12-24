@@ -355,7 +355,7 @@ export function changePartMessage(a: { change: ChangeSummary, firstName: string 
 }
 
 /** A weather change as the guest's booking page gets it: no partner ids or rates */
-export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D294) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, people: Array<{ firstName: string, payPesewas: number, paid: boolean }> } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
+export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D294) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
 /** The priced choices for one stop, as the booking page gets them */
 export interface GuestOffers {
   why: string | null

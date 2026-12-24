@@ -9,6 +9,7 @@ import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
 import { changesForBooking } from './weatherChanges'
 import { splitDueNow } from './splitPayment'
+import { owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 
 /**
@@ -34,6 +35,8 @@ export async function bookingView(id: string) {
     money.paidPesewas += t
     money.netPesewas += t
   }
+  // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D294)
+  if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
   const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])

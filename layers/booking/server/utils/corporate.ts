@@ -117,7 +117,7 @@ export async function tripsOf(orgId: string, accountId: string) {
     select b.code, b.on_date::text as on_date, b.status, b.total_pesewas, b.guests,
       (b.team_budget is not null and b.split is not null) as team,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
-        from payment p where p.booking_id = b.id and p.status = 'success'
+        from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
       + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
       b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
