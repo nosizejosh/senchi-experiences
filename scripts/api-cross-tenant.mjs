@@ -311,7 +311,11 @@ try {
   r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
   // Taps on Plan it with your group (#320, D295): each host's own counts
   r = await b.call('GET', `/api/host/senchi/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 403, `Senchi's group taps under Senchi's address → 403 (got ${r.status})`)
-  r = await b.call('GET', `${base}/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 0, `host B's group taps this month: nothing of Senchi's (got ${r.status})`)
+  // A count of Senchi's own, on an occasion no booking has, so the next lines can fail
+  made.tapTheme = 'xt-tap-occasion'
+  await q(`INSERT INTO group_share_tap (id, organization_id, on_date, theme_slug, count) VALUES (gen_random_uuid(), $1, date_trunc('month', now() at time zone 'UTC')::date, $2, 2), (gen_random_uuid(), $1, (now() at time zone 'UTC')::date + 40, $2, 5)`, [senchi.id, made.tapTheme])
+  r = await b.call('GET', `${base}/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 0, `host B's group taps this month: nothing of Senchi's (got ${r.status} ${JSON.stringify(r.json?.rows)})`)
+  r = await admin.call('GET', `/api/host/senchi/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && JSON.stringify(r.json?.rows?.filter(x => x.theme === made.tapTheme)) === JSON.stringify([{ month: thisMonth, theme: made.tapTheme, taps: 2 }]), `Senchi's own: this month's count and no later one (got ${r.status} ${JSON.stringify(r.json?.rows)})`)
   for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }
@@ -456,6 +460,7 @@ try {
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
 } finally {
+  if (made.tapTheme) await q(`DELETE FROM group_share_tap WHERE theme_slug = $1`, [made.tapTheme])
   if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])

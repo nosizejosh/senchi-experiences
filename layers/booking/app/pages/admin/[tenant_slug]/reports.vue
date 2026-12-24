@@ -21,7 +21,7 @@ const to = ref(monthOf(0))
 const valid = computed(() => /^\d{4}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}$/.test(to.value) && from.value <= to.value)
 const query = computed(() => ({ from: from.value, to: to.value }))
 const { data, error, status } = await useFetch<{ rows: Row[] }>(() => `/api/host/${slug.value}/reports/monthly`, { query, immediate: valid.value, watch: [query] })
-const { data: taps } = await useFetch<{ rows: Array<{ month: string, theme: string, taps: number }> }>(() => `/api/host/${slug.value}/reports/group-taps`, { query, immediate: valid.value, watch: [query] })
+const { data: taps, error: tapsError, status: tapsStatus } = await useFetch<{ rows: Array<{ month: string, theme: string, taps: number }> }>(() => `/api/host/${slug.value}/reports/group-taps`, { query, immediate: valid.value, watch: [query] })
 const tapRows = computed(() => taps.value?.rows ?? [])
 const csvUrl = computed(() => `/api/host/${slug.value}/reports/monthly?from=${from.value}&to=${to.value}&format=csv`)
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -109,7 +109,13 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
       <p class="mt-1 mb-3 text-sm text-muted">
         How often booked guests tapped it, by occasion, in these months. Only the number is kept, never whose booking it was.
       </p>
-      <p v-if="!tapRows.length" class="text-sm text-muted">
+      <p v-if="tapsError" role="alert" class="text-sm text-error">
+        Could not load the taps. Check the months, or try again.
+      </p>
+      <p v-else-if="tapsStatus === 'pending' && !taps" class="text-sm text-muted">
+        Loading…
+      </p>
+      <p v-else-if="!tapRows.length" class="text-sm text-muted">
         No taps in these months.
       </p>
       <div v-else class="w-full max-w-md shrink-0 overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Plan it with your group taps">
