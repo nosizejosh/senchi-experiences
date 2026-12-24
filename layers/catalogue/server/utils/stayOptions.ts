@@ -68,7 +68,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
       ])
     : [[], []]
   const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
-  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D321)
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
   const space = await readStaySpace(db, ids, date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
     taken: takenByNight(space, p.id, stayDates),

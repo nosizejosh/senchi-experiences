@@ -145,7 +145,7 @@ const pick = ref<string | undefined>()
 watch(pick, (v) => {
   if (!v) return
   const p = data.value?.products.find(x => x.id === v)
-  // A card's price is for any night (D320): a stay starts at its dearest, for staff to bring down
+  // A card's price is for any night (D313): a stay starts at its dearest, for staff to bring down
   const start = p?.dearestPricePesewas ?? p?.guestPricePesewas
   card.rows.push({ productId: v, cedis: start != null ? start / 100 : null })
   pick.value = undefined

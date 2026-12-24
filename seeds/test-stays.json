@@ -311,7 +311,7 @@
       ]
     }
   ],
-  "retiredUnitsComment": "The two test units the F4 and F5 split replaced (#274, D63, D321): taken off sale once, in the run that adds the new ones; their bookings stay.",
+  "retiredUnitsComment": "The two test units the F4 and F5 split replaced (#274, D63, D314): taken off sale once, in the run that adds the new ones; their bookings stay.",
   "retiredUnits": ["senchi-f4-family", "senchi-f4-studio"],
   "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
