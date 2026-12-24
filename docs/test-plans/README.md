@@ -54,7 +54,7 @@ As the owner, the day after P1's trip.
 | File | Plan | Live tests |
 | --- | --- | --- |
 | `ai-agents.md` | Senchi test plan: AI agents | 15 |
-| `back-office.md` | Senchi test plan: back office | 104 |
+| `back-office.md` | Senchi test plan: back office | 106 |
 | `booking-payment.md` | Senchi test plan: booking and payment | 160 |
 | `companies-invoices.md` | Senchi test plan: companies and invoices | 26 |
 | `concierge.md` | Senchi test plan: concierge | 28 |

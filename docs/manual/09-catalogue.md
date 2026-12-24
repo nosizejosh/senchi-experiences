@@ -62,9 +62,14 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, the confirmation window, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
 - their details: WhatsApp for notices, and payout method with the Paystack recipient code;
+- their **time to answer** (below);
 - their **licences and checks** (below).
+
+### Time to answer
+
+A partner has your [Booking rules](17-bookings.md#booking-rules)' time to say yes or no to a stop a guest has paid for. If a partner's agreement gives it longer or shorter, switch on **This partner has its own time to answer**, set the hours (1 to 12), say why and press **Save time to answer**. Only your owner can, with two-step sign-in. It applies to that partner's asks from then on; earlier ones keep the time they were given. The hours partners answer in and the next morning's hour stay your Booking rules', so nobody is asked to answer at night. Switch it off to go back to your own window (#677, D280).
 
 ### Licences and checks
 
