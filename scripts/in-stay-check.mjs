@@ -34,6 +34,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -70,6 +71,15 @@ let ip = 0
 const from = () => `10.66.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 const admin = person(H)
 const anon = person(H)
+
+/** The minute's jobs, asked for now, so the check doesn't wait for the clock (CI minutes, D68) */
+async function minuteJob() {
+  const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+  boss.on('error', () => {})
+  await boss.start()
+  await boss.send('bookings.partner-timeouts', {})
+  await boss.stop({ graceful: false })
+}
 
 /** A public call with a phone's pass */
 async function guest(method, path, { pass, body, addr } = {}) {
@@ -496,7 +506,8 @@ try {
     // The company pays its bill by bank, then its guest orders again: it owes that, so the booking isn't paid any more
     r = await admin('POST', `/api/host/senchi/bookings/${work.code}/transfers`, { amountPesewas: wb.total_pesewas, receivedOn: today, reference: `IS-${suffix}`, seen: true }, from())
     check(r.status === 200 && (await bk(work.code)).status === 'paid', `paid by bank (got ${r.status} ${r.text.slice(0, 120)})`)
-    r = await wOrder([C1], 20000); wb = await bk(work.code)
+    // For tomorrow: after 22:00 today's is too close to its end to cancel
+    r = await wOrder([{ ...C1, date: plus(1) }], 20000); wb = await bk(work.code)
     check(r.status === 200 && wb.status === 'confirmed' && wb.total_pesewas === stayCost + 80000, `another cake: the company owes GH₵200 again (got ${r.status} ${JSON.stringify(wb)})`)
     r = await change('cancel', (await wMenu()).orders[0].items[0].id, { confirm: true }, wPass, B); check(r.status === 200 && (await bk(work.code)).status === 'paid', `cancelled: paid again (got ${(await bk(work.code)).status})`)
     // Something the company had paid for comes off: to pay back by bank, unless the guest orders again
@@ -513,9 +524,11 @@ try {
     const invoices = async () => (await db.query(`SELECT i.number, i.status, i.total_pesewas AS total, i.content::text AS words FROM invoice i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1 ORDER BY i.issued_at`, [work.code])).rows
     let inv = await invoices(); check(inv.length === 1 && inv[0].number === inv1 && inv[0].total === stayCost, `during the stay the invoice is left alone (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
     await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [work.code])
+    await minuteJob()
     for (let i = 0; i < 90 && (inv = await invoices()).length < 2; i++) await sleep(1000)
     check(inv.length === 2 && inv[0].status === 'void' && inv[1].status === 'issued' && inv[1].total === stayCost + 40000 && inv[1].words.includes('Check supper') && inv[1].words.includes('Check cake'), `after they leave, one invoice with what was ordered (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
-    await sleep(61_000)
+    await minuteJob()
+    await sleep(6000)
     check((await invoices()).length === 2, 'and it is replaced once, not every minute')
     await db.query(`UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2`, [adminTwoStep, adminEmail])
 
@@ -532,6 +545,7 @@ try {
     const three = (await day(staff.member)).items.filter(i => i.status === 'new' && i.unit === `A${suffix}` && !(i.id === owedId))
     const boat = three.find(i => i.label === 'Check boat').id
     const told = action => one(`SELECT count(*)::int AS n FROM audit_log WHERE action = $1 AND target_id = $2`, [action, stay.code])
+    await minuteJob()
     for (let i = 0; i < 90 && !(await told('partner.in_stay_told')).n; i++) await sleep(1000)
     check((await told('partner.in_stay_told')).n === 1, 'its partner is told')
     r = await staff.member('POST', `${HD}/items/${boat}/cant`, { reason: 'other', confirm: true })
