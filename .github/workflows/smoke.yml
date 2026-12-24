@@ -1004,7 +1004,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
 
-      - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D280)
+      - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D320)
         if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

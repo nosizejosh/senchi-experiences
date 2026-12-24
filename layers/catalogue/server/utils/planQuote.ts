@@ -212,7 +212,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
   const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
   const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
-  // A company's agreed price is for any night (D256, D280): its card price replaces the weekend and peak prices too
+  // A company's agreed price is for any night (D256, D320): its card price replaces the weekend and peak prices too
   const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
     const rates = stayRatesOf(p)
     return rates && company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
@@ -403,7 +403,7 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
 /**
  * What the partner is paid per unit and keeps on a cancellation, from its
  * agreement (#46, D124); nothing for the host's own products. A stay's nights
- * are paid at their own rates (#209, D280), whatever the guest or a company's
+ * are paid at their own rates (#209, D320), whatever the guest or a company's
  * card paid: with more than one rate the line has a total, and the unit rate
  * is its average, for show.
  */

@@ -321,7 +321,7 @@ try {
     }
   }
 
-  // Weekend and peak rates on test stays (#209, D280): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
+  // Weekend and peak rates on test stays (#209, D320): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
   if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
     for (const p of testStays.hostUnits) {
       if (!p.rates) continue

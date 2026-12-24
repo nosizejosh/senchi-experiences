@@ -47,7 +47,7 @@ const body = z.object({
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
   /** Stays: the fewest nights, whatever the arrival day (#215) */
   minNights: z.number().int().min(1).max(30).optional(),
-  /** Stays: weekend and peak rates over the product's own, which is the weekday rate (#209, D280), in the same basis; null takes a rate off */
+  /** Stays: weekend and peak rates over the product's own, which is the weekday rate (#209, D320), in the same basis; null takes a rate off */
   weekendRatePesewas: money.optional(),
   peakRatePesewas: money.optional(),
   /** Checked by cleanWeekendNights and cleanPeakDates below */
@@ -110,7 +110,7 @@ export default defineEventHandler(async (event) => {
     : []
 
   const next = { ...p, ...input }
-  // Weekend nights and peak dates (#209, D280)
+  // Weekend nights and peak dates (#209, D320)
   if (weekendNights) {
     const checked = cleanWeekendNights(weekendNights)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
@@ -192,7 +192,7 @@ export default defineEventHandler(async (event) => {
   return { ok: true, guestPricePesewas: next.guestPricePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas, status: next.status, bookableThemes }
 })
 
-/** What a save changed in a stay's rates, for the audit log (#209, D280): each field before and after */
+/** What a save changed in a stay's rates, for the audit log (#209, D320): each field before and after */
 function ratesChanged(before: typeof product.$inferSelect, after: typeof product.$inferSelect) {
   const fields = ['weekendRatePesewas', 'weekendGuestPricePesewas', 'peakRatePesewas', 'peakGuestPricePesewas', 'weekendNights', 'peakDates', 'peakMinNights'] as const
   const changes = fields.filter(f => JSON.stringify(before[f]) !== JSON.stringify(after[f])).map(f => ({ field: f, before: before[f], after: after[f] }))

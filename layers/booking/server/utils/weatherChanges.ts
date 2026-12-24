@@ -57,7 +57,7 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
 /**
  * A stop's price on one day for the group, from the quote engine; null when
  * it can't be priced or isn't open that day. `nights` is one more night on a
- * stay already booked: its fewest nights are for arrivals (#215, D280), so
+ * stay already booked: its fewest nights are for arrivals (#215, D320), so
  * one night is never too short.
  */
 async function priceStop(themeSlug: string, slug: string, date: string, guests: number, nights?: number) {
