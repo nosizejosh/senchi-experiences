@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
@@ -378,6 +378,8 @@ export interface GroupView {
    */
   flights: {
     ways: { in: boolean, out: boolean }
+    /** Members can still give or change one: until a booking that stands has the cars */
+    open: boolean
     /** Big bags one flight can have: System → Planner's */
     maxBags: number
     mine: MemberFlightsView
@@ -431,18 +433,28 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
 export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<TripStop[]> {
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
-  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
+  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
   const bySlug = new Map(products.map(p => [p.slug, p]))
-  const layout: LayoutStop[] = plan.stops.map(s => ({
-    product: s.product,
-    label: s.label,
-    kind: (bySlug.get(s.product)?.kind ?? null) as StopKind | null,
-    durationMinutes: bySlug.get(s.product)?.durationMinutes ?? null,
-    ...(s.at ? { at: s.at } : {}),
-    ...(s.day ? { day: s.day } : {})
-  }))
   // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
-  const booked = groupId ? (await getAdminDB().execute(sql`select rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { rules: unknown } | undefined : undefined
+  const booked = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
+  // The drive to the airport (#644) ends the trip: once booked, when its first car leaves; until then after the last day's stops, with no flight said
+  const cars = booked && products.some(p => p.airportDropoff)
+    ? (await db.select({ slug: bookingLine.productSlug, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival }).from(bookingLine).where(and(eq(bookingLine.bookingId, booked.id), notInArray(bookingLine.status, ['cancelled', 'declined'])))).filter(l => l.arrival?.out && l.startTime)
+        .sort((x, y) => x.day - y.day || x.startTime.localeCompare(y.startTime))
+    : []
+  const layout: LayoutStop[] = plan.stops.map((s) => {
+    const p = bySlug.get(s.product)
+    const car = cars.find(c => c.slug === s.product)
+    return {
+      product: s.product,
+      label: s.label,
+      kind: (p?.kind ?? null) as StopKind | null,
+      durationMinutes: p?.durationMinutes ?? null,
+      ...(s.at ? { at: s.at } : {}),
+      ...(s.day ? { day: s.day } : {}),
+      ...(p?.airportDropoff ? { out: true, arrivals: [car ? { at: car.arrival!.at, day: car.day, carAt: car.startTime.slice(0, 5), nextDay: !!car.arrival!.nextDay } : { at: '', day: s.day ?? plan.nights ?? 0 }] } : {})
+    }
+  })
   const opts = booked
     ? layoutRulesOf(booked.rules)
     : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
@@ -506,6 +518,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const flights = me
     ? {
         ways: { in: cars.some(c => c.pickup), out: cars.some(c => c.dropoff) },
+        open: !(await linkedBooking(db, g.id)),
         maxBags: (await rulesNow(PICKUP_RULES)).maxBags,
         mine: flightsView(plan, me.flights),
         added: members.filter(m => m.flights?.in || m.flights?.out).length,

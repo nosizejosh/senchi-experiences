@@ -146,7 +146,8 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
   return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
 }
 
-export async function planDay(input: PlanRequest): Promise<PlannedDay> {
+/** `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
+export async function planDay(input: PlanRequest, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>> } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -221,6 +222,11 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // The public pages show the oldest published product with a slug; quote the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
+  // The drive to the airport is the last day's unless said (#644), as for a group's plan or an assistant
+  for (const x of input.stops ?? []) {
+    const slug = typeof x === 'string' ? x : x.product
+    if (bySlug.get(slug)?.airportDropoff && (typeof x === 'string' || x.day == null)) dayOf.set(slug, lastDay)
+  }
   const ids = [...bySlug.values()].map(r => r.id)
   const [rules, exceptions] = ids.length
     ? await Promise.all([
@@ -278,7 +284,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     const out = p.airportDropoff
     if (x.arrivals.reduce((n, a) => n + a.people, 0) > input.guests) throw createError({ statusCode: 400, statusMessage: `More people ${out ? 'fly home' : 'land'} than are in the group. Make the group bigger, or take someone off a flight.` })
     const list: Arrival[] = []
-    for (const a of x.arrivals) {
+    for (const [i, a] of x.arrivals.entries()) {
       if (a.childSeats > a.people) throw createError({ statusCode: 400, statusMessage: 'More children\'s seats than people on a flight.' })
       const seats = childSeatsProblem(a.childSeats, p.childSeats)
       if (seats) throw createError({ statusCode: 400, statusMessage: seats })
@@ -294,7 +300,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         list.push({ ...said, day: Math.min(flightDay, lastDay), out: true })
         continue
       }
-      const car = carHome(dayStops, { at, day: flightDay }, p.dropoffLeadMinutes ?? pickupRules!.leadMinutes, lastDay, dayRules!, roadRules!)
+      const car = opts.bookedCars?.get(x.product)?.[i] ?? carHome(dayStops, { at, day: flightDay }, p.dropoffLeadMinutes ?? pickupRules!.leadMinutes, lastDay, dayRules!, roadRules!)
       const wrong = departureProblem(car, lastDay)
       if (wrong) throw createError({ statusCode: 400, statusMessage: wrong })
       list.push({ ...said, day: car.day, out: true, carAt: car.at, ...(flightDay > car.day ? { nextDay: true as const } : {}) })

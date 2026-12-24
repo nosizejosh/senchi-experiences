@@ -43,7 +43,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length
-    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes })
+    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff })
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
@@ -60,7 +60,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
   const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
     const p = byId.get(l.productId ?? '')
-    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
   }))
   const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []

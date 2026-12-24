@@ -1,4 +1,5 @@
 import { refreshBookingTaxes } from './bookingTaxes'
+import { arrivalWords } from '../../../catalogue/shared/utils/pickup'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, slot, weatherChange } from '~~/server/database/schema'
@@ -64,7 +65,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
   if (booked) {
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookedCars: carsOfLines(lines) })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
@@ -104,7 +105,9 @@ export async function planMove(organizationId: string, code: string, input: { da
       priceKept: keepPrice,
       /** Staff must confirm the partners agreed the new day */
       needsPartners: booked && partners,
-      stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) }))
+      stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) })),
+      /** Flights on it (#540, #644): they keep their number and time, so staff check each is right for the new day */
+      flights: lines.filter(l => l.arrival).map(l => arrivalWords(l.arrival!))
     }
   }
 }
@@ -255,6 +258,13 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
     seen.set(l.productSlug, n + 1)
   }
   return out
+}
+
+/** The cars its flights home were booked with (#644), in the order of `stopsOfLines()` */
+function carsOfLines(lines: LineRow[]): Map<string, Array<{ day: number, at: string }>> {
+  const by = new Map<string, Array<{ day: number, at: string }>>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
+  return by
 }
 
 /** The booking's stops as the planner sends them: one stop a product, a pick-up's arrivals together on it (#540, D262) */

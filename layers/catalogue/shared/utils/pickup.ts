@@ -83,8 +83,8 @@ export function childSeatsProblem(asked: number, has: number | null | undefined)
 /** A fresh arrival for a group: everyone on it, a big bag each, no flight or time yet */
 export const firstArrival = (people: number): Arrival => ({ flight: '', at: '', people: Math.max(1, people), childSeats: 0, bags: Math.max(1, people) })
 
-/** The flight home: everyone on it, on the trip's last day until the guest says otherwise (#644) */
-export const firstDeparture = (people: number, lastDay = 0): Arrival => ({ ...firstArrival(people), ...(lastDay ? { day: lastDay } : {}), out: true })
+/** The flight home: everyone on it. With no day of its own it's the trip's last, however many nights the trip gets, until the guest says otherwise (#644) */
+export const firstDeparture = (people: number): Arrival => ({ ...firstArrival(people), out: true })
 
 /**
  * When the car leaves for a flight home, and on which day of the trip: the
@@ -110,7 +110,7 @@ export function departureProblem(car: { day: number, at: string }, lastDay: numb
 }
 
 /** Another arrival: one person until the guest says more */
-export const anotherArrival = (day = 0, out = false): Arrival => ({ flight: '', at: '', ...(day ? { day } : {}), people: 1, childSeats: 0, bags: 1, ...(out ? { out: true as const } : {}) })
+export const anotherArrival = (day?: number, out = false): Arrival => ({ flight: '', at: '', ...(day != null && (day || out) ? { day } : {}), people: 1, childSeats: 0, bags: 1, ...(out ? { out: true as const } : {}) })
 
 /**
  * An arrival from the phone or a request, kept to what makes sense: counts in
@@ -127,8 +127,10 @@ export function cleanArrival(x: unknown, opts: { guests: number, nights: number,
   const bags = int(a.bags, 0, opts.maxBags ?? PICKUP_DEFAULTS.maxBags) ?? 0
   const out = a.out === true
   // A flight home may leave the morning after the last day
-  const day = int(a.day, 0, Math.max(0, opts.nights) + (out ? 1 : 0)) ?? 0
-  return { flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', ...(day ? { day } : {}), people, childSeats, bags, ...(out ? { out: true as const } : {}) }
+  const said = int(a.day, 0, Math.max(0, opts.nights) + (out ? 1 : 0))
+  // The first day goes without saying for a landing; a flight home with no day is the last day's, so its first day is said
+  const day = out ? said : said || null
+  return { flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', ...(day != null ? { day } : {}), people, childSeats, bags, ...(out ? { out: true as const } : {}) }
 }
 
 /**
@@ -168,24 +170,28 @@ export function arrivalWords(a: Pick<Arrival, 'at' | 'people' | 'childSeats' | '
  * them (#644, D300): people on the same flight share its car or cars, their
  * people, children's seats and big bags added up; earliest first. Never more
  * people than the group, nor more flights than one product takes: `left` says
- * how many people that leaves out, for the planner to say so.
+ * how many people that leaves out, and `bagsLeft` how many big bags are past
+ * what one flight can have, for the planner to say so.
  */
-export function flightsTogether(list: Arrival[], opts: { guests: number, max: number, maxBags: number }): { arrivals: Arrival[], left: number } {
+export function flightsTogether(list: Arrival[], opts: { guests: number, max: number, maxBags: number }): { arrivals: Arrival[], left: number, bagsLeft: number } {
   const by = new Map<string, Arrival>()
   for (const f of [...list].sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.at.localeCompare(b.at) || a.flight.localeCompare(b.flight))) {
     const key = `${f.day ?? 0}|${f.at}|${f.flight}`
     const was = by.get(key)
-    by.set(key, was ? { ...was, people: was.people + f.people, childSeats: was.childSeats + f.childSeats, bags: Math.min(was.bags + f.bags, opts.maxBags) } : { ...f })
+    by.set(key, was ? { ...was, people: was.people + f.people, childSeats: was.childSeats + f.childSeats, bags: was.bags + f.bags } : { ...f })
   }
   let room = opts.guests
   let left = 0
+  let bagsLeft = 0
   const arrivals: Arrival[] = []
   for (const f of by.values()) {
     const people = arrivals.length < opts.max ? Math.min(f.people, room) : 0
     left += f.people - people
     if (!people) continue
     room -= people
-    arrivals.push({ ...f, people, childSeats: Math.min(f.childSeats, people) })
+    const bags = Math.min(f.bags, opts.maxBags)
+    bagsLeft += f.bags - bags
+    arrivals.push({ ...f, people, childSeats: Math.min(f.childSeats, people), bags })
   }
-  return { arrivals, left }
+  return { arrivals, left, bagsLeft }
 }

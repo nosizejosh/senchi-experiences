@@ -165,7 +165,7 @@ const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted:
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
 /** The line a stop came from: an airport pick-up's arrival by its place among its product's arrival lines (#540) */
 const lineOf = (s: { product: string, day: number, arrival?: number }) => s.arrival != null
-  ? v.value.lines.filter(l => l.product === s.product && l.arrival)[s.arrival]
+  ? v.value.lines.filter(l => l.product === s.product && l.arrival)[s.arrival] ?? v.value.lines.find(l => l.product === s.product && l.day === s.day)
   : v.value.lines.find(l => l.product === s.product && l.day === s.day && !l.arrival) ?? v.value.lines.find(l => l.product === s.product && !l.arrival)
 const lineStatus = (s: { product: string, day: number, arrival?: number }) => lineOf(s)?.status ?? null
 

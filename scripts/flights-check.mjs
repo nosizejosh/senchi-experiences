@@ -117,6 +117,11 @@ try {
   await page.goto(`${H}/booking/${booked.code}?token=${encodeURIComponent(booked.token)}`, { waitUntil: 'networkidle' })
   const words = await page.locator('body').innerText()
   check(words.includes('Your drive to the airport') && words.includes(`car leaves at ${lines[0].start_time.slice(0, 5)}`) && words.includes('Flight KL 590, leaves 21:40') && words.includes('leaves 00:30 the next morning'), 'the guest\'s page says when the car leaves and for which flight')
+  // Moved (#377): the car stays as booked although the driver now wants to be there an hour earlier, and staff are told of the flights
+  await db.query('UPDATE product SET dropoff_lead_minutes = 360 WHERE slug = $1', [DROP])
+  r = await admin('GET', `/api/host/senchi/bookings/${booked.code}/move?date=${inDays(OFF + 7)}`)
+  await db.query('UPDATE product SET dropoff_lead_minutes = 180 WHERE slug = $1', [DROP])
+  check(r.status === 200 && r.json.flights?.length === 3 && r.json.flights.some(x => x.includes('KL 590')), `moving it: allowed, with its flights to check (${r.status} ${r.json?.statusMessage ?? r.json?.flights?.length})`)
   await page.getByText('Your drive to the airport').scrollIntoViewIfNeeded().catch(() => {})
   await shot(page, 'hub')
   const card = (await db.query('SELECT 1 FROM audit_log WHERE created_at > now() - interval \'10 minutes\' AND details::text ~* \'KL ?590|BA ?78\'')).rowCount
@@ -195,6 +200,8 @@ try {
   ctx = await open()
   await ctx.addInitScript(([c, t]) => localStorage.setItem(`senchi:group:${c}`, t), [code, ama])
   page = await ctx.newPage()
+  // Booking is closed to guests before the launch: a sys-admin sees Book
+  await ctx.request.post(`${H}/api/auth/sign-in/email`, { headers: { origin: H }, data: { email: adminEmails.split(',')[0].trim(), password: adminPassword } })
   await page.goto(`${H}/g/${code}`, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: /^Flights/ }).click()
   await page.getByRole('heading', { name: 'Everyone\'s, for the organisers' }).waitFor()
@@ -218,11 +225,19 @@ try {
   check(people.join('|') === 'KL 589 08:10|BA 81 19:30', `Kofi and Esi share KL 589, Ama comes on BA 81 (${people.join('|')})`)
   check(await cards.first().getByText('People', { exact: true }).locator('xpath=../..').innerText().then(t => /3/.test(t)).catch(() => false), 'with 3 people on the shared one')
   await shot(page, 'group-planner')
+  await page.getByRole('button', { name: 'Add the drop-off' }).click()
+  await page.getByRole('button', { name: /^(Book|Ask to book)$/ }).click()
+  const bar = page.locator('.group-bar [role="alert"]')
+  await bar.waitFor({ timeout: 5000 }).catch(() => {})
+  check(await page.locator('dialog[open]').count() === 0 && /isn't in the group's plan yet/.test(await bar.innerText().catch(() => '')), 'Book waits until the cars are in the plan the group shares')
   await page.getByRole('button', { name: 'Save for the group' }).click()
   await page.waitForURL(/\/g\//, { timeout: 10_000 }).catch(async () => console.log(await page.locator('.group-bar').innerText()))
   const stored = (await db.query('SELECT plan::text AS p FROM group_plan WHERE code = $1', [code])).rows[0].p
   check(stored.includes(PICKUP) && !/KL 589|BA 81|"arrivals"/.test(stored), 'the plan the group shares still has no flight in it')
   await ctx.close()
+  const group = (await view(code, kofi)).json
+  const [stayStop, dropStop] = [STAY, DROP].map(x => group.stops.find(s => s.product === x))
+  check(dropStop?.day === 1 && stayStop?.day === 0 && group.stops.at(-1).product === DROP, `the group's page has the drive to the airport last, on the day they leave (day ${dropStop?.day}, ${dropStop?.time})`)
 
   console.log('== dates that move, booking, leaving')
   const now = (await view(code, ama)).json
@@ -235,11 +250,16 @@ try {
   check(left === 0, 'leaving the plan removes the flights at once')
   // The flat was the first booking's that night
   await remove(booked.code)
-  const groupBook = await admin('POST', '/api/bookings', { group: code, theme: 'stay-by-the-volta', date: DATE, guests: 4, nights: 1, stops: [STAY, { product: PICKUP, arrivals: [{ flight: 'KL 589', at: '08:10', day: 0, people: 1, childSeats: 0, bags: 2 }] }], idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.96.0.3', { 'x-group-member': ama })
+  const groupBook = await admin('POST', '/api/bookings', { group: code, theme: 'stay-by-the-volta', date: DATE, guests: 4, nights: 1, stops: [STAY, { product: PICKUP, arrivals: [{ flight: 'KL 589', at: '08:10', day: 0, people: 1, childSeats: 0, bags: 2 }] }, { product: DROP, arrivals: [f({ day: 1, people: 1 })] }], idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.96.0.3', { 'x-group-member': ama })
   if (groupBook.json?.code) codes.add(groupBook.json.code)
   check(groupBook.status === 201 && groupBook.json.lines.some(l => l.arrival?.flight === 'KL 589'), `the organiser books the plan with its flights (got ${groupBook.status} ${groupBook.json?.statusMessage ?? ''})`)
   r = await act(kofi, { do: 'flight', way: 'in', flight: mine({ at: '09:00' }) })
   check(r.status === 409 && /The trip is booked/.test(r.text), `then a member's change is refused, and says to tell an organiser (got ${r.status})`)
+  check((await view(code, kofi)).json.flights.open === false, 'and their Flights button goes')
+  await db.query('UPDATE booking SET status = \'cancelled\', cancel_reason = \'guest\' WHERE code = $1', [groupBook.json?.code])
+  const after = (await view(code, kofi)).json
+  r = await act(kofi, { do: 'flight', way: 'in', flight: mine({ at: '09:00' }) })
+  check(after.flights.open === true && r.status === 200, `cancelled: they can give their flight again (open ${after.flights.open}, ${r.status})`)
 }
 catch (e) {
   console.error(e)

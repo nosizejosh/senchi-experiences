@@ -14,6 +14,7 @@ import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/u
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
+import type { GroupView } from '../../../../../groups/app/composables/useGroup'
 
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -239,11 +240,19 @@ const groupFlights = ref<{ in: Arrival[], out: Arrival[] }>({ in: [], out: [] })
 /** What a pick-up or a drop-off starts with: the group's own flights, else everyone on one */
 function startingFlights(out: boolean): Arrival[] {
   const given = groupFlights.value[out ? 'out' : 'in']
-  if (!given.length) return [out ? firstDeparture(guests.value, lastDay.value) : firstArrival(guests.value)]
+  if (!given.length) return [out ? firstDeparture(guests.value) : firstArrival(guests.value)]
   const r = plannerRules.value.pickup
-  const { arrivals, left } = flightsTogether(given, { guests: guests.value, max: r.maxArrivals, maxBags: r.maxBags })
+  const { arrivals, left, bagsLeft } = flightsTogether(given, { guests: guests.value, max: r.maxArrivals, maxBags: r.maxBags })
   if (left) groupNote.value = `${left === 1 ? '1 person' : `${left} people`} with a flight ${out ? 'home' : 'in'} didn't fit: check the group's size and each flight's people.`
+  else if (bagsLeft) groupNote.value = `${bagsLeft} big bags are more than one flight takes here: use Ask a person at the top for them.`
   return arrivals
+}
+/** The stops the group's plan has as saved: booking takes those (D177) */
+const groupSaved = ref<string[]>([])
+/** Everyone's flights on the trip's dates. One the dates no longer take in is the member's to put right: the shared plan tells them and the organisers */
+function flightsGiven(v: { flights: GroupView['flights'] }): { in: Arrival[], out: Arrival[] } {
+  const given = (way: 'in' | 'out') => (v.flights?.all ?? []).flatMap((f): Arrival[] => f[way] && f[way]!.day != null ? [{ flight: f[way]!.flight, at: f[way]!.at, day: f[way]!.day!, people: f[way]!.people, childSeats: f[way]!.childSeats, bags: f[way]!.bags, ...(way === 'out' ? { out: true as const } : {}) }] : [])
+  return { in: given('in'), out: given('out') }
 }
 async function fromGroup(): Promise<SavedPlan | null> {
   const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
@@ -254,9 +263,8 @@ async function fromGroup(): Promise<SavedPlan | null> {
   groupCode.value = g
   groupRev.value = v.planRev
   groupNamed.value = v.roster?.length ?? 0
-  // One the trip's dates no longer take in is the member's to put right: the shared plan tells them and the organisers
-  const given = (way: 'in' | 'out') => (v.flights?.all ?? []).flatMap((f): Arrival[] => f[way] && f[way]!.day != null ? [{ flight: f[way]!.flight, at: f[way]!.at, day: f[way]!.day!, people: f[way]!.people, childSeats: f[way]!.childSeats, bags: f[way]!.bags, ...(way === 'out' ? { out: true as const } : {}) }] : [])
-  groupFlights.value = { in: given('in'), out: given('out') }
+  groupFlights.value = flightsGiven(v)
+  groupSaved.value = v.plan.stops.map(x => x.product)
   // The planner's own counts, not the list's (D176): the server works those out again on save
   return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
 }
@@ -1083,7 +1091,7 @@ onMounted(() => {
 /** Landing at Kotoka with no pick-up yet: offer one */
 const offerPickup = computed(() => (atAirport.value || groupFlights.value.in.length > 0) && bookable.value && !!pickupOption.value && !pickupStop.value && !chatting.value)
 /** Someone who flew in may fly home: offered, never added, since not everyone leaves when the trip ends */
-const offerDropoff = computed(() => (atAirport.value || !!pickupStop.value || groupFlights.value.out.length > 0) && bookable.value && !!dropoffOption.value && !dropoffStop.value && !chatting.value && !offerPickup.value)
+const offerDropoff = computed(() => (atAirport.value || !!pickupStop.value || groupFlights.value.out.length > 0) && bookable.value && !!dropoffOption.value && !dropoffStop.value && !chatting.value)
 function addDropoff() {
   const o = dropoffOption.value
   if (!o || dropoffStop.value) return
@@ -1135,7 +1143,7 @@ function addArrival(product: string) {
     }
     setGuests(guests.value + 1)
   }
-  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day ?? 0, x.arrivals[0]!.out)] } : x), s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
+  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day, !!x.arrivals[0]!.out)] } : x), s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
 }
 function removeArrival(product: string, i: number) {
   const s = stops.value.find(x => x.product === product)
@@ -1209,6 +1217,25 @@ onMounted(() => {
 })
 const canBook = computed(() => (config.bookingOpen || staff.value) && !!quote.value && quote.value.bookable && stops.value.length > 0 && !pricing.value && !pickupMissing.value)
 const bookOpen = ref(false)
+/** Book; for a group, first that its cars are in the saved plan (booking takes that) and that nobody has changed a flight meanwhile (#644) */
+async function openBook() {
+  if (groupCode.value) {
+    groupNote.value = null
+    const unsaved = stops.value.find(s => s.arrivals?.length && !groupSaved.value.includes(s.product))
+    const v = unsaved ? null : await useGroupApi(groupCode.value).get().catch(() => null)
+    if (unsaved) groupNote.value = `${unsaved.label} isn't in the group's plan yet. Tap Save for the group, then open it again to book.`
+    else if (v && !('same' in v) && JSON.stringify(flightsGiven(v)) !== JSON.stringify(groupFlights.value)) {
+      groupFlights.value = flightsGiven(v)
+      stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out) } : s)
+      groupNote.value ??= 'Someone changed their flight, so I\'ve put everyone\'s in again. Check them, then book.'
+    }
+    if (groupNote.value) {
+      reply.value = groupNote.value
+      return
+    }
+  }
+  bookOpen.value = true
+}
 const bookTitle = computed(() => own ? (ownName.value ?? ownTitle(own)) : t.value.name)
 const bookWhen = computed(() => `${longDate.value}${hasStay.value ? `, ${nights.value === 1 ? '1 night' : `${nights.value} nights`}` : ''} · ${guests.value === 1 ? '1 person' : `${guests.value} people`}`)
 const bookLines = computed(() => day.value.filter((i): i is StopItem => i.type === 'stop').map(i => ({ time: i.start, label: i.label, partner: infoFor(i.product).partnerName, day: hasStay.value && i.day ? dateAfter(i.day) : null })))
@@ -1381,6 +1408,7 @@ useHead({ titleTemplate: null })
                   :note="lineFor(item.product, item.arrival)?.note ?? null"
                   :pricing="pricing"
                   :days="arrivalOf(item)!.out ? homeDays : arrivalDays"
+                  :on-day="arrivalOf(item)!.out ? homeDay(arrivalOf(item)!) : undefined"
                   :car-at="carOf(item.product, arrivalOf(item)!)?.at ?? null"
                   :problem="homeProblem(item.product, arrivalOf(item)!)"
                   :max-bags="plannerRules.pickup.maxBags"
@@ -1728,7 +1756,7 @@ useHead({ titleTemplate: null })
             <p v-if="pickupMissing && quote" class="mt-1 text-[0.8125rem] font-semibold">Add each flight's number and time to book.</p>
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
-          <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>
+          <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="openBook">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>
           <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">

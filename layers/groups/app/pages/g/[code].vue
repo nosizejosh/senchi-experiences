@@ -104,7 +104,7 @@ const surpriseOpen = ref(false)
 const roster = ref(false)
 /** My flights, and everyone's for organisers (#644, D300); until the trip is booked, when the cars are too */
 const flightsOpen = ref(false)
-const flightsOn = computed(() => !!view.value.flights && !view.value.booking && (view.value.flights.ways.in || view.value.flights.ways.out || !!view.value.flights.mine.in || !!view.value.flights.mine.out))
+const flightsOn = computed(() => !!view.value.flights?.open && (view.value.flights.ways.in || view.value.flights.ways.out || !!view.value.flights.mine.in || !!view.value.flights.mine.out))
 const flightMoved = computed(() => (['in', 'out'] as const).some(w => view.value.flights?.mine[w]?.day === null))
 /** How many go on a stop when people skip it (D176); null when it's the whole group */
 const goingOn = (slug: string) => view.value.skippable.includes(slug) ? (view.value.plan.stops.find(x => x.product === slug)?.guests ?? null) : null

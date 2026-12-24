@@ -28,7 +28,7 @@ const daysFor = (way: Way) => {
   return last ? Array.from({ length: last + 1 }, (_, d) => ({ day: d, label: short(dateOf(d)) })) : null
 }
 /** What the card starts with: my flight as given, else one for me alone with a big bag */
-const fresh = (way: Way): Arrival => ({ ...(way === 'out' ? firstDeparture(1, nights.value) : firstArrival(1)) })
+const fresh = (way: Way): Arrival => ({ ...(way === 'out' ? { ...firstDeparture(1), day: nights.value } : firstArrival(1)) })
 const start = (way: Way): Arrival => {
   const f = flights.value.mine[way]
   return f ? { flight: f.flight, at: f.at, day: f.day ?? (way === 'out' ? nights.value : 0), people: f.people, childSeats: f.childSeats, bags: f.bags, ...(way === 'out' ? { out: true as const } : {}) } : fresh(way)

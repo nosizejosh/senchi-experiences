@@ -30,6 +30,8 @@ const props = defineProps<{
   days: Array<{ day: number, label: string }> | null
   /** The landing time on the guest's own clock, e.g. "17:20"; null when it's Ghana's */
   theirTime: string | null
+  /** The day it's on now, when it doesn't say one itself: a flight home's is the trip's last (#644) */
+  onDay?: number
   /** A flight home: when its car leaves ("17:10"), once the time is known (#644) */
   carAt?: string | null
   /** Why the flight home doesn't fit the trip */
@@ -97,7 +99,7 @@ const seatsLine = computed(() => props.childSeatsMax === 0 ? 'This driver has no
     <p v-if="flightProblem" :id="`${id}-fp`" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ flightProblem }}</p>
     <p v-if="theirTime && arrival.at" class="mt-1 text-[0.8125rem] text-theme-muted">That's {{ theirTime }} on your phone's clock.</p>
     <div v-if="days" class="mt-2 flex flex-wrap gap-2" role="group" :aria-label="out ? `Which day flight ${index + 1} leaves` : `Which day arrival ${index + 1} lands`">
-      <button v-for="d in days" :key="d.day" type="button" class="pk-chip" :aria-pressed="(arrival.day ?? 0) === d.day" @click="setDay(d.day)">{{ d.label }}</button>
+      <button v-for="d in days" :key="d.day" type="button" class="pk-chip" :aria-pressed="(onDay ?? arrival.day ?? 0) === d.day" @click="setDay(d.day)">{{ d.label }}</button>
     </div>
     <ul class="pk-steps mt-3">
       <li v-for="s in STEPPERS" :key="s.key" class="pk-step">

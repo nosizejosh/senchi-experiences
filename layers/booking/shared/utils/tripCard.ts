@@ -30,6 +30,8 @@ export interface LineForLayout {
   durationMinutes: number | null
   place?: { lat: number, lng: number } | null
   waitMinutes?: number | null
+  /** An airport drop-off (#644): with no flight yet (an assistant's, or a staff quote's) it follows the day's last stop */
+  out?: boolean
   arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean } | null
 }
 
@@ -54,6 +56,10 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
       out.push(s)
       continue
     }
+    if (l.out && !l.startTime) {
+      out.push({ product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, day: l.day, place: l.place ?? null, out: true, arrivals: [{ at: '', day: l.day }] })
+      continue
+    }
     out.push({ product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, ...(l.startTime ? { at: l.startTime.slice(0, 5) } : {}), day: l.day, place: l.place ?? null })
   }
   return out
@@ -61,7 +67,8 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
 
 /** The line a laid-out stop came from: an arrival by its place among its product's arrival lines, anything else by product and day */
 export function lineForStop<T extends { slug: string, day: number, arrival?: unknown }>(lines: T[], s: { product: string, day: number, arrival?: number }): T | undefined {
-  if (s.arrival != null) return lines.filter(l => l.slug === s.product && l.arrival)[s.arrival]
+  // A drop-off with no flight yet is laid out as one departure, but its line has none
+  if (s.arrival != null) return lines.filter(l => l.slug === s.product && l.arrival)[s.arrival] ?? lines.find(l => l.slug === s.product && l.day === s.day && !l.arrival)
   return lines.find(l => l.slug === s.product && l.day === s.day && !l.arrival)
 }
 

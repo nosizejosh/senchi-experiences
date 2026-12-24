@@ -4,7 +4,7 @@
  * together for the organiser's planner.
  */
 import { describe, expect, it } from 'vitest'
-import { arrivalMissing, arrivalWords, carToAirport, cleanArrival, departureProblem, firstDeparture, flightsTogether, withoutFlights, type Arrival } from '../../../layers/catalogue/shared/utils/pickup'
+import { anotherArrival, arrivalMissing, arrivalWords, carToAirport, cleanArrival, departureProblem, firstDeparture, flightsTogether, withoutFlights, type Arrival } from '../../../layers/catalogue/shared/utils/pickup'
 import { carHome, layoutDay, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { linesToLayout, lineForStop, tripStops, type LineForLayout } from '../../../layers/booking/shared/utils/tripCard'
 
@@ -96,9 +96,21 @@ describe('a booked flight home', () => {
   })
 })
 
+describe('a drop-off booked with no flight (an assistant\'s, or a staff quote\'s)', () => {
+  it('follows the day\'s last stop, and finds its line', () => {
+    const lines: LineForLayout[] = [
+      { slug: 'to-kotoka', label: 'To Kotoka', day: 0, startTime: '', kind: 'transfer', durationMinutes: null, out: true, arrival: null },
+      { slug: 'cruise', label: 'Cruise', day: 0, startTime: '11:30', kind: 'experience', durationMinutes: 120 }
+    ]
+    const s = tripStops(layoutDay(linesToLayout(lines)), '2027-03-12', {})
+    expect(s.map(x => [x.product, x.time])).toEqual([['cruise', '11:30'], ['to-kotoka', '13:30']])
+    expect(lineForStop(lines, s[1]!)).toBe(lines[0])
+  })
+})
+
 describe('what the guest gives', () => {
-  it('starts with everyone on it on the last day, and says what is missing', () => {
-    expect(firstDeparture(3, 2)).toMatchObject({ out: true, day: 2, people: 3, bags: 3 })
+  it('starts with everyone on it and no day, so it follows the trip\'s last, and says what is missing', () => {
+    expect(firstDeparture(3)).toEqual({ flight: '', at: '', out: true, people: 3, childSeats: 0, bags: 3 })
     expect(arrivalMissing(firstDeparture(1))).toBe('Add the flight number and when it leaves')
     expect(arrivalMissing({ flight: 'KL 590', at: '', out: true })).toBe('Add when it leaves')
   })
@@ -106,6 +118,11 @@ describe('what the guest gives', () => {
     const f = { flight: 'KL 590', at: '00:30', day: 2, people: 1, childSeats: 0, bags: 1 }
     expect(cleanArrival({ ...f, out: true }, { guests: 2, nights: 1 })).toMatchObject({ day: 2, out: true })
     expect(cleanArrival(f, { guests: 2, nights: 1 })).not.toHaveProperty('day')
+  })
+  it('keeps a flight home on the first day of a trip there', () => {
+    expect(cleanArrival({ flight: 'KL 590', at: '21:40', day: 0, people: 1, childSeats: 0, bags: 1, out: true }, { guests: 2, nights: 2 })).toMatchObject({ day: 0 })
+    expect(anotherArrival(0, true)).toMatchObject({ day: 0, out: true })
+    expect(anotherArrival(0)).not.toHaveProperty('day')
   })
   it('reads as one line', () => {
     expect(arrivalWords({ flight: 'KL 590', at: '21:40', people: 2, childSeats: 0, bags: 1, out: true })).toBe('Flight KL 590, leaves 21:40 · 2 people, 1 big bag')
@@ -122,8 +139,11 @@ describe('a group\'s flights together', () => {
   const opts = { guests: 6, max: 8, maxBags: 40 }
   it('puts people on the same flight in one car booking, earliest first', () => {
     expect(flightsTogether([f('KL 589', '19:10', 1), f('BA 81', '07:00', 2), f('KL 589', '19:10', 2, { childSeats: 1 })], opts)).toEqual({
-      arrivals: [f('BA 81', '07:00', 2), f('KL 589', '19:10', 3, { childSeats: 1 })], left: 0
+      arrivals: [f('BA 81', '07:00', 2), f('KL 589', '19:10', 3, { childSeats: 1 })], left: 0, bagsLeft: 0
     })
+  })
+  it('says how many big bags are past what one flight takes', () => {
+    expect(flightsTogether([f('KL 589', '19:10', 1, { bags: 30 }), f('KL 589', '19:10', 1, { bags: 30 })], opts)).toMatchObject({ arrivals: [{ people: 2, bags: 40 }], left: 0, bagsLeft: 20 })
   })
   it('keeps the same number on another day apart', () => {
     expect(flightsTogether([f('KL 589', '19:10', 1), f('KL 589', '19:10', 1, { day: 1 })], opts).arrivals).toHaveLength(2)
