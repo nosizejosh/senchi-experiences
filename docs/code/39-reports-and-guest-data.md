@@ -18,6 +18,10 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 
 Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% of takings by default, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
 
+## Plan it with your group taps
+
+`countGroupTap()` (`layers/booking/server/utils/groupTaps.ts`, #320, D280) adds one to `group_share_tap` (host, day, occasion) when `GET /api/bookings/:code/trip` comes with `tap=1`, which only the button sends (`PlanWithGroup.vue`). It runs after the booking's token is checked, at most once in 10 seconds a booking, and never throws. `groupTaps()` sums it by month for `GET /api/host/:slug/reports/group-taps` (members), shown on Reports. Checks: `trip-companion-check.mjs` (what counts and what doesn't), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.
+
 ## Guest data
 
 `layers/booking/server/utils/guestData.ts`:

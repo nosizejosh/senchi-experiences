@@ -27,6 +27,10 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 
 Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner and affiliate cost in April. Kept is that cash view, not a margin per trip.
 
+### Plan it with your group
+
+Under the totals: how often booked guests tapped **Plan it with your group** on their booking page, by month and occasion, for the months you picked (#320). Use it to see which occasions bring groups. Only the number is kept: not whose booking it was, and not whether they went on to send it. Tapping twice within a few seconds counts once. It isn't in the CSV.
+
 ## Guests and data (82Brands) <!-- for: sys-admin -->
 
 System → **Guests and data**, when a guest asks what we hold about them or asks to be forgotten (Data Protection Commission). Type the phone number or email they booked or signed up with and tap **Find**. The number or email never goes into the address bar or the browser's history.

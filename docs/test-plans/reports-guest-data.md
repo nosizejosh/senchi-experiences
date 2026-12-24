@@ -215,3 +215,31 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** step 2's line says "1 photo or clip in the album" and the dialog adds that the surprise is cleared from its plan "(their first name, the organisers' words and their number's hash), as when organisers turn it off" and that the 1 photo or clip is destroyed. The `/s/` link says it's gone; the album on GH's phone shows "This album has ended" and the photo is gone for the organiser too. The plan is no longer a surprise. Finding GH again finds nothing.
 
+## E. Plan it with your group, counted (#320, D280)
+
+A booked trip (deposit paid) for one occasion, its booking page open on a phone; and Back office → **Reports** as a member of Senchi Retreat, From and To set to this month. Note the occasion's **Taps** first (no row means 0).
+
+### E1. A tap adds one · 3 min · sysadmin
+**Steps:** On the booking page tap **Plan it with your group** once and close WhatsApp or the share sheet without sending. Reload Reports.
+
+**Expected:** The occasion's Taps is up by exactly 1. The text above the table says only the number is kept. No booking code, name or phone number is shown.
+
+### E2. A double tap counts once; a later tap counts again · 3 min · sysadmin
+**Steps:** Tap the button twice quickly. Reload Reports. Wait 15 seconds, tap once more and reload.
+
+**Expected:** Up by 1 after the double tap, and by 1 more after the later one. Sharing opens each time.
+
+### E3. Another occasion has its own row · 5 min · sysadmin
+**Steps:** Do E1 with a booking for a different occasion.
+
+**Expected:** Its own row goes up by 1; the first occasion's doesn't change. Within a month the most tapped occasion is first.
+
+### E4. Months with none, and the CSV · 2 min · sysadmin
+**Steps:** Set From and To to a month before this was released. Then set them back and tap **CSV**.
+
+**Expected:** "No taps in these months." The CSV has the same columns as before (A3): no taps in it.
+
+### E5. Opening the page isn't a tap · 1 min · sysadmin
+**Steps:** Reload the booking page three times without tapping the button. Reload Reports.
+
+**Expected:** Taps doesn't change.
