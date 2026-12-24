@@ -52,6 +52,8 @@ export interface GeoExperience {
   schedule?: FaqFacts['schedule']
   /** An airport pick-up (#540, D262): big bags a car, and children's seats (null: not said); null for anything else */
   pickup?: { bagsPerCar: number, childSeats: number | null, /** minutes from landing to the car leaving */ waitMinutes: number } | null
+  /** An airport drop-off for the flight home (#644, D298); null for anything else */
+  dropoff?: { bagsPerCar: number, childSeats: number | null, /** minutes at the airport before the flight */ leadMinutes: number } | null
 }
 
 export interface GeoPartner {

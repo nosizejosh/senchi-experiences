@@ -67,12 +67,12 @@ describe('a clip\'s length from its own header', () => {
 
 describe('when an album is open (D210, D240)', () => {
   it('opens on the first day, ends after 13 months past the last', () => {
-    expect(albumState('2027-03-13', '2027-03-13', '2027-03-12')).toEqual({ state: 'before', keptUntil: '2028-04-13' })
-    expect(albumState('2027-03-13', '2027-03-13', '2027-03-13').state).toBe('open')
-    expect(albumState('2027-03-13', '2027-03-13', '2028-04-13').state).toBe('open')
-    expect(albumState('2027-03-13', '2027-03-13', '2028-04-14').state).toBe('ended')
+    expect(albumState('2027-03-13', '2027-03-13', '2027-03-12', 13)).toEqual({ state: 'before', keptUntil: '2028-04-13' })
+    expect(albumState('2027-03-13', '2027-03-13', '2027-03-13', 13).state).toBe('open')
+    expect(albumState('2027-03-13', '2027-03-13', '2028-04-13', 13).state).toBe('open')
+    expect(albumState('2027-03-13', '2027-03-13', '2028-04-14', 13).state).toBe('ended')
     // A month's end: 31 Jan 2027 is kept until 29 Feb 2028
-    expect(albumState('2027-01-30', '2027-01-31', '2027-02-01').keptUntil).toBe('2028-02-29')
+    expect(albumState('2027-01-30', '2027-01-31', '2027-02-01', 13).keptUntil).toBe('2028-02-29')
   })
 })
 

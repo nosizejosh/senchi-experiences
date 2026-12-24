@@ -8,16 +8,20 @@ import { MEMORY_RULES } from '../../layers/memories/shared/utils/memoryRules'
 import { CONCIERGE_LIMIT_RULES } from '../../layers/concierge/shared/utils/conciergeRules'
 import { ASK_HELP_RULES } from '../../layers/manual/shared/utils/askHelpRules'
 import { BOOKING_RULES } from '../../layers/booking/shared/utils/bookingRules'
+import { HOST_BOOKING_RULES } from '../../layers/booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../layers/booking/shared/utils/partnerAnswerRules'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../layers/booking/shared/utils/termsFeesRules'
+import { PARTNER_PAYOUT_RULES } from '../../layers/booking/shared/utils/partnerPayoutRules'
+import { RETENTION_RULES } from '../../layers/booking/shared/utils/retentionRules'
 import { COMPANY_RULES } from '../../layers/booking/shared/utils/companyRules'
+import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
 
 /**
  * Every group of business rules System can change (D267, #650): the address
  * `/api/admin/rules/<key>` and the page's `<AdminRuleSettings group="…">`
  * name one of these. Add a group here when its area moves to settings.
  */
-export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
+export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
 
 export function ruleGroupOf(key: string | undefined): RuleGroup<RuleValues> {
   const g = key ? RULE_GROUPS[key] : undefined

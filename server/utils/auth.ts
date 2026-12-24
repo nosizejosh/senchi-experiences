@@ -14,6 +14,8 @@ import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
+import { slugProblem } from './orgSlug'
+import { businessNameProblem, escapeText } from './plainText'
 import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
 // The app URL is baked into runtime config at build time. Fall back to the
@@ -97,8 +99,8 @@ export const createBetterAuth = () => betterAuth({
         userId: user.id,
         category: 'email',
         action: 'reset_password',
-        targetType: 'email',
-        targetId: user.email,
+        targetType: 'user',
+        targetId: user.id,
         status: sendStatus(response),
         details: response.error?.message
       })
@@ -121,14 +123,14 @@ export const createBetterAuth = () => betterAuth({
         to: user.email,
         subject: `Verify your email address – ${appName}`,
         text: `Click the link to verify your email: ${url}`,
-        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#09090b">Verify your email</h2><p style="margin:0 0 24px;font-size:15px;color:#71717a;line-height:1.6">Hi ${user.name || user.email}, click the button below to verify your email address and activate your account.</p><a href="${url}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Verify Email Address</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link into your browser:<br><a href="${url}" style="color:#71717a;word-break:break-all">${url}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you didn't create an account, you can safely ignore this email.</p></td></tr></table></td></tr></table></body></html>`
+        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#09090b">Verify your email</h2><p style="margin:0 0 24px;font-size:15px;color:#71717a;line-height:1.6">Hi ${escapeText(user.name || user.email)}, click the button below to verify your email address and activate your account.</p><a href="${url}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Verify Email Address</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link into your browser:<br><a href="${url}" style="color:#71717a;word-break:break-all">${url}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you didn't create an account, you can safely ignore this email.</p></td></tr></table></td></tr></table></body></html>`
       })
       await logAuditEvent({
         userId: user.id,
         category: 'email',
         action: 'verification',
-        targetType: 'email',
-        targetId: user.email,
+        targetType: 'user',
+        targetId: user.id,
         status: sendStatus(response),
         details: response.error?.message
       })
@@ -190,30 +192,20 @@ export const createBetterAuth = () => betterAuth({
               const { v7: uuidv7 } = await import('uuid')
               const adminDb = await getAdminDB()
               const { organization, member } = await import('../database/schema')
-              
-              orgId = uuidv7()
-              
-              // Create organization
-              // A business that signs itself up joins as a host (D25)
-              await adminDb.insert(organization).values({
-                id: orgId,
-                name: companyName,
-                slug: companySlug,
-                isHost: true,
-                hostSince: new Date(),
-                joinedAs: 'host',
-                joinedVia: 'self_signup'
+              const { startApplication } = await import('./orgApplications')
+              const id = uuidv7()
+
+              // A business that signs itself up applies to be a host (D25, #68, D291): it is
+              // none until 82Brands approves its application. All or nothing; without it the
+              // person names the business after signing in (/signup/business)
+              await adminDb.transaction(async (tx) => {
+                await tx.insert(organization).values({ id, name: companyName.trim(), slug: companySlug })
+                await startApplication(tx, id)
+                await tx.insert(member).values({ id: uuidv7(), organizationId: id, userId: user.id, role: 'owner' })
               })
-              
-              // Add user as owner
-              await adminDb.insert(member).values({
-                id: uuidv7(),
-                organizationId: orgId,
-                userId: user.id,
-                role: 'owner'
-              })
-              
-              console.log(`[databaseHooks] Created organization "${companyName}" (${companySlug}) for user ${user.id}`)
+              orgId = id
+
+              console.log(`[databaseHooks] Created organization ${companySlug} for user ${user.id}`)
             }
           } catch (error) {
             // Log error but don't fail user creation
@@ -257,7 +249,7 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
-      // Settings → Profile saves the name only (#472, D175): no photo until #501, a name of 2 to 80 characters, trimmed
+      // Settings → Profile saves the name only (#472, D175): never a photo's address (#501: POST /api/profile/photo), a name of 2 to 80 characters, trimmed
       if (ctx.path === '/update-user') {
         checkProfileUpdate(ctx.body)
         return
@@ -266,7 +258,19 @@ export const createBetterAuth = () => betterAuth({
       if (ctx.path === '/admin/remove-user') {
         throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
       }
-      if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
+      // No address of one's own at sign-up either (#501): it would load in teammates' browsers
+      if (ctx.path === '/sign-up/email' && ctx.body?.image != null) throw new APIError('BAD_REQUEST', { message: 'Add your photo in Settings → Profile once you\'re in' })
+      if (ctx.path !== '/sign-up/email') return
+      if (isTenantSignupEnabled()) {
+        // The business's name and address, checked before the account is made (#68): afterwards a refusal could only be swallowed
+        // Their own name goes into the email we send them: no links or markup, and nothing long
+        checkProfileUpdate(ctx.body)
+        const { companyName, companySlug } = (ctx.body ?? {}) as { companyName?: unknown, companySlug?: unknown }
+        if (companyName == null && companySlug == null) return
+        const problem = businessNameProblem(companyName) ?? (typeof companySlug === 'string' ? await slugProblem(companySlug) : 'Give your business an address.')
+        if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+        return
+      }
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return
       if (!(await hasPendingInvitation(email))) {
@@ -370,16 +374,36 @@ export const createBetterAuth = () => betterAuth({
       // Record how organisations created through Better-Auth joined (D25).
       // POST /api/admin/organizations then sets the kind 82Brands chose.
       organizationHooks: {
+        // Someone signing up their own business (#68): a proper address, and one application at a time
+        beforeCreateOrganization: async ({ organization: org, user: creator }) => {
+          if ((creator as { role?: string }).role === 'sys-admin') return
+          const problem = businessNameProblem(org.name) ?? await slugProblem(String(org.slug ?? ''))
+          if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+          if (org.logo || org.metadata) throw new APIError('BAD_REQUEST', { message: 'Only a name and an address can be set here.' })
+          const { openApplication } = await import('./orgApplications')
+          const open = await openApplication(creator.id)
+          if (open) throw new APIError('FORBIDDEN', { message: open === 'declined' ? 'We declined your last application. Write to us before you apply again.' : 'You already have a business waiting for 82Brands. Finish that application first.' })
+        },
+        // The same address rule when one is changed, and no invitations in the site's name from a business 82Brands hasn't approved
+        beforeUpdateOrganization: async ({ organization: change, member: m }) => {
+          const { orgChangeProblem } = await import('./orgApplications')
+          const problem = await orgChangeProblem(m.organizationId, change)
+          if (problem) throw new APIError('BAD_REQUEST', { message: problem })
+        },
+        beforeCreateInvitation: async ({ organization: org }) => {
+          const { isApplying } = await import('./orgApplications')
+          if (await isApplying(org.id)) throw new APIError('FORBIDDEN', { message: 'You can invite people once 82Brands approves your business.' })
+        },
         afterCreateOrganization: async ({ organization: org, user: creator }) => {
+          // A business a person makes for itself is no host until its application is approved (#68, D291)
+          if ((creator as { role?: string }).role !== 'sys-admin') {
+            const { startApplication } = await import('./orgApplications')
+            await startApplication(getAdminDB(), org.id)
+            return
+          }
           const { organization: orgTable } = await import('../database/schema')
           const { eq } = await import('drizzle-orm')
-          const viaPlatform = (creator as any).role === 'sys-admin'
-          await getAdminDB().update(orgTable).set({
-            joinedAs: 'host',
-            joinedVia: viaPlatform ? 'platform' : 'self_signup',
-            isHost: true,
-            hostSince: new Date()
-          }).where(eq(orgTable.id, org.id))
+          await getAdminDB().update(orgTable).set({ joinedAs: 'host', joinedVia: 'platform', isHost: true, hostSince: new Date() }).where(eq(orgTable.id, org.id))
         }
       },
       membershipLimit: 100,
@@ -390,7 +414,7 @@ export const createBetterAuth = () => betterAuth({
           to: data.email,
           subject: `You've been invited to join ${data.organization.name}`,
           text: `${data.inviter.user.name} has invited you to join ${data.organization.name}. Click here to accept: ${inviteLink}`,
-        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${runtimeConfig.public.appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#09090b">You've been invited</h2><p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6"><strong style="color:#09090b">${data.inviter.user.name}</strong> has invited you to join <strong style="color:#09090b">${data.organization.name}</strong> as a <strong style="color:#09090b">${data.role}</strong>.</p><a href="${inviteLink}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Accept Invitation</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link:<br><a href="${inviteLink}" style="color:#71717a;word-break:break-all">${inviteLink}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you weren't expecting this invitation, you can ignore this email.</p></td></tr></table></td></tr></table></body></html>`
+        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${runtimeConfig.public.appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#09090b">You've been invited</h2><p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6"><strong style="color:#09090b">${escapeText(data.inviter.user.name)}</strong> has invited you to join <strong style="color:#09090b">${escapeText(data.organization.name)}</strong> as a <strong style="color:#09090b">${data.role}</strong>.</p><a href="${inviteLink}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Accept Invitation</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link:<br><a href="${inviteLink}" style="color:#71717a;word-break:break-all">${inviteLink}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you weren't expecting this invitation, you can ignore this email.</p></td></tr></table></td></tr></table></body></html>`
         })
         if (response.error) {
           console.error(`Failed to send invitation email: ${response.error.message}`)

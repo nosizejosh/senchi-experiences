@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { PARTNER_REASONS } from '../../../../../../shared/utils/partnerPortal'
-import { answerLine } from '../../../../../utils/partnerAnswers'
-import { partnerLine, requirePartnerAccess } from '../../../../../utils/partnerPortal'
+import { answerAsPartner, requirePartnerAccess } from '../../../../../utils/partnerPortal'
 import { BookingError } from '../../../../../utils/submitBooking'
 
 const body = z.discriminatedUnion('answer', [
@@ -25,18 +24,8 @@ export default defineEventHandler(async (event) => {
   const lineId = routeId(event)
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Answer accept, or decline with a reason and confirm: true.' })
-  const line = await partnerLine(access.org.id, lineId)
-  if (!line) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  if (line.status !== 'requested') throw createError({ statusCode: 409, statusMessage: `This stop was already answered (${line.status}).` })
-  if (line.booking_status !== 'awaiting_partner') throw createError({ statusCode: 409, statusMessage: line.booking_status === 'awaiting_payment' ? 'The guest hasn\'t paid for this yet, so there is nothing to answer.' : `The booking is ${line.booking_status}; there is nothing to answer.` })
   try {
-    const out = await answerLine(line.code, line.product_slug, parsed.data.answer, {
-      userId: access.user.id,
-      supplierOrganizationId: access.org.id,
-      lineId,
-      partnerReason: parsed.data.answer === 'decline' ? parsed.data.reason : undefined
-    })
-    return { ...out, code: line.code }
+    return await answerAsPartner(access.org.id, lineId, parsed.data, { userId: access.user.id })
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })

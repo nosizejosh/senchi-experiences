@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { affiliate, member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
 import type { LineArrival } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -9,7 +9,13 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { receiptSettings } from '../../shared/utils/receipt'
-import { askNotice, partnerTripState, toPartnerPesewas, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { openShares } from './splitCheckout'
+import { askNotice, partnerTripState, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { sendTemplate } from '~~/server/utils/messageLog'
+import { reached as reachedBy } from '~~/server/utils/notify'
+import { askTemplate } from '../../../messaging/shared/utils/partnerMessages'
+import { answerLine } from './partnerAnswers'
+import { BookingError } from './submitBooking'
 
 /**
  * Partner logins (#64, D168, D169). The partner organisation comes from the
@@ -57,7 +63,7 @@ interface StopRow {
 }
 interface AskRow {
   id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
-  partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
+  partner_due_at: string | Date, product_slug: string, booking_id: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
 }
 
 /** Accra's date (GMT all year) */
@@ -80,7 +86,9 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
     where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
       and b.status not in ('requested', 'quoted', 'awaiting_payment', 'expired')
       -- A cancelled or refunded booking only if the guest had paid for it (D169: unpaid bookings are never shown)
-      and (b.status not in ('cancelled', 'refunded') or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success'))
+      and (b.status not in ('cancelled', 'refunded') or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
+        -- …or, on credit, owes the charge this partner is paid its share of (#632, D287)
+        or b.cancel_charge_pesewas > 0)
       ${w.from ? sql`and l.on_date >= ${w.from}::date` : sql``}
       ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}
       ${w.askedOnly ? sql`and l.status = 'requested' and b.status = 'awaiting_partner' and (l.partner_due_at is null or l.partner_due_at > now())` : sql``}
@@ -115,24 +123,31 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
   return out
 }
 
-/** Payouts not paid yet, across every host the partner supplies (D124) */
+/**
+ * Payouts not paid yet, across every host the partner supplies (D124), and,
+ * when it is also an affiliate, its affiliate payouts (#648, D284; null when
+ * it isn't one). What they'll receive: due less withholding tax (D216), as
+ * Your money shows.
+ */
 async function unpaid(partnerId: string) {
-  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas })
-    .from(payout).where(and(eq(payout.partnerOrganizationId, partnerId), inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))
-  // What they'll receive: what's due less withholding tax (D216), as the Money page shows
-  return rows.reduce((n, r) => n + r.amountPesewas - r.withheldPesewas, 0)
+  const db = getAdminDB()
+  const open = async (whose: SQL) => (await db.select({ amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas, splitPesewas: payout.splitPesewas })
+    .from(payout).where(and(whose, inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))).reduce((n, r) => n + r.amountPesewas - r.withheldPesewas - r.splitPesewas, 0)
+  const ids = (await db.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, partnerId))).map(a => a.id)
+  const [owedPesewas, affiliateOwedPesewas] = await Promise.all([open(eq(payout.partnerOrganizationId, partnerId)), ids.length ? open(inArray(payout.affiliateId, ids)) : null])
+  return { owedPesewas, affiliateOwedPesewas }
 }
 
 /** Home: what to answer first, then the next 7 days, then what they're owed */
 export async function partnerHome(partnerId: string, now = new Date()) {
   const d = today(now)
-  const [asks, week, owedPesewas] = await Promise.all([
+  const [asks, week, owed] = await Promise.all([
     partnerStops(partnerId, { askedOnly: true, limit: 100 }),
     partnerStops(partnerId, { from: d, to: plusDays(d, 6), limit: 100 }),
     unpaid(partnerId)
   ])
   asks.sort((a, b) => (a.partnerDueAt ?? '').localeCompare(b.partnerDueAt ?? ''))
-  return { asks, comingUp: week.filter(s => s.state === 'booked' || s.state === 'said_yes'), owedPesewas }
+  return { asks, comingUp: week.filter(s => s.state === 'booked' || s.state === 'said_yes'), ...owed }
 }
 
 /** Trips: from today on, or before today, newest first */
@@ -160,6 +175,8 @@ export async function partnerMoney(partnerId: string) {
     /** Withholding tax held back for GRA (#549, D216): they're sent amount - withheld */
     whtRateBp: payout.whtRateBp,
     withheldPesewas: payout.withheldPesewas,
+    /** Theirs already, from checkout (#67) */
+    splitPesewas: payout.splitPesewas,
     method: payout.method,
     reference: payout.reference,
     paidAt: payout.paidAt,
@@ -177,10 +194,13 @@ export async function partnerMoney(partnerId: string) {
     // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
     ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })
   const aff = await affiliateMoney(partnerId)
+  // Paid when guests paid and on no payout yet (#67, D290): never Paystack's reference or our notes
+  const atCheckout = (await openShares({ partnerId })).filter(s => s.state !== 'unclear').map(s => ({ id: s.id, bookingCode: s.bookingCode, label: s.label, onDate: s.onDate, leftPesewas: s.leftPesewas, state: s.state }))
   return {
-    // What they'll be sent: due less withholding tax (#549, D216)
-    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas, 0),
+    // What they'll be sent: due less withholding tax (#549, D216) and what they had at checkout (#67)
+    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas - p.splitPesewas, 0),
     payouts: payouts.map(shape),
+    atCheckout,
     statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month })),
     // Only when an affiliate is this organisation (#610); null for every other partner, so the page shows no such section
     affiliate: aff
@@ -192,6 +212,8 @@ export async function partnerMoney(partnerId: string) {
  * is this organisation, apart from its partner payouts, the earnings not yet
  * on a payout, and the months with a statement per host (the host's
  * affiliate statement, `affiliateStatement()`). Null when it isn't one.
+ * Earnings marked paid by hand in System (this month's, D228) are on no
+ * payout: they come as they were paid, one row per payment (#648).
  */
 async function affiliateMoney(partnerId: string) {
   const db = getAdminDB()
@@ -215,6 +237,13 @@ async function affiliateMoney(partnerId: string) {
   const waiting = (await db.execute(sql`
     select coalesce(sum(e.amount_pesewas), 0)::int as n
     from affiliate_earning e where e.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid) and e.status = 'owed' and e.payout_id is null`)).rows as Array<{ n: number }>
+  const byHand = (await db.execute(sql`
+    select e.paid_at, e.reference, count(*)::int as bookings, sum(e.amount_pesewas)::int as amount, sum(e.withheld_pesewas)::int as withheld,
+      string_agg(distinct o.name, ', ' order by o.name) as host
+    from affiliate_earning e join booking b on b.id = e.booking_id join organization o on o.id = b.organization_id
+    where e.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid) and e.status = 'paid' and e.payout_id is null
+    group by e.reference, e.paid_at order by e.paid_at desc nulls last limit 60
+  `)).rows as Array<{ paid_at: Date | string | null, reference: string | null, bookings: number, amount: number, withheld: number, host: string }>
   const months = (await db.execute(sql`
     select distinct b.organization_id as host_id, o.name as host, e.affiliate_id, to_char(e.on_date, 'YYYY-MM') as month
     from affiliate_earning e join booking b on b.id = e.booking_id join organization o on o.id = b.organization_id
@@ -226,6 +255,8 @@ async function affiliateMoney(partnerId: string) {
     /** Earned on completed trips but not on a payout yet: they join once their month has ended and the total reaches the smallest monthly payout (D228) */
     waitingPesewas: Number(waiting[0]?.n ?? 0),
     payouts: payouts.map(p => ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })),
+    /** Paid outside the payout list, before the month ended (D228) */
+    paidByHand: byHand.map(r => ({ paidAt: r.paid_at ? new Date(r.paid_at).toISOString() : null, reference: r.reference, bookings: Number(r.bookings), amountPesewas: Number(r.amount), withheldPesewas: Number(r.withheld), host: r.host })),
     statements: months.map(m => ({ hostId: m.host_id, host: m.host, affiliateId: m.affiliate_id, month: m.month }))
   }
 }
@@ -247,11 +278,27 @@ export async function partnerLine(partnerId: string, lineId: string) {
 }
 
 /**
+ * A partner's own answer to one of their stops (#64, D168), from their Home
+ * or a tap in WhatsApp (#507, D301): the same rules either way. Their stop,
+ * still asked, on a paid booking; a no carries its reason, and the caller has
+ * already had it confirmed. `answerLine()` checks it all again under the lock.
+ */
+export async function answerAsPartner(partnerId: string, lineId: string, a: { answer: 'accept' } | { answer: 'decline', reason: PartnerReason }, by: { userId?: string, via?: 'whatsapp' }) {
+  const line = await partnerLine(partnerId, lineId)
+  if (!line) throw new BookingError(404, 'Not found')
+  if (line.status !== 'requested') throw new BookingError(409, `This stop was already answered (${line.status}).`)
+  if (line.booking_status !== 'awaiting_partner') throw new BookingError(409, line.booking_status === 'awaiting_payment' ? 'The guest hasn\'t paid for this yet, so there is nothing to answer.' : `The booking is ${line.booking_status}; there is nothing to answer.`)
+  const out = await answerLine(line.code, line.product_slug, a.answer, { userId: by.userId, via: by.via, supplierOrganizationId: partnerId, lineId, partnerReason: a.answer === 'decline' ? a.reason : undefined })
+  return { ...out, code: line.code }
+}
+
+/**
  * Tells partners about asks whose clock has started (D168): every minute,
  * asked lines on bookings waiting for their partners that haven't been told.
  * Each is claimed before it is sent, so a line is told once even when two
- * servers run the job. One email to the partner's owners and admins and one
- * SMS to their business WhatsApp number, both through the outbox (D88), with
+ * servers run the job. One email to the partner's owners and admins, and one
+ * WhatsApp message to their business number while it is on (#43), else a
+ * text, all through the outbox (D88), with
  * no guest details. Nothing to send to, or messages not set up: audited as
  * not sent; Today still lists the ask for staff (D104).
  */
@@ -259,7 +306,7 @@ export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
-      b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
+      b.id as booking_id, b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization p on p.id = l.supplier_organization_id
@@ -300,9 +347,17 @@ export async function notifyPartnerAsks(now = new Date()) {
     const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
     if (!profile?.phone) result.sms = 'no_address'
     else {
-      const sms = await sendSms(profile.phone, gsmText(msg.sms), `Ask for ${r.code}`)
-      // An unclear answer counts as sent: a second text is worse than a missing one
-      result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+      // WhatsApp first while it is on (#43), with Yes and No to tap (#507); a text when it doesn't get there, as before
+      const words = gsmText(msg.sms)
+      const ask = askTemplate({ lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: !!r.surprise, slug: r.partner_slug }, r.partner_due_at, now)
+      const wa = await sendTemplate({ bookingId: r.booking_id, code: r.code, audience: 'partner', kind: 'partner_ask', subject: r.id, lineId: r.id }, profile.phone, ask, words)
+        .catch((err: Error) => ({ outcome: 'failed' as const, error: safeSubject(err.message) }))
+      if (wa.outcome !== 'skipped') result.whatsapp = wa.outcome === 'unclear' ? 'sent' : wa.outcome
+      if (!reachedBy(wa.outcome)) {
+        const sms = await sendSms(profile.phone, words, `Ask for ${r.code}`)
+        // An unclear answer counts as sent: a second text is worse than a missing one
+        result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+      }
     }
     const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
     await logAuditEvent({ category: 'booking', action: 'partner.ask_told', targetType: 'booking', targetId: r.code, status: reached ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })

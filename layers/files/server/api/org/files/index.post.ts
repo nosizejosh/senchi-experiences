@@ -1,8 +1,11 @@
 import { Buffer } from 'node:buffer'
 import { format } from 'date-fns'
+import { count, eq } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
-import { file } from '~~/server/database/schema'
+import { file, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { isApplying } from '~~/server/utils/orgApplications'
+import { APPLICANT_FILES_MAX } from '~~/layers/shared/shared/utils/orgApplication'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { UploadRateLimiter } from '~~/server/services/file/rateLimiter'
 import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
@@ -16,6 +19,11 @@ import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
  */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireOrgFiles(event)
+  // A business 82Brands hasn't approved keeps its licence and little else (#68): anyone may sign up
+  const cap = await isApplying(org.id) ? APPLICANT_FILES_MAX : null
+  const full = () => createError({ statusCode: 409, statusMessage: `You can keep ${cap} files until 82Brands approves your business` })
+  const keptBy = async (tx: Pick<ReturnType<typeof getAdminDB>, 'select'>) => (await tx.select({ n: count() }).from(file).where(eq(file.organizationId, org.id)))[0]?.n ?? 0
+  if (cap && await keptBy(getAdminDB()) >= cap) throw full()
   // Refuse a big body before reading it into memory (the form adds a little around the file)
   if (Number(getHeader(event, 'content-length') ?? 0) > ORG_FILE_MAX_BYTES + 64 * 1024) throw createError({ statusCode: 413, statusMessage: 'That file is over 10 MB' })
   const parts = (await readMultipartFormData(event)) ?? []
@@ -39,11 +47,18 @@ export default defineEventHandler(async (event) => {
   const name = safeFileName(part.filename ?? '', type)
   let row
   try {
-    [row] = await getAdminDB().insert(file).values({
+    // Counted again under a lock on the organisation, so uploads side by side can't pass the cap
+    [row] = await getAdminDB().transaction(async (tx) => {
+      if (cap) {
+        await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, org.id)).for('update')
+        if (await keptBy(tx) >= cap) throw full()
+      }
+      return await tx.insert(file).values({
       id, organizationId: org.id, originalName: name, fileName: key, mimeType: type,
       fileType: type.startsWith('image/') ? 'image' : 'application', size: part.data.length,
       path, url: null, storageProvider: storage.name, uploadedBy: user.id, isActive: true
-    }).returning({ id: file.id, name: file.originalName, type: file.mimeType, size: file.size, createdAt: file.createdAt })
+      }).returning({ id: file.id, name: file.originalName, type: file.mimeType, size: file.size, createdAt: file.createdAt })
+    })
   } catch (err) {
     // No row, no file: take the stored copy away again
     await storage.delete(path).catch(() => {})

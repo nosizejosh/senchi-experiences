@@ -33,7 +33,7 @@ As the owner, phone and laptop. **Back office → Home, under the four cards.**
 ### A1. The six lists · 2 min · backoffice
 **Steps:** Open Home, the first item in the menu.
 
-**Expected:** Under the cards, "Needs doing" with six boxes in this order: Waiting on a partner, Quote requests, Quotes out, Balances due this week, Paying now, Today and tomorrow. A box with rows shows how many; an empty box says why ("No one is waiting for a quote."). The top line reads "Nothing is late." with an **All bookings** link.
+**Expected:** Under the cards, "Needs doing" with six boxes in this order: Waiting on a partner, Quote requests, Quotes out, Balances coming due, Paying now, Today and tomorrow. A box with rows shows how many; an empty box says why ("No one is waiting for a quote."). The top line reads "Nothing is late." with an **All bookings** link.
 
 ### A2. Quote requests · 2 min · backoffice
 **Steps:** Carry on from A1.
@@ -45,7 +45,7 @@ As the owner, phone and laptop. **Back office → Home, under the four cards.**
 
 **Expected:** R1's On request stop by name, then "Kwame Test · 2 guests · (R1's date) · 3 h 40 min left". The partner has 4 hours from paying between 07:00 and 20:00, or until 10:00 the next morning when paid later; the time left counts down from there.
 
-### A4. Balances due this week · 2 min · backoffice
+### A4. Balances coming due · 2 min · backoffice
 **Steps:** Carry on from A3.
 
 **Expected:** D1 as "GH₵… left": the same figure as **Left to pay** on D1's page. Under it: "Yaw Test · 2 guests · (D1's date) · due (3 days from today)".
@@ -407,7 +407,7 @@ As the owner, with two-step sign-in on. The amounts assume D1's and T1's stops h
 - Money shows the refund under the payment, "booking cancelled: on its way" then "paid back", and Left to pay shows —;
 - History adds "Cancelled by (you)" with "why: full refund", and "Terms set aside" with your reason;
 - no Cancel the booking button any more;
-- D1 has left Home's Balances due this week.
+- D1 has left Home's Balances coming due.
 
 ### F6. A quote request · 3 min · backoffice
 **Steps:** On Q2 (unpaid), Cancel the booking.
@@ -769,3 +769,100 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
 
 **Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.
+
+## O. Light or dark (#143, D303)
+
+As the owner of the test host, on a laptop unless a test says otherwise.
+
+### O1. Light until you choose · 3 min · backoffice
+**Steps:** Set the laptop to dark mode. Sign in and open Bookings.
+
+**Expected:** The back office is light: white cards on an off-white page.
+
+### O2. Choose Dark · 3 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Dark**. Open Home, Bookings, one booking, Catalogue, Payouts and Settings.
+
+**Expected:** Each page turns dark at once: near-black page, cards the same or slightly lighter with a thin border, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
+
+### O3. It is remembered · 2 min · backoffice
+**Steps:** Reload the page. Sign out, sign in again and open Bookings.
+
+**Expected:** Dark both times, with no light flash on reload. The sign-in page itself is light.
+
+### O4. The public site stays light · 2 min · backoffice
+**Steps:** With Dark chosen, open the site's home page and an occasion in the same browser.
+
+**Expected:** Both are light, as before.
+
+### O5. Phone size · 3 min · backoffice
+**Steps:** On a phone, sign in, choose **Dark** and open the menu and a booking.
+
+**Expected:** Dark, readable, nothing hidden.
+
+### O6. Back to Light · 1 min · backoffice
+**Steps:** Menu under your name → **Appearance** → **Light**.
+
+**Expected:** The back office is light again at once.
+
+### O7. A partner's pages · 3 min · backoffice
+**Steps:** Sign in as the owner of a partner organisation (not also a host). Menu under your name → **Appearance** → **Dark**. Open their pages: Home, Trips and Your money.
+
+**Expected:** Dark, with teal main buttons and every badge readable.
+
+### O8. Theme previews stay light · 4 min · sysadmin
+**Steps:** (sys-admin). Choose **Dark**, then open System → Themes and then one theme's editor.
+
+**Expected:** The page around is dark. Each theme's whole card stays in the guest's light colours, and its badges can be read.
+
+
+### N7. One partner's own time to answer · 4 min · sysadmin
+**Steps:**
+1. In Senchi Retreat as its owner, with two-step sign-in on, open **Catalogue → Partners → Dodi World** and find **Time to answer**.
+2. Switch on **This partner has its own time to answer**, set 8, write a reason and press **Save time to answer**. Reload.
+3. As one of Senchi's admins (not the owner), open the same page.
+
+**Expected:** 1: the switch is off, with "Off: your booking rules' 4 hours." and "Counted between 07:00 and 20:00. An ask made at night, or whose time would run past 20:00, is answered by 10:00 the next morning." 2: "Time to answer saved"; after the reload the switch is on with 8, and **History (1)** shows "the host's window → 8 hours" with your name and reason. The box takes 1 to 12. 3: the switch and the hours are greyed out, with "Only the owner can change it."
+
+### N8. Its asks get its time; the host's own don't · 6 min · sysadmin
+**Steps:**
+1. In Catalogue, make sure one published Dodi World experience and one of Senchi's own are **On request** (note what each was). After N7, between 07:00 and 12:00, book and pay a day with an on-request stop of Dodi World's and one of Senchi's own.
+2. Look at both stops' **answer by** times on the booking.
+3. On Dodi World's page switch **its own time to answer** off, with a reason, and save. Look at the booking again, then book and pay the same day once more. Put both products back as they were.
+
+**Expected:** 2: Dodi World's is 8 hours after you paid; Senchi's own is 4 hours after. (Paid after 12:00, Dodi World's is 10:00 the next morning.) The guest's booking page names both stops, each with its own time. 3: the first booking's times don't move; on the new one both are 4 hours after you paid (paid after 16:00: both 10:00 the next morning).
+
+
+
+## O. Each host's own group size and Today (#674, D295)
+
+Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 24 Dec 2026. Needs two-step sign-in on. As Senchi's owner (or a sys-admin); the planner signed in as a sys-admin while booking is closed to guests. Press **Use the platform's** at the end (O6): other sections expect 10 people, 24 hours and 7 days. **Pick a day** whose stops all have prices, 5 people within its group size.
+
+### O1. The card follows the platform's · 2 min · backoffice
+**Steps:** In Senchi Retreat open **Settings → Booking rules**.
+
+**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
+
+### O2. Senchi's own · 3 min · sysadmin
+**Steps:** Set 4 people, 2 hours and 20 days, tap **Review and save**, read the line under the title and save with "Testing O2".
+
+**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
+
+### O3. A group above it asks, and the Book screen says why · 5 min · sysadmin
+**Steps:** Wait 15 seconds. In the planner open your day for **5** people and tap the button at the bottom. Close it, make it **4** and open it again.
+
+**Expected:** For 5: the button is **Ask to book**; the sheet says "Groups over 4 are priced by your host first, so this is a request: nothing is held or paid until you agree. At the usual prices it comes to GH₵…", the button is **Send my request**, and there is no offer-code link and no "I hold your places". For 4: **Book**, then **Hold my places and pay GH₵…**.
+
+### O4. The request · 4 min · sysadmin
+**Steps:** Send the request for 5.
+
+**Expected:** The booking page says it's with the host; nothing is held and nothing is asked for. It's in Home's **Quote requests**.
+
+### O5. Today's windows · 5 min · sysadmin
+**Steps:** Leave O4's request for two hours, then open Home. Look at a booked trip whose balance falls due in 8 to 20 days.
+
+**Expected:** The request is red two hours after it was sent, and the attention addresses get one email about it. The balance is in **Balances coming due**, not red.
+
+### O6. Back to the platform's · 3 min · sysadmin
+**Steps:** Tap **Use the platform's**, give a reason, confirm, and wait 15 seconds. Open Home and the planner for 5 people again.
+
+**Expected:** The dialog says the same line as O2's review. The card says **The platform's**. The request is no longer red (until 24 hours) but still a request; the balance is gone from Home until 7 days before; 5 people can **Book**.

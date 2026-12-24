@@ -1,5 +1,6 @@
 import { z } from '../../../../../../shared/app/utils/zod'
 import { clearHostRules } from '~~/server/utils/ruleSettings'
+import { clearPublicCaches } from '../../../../../../catalogue/server/utils/publicCache'
 import { hostRulesAccess } from '../../../../utils/hostRules'
 
 const body = z.object({ reason: z.string().max(300), basedOn: z.string().max(40) })
@@ -13,5 +14,8 @@ export default defineEventHandler(async (event) => {
   const { g, org, user } = await hostRulesAccess(event, { write: true })
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Send a reason and the version you read' })
-  return await clearHostRules(g, org.id, { userId: user.id, reason: b.data.reason, basedOn: b.data.basedOn })
+  const saved = await clearHostRules(g, org.id, { userId: user.id, reason: b.data.reason, basedOn: b.data.basedOn })
+  // The occasion pages say the host's own group size (#674)
+  await clearPublicCaches()
+  return saved
 })

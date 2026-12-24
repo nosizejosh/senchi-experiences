@@ -165,7 +165,7 @@ On a laptop, as a sys-admin with two-step sign-in.
 **Steps:**
 1. After B to D, open System → Concierge.
 
-**Expected:** **On for guests**; spent this month in cedis "of GH₵50" with a percent and a bar; conversations and messages that match what you sent; "Changed a plan or gave a link" at least 2 (C2, C10); "Fell back to the planner" 0 unless the provider failed. The last 30 days list each conversation with its occasion, messages, how it ended and its cost; no words.
+**Expected:** **On for guests**; spent this month in cedis "of GH₵50" with a percent and a bar; conversations and messages that match what you sent; "Changed a plan or gave a link" at least 2 (C2, C10); "Fell back to the planner" 0 unless the provider failed. **Conversations kept** lists each conversation with its occasion, messages, how it ended and its cost; no words.
 
 ### E2. Changing the cap · 3 min · sysadmin
 **Steps:**

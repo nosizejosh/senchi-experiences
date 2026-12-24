@@ -18,6 +18,8 @@ export interface InitializeCheckoutParams {
   bookingCode: string
   name?: string
   callbackUrl?: string
+  /** Partners' shares, a flat amount to each subaccount (#67, D290); the main account keeps the rest and bears Paystack's fee */
+  split?: { subaccount: string, share: number }[]
 }
 
 export interface InitializeCheckoutResult {
@@ -36,6 +38,8 @@ export interface VerifyTransactionResult {
   paidAt: string | null
   channel: string
   metadata: Record<string, unknown>
+  /** What Paystack's record says went to each subaccount (#67); null when it shows no split */
+  splitShares: { subaccount: string, amountPesewas: number }[] | null
 }
 
 export interface CreateRefundResult {
@@ -80,6 +84,11 @@ export async function initializeCheckout(
   }
   if (params.name) body.customer = { name: params.name }
   if (params.callbackUrl) body.callback_url = params.callbackUrl
+  if (params.split?.length) {
+    const total = params.split.reduce((n, s) => n + s.share, 0)
+    if (params.split.some(s => !Number.isInteger(s.share) || s.share <= 0) || total > params.amountPesewas) throw new Error('Split shares must be positive whole pesewas within the amount')
+    body.split = { name: params.reference, type: 'flat', currency: 'GHS', bearer_type: 'account', subaccounts: params.split }
+  }
 
   const data = await $fetch<{
     status: boolean
@@ -117,6 +126,7 @@ export async function verifyTransaction(
       paid_at: string | null
       channel: string
       metadata: Record<string, unknown>
+      split?: { shares?: { subaccounts?: { subaccount_code?: string, amount?: number | string }[] } } | null
     }
   }>(`${paystackBase(secretKey)}/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${secretKey}` }
@@ -132,8 +142,17 @@ export async function verifyTransaction(
     transactionId: data.data.id,
     paidAt: data.data.paid_at,
     channel: data.data.channel,
-    metadata: data.data.metadata ?? {}
+    metadata: data.data.metadata ?? {},
+    splitShares: splitSharesOf(data.data.split)
   }
+}
+
+/** The shares on a payment's record, as Paystack documents its split object; anything unreadable is null, never a guess */
+export function splitSharesOf(split: unknown): VerifyTransactionResult['splitShares'] {
+  const list = (split as { shares?: { subaccounts?: unknown } } | null | undefined)?.shares?.subaccounts
+  if (!Array.isArray(list) || !list.length) return null
+  const out = (list as { subaccount_code?: unknown, amount?: unknown }[]).map(s => ({ subaccount: String(s?.subaccount_code ?? ''), amountPesewas: Number(s?.amount) }))
+  return out.every(s => s.subaccount && Number.isInteger(s.amountPesewas) && s.amountPesewas >= 0) ? out : null
 }
 
 /**

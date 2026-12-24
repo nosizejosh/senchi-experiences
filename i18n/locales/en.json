@@ -9,10 +9,6 @@
     "settings": "Settings",
     "billing": "Billing"
   },
-  "inbox": {
-    "all": "All",
-    "unread": "Unread"
-  },
   "settings": {
     "general": "General",
     "profile": "Profile",
@@ -30,6 +26,9 @@
     "billing": "Billing",
     "settings": "Settings",
     "language": "Language",
+    "appearance": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
     "documentation": "Documentation",
     "logout": "Log out"
   },

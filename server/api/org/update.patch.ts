@@ -9,6 +9,7 @@ import { useDB } from '../../utils/db'
 import { organization } from '../../database/schema'
 import { eq } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
+import { orgChangeProblem } from '../../utils/orgApplications'
 
 export default defineEventHandler(async (event) => {
   // Check if current user is an owner
@@ -18,30 +19,10 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { name, slug, logo } = body
   
-  // Validate slug format
-  if (slug && !/^[a-z0-9-]+$/.test(slug)) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Slug can only contain lowercase letters, numbers, and hyphens'
-    })
-  }
-  
-  // Check if slug is already taken (if changing)
-  if (slug) {
-    const existingOrg = await db
-      .select({ id: organization.id })
-      .from(organization)
-      .where(eq(organization.slug, slug))
-      .limit(1)
-    
-    if (existingOrg.length && existingOrg[0].id !== activeOrgId) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'This URL is already taken'
-      })
-    }
-  }
-  
+  // The same rules for a name and an address as at sign-up (#68)
+  const problem = await orgChangeProblem(activeOrgId, { name: name || undefined, slug: slug || undefined, logo })
+  if (problem) throw createError({ statusCode: 400, statusMessage: problem })
+
   // Update organization
   const updateData: Partial<typeof organization.$inferInsert> = {}
   if (name) updateData.name = name
