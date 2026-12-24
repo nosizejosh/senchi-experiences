@@ -56,6 +56,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
+      /** The host's own (#750): the supplier is the organisation that sells it */
+      ownProduct: sql<boolean>`${product.supplierOrganizationId} = ${product.organizationId}`,
       partnerType: partnerProfile.partnerType,
       /** It has a published treasure trail (#128), so /trail/<slug> is a page */
       trail: sql<boolean>`${trail.live} is not null`
@@ -93,8 +95,12 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const dropoff = airportDropoff && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, leadMinutes: dropoffLeadMinutes ?? pickupRules.leadMinutes } : null
     experiences.push({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
-    if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
-    else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
+    if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt, noPage: p.ownProduct })
+    else {
+      if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
+      // Supplying another host's product makes it a partner with a page
+      had.noPage &&= p.ownProduct
+    }
   }
   return { themes, experiences, partners: [...partners.values()].sort((a, b) => a.name.localeCompare(b.name)) }
 }, { name: 'geo-records', maxAge: 600, swr: true })
