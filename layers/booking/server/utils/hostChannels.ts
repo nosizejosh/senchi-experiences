@@ -1,5 +1,5 @@
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
-import { channelFeed, product, scheduleRule, stayClash } from '~~/server/database/schema'
+import { channelFeed, channelServed, product, scheduleRule, stayClash } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ghanaToday } from '../../shared/utils/cancel'
 import { CHANNEL_NAMES, channelUrlProblem, type StayChannel } from '../../shared/utils/channels'
@@ -84,7 +84,12 @@ export async function changeChannel(organizationId: string, stayId: string, feed
   }
   if (input.closedCounts !== undefined) set.closedCounts = input.closedCounts
   if (input.newLink) set.linkVersion = feed.linkVersion + 1
-  const after = Object.keys(set).length ? (await db.update(channelFeed).set(set).where(mine).returning())[0] : feed
+  const after = await db.transaction(async (tx) => {
+    const row = Object.keys(set).length ? (await tx.update(channelFeed).set(set).where(mine).returning())[0] : feed
+    // It may be another listing: nothing it shows is our echo until it has read ours again. Its nights stay until the new link is read
+    if (row && set.importUrl && set.importUrl !== feed.importUrl) await tx.delete(channelServed).where(eq(channelServed.feedId, feedId))
+    return row
+  })
   if (!after) throw new BookingError(404, 'Calendar not found')
   if (input.importUrl !== undefined || input.read) await readFeed(after)
   return after

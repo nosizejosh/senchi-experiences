@@ -24,7 +24,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
@@ -116,8 +116,12 @@ async function read(slug, name) {
   if (r.status !== 200) throw new Error(`read returned ${r.status}`)
 }
 /** What a channel gets when it reads ours: status, headers and the nights in it */
-async function ours(link) {
-  const res = await fetch(link.replace(/^https?:\/\/[^/]+/, H), { headers: { 'x-forwarded-for': from() } })
+async function ours(link, person = false) {
+  const res = await new Promise((ok, no) => request(link.replace(/^https?:\/\/[^/]+/, H), { headers: { 'x-forwarded-for': from(), ...(person ? { 'sec-fetch-mode': 'navigate' } : {}) } }, async (m) => {
+    let body = ''
+    for await (const c of m) body += c
+    ok({ status: m.statusCode, headers: new Headers(m.headers), text: async () => body })
+  }).on('error', no).end())
   const text = await res.text()
   const nights = new Set()
   for (const m of text.matchAll(/DTSTART;VALUE=DATE:(\d{8})\r\nDTEND;VALUE=DATE:(\d{8})/g)) {
@@ -160,17 +164,17 @@ try {
   calendars.set('roomair', [{ on: D, nights: 2, words: 'Reserved' }, { on: plus(D, 4), words: 'Airbnb (Not available)' }])
   const anon = person(H)
   same([(await channels(ROOM, anon)).status, (await add(ROOM, { channel: 'airbnb', importUrl: linkOf('roomair') }, anon)).status], [401, 401], 'signed out: refused')
-  for (const [body, why] of [
+  for (const [body, why, says] of [
     [{ channel: 'airbnb', importUrl: 'https://example.com/a.ics' }, 'not Airbnb\'s site'],
     [{ channel: 'booking', importUrl: 'https://www.airbnb.com/calendar/ical/1.ics' }, 'Airbnb\'s link as Booking.com\'s'],
     [{ channel: 'other', name: 'X', importUrl: 'http://example.com/a.ics' }, 'not https'],
     [{ channel: 'other', name: 'X', importUrl: 'https://169.254.169.254/latest' }, 'an address, not a website'],
-    [{ channel: 'other', name: 'X', importUrl: `${H}/api/calendar/x.ics` }, 'our own calendar'],
+    [{ channel: 'other', name: 'X', importUrl: 'https://senchi.example.com/api/calendar/x.ics' }, 'our own calendar', /our calendar's link/],
     [{ channel: 'other', importUrl: 'https://example.com/a.ics' }, 'no name'],
     [{ channel: 'vrbo', importUrl: linkOf('roomair') }, 'a channel we don\'t know']
   ]) {
     r = await add(ROOM, body)
-    check(r.status === 400, `refused: ${why} (${r.status} ${(r.message ?? r.json?.statusMessage ?? '').slice(0, 60)})`)
+    check(r.status === 400 && (!says || says.test(r.text)), `refused: ${why} (${r.status} ${(r.message ?? r.json?.statusMessage ?? '').slice(0, 60)})`)
   }
   same([(await add(`test-channel-meal-${RUN}`, { channel: 'airbnb', importUrl: linkOf('roomair') })).status, (await add(`test-channel-many-${RUN}`, { channel: 'airbnb', importUrl: linkOf('roomair') })).status, (await add(`test-channel-none-${RUN}`, { channel: 'airbnb', importUrl: linkOf('roomair') })).status], [409, 409, 409], 'not a meal, a stay of three rooms, or one with no schedule')
   same(await one(`SELECT count(*)::int AS n FROM channel_feed WHERE organization_id = $1 AND import_url LIKE '%' || $2 || '%'`, [host.id, SECRET]), { n: 0 }, 'nothing kept so far')
@@ -212,7 +216,9 @@ try {
   same(await nightOf(ROOM, plus(D, 4)), 'open', 'the date opened again on Airbnb is open here')
 
   console.log('== our calendar, for Airbnb')
-  let cal = await ours(f.ourLink)
+  let cal = await ours(f.ourLink, true)
+  same([cal.status, cal.has(inDays(0)), (await feed(ROOM, 'airbnb')).exportedAt, (await one(`SELECT count(*)::int AS n FROM channel_served WHERE feed_id = $1`, [f.id])).n], [200, true, null, 0], 'opened in a browser it shows, and isn\'t taken for Airbnb reading it')
+  cal = await ours(f.ourLink)
   same([cal.status, cal.type, cal.robots], [200, 'text/calendar; charset=utf-8', 'noindex, nofollow'], 'a calendar, never indexed')
   same([cal.has(inDays(0)), cal.has(inDays(1)), cal.has(B1), cal.has(D)], [true, false, false, false], 'tonight is kept back; a guest still paying and Airbnb\'s own nights are not in it')
   await pay(b1)
@@ -255,6 +261,31 @@ try {
   calendars.set('roombooking', [plus(D, 14), D, plus(D, 1), plus(D, 6), B1].map(on => ({ on, words: 'CLOSED - Not available' })))
   await read(ROOM, 'booking')
   same(await nightOf(ROOM, B1), 'full', 'opened there and then sold there: theirs, not our echo')
+  // Freed here, and sold there before we next read: the night never left their calendar
+  const B3 = plus(D, 16)
+  const b3 = (await book([ROOM], B3)).json
+  await pay(b3)
+  await ours(bk.ourLink)
+  calendars.set('roombooking', [plus(D, 14), D, plus(D, 1), plus(D, 6), B1, B3].map(on => ({ on, words: 'CLOSED - Not available' })))
+  await read(ROOM, 'booking')
+  await cancel(b3)
+  await ours(bk.ourLink)
+  same(await nightOf(ROOM, B3), 'open', 'just freed: theirs is given ten minutes to catch up')
+  await db.query(`UPDATE channel_served SET dropped_at = now() - interval '11 minutes', first_served_at = first_served_at - interval '1 hour' WHERE feed_id = $1 AND on_date = $2`, [bk.id, B3])
+  await db.query(`UPDATE channel_night SET first_seen_at = first_seen_at - interval '30 minutes' WHERE feed_id = $1 AND on_date = $2`, [bk.id, B3])
+  await db.query(`UPDATE channel_feed SET last_read_at = now() - interval '6 minutes' WHERE id = $1`, [bk.id])
+  r = await book([ROOM], B3)
+  check(r.status === 409, `still there ten minutes on: read before booking, and taken as sold there (${r.status})`)
+  // Airbnb's booking on a night we also told it was taken is cancelled there: what stays closed is our own block
+  await db.query(`UPDATE channel_feed SET last_read_at = now() - interval '1 minute' WHERE id = $1`, [f.id])
+  calendars.set('roomair', [{ on: B1, words: 'Reserved' }, { on: plus(D, 6), words: 'Reserved' }])
+  await read(ROOM, 'airbnb')
+  await ours(f.ourLink)
+  calendars.set('roomair', [{ on: B1, words: 'Airbnb (Not available)' }, { on: plus(D, 6), words: 'Reserved' }])
+  await read(ROOM, 'airbnb')
+  calendars.set('roombooking', [plus(D, 14), D, plus(D, 1), plus(D, 6)].map(on => ({ on, words: 'CLOSED - Not available' })))
+  await read(ROOM, 'booking')
+  same(await nightOf(ROOM, B1), 'open', 'a booking cancelled on Airbnb, closed there only because we said so: open')
   calendars.set('roomair', [{ on: plus(D, 6), words: 'Reserved' }])
   await read(ROOM, 'airbnb')
   same((await ours(bk.ourLink)).has(D), false, 'cancelled on Airbnb: Booking.com is told it is free')
@@ -306,6 +337,16 @@ try {
   await cancel(q1)
   await job()
   check((await one(`SELECT resolved_at FROM stay_clash WHERE id = $1`, [suiteClash[0].id])).resolved_at != null, 'one cancelled: it closes by itself')
+
+  console.log('== another listing on the same calendar')
+  // What it had before we ever told it anything is its own, though the old listing was told of the night
+  const L = plus(D, 28)
+  await pay((await book([ROOM], L)).json)
+  await ours(bk.ourLink)
+  calendars.set('newlisting', [{ on: L, words: 'CLOSED - Not available' }])
+  await patch(ROOM, bk.id, { importUrl: linkOf('newlisting') })
+  await job()
+  same((await channels(ROOM)).json.clashes.map(c => c.onDate), [L], 'its link changed to another listing, booked that night already: a clash')
 
   console.log('== a new link, and disconnecting')
   r = await patch(ROOM, f.id, { newLink: true })

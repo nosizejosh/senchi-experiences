@@ -9,7 +9,8 @@ import { readCalendarKey } from '../../utils/channelLink'
  * GET /api/calendar/:feed.:version.:signature.ics — public with its own
  * signed link (#65, D283): a stay's taken nights, for the one channel it was
  * made for. Dates only: no guest, code, price or reason. A wrong, replaced
- * or removed link answers 404.
+ * or removed link answers 404. Opened in a browser it shows the same and
+ * notes nothing: only the channel's own reads tell our echoes from its nights.
  */
 export default defineEventHandler(async (event) => {
   setHeader(event, 'x-robots-tag', 'noindex, nofollow')
@@ -20,7 +21,9 @@ export default defineEventHandler(async (event) => {
   const [feed] = await getAdminDB().select().from(channelFeed).where(and(eq(channelFeed.id, key.feedId), eq(channelFeed.linkVersion, key.version))).limit(1)
   if (!feed) throw notFound()
   const base = String(useRuntimeConfig().public.baseURL || process.env.NUXT_APP_URL || '')
-  const body = await calendarFor(feed, URL.canParse(base) ? new URL(base).hostname : 'senchi')
+  // A person looking at the link isn't the channel reading it. Browsers say `navigate` for every page they open; Accept can't tell, since Java's own client asks for HTML too
+  const look = getHeader(event, 'sec-fetch-mode') === 'navigate'
+  const body = await calendarFor(feed, URL.canParse(base) ? new URL(base).hostname : 'senchi', look)
   setHeader(event, 'content-type', 'text/calendar; charset=utf-8')
   setHeader(event, 'cache-control', 'private, no-store')
   return body

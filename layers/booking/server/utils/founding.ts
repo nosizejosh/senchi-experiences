@@ -4,7 +4,7 @@ import { promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { foundingCode, foundingUntil } from '../../shared/utils/codes'
-import { foundingStays } from '../../../catalogue/server/utils/planQuote'
+import { countsAsUse, foundingStays } from '../../../catalogue/server/utils/planQuote'
 import { getCodeSettings } from './codeSettings'
 import { BookingError } from './submitBooking'
 
@@ -23,9 +23,9 @@ export async function listFounding() {
   const f = (await getCodeSettings({ fresh: true })).settings.founding
   const rows = (await db.execute(sql`
     select c.code, c.active, c.created_at,
-      (select b.code from booking b where b.promo_code = c.code and b.status not in ('expired', 'requested') order by b.created_at desc limit 1) as booking,
-      (select b.status from booking b where b.promo_code = c.code and b.status not in ('expired', 'requested') order by b.created_at desc limit 1) as status
-    from promo_code c where c.founding order by c.created_at desc, c.code limit 500`)).rows as Array<{ code: string, active: boolean, created_at: string | Date, booking: string | null, status: string | null }>
+      u.code as booking, u.status
+    from promo_code c left join lateral (select booking.code, booking.status from booking where booking.promo_code = c.code and ${countsAsUse} order by booking.created_at desc limit 1) u on true
+    where c.founding order by c.created_at desc, c.code limit 500`)).rows as Array<{ code: string, active: boolean, created_at: string | Date, booking: string | null, status: string | null }>
   return {
     settings: { enabled: f.enabled, percentOff: f.percentOff, startsOn: f.startsOn, until: foundingUntil(f), weeks: f.weeks, maxStays: f.maxStays, asks: f.asks },
     stays: await foundingStays(db),

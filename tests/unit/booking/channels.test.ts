@@ -10,7 +10,7 @@ describe('reading a channel\'s calendar (#65, D283)', () => {
   it('reads Airbnb\'s and Booking.com\'s events as nights, the day of leaving free', () => {
     const e = parseCalendar(cal('DTSTART;VALUE=DATE:20280407\nDTEND;VALUE=DATE:20280409\nSUMMARY:Reserved\nUID:a@airbnb.com', 'DTSTART;VALUE=DATE:20280410\nDTEND;VALUE=DATE:20280411\nSUMMARY:CLOSED - Not available'))
     expect(e).toEqual([{ startsOn: '2028-04-07', endsOn: '2028-04-09', summary: 'Reserved' }, { startsOn: '2028-04-10', endsOn: '2028-04-11', summary: 'CLOSED - Not available' }])
-    expect([...nightsOf('airbnb', e, '2028-04-01')]).toEqual([['2028-04-07', 'booking'], ['2028-04-08', 'booking'], ['2028-04-10', 'closed']])
+    expect([...nightsOf('airbnb', e, '2028-04-01')].map(([d, n]) => [d, n.kind, n.eventOn])).toEqual([['2028-04-07', 'booking', '2028-04-07'], ['2028-04-08', 'booking', '2028-04-07'], ['2028-04-10', 'closed', '2028-04-10']])
   })
   it('joins folded lines, takes any line ending, and leaves out cancelled events and alarms', () => {
     const text = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DA\n TE:20280407\nDTEND:20280408\nBEGIN:VALARM\nDURATION:PT15M\nTRIGGER:-PT30M\nEND:VALARM\nSUMMARY:Reserved\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20280501\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR\n'
@@ -31,7 +31,7 @@ describe('reading a channel\'s calendar (#65, D283)', () => {
   it('keeps nights from today to two years ahead, a booking over a closed date', () => {
     const n = nightsOf('airbnb', [{ startsOn: '2028-03-30', endsOn: '2028-04-02', summary: 'Airbnb (Not available)' }, { startsOn: '2028-04-01', endsOn: '2028-04-02', summary: 'Reserved' }, { startsOn: '2029-01-01', endsOn: '2099-01-01', summary: 'Airbnb (Not available)' }], '2028-04-01')
     expect(n.get('2028-03-31')).toBeUndefined()
-    expect(n.get('2028-04-01')).toBe('booking')
+    expect(n.get('2028-04-01')?.kind).toBe('booking')
     expect(n.size).toBeLessThan(740)
   })
   it('knows a booking from a closed date only where the channel says', () => {
@@ -65,7 +65,7 @@ describe('links a host may paste', () => {
 describe('our own calendar coming back', () => {
   const at = (h: number) => new Date(Date.UTC(2028, 3, 1, h))
   const night = (h: number, kind: 'unclear' | 'closed' | 'booking' = 'unclear') => ({ kind, firstSeenAt: at(h) })
-  it('is an echo when we said so first, and still do', () => {
+  it('is an echo when we said so first, and still do, however long ago', () => {
     expect(isEcho(night(10), { firstServedAt: at(9), droppedAt: null }, at(100))).toBe(true)
     expect(isEcho(night(10, 'closed'), { firstServedAt: at(9), droppedAt: null }, at(100))).toBe(true)
   })
@@ -74,11 +74,10 @@ describe('our own calendar coming back', () => {
     expect(isEcho(night(10, 'booking'), { firstServedAt: at(9), droppedAt: null }, at(12))).toBe(false)
     expect(isEcho(night(10), null, at(12))).toBe(false)
   })
-  it('stays one for a day after we stop, unless they took it since', () => {
+  it('once we free it, only until a read that gave them time to catch up: they may have sold it since', () => {
     const served = { firstServedAt: at(9), droppedAt: at(20) }
-    expect(isEcho(night(10), served, at(43))).toBe(true)
-    expect(isEcho(night(10), served, at(44))).toBe(false)
-    expect(isEcho(night(21), served, at(22))).toBe(false)
+    const minutes = (m: number) => new Date(at(20).getTime() + m * 60_000)
+    expect([isEcho(night(10), served, minutes(-5)), isEcho(night(10), served, minutes(9)), isEcho(night(10), served, minutes(10)), isEcho(night(21), served, minutes(1))]).toEqual([true, true, false, false])
   })
 })
 

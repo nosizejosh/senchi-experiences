@@ -5,7 +5,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { ghanaToday } from '../../shared/utils/cancel'
-import { CHANNEL_RULES, HORIZON_DAYS, nightsOf } from '../../shared/utils/channels'
+import { CHANNEL_RULES, ECHO_MINUTES, HORIZON_DAYS, nightsOf } from '../../shared/utils/channels'
 import { buildCalendar, CalendarError, parseCalendar } from '../../shared/utils/ical'
 import { takenOn } from '../../shared/utils/staySpace'
 import { fetchCalendar } from './channelFetch'
@@ -53,8 +53,13 @@ async function read(feed: Pick<Feed, 'id' | 'organizationId' | 'channel' | 'impo
     const kept = JSON.stringify([...nights.keys()])
     await tx.execute(sql`delete from channel_night where feed_id = ${feed.id}::uuid and on_date >= ${today}::date and on_date::text not in (select jsonb_array_elements_text(${kept}::jsonb))`)
     if (nights.size) {
-      await tx.insert(channelNight).values([...nights].map(([onDate, kind]) => ({ feedId: feed.id, organizationId: feed.organizationId, onDate, kind, firstSeenAt: asked })))
-        .onConflictDoUpdate({ target: [channelNight.feedId, channelNight.onDate], set: { kind: sql`excluded.kind` } })
+      await tx.insert(channelNight).values([...nights].map(([onDate, n]) => ({ feedId: feed.id, organizationId: feed.organizationId, onDate, ...n, firstSeenAt: asked })))
+        .onConflictDoUpdate({ target: [channelNight.feedId, channelNight.onDate], set: {
+          kind: sql`excluded.kind`,
+          eventOn: sql`excluded.event_on`,
+          // A booking there that became a closed date was cancelled: what closes it now may be our own calendar
+          firstSeenAt: sql`case when channel_night.kind = 'booking' and excluded.kind <> 'booking' then excluded.first_seen_at else channel_night.first_seen_at end`
+        } })
     }
     await tx.update(channelFeed).set({ lastTriedAt: asked, lastReadAt: asked, lastError: null, alertedAt: null }).where(eq(channelFeed.id, feed.id))
     return true
@@ -137,8 +142,12 @@ export async function nightsForChannel(feed: Pick<Feed, 'id' | 'organizationId' 
  * them the night is taken; without that, it would look like our own echo.
  * If theirs can't be read, new nights are still told but not noted: a true
  * double booking shows as one, at the cost of a false alarm.
+ *
+ * `look`: a person opening the link in a browser. They get the same calendar,
+ * and nothing is noted, because the channel still hasn't heard.
  */
-export async function calendarFor(feed: Feed, host: string): Promise<string> {
+export async function calendarFor(feed: Feed, host: string, look = false): Promise<string> {
+  if (look) return buildCalendar(await nightsForChannel(feed), { uid: feed.id, host, now: new Date() })
   const db = getAdminDB()
   const known = feed.lastReadAt && Date.now() - feed.lastReadAt.getTime() < 10_000 && !feed.lastError ? true : await readFeed(feed, 5000).catch(() => false)
   const now = new Date()
@@ -154,7 +163,7 @@ export async function calendarFor(feed: Feed, host: string): Promise<string> {
         .onConflictDoUpdate({
           target: [channelServed.feedId, channelServed.onDate],
           set: {
-            firstServedAt: sql`case when channel_served.dropped_at is null or exists (select 1 from channel_night n where n.feed_id = channel_served.feed_id and n.on_date = channel_served.on_date and n.first_seen_at >= channel_served.first_served_at and n.first_seen_at < channel_served.dropped_at) then channel_served.first_served_at else excluded.first_served_at end`,
+            firstServedAt: sql`case when channel_served.dropped_at is null or exists (select 1 from channel_night n where n.feed_id = channel_served.feed_id and n.on_date = channel_served.on_date and n.first_seen_at >= channel_served.first_served_at and n.first_seen_at < channel_served.dropped_at and (select f.last_read_at from channel_feed f where f.id = channel_served.feed_id) < channel_served.dropped_at + make_interval(mins => ${ECHO_MINUTES})) then channel_served.first_served_at else excluded.first_served_at end`,
             droppedAt: null
           }
         })

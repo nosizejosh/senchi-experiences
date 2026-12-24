@@ -272,7 +272,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
   // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
   // An affiliate link's money off has no uses to count (#62, D171)
-  const codeFree = b.status === 'expired' && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
+  // Nor does a hold that has run out and isn't swept yet: its use already went back (#65)
+  const [{ over }] = (await tx.execute(sql`select coalesce(${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now(), false) as over`)).rows as Array<{ over: boolean }>
+  const codeFree = (b.status === 'expired' || (b.status === 'awaiting_payment' && over)) && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
   const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
   const outcome = outcomeOfCharge(splitEnded ? 'expired' : b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: toward, totalPesewas: b.totalPesewas, split: !!b.split, splitReady })
 

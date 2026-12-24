@@ -60,6 +60,8 @@ export const channelNight = pgTable('channel_night', {
   organizationId: uuid('organization_id').notNull(),
   /** booking, closed, or unclear where the channel doesn't say */
   kind: text('kind', { enum: ['booking', 'closed', 'unclear'] }).notNull(),
+  /** The first night of the channel's event it is in: tells two of its bookings in a row apart */
+  eventOn: date('event_on').notNull(),
   firstSeenAt: at('first_seen_at').defaultNow().notNull()
 }, t => [
   primaryKey({ columns: [t.feedId, t.onDate] }),

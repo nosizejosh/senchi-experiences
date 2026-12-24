@@ -91,7 +91,7 @@ async function copy(text: string) {
             <UButton v-if="data.canEdit" size="xs" color="neutral" variant="outline" label="Dealt with" :loading="busy === c.id" @click="handled(c.id)" />
           </li>
         </ul>
-        <p class="text-sm text-muted">Move or call one of them before they arrive.{{ data.clashes.some(c => c.parties.some(p => p.via === 'booking' || p.via === 'other')) ? ' Booking.com doesn\'t say whether a night is a booking or a date closed by hand, so check there first.' : '' }}</p>
+        <p class="text-sm text-muted">Move or call one of them before they arrive.{{ data.clashes.some(c => c.parties.some(p => p.via === 'booking')) ? ' Booking.com doesn\'t say whether a night is a booking or a date closed by hand, so check there first.' : '' }}</p>
       </div>
 
       <p v-if="data.notYet" class="text-sm text-muted">{{ data.notYet }}</p>

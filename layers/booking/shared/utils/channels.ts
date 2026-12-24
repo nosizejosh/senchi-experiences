@@ -23,8 +23,8 @@ export type NightKind = typeof NIGHT_KINDS[number]
 /** Nights read and written this far ahead: past the furthest a guest can book here (`maxDaysAhead`, at most 730 days) */
 export const HORIZON_DAYS = 730
 
-/** After a night leaves the calendar we give a channel, how long its own calendar may still show it as ours */
-export const ECHO_HOURS = 24
+/** After a channel reads that a night is free again, how long its own calendar may take to stop showing it */
+export const ECHO_MINUTES = 10
 
 export interface ChannelRules {
   [k: string]: number
@@ -70,15 +70,15 @@ export function nightKind(channel: StayChannel, summary: string): NightKind {
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
-/** The nights a channel's events take, from today to the horizon; a night in two events is a booking if either is */
-export function nightsOf(channel: StayChannel, events: ChannelEvent[], today: string): Map<string, NightKind> {
+/** The nights a channel's events take, from today to the horizon, with the day each event starts; a night in two events is a booking if either is */
+export function nightsOf(channel: StayChannel, events: ChannelEvent[], today: string): Map<string, { kind: NightKind, eventOn: string }> {
   const last = addDays(today, HORIZON_DAYS)
-  const out = new Map<string, NightKind>()
+  const out = new Map<string, { kind: NightKind, eventOn: string }>()
   for (const e of events) {
     const kind = nightKind(channel, e.summary)
     for (let d = e.startsOn < today ? today : e.startsOn; d < e.endsOn && d <= last; d = addDays(d, 1)) {
       const was = out.get(d)
-      if (!was || kind === 'booking' || (kind === 'unclear' && was === 'closed')) out.set(d, kind)
+      if (!was || kind === 'booking' || (kind === 'unclear' && was.kind === 'closed')) out.set(d, { kind, eventOn: e.startsOn })
     }
   }
   return out
@@ -103,14 +103,16 @@ export function channelUrlProblem(channel: StayChannel, raw: string, standIn: st
  * back: channels re-export the dates they closed because we told them to.
  * Counting those would sell a night twice over in our books, and keep it
  * closed after the booking here is cancelled. A night is an echo when we had
- * already told the channel it was taken before it first showed it, while we
- * still say so, and for a day after we stop. A booking the channel names as
- * one is never an echo.
+ * already told the channel it was taken before it first showed it, and we
+ * still say so. Once the channel has read that it is free, its calendar gets
+ * `ECHO_MINUTES` to catch up: a night still there at a read after that is
+ * theirs, because they may have sold it since. A booking the channel names
+ * as one is never an echo.
  */
-export function isEcho(night: { kind: NightKind, firstSeenAt: Date }, served: { firstServedAt: Date, droppedAt: Date | null } | null, now: Date): boolean {
+export function isEcho(night: { kind: NightKind, firstSeenAt: Date }, served: { firstServedAt: Date, droppedAt: Date | null } | null, lastReadAt: Date | null): boolean {
   if (night.kind === 'booking' || !served || served.firstServedAt > night.firstSeenAt) return false
   if (!served.droppedAt) return true
-  return night.firstSeenAt < served.droppedAt && now.getTime() < served.droppedAt.getTime() + ECHO_HOURS * 3_600_000
+  return night.firstSeenAt < served.droppedAt && (!lastReadAt || lastReadAt.getTime() < served.droppedAt.getTime() + ECHO_MINUTES * 60_000)
 }
 
 /** One party in a room on a night: a booking here (its code), or a channel */
@@ -133,7 +135,7 @@ export function channelAlertMessage(host: { name: string, slug: string }, clashe
   if (n) {
     out.push('More people are booked than there are rooms. Move one of them, or call them, before they arrive:', '')
     for (const c of clashes) out.push(`- ${day(c.date)}, ${c.stay}: ${clashWords(c.parties)}`)
-    if (clashes.some(c => c.parties.some(p => p.via === 'booking' || p.via === 'other'))) out.push('', 'Booking.com doesn\'t say whether a night is a booking or a date closed by hand: check there first.')
+    if (clashes.some(c => c.parties.some(p => p.via === 'booking'))) out.push('', 'Booking.com doesn\'t say whether a night is a booking or a date closed by hand: check there first.')
     out.push('')
   }
   for (const f of feeds) {

@@ -239,7 +239,9 @@ async function saveSettings() {
         Every money-off rule in one place: gift cards, guests' referral codes, affiliates' links and offer codes. Changes need two-step sign-in and a reason, and apply from now on: a card or a booking keeps the terms it was made under.
       </p>
     </div>
-    <UTabs v-model="tab" :items="tabs" :content="false" class="w-full" :ui="{ list: 'overflow-x-auto', trigger: 'max-sm:flex-none', label: 'max-sm:overflow-visible' }" />
+    <UTabs v-model="tab" :items="tabs" :content="false" class="hidden w-full sm:block" />
+    <!-- Six tabs don't fit a phone -->
+    <USelect v-model="tab" :items="tabs" class="w-full sm:hidden" aria-label="Show" />
 
     <!-- Gift cards -->
     <section v-if="tab === 'cards'" class="space-y-4" aria-label="Gift cards">

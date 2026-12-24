@@ -23,7 +23,7 @@ async function clashesNow(now: Date) {
     from slot s join product p on p.id = s.product_id and p.price_basis = 'night'
     join hold h on h.slot_id = s.id and h.status = 'converted' join booking b on b.id = h.booking_id
     where s.on_date >= ${today}::date order by b.code`)).rows as Array<{ product_id: string, on_date: string, rooms: number, quantity: number, code: string }>
-  const nights = await readChannelNights(db, stays.map(s => s.id), today, addDaysIso(today, HORIZON_DAYS), now)
+  const nights = await readChannelNights(db, stays.map(s => s.id), today, addDaysIso(today, HORIZON_DAYS))
   const rows: StayRow[] = [
     ...booked.map(r => ({ productId: r.product_id, date: r.on_date, capacity: r.rooms, rooms: r.quantity, via: 'here' as const, code: r.code })),
     // Airbnb says which nights are only closed by hand: those have nobody in them

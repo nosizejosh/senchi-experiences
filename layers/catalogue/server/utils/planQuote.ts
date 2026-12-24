@@ -378,13 +378,16 @@ const LIVE_STATUSES = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', '
  */
 export const promoUses = (db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, code: string, excludeBookingId?: string) => usesOf(db, sql`promo_code = ${code}`, excludeBookingId)
 
+/** Whether a booking counts as a use of its code, for the counts and the lists alike */
+export const countsAsUse = sql`(status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)})
+        or (status = 'awaiting_payment' and hold_expires_at > now())
+        or (status = 'cancelled' and cancel_reason = 'guest'))`
+
 async function usesOf(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, which: SQL, excludeBookingId?: string) {
   const r = await db.execute(sql`
     select count(*)::int as n from booking
     where ${which}
-      and (status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)})
-        or (status = 'awaiting_payment' and hold_expires_at > now())
-        or (status = 'cancelled' and cancel_reason = 'guest'))
+      and ${countsAsUse}
       ${excludeBookingId ? sql`and id <> ${excludeBookingId}::uuid` : sql``}`)
   return Number((r.rows[0] as { n: number }).n)
 }

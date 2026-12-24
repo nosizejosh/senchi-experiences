@@ -24,6 +24,7 @@ CREATE TABLE "channel_night" (
 	"on_date" date NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"kind" text NOT NULL,
+	"event_on" date NOT NULL,
 	"first_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "channel_night_feed_id_on_date_pk" PRIMARY KEY("feed_id","on_date"),
 	CONSTRAINT "channel_night_kind_check" CHECK ("channel_night"."kind" in ('booking', 'closed', 'unclear'))
@@ -63,7 +64,8 @@ ALTER TABLE "stay_clash" ADD CONSTRAINT "stay_clash_product_same_org_fk" FOREIGN
 CREATE UNIQUE INDEX "channel_feed_product_channel_idx" ON "channel_feed" USING btree ("product_id","channel") WHERE "channel_feed"."channel" <> 'other';--> statement-breakpoint
 CREATE UNIQUE INDEX "channel_feed_org_url_idx" ON "channel_feed" USING btree ("organization_id","import_url");--> statement-breakpoint
 CREATE UNIQUE INDEX "stay_clash_open_idx" ON "stay_clash" USING btree ("product_id","on_date") WHERE "stay_clash"."resolved_at" is null;--> statement-breakpoint
-CREATE INDEX "stay_clash_org_idx" ON "stay_clash" USING btree ("organization_id","on_date");--> statement-breakpoint
+CREATE INDEX "stay_clash_org_idx" ON "stay_clash" USING btree ("organization_id","on_date");
+--> statement-breakpoint
 -- Channel calendars (#65, D283): RLS on with no policy, so only the server's owner connection reads them (a channel's link opens its calendar to anyone)
 ALTER TABLE "channel_feed" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "channel_night" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

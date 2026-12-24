@@ -163,9 +163,10 @@ try {
     eventKeys.push(`charge.success:${id}`)
     return handled(db, `charge.success:${id}`)
   }
-  const runOut = async (b) => {
+  /** `swept`: the minute job has marked it; without, a payment can land first (#65) */
+  const runOut = async (b, swept = true) => {
     await db.query(`UPDATE hold SET expires_at = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
-    await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 minute', status = 'expired' WHERE code = $1`, [b.code])
+    await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 minute', status = CASE WHEN $2 THEN 'expired' ELSE status END WHERE code = $1`, [b.code, swept])
   }
   let ev = await pay(a)
   check(/confirmed|paid/.test(ev?.note ?? ''), `the first is paid (${ev?.note})`)
@@ -176,13 +177,26 @@ try {
     check(b.status === 201, `its hold ran out, so another guest takes the last stay (${b.status} ${b.text.slice(0, 90)})`)
   })
   same([ev?.note?.includes('late_payment'), (await view(won)).status], [true, 'expired'], 'its late payment is refunded, not a third founding stay')
+  r = await settings({ maxStays: 3 })
+  await sleep(KEPT)
+  const [again] = (await admin('POST', '/api/admin/founding-codes', { count: 1, reason: REASON })).json.codes
+  invited.push(again)
+  const slow = (await book(again, inDays(84))).json
+  ev = await pay(slow, async () => {
+    await runOut(slow, false)
+    const b = await book(fourth, inDays(87))
+    check(b.status === 201, `another hold just ran out: its stay is taken before the sweep (${b.status} ${b.text.slice(0, 90)})`)
+  })
+  check(ev?.note?.includes('late_payment'), `and its payment a moment later is refunded too (${ev?.note})`)
+  r = await admin('GET', '/api/admin/founding-codes')
+  same([r.json?.stays, r.json?.codes.find(c => c.code === again)?.booking], [3, null], 'three stays, and the invitation it gave back can be used or turned off')
   r = await settings({ percentOff: 10, asks: 'Nothing at all, thank you.' })
   check(r.status === 200, `the settings change (${r.status})`)
   await sleep(KEPT)
   const kept = await view(a)
   same([kept.totalPesewas, kept.foundingAsks], [105602, 'A 10-minute call after your stay.'], 'a booking keeps its price and what we asked')
   const log = await one(`SELECT count(*)::int AS n FROM setting_change WHERE reason = $1 AND key LIKE 'founding:%'`, [REASON])
-  same(log.n, 2, 'making them and turning one off are in the history')
+  same(log.n, 3, 'making them, twice, and turning one off are in the history')
 }
 catch (err) {
   console.error(err)

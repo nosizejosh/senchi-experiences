@@ -1,5 +1,5 @@
 {
-  "id": "5bf30552-6a22-4e3f-8b28-cb5ac4332a21",
+  "id": "699682a2-9416-4f71-9a80-34d996a3a180",
   "prevId": "0abd3607-3465-4526-b417-83b4afdb7eb1",
   "version": "7",
   "dialect": "postgresql",
@@ -13690,6 +13690,12 @@
         "kind": {
           "name": "kind",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_on": {
+          "name": "event_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": true
         },
