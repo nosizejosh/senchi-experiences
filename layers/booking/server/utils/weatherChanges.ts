@@ -40,7 +40,8 @@ import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/u
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
   answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, whenWords,
-  type ChangeKind, type ChangeSummary
+  type ChangeKind, type ChangeSummary,
+  statusAfterChange
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
 import { bookingToken } from './bookingLink'
@@ -512,7 +513,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   const shares = b.split ? await moveShares(tx, b, c, total) : null
   const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - (total - b.inStayPesewas))) : 0
   const split = splitPayment(total - b.inStayPesewas, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
-  const status = (shares ? shares.paidInFull : paid - owedBack >= total) - b.inStayPesewas ? 'paid' : b.status === 'paid' ? 'confirmed' : b.status
+  const status = statusAfterChange({ status: b.status, sharesIn: shares ? shares.paidInFull : null, paidPesewas: paid, owedBackPesewas: owedBack, totalPesewas: total, inStayPesewas: b.inStayPesewas }) as typeof b.status
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
