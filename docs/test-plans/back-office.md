@@ -782,7 +782,7 @@ As the owner of the test host, on a laptop unless a test says otherwise.
 ### O2. Choose Dark · 3 min · backoffice
 **Steps:** Menu under your name → **Appearance** → **Dark**. Open Home, Bookings, one booking, Catalogue, Payouts and Settings.
 
-**Expected:** Each page turns dark at once: near-black page, darker cards, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
+**Expected:** Each page turns dark at once: near-black page, cards the same or slightly lighter with a thin border, light text, light orange main buttons with dark writing. Every badge, alert and field can be read.
 
 ### O3. It is remembered · 2 min · backoffice
 **Steps:** Reload the page. Sign out, sign in again and open Bookings.
@@ -803,4 +803,14 @@ As the owner of the test host, on a laptop unless a test says otherwise.
 **Steps:** Menu under your name → **Appearance** → **Light**.
 
 **Expected:** The back office is light again at once.
+
+### O7. A partner's pages · 3 min · backoffice
+**Steps:** Sign in as the owner of a partner organisation (not also a host). Menu under your name → **Appearance** → **Dark**. Open their pages: Home, Trips and Your money.
+
+**Expected:** Dark, with teal main buttons and every badge readable.
+
+### O8. Theme previews stay light · 4 min · sysadmin
+**Steps:** (sys-admin). Choose **Dark**, then open System → Themes and then one theme's editor.
+
+**Expected:** The page around is dark. Each theme's whole card stays in the guest's light colours, and its badges can be read.
 
