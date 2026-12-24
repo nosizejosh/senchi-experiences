@@ -197,6 +197,8 @@ try {
   check(asReader.json.flights === null && !/KL 5/.test(asReader.text), 'a reader with the link sees none, not even how many')
 
   console.log('== the organiser\'s planner starts from them')
+  // The flat was the first booking's that night: a night sold is gone everywhere a guest looks (#274, D314), so the planner would pick another
+  await remove(booked.code)
   ctx = await open()
   await ctx.addInitScript(([c, t]) => localStorage.setItem(`senchi:group:${c}`, t), [code, ama])
   page = await ctx.newPage()
@@ -248,8 +250,6 @@ try {
   await act(esi, { do: 'leave' })
   const left = (await db.query('SELECT count(*)::int AS n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND m.flights::text LIKE \'%590%\'', [code])).rows[0].n
   check(left === 0, 'leaving the plan removes the flights at once')
-  // The flat was the first booking's that night
-  await remove(booked.code)
   const groupBook = await admin('POST', '/api/bookings', { group: code, theme: 'stay-by-the-volta', date: DATE, guests: 4, nights: 1, stops: [STAY, { product: PICKUP, arrivals: [{ flight: 'KL 589', at: '08:10', day: 0, people: 1, childSeats: 0, bags: 2 }] }, { product: DROP, arrivals: [f({ day: 1, people: 1 })] }], idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.96.0.3', { 'x-group-member': ama })
   if (groupBook.json?.code) codes.add(groupBook.json.code)
   check(groupBook.status === 201 && groupBook.json.lines.some(l => l.arrival?.flight === 'KL 589'), `the organiser books the plan with its flights (got ${groupBook.status} ${groupBook.json?.statusMessage ?? ''})`)
