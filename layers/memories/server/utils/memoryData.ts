@@ -8,6 +8,7 @@ import { and, asc, count, desc, eq, inArray, isNull, max, notInArray, sql } from
 import { groupMember, groupPlan, memoryHeart, memoryItem, memoryKey, memoryMember, organization, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { GROUP_CODE, faceLetters } from '../../../groups/shared/utils/groupPlan'
+import { retentionOf } from '../../../booking/server/utils/retentionPeriods'
 import { ALBUM_COOKIE, ALBUM_KEY, MEMORY_KEY_HEADER, albumCookiePaths, albumState, clipLength, creditName } from '../../shared/utils/memories'
 
 /**
@@ -26,7 +27,7 @@ export const albumToday = (now = new Date()) => now.toISOString().slice(0, 10)
 export const albumNotFound = () => createError({ statusCode: 404, statusMessage: 'Not found' })
 export const albumNoKey = () => createError({ statusCode: 401, statusMessage: 'Unauthorized' })
 
-export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt' | 'surprise' | 'memoryRules'>
+export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt' | 'surprise' | 'memoryRules' | 'createdAt'>
 export interface AlbumMember {
   id: string
   role: 'organiser' | 'member'
@@ -45,8 +46,12 @@ export function keyOf(event: H3Event, opts: { cookie: boolean }): string | null 
   return ALBUM_KEY.test(cookie) ? cookie : null
 }
 
-/** The group behind a code, whatever its age (the album outlives D160's 60 days); null for no such plan */
-const albumGroupColumns = { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt, surprise: groupPlan.surprise, memoryRules: groupPlan.memoryRules }
+/** The group behind a code, whatever its age (the album outlives D160's days); null for no such plan */
+const albumGroupColumns = { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt, surprise: groupPlan.surprise, memoryRules: groupPlan.memoryRules, createdAt: groupPlan.createdAt }
+
+/** Where a group's album is today, kept the months in force when the plan was shared (#664, D282) */
+export const albumStateOf = async (g: Pick<AlbumGroup, 'onDate' | 'endsOn' | 'createdAt'>) =>
+  albumState(g.onDate, g.endsOn, albumToday(), (await retentionOf(g.createdAt)).albumMonths)
 
 /** The group behind an album's plan id (an invite's, D258) */
 export async function albumGroupById(id: string): Promise<AlbumGroup | null> {
@@ -98,7 +103,7 @@ export async function requireAlbum(event: H3Event, opts: { write?: boolean } = {
     .where(and(eq(memoryKey.keyHash, hashAlbumKey(key)), eq(groupPlan.code, code))).limit(1)
   // Leaving the plan ends the album too (D240): only people on the trip see it
   if (!row || row.leftAt) throw albumNotFound()
-  const state = albumState(row.g.onDate, row.g.endsOn, albumToday())
+  const state = await albumStateOf(row.g)
   if (state.state !== 'open') throw albumNotFound()
   // The group's role while the plan keeps it (an organiser made later counts); the copy taken at issue after that.
   // The guest of honour is never an organiser (D258)

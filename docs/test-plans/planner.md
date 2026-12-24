@@ -1952,7 +1952,7 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 
 ## AL. Who a stay suits, set in the back office (#208)
 
-A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast**: Senchi's own flats are published with estimated rates, so saving them is refused until their rates are in writing (#618). Put the room back as each test says, so other sections keep their results.
+A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast** unless a test names another product. Put the room back as each test says, so other sections keep their results.
 
 ### AL1. What the riverside room suits · 3 min · backoffice
 **Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
@@ -2004,6 +2004,14 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 
 **Expected:** Nothing listed: `senchi-retreat` belongs to Senchi Retreat's own flats, a different supplier. Typing it anyway and saving is accepted, but the planner never puts the room together with the flats.
 
+### AL11. Senchi's own flat, still at an estimated rate, can be edited · 4 min · backoffice
+**Steps:**
+1. Catalogue → Products → **F2, a flat for two**. **This rate is an estimate** is on. Add " Garden view." to the end of its description and press **Save**. Reload.
+2. Set the markup to 20 and press **Save**. Reload.
+3. Untick **Partner's terms are on file** and press **Save**. Reload, then take " Garden view." out again and save.
+
+**Expected:** 1: "Saved"; after the reload the words are there and it still says **Published**. 2: "Not ready to publish", with "The rate is still marked as an estimate"; the markup reloads as 15. 3: "Not ready to publish", with "The partner's terms are not on file"; the box reloads ticked. Taking the words out saves.
+
 ## AM. System → Planner: the day's rules as settings (#661, D275)
 
 Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island cruise of 5 hours, the riverside lunch with no length of its own). Saving needs two-step sign-in. Put every setting back at the end (AM9): every other section expects the defaults.
@@ -2011,7 +2019,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas and first days** (10 cards; Tuesday, Friday, Friday, Saturday). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** four cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups** (45 minutes, 4, 8, 40) and **Ideas** (10 cards). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**
@@ -2036,17 +2044,17 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 
 ### AM5. An occasion's first day · 3 min · guest
 **Steps:**
-1. Set **A business trip starts on** to Thursday (reason "AM5").
+1. In **System → Themes**, Edit **Business trip**, open **Status**, set **Plans start on** to Thursday, then **Review and publish**.
 2. Open `/plan/business-trip` in a private window (no plan saved on the phone).
 
-**Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday".
+**Expected:** the boarding pass's date is a **Thursday**, three to nine days from today; the "Which day?" tiles say "This Thursday" and "Next Thursday". Then set **Plans start on** back to Tuesday and publish; the change is in the theme's own versions, not in System → Planner's History.
 
 ### AM6. Arrivals and bags a pick-up takes · 6 min · guest
 **Steps:**
 1. Set **Arrivals one pick-up takes** to 2 and **Big bags one arrival can bring** to 5 (reason "AM6").
 2. Plan Diaspora homecoming with its airport pick-up for 4 (the airport pick-ups section's set-up), add a second arrival, then try a third; on one arrival press **+** on big bags past 5.
 
-**Expected:** the third arrival is refused: "That's 2 arrivals, the most one pick-up takes. Use Ask a person at the top for more."; big bags stop at **5**.
+**Expected:** the third arrival is refused: "That's 2 flights, the most one pick-up takes. Use Ask a person at the top for more."; big bags stop at **5**.
 
 ### AM7. Travel estimates on the near-you page · 4 min · guest
 **Steps:**
@@ -2064,6 +2072,6 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 **Expected:** the booked trip's card still says pick-up 07:00 and home 18:30; the new plan says "About 150 minutes on the Akosombo road" and home at 19:30.
 
 ### AM9. Put them back · 2 min · sysadmin
-**Steps:** Set every setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
+**Steps:** Set every System → Planner setting changed in AM2 to AM8 back to its default, with the reason "Back to defaults".
 
 **Expected:** each card says "Nothing changed" at the defaults, and History lists every change with its reason.

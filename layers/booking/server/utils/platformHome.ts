@@ -54,7 +54,7 @@ export async function homeForPlatform(q: { from: string, to: string, period: Hom
   const [now, was, payments, paymentsBefore, margin, marginBefore, due, attention, latest] = await Promise.all([
     made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
     margins(q.from, q.to), margins(before.from, before.to),
-    db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${payout.amountPesewas}), 0)::int` })
+    db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${payout.amountPesewas} - ${payout.withheldPesewas} - ${payout.splitPesewas}), 0)::int` })
       .from(payout).where(inArray(payout.status, OWED)),
     db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${moneyAttention.amountPesewas}), 0)::int` })
       .from(moneyAttention).where(eq(moneyAttention.status, 'open')),

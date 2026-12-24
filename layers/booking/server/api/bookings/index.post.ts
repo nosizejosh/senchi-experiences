@@ -5,6 +5,7 @@ import { PLAN_REQUEST_HELP } from '../../../../catalogue/server/utils/planQuote'
 import { BookingError, submitBody, submitBooking } from '../../utils/submitBooking'
 import { bookingView } from '../../utils/bookingView'
 import { bookingToken } from '../../utils/bookingLink'
+import { linkKeep } from '../../utils/retentionPeriods'
 import { loadGroup, memberOf } from '../../../../groups/server/utils/groupData'
 
 /**
@@ -67,7 +68,7 @@ export default defineEventHandler(async (event) => {
     const view = (await bookingView(r.bookingId))!
     setHeader(event, 'cache-control', 'no-store')
     setResponseStatus(event, r.created ? 201 : 200)
-    return { ...view, token: bookingToken(r.bookingId, view.date), priceChanged: r.priceChanged, promo: r.promo ?? (view.promoCode ? { code: view.promoCode, applied: true, discountPesewas: view.discountPesewas, message: null } : null) }
+    return { ...view, token: bookingToken(r.bookingId, view.date, await linkKeep()), priceChanged: r.priceChanged, promo: r.promo ?? (view.promoCode ? { code: view.promoCode, applied: true, discountPesewas: view.discountPesewas, message: null } : null) }
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

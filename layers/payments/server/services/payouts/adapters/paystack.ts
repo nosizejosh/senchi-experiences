@@ -67,6 +67,27 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     return { recipientCode: data.data.recipient_code }
   }
 
+  /**
+   * POST /subaccount (#67, D290). `percentage_charge` is the main account's
+   * share when a payment names only the subaccount; ours always send flat
+   * shares, so it is 99: a payment that forgot them would keep nearly everything here.
+   */
+  async function createSubaccount(input: CreateRecipientInput & { businessName: string }): Promise<{ subaccountCode: string }> {
+    if (!opts.secretKey) throw new Error('Paystack secret key not configured')
+    const data = await $fetch<{ status: boolean, message?: string, data?: { subaccount_code?: string } }>(api('/subaccount'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
+      body: {
+        business_name: input.businessName.slice(0, 100),
+        settlement_bank: BANK_CODES[input.network] ?? input.network,
+        account_number: normalizePaystackPhone(input.phone, input.country),
+        percentage_charge: 99
+      }
+    })
+    if (!data.status || !data.data?.subaccount_code) throw new Error(data.message ?? 'Paystack createSubaccount failed')
+    return { subaccountCode: data.data.subaccount_code }
+  }
+
   async function disburse(input: DisburseInput): Promise<DisburseResult> {
     assertPositiveInteger(input.amountPesewas)
     if (!opts.secretKey) {
@@ -172,5 +193,5 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     }
   }
 
-  return { generateReference: paystackReference, createRecipient, disburse, finalizeOtp, resendOtp, verify }
+  return { generateReference: paystackReference, createRecipient, createSubaccount, disburse, finalizeOtp, resendOtp, verify }
 }

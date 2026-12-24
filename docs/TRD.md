@@ -191,7 +191,7 @@ Organisations carry kind flags: `is_platform` (82Brands; created by the bootstra
 - The baseline in `docs/code/16-security-baseline.md` (D27): server-side authorisation on every route, server-refused restricted pages, no secrets through any API, a fail-closed organisation context, security headers, and smoke checks for each.
 - Dependabot and `npm audit` in CI; Nuxt security releases applied within a week.
 
-**Data protection.** Guest data is name, phone, optional email, party size, dates and requests. Consents are stored with date and wording version. A privacy page sets out use and retention: booking records kept as long as tax rules require, with personal fields removed after 24 months unless the guest books again (proposed; confirm with the accountant). Admin can export or delete a guest's data. Reports and Money OS get totals only. Hosting is in the EU (London for the database), which the Data Protection Commission registration should state.
+**Data protection.** Guest data is name, phone, optional email, party size, dates and requests. Consents are stored with date and wording version. A privacy page sets out use and retention: booking records kept as long as tax rules require, with personal fields removed after 24 months (a setting, D282) unless the guest books again (proposed; confirm with the accountant). Admin can export or delete a guest's data. Reports and Money OS get totals only. Hosting is in the EU (London for the database), which the Data Protection Commission registration should state.
 
 ## Hosting, environments, monitoring and running costs
 
@@ -312,7 +312,7 @@ Built in #279 to #282. Test Lab is platform work, not tenant work: its tables ha
 | `test_evidence` | A screenshot: tester, report, type, bytes (D65) |
 
 - **Access:** `requireTester()` (an active `tester` row and two-step sign-in on) for `/api/lab/*` and `/lab`; `requireSysAdmin()` for `/api/admin/lab/*` and System → Test Lab. A tester reads only their own reports, assignments and pay. Signed-in testers with no organisation land on `/lab`.
-- **Evidence (D65):** screenshots shrunk on the phone (1,280 px, 700 KB at most) in `test_evidence` in Postgres, served by `GET /api/lab/evidence/:id` to the tester who sent them and sys-admins only, deleted 60 days after review; recording links must be https.
+- **Evidence (D65):** screenshots shrunk on the phone (1,280 px, 700 KB at most) in `test_evidence` in Postgres, served by `GET /api/lab/evidence/:id` to the tester who sent them and sys-admins only, deleted 60 days after review by default (D282); recording links must be https.
 - **GitHub:** accepting a failure calls GitHub's REST API with `NUXT_GITHUB_ISSUES_TOKEN` (fine-grained, this repository only, Issues read and write) and `NUXT_GITHUB_REPO`; labels `bug` and `tester-report`. The token never reaches the browser. Without the token, reports are accepted with no issue or linked to an open one by number.
 - **Pay:** rates, caps and the bonus are configuration in System → Test Lab, stored in pesewas; the payout list is computed from accepted reports, never typed.
 - **Build stamp:** `GET /api/health` returns `version` and `commit` (#278), which the report form reads.

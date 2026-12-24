@@ -24,6 +24,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -189,7 +190,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
     // Told once: only a channel that failed is tried again on the next run (the ledger keeps the rest)
     const sent = Object.values(r.weather_told ?? {})
     if (w.over && !r.weather_kept_at && !r.move_asked_at && (!sent.length || sent.includes('failed'))) {
-      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`
+      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
       const msg = weatherWarning({
         label: r.label,
         day: shortDay(r.on_date),
@@ -420,7 +421,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
   const out: string[] = []
   for (const r of rows) {
     // After a yes the line's start is already the new departure, so a yes names only that
-    const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`
+    const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({
       label: r.label,
       day: shortDay(r.on_date),

@@ -1,0 +1,82 @@
+/**
+ * A business's application to sell on the platform (#68, D291): its fields,
+ * what is missing before it can be sent, and what each state means to the
+ * person reading. Pure; the server checks the same things the page does.
+ */
+export type ApplicationStatus = 'draft' | 'submitted' | 'changes' | 'approved' | 'declined'
+
+/** A host runs its own place and guests; a creator (#138, D292) guides, cooks or makes, and sells through a host as its partner */
+export type ApplicationKind = 'host' | 'creator'
+
+export interface ApplicationFields {
+  kind: ApplicationKind
+  businessType: 'person' | 'registered' | null
+  registrationNumber: string | null
+  about: string | null
+  area: string | null
+  contactName: string | null
+  contactPhone: string | null
+  licence: 'have' | 'applied' | 'none' | null
+  licenceFileId: string | null
+}
+
+export const APPLICATION_LIMITS = { registrationNumber: 40, about: 1000, area: 120, contactName: 100, contactPhone: 20 } as const
+/** Fewer words than this say too little for 82Brands to decide on */
+export const ABOUT_MIN = 40
+
+/** Files, archived ones included, a business may keep until it is approved: its licence, and a few more tries */
+export const APPLICANT_FILES_MAX = 10
+
+/** The business may edit and send it only in these states */
+export const canEditApplication = (s: ApplicationStatus) => s === 'draft' || s === 'changes'
+
+const phoneOk = (p: string) => /^\+?\d{9,15}$/.test(p.replace(/[\s().-]/g, ''))
+
+/** What is still missing, one line per field, in the form's order; empty when it can be sent */
+export function applicationProblems(a: ApplicationFields): { field: keyof ApplicationFields, message: string }[] {
+  const out: { field: keyof ApplicationFields, message: string }[] = []
+  const need = (field: keyof ApplicationFields, ok: unknown, message: string) => {
+    if (!ok) out.push({ field, message })
+  }
+  need('about', (a.about?.trim().length ?? 0) >= ABOUT_MIN, `Say what you'd like to sell, in at least ${ABOUT_MIN} characters.`)
+  need('area', (a.area?.trim().length ?? 0) >= 2, 'Say where: the town and region.')
+  need('businessType', a.businessType, 'Say whether you\'re a registered business.')
+  if (a.businessType === 'registered') need('registrationNumber', a.registrationNumber?.trim(), 'Give the business\'s registration number.')
+  need('licence', a.licence, 'Say whether you have a Ghana Tourism Authority licence.')
+  if (a.licence === 'have') need('licenceFileId', a.licenceFileId, 'Choose the licence from your Files.')
+  need('contactName', (a.contactName?.trim().length ?? 0) >= 2, 'Say who we should talk to.')
+  need('contactPhone', a.contactPhone && phoneOk(a.contactPhone), 'Give a phone number we can ring.')
+  return out
+}
+
+/** What each state says to the business */
+export const APPLICATION_WORDS: Record<ApplicationStatus, { label: string, title: string, text: string, color: 'neutral' | 'info' | 'warning' | 'success' | 'error' }> = {
+  draft: { label: 'Not sent yet', title: 'Tell us about your business', text: 'Fill in your application and send it. 82Brands reads every one before a business can sell.', color: 'neutral' },
+  submitted: { label: 'With 82Brands', title: 'We\'re reading your application', text: 'We\'ll email your owners and admins when we\'ve decided. You can\'t change it while we read it.', color: 'info' },
+  changes: { label: 'Needs a change', title: 'We need something more', text: 'Read our note, change your application and send it again.', color: 'warning' },
+  approved: { label: 'Approved', title: 'You\'re a host', text: 'Your Catalogue is open. Add what you sell, then publish it.', color: 'success' },
+  declined: { label: 'Declined', title: 'We can\'t take this on', text: 'Our note says why. Write to us if something has changed: we can open it again.', color: 'error' }
+}
+
+/** The same, for a guide, cook or maker (#138) */
+const CREATOR_WORDS: Partial<typeof APPLICATION_WORDS> = {
+  draft: { ...APPLICATION_WORDS.draft, title: 'Tell us about what you do', text: 'Fill in your application and send it. 82Brands reads every one before anyone can sell.' },
+  approved: { label: 'Approved', title: 'You\'re a partner', text: 'Open Your experiences, write your first one and send it to your host.', color: 'success' }
+}
+export const applicationWords = (kind: ApplicationKind, status: ApplicationStatus) => (kind === 'creator' ? CREATOR_WORDS[status] : undefined) ?? APPLICATION_WORDS[status]
+
+export const KIND_WORDS = {
+  host: { label: 'My own place or business', text: 'I run it and look after my own guests: a stay, a farm, a boat company.' },
+  creator: { label: 'What I guide, cook or make', text: 'A host sells it with their stays and trips, and I\'m paid for each one.' }
+} as const
+
+export const LICENCE_WORDS = { have: 'Has one', applied: 'Applied, waiting', none: 'None' } as const
+export const BUSINESS_WORDS = { person: 'A person, not registered', registered: 'A registered business' } as const
+
+/** What 82Brands confirms before it approves; every one is needed, and each is kept in the audit log */
+export const APPROVAL_CHECKS = [
+  { key: 'identity', host: 'I spoke to the contact and know who runs this business', creator: 'I spoke to them and saw their ID' },
+  { key: 'licence', host: 'It holds the licences it needs for what it wants to sell, or needs none', creator: 'They hold the licences they need for what they want to sell, or need none' },
+  { key: 'agreement', host: 'It has signed our agreement, which says how and when we pay it', creator: 'They\'ve signed our partner agreement' }
+] as const
+export type ApprovalCheck = typeof APPROVAL_CHECKS[number]['key']

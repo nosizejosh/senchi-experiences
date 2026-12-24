@@ -24,7 +24,7 @@ const sections = computed(() => {
     { key: 'partners', title: 'Waiting on a partner', icon: 'i-lucide-hourglass', empty: 'No stop is waiting for a partner.', items: t.partners },
     { key: 'quoteRequests', title: 'Quote requests', icon: 'i-lucide-file-question', empty: 'No one is waiting for a quote.', items: t.quoteRequests },
     { key: 'quotesOut', title: 'Quotes out', icon: 'i-lucide-file-signature', empty: 'No quote is waiting to be paid.', items: t.quotesOut },
-    { key: 'balances', title: 'Balances due this week', icon: 'i-lucide-wallet', empty: 'No balance falls due this week.', items: t.balances },
+    { key: 'balances', title: 'Balances coming due', icon: 'i-lucide-wallet', empty: 'No balance is coming due.', items: t.balances },
     { key: 'holds', title: 'Paying now', icon: 'i-lucide-timer', empty: 'No one is at checkout.', items: t.holds },
     { key: 'trips', title: 'Today and tomorrow', icon: 'i-lucide-calendar-days', empty: 'No trips today or tomorrow.', items: t.trips }
   ] as Array<{ key: string, title: string, icon: string, empty: string, items: TodayItem[] }>

@@ -4,8 +4,7 @@ import { memoryInvite, memoryMember, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { albumState } from '../../shared/utils/memories'
-import { INVITE_TOKEN, addPhoneKey, albumGroupById, albumNotFound, albumToday, hashInviteToken, newAlbumKey, setAlbumCookies, type AlbumGroup } from './memoryData'
+import { INVITE_TOKEN, addPhoneKey, albumGroupById, albumNotFound, albumStateOf, hashInviteToken, newAlbumKey, setAlbumCookies, type AlbumGroup } from './memoryData'
 
 /**
  * The guest of honour's invite to the album (#588, D258), from their side.
@@ -31,7 +30,7 @@ function guard(event: H3Event): string {
 async function openFor(groupId: string): Promise<{ g: AlbumGroup, keptUntil: string } | null> {
   const g = await albumGroupById(groupId)
   if (!g?.surprise?.forName) return null
-  const state = albumState(g.onDate, g.endsOn, albumToday())
+  const state = await albumStateOf(g)
   return state.state === 'open' ? { g, keptUntil: state.keptUntil } : null
 }
 

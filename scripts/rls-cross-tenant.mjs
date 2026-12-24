@@ -222,6 +222,11 @@ try {
        VALUES ($1, $2, $3, $4, 'delivered', 'X', 'x', current_date, 1, 500, 500)`,
       [id(), org, po, lineOf[pid]]
     )
+    // Its share at checkout, counted on that payout (#67, D290)
+    const pay = (await client.query(`SELECT id FROM payment WHERE organization_id = $1 LIMIT 1`, [org])).rows[0]?.id
+    const share = id()
+    await client.query(`INSERT INTO payment_split (id, organization_id, payment_id, booking_line_id, partner_organization_id, subaccount_ref, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, 'ACCT_RLS', 100, 'settled')`, [share, org, pay, lineOf[pid], P])
+    await client.query(`INSERT INTO payout_credit (id, organization_id, payout_id, payment_split_id, amount_pesewas) VALUES ($1, $2, $3, $4, 100)`, [id(), org, po, share])
   }
 
   // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
@@ -242,7 +247,15 @@ try {
     await client.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES ($1, $2, $3, 1000, current_date, 'RLS-REF')`, [id(), org, bid])
     // A company's booking link (#585, D256): each host's own
     await client.query(`INSERT INTO company_link (id, organization_id, account_id, token_hash, expires_on) VALUES ($1, $2, $3, $4, current_date + 30)`, [id(), org, acct, `rls-${id()}`])
+    // Taps on Plan it with your group (#320, D293): each host's own
+    await client.query(`INSERT INTO group_share_tap (id, organization_id, on_date, theme_slug, count) VALUES ($1, $2, current_date, 'rls-check', 1)`, [id(), org])
   }
+
+  // A business's own application (#68, D291): its members only
+  for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
+
+  // A partner's listings (#138, D292): both for the partner, only the sent one for the host
+  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [id(), A, P, partnershipAP, status])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -253,6 +266,8 @@ try {
 
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
+    ['org_application', 1, 1, 0, 0],
+    ['partner_listing', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],
@@ -287,6 +302,8 @@ try {
     // The host's payouts: the partner has no login yet (#64), so it sees none
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],
+    ['payment_split', 1, 1, 0, 0],
+    ['payout_credit', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
@@ -304,6 +321,8 @@ try {
     // WhatsApp (#43, #61, D299, D302): the server's alone; hosts read chats through its own routes
     ['message_log', 0, 0, 0, 0],
     ['whatsapp_chat', 0, 0, 0, 0]
+    // Taps on Plan it with your group: each host's own counts (#320)
+    ['group_share_tap', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

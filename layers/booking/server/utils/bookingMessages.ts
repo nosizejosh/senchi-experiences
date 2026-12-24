@@ -8,7 +8,9 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingMessage, bookingSms, messageKindFor, type BookingMessageKind } from '../../shared/utils/bookingMessage'
-import { bookingToken } from './bookingLink'
+import { owedBackPesewas } from './changesOwedBack'
+import { bookingToken, linkDay } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { bookingView } from './bookingView'
 import { BookingError } from './submitBooking'
 import { sendTemplate } from '~~/server/utils/messageLog'
@@ -53,7 +55,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
-    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`,
+    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,
     firstName: b.contactName.split(' ')[0] || b.contactName,
     occasion: named?.name ?? b.themeSlug,
@@ -66,7 +68,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     balanceDueDate: b.balanceDueDate,
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
-    netPaidPesewas: bookingMoney(payments, refunds).netPesewas
+    netPaidPesewas: bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
   }
 
   // One send at a time per booking and kind: two taps or two tabs wait here, and the second finds the first in the history

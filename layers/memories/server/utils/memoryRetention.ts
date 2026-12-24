@@ -3,7 +3,9 @@ import { groupMember, groupPlan, memoryInvite, memoryItem, memoryMember, memoryR
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
-import { memoryKeptUntil } from '../../../booking/shared/utils/retention'
+import { eraAt } from '../../../shared/shared/utils/ruleSettings'
+import { memoryKeptUntil, retentionCutoff } from '../../../booking/shared/utils/retention'
+import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
 import { anniversaryOf, anniversaryText } from '../../shared/utils/memories'
 import { destroyMemory } from './destroyMemory'
 import { memoryStorage } from './memoryStore'
@@ -17,22 +19,23 @@ import { memoryStorage } from './memoryStore'
 export const MEMORY_RETENTION_QUEUE = 'memories.retention'
 export const MEMORY_ANNIVERSARY_QUEUE = 'memories.anniversary'
 
-/** Every album past its 13 months ends more than 393 days after its trip; each is then checked exactly (month ends differ) */
-export const albumsFrom = (today: string) => new Date(Date.parse(`${today}T00:00:00Z`) - 380 * 86_400_000).toISOString().slice(0, 10)
 
 /**
- * Every album 13 months past its trip's last day (D210): each item through
+ * Every album past its months after the trip's last day (13 by default, the
+ * ones in force when the plan was shared, D210, #664): each item through
  * destroyMemory() (both stored copies, then the row), then the album's keys
  * and reminders. The plan stays (D160 already emptied it of people). One
- * day short of the 13 months, nothing goes. An item whose store refuses is
+ * day short, nothing goes. An item whose store refuses is
  * left for the next night; one album's trouble never stops the others.
  */
 export async function runMemoryRetention(today = new Date().toISOString().slice(0, 10)) {
   const db = getAdminDB()
-  const candidates = await db.selectDistinct({ id: groupPlan.id, endsOn: groupPlan.endsOn }).from(groupPlan)
+  const eras = await retentionEras()
+  // Every album that could be past its day, by the shortest months there have been; each is then checked exactly (month ends differ)
+  const candidates = await db.selectDistinct({ id: groupPlan.id, endsOn: groupPlan.endsOn, createdAt: groupPlan.createdAt }).from(groupPlan)
     .innerJoin(memoryMember, eq(memoryMember.groupId, groupPlan.id))
-    .where(lte(groupPlan.endsOn, albumsFrom(today)))
-  const ended = candidates.filter(g => today > memoryKeptUntil(g.endsOn))
+    .where(lte(groupPlan.endsOn, retentionCutoff(today, Math.min(...eras.map(e => e.rules.albumMonths)))))
+  const ended = candidates.filter(g => today > memoryKeptUntil(g.endsOn, eraAt(eras, g.createdAt).albumMonths))
   let items = 0
   let failed = 0
   const storage = ended.length ? await memoryStorage() : null

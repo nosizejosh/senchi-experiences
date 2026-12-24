@@ -18,7 +18,8 @@ export const isConciergeProvider = (p: unknown): p is ConciergeProvider => typeo
 /**
  * The limits as built (D237, D251): System → Concierge's defaults (#665, D277,
  * `conciergeRules.ts`), which the server reads; the blind model test runs on
- * these. `messagesPerMinute` stays fixed (abuse); `keepDays` goes with #664.
+ * these. `messagesPerMinute` stays fixed (abuse). How long a
+ * conversation is kept is System → Guests and data's (#664).
  */
 export const CONCIERGE_LIMITS = {
   /** Guest messages in one conversation */
@@ -39,8 +40,6 @@ export const CONCIERGE_LIMITS = {
   maxOutputTokens: 500,
   /** Seconds before a turn gives up and the planner answers instead */
   timeoutSeconds: 20,
-  /** Days a conversation is kept after its last message */
-  keepDays: 30,
   /** Days one availability look covers at most (the public API's own limit) */
   availabilityDays: 14
 } as const

@@ -182,6 +182,23 @@ export function shareInvoice(o: { sharePesewas: number, totalPesewas: number, ta
 /** The words an invoice for a company's share carries (#614, D253): whose share it is, and that team members' own extras are not on it */
 export const shareNote = (company: string) => `${company}'s share of the team's trip. Beyond the allowances: the organiser's own choices, places not named yet and people without a share of their own. Team members pay their own choices beyond the allowance themselves; those are not on this invoice.`
 
+/**
+ * A cancellation charge as an invoice (#632, D287): one line for what the
+ * booking's own terms keep, with each tax in the trip's price in proportion
+ * to it, as the monthly totals count the taxes in money that is kept (D215).
+ */
+export function chargeInvoice(o: { chargePesewas: number, totalPesewas: number, taxes: InvoiceTax[], cancelledOn: string, tripDate: string, daysBefore: number }) {
+  const taxes = o.taxes.map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: o.totalPesewas > 0 ? Math.round(t.amountPesewas * o.chargePesewas / o.totalPesewas) : 0 }))
+  const netPesewas = o.chargePesewas - taxes.reduce((x, t) => x + t.amountPesewas, 0)
+  return {
+    lines: [{ label: 'Cancellation charge', date: o.cancelledOn, units: null, unitLabel: null, amountPesewas: o.chargePesewas, netPesewas, taxes }],
+    totalPesewas: o.chargePesewas,
+    netPesewas,
+    taxes,
+    note: `The trip on ${o.tripDate} was cancelled on ${o.cancelledOn}, ${o.daysBefore === 1 ? '1 day' : `${o.daysBefore} days`} before it. This is what its cancellation terms keep; nothing else is due for it.`
+  }
+}
+
 export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
 
 /** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
@@ -322,12 +339,12 @@ export const INVOICE_RESEND_MINUTES = 10
  * due on credit), and the pay link while money is left. Never the guest's
  * name or contact. Plain text; the PDF goes as an attachment.
  */
-export function invoiceEmail(i: { number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null }) {
+export function invoiceEmail(i: { number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null, /** The charge of a cancelled booking on credit (#632) */ cancellation?: boolean }) {
   const gh = (p: number) => `GH₵${grouped(p)}`
   const text = [
     `Hello ${i.company},`,
     '',
-    `Attached is invoice ${i.number} for booking ${i.code}: ${i.occasion} on ${i.date}.`,
+    `Attached is invoice ${i.number} for ${i.cancellation ? 'the cancellation charge of ' : ''}booking ${i.code}: ${i.occasion} on ${i.date}.`,
     '',
     `Total: ${gh(i.totalPesewas)}.`,
     i.leftPesewas > 0 ? `Left to pay: ${gh(i.leftPesewas)}${i.dueOn ? `, due by ${i.dueOn}` : ''}.` : 'It is paid in full. Thank you.',
