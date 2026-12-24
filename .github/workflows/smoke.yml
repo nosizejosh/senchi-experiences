@@ -1634,6 +1634,17 @@ jobs:
           fi
           echo "No guest contact details in the server log."
 
+      - name: No email addresses in the audit log (#729)
+        if: ${{ !cancelled() }}
+        run: |
+          # Security baseline rule 7. Every check above signs people up, in and out, and wrong; a setting's key may hold "@<host id>"
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]'")
+          echo "audit rows with an email address: $n"
+          if [ "$n" != 0 ]; then
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select action, target_type, count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
+            exit 1
+          fi
+
       - name: Server log
         if: always()
         run: tail -100 server.log || echo 'no server log (server never started)'
