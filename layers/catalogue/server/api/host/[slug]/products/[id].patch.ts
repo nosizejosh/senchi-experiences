@@ -10,8 +10,9 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
 
 /**
  * PATCH /api/host/:slug/products/:id — edit a product (#28). The guest
- * price is always recomputed here from the rate and markup
- * (guestPricePesewas, shared/utils/pricing.ts); the request can't set it.
+ * price is only ever worked out here from the rate and markup
+ * (guestPricePesewas, shared/utils/pricing.ts), when either changes (D327);
+ * the request can't set it.
  * Ticking "tested" records today's date and who ticked it. Publishing is
  * refused with reasons until every check passes; the database enforces the
  * same rule. Saving one already on sale is refused only for what the save

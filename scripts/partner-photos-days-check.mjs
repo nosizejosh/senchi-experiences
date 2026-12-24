@@ -6,7 +6,7 @@
  * photos
  * - only photos, told by their bytes; small, cut-off and huge ones refused;
  *   signed out, a member, a sys-admin and another partner can't upload;
- * - what is kept is drawn again at three widths, upright, with nothing hidden;
+ * - what is kept is drawn again at four widths, upright, with nothing hidden;
  * - a pasted link, another listing's photo and a made-up address are refused;
  * - before it is on sale only the partner, the host it was sent to and
  *   sys-admins see it; guests once the product is on sale, and not after;
@@ -151,12 +151,12 @@ try {
   check(bad.join() === '415,415,415,422,422,422,413', `an SVG by either name, a PDF, a cut-off photo, 144 megapixels, 700 pixels wide, 11 MB: all refused (${bad})`)
   check(!(await q(`SELECT 1 FROM product_photo WHERE listing_id = $1`, [id])).length, 'and none of them kept')
 
-  console.log('== drawn again: upright, three widths, nothing hidden')
+  console.log('== drawn again: upright, four widths, nothing hidden')
   const add = async bytes => (await (await send(ama, up, bytes, '../../x.svg', 'image/svg+xml')).json()).src
   const first = await add(phone)
   const second = await add(await plain(1000, 700, '#228822'))
   const spare = await add(await plain(1000, 700, '#882288'))
-  check(/^\/api\/photos\/[0-9a-f-]{36}\/1600\.webp$/.test(first) && kept(first).join() === '1600.webp,480.webp,960.webp', `kept at three widths, whatever its name says (${first} ${kept(first)})`)
+  check(/^\/api\/photos\/[0-9a-f-]{36}\/1600\.webp$/.test(first) && kept(first).join() === '1080.webp,1600.webp,480.webp,750.webp', `kept at four widths, whatever its name says (${first} ${kept(first)})`)
   const got = await ama.raw(first)
   const bytes = Buffer.from(await got.arrayBuffer())
   const m = await sharp(bytes).metadata()
@@ -204,7 +204,7 @@ try {
   console.log('== on sale: guests see it')
   const product = `/api/host/senchi/products/${productId}`
   r = await admin('PATCH', product, { tested: true, termsOnFile: true, status: 'published' })
-  const shown = await fetch(H + first.replace('1600', '960'))
+  const shown = await fetch(H + first.replace('1600', '750'))
   check(r.status === 200 && shown.status === 200 && shown.headers.get('cache-control') === 'public, max-age=3600' && await seen(null, spare) === 404, `published: anyone gets it, kept an hour, and one not on it stays private (${r.status} ${shown.status} ${shown.headers.get('cache-control')})`)
   const again = await fetch(H + first, { headers: { 'if-none-match': (await fetch(H + first)).headers.get('etag') } })
   check(again.status === 304 && await seen(null, first.replace('1600', '1601')) === 404 && await seen(null, first.replace('.webp', '.jpg')) === 404, `not sent twice, and only the widths we keep (${again.status})`)
@@ -242,11 +242,11 @@ try {
 
   console.log('== the nightly job: what nothing names goes, and only that')
   const all = [first, second, spare, third, theirs]
-  check(await job('catalogue.photo-sweep') === 'completed' && all.every(x => kept(x).length === 3), 'nothing goes on the day it was uploaded')
+  check(await job('catalogue.photo-sweep') === 'completed' && all.every(x => kept(x).length === 4), 'nothing goes on the day it was uploaded')
   await q(`UPDATE product_photo SET created_at = now() - interval '2 days' WHERE partner_organization_id = ANY($1)`, [orgs])
   await esi.call('PUT', `${other.base}/listings/${others}`, { ...listing, name: 'Days check other', photos: [{ src: theirs, alt: 'Still being written' }] })
   await job('catalogue.photo-sweep')
-  check(all.map(x => kept(x).length).join() === '3,0,0,3,3', `on sale and in a draft: kept; replaced and never saved: destroyed (${all.map(x => kept(x).length)})`)
+  check(all.map(x => kept(x).length).join() === '4,0,0,4,4', `on sale and in a draft: kept; replaced and never saved: destroyed (${all.map(x => kept(x).length)})`)
   check((await q(`SELECT 1 FROM product_photo WHERE partner_organization_id = ANY($1)`, [orgs])).length === 3, 'and their records with them')
   check((await ama.call('PUT', c, { ...d, photos: [{ src: second, alt: 'Gone now' }] })).status !== 200, 'a destroyed one can\'t be put back')
   await esi.call('DELETE', `${other.base}/listings/${others}`)
@@ -297,6 +297,32 @@ try {
   check(JSON.stringify(await line()) === before, 'the booking\'s line hasn\'t changed at all: its day, time, price and status')
   check(r.json.booked.some(b => b.date === SUN && b.time === '06:00' && b.places === 2 && b.closed) && !r.text.includes('Days check guest') && !r.text.includes(booked), 'the partner sees it listed, in numbers, with no guest')
   check(await told() === t0 + 1, 'the host\'s owners and admins are told once')
+
+  console.log('== further ahead than departures are made, and a group\'s paid quote (which takes no places)')
+  // 28 weeks on: past the 120 days slots are made for, so the booking makes its own
+  const FAR = plus(SAT, 196)
+  const farCode = await book(FAR)
+  const farSlots = async () => (await slots(FAR)).map(s => `${s.start_time} ${s.closed ? 'closed' : 'open'} ${s.booked}`).join()
+  check(await farSlots() === '06:30 open 2,07:00 open 0', `a Saturday far ahead booked at 06:30 (${await farSlots()})`)
+  v = (await ama.call('GET', days)).json
+  r = await ama.call('PUT', days, { version: v.version, rules: v.rules.map(x => ({ id: x.id, days: x.days, times: x.times.includes('06:30') ? ['09:00'] : x.times })) })
+  check(r.status === 200 && r.json.kept === 2 && /^06:30 closed 2/.test(await farSlots()) && !/07:00/.test(await farSlots()), `its times change: that departure is kept and closed to anyone new, the empty one goes (${r.json?.kept}, ${await farSlots()})`)
+  const quoted = await admin('POST', '/api/bookings', { theme: THEME, date: FAR, guests: 2, stops: [p.slug], idempotencyKey: randomUUID(), contact: { name: 'Days check guest', email: `pdays-group-${RUN}@example.com` }, acceptTerms: true }, from())
+  codes.push(quoted.json?.code)
+  // As a paid group quote leaves it: booked, with no hold and no places taken
+  await q(`UPDATE slot s SET held = held - h.quantity FROM hold h JOIN booking k ON k.id = h.booking_id WHERE h.slot_id = s.id AND k.code = $1`, [quoted.json.code])
+  await q(`DELETE FROM hold WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [quoted.json.code])
+  const GROUP = plus(SAT, 14)
+  await q(`UPDATE booking SET on_date = $2, guests = 25, status = 'confirmed' WHERE code = $1`, [quoted.json.code, GROUP])
+  await q(`UPDATE booking_line SET on_date = $2, units = 25, start_time = '' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [quoted.json.code, GROUP])
+  r = await ama.call('POST', shut, { from: GROUP, to: GROUP })
+  check(r.status === 200 && r.json.kept === 1 && r.json.booked.some(b => b.date === GROUP && b.places === 25), `closing a day a group of 25 paid a quote for says so (${r.status} ${r.json?.kept})`)
+  await q(`UPDATE booking SET status = 'cancelled' WHERE code = $1`, [quoted.json.code])
+  check(!(await ama.call('GET', days)).json.booked.some(b => b.date === GROUP), 'and one since cancelled is no longer listed')
+  await ama.call('DELETE', `${shut}/${r.json.closed.find(x => x.date === GROUP).id}`)
+  await q(`UPDATE booking SET status = 'cancelled' WHERE code = $1`, [farCode])
+  v = (await ama.call('GET', days)).json
+  await ama.call('PUT', days, { version: v.version, rules: v.rules.map(x => ({ id: x.id, days: x.days, times: x.times.includes('09:00') ? ['06:30', '07:00'] : x.times })) })
 
   console.log('== closed dates')
   const second2 = plus(SAT, 7)
@@ -392,6 +418,18 @@ try {
     await look('days')
     await ctx.close()
   }
+  // The guest's page on a phone: the cover first, the rest once the page has loaded, and one file for the cover
+  const phoneCtx = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  const guestTab = await phoneCtx.newPage()
+  const asked = []
+  let loaded = false
+  guestTab.on('request', x => { if (x.url().includes('/api/photos/')) asked.push([loaded, x.url().split('/').slice(-2).join('/')]) })
+  guestTab.once('load', () => { loaded = true })
+  await guestTab.goto(`${H}/experiences/${p.slug}`, { waitUntil: 'networkidle' })
+  const early = [...new Set(asked.filter(([late]) => !late).map(([, x]) => x))]
+  check(early.length === 1 && early[0] === `${third.split('/')[3]}/750.webp`, `guest's phone: only the cover before the page has loaded, at 750 wide (${early})`)
+  check(await guestTab.locator('.strip img').count() === 2, 'guest\'s phone: the other photo is there to swipe to')
+  await phoneCtx.close()
   // The host's review shows the pictures
   const sentId = (await ama.call('GET', `${walks.base}/listings`)).json.listings.find(x => x.kind === 'new').id
   const cur = (await ama.call('GET', `${walks.base}/listings/${sentId}`)).json.details

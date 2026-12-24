@@ -214,6 +214,7 @@ export async function hostListings(hostId: string) {
     .where(and(eq(partnerListing.organizationId, hostId), eq(partnerListing.status, 'submitted'))).orderBy(asc(partnerListing.submittedAt)).limit(200)
   return rows.map(({ l, partner, rateBasis, p }) => {
     const { details: d, base } = asWritten(l, p)
+    const changes = l.kind === 'change' && p ? partnersChanges(base, productAsListing(p, rateBasis), d) : []
     const guest = (price: number | null, markupPercent: number) => guestPricePesewas({ rateBasis, netRatePesewas: price, publicPricePesewas: price, markupPercent }, fee)
     return {
       id: l.id,
@@ -223,11 +224,12 @@ export async function hostListings(hostId: string) {
       submittedAt: l.submittedAt!.toISOString(),
       product: l.kind === 'change' && p ? { id: p.id, status: p.status } : null,
       rows: l.kind === 'new' || !p ? listingRows(d, 'new') : listingRows(d, 'change'),
-      changes: l.kind === 'change' && p ? partnersChanges(base, productAsListing(p, rateBasis), d) : [],
+      changes,
       /** The pictures themselves, for the host to look at: what would be, and what the product has now */
       photos: d.photos ?? [],
       photosNow: p?.photos ?? [],
-      guestPricePesewas: guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
+      // A change that leaves the price alone leaves what guests pay alone too (D327)
+      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
       guestPriceNow: p?.guestPricePesewas ?? null,
       priceBasis: d.priceBasis
     }
@@ -237,8 +239,8 @@ export async function hostListings(hostId: string) {
 /** Our markup on a new partner product until the host sets another: the column's own default */
 const DEFAULT_MARKUP = 15
 
-/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason`, for a change that moves the price (#710) */
-export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string } | { action: 'changes' | 'decline', note: string })
+/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason` and `guestPriceSeen` (what the host read that guests would pay), for a change that moves the price (#710) */
+export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string, guestPriceSeen?: number | null } | { action: 'changes' | 'decline', note: string })
 
 /**
  * The host's answer. The listing and its product are written together, under
@@ -275,7 +277,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
         productId = made.id
         wrote = { fields: ['new'], guestPricePesewas: made.guestPricePesewas }
       }
-      else wrote = await applyChange(tx, l, x, deal, kept, fee, { reason: d.reason?.trim() ?? '', userId: by })
+      else wrote = await applyChange(tx, l, x, deal, kept, fee, { reason: d.reason?.trim() ?? '', guestPriceSeen: d.guestPriceSeen, userId: by })
     }
     await tx.update(partnerListing).set({ status, productId, decisionNote: d.note?.trim() || null, decidedAt: new Date(), decidedBy: by }).where(eq(partnerListing.id, id))
     return { l, productId, isNew, wrote }
@@ -317,7 +319,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
 }
 
 /** Writes only what the partner changed since it started; what the host set meanwhile stays. One on sale keeps passing its checks or is refused (D281) */
-async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number, by: { reason: string, userId: string }) {
+async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number, by: { reason: string, guestPriceSeen?: number | null, userId: string }) {
   const [p] = await tx.select().from(product).where(and(eq(product.id, l.productId!), eq(product.organizationId, l.organizationId))).for('update').limit(1)
   if (!p) throw fail(404, 'Product not found')
   if (p.priceBasis !== x.priceBasis) throw fail(409, 'You changed what its price is for since they wrote this. Send it back so they can check it.')
@@ -347,7 +349,9 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
   if (pricesToExplain(p, next).length) {
     await requireTwoStep(by.userId, 'take on a new price')
     if (by.reason.length < 3) throw fail(400, 'Say why the price changes, in a few words (up to 300 characters).')
-    await keepPriceChange(tx, p.id, { before: p, after: next, ...by })
+    // Never a price the host didn't read: its own markup, or Paystack's fee, may have changed since. Compared only; what is written is worked out here
+    if (by.guestPriceSeen !== next.guestPricePesewas) throw fail(409, 'What guests would pay changed since you opened this. Reload the page and read it again.')
+    await keepPriceChange(tx, p.id, { before: p, after: next, reason: by.reason, userId: by.userId })
   }
   await tx.update(product).set({
     name: next.name, description: next.description, included: next.included, excluded: next.excluded, meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes,

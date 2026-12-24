@@ -44,6 +44,7 @@ export async function syncSlots(productIds?: string[]) {
       c.remove = deleted.map(d => d.id)
       c.close.push(...kept)
       if (c.close.length) await tx.update(slot).set({ closed: true }).where(inArray(slot.id, c.close))
+      await syncFarSlots(tx, p.id, rules, until)
       count.products += 1
       count.inserted += c.insert.length
       count.updated += c.update.length
@@ -52,6 +53,27 @@ export async function syncSlots(productIds?: string[]) {
     })
   }
   return count
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/**
+ * Departures further ahead than slots are made: a booking makes its own there
+ * (`ensureSlots()`), so one can outlive the days that made it. Each follows
+ * the schedule as the near ones do (kept and closed when somebody has it,
+ * gone when nobody does), but none is added: the next booking does that (#745).
+ */
+async function syncFarSlots(tx: Tx, productId: string, rules: (typeof scheduleRule.$inferSelect)[], until: string) {
+  const have = await tx.select().from(slot).where(and(eq(slot.productId, productId), gte(slot.onDate, until)))
+  if (!have.length) return
+  const exceptions = await tx.select().from(scheduleException).where(and(eq(scheduleException.productId, productId), gte(scheduleException.onDate, until)))
+  const c = slotChanges([...new Set(have.map(h => h.onDate))].flatMap(d => slotsFor(rules, exceptions, d, 1)), have)
+  for (const u of c.update) await tx.update(slot).set({ capacity: u.capacity, closed: u.closed }).where(eq(slot.id, u.id))
+  const gone = c.remove.length
+    ? await tx.delete(slot).where(and(inArray(slot.id, c.remove), sql`not exists (select 1 from hold h where h.slot_id = ${slot.id})`)).returning({ id: slot.id })
+    : []
+  const close = [...c.close, ...c.remove.filter(id => !gone.some(g => g.id === id))]
+  if (close.length) await tx.update(slot).set({ closed: true }).where(inArray(slot.id, close))
 }
 
 export const SLOT_QUEUE = 'slots.sync'

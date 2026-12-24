@@ -41,7 +41,7 @@ async function answer() {
   busy.value = true
   problem.value = ''
   try {
-    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(newPrice.value ? { reason: reason.value.trim() } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
+    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(newPrice.value ? { reason: reason.value.trim(), guestPriceSeen: row.guestPricePesewas } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
     toast.add({ title: action === 'accept' ? `You took on ${row.name}` : action === 'changes' ? `Sent back to ${row.partner}` : `${row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     answering.value = null
     await refresh()

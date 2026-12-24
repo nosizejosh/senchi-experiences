@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
-import { organization, partnership, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { organization, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
@@ -43,12 +43,33 @@ const rulesOf = (db: Pick<Tx, 'select'>, productId: string, today: string) => db
 /** What the partner read, so a host's change meanwhile is never undone by an open page */
 const versionOf = (rules: Awaited<ReturnType<typeof rulesOf>>) => createHash('sha256').update(JSON.stringify(rules)).digest('hex').slice(0, 16)
 
-/** Departures people have booked, soonest first */
-const bookedOf = (db: Pick<Tx, 'select'>, productId: string, today: string) => db.select({ date: slot.onDate, time: slot.startTime, places: slot.booked })
-  .from(slot).where(and(eq(slot.productId, productId), gte(slot.onDate, today), gt(slot.booked, 0))).orderBy(asc(slot.onDate), asc(slot.startTime)).limit(200)
+/**
+ * Departures people have booked and paid for, soonest first, in numbers only.
+ * From the bookings themselves, not the slots: a group's paid quote takes no
+ * places, and it is booked all the same.
+ */
+type Booked = { date: string, time: string, places: number }
+async function bookedOf(productId: string, w: { from: string, to?: string, limit?: number }): Promise<Booked[]> {
+  return (await getAdminDB().execute(sql`
+    select l.on_date::text as date, l.start_time as time, sum(coalesce(l.units, 1))::int as places
+    from booking_line l join booking b on b.id = l.booking_id
+    where l.product_id = ${productId}::uuid and l.on_date >= ${w.from}::date ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}
+      and l.status not in ('cancelled', 'declined') and b.status not in ('requested', 'quoted', 'awaiting_payment', 'expired', 'cancelled', 'refunded')
+    group by 1, 2 order by 1, 2 ${w.limit ? sql`limit ${w.limit}` : sql``}`)).rows as unknown as Booked[]
+}
 
-/** A departure the days no longer make: whoever booked it keeps it, and nobody new can. Read from the days themselves, as the slots far ahead aren't remade */
-const offDays = (rules: Awaited<ReturnType<typeof rulesOf>>, b: { date: string, time: string }) => !slotsFor(rules, [], b.date, 1).some(s => s.startTime === b.time)
+/** The days of this product somebody is paying for this minute: if they finish, it is booked like the rest */
+async function payingOn(productId: string, from: string): Promise<{ date: string, time: string }[]> {
+  return (await getAdminDB().execute(sql`
+    select distinct s.on_date::text as date, s.start_time as time from hold h join slot s on s.id = h.slot_id
+    where s.product_id = ${productId}::uuid and s.on_date >= ${from}::date and h.status = 'active' and h.expires_at > now()`)).rows as unknown as { date: string, time: string }[]
+}
+
+/** A departure the days no longer make: whoever booked it keeps it, and nobody new can. One booked with no set time only needs its day */
+const offDays = (rules: Awaited<ReturnType<typeof rulesOf>>, b: { date: string, time: string }) => {
+  const day = slotsFor(rules, [], b.date, 1)
+  return b.time ? !day.some(s => s.startTime === b.time) : !day.length
+}
 
 export async function partnerScheduleView(partnerId: string, productId: string) {
   const db = getAdminDB()
@@ -58,7 +79,7 @@ export async function partnerScheduleView(partnerId: string, productId: string) 
     rulesOf(db, p.id, today),
     db.select({ id: scheduleException.id, date: scheduleException.onDate, by: scheduleException.closedByOrganizationId }).from(scheduleException)
       .where(and(eq(scheduleException.productId, p.id), eq(scheduleException.closed, true), gte(scheduleException.onDate, today))).orderBy(asc(scheduleException.onDate)).limit(400),
-    bookedOf(db, p.id, today),
+    bookedOf(p.id, { from: today, limit: 200 }),
     rulesNow(PARTNER_SCHEDULE_RULES, p.hostId)
   ])
   return {
@@ -87,13 +108,17 @@ function notTooOften(partnerId: string) {
   if (!allowRequest(`partner-schedule:${partnerId}`, SCHEDULE_CHANGES_AN_HOUR, 3_600_000)) throw fail(429, 'You\'ve changed a lot in the last hour. Try again later, or message your host.')
 }
 
-type Booked = Awaited<ReturnType<typeof bookedOf>>
-const stillOn = (booked: Booked) => booked.map(b => `- ${b.date}${b.time ? ` at ${b.time}` : ''}: ${b.places} booked`)
+/** The most departures one email lists */
+const LISTED = 40
 
-async function tellHost(partner: Partner, p: Awaited<ReturnType<typeof theirs>>, subject: string, lines: string[], booked: Booked) {
+async function tellHost(partner: Partner, p: Awaited<ReturnType<typeof theirs>>, subject: string, lines: string[], booked: Booked[], paying = false) {
   const to = await ownersAndAdmins(p.hostId)
+  const kept = booked.slice(0, LISTED).map(b => `- ${b.date}${b.time ? ` at ${b.time}` : ''}: ${b.places} booked`)
   await emailAboutOrg(to.length ? to : attentionRecipients(), `${partner.name}: ${subject}`,
-    [...lines, ...(booked.length ? ['', 'Already booked, and staying as booked. Check with them if you\'re not sure:', ...stillOn(booked)] : ['', 'Nobody had booked what this changes.']), '', `{base}/admin/${p.hostSlug}/catalogue/products/${p.id}`], { orgId: p.hostId, action: 'schedule.host_told' })
+    [...lines, '',
+      ...(booked.length ? ['Already booked, and staying as booked. Check with them if you\'re not sure:', ...kept, ...(booked.length > LISTED ? [`- and ${booked.length - LISTED} more`] : [])] : ['Nobody has booked what this changes.']),
+      ...(paying ? ['', 'Someone is paying for one of these right now. If they finish, it stays booked too.'] : []),
+      '', `{base}/admin/${p.hostSlug}/catalogue/products/${p.id}`], { orgId: p.hostId, action: 'schedule.host_told' })
 }
 
 /** The partner's days and start times, whole: sets it leaves out go, ones it keeps keep their places and dates */
@@ -123,8 +148,9 @@ export async function savePartnerRules(partner: Partner, productId: string, sent
   await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_days', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, before: out.before, after: out.after }) })
   const db = getAdminDB()
   const now = await rulesOf(db, productId, today)
-  const kept = (await bookedOf(db, productId, today)).filter(b => offDays(now, b))
-  await tellHost(partner, out.p, `new days or times for ${out.p.name}`, [`${partner.name} changed when ${out.p.name} runs. Guests see it now.`, '', `Before: ${out.before}`, `Now: ${out.after}`], kept)
+  const kept = (await bookedOf(productId, { from: today })).filter(b => offDays(now, b))
+  const paying = (await payingOn(productId, today)).some(b => offDays(now, b))
+  await tellHost(partner, out.p, `new days or times for ${out.p.name}`, [`${partner.name} changed when ${out.p.name} runs. Guests see it now.`, '', `Before: ${out.before}`, `Now: ${out.after}`], kept, paying)
   return { ...await partnerScheduleView(partner.id, productId), kept: kept.length }
 }
 
@@ -147,15 +173,19 @@ export async function closePartnerDates(partner: Partner, productId: string, ran
     const changed = there.filter(x => !x.closed).map(x => x.id)
     if (changed.length) await tx.update(scheduleException).set({ closed: true, closedByOrganizationId: partner.id }).where(inArray(scheduleException.id, changed))
     const fresh = open.filter(d => !there.some(x => x.date === d))
-    if (fresh.length) await tx.insert(scheduleException).values(fresh.map(onDate => ({ organizationId: p0.hostId, productId, onDate, closed: true, closedByOrganizationId: partner.id })))
-    return open
+    // The host may set one of these dates in the same moment: then it's the host's
+    const made = fresh.length
+      ? await tx.insert(scheduleException).values(fresh.map(onDate => ({ organizationId: p0.hostId, productId, onDate, closed: true, closedByOrganizationId: partner.id }))).onConflictDoNothing({ target: [scheduleException.productId, scheduleException.onDate] }).returning({ date: scheduleException.onDate })
+      : []
+    return open.filter(d => !fresh.includes(d) || made.some(m => m.date === d))
   })
   if (!closed.length) throw fail(409, 'Already closed.')
   await liveNow(productId)
   await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_closed', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, dates: closed }) })
-  const kept = (await bookedOf(getAdminDB(), productId, today)).filter(b => closed.includes(b.date))
+  const kept = (await bookedOf(productId, range)).filter(b => closed.includes(b.date))
+  const paying = (await payingOn(productId, today)).some(b => closed.includes(b.date))
   const words = closed.length === 1 ? closed[0]! : `${closed[0]} to ${closed.at(-1)}`
-  await tellHost(partner, p0, `${p0.name} closed ${words}`, [`${partner.name} closed ${p0.name} on ${words}${closed.length > 1 ? ` (${closed.length} days)` : ''}. Nobody new can book it then.`], kept)
+  await tellHost(partner, p0, `${p0.name} closed ${words}`, [`${partner.name} closed ${p0.name} on ${words}${closed.length > 1 ? ` (${closed.length} days)` : ''}. Nobody new can book it then.`], kept, paying)
   return { ...await partnerScheduleView(partner.id, productId), kept: kept.length }
 }
 
@@ -173,6 +203,6 @@ export async function openPartnerDate(partner: Partner, productId: string, excep
   })
   await liveNow(productId)
   await logAuditEvent({ userId, category: 'catalogue', action: 'schedule.partner_opened', targetType: 'product', targetId: productId, status: 'success', details: JSON.stringify({ partner: partner.id, date }) })
-  await tellHost(partner, p0, `${p0.name} is open again on ${date}`, [`${partner.name} opened ${p0.name} again on ${date}. Guests can book it.`], (await bookedOf(getAdminDB(), productId, ghanaToday())).filter(b => b.date === date))
+  await tellHost(partner, p0, `${p0.name} is open again on ${date}`, [`${partner.name} opened ${p0.name} again on ${date}. Guests can book it.`], await bookedOf(productId, { from: date, to: date }))
   return await partnerScheduleView(partner.id, productId)
 }

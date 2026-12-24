@@ -199,7 +199,8 @@ try {
   await patch({ description: 'The host tidied these words while the change waited, and they stay.' })
   l = await mine()
   check(l.kind === 'change' && l.changes.map(x => x.key).sort().join() === 'name,pricePesewas' && l.guestPriceNow === before.guest_price_pesewas && l.guestPricePesewas > l.guestPriceNow, `the host sees what the partner changed beside what it is now, and not its own edit (${l.changes.map(x => x.key).join()})`)
-  const takeOn = (reason = 'Breakfast costs more now') => admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt, ...(reason ? { reason } : {}) })
+  let seenPrice = l.guestPricePesewas
+  const takeOn = (reason = 'Breakfast costs more now') => admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt, guestPriceSeen: seenPrice, ...(reason ? { reason } : {}) })
   const refusals = [(await takeOn('')).status]
   await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
   refusals.push((await takeOn()).status)
@@ -212,6 +213,9 @@ try {
   r = await takeOn()
   check(r.status === 422 && r.json?.data?.blockers?.some(b => /insurance/i.test(b)) && (await live()).net_rate_pesewas === 20_000, `with its insurance gone, no new price goes on sale (${r.status})`)
   await q(`UPDATE partner_check SET archived_at = NULL WHERE partner_organization_id = $1`, [org.id])
+  seenPrice -= 100
+  check((await takeOn()).status === 409 && (await live()).net_rate_pesewas === 20_000, 'nor a guest price the host didn\'t read (409)')
+  seenPrice += 100
   r = await takeOn()
   const after = await live()
   check(r.status === 200 && after.net_rate_pesewas === 25_000 && after.guest_price_pesewas > before.guest_price_pesewas && after.name.endsWith('and breakfast') && after.kind === 'experience' && after.status === 'published' && after.description.startsWith('The host tidied'), `taken on: the new price and name, the host's own words kept, still on sale (${r.status})`)
