@@ -49,7 +49,7 @@ Members without owner or admin roles see "Only this organisation's owner or an a
 System → Organisations:
 
 - A yellow banner shows how many host requests are waiting.
-- In the **Host request** column, click **Approve** or **Decline**.
+- In the **Host request** column, click **Approve** or **Decline**. Approving, and **Make host**, need two-step sign-in.
 - The **⋯** menu on any row can also **Make host / Remove host** and **Make partner / Remove partner** directly. Every change is audited; the join history is never altered.
 
 Every request waits for you, whether or not self sign-up is switched on (D291).
@@ -66,7 +66,7 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 
 **Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. The payout list pays partners, not hosts for their own stays and experiences ([18 Payouts](18-payouts.md)), so agree how and when you'll pay them, and pay them by hand for now.
 
-**Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
+**Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Open it again** on a declined one lets the business change it and send it again. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
 
 **To close sign-up again,** set the switch to `false`. Businesses already here keep their applications, and you can still decide them.
 

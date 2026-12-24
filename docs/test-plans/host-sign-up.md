@@ -26,10 +26,10 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 
 **Expected:** Each says "You can't use that address".
 
-### A3. First sign-in · 3 min · backoffice
-**Steps:** Open the link in the email and sign in.
+### A3. The link in the email · 3 min · backoffice
+**Steps:** Open the link in the email.
 
-**Expected:** You land on Test Hill Walks' Home. It says **Tell us about your business**, with **Not sent yet** and a **Start your application** button. The menu has **Your application**, Files and Settings, and no Catalogue, Bookings or Payouts.
+**Expected:** You're signed in and land on Test Hill Walks' Home. It says **Tell us about your business**, with **Not sent yet** and a **Start your application** button. The menu has **Your application**, Files and Settings, and no Catalogue, Bookings or Payouts.
 
 ### A4. A host's page typed by hand · 3 min · backoffice
 **Steps:** Type `/admin/test-hill-walks/payouts`, then `/admin/test-hill-walks/catalogue`.
@@ -41,7 +41,22 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 
 **Expected:** It's refused: "You can invite people once 82Brands approves your business." No email goes out.
 
-### A6. Sign-up closed · 3 min · sysadmin
+### A6. A tester signs in while sign-up is open · 2 min · backoffice
+**Steps:** Sign in as a tester who is in no organisation.
+
+**Expected:** You land in **/lab**, not on a page asking for a business name.
+
+### A7. A name with a link · 2 min · guest
+**Steps:** On `/signup`, give your own name as `Win at www.example.com` and fill in the rest.
+
+**Expected:** It's refused: "A name can't have a link or symbols like < in it." No account is made and no email comes.
+
+### A8. Another business from inside an organisation · 3 min · backoffice
+**Steps:** As a member of another organisation, Settings → Organizations → **Apply with another business**.
+
+**Expected:** A page asks for the business's name and address. After **Continue** you're on its **Your application**.
+
+### A9. Sign-up closed · 3 min · sysadmin
 **Steps:** With the switch back to `false`, open `/signup` signed out.
 
 **Expected:** "Accounts on this platform are by invitation from 82Brands". There's no form.
@@ -120,7 +135,7 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 ### D4. The new host · 4 min · backoffice
 **Steps:** As the applicant, reload Home.
 
-**Expected:** The host's Home and menu, with Catalogue. **Your application** is gone from the menu. You can add a product as a draft.
+**Expected:** The host's Home and menu, with Catalogue. **You're a host. Start here** lists three steps, the first with a link to Catalogue. **Your application** is gone from the menu. You can add a product as a draft.
 
 ### D5. Decline one · 6 min · sysadmin
 **Steps:** Sign up a second business with another email, send its application, and decline it with a note.
@@ -133,6 +148,16 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 **Expected:** "Request sent". The partner isn't a host until you approve the request.
 
 ### D7. The audit log · 3 min · sysadmin
-**Steps:** Settings → Audit log, search `application`.
+**Steps:** System → Audit log, search `application`, and open each row.
 
 **Expected:** A row each for sent, sent back and approved, with the checks you ticked on the approval. No phone number, contact name or email address in any of them.
+
+### D8. Open a declined one again · 4 min · sysadmin
+**Steps:** **Show … not waiting for you** → **Open it again** on the business from D5, with a note.
+
+**Expected:** Its application says **We need something more** with your note, and its owner can change and send it. It's still no host.
+
+### D9. A decision on an old one · 4 min · sysadmin
+**Steps:** Open System → Organisations in two tabs with one application waiting. In the first, send it back. As the applicant, send it again. In the second tab, without reloading, approve it.
+
+**Expected:** Refused: "They sent it again since you opened it. Reload the page and read it first."

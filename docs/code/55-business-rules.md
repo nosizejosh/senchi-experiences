@@ -79,7 +79,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `GUESTS_MAX` | `layers/groups/shared/utils/groupRoster.ts` | the quote engine's largest group (`planRequest`): a shared plan's size never grows past it |
 | `MB` | `layers/memories/shared/utils/memoryLimits.ts` | bytes in a megabyte |
-| `APPLICATION_LIMITS` | `layers/shared/shared/utils/orgApplication.ts` | the longest answers an application takes |
+| `APPLICATION_LIMITS`, `LOGO_MAX` | `layers/shared/shared/utils/orgApplication.ts`, `server/utils/orgApplications.ts` | the longest answers an application takes, and the longest logo address |
 | `PAGE` | `layers/booking/server/utils/staffBookings.ts`, `layers/customers/server/utils/guestsQuery.ts` | rows a page |
 | `CAME_LIMIT` | `layers/booking/server/utils/staffBookings.ts` | rows read for a report |
 | `MAX` | `layers/booking/server/utils/guestData.ts`, `layers/testlab/server/api/lab/evidence/index.post.ts` | rows in a search; bytes in a tester's evidence |

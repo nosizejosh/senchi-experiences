@@ -11,12 +11,12 @@ While 82Brands has sign-up open, a business can make its own account and apply t
 ## Making your account
 
 1. Go to `/signup`. Give your name, email and a password, then your business's name and its address in the back office (`/admin/your-business`). Some addresses are kept back, such as an occasion's.
-2. Open the link we email you, and sign in.
+2. Open the link we email you. It signs you in.
 3. Home says **Tell us about your business**. Click **Start your application**.
 
 If you signed in with Google, or your account has no business yet, you're asked to name your business first.
 
-You can have one application at a time.
+You can have one application at a time. If you already work in someone else's organisation here, use **Apply with another business** in Settings → Organizations.
 
 ## Your application
 
@@ -29,7 +29,7 @@ You can have one application at a time.
 | Your Ghana Tourism Authority licence | Many stays and tours need one. Upload it in **Files**, then choose it here |
 | Who we should talk to, and a phone number | We ring every business. Guests never see this |
 
-**Save for later** keeps what you've written. **Send to 82Brands** checks that nothing is missing, then sends it. You can't change it while we read it. Your organisation's owners and admins can fill it in and send it; members can only read it.
+**Save for later** keeps what you've written. **Send to 82Brands** checks that nothing is missing, then sends it. You can't change it, or your business's name and address, while we read it. Your organisation's owners and admins can fill it in and send it; members can only read it.
 
 Until we approve you, you can't invite other people, and you can keep 10 files.
 
@@ -37,8 +37,8 @@ Until we approve you, you can't invite other people, and you can keep 10 files.
 
 We email your owners and admins when we decide:
 
-- **Approved.** You're a host. **Catalogue** opens, and you can add what you sell and publish it.
+- **Approved.** You're a host. **Catalogue** opens, and Home lists your first steps until something of yours is on sale.
 - **Needs a change.** Read our note, change your application and send it again.
-- **Declined.** Our note says why. Write to us if something has changed.
+- **Declined.** Our note says why. Write to us if something has changed: we can open your application again.
 
 Guests pay 82Brands, which sells on your behalf. Your agreement with us says how and when we pay you.
