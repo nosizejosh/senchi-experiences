@@ -1504,7 +1504,7 @@ useHead({ titleTemplate: null })
                   <button type="button" class="hint-ok" @click="dismissHint">Got it</button>
                 </div>
                 <p v-else-if="item.clash" class="mt-2 text-sm font-semibold text-ds-danger">{{ item.clash }}</p>
-                <p v-else-if="goneTimes(item.product)" class="mt-2 text-[0.8125rem] text-theme-muted">{{ goneTimes(item.product) }}.</p>
+                <p v-if="!item.clash && goneTimes(item.product)" class="mt-2 text-[0.8125rem] text-theme-muted">{{ goneTimes(item.product) }}.</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
                     <b>{{ formatCedis(lineFor(item.product)!.amountPesewas) }}</b>
@@ -1872,6 +1872,8 @@ useHead({ titleTemplate: null })
 .time-chip { position: relative; flex: none; display: inline-flex; flex-direction: column; align-items: center; min-width: 4rem; padding: 0.5rem 0.625rem; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface-raised); font-weight: 700; line-height: 1.1; }
 .time-chip[aria-pressed="true"] { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
 .time-chip.is-warn { color: var(--theme-muted); }
+.time-chip:disabled { background: var(--ds-surface-muted); color: var(--ds-ink-muted); }
+.time-chip:disabled .time-tag { color: inherit; }
 .time-chip:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .time-tag { margin-top: 2px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-lagoon-deep); }
 .time-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-danger); }

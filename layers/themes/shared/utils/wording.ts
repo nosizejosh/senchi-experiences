@@ -55,7 +55,7 @@ export function versionFor(base: string, quoted: Record<string, number | string>
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
 /** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
-export const PRIVACY_VERSION = 'privacy-2026-12-24-4c4c2724'
+export const PRIVACY_VERSION = 'privacy-2026-12-24-4b57e4fa'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list

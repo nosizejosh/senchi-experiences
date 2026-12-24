@@ -160,8 +160,8 @@ const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paid
 const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
-/** The priced stops on the bill (#549): one line each, as the total adds them up */
-const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
+/** The priced stops on the bill (#549): one line each, as the total adds them up; not a flight riding in another's cars (#737) */
+const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null && l.units !== 0))
 // What the server's checkout will charge (#600): on a split booking, the booker's own share due now
 const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => checkingPayment(v.value))

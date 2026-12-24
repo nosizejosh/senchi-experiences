@@ -4,7 +4,7 @@
  * One rating a booking for each product on it, given on the booking page
  * after the trip. It belongs to the host (D24): RLS on, its members read,
  * only the server writes. It holds no name or contact; the booking does.
- * docs/code/67-ratings.md
+ * docs/code/34-bookings.md
  */
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'

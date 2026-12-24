@@ -35,7 +35,7 @@ How to write it:
 
 **Booking for your company** <!-- for: tester, host -->
 - Through a company's booking link, the planner's swap and add lists, the stays that fit and the Keep or skip cards show the company's agreed price, marked "(your company's price)", as the total does (#641, D285).
-- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4c4c2724).
+- The privacy notice now says that planning through a company's booking link keeps the link on the phone and sends it with prices and bookings (privacy-2026-12-24-4b57e4fa).
 
 **Companies on credit** <!-- for: tester, host -->
 - While money is left on a booking on credit, the company gets its invoice again by email before the due day and after it (7 days and 1 day by default), once each. The booking's Company card says when each went, or why it couldn't (#633, D286).
@@ -126,7 +126,7 @@ How to write it:
 - **Share what you found:** **Record** makes a short clip with no sound. It stays on your phone until you share it, save it or add it to your group's album (#129).
 - **Look around before you book:** turn round inside a photo of the place. The test ones are ordinary wide photos and say so (#137).
 - **Near me**, **Tell me when I arrive** and talking to the planner work in Chrome again: our own setting was blocking them (#705).
-- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-4c4c2724).
+- **Privacy notice:** a new section on treasure trails and looking around (privacy-2026-12-24-4b57e4fa).
 
 **For hosts and partners** <!-- for: host, partner -->
 - **Treasure trails** in a partner's menu, and **Treasure trail** on a product's page: write the trail, standing at each spot; the host publishes it once someone has walked it (#128).
@@ -162,16 +162,32 @@ How to write it:
 **Founding guests' invitations**
 - System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.
 
+**Sold out, before you try** <!-- for: everyone -->
+- A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
+
+**One car for two flights** <!-- for: tester, host, partner -->
+- When flights on an airport pick-up land close together, the planner offers **Share the cars** and says who waits, and for how long. The price is for the cars they need together (#737, D333).
+- Drivers: a flight that shares cars says so on its card. The first card has the cars and your pay.
+
+**How was it?** <!-- for: tester, host -->
+- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once 5 bookings have rated it, never with a name (#742, D334).
+- Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
+- The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+
+**System → Planner and Bookings** <!-- for: sys-admin -->
+- **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
+- The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): A, B, C, D (new)
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): A, B (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new); AL (AL11 new); H (H4), R, T, U, W, Y, AM (AM1, AM5, AM9) changed
+- [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), AP (new), AQ (new); AL (AL11 new); H (H4), R, T, U, W, Y, AM (AM1, AM5, AM9) changed
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): H (H3, H7 changed; H8, H9 new), J8 (new; needs 82Brands to switch the setting on first)
 - [Senchi test plan: weather](test-plans/weather.md): I (new: I1, I3 and I4; 82Brands sets up the groups in I0 and switches it on first)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)
 - [Senchi test plan: back office](test-plans/back-office.md): O, P, Q (new)
 - [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1, T6, T8 changed); A, B, J, K, O (the studio is now F5a, with new amounts)
-- [Senchi test plan: guest booking](test-plans/guest-booking.md): A (changed)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): A (changed), L (new)
 - [Senchi test plan: files and trust](test-plans/files-and-trust.md): H (new)
 - [Senchi test plan: motion and media](test-plans/motion-media.md): G (new)
 - [Senchi test plan: near you](test-plans/near-you.md): F (new); A, D (changed)

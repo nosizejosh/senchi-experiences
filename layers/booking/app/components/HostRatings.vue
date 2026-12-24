@@ -96,12 +96,12 @@ const answer = () => {
         </p>
         <div class="flex flex-wrap gap-2">
           <template v-if="data?.canEdit && r.words">
-            <UButton v-if="r.wordsState !== 'shown'" label="Show the words" size="sm" :loading="busy === r.id" :aria-label="`Show the words on ${r.product}'s page, booking ${r.code}`" @click="send(r, { action: 'show', wordsAt: r.wordsAt }, 'The words can show on its page')" />
-            <UButton v-if="r.wordsState !== 'private'" label="Keep off the page" size="sm" color="neutral" variant="outline" :aria-label="`Keep these words off ${r.product}'s page, booking ${r.code}`" @click="ask(r, 'private')" />
+            <UButton v-if="r.wordsState !== 'shown'" label="Show the words" size="sm" :loading="busy === r.id" :aria-label="`Show the words: ${r.product}, booking ${r.code}`" @click="send(r, { action: 'show', wordsAt: r.wordsAt }, 'The words can show on its page')" />
+            <UButton v-if="r.wordsState !== 'private'" label="Keep off the page" size="sm" color="neutral" variant="outline" :aria-label="`Keep off the page: ${r.product}, booking ${r.code}`" @click="ask(r, 'private')" />
           </template>
           <template v-if="data?.canLeaveOut">
-            <UButton v-if="r.leftOutReason" label="Count it again" size="sm" color="neutral" variant="ghost" :aria-label="`Count the rating again, booking ${r.code}`" @click="send(r, { action: 'count' }, 'Counted again')" />
-            <UButton v-else label="Leave it out" size="sm" color="neutral" variant="ghost" :aria-label="`Leave the rating out, booking ${r.code}`" @click="ask(r, 'leave_out')" />
+            <UButton v-if="r.leftOutReason" label="Count it again" size="sm" color="neutral" variant="ghost" :aria-label="`Count it again: ${r.product}, booking ${r.code}`" @click="send(r, { action: 'count' }, 'Counted again')" />
+            <UButton v-else label="Leave it out" size="sm" color="neutral" variant="ghost" :aria-label="`Leave it out: ${r.product}, booking ${r.code}`" @click="ask(r, 'leave_out')" />
           </template>
         </div>
       </article>

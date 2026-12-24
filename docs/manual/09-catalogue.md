@@ -71,7 +71,7 @@ Guests see "from GH₵704 a night", a list of what each night costs on the stay'
 
 **Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
 
-Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.
+Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. Dates and times that are sold out show there too (#734), and in the planner, before anyone tries to book; how many places are left is never said. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.
 
 **Changes show at once.** Saving a product, a partner, a rule or a closed date clears the public caches, so the next page load, a fresh visit or a refresh, shows it. A change made straight in the database (not through this page) waits for the caches to expire: up to 10 minutes for lists and 5 for occasion pages.
 
@@ -124,6 +124,17 @@ Guides, cooks and other partners write their own experiences and send them to yo
 - **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
 
 A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. If the change would break a publishing check, it's refused and says why.
+
+Your owners and admins answer; members can read.
+
+## Ratings
+
+After a trip, the guest's booking page asks **How was it?** and they give each stop 1 to 5 stars and a few words if they like (#742). Only the booking that went can rate. **Ratings** shows every one, and how many words wait to be read.
+
+- **Stars count straight away.** A product's page shows its average and how many rated it once it has 5 ratings (82Brands sets the number in System → Bookings).
+- **Read the words.** **Show the words** lets them show on the product's page, with no name, date or booking. **Keep off the page** needs a reason: they name someone or could tell people who it was, they are abusive or unlawful, or they aren't about this experience. A complaint isn't a reason: answer the guest, and put it right. The stars count either way.
+- A note says when a name from the booking is in the words. If the guest changes their words, you read them again.
+- **You can't remove a rating.** If one isn't a real guest's, tell 82Brands: they can leave it out, and you'll see why.
 
 Your owners and admins answer; members can read.
 

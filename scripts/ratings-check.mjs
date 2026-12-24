@@ -15,11 +15,15 @@
  * - forgetting the guest clears the words and keeps the stars;
  * - the audit log never has a word of it.
  *
+ * With KEEP_RATINGS=1 it leaves its product and one booking, and their
+ * addresses in .rating-pages, for the accessibility gate.
+ *
  * Usage: node scripts/ratings-check.mjs http://localhost:3000
  * Needs the same variables and seeds as scripts/booking-check.mjs. Removes
  * what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, inDays, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -150,6 +154,12 @@ try {
   check(a.rating?.count === 5 && a.rating.words.length === 0, 'and off the page')
   const audit = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = ANY($1) AND action LIKE 'rating.%'`, [codes])).rows
   check(['rating.given', 'rating.words_shown', 'rating.words_private', 'rating.left_out', 'rating.counted_again'].every(x => audit.some(y => y.action === x)) && !audit.some(x => /captain|boat was wet|Ratingcheck/.test(x.details ?? '')), 'every step is audited, never a word')
+  if (process.env.KEEP_RATINGS === '1') {
+    await rate(first, 4, 'Kept for the gates: the boat was dry and on time')
+    const kept = (await host()).ratings.find(x => x.code === first.code)
+    await answer(kept.id, { action: 'show', wordsAt: kept.wordsAt })
+    writeFileSync('.rating-pages', `/booking/${first.code}?token=${encodeURIComponent(first.token)} /experiences/${SLUG}`)
+  }
 }
 catch (err) {
   console.error(err)
@@ -157,8 +167,9 @@ catch (err) {
 }
 finally {
   await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
-  if (codes.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
-  if (productId) await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  const keep = process.env.KEEP_RATINGS === '1'
+  if (codes.length && !keep) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+  if (productId && !keep) await db.query(`DELETE FROM product WHERE id = $1`, [productId])
   await db.end()
 }
 if (failures.length) {

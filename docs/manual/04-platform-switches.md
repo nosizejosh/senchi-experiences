@@ -77,6 +77,14 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
+**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Ratings a product needs before its page shows them | 5 | 3 to 50 |
+| A guest can rate a trip for | 30 days | 7 to 60 days |
+| Guests' words on a product's page, at most | 6 | 0 to 12 |
+
 **Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
 
 | Setting | Default | Range |
@@ -171,6 +179,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
 | Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
 | | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
+| | Flights that can share cars land within (#737; 0 never offers it) | 60 minutes | 0 to 180 minutes |
 | | Flights one pick-up or drop-off takes; big bags on one flight | 8; 40 | 1 to 20; 1 to 100 |
 | Ideas | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
 

@@ -35,7 +35,7 @@ A guest may instead ask to move your stop to the next day, to swap another stop 
 On the day of a stop, your **Home** shows **Today** first: each of your stops, with buttons the guest sees as you tap them, with the time.
 
 - **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time (82Brands can change this), the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
-- **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card.
+- **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card. When it says **shares cars with the flights landing 16:20 to 16:45**, those flights ride together: the first card has the cars and your pay, the others say 0 cars, and you set off once the last flight is in.
 - **An airport drop-off:** the time on the card is when your car leaves, worked back from the flight it shows ("Flight KL 590, leaves 21:40"). Each flight is its own card.
 - **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
 - Tapped the wrong one? **Undo** shows for 2 minutes.
