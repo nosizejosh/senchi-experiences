@@ -293,10 +293,10 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and with
 
 On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host other than Senchi in System → Organisations (**Make host**, or approve an application) with one published experience of its own at GH₵250.00 a person that books at once, and its owner with two-step sign-in. Taxes off.
 
-### H1. Before anything is owed · 2 min · sysadmin
-**Steps:** System → **Hosts' payouts**.
+### H1. Before anything is owed · 4 min · sysadmin
+**Steps:** System → **Hosts' payouts**. Look at the list and the **Paying hosts** card. Then **Open** the new host, set its own **Paying hosts** card to **On**, give a reason and save.
 
-**Expected:** Every host but 82Brands is listed. The new one says "Nothing owed · no payout account yet". **Paying hosts** at the bottom is "On: its own stops join the list".
+**Expected:** Every host but 82Brands is listed. **Paying hosts** at the bottom is "Off: paid another way", and the host's row says "Paid another way". After saving, its row says "Nothing owed · no payout account yet".
 
 ### H2. The host says where it is paid · 4 min · backoffice
 **Steps:** As the host's owner, open Payouts. Under **Where we pay you** tap **Set it up**, type a name and one of Paystack's test mobile-money numbers, and save.
@@ -311,7 +311,7 @@ On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host
 ### H4. A booking with a balance waits · 6 min · sysadmin
 **Steps:** Book it 30 days ahead for 2 guests and pay only the deposit. Ask Site to move the trip to yesterday, then build.
 
-**Expected:** The payout is unchanged. "1 of the host's own stops waits for its money" names the booking: "the guest hasn't paid all of it, or some of it is going back".
+**Expected:** The payout is unchanged. "1 of the host's own stops waits" names the booking: "the guest hasn't paid all of it yet".
 
 ### H5. The owner can't mark it paid · 1 min · backoffice
 **Steps:** As the host's owner, open Payouts.
@@ -321,17 +321,17 @@ On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host
 ### H6. A refund since the list was built stops the payment · 5 min · sysadmin
 **Steps:** After H3, refund GH₵1.00 of that booking in System → Payments. In Hosts' payouts, without building, tap **Mark paid**, type `TEST-H6` and confirm. Then **Build the list now**.
 
-**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is off the payout and waits for its money.
+**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is GH₵499.00.
 
 ### H7. Pay it by transfer · 6 min · sysadmin
 **Steps:** Make another fully paid stop as in H3, build, tap **Pay now**, confirm, and type Paystack's code.
 
-**Expected:** The amount shown is sent to the host's mobile money and the payout turns **Paid**. Building again adds nothing for it.
+**Expected:** The amount shown is sent to the host's mobile money and the payout turns **Paid**. Paystack's test key may not ask for a code: then it is paid at once. Building again adds nothing for it.
 
 ### H8. Paid another way · 4 min · sysadmin
 **Steps:** With a payout owed, open the host and set its **Paying hosts** card to **Off: paid another way**, with a reason. Build. Then set it back to On and build.
 
-**Expected:** Off: the payout goes, and the host's row says "Paid another way". On: it is back with the same amount. Other hosts don't change.
+**Expected:** Off: the payout goes, and the host's row says "Paid another way". On: it doesn't come back, because its stops were over before today and count as paid another way. Other hosts don't change.
 
 ### H9. The host's statement · 2 min · backoffice
 **Steps:** As the owner, Payouts → **Monthly statement** → **This host, for its own stops**, the month of H7, PDF and CSV.

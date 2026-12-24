@@ -12,11 +12,11 @@ How to write it:
 ## Unreleased
 
 **Paying hosts for their own stays and experiences** <!-- for: tester, host -->
-- Once 82Brands switches payouts on, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits for a guest's balance, and download your statement (#730, D328).
+- Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
 - Reports has two new columns, **Host owed** and **Host paid**, last in the CSV.
 
 **System → Hosts' payouts**
-- What 82Brands owes each host, whether it's paid from the list, and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
+- What 82Brands owes each host, whether it's paid from the list (off until you switch it on; only stops over from that day join), and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9 new; needs payouts on)

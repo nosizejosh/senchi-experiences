@@ -65,7 +65,7 @@ System → Organisations → **Applications** lists the ones waiting for you, th
    **A guide, cook or maker** becomes a partner instead: choose the host they'll work with, and see their ID on the call. Don't ask for a copy of it. They write experiences and the host takes each one on ([09 From partners](09-catalogue.md#from-partners)).
 3. **Send back** asks for a change. **Decline** closes the application. Both need a note, which they read in the app and by email.
 
-**Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. 82Brands pays them for their own stays and experiences from the payout list, while payouts are switched on ([18 Paying a host](18-payouts.md#paying-a-host)). While they're off, agree how and when you'll pay, and pay by hand.
+**Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. 82Brands pays them for their own stays and experiences: by hand, until you switch them on in System → Hosts' payouts ([18 Paying a host](18-payouts.md#paying-a-host)). Agree how and when you'll pay.
 
 **Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Open it again** on a declined one lets the business change it and send it again. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
 

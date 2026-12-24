@@ -64,21 +64,27 @@ Pick the partner and the month, then **PDF** or **CSV**. It lists each stop on a
 
 ## Paying a host
 
-Guests pay 82Brands for a host's own stays and experiences, so 82Brands pays the host (#730). While payouts are switched on, the host's own stops join a payout marked **Own stops, paid by 82Brands**.
+Guests pay 82Brands for a host's own stays and experiences, so 82Brands pays the host (#730). Once 82Brands has switched the host on, its own stops join a payout marked **Own stops, paid by 82Brands**.
 
 - **How much:** your price for each stop, less any taxes in it, which 82Brands pays. An offer code or a friend's code never lowers it. Your own founding-guest offer does.
-- **When:** once the guest has paid the whole booking and the day is over; a stay, once your guests have left. If a guest cancels late, you get the share your terms kept, or your part of what was paid when that is less.
-- **Waits for its money:** stops whose day is over but whose guest still owes some, or is owed a refund. They join by themselves once that is settled.
-- **Where we pay you:** an owner or admin sets your mobile money at the top of Payouts, with two-step sign-in (Settings → Security). We keep only its last three digits. A change waits a day before it is paid, and your owners and admins are emailed.
+- **When:** once the guest has paid the whole booking and the day is over; a stay, once your guests have left. If a guest cancels late, you get the share your terms kept, or your part of what was paid when that is less. Something ordered during a stay counts once you tap **Done** on Today.
+- **From when:** stops over from the day 82Brands switched you on. Anything before that is paid the way you agreed.
+- **If money goes back to a guest** before we pay you, your part goes down by the same share.
+- **Waiting stops:** the page names each one and why: the guest or company still owes some, a refund hasn't gone yet, or it isn't marked done. They join by themselves once that is settled.
+- **Where we pay you:** an owner or admin sets your mobile money at the top of Payouts, with two-step sign-in (Settings → Security). We keep only its last three digits. A change waits before it is paid (24 hours unless 82Brands set another time), and your owners and admins are emailed.
 - **Statement:** under Monthly statement, pick **This host, for its own stops**.
 
-Only 82Brands marks these paid. If a guest is refunded before we pay you, the stop comes off.
+Only 82Brands marks these paid.
 
 ### Hosts' payouts (82Brands) <!-- for: sys-admin -->
 
-System → **Hosts' payouts** lists every host with what it is owed, how many stops wait for their money, and whether it has a payout account. **Open** one to build its list, register its mobile money, **Mark paid** or **Pay now**, exactly as for a partner.
+System → **Hosts' payouts** lists every host with what it is owed, how many stops wait, and whether it has a payout account. **Open** one to build its list, register its mobile money, **Mark paid** or **Pay now**, exactly as for a partner.
 
-**Paying hosts** at the bottom is what every host has; the same card inside a host is that host's own. Set it to **Off** for 82Brands' own hosts, or one you pay another way: its stops come off the list and nothing can be paid from it. The host can't change it.
+**Paying hosts** at the bottom is what every host has; the same card inside a host is that host's own. It is **Off** until you change it, and payouts must be switched on first. The host can't change it.
+
+- **On:** stops that are over from today join. Pay anything older by hand: it never joins, so nothing is paid twice.
+- **Off:** its stops come off the list and nothing can be paid from it. For 82Brands' own hosts, or one you pay another way.
+- Off and on again starts from that day. Pay by hand what was owed before.
 
 "Changed since the list was built" means money went back to a guest, or the booking changed. Tap **Build the list now**, check the new amount, and pay that. A refund you make after a host was paid isn't taken back by itself.
 

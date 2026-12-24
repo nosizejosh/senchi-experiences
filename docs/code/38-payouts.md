@@ -27,10 +27,12 @@ What 82Brands pays a host for its own stays and experiences: a `payout` whose `p
 | `payout_item.gross_pesewas`, `taxes_pesewas` | Set only on a host's own stop: its price that counts, and the taxes in it, which 82Brands pays. `amount_pesewas` is what is left (migration 0109). |
 | `host_payout_account` | Where the host is paid: Paystack's recipient code, "MTN ••• 567", when it changed and from when it can be paid. RLS on with no policy: the server's only. |
 
-- **Sums:** `hostStops()` in `layers/booking/shared/utils/hostPay.ts`, pure. **Reading:** `ownStops()` in `layers/booking/server/utils/hostStops.ts` gives what is `owed` and what is `waiting` (the guest hasn't paid it all, or a refund is still open).
-- **On a build,** `addHostStops()` works out every stop on a host's payout that is owed or failed again. One owed a different amount, or nothing, comes off and joins as it now stands. An emptied payout is hidden and used again.
+- **Sums:** `hostStops()` in `layers/booking/shared/utils/hostPay.ts`, pure. **Reading:** `ownStops()` in `layers/booking/server/utils/hostStops.ts` gives what is `owed` and what is `waiting`: `not_paid_up` (the guest hasn't paid it all), `refund_open` (a late cancellation's refund hasn't gone), `on_credit` (the company hasn't paid the cancellation charge) or `not_done` (ordered in the flat, not marked Done).
+- **From when:** `paidHosts()` gives each host the day **Paying hosts** went on without a break, from the settings' history (`hostRulesOverTime()`, `rulesSince()`). A stop over before that day never joins: it was paid by hand.
+- **Money back** after a paid trip cuts every stop in proportion to what is still held of the booking's total.
+- **On a build,** `addHostStops()` locks the host's open payouts, then works out every stop on a host's payout that is owed or failed again. One owed a different amount, or nothing, comes off and joins as it now stands. An emptied payout is hidden and used again.
 - **Before paying,** `lockToPay()` calls `hostBlockedOn()`, which runs `ownStops()` again and refuses on any difference.
-- **Off** unless `NUXT_PAYOUTS_ENABLED` is true and **Paying hosts** (`rules.host-pay`, or `rules.host-pay@<host>`) is on. The platform organisation is never paid.
+- **Off** unless `NUXT_PAYOUTS_ENABLED` is true and **Paying hosts** (`rules.host-pay`, or `rules.host-pay@<host>`) is on; it is off by default, and `hostPayProblem()` refuses On (409) while payouts are off. The platform organisation is never paid.
 - **Pages:** `<PayoutsBoard>` draws the list on a host's Payouts and, with `own`, in System → Hosts' payouts, where a sys-admin pays a host it is no member of (`GET /api/admin/host-payouts`).
 
 ## Building the list
@@ -94,6 +96,6 @@ The payout adapter reaches Paystack through `paystackBase()`, like collections: 
 
 ## Checks
 
-Hosts' own stops: `tests/unit/booking/host-pay.test.ts` and `scripts/host-payout-check.mjs` (smoke step "Paying hosts for their own stays and experiences"). Run the script with payouts on and with `NUXT_PAYOUTS_ENABLED=false` on the server and the script: CI has only the first.
+Hosts' own stops: `tests/unit/booking/host-pay.test.ts`, `host-stops-off.test.ts` (payouts off) and `scripts/host-payout-check.mjs` (smoke step "Paying hosts for their own stays and experiences"). Run the script with payouts on and with `NUXT_PAYOUTS_ENABLED=false` on the server and the script: CI has only the first.
 
 `tests/unit/booking/split-checkout.test.ts` and `scripts/split-payout-check.mjs` (smoke step "partners paid at checkout") cover shares and payout accounts (#67). `tests/unit/booking/payouts.test.ts` (sums, list week, CSV, PDF structure); `scripts/payout-check.mjs` (smoke step "The payout list, paying partners and their statements", affiliates included); `scripts/tax-check.mjs` (a person's withholding on its payout, counted once); `scripts/api-cross-tenant.mjs` (another host's payouts are 404 or refused); `scripts/rls-cross-tenant.mjs` (`payout`, `payout_item`).
