@@ -24,10 +24,10 @@ const says = (h: Host) => !h.on ? 'Paid another way' : [h.payouts ? staffCedis(h
     </div>
     <p v-if="error" class="text-sm text-error">Could not load the hosts. Reload the page to try again.</p>
     <template v-else-if="data">
-      <UAlert v-if="!data.on" color="neutral" variant="subtle" icon="i-lucide-hand-coins" title="Payouts are switched off" description="Hosts aren't paid from the list until NUXT_PAYOUTS_ENABLED is true. Until then, pay each host as you agreed with it, by hand. Once they are on, switch each host on under Paying hosts: only stops over from that day join, so nothing is paid twice." />
+      <UAlert v-if="!data.on" color="neutral" variant="subtle" icon="i-lucide-hand-coins" title="Payouts are switched off" description="Hosts aren't paid from the list until NUXT_PAYOUTS_ENABLED is true. Until then, pay each host as you agreed with it, by hand, with Paying hosts set to Off for it. Once payouts are on, switch each host on: only stops over from that day join, so nothing is paid twice." />
       <ul class="divide-y divide-default rounded-lg border border-default" aria-label="Hosts">
         <li v-for="h in data.hosts" :key="h.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
-          <span class="min-w-0"><span class="font-medium text-highlighted">{{ h.name }}</span> <span class="block text-sm text-muted sm:inline">{{ data.on ? says(h) : '' }}</span></span>
+          <span class="min-w-0"><span class="font-medium text-highlighted">{{ h.name }}</span> <span class="block text-sm text-muted sm:inline">{{ data.on ? says(h) : h.on ? 'Still switched on: set it to Off before you pay it by hand' : '' }}</span></span>
           <UButton :label="chosen === h.slug ? 'Close' : 'Open'" :aria-label="`${chosen === h.slug ? 'Close' : 'Open'} ${h.name}`" size="sm" color="neutral" variant="outline" @click="chosen = chosen === h.slug ? undefined : h.slug" />
         </li>
         <li v-if="!data.hosts.length" class="p-3 text-sm text-muted">No hosts yet.</li>

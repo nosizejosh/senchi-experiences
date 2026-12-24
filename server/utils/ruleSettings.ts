@@ -57,10 +57,9 @@ export async function rulesEras<T extends RuleValues>(g: RuleGroup<T>): Promise<
   ]
 }
 
-/** What a host was under at any moment (#730): its own, the platform's or the defaults, from both histories, with the moments either changed. Always read fresh */
-export async function hostRulesOverTime<T extends RuleValues>(g: RuleGroup<T>, host: string): Promise<{ at: (d: Date) => T, changes: Date[] }> {
+/** What a host was under at any moment (#730): its own, the platform's or the defaults, from both histories, with the moments either changed. Always read fresh; `db`: the transaction that asks, so it needs no second connection */
+export async function hostRulesOverTime<T extends RuleValues>(g: RuleGroup<T>, host: string, db: Pick<ReturnType<typeof getAdminDB>, 'select'> = getAdminDB()): Promise<{ at: (d: Date) => T, changes: Date[] }> {
   const keys = [rulesKey(g), rulesKey(g, host)]
-  const db = getAdminDB()
   const [changes, now] = await Promise.all([
     db.select({ key: settingChange.key, before: settingChange.before, after: settingChange.after, at: settingChange.createdAt }).from(settingChange).where(inArray(settingChange.key, keys)).orderBy(asc(settingChange.createdAt), asc(settingChange.id)),
     db.select({ key: platformSetting.key, value: platformSetting.value }).from(platformSetting).where(inArray(platformSetting.key, keys))

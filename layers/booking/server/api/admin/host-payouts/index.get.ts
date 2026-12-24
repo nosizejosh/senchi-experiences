@@ -3,7 +3,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePayoutService } from '../../../../../payments/server/utils/payouts'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { accraDate, listWeek } from '../../../../shared/utils/payouts'
-import { ownStops, paidHosts } from '../../../utils/hostStops'
+import { hostsSwitchedOn, ownStops } from '../../../utils/hostStops'
 
 /**
  * GET /api/admin/host-payouts — sys-admins only (#730, D328): every host
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
         count(p.id)::int as payouts, coalesce(sum(p.amount_pesewas - p.withheld_pesewas - p.split_pesewas), 0)::int as "leftPesewas"
       from organization o left join payout p on p.organization_id = o.id and p.partner_organization_id = o.id and p.status <> 'paid' and p.amount_pesewas > 0
       where o.is_host and not o.is_platform group by o.id order by "leftPesewas" desc, o.name`),
-    paidHosts(db, null),
+    hostsSwitchedOn(db, null),
     ownStops(db, null, listWeek(accraDate()).upTo)
   ])
   return {

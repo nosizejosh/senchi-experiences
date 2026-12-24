@@ -253,7 +253,7 @@ async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, wee
       amountPesewas: s.amountPesewas,
       grossPesewas: s.grossPesewas,
       taxesPesewas: s.taxesPesewas
-    })))
+    }))).onConflictDoNothing({ target: payoutItem.bookingLineId })
     await tx.update(payout).set({ amountPesewas: sql`(select coalesce(sum(amount_pesewas), 0) from payout_item where payout_id = ${to.id})` }).where(eq(payout.id, to.id))
     payouts.push(to.code)
   }

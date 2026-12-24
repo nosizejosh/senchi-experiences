@@ -19,8 +19,8 @@ import { hostStops, termsKept, type HostPayBooking, type HostPayLine, type HostS
  * - a stop counts only from the day the host was switched on: whatever was over
  *   before was paid another way, and would be paid twice;
  * - a stop counts only when the guest has paid the whole booking, less in
- *   proportion what went back or is on its way; a stay only once its guests
- *   have left; something ordered in the flat only once the host tapped Done;
+ *   proportion what went back, and never while a refund is on its way (one that
+ *   fails would leave the host short); a stay only once its guests have left; something ordered in the flat only once the host tapped Done;
  * - a late cancellation counts only what was kept and is in, and only once every
  *   refund of it has been sent.
  */
@@ -37,18 +37,20 @@ export interface OwnStop extends HostStopPay {
 }
 export interface WaitingStop { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }
 
-/** The hosts 82Brands pays from the list, all or one, each with the day it was switched on: payouts on, and not 82Brands itself */
-export async function paidHosts(db: Tx | Db, orgId: string | null): Promise<Map<string, string>> {
+/** The hosts switched on for the list, all or one, each with the day it was: never 82Brands itself. Says nothing of payouts being on */
+export async function hostsSwitchedOn(db: Tx | Db, orgId: string | null): Promise<Map<string, string>> {
   const out = new Map<string, string>()
-  if (!usePayoutService().enabled) return out
   const hosts = (await db.execute(sql`select id from organization where is_host and not is_platform and (${orgId}::uuid is null or id = ${orgId}::uuid)`)).rows as { id: string }[]
   for (const h of hosts) {
-    const { at, changes } = await hostRulesOverTime(HOST_PAY_RULES, h.id)
+    const { at, changes } = await hostRulesOverTime(HOST_PAY_RULES, h.id, db)
     const since = rulesSince(at, changes, x => x.payOwn === 'on')
     if (since) out.set(h.id, accraDate(since))
   }
   return out
 }
+
+/** The hosts 82Brands pays from the list now: the ones switched on, while payouts are */
+export const paidHosts = async (db: Tx | Db, orgId: string | null): Promise<Map<string, string>> => usePayoutService().enabled ? await hostsSwitchedOn(db, orgId) : new Map()
 
 /** Why Paying hosts can't be saved like this, or null: on only while payouts are on, so the day it counts from is a day the list could pay */
 export const hostPayProblem = (g: { key: string }, settings: Record<string, unknown>) =>
@@ -73,6 +75,9 @@ interface Row {
   launch_terms: RefundTier[] | null
   cancelled_on: string | null
   on_credit: boolean
+  /** On credit: what cancelling still charges the company; null when Finance settles it by hand (D287) */
+  cancel_charge_pesewas: number | null
+  refund_pending: boolean
   held: number
   lines: Array<{ done: boolean, swapped_on: string | null, id: string, own: boolean, kind: string | null, night: boolean, amount: number, in_stay: boolean, terms: RefundTier[] | null, label: string, on_date: string, units: number | null, standing: boolean, swapped: boolean, swap_refund: number | null, open: boolean }>
 }
@@ -88,7 +93,8 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
   const rows = (await tx.execute(sql`
     select b.id, b.organization_id, b.code, b.status, b.on_date::text as on_date, b.nights, b.total_pesewas, b.in_stay_pesewas, b.discount_pesewas,
       coalesce(b.code_terms->>'kind' = 'founding', false) as founding, b.tax_terms, b.policy, b.launch_terms,
-      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit,
+      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit, b.cancel_charge_pesewas,
+      exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending') as refund_pending,
       -- What is in and staying: a payment held for a refund (D268) counts as nothing, a refund from the moment it is asked for
       ((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null)
         - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment rp on rp.id = r.payment_id where r.booking_id = b.id and r.status in ('pending', 'processed') and rp.refund_held_at is null)
@@ -116,6 +122,8 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
   const waiting: Array<WaitingStop & { organizationId: string }> = []
   for (const b of rows) {
     const cancelled = b.status === 'cancelled'
+    // Settled with the company by hand (D287): the host's share is paid by hand too
+    if (cancelled && b.on_credit && b.cancel_charge_pesewas == null) continue
     const lines = (b.lines ?? []).filter(l => cancelled || l.standing || l.swapped)
     const input: HostPayBooking = {
       kind: cancelled ? 'late_cancel' : 'delivered',
@@ -143,11 +151,14 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
     for (const whole of hostStops({ ...input, heldPesewas: Number.MAX_SAFE_INTEGER })) {
       const l = byId.get(whole.lineId)!
       if (!l.open) continue
-      // A stay is over when its guests leave (a night added later, that night); a swapped or cancelled stop is settled the day it happened
-      const overOn = cancelled ? b.cancelled_on! : l.swapped ? l.swapped_on! : plusDays(l.on_date, l.night ? Math.max(1, Number(b.nights ?? 1) - daysBetween(b.on_date, l.on_date)) : 0)
-      if (overOn < since || (!cancelled && !l.swapped && overOn > upTo)) continue
+      // A stay is over when its guests leave (a night added later, that night)
+      const ends = plusDays(l.on_date, l.night ? Math.max(1, Number(b.nights ?? 1) - daysBetween(b.on_date, l.on_date)) : 0)
+      // A swapped or cancelled stop is settled that day, but never later than its own: cancelling an old trip can't bring back one paid by hand
+      const settledOn = cancelled ? b.cancelled_on! : l.swapped ? l.swapped_on! : null
+      const overOn = settledOn && settledOn < ends ? settledOn : ends
+      if (overOn < since || (!settledOn && overOn > upTo)) continue
       const at = { organizationId: b.organization_id, bookingCode: b.code, label: l.label, onDate: l.on_date }
-      const why = cancelled ? (refundOpen ? 'refund_open' : creditOpen ? 'on_credit' : null) : !settled ? 'not_paid_up' : !l.done && !l.swapped ? 'not_done' : null
+      const why = cancelled ? (refundOpen ? 'refund_open' : creditOpen ? 'on_credit' : null) : !settled ? 'not_paid_up' : b.refund_pending ? 'refund_open' : !l.done && !l.swapped ? 'not_done' : null
       if (why) waiting.push({ ...at, why })
       else {
         const x = sums.get(whole.lineId)
