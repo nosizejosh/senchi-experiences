@@ -22,6 +22,8 @@ const figures = computed(() => [
   { label: 'Delivered', value: n('delivered', 'read') }, { label: 'On their way', value: n('sent', 'sending', 'unclear') },
   { label: 'Not delivered', value: n('failed', 'no_address', 'not_configured') }, { label: 'Covered by a text', value: data.value?.covered ?? 0 }, { label: 'Held (not live)', value: n('held') }
 ])
+/** Drawn only while open: a closed list's rows still take up room below the page */
+const showing = ref(false)
 const asking = ref(false)
 const busy = ref(false)
 async function send() {
@@ -68,17 +70,19 @@ async function send() {
       </dl>
       <p v-if="data.on" class="text-xs text-muted">The last 30 days.</p>
 
-      <details class="text-sm">
+      <details class="text-sm" @toggle="e => showing = (e.target as HTMLDetailsElement).open">
         <summary class="cursor-pointer font-medium text-highlighted">Message templates ({{ data.templates.length }})</summary>
-        <p class="mt-2 max-w-3xl text-muted">Meta approves each one's words before it can be sent. {{ data.asked ? '' : 'Meta can\'t be asked yet, so their approval isn\'t shown.' }}</p>
-        <ul class="mt-3 divide-y divide-default rounded-lg border border-default">
-          <li v-for="t in data.templates" :key="t.name" class="space-y-1 p-3">
-            <p class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-highlighted">{{ t.name }}</span><UBadge size="sm" variant="subtle" color="neutral" :label="t.to === 'guest' ? 'Guest' : 'Partner'" /><UBadge v-if="t.status" size="sm" variant="subtle" :color="STATUS[t.status]?.color ?? 'neutral'" :label="STATUS[t.status]?.label ?? t.status" /></p>
-            <p class="text-xs text-muted">{{ t.when }}</p>
-            <p class="break-words text-default">{{ t.preview }}</p>
-          </li>
-        </ul>
-        <UButton v-if="data.canSubmit && data.asked" class="mt-3" :label="toSend ? `Send ${toSend} to Meta for approval` : 'All sent to Meta'" :disabled="!toSend" @click="asking = true" />
+        <template v-if="showing">
+          <p class="mt-2 max-w-3xl text-muted">Meta approves each one's words before it can be sent. {{ data.asked ? '' : 'Meta can\'t be asked yet, so their approval isn\'t shown.' }}</p>
+          <ul class="mt-3 divide-y divide-default rounded-lg border border-default">
+            <li v-for="t in data.templates" :key="t.name" class="space-y-1 p-3">
+              <p class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-highlighted">{{ t.name }}</span><UBadge size="sm" variant="subtle" color="neutral" :label="t.to === 'guest' ? 'Guest' : 'Partner'" /><UBadge v-if="t.status" size="sm" variant="subtle" :color="STATUS[t.status]?.color ?? 'neutral'" :label="STATUS[t.status]?.label ?? t.status" /></p>
+              <p class="text-xs text-muted">{{ t.when }}</p>
+              <p class="break-words text-default">{{ t.preview }}</p>
+            </li>
+          </ul>
+          <UButton v-if="data.canSubmit && data.asked" class="mt-3" :label="toSend ? `Send ${toSend} to Meta for approval` : 'All sent to Meta'" :disabled="!toSend" @click="asking = true" />
+        </template>
       </details>
     </template>
     <UModal :open="asking" title="Send these templates to Meta?" description="Meta reads the words and approves or refuses each. No guest or partner gets anything. Their buttons will open this site's address, so do this from the site they'll be used on." @update:open="v => asking = v">

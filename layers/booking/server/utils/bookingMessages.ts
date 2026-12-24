@@ -83,10 +83,11 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   })
 
   async function deliver() {
+  if (!b) throw new BookingError(404, 'Booking not found')
   let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'no_address'
   let error: string | null = null
   let viaWhatsApp: 'sent' | 'held' | null = null
-  if (b?.contactPhone && whatsappOn()) {
+  if (b.contactPhone && whatsappOn()) {
     const w = await sendTemplate({ bookingId: b.id, code, audience: 'guest', kind: kind === 'quote' ? 'quote_ready' : 'booking_details', subject: `${b.id}:${Date.now()}` }, b.contactPhone, staffMessageWhatsApp(input), bookingSms(input))
     if (reached(w.outcome)) {
       const went = w.outcome === 'held' ? 'held' as const : 'sent' as const

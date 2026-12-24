@@ -33,10 +33,12 @@ import { partnerNotice, type PartnerNoticeKind, type PartnerStopWords } from '..
 const EVENT_HOURS = 2
 /** A message refused by one channel is tried again after this long */
 const TRY_AGAIN_MS = 10 * 60_000
+/** Sent in one run of one part; the rest go the minute after. Counted after those already told are left out, so a busy week never hides one */
 const PER_RUN = 200
+/** Looked at in one run: far more than a day's trips, so a query can't run away */
+const LOOK_AT = 5000
 
 type Booking = typeof booking.$inferSelect
-type Db = ReturnType<typeof getAdminDB>
 
 const STANDING = sql`status in ('confirmed', 'balance_due', 'paid')`
 
@@ -59,11 +61,12 @@ function logLedger(t: LogTarget): Ledger {
   }
 }
 
-/** Not told yet, or a channel that may be tried again now */
-async function toTell(db: Db, kind: string, subject: string, now: Date): Promise<boolean> {
-  const rows = await db.select({ channel: messageLog.channel, status: messageLog.status, retry: messageLog.retry, cover: messageLog.cover, at: messageLog.updatedAt }).from(messageLog).where(and(eq(messageLog.kind, kind), eq(messageLog.subject, subject)))
-  if (!rows.length) return true
-  return rows.some(r => now.getTime() - r.at.getTime() > TRY_AGAIN_MS && (r.status === 'sending' || (r.status === 'failed' && (r.channel === 'whatsapp' ? r.retry && !r.cover : true))))
+/** Of these, the ones not told yet, or with a channel that may be tried again now: one query, however many there are */
+async function toTell<T extends { subject: string }>(kind: string, all: T[], now: Date): Promise<T[]> {
+  if (!all.length) return []
+  const rows = await getAdminDB().select({ subject: messageLog.subject, channel: messageLog.channel, status: messageLog.status, retry: messageLog.retry, cover: messageLog.cover, at: messageLog.updatedAt }).from(messageLog).where(and(eq(messageLog.kind, kind), inArray(messageLog.subject, all.map(x => x.subject))))
+  const told = Map.groupBy(rows, r => r.subject)
+  return all.filter(x => !told.has(x.subject) || told.get(x.subject)!.some(r => now.getTime() - r.at.getTime() > TRY_AGAIN_MS && (r.status === 'sending' || (r.status === 'failed' && (r.channel === 'whatsapp' ? r.retry && !r.cover : true))))).slice(0, PER_RUN)
 }
 
 async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
@@ -73,12 +76,13 @@ async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
   return meet ? { ...meet, driver: meet.pickup ? first?.who ?? null : null, phone: meet.pickup ? first?.phone ?? null : null } : null
 }
 
-async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: Partial<GuestNotice>, now: Date): Promise<string | null> {
+/** `more` is worked out only for a message that is going */
+async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: () => Partial<GuestNotice> | Promise<Partial<GuestNotice>>, now: Date): Promise<string | null> {
   const db = getAdminDB()
-  if (b.forgottenAt || !(await toTell(db, kind, subject, now))) return null
+  if (b.forgottenAt || !(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
   const [t] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const m = guestNotice({ kind, appName: s.appName || 'Senchi Experiences', code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...more })
+  const m = guestNotice({ kind, appName: s.appName || 'Senchi Experiences', code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...await more() })
   const target: LogTarget = { bookingId: b.id, code: b.code, audience: 'guest', kind, subject }
   const onlyWhatsApp = kind === 'review_request'
   if (onlyWhatsApp) {
@@ -111,7 +115,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: Pa
 interface PartnerRow { id: string, booking_id: string, code: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null, slug: string, phone: string | null, surprise: boolean }
 
 async function tellPartner(r: PartnerRow, kind: PartnerNoticeKind, subject: string, now: Date): Promise<string | null> {
-  if (!(await toTell(getAdminDB(), kind, subject, now))) return null
+  if (!(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
   const stop: PartnerStopWords = { lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: r.surprise, slug: r.slug }
   const support = `+${String(useRuntimeConfig().public.supportWhatsapp || '').replace(/\D/g, '')}`
@@ -143,22 +147,23 @@ const PARTNER_FROM = sql`booking_line l join booking b on b.id = l.booking_id jo
 async function events({ now }: Clock): Promise<Array<string | null>> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select distinct on (target_id, action) target_id as code, action, details from audit_log
+    select code, action, details from (
+    select distinct on (target_id, action) target_id as code, action, details, created_at from audit_log
     where category = 'booking' and target_type = 'booking' and created_at > ${now.toISOString()}::timestamptz - make_interval(hours => ${EVENT_HOURS})
       and action in ('booking.submitted', 'booking.awaiting_partner', 'booking.confirmed', 'booking.cancelled')
-    order by target_id, action, created_at desc limit ${PER_RUN}`)).rows as Array<{ code: string, action: string, details: string | null }>
+    order by target_id, action, created_at desc) e order by created_at desc limit ${LOOK_AT}`)).rows as Array<{ code: string, action: string, details: string | null }>
   if (!rows.length) return []
   const out: Array<string | null> = []
   const bookings = await db.select().from(booking).where(inArray(booking.code, [...new Set(rows.map(r => r.code))]))
   for (const b of bookings) {
     const mine = rows.filter(r => r.code === b.code)
     const had = (a: string) => mine.find(r => r.action === a)
-    if (b.status === 'requested' && had('booking.submitted')) out.push(await tellGuest(b, 'booking_received', b.id, { waitingFor: 'quote' }, now))
-    if (b.status === 'awaiting_partner' && had('booking.awaiting_partner')) out.push(await tellGuest(b, 'booking_received', `${b.id}:paid`, { waitingFor: 'partner' }, now))
+    if (b.status === 'requested' && had('booking.submitted')) out.push(await tellGuest(b, 'booking_received', b.id, () => ({ waitingFor: 'quote' }), now))
+    if (b.status === 'awaiting_partner' && had('booking.awaiting_partner')) out.push(await tellGuest(b, 'booking_received', `${b.id}:paid`, () => ({ waitingFor: 'partner' }), now))
     // A reversed bank transfer puts a paid booking back to confirmed (D254): it was booked already
     const confirmed = had('booking.confirmed')
     if (['confirmed', 'balance_due', 'paid'].includes(b.status) && confirmed && !/"from":"paid"/.test(confirmed.details ?? '')) {
-      out.push(await tellGuest(b, 'booking_confirmed', b.id, { meet: await meetOf(b) }, now))
+      out.push(await tellGuest(b, 'booking_confirmed', b.id, async () => ({ meet: await meetOf(b) }), now))
     }
     if (['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.status) && (had('booking.awaiting_partner') || confirmed)) {
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and not l.asked and l.status in ('held', 'quoted', 'accepted')`)).rows as unknown as PartnerRow[]
@@ -166,7 +171,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
     }
     if (['cancelled', 'refunded'].includes(b.status) && had('booking.cancelled')) {
       // They were told a partner was confirming: a no, or no answer, is told too. Someone who cancelled knows
-      if (['partner_declined', 'partner_timeout'].includes(b.cancelReason ?? '')) out.push(await tellGuest(b, 'booking_cancelled', b.id, {}, now))
+      if (['partner_declined', 'partner_timeout'].includes(b.cancelReason ?? '')) out.push(await tellGuest(b, 'booking_cancelled', b.id, () => ({}), now))
       // Only partners who had heard of it, and not the one whose no ended it
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and l.status = 'cancelled' and l.swapped_at is null
         and (l.partner_notified_at is not null or exists (select 1 from message_log m where m.line_id = l.id and m.kind = 'partner_booking' and m.status in ('sent', 'delivered', 'read', 'unclear', 'held')))`)).rows as unknown as PartnerRow[]
@@ -182,11 +187,14 @@ interface Clock { now: Date, today: string, minute: number, until: number, rules
 /** A guest's two reminders before the trip */
 async function tripReminders({ now, today, rules }: Clock): Promise<Array<string | null>> {
   const out: Array<string | null> = []
-  const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date > ${today}::date and on_date <= ${plusDays(today, rules.tripFirstDays)}::date`).orderBy(booking.onDate).limit(PER_RUN)
+  const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date > ${today}::date and on_date <= ${plusDays(today, rules.tripFirstDays)}::date`)
+    .orderBy(booking.onDate).limit(LOOK_AT)
+  const due: Array<{ subject: string, b: Booking }> = []
   for (const b of trips) {
     const stage = reminderDue({ today, on: b.onDate, bookedOn: b.createdAt.toISOString().slice(0, 10), first: rules.tripFirstDays, second: rules.tripSecondDays })
-    if (stage) out.push(await tellGuest(b, 'trip_reminder', `${b.id}:${b.onDate}:${stage}`, { meet: await meetOf(b) }, now))
+    if (stage) due.push({ subject: `${b.id}:${b.onDate}:${stage}`, b })
   }
+  for (const { subject, b } of await toTell('trip_reminder', due, now)) out.push(await tellGuest(b, 'trip_reminder', subject, async () => ({ meet: await meetOf(b) }), now))
   return out
 }
 
@@ -194,15 +202,18 @@ async function tripReminders({ now, today, rules }: Clock): Promise<Array<string
 async function balances({ now, today, rules }: Clock): Promise<Array<string | null>> {
   const db = getAdminDB()
   const out: Array<string | null> = []
-  const rows = await db.select().from(booking).where(sql`status in ('confirmed', 'balance_due') and split is null and on_credit_at is null and total_pesewas is not null and balance_due_date >= ${today}::date and balance_due_date <= ${plusDays(today, rules.balanceDaysAhead)}::date`).limit(PER_RUN)
+  const rows = await db.select().from(booking).where(sql`status in ('confirmed', 'balance_due') and split is null and on_credit_at is null and total_pesewas is not null and balance_due_date >= ${today}::date and balance_due_date <= ${plusDays(today, rules.balanceDaysAhead)}::date`).orderBy(booking.balanceDueDate).limit(LOOK_AT)
+  const waiting: Array<{ subject: string, b: Booking }> = []
   for (const b of rows) {
     const due = b.balanceDueDate!
     // One booked inside those days has just been told when the rest is due
     const stage = due === today ? 'day' : b.createdAt.toISOString().slice(0, 10) < plusDays(due, -rules.balanceDaysAhead) ? 'ahead' : null
-    if (!stage) continue
+    if (stage) waiting.push({ subject: `${b.id}:${due}:${stage}`, b })
+  }
+  for (const { subject, b } of await toTell('balance_due', waiting, now)) {
     const [pays, backs] = await Promise.all([db.select().from(payment).where(eq(payment.bookingId, b.id)), db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))])
     const left = b.totalPesewas! - bookingMoney(pays, backs).netPesewas - await transfersPesewas(db, b.id)
-    if (left > 0) out.push(await tellGuest(b, 'balance_due', `${b.id}:${due}:${stage}`, { leftPesewas: left, balanceDueDate: due }, now))
+    if (left > 0) out.push(await tellGuest(b, 'balance_due', subject, () => ({ leftPesewas: left, balanceDueDate: b.balanceDueDate }), now))
   }
   return out
 }
@@ -212,9 +223,9 @@ async function reviews({ now, today, rules }: Clock): Promise<Array<string | nul
   if (rules.reviews !== 'on') return []
   const ended = plusDays(today, -rules.reviewDays)
   const rows = await getAdminDB().select().from(booking).where(sql`status in ('confirmed', 'balance_due', 'paid', 'completed') and on_date between ${plusDays(ended, -31)}::date and ${ended}::date
-    and greatest(on_date + coalesce(nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = "booking"."id" and l.status not in ('cancelled', 'declined'))) = ${ended}::date`).limit(PER_RUN)
+    and greatest(on_date + coalesce(nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = "booking"."id" and l.status not in ('cancelled', 'declined'))) = ${ended}::date`).limit(LOOK_AT)
   const out: Array<string | null> = []
-  for (const b of rows) out.push(await tellGuest(b, 'review_request', b.id, {}, now))
+  for (const { b } of await toTell('review_request', rows.map(b => ({ subject: b.id, b })), now)) out.push(await tellGuest(b, 'review_request', b.id, () => ({}), now))
   return out
 }
 
@@ -226,20 +237,20 @@ async function partnersAhead({ now, rules }: Clock): Promise<Array<string | null
     select ${PARTNER_FIELDS} from ${PARTNER_FROM}
     where b.status in ('confirmed', 'balance_due', 'paid') and l.status in ('held', 'quoted', 'accepted')
       and ${starts} between ${now.toISOString()}::timestamptz and ${now.toISOString()}::timestamptz + ${hours} and b.created_at < ${starts} - ${hours}
-    order by l.on_date, l.start_time limit ${PER_RUN}`)).rows as unknown as PartnerRow[]
+    order by l.on_date, l.start_time limit ${LOOK_AT}`)).rows as unknown as PartnerRow[]
   const out: Array<string | null> = []
-  for (const l of rows) out.push(await tellPartner(l, 'partner_reconfirm', `${l.id}:${l.on_date}:${l.start_time ?? ''}`, now))
+  for (const { subject, l } of await toTell('partner_reconfirm', rows.map(l => ({ subject: `${l.id}:${l.on_date}:${l.start_time ?? ''}`, l })), now)) out.push(await tellPartner(l, 'partner_reconfirm', subject, now))
   return out
 }
 
 /** The morning of the trip, until it starts */
 async function mornings({ now, today, minute, until, rules }: Clock): Promise<Array<string | null>> {
   const out: Array<string | null> = []
-  const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date = ${today}::date`).limit(PER_RUN)
-  for (const b of trips) {
+  const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date = ${today}::date`).limit(LOOK_AT)
+  for (const { subject, b } of await toTell('trip_today', trips.map(b => ({ subject: `${b.id}:${today}`, b })), now)) {
     const meet = await meetOf(b)
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
-    out.push(await tellGuest(b, 'trip_today', `${b.id}:${today}`, { meet }, now))
+    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now))
   }
   return out
 }

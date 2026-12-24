@@ -223,6 +223,9 @@ try {
     for (const q of ['whatsapp.sweep', 'bookings.partner-timeouts']) boss.send(q, {}).catch(() => {})
   }, 3000)
 
+  // A busy two hours: more bookings' events than one run sends. Those already dealt with must never hide a new one
+  await db.query(`INSERT INTO audit_log (category, action, target_type, target_id, status, details, created_at) SELECT 'booking', 'booking.confirmed', 'booking', 'AAWA-' || n, 'success', '{}', now() - interval '5 minutes' FROM generate_series(1, 210) n`)
+
   console.log('== the webhook answers Meta only')
   let g = await fetch(`${H}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=12345`)
   check(g.status === 200 && await g.text() === '12345', `Meta's set-up call gets its challenge back (got ${g.status})`)
@@ -357,8 +360,9 @@ try {
   await waitFor(async () => !(await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 10_000)
   check(!(await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 'START turns it back on')
   await waitFor(() => texts(PARTNER).length > partnerTexts)
-  l = await logs(b4.code, 'partner_booking')
-  check(texts(PARTNER).length === partnerTexts + 1 && l.find(x => x.channel === 'whatsapp' || x.template)?.cover === 'sent', 'the partner\'s notice Meta held up went by text')
+  const held = async () => (await logs(b4.code, 'partner_booking')).find(x => x.template)
+  await waitFor(async () => (await held())?.cover === 'sent', 10_000)
+  check(texts(PARTNER).length === partnerTexts + 1 && (await held())?.cover === 'sent', 'the partner\'s notice Meta held up went by text')
   busy.clear()
   await db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE kind = 'partner_booking' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b4.code])
   const b5 = await book(HELD, [INSTANT], inDays(35))
@@ -475,6 +479,7 @@ finally {
   await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
+  await db.query(`DELETE FROM audit_log WHERE target_id LIKE 'AAWA-%'`)
   await db.query(`DELETE FROM whatsapp_stop`)
   if (list.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [list])
