@@ -1,0 +1,14 @@
+/**
+ * The key a host's brand is listed under for a guest page (#142, D284):
+ * 'p:<slug>' for an experience or stay, 'o:<slug>' for an occasion; null for
+ * pages a brand never touches. An occasion's address is one plain segment
+ * (the named pages have no host's brand either, and no theme takes their
+ * slug).
+ */
+export function storefrontKey(path: string): string | null {
+  const clean = path.split(/[?#]/)[0]!.replace(/\/+$/, '')
+  const product = clean.match(/^\/(?:experiences|stays)\/([a-z0-9-]+)$/)
+  if (product) return `p:${product[1]}`
+  const occasion = clean.match(/^\/([a-z0-9-]+)$/)
+  return occasion ? `o:${occasion[1]}` : null
+}
