@@ -309,7 +309,7 @@ On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host
 **Expected:** One payout marked **Own stops, paid by 82Brands** for GH₵500.00: the booking's code, 2 × GH₵250.00.
 
 ### H4. A booking with a balance waits · 6 min · sysadmin
-**Steps:** Book it 30 days ahead for 2 guests and pay only the deposit. Ask Site to move the trip to yesterday, then build.
+**Steps:** Book it 30 days ahead for 2 guests and pay only the deposit. Ask Site to move the trip to yesterday, then build. The host must have been switched on (H1) yesterday or earlier.
 
 **Expected:** The payout is unchanged. "1 of the host's own stops waits" names the booking: "the guest hasn't paid all of it yet".
 
@@ -321,7 +321,7 @@ On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host
 ### H6. A refund since the list was built stops the payment · 5 min · sysadmin
 **Steps:** After H3, refund GH₵1.00 of that booking in System → Payments. In Hosts' payouts, without building, tap **Mark paid**, type `TEST-H6` and confirm. Then **Build the list now**.
 
-**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is GH₵499.00.
+**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is GH₵499.00 (while the refund is still on its way, it waits instead: build again once Paystack has sent it).
 
 ### H7. Pay it by transfer · 6 min · sysadmin
 **Steps:** Make another fully paid stop as in H3, build, tap **Pay now**, confirm, and type Paystack's code.

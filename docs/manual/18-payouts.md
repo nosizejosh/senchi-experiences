@@ -85,6 +85,8 @@ System → **Hosts' payouts** lists every host with what it is owed, how many st
 - **On:** stops that are over from today join. Pay anything older by hand: it never joins, so nothing is paid twice.
 - **Off:** its stops come off the list and nothing can be paid from it. For 82Brands' own hosts, or one you pay another way.
 - Off and on again starts from that day. Pay by hand what was owed before.
+- If payouts are ever switched off for everyone, set a host to **Off** before you pay it by hand. The page names any still on. Otherwise its stops join again when payouts are back.
+- A company's cancelled booking that you settled with it by hand never joins: pay the host's share by hand too.
 
 "Changed since the list was built" means money went back to a guest, or the booking changed. Tap **Build the list now**, check the new amount, and pay that. A refund you make after a host was paid isn't taken back by itself.
 
