@@ -9,7 +9,7 @@ import { linkPrices, resolveLink } from '../../../../booking/server/utils/compan
 
 /**
  * POST /api/plan/company-prices — public, the company's booking link is the
- * key (#641, D291): what its rate card asks per unit on a day, by product
+ * key (#641, D285): what its rate card asks per unit on a day, by product
  * slug, so the planner's lists and the Keep or skip cards show the price the
  * total will use. Only published products of the link's host, the same record
  * the public pages show for a slug; never a draft, a net rate or the
