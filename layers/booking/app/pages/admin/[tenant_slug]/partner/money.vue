@@ -26,8 +26,12 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 const file = (s: Statement, format: 'pdf' | 'csv') => `/api/partner/${slug.value}/statement?host=${s.hostId}${s.affiliateId ? `&affiliate=${s.affiliateId}` : ''}&month=${s.month}&format=${format}`
 const affOpen = computed(() => (data.value?.affiliate?.payouts ?? []).filter(p => p.status !== 'paid'))
-const affPaid = computed(() => (data.value?.affiliate?.payouts ?? []).filter(p => p.status === 'paid'))
-const affHosts = computed(() => new Set((data.value?.affiliate?.payouts ?? []).map(p => p.host)).size)
+/** Paid payouts and payments by hand in one list, newest first (#648) */
+const affPaid = computed(() => [
+  ...(data.value?.affiliate?.payouts ?? []).filter(p => p.status === 'paid').map(p => ({ ...p, key: p.id, bookings: p.stops, what: p.code, by: ` · by ${how(p)}` })),
+  ...(data.value?.affiliate?.paidByHand ?? []).map((p, i) => ({ ...p, key: `hand-${i}`, whtRateBp: null, what: 'Paid by hand, not on a payout', by: '' }))
+].sort((x, y) => (y.paidAt ?? '').localeCompare(x.paidAt ?? '')))
+const affHosts = computed(() => new Set([...(data.value?.affiliate?.payouts ?? []), ...(data.value?.affiliate?.paidByHand ?? [])].map(p => p.host)).size)
 const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' : 'mobile money'
 </script>
 
@@ -98,16 +102,11 @@ const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' :
               <h2 id="aff-paid" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">
                 Paid as an affiliate
               </h2>
-              <p v-if="!affPaid.length && !data.affiliate.paidByHand.length" class="text-sm text-muted py-3 border-t border-default">
+              <p v-if="!affPaid.length" class="text-sm text-muted py-3 border-t border-default">
                 No affiliate payouts paid yet.
               </p>
-              <div v-for="p in affPaid" :key="p.id" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ percentOf(p.whtRateBp) }} −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'booking' : 'bookings' }} · by {{ how(p) }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
-                <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
-              </div>
-              <!-- Paid before its month ended, outside the payout list (#648, D228) -->
-              <div v-for="(p, i) in data.affiliate.paidByHand" :key="`hand-${i}`" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">Paid by hand, not on a payout · {{ p.bookings }} {{ p.bookings === 1 ? 'booking' : 'bookings' }}{{ p.reference ? ` · ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
+              <div v-for="p in affPaid" :key="p.key" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
+                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ p.whtRateBp ? `${percentOf(p.whtRateBp)} ` : '' }}−{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.what }} · {{ p.bookings }} {{ p.bookings === 1 ? 'booking' : 'bookings' }}{{ p.by }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
                 <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
               </div>
             </section>
