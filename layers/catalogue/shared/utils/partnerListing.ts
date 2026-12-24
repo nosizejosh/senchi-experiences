@@ -16,7 +16,7 @@ export type ListingKind = 'new' | 'change'
 
 export const LISTING_KINDS = { experience: 'Experience', meal: 'Meal', add_on: 'Extra' } as const
 export const LISTING_BASES = { per_person: 'Per person', group: 'Per group' } as const
-export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+export const LISTING_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 
 /** The longest answers a listing takes; a product's own limits (products/[id].patch.ts) */
 export const LISTING_LIMITS = { name: 100, description: 1200, meetingPoint: 200, lines: 20, line: 160, minutes: 60 * 24 * 14, guests: 500, noticeHours: 24 * 60, places: 500, times: 12 } as const
