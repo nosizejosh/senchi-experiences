@@ -15,8 +15,11 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | partners paid | `payout.paid_at`, status `paid`, its items |
 | affiliates owed (#609, D264) | `affiliate_earning.on_date` on the host's bookings, on a payout or not (earnings join a payout only above the smallest monthly payout, so counting only those on a payout would leave a month's cost out of kept for good) |
 | affiliates paid | `affiliate_earning.paid_at`, status `paid` (an earning follows its payout's date; one marked paid by hand carries its own) |
+| host owed, host paid (#730, D328) | the same two for the host's own stops (`payout_item.gross_pesewas` set) |
+| commission (#731, D329) | `payout_item.charge_pesewas` by `on_date`, already off host owed |
+| subscription (#731) | `host_charge.month`, on the `all` row only; added to kept |
 
-Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% of takings by default, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
+Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% of takings by default, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed − host owed + subscription). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
 
 ## Plan it with your group taps
 

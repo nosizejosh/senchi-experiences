@@ -35,6 +35,15 @@ What 82Brands pays a host for its own stays and experiences: a `payout` whose `p
 - **Off** unless `NUXT_PAYOUTS_ENABLED` is true and **Paying hosts** (`rules.host-pay`, or `rules.host-pay@<host>`) is on; it is off by default, and `hostPayProblem()` refuses On (409) while payouts are off. The platform organisation is never paid.
 - **Pages:** `<PayoutsBoard>` draws the list on a host's Payouts and, with `own`, in System → Hosts' payouts, where a sys-admin pays a host it is no member of (`GET /api/admin/host-payouts`).
 
+### What 82Brands charges the host (#731, D329)
+
+Nothing until a value is set (`HOST_CHARGE_RULES`, `rules.host-charge`).
+
+- **Commission:** `ownStops()` reads the percent in force when each booking was made (`hostRulesOverTime()`), and `hostStops()` takes it off the price before taxes. Kept on the item: `charge_percent`, `charge_pesewas`; `amount_pesewas` is what is left.
+- **Subscription** (`layers/booking/server/utils/hostCharges.ts`): `chargeSubscriptions()` adds one `host_charge` for the month just over, at what was set on its first day (`subscriptionFor()`), unique on host and month. `takeSubscription()` runs after withholding on every build and works out again what a payout still to pay takes (`host_charge_take`, `payout.charge_pesewas`), the oldest month first, never more than it has.
+- A payout a subscription takes whole has nothing to send: it stays open, can't be marked paid, and the next stops join it.
+- What is sent is always `amount − withheld − split − charge` (`leftToPay()`).
+
 ## Building the list
 
 `buildPayouts()` (`layers/booking/server/utils/payoutList.ts`), one at a time under an advisory lock:
@@ -96,6 +105,6 @@ The payout adapter reaches Paystack through `paystackBase()`, like collections: 
 
 ## Checks
 
-Hosts' own stops: `tests/unit/booking/host-pay.test.ts`, `host-stops-off.test.ts` (payouts off) and `scripts/host-payout-check.mjs` (smoke step "Paying hosts for their own stays and experiences"). Run the script with payouts on and with `NUXT_PAYOUTS_ENABLED=false` on the server and the script: CI has only the first.
+Hosts' own stops: `tests/unit/booking/host-pay.test.ts`, `host-stops-off.test.ts` (payouts off) and `scripts/host-payout-check.mjs` (smoke step "Paying hosts for their own stays and experiences, and what they are charged"). Run the script with payouts on and with `NUXT_PAYOUTS_ENABLED=false` on the server and the script: CI has only the first.
 
 `tests/unit/booking/split-checkout.test.ts` and `scripts/split-payout-check.mjs` (smoke step "partners paid at checkout") cover shares and payout accounts (#67). `tests/unit/booking/payouts.test.ts` (sums, list week, CSV, PDF structure); `scripts/payout-check.mjs` (smoke step "The payout list, paying partners and their statements", affiliates included); `scripts/tax-check.mjs` (a person's withholding on its payout, counted once); `scripts/api-cross-tenant.mjs` (another host's payouts are 404 or refused); `scripts/rls-cross-tenant.mjs` (`payout`, `payout_item`).

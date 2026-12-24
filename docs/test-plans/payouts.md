@@ -342,3 +342,42 @@ On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host
 **Steps:** Open System → Hosts' payouts at phone width and open a host.
 
 **Expected:** Everything can be read and tapped; only the stops' table scrolls sideways.
+
+## I. What 82Brands charges a host
+
+After H, with the same host switched on (H1), its experience at GH₵250.00 a person, taxes and withholding off. Set both charges back to 0 at the end. I6 needs Site to move a date in the test data.
+
+### I1. Nothing by default · 2 min · backoffice
+**Steps:** As the host's owner, open Payouts.
+
+**Expected:** "82Brands charges nothing on your own stops." There is no card to change it.
+
+### I2. A commission on new bookings only · 10 min · sysadmin
+**Steps:** Book the experience for tomorrow for 2 guests and pay in full. In Hosts' payouts → the host → **What 82Brands charges a host**, set **Commission** to 10, with a reason. Book the same again and pay. The day after the trips, **Build the list now** → **See the stops**.
+
+**Expected:** The first is GH₵500.00. The second is GH₵450.00 and says "Less 82Brands' 10% commission GH₵50.00".
+
+### I3. Changing it leaves bookings alone · 3 min · sysadmin
+**Steps:** Set the commission to 20 and build again.
+
+**Expected:** Both stops are unchanged. The host's Payouts now says "82Brands keeps 20% of your own stops, before taxes."
+
+### I4. Outside its limits · 1 min · sysadmin
+**Steps:** In the commission box type 31 and leave the box.
+
+**Expected:** It goes back to 30. Reload without saving.
+
+### I5. The host's statement · 2 min · backoffice
+**Steps:** As the owner, Payouts → **Monthly statement** → **This host, for its own stops**, the month of I2, CSV and PDF.
+
+**Expected:** The CSV's last column, `commission_ghs`, is 0.00 for the first stop and 50.00 for the second. The PDF says "less 82Brands' 10% commission 50.00" under the second.
+
+### I6. A subscription · 8 min · sysadmin
+**Steps:** Set **Charge by** to **Subscription** at GH₵200 and build. Then ask Site to date that change, and the day the host was switched on, to before last month began. Build twice.
+
+**Expected:** The first build charges nothing: it starts with the next whole month. After the dates move, the payout says "Subscription to 82Brands −GH₵200.00" and what is left to pay. **See the stops** names the month. The second build changes nothing.
+
+### I7. In Reports · 2 min · backoffice
+**Steps:** As the owner, Reports, last month to this month.
+
+**Expected:** **Commission** has GH₵50.00 in the month of I2. **Subscription** has GH₵200.00 on last month's All occasions row.
