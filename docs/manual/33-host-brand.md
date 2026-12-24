@@ -14,7 +14,7 @@ This is a **paid add-on**. It puts your logo and colours on your own pages on th
 
 | Page | With the add-on on |
 | --- | --- |
-| Your experiences and stays | Your logo at the top with **Booked through** and the site's name under it, and your colours, heading font and corners |
+| Your stays, experiences and your own partner page | Your logo at the top with **Booked through** and the site's name under it, and your colours on the main buttons, your heading font and corners |
 | An occasion page where every stop on sale is yours | Your logo and the mark; the occasion keeps its colours |
 | Everything else: home, the planner, checkout, receipts, emails, another host's pages | No change |
 
@@ -33,7 +33,7 @@ The box under the fields is a preview. While the add-on is on, a saved change sh
 
 ## Invoices
 
-Your invoices for the add-on are listed at the bottom of the page, numbered `BRD-…`. Press a number to download the PDF. Pay by bank transfer quoting the number; 82Brands marks it **Paid** once the money is in its account.
+Your invoices for the add-on are listed at the bottom of the page, numbered `BRD-…`. Press a number to download the PDF. Pay by bank transfer to the account 82Brands gives you, quoting the number; 82Brands marks it **Paid** once the money is in its account.
 
 ## For 82Brands
 
