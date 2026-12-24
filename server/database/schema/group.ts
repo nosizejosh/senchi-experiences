@@ -98,6 +98,10 @@ export const groupPlan = pgTable('group_plan', {
   check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
 
+/** One flight as a member gives it (#644): its own date, so moving the plan never moves the flight */
+export interface MemberFlight { flight: string, at: string, date: string, people: number, childSeats: number, bags: number }
+export interface MemberFlights { in?: MemberFlight, out?: MemberFlight }
+
 export const groupMember = pgTable('group_member', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
@@ -109,6 +113,8 @@ export const groupMember = pgTable('group_member', {
   role: text('role').notNull().default('member'),
   /** sha256 of the member's token, which only their phone holds */
   tokenHash: text('token_hash').unique(),
+  /** Their own flights in and home (#644, D300): seen by them and the organisers only; null once they leave or are forgotten */
+  flights: jsonb('flights').$type<MemberFlights>(),
   leftAt: timestamp('left_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

@@ -66,7 +66,7 @@ export interface BookingPolicySnapshot {
   splitPays?: 'full' | 'deposit'
 }
 
-/** An airport pick-up's arrival on its line (#540, D262): flight like "KL 589", landing 'HH:MM' Ghana time */
+/** An airport pick-up's arrival on its line (#540, D262): flight like "KL 589", landing 'HH:MM' Ghana time; or a drop-off's departure (#644, D300) */
 export interface LineArrival {
   /** Removed when the guest is forgotten (#348) */
   flight?: string
@@ -74,6 +74,10 @@ export interface LineArrival {
   people: number
   childSeats: number
   bags: number
+  /** A drop-off for the flight home (#644): `at` is when the flight leaves; the line starts when the car does */
+  out?: true
+  /** The flight leaves the day after the car does (just after midnight, or early) */
+  nextDay?: true
 }
 
 /** A stop's forecast as last checked (#135, D181) */
