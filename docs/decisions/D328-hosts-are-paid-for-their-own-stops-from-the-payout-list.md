@@ -1,0 +1,21 @@
+## 2026-12-24 — D328: 82Brands pays hosts for their own stays and experiences from the payout list
+
+- **Decision (#730):** 82Brands is the seller of record, so guests pay it for a host's own stays and experiences too (D24). It now pays the host for them through the same Monday list and the same Paystack adapter as partners (D12, D124), as a payout whose payee is the host itself.
+  - **What a host is owed:** its own price for each stop, less the taxes in it, because 82Brands pays those (D215). An offer code, a referral or an affiliate comes out of 82Brands' margin, never the host's price, as D100 already says for partners. A founding guest's offer (D315) is the host's own, so it comes off its rooms.
+  - **When:** once the guest has paid the whole booking and the day is over; a stay, once its guests have left. A guest's late cancellation counts the share the terms kept, cut in proportion when less is in than that: 82Brands passes on what it holds and never asks the guest for more.
+  - **What 82Brands keeps on a partner's stop** a host sells is as before. Only the host's own stops change.
+- **Hard blocks, in code (D88), that no setting reaches:**
+  - Nothing joins the list, no account is set and nothing is marked paid while `NUXT_PAYOUTS_ENABLED` is off.
+  - 82Brands never pays itself.
+  - Only a sys-admin with two-step sign-in marks a host's payout paid or sends it. Its owner can't: nobody marks themselves paid.
+  - Just before money goes, inside the lock that pays it, every stop is worked out again from its booking. If a refund, a reversed bank transfer or a change moved any of them, the payment is refused (409) until the list is built again.
+  - What is on a payout still to pay is worked out again on every build. Once sent or paid it never changes, and a stop is paid once (the database's unique line).
+- **Settings (D267), 82Brands' only:** **Paying hosts** in System → Hosts' payouts: whether a host is paid from the list (on), for every host and for one. Off is for 82Brands' own hosts, or one paid another way. A new kind of host setting (`platformOnly`) lets a host read what it has without changing it.
+- **Where it is paid:** the host's owners and admins set their mobile money on Payouts, with two-step sign-in, or a sys-admin registers it. Same rules as a partner's (D290): the number goes to Paystack only, a change waits, owners and admins are emailed. It is a table of its own, `host_payout_account` (0109), because a partner's profile would list the host as a partner.
+- **System → Hosts' payouts:** every host with what it is owed. Back-office pages need membership, sys-admins included, so without it 82Brands couldn't open the Payouts page of a host that signed itself up.
+- **Why:** self sign-up (D291) can't open in production while a host is paid by hand from memory.
+- **Not here:**
+  - **How 82Brands pays Senchi Retreat, and how the tax falls** (agent or reseller, whose VAT, levy and withholding). Finance and the accountant have the question; set Senchi to **Off** when payouts are switched on in production, until they answer. Withholding treats a host as a services partner until System → Taxes says otherwise.
+  - Paystack's fee on a host's stop: 82Brands carries it, as for partners.
+  - Taking money back after a host was paid. A refund after that is 82Brands' cost, as for a partner.
+- **Replaces:** D124's "the host's own stops copy nothing and are never paid out", and D291's "pays by hand" for hosts.
