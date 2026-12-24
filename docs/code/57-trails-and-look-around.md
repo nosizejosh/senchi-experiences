@@ -6,7 +6,7 @@ A treasure trail pins stories, viewpoints and offers to real places on a walk or
 
 | File | What it does |
 | --- | --- |
-| `server/database/schema/catalogue.ts` | `trail` (one per product: `draft`, `live`, `version`, who published it and when) and `product.scenes`. Migration `0083_treasure_trail.sql`; RLS: the host's and the supplier's members read, only the server writes |
+| `server/database/schema/catalogue.ts` | `trail` (one per product: `draft`, `live`, `version`, who published it and when) and `product.scenes`. Migration `0098_treasure_trail.sql`; RLS: the host's and the supplier's members read, only the server writes |
 | `layers/trails/shared/utils/trail.ts` | What a trail holds, `cleanTrail()` (the editor and server's check), `trailBlockers()` (what stops publishing), `sameTrail()` |
 | `layers/trails/shared/utils/trailRules.ts` | System → Planner, Treasure trails (`rules.trails`); `phoneRules()` goes with the trail |
 | `layers/trails/server/utils/trailData.ts` | The editor's view, saving a draft, publishing, the partner's list, what a guest gets, who may preview |
