@@ -27,7 +27,7 @@ const canUseFiles = computed(() => canUseOrgFiles(orgProfile.value?.myRole, (use
 // back office for hosts and the platform (an organisation that is both is a host), except on its partner pages (#64, D169)
 const onPartnerPage = computed(() => /^\/admin\/[^/]+\/partner(\/|$)/.test(route.path))
 const dsMode = computed(() => orgProfile.value?.isPartner && (onPartnerPage.value || (!orgProfile.value?.isHost && !orgProfile.value?.isPlatform)) ? 'partner' : 'backoffice')
-// Dark is a choice made in the user menu, back office only (#143, D280)
+// Dark is a choice made in the user menu, back office only (#143, D283)
 const { appearance } = useBackofficeAppearance()
 useHead(() => ({ htmlAttrs: { 'data-mode': dsMode.value, class: appearance.value === 'dark' ? 'dark' : '' } }))
 

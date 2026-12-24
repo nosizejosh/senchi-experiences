@@ -44,7 +44,7 @@ html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
 /* Nuxt UI follows the design system in light mode: the brand's primary
    everywhere (guest pages override it again per occasion through
    useThemeSkin), and the back office and partner surfaces, text and
-   borders by mode. The back office's dark theme is in backoffice.css (D280). */
+   borders by mode. The back office's dark theme is in backoffice.css (D283). */
 :root:not(.dark) {
   --ui-primary: var(--ds-primary);
   /* Warning text and its 10% tints (UAlert, UBadge subtle and soft) pass AA: Nuxt UI's own shade 500 is 1.7:1 (#238, D143) */

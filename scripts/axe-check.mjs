@@ -16,7 +16,7 @@
  * a user the gate makes with the sys-admin and NUXT_DATABASE_URL and removes after.
  *
  * The back office is checked light at both widths, then once more dark at
- * laptop width (#143, D280): contrast is what differs, and it doesn't change
+ * laptop width (#143, D283): contrast is what differs, and it doesn't change
  * with the width.
  *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH

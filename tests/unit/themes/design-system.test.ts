@@ -149,7 +149,7 @@ describe('Nuxt UI\'s primary in the back office and partner mode (#595, D246)', 
   })
 })
 
-describe('dark theme (#143, D280)', () => {
+describe('dark theme (#143, D283)', () => {
   const dark = (name: string, mode: string) => {
     const t = (tokens.color.tokens as (Tok & { dark?: Tok['value'] })[]).find(x => x.name === name)
     const v = t?.dark

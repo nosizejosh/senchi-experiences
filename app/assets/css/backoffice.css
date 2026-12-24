@@ -7,13 +7,13 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@nuxt/ui";
 @import "./theme-tokens.css";
-/* The design system's dark values (#143, D280; generated) */
+/* The design system's dark values (#143, D283; generated) */
 @import "./design-system-dark.css";
 
 @source "../../../layers/";
 @source "../../../app/";
 
-/* Dark theme (#143, D280): Nuxt UI's dark variables follow the design system,
+/* Dark theme (#143, D283): Nuxt UI's dark variables follow the design system,
    as main.css maps the light ones. The class is set by the admin layout only,
    so sign-in pages and everything a guest sees stay light. */
 html.dark[data-mode='backoffice'],

@@ -1,5 +1,5 @@
 /**
- * Light or dark in the back office (#143, D280). Light until someone chooses
+ * Light or dark in the back office (#143, D283). Light until someone chooses
  * dark; kept in a cookie on that browser so the server draws the page in the
  * chosen colours and nothing flashes. Only the admin layout reads it.
  */

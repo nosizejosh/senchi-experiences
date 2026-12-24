@@ -13,7 +13,7 @@ const localePath = useLocalePath()
 const auth = useAuth()
 
 const tenantSlug = computed(() => route.params.tenant_slug || 'demo')
-// Light or dark (#143, D280). The colours themselves come from the design system (D36)
+// Light or dark (#143, D283). The colours themselves come from the design system (D36)
 const { appearance, setAppearance } = useBackofficeAppearance()
 
 async function handleLogout() {
@@ -59,7 +59,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   to: `/admin/${tenantSlug.value}/settings`
 },
 {
-  // No Theme choice: colours come from the design system (D36). Light or dark is the only choice (D280)
+  // No Theme choice: colours come from the design system (D36). Light or dark is the only choice (D283)
   label: t('user.appearance'),
   icon: 'i-lucide-sun-moon',
   children: (['light', 'dark'] as const).map(value => ({
