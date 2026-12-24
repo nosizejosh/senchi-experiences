@@ -70,7 +70,7 @@ export async function buildThemePage(row: ThemePageRow) {
     bookingMode: row.bookingMode,
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
-    /** The weekday its plans start on when the guest hasn't chosen (#679, D296) */
+    /** The weekday its plans start on when the guest hasn't chosen (#679, D294) */
     startDay: row.startDay,
     groupSize: row.groupSize,
     bundle: bundleItems.map((item) => {

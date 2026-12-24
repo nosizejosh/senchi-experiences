@@ -1,4 +1,4 @@
-/** The occasion page's group line says the host's own group size (#674, D297) */
+/** The occasion page's group line says the host's own group size (#674, D295) */
 import { describe, expect, it } from 'vitest'
 import { groupWords } from '../../../layers/themes/shared/utils/groupWords'
 

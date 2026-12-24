@@ -1,5 +1,5 @@
 /**
- * A person's own profile photo in the back office (#501, D298). Pure, so the
+ * A person's own profile photo in the back office (#501, D296). Pure, so the
  * page and the server share it. `user.image` holds the photo's address on
  * this site, `/api/people/<user id>/photo/<photo id>`, and nothing else says
  * where the copy is: its key in the private store follows from the two ids.

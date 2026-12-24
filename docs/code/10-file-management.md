@@ -16,7 +16,7 @@ Each organisation (host, partner, the platform) has its own file store for docum
   - `GET /api/admin/files/archived?slug=` and `POST /api/admin/files/destroy` — sys-admins only (the second also needs two-step sign-in): list an organisation's archived files with what still points at each, and destroy one for good (#494, D190): `layers/files/server/utils/destroyFile.ts`. The stored copy is deleted, then the row's name, link and path are blanked (an empty `path` means destroyed, `isDestroyed()`); refused while a current check, licence, insurance, safety document, agreement or product photo points at it. The audit keeps no name.
 - **Store (D165):** a private Supabase Storage bucket in the staging and production Supabase projects, through Supabase's S3 endpoint with the server's S3 keys (they bypass Storage's own policies, so the app's checks are the gate). `S3CompatibleStorageProvider.read()` fetches with those keys, so the bucket never needs to be public and no signed links exist. On Railway (`RAILWAY_*` variables present) the local provider is refused with 503, because a deploy wipes the disk; CI and development use the local folder.
 
-### Staff profile photos (#501, D298)
+### Staff profile photos (#501, D296)
 
 - `POST` and `DELETE /api/profile/photo` (the signed-in person's own; `layers/files/server/api/profile/`), `GET /api/people/:userId/photo/:photoId` (teammates and sys-admins, else 404).
 - `drawStaffPhoto()` (`layers/files/server/utils/staffPhoto.ts`): `sniffFileType()`, then sharp: `rotate()` from the photo's own tag, a 256-pixel square, WebP; metadata is left behind. Refuses over 50 megapixels before decoding.

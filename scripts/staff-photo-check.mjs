@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Staff profile photos (#501, D298), against a production build with the
+ * Staff profile photos (#501, D296), against a production build with the
  * local file store:
  *
  * - signed out, nothing: no upload, no removal, no photo;

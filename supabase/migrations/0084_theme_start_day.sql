@@ -1,6 +1,6 @@
 ALTER TABLE "theme" ADD COLUMN "start_day" integer DEFAULT 6 NOT NULL;--> statement-breakpoint
 ALTER TABLE "theme" ADD CONSTRAINT "theme_start_day_check" CHECK ("theme"."start_day" between 0 and 6);--> statement-breakpoint
--- Each occasion takes the first day System → Planner has for it now (#679, D296): its own field for the
+-- Each occasion takes the first day System → Planner has for it now (#679, D294): its own field for the
 -- three it named, "every other occasion" for the rest; the numbers those fields defaulted to where nobody
 -- changed them. The old fields stay in the stored setting, unread. Run once, by its place in the journal.
 UPDATE "theme" t SET "start_day" = CASE t."slug"

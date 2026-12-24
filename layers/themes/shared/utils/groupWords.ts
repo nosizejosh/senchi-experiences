@@ -1,5 +1,5 @@
 /**
- * An occasion's group size in one line (#674, D297): from whichever comes
+ * An occasion's group size in one line (#674, D295): from whichever comes
  * first, its own largest group or its host's, the host prices the day.
  * Bigger than the occasion's own largest can't be planned on the site.
  */

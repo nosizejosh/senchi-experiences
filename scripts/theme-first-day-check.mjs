@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Each occasion's own first day (#679, D296), against a production build:
+ * Each occasion's own first day (#679, D294), against a production build:
  *
  * - 0084_theme_start_day.sql carries over what System → Planner had stored,
  *   and today's defaults where nothing was, run on data shaped as

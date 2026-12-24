@@ -15,7 +15,7 @@ import { tripToken } from '../../../utils/tripLink'
  * booking that isn't booked yet (held, a request, let go) has no trip card
  * (409). Answers `{ path }`, the card's address on this site. `tap=1`, which
  * only the button sends, adds one to the occasion's count for the day (#320,
- * D295): no extra request on a slow phone, and no public write route.
+ * D293): no extra request on a slow phone, and no public write route.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`trip-link:${clientIp(event)}`, 30, 60_000)) {
