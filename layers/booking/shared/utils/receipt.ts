@@ -37,6 +37,8 @@ export interface ReceiptInput {
   goingBackPesewas?: number | null
   /** The booking was cancelled on credit and this is towards its charge (#632, D293): `totalPesewas` is then the charge */
   cancellationCharge?: boolean
+  /** One person's part of a weather change that waits for the others' (#642, D294): kept only once every part is in */
+  waitingPart?: boolean
   /**
    * A team budget's booking (#103, D220): the company's receipt says what it
    * paid for (up to the allowance for each person); a team member's says
@@ -105,6 +107,9 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push('', r.goingBack === 'late_payment'
         ? 'This booking had already ended, so this payment is being refunded in full. You will get another email when it is on its way.'
         : 'This was more than the booking needed, so this payment is being refunded in full. You will get another email when it is on its way.')
+    }
+    else if (r.waitingPart) {
+      lines.push('', 'This is your part of a weather change. It goes ahead once everyone\'s part is in. If one is missing by the deadline, nothing changes and this payment goes back in full.')
     }
     else if (r.totalPesewas != null) {
       lines.push(r.cancellationCharge ? `The booking was cancelled. Paid of its cancellation charge: ${cedis(net)} of ${cedis(r.totalPesewas)}` : `Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
@@ -188,6 +193,7 @@ export function receiptSms(r: ReceiptInput): string {
     body = `${ghs(r.amountPesewas)} paid for ${r.code}${r.team ? (r.team.payer === 'company' ? ` by ${r.team.company.slice(0, 30)} for the team` : `, your part beyond ${r.team.company.slice(0, 30)}'s allowance`) : ''}, ref ${r.reference}.`
     if (r.goingBack && isPart(r)) body += ` ${ghs(r.goingBackPesewas!)} of it is being refunded.`
     else if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
+    else if (r.waitingPart) body += ' It is your part of a weather change: if a part is missing by the deadline, it goes back in full.'
     else if (r.totalPesewas != null) {
       const left = r.totalPesewas - net
       body += r.cancellationCharge ? ` Paid ${ghs(net)} of the ${ghs(r.totalPesewas)} cancellation charge.` : ` Paid ${ghs(net)} of ${ghs(r.totalPesewas)}.`

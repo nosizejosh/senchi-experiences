@@ -8,6 +8,8 @@ import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
+import { changesOwedBack } from './changesOwedBack'
+import { groupChanges } from './weatherChanges'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, sharesIncluded, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 
@@ -43,7 +45,7 @@ export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as {
  */
 export async function splitDueNow(db: Db | Tx, b: Parameters<typeof splitDue>[0] & { id: string, policy: unknown }, number: number, payments: Parameters<typeof splitDue>[3], refunds: Parameters<typeof splitDue>[4]) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
-  return splitDue(b, splitPaysOf(b), payers, payments, refunds, (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
+  return splitDue(b, splitPaysOf(b), payers, payments, [...refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
 }
 
 /** The group's booking still in play, newest first: one that ended doesn't stop the group booking again */
@@ -230,7 +232,7 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
     if (!collecting) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
     const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
-    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+    const refunds = [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)]
     const r = kind === 'cover' ? coverShare(payers, payments, refunds, number) : dropShare(payers, payments, refunds, number, b.split as SplitMethod)
     if ('error' in r) throw new BookingError(409, r.error)
     await applyChanges(tx, r.changes)
@@ -273,11 +275,13 @@ export async function splitView(groupId: string, memberId: string | null) {
   if (!b) return null
   const payers = await db.select({ id: bookingPayer.id, number: bookingPayer.number, name: bookingPayer.name, status: bookingPayer.status, sharePesewas: bookingPayer.sharePesewas, groupMemberId: bookingPayer.groupMemberId }).from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
   const payments = await db.select({ id: payment.id, payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status, refundHeldAt: payment.refundHeldAt }).from(payment).where(eq(payment.bookingId, b.id))
-  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, reason: paymentRefund.reason }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
-  const progress = splitProgress(payers, payments, refunds)
-  const due = splitDue(b, splitPaysOf(b), payers, payments, refunds, (await getSplitSettings()).minSharePesewas)
+  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, reason: paymentRefund.reason, weatherChangeId: paymentRefund.weatherChangeId }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+  // What a cheaper weather change owes back counts as gone from its payer's share (#642)
+  const shareRefunds = [...refunds, ...await changesOwedBack(db, b.id)]
+  const progress = splitProgress(payers, payments, shareRefunds)
+  const due = splitDue(b, splitPaysOf(b), payers, payments, shareRefunds, (await getSplitSettings()).minSharePesewas)
   // What the group has in: what counts toward the shares (extra money sent back is off it already, #690) less every other refund
-  const kept = refunds.filter(r => r.status !== 'failed' && !neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0)
+  const kept = refunds.filter(r => r.status !== 'failed' && !neverOwned(r) && !r.weatherChangeId).reduce((n, r) => n + r.amountPesewas, 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
   // What the total and each share include (#568, D215): the guest-visible taxes, a share's part in proportion
   const taxes = guestTaxes(b.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show)
@@ -313,6 +317,8 @@ export async function splitView(groupId: string, memberId: string | null) {
       : [],
     /** Each payer's row id by number, for the organisers' reminder times (#102); not sent to the page */
     payerIds: payers.map(p => ({ id: p.id, number: p.number })),
+    /** Weather changes the group is paying in parts, or that went ahead (#642, D294) */
+    changes: b.split ? await groupChanges(b.id) : [],
     started: payments.length > 0,
     /** The member who booked: payer 1, who covers what others don't */
     bookedBy: payers[0]?.groupMemberId ?? null

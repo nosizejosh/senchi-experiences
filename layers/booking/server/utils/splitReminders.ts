@@ -6,6 +6,7 @@ import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
+import { changesOwedBack } from './changesOwedBack'
 import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
@@ -113,7 +114,7 @@ async function dueNow(db: Db, b: BookingRow) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
   const payments = await db.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
-  const due = splitDue(b, splitPaysOf(b), payers, payments, refunds, (await getSplitSettings()).minSharePesewas)
+  const due = splitDue(b, splitPaysOf(b), payers, payments, [...refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas)
   return { payers, due }
 }
 

@@ -13,6 +13,8 @@ import { paystackError } from '../../../../../../payments/server/utils/paystackE
 const body = z.object({
   token: z.string().min(10).max(200),
   change: z.string().uuid(),
+  /** Paid in shares, each their part (#642, D294): the organiser pays every part still open, not only their own */
+  rest: z.boolean().optional(),
   returnTo: z.string().max(300).optional()
 })
 
@@ -24,7 +26,8 @@ const body = z.object({
  * authorizationUrl, amountPesewas, reused }; a second tap within 30 minutes
  * gets the same checkout. Nothing here marks anything paid or applies the
  * change: that waits for the server to verify the payment. Past the deadline:
- * 409. Wrong code or token: 404. 20 a minute per address.
+ * 409. When each payer pays a part (#642, D294) it opens the organiser's own,
+ * or with `rest` every part still open. Wrong code or token: 404. 20 a minute per address.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`booking-change-pay:${clientIp(event)}`, 20, 60_000)) {
@@ -40,7 +43,7 @@ export default defineEventHandler(async (event) => {
   const base = String(useRuntimeConfig().public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   setHeader(event, 'cache-control', 'no-store')
   try {
-    return await startChangeCheckout(code, parsed.data.change, `${base}${returnTo}`)
+    return await startChangeCheckout(code, parsed.data.change, `${base}${returnTo}`, { payer: 1, rest: parsed.data.rest })
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })

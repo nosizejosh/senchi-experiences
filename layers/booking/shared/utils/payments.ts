@@ -23,6 +23,8 @@ export interface RefundRow {
   status: 'pending' | 'processed' | 'failed' | string
   /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); `late_payment` and `overpaid` matter to `ownedPayments` (#655, #690) */
   reason?: string
+  /** A weather change lowered the payer's share by this much (#642, D294): see `ownedAmounts` */
+  weatherChangeId?: string | null
 }
 
 /**
@@ -90,10 +92,11 @@ export function ownedPayments<T extends { id: string, amountPesewas: number, ref
  * The same for a split booking (#690, D283), each payment less what went back
  * of it for such a reason: there a payer's extra goes back even when it is
  * only part of a payment (their share rose between two checkouts, D178), and
- * that part was never their share's.
+ * that part was never their share's. A weather change that lowered their share
+ * takes its refund off too, sent or not (#642, D294): the share it paid is gone.
  */
 export function ownedAmounts<T extends { id: string, amountPesewas: number, refundHeldAt?: Date | string | null }>(payments: T[], refunds: RefundRow[]): T[] {
-  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && neverOwned(r)).reduce((n, r) => n + r.amountPesewas, 0)
+  const back = (p: T) => refunds.filter(r => r.paymentId === p.id && (neverOwned(r) || !!r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0)
   return payments.filter(p => !p.refundHeldAt).map(p => ({ ...p, amountPesewas: Math.max(0, p.amountPesewas - back(p)) })).filter(p => p.amountPesewas > 0)
 }
 

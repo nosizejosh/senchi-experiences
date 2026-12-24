@@ -400,3 +400,61 @@ export function refundByPayer(amount: number, payers: Array<{ payerId: string, r
   payers.forEach((p, i) => { if (shares[i]! > 0) out.set(p.payerId, shares[i]!) })
   return out
 }
+
+/**
+ * Each payer's part of a dearer weather change (#642, D294), in proportion
+ * to their share, adding up to `more` to the pesewa. Only payers still in the
+ * split are asked (a covered or dropped share isn't); a part under the
+ * smallest share goes to the organiser, since Paystack can't take it. If the
+ * organiser's own would then be too small, the largest part takes it.
+ */
+export function changeParts(payers: SplitPayer[], more: number, min = SPLIT_MIN_PESEWAS): Array<{ payerId: string, number: number, payPesewas: number }> {
+  const order = payers.filter(p => p.number === 1 || (p.status === 'due' && effectiveShare(p) > 0)).sort((a, b) => a.number - b.number)
+  const amounts = scaleTo(order.map(p => effectiveShare(p)), more)
+  for (let i = 1; i < amounts.length; i++) {
+    if (amounts[i]! < min) {
+      amounts[0]! += amounts[i]!
+      amounts[i] = 0
+    }
+  }
+  if (amounts[0]! > 0 && amounts[0]! < min && amounts.length > 1) {
+    const largest = amounts.indexOf(Math.max(...amounts.slice(1)), 1)
+    if (amounts[largest]! > 0) {
+      amounts[largest]! += amounts[0]!
+      amounts[0] = 0
+    }
+  }
+  return order.map((p, i) => ({ payerId: p.id, number: p.number, payPesewas: amounts[i]! })).filter(p => p.payPesewas > 0)
+}
+
+/**
+ * The shares after a weather change (#642, D294), adding up to the new total
+ * to the pesewa. Dearer: each share grows by what its payer paid for the
+ * change (`added`). Cheaper: every share shrinks in proportion, and whoever
+ * has paid above their new share gets that back, their own money and no one
+ * else's (D179). What would leave a payer less to pay than the smallest
+ * share goes to the organiser instead.
+ */
+export function sharesAfterChange(payers: SplitPayer[], all: SplitPayment[], refunds: RefundRow[], newTotal: number, added: Array<{ payerId: string, amountPesewas: number }>, min = SPLIT_MIN_PESEWAS): { changes: PayerChange[], backs: Array<{ payerId: string, amountPesewas: number }> } {
+  const payments = ownedAmounts(all, refunds)
+  const order = [...payers].sort((a, b) => a.number - b.number)
+  const was = order.map(p => effectiveShare(p))
+  const now = added.length ? was.map((s, i) => s + added.filter(a => a.payerId === order[i]!.id).reduce((n, a) => n + a.amountPesewas, 0)) : scaleTo(was, newTotal)
+  if (!added.length) {
+    for (let i = 1; i < now.length; i++) {
+      const left = now[i]! - paidBy(payments, order[i]!.id)
+      if (left > 0 && left < min) now[i]! -= left
+    }
+  }
+  // The organiser's share is always the rest, so the shares add up whatever was rounded
+  now[0] = newTotal - now.slice(1).reduce((n, x) => n + x, 0)
+  return {
+    changes: order.flatMap((p, i) => now[i] === was[i] ? [] : [{ id: p.id, sharePesewas: now[i]! > 0 ? now[i]! : null }]),
+    backs: added.length ? [] : order.flatMap((p, i) => {
+      const over = paidBy(payments, p.id) - now[i]!
+      // Never more than the share fell by: anything else they paid too much is `overpaidBy()`'s to send
+      const back = Math.min(over, was[i]! - now[i]!)
+      return back > 0 ? [{ payerId: p.id, amountPesewas: back }] : []
+    })
+  }
+}

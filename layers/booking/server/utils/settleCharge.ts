@@ -19,6 +19,7 @@ import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { changesOwedBack } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -125,7 +126,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     }).where(eq(payment.id, pay.id))
 
     // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
-    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
+    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, payerId: pay.payerId, amountPesewas: pay.amountPesewas, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
 
@@ -149,7 +150,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 }
 
 type PaymentRow = typeof payment.$inferSelect
-type RefundRow = typeof paymentRefund.$inferSelect
+type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null }
 
 /** A payer's payments less what went back, or is on its way back; one held for a person to refund is owed back on its own, so it isn't extra here too (#690) */
 const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
@@ -191,8 +192,10 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
   if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
   // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
-  if (pay.weatherChangeId) {
-    if (!await changePaymentRefund(db, pay)) return null
+  // …and one it keeps on a booking paid in shares can still be more than the parts left (the organiser paid for everyone as someone else did): the extra goes back below (#642)
+  const changeOwes = await changePaymentRefund(db, pay)
+  if (pay.weatherChangeId && !changeOwes && !b!.split) return null
+  if (pay.weatherChangeId && changeOwes) {
     // System → Weather may leave it for the host's owners and admins to refund (D268): raised once, nothing sent here
     if (await changeLatePayment(db, { weatherChangeId: pay.weatherChangeId, paidAt: pay.paidAt }) === 'raise') {
       // Held: it counts as nothing on the booking (paymentNet) until a person refunds it
@@ -224,7 +227,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
-  const ownExtra = payer ? overpaidBy(payer, kept(payments, refunds, payer.id)) : 0
+  const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id)) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
   let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
@@ -233,7 +236,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     // Worked out again under the lock: a notice and a check of the same payment at once must not each send this part
     const sent = await refundExtraOnce(pay.id, reason, async (tx, now) => {
       const [fresh] = await tx.select().from(bookingPayer).where(eq(bookingPayer.id, payer!.id)).limit(1)
-      return overpaidBy(fresh!, kept(now.payments, now.refunds, payer!.id))
+      return overpaidBy(fresh!, kept(now.payments, [...now.refunds, ...await changesOwedBack(tx, now.bookingId)], payer!.id))
     })
     if (!sent) return null
     partial = sent
@@ -306,12 +309,14 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
   // A split booking takes its places only when the last share makes the total, and never after it ended (#101, D178).
   // Each payer counts up to their share: someone paying twice never stands in for someone who hasn't paid
+  // Shares a weather change made smaller: what it owes back counts as gone (#642)
+  const shareRefunds = b.split ? [...refunds, ...await changesOwedBack(tx, b.id)] : refunds
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
   const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
-  const toward = b.split ? paidTowardShares(splitPayers, payments, refunds) : money.paidPesewas + transfers
+  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : money.paidPesewas + transfers
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
-  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, refunds).ready : true
+  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, shareRefunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
   // A split quote (#534, D221) is collected the same way, before its own deadline

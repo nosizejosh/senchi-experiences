@@ -333,7 +333,9 @@ export interface GroupView {
   /** I'm on the list (my own entry's id) */
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
-  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas' | 'refundedPesewas' | 'payerIds'> & {
+  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas' | 'refundedPesewas' | 'payerIds' | 'changes'> & {
+    /** Weather changes the group is paying in parts, or that went ahead (#642, D294) */
+    changes: Array<{ id: string, words: string, applied: boolean, holdUntil: string | null, minePesewas: number, parts: Array<{ number: number, firstName: string, paid: boolean, me: boolean, payPesewas: number | null }> }>
     stamp: string
     link: string | null
     /** Who has paid (#102, D217): amounts null where this member may not see them */
@@ -361,7 +363,7 @@ export interface GroupView {
 /** Changes when the group's booking or its money does, so an open page knows to look again */
 export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
   // Hashed: members compare it, and it carries amounts they may not see (#102, D217)
-  v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}`).digest('base64url').slice(0, 16) : ''
+  v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}:${v.changes.map(c => `${c.id}${c.parts.map(p => p.paid ? 1 : 0).join('')}`).join(',')}`).digest('base64url').slice(0, 16) : ''
 
 /** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
 /** The company record the host linked the group's booking to (#614, D253): its name, or null. The latest booking that hasn't ended (a completed trip hasn't, D223) */
@@ -388,7 +390,10 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   const { payerIds: _ids, ...rest } = v
   const r = await rulesNow(REMINDER_RULES)
   // What came back is an amount too (D217): with two payers it would give away the other's payment
-  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
+  // Parts of a weather change (#642, D294): who has paid is everyone's; the amounts follow the same rule
+  const mine = v.payers.find(p => p.me)?.number
+  const changes = v.changes.map(c => ({ ...c, minePesewas: c.parts.find(p => p.number === mine && !p.paid)?.payPesewas ?? 0, parts: c.parts.map(p => ({ number: p.number, firstName: v.payers.find(x => x.number === p.number)?.firstName ?? 'Guest', paid: p.paid, me: p.number === mine, payPesewas: shown || p.number === mine ? p.payPesewas : null })) }))
+  return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */

@@ -10,6 +10,7 @@ import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney, ownedAmounts } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { transfersPesewas } from './transfers'
+import { isWaitingPart } from './weatherChanges'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 
@@ -165,6 +166,8 @@ async function receiptInput(
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
     goingBackPesewas: back?.amountPesewas ?? null,
+    // Held, for a weather change, and not left for a person: a part waiting for the others' (#642, D294)
+    waitingPart: kind === 'payment' && !!pay.weatherChangeId && !!pay.refundHeldAt && await isWaitingPart(db, pay.weatherChangeId, pay.id),
     team: kind === 'payment' ? await teamOf(b, pay, payments, refunds) : null,
     giftCardLast4: card?.last4 ?? null,
     ...taxes,

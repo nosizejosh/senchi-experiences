@@ -11,7 +11,7 @@
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 
 interface Supplier { organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }
-interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[], paymentsToRefund?: LatePay[] }
+interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[], /** Each payer pays a part (#642, D294) */ parts?: { paid: number, of: number } | null, paymentsToRefund?: LatePay[] }
 interface LatePay { id: string, reference: string, amountPesewas: number }
 
 const props = defineProps<{ slug: string, code: string, canEdit: boolean, changes: Change[] }>()
@@ -97,7 +97,7 @@ async function refundPay(c: Change, p: LatePay) {
           </li>
         </ul>
         <p v-if="c.status === 'asked' && canEdit" class="text-xs text-muted">Partners with a login answer on their Home. For one without, or your own stop or stay, call and record the answer. Nothing is held or charged until every yes.</p>
-        <p v-if="c.status === 'held'" class="text-sm text-warning">The guest pays {{ staffCedis(c.payPesewas) }} by {{ when(c.holdUntil) }}, or it ends and the places go back.</p>
+        <p v-if="c.status === 'held'" class="text-sm text-warning">{{ c.parts ? `The group pays ${staffCedis(c.payPesewas)} in parts by ${when(c.holdUntil)}: ${c.parts.paid} of ${c.parts.of} in. If one is missing, it ends, the places go back and every part is refunded by itself.` : `The guest pays ${staffCedis(c.payPesewas)} by ${when(c.holdUntil)}, or it ends and the places go back.` }}</p>
         <div v-if="c.status === 'applied' && c.backPesewas > 0" class="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>{{ c.refundSentAt ? `${staffCedis(c.backPesewas)} sent back ${when(c.refundSentAt)}` : `${staffCedis(c.backPesewas)} to send back to the guest, by the terms` }}</span>
           <UButton v-if="canEdit && !c.refundSentAt" size="sm" icon="i-lucide-undo-2" :label="`Send ${staffCedis(c.backPesewas)}`" :disabled="!!busy" @click="confirming = c" />
