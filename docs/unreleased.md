@@ -13,7 +13,8 @@ How to write it:
 
 **More kinds of partner** <!-- for: tester, host -->
 
-- When you add or edit a partner in Catalogue, **Type** now offers Photographer, Branded banner, Food trays and Laundry, for the occasions' add-ons.
+- A partner's **Type** in Catalogue now offers Photographer, Branded banner, Food trays and Laundry, for the occasions' add-ons.
+- The Romantic weekend and Team day out questions no longer offer a photographer or a branded banner: no partner supplies them yet.
 - **Retest:**
   - [Senchi test plan: back office](test-plans/back-office.md): O (new)
 

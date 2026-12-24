@@ -85,7 +85,7 @@ Phone numbers are saved in +233 form. Never enter account numbers or MoMo number
 
 **New partner** (82Brands staff only): **+ Partner** on the Partners tab creates the partner's organisation and links it to this host with the launch agreement's terms.
 
-**Type** says what a partner does, and guests read it on the partner's pages: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry or Other. The last four before Other supply the occasions' add-ons (#94). Adding the partner doesn't offer anything by itself: add its product (kind **Add-on**) once its rate is in writing, and guests see it only once it's published.
+**Type** says what a partner does, and guests see it on the partner's and its products' pages (Driver / transport reads Transport, Branded banner reads Branded banners, and Other reads Partner, or nothing on a product's page). The choices: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry or Other. The last four before Other supply the occasions' add-ons (#94). Adding the partner doesn't offer anything by itself: add its product (kind **Add-on**) once its rate is in writing, and guests see it only once it's published.
 
 ## Placeholders
 
