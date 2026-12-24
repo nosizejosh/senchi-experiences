@@ -45,9 +45,9 @@ Sys-admins also get **Visits and API calls** on the From AI assistants card. It 
 Under the cards, **Needs doing** lists what needs action, in six boxes. Each row opens the booking. Anything overdue is **red** and counted at the top. The lists look again every minute; the refresh button does it now.
 
 - **Waiting on a partner:** a stop the guest paid for that the partner hasn't confirmed, with the time left to answer. Partners have 4 hours between 07:00 and 20:00; anything asked later waits until 10:00 the next morning (D8), unless you set your own in [Booking rules](#booking-rules). When the time runs out, the site treats it as a no by itself; answer before then (see [Partner answers](#partner-answers)).
-- **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours. Both numbers are set in System → Bookings.
+- **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours. Both are the platform's numbers unless your owner sets your own in [Booking rules](#booking-rules).
 - **Quotes out:** quotes saved but not paid. Red on the last day to pay; after it, "past its last day" until the site lets it go.
-- **Balances due this week:** booked with a deposit, with the balance due in the next 7 days (System → Bookings sets how many). Red once the due date has passed.
+- **Balances coming due:** booked with a deposit, with the balance due in the next 7 days (or as many as your [Booking rules](#booking-rules) say). Red once the due date has passed.
 - **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
 - **Today and tomorrow:** trips that are booked for today or tomorrow.
 
@@ -163,12 +163,17 @@ The guest may also ask, before the stop's day, to move it to the next day (on a 
 
 | Rule | Platform's (by default) | Range |
 | --- | --- | --- |
+| Groups larger than this ask for a quote (#674) | 10 | 2 to 100 |
+| A quote request shows as late on Today after | 24 hours | 1 to 168 hours |
+| Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
 | Partners answer from | 07:00 | 05:00 to 12:00 |
 | …until | 20:00 | 16:00 to 23:00 |
 | Time to answer an ask made in the day | 4 hours | 1 to 12 hours |
 | Otherwise, answered by this hour the next morning | 10:00 | 07:00 to 14:00 |
 
-An ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**.
+**Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once.
+
+**Partner answers:** an ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**.
 
 ## Cancelling
 

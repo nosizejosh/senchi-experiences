@@ -19,3 +19,13 @@ How to write it:
 
 **System → Themes**
 - Each occasion has its own **Plans start on** (Edit → Status): the weekday the planner opens on when the guest hasn't chosen. Every occasion keeps the day it had; System → Planner's last card is now **Ideas**, with the deck's size only (#679, D296). Plans: theme editing, I new; planner, AM (sys-admin only).
+
+**Booking rules: your own group size and Today** <!-- for: tester, host -->
+- **Settings → Booking rules** has **Group size and Today**: the largest group that books straight away (10), when a quote request turns red (24 hours) and how long before they fall due balances show (7 days). They're the platform's until your owner sets your own (#674, D297).
+- Home's list is now **Balances coming due**.
+
+**Booking for a big group** <!-- for: tester, host, partner -->
+- For a group the host prices first, the planner says **Ask to book** and the Book screen says why and what the day usually comes to. It said "Hold my places and pay" before, though nothing was held (#702).
+
+**System → Bookings: group size and Today**
+- The three numbers moved to a card of their own, with the values and history they had. The review of any rule now says what a change reaches (some said "current.applies", #703). The API answers a quote with its host's own group size (1.4.0). Plans: back office, O new (O1 is backoffice); booking and payment T1, T6, T8.

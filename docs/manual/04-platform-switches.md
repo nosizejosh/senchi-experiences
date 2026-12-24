@@ -57,14 +57,21 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | --- | --- | --- |
 | Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
 | Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
-| Groups larger than this ask for a quote | 10 | 2 to 100 |
 | How far ahead people can book | 548 days (18 months) | 30 to 730 days |
 | How far ahead departures are made | 120 days | 30 to 730 days |
 | How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |
+
+**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book.
+
+**Group size and Today** (#674, D297), on the same page: the platform's, which each host follows until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)).
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Groups larger than this ask for a quote | 10 | 2 to 100 |
 | A quote request shows as late after | 24 hours | 1 to 168 hours |
 | Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
 
-**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book. The group size and Today's two windows will be each host's own choice later (#674); for now this value is every host's.
+A day's price on the site and in the API says its own host's group size; the API's description gives the platform's as the usual one.
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
