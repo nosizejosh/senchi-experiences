@@ -7,7 +7,7 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
-import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
+import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney, tripMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
@@ -151,11 +151,18 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   await settleShares(p.id, { reference, bookingCode: 'code' in result && result.code ? result.code : reference.replace(/-(P\d+-)?\d+$/, ''), shares: verified.splitShares })
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
-  const back = await refundIfOwed(p.id)
+  // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
+  let unclear = false
+  const back = await refundIfOwed(p.id).catch((err) => {
+    if (!(err instanceof RefundUnclear)) throw err
+    unclear = true
+    return null
+  })
   // The host's phones hear of a paid order at once (D311); the minute job tells any this missed
   if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
   if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
+  if (unclear) return `${result.note}; Paystack gave no clear answer to its refund, see card 8`
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
 

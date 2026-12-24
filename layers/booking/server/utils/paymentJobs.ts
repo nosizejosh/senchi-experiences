@@ -51,7 +51,7 @@ export async function sweepPaymentEvents() {
     order by r.created_at limit 50
   `)).rows as Array<{ id: string, amount_pesewas: number, reference: string, code: string }>
   for (const u of unsent) {
-    await raiseAttention({ kind: 'refund_not_started', key: `refund_unsent:${u.id}`, bookingCode: u.code, reference: u.reference, amountPesewas: u.amount_pesewas, detail: 'A refund was recorded as owed but was never sent to Paystack (the server may have restarted). Check Paystack\'s dashboard for it before refunding by hand.' })
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_unsent:${u.id}`, bookingCode: u.code, reference: u.reference, amountPesewas: u.amount_pesewas, detail: 'A refund was recorded as owed and Paystack\'s answer to it was never kept (the server may have restarted), so it may or may not have gone. Look for it in Paystack before refunding by hand.' })
   }
   // Pay-now transfers with no answer for 30 minutes (#46)
   const stuckPayouts = await sweepStuckPayouts()

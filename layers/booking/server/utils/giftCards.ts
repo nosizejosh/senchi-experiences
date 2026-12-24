@@ -6,7 +6,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaMobile, gsmText, sendSms } from '~~/server/utils/sms'
 import { normaliseAddress, safeSubject } from '~~/server/utils/outbox'
-import { createRefund, initializeCheckout, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
+import { createRefund, initializeCheckout, RefundUnclear, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { NO_END, buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
 import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { cedis, ghanaDate, ghs, receiptSettings } from '../../shared/utils/receipt'
@@ -363,7 +363,7 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
     res = await createRefund(card.paystackTransactionId!, secretKey)
   }
   catch (err) {
-    if (paystackRefused(err)) {
+    if (!(err instanceof RefundUnclear)) {
       // Paystack said no: nothing went out, so the card is usable again with its balance
       await db.transaction(async (tx) => {
         const c = (await lockCard(tx, { id }))!
@@ -379,14 +379,6 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
   await db.update(giftCard).set({ buyerRefundPaystackId: res.id }).where(eq(giftCard.id, card.id))
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'gift_card.buyer_refund', targetType: 'gift_card', targetId: `****${card.codeLast4}`, details: JSON.stringify({ amountPesewas: card.amountPesewas, reason: opts.reason, paystackRefundId: res.id }) })
   return { status: 'refunding', paystackRefundId: res.id }
-}
-
-/** A definite no from Paystack (it answered 4xx, or answered with status false), as against no clear answer */
-function paystackRefused(err: unknown) {
-  const e = err as { name?: string, statusCode?: number, response?: { status?: number } }
-  const status = e?.statusCode ?? e?.response?.status
-  if (status) return status >= 400 && status < 500
-  return e?.name !== 'FetchError'
 }
 
 /** Paystack's answer on a buyer refund (from `settleRefund()`): refunded, or back to active with its balance */

@@ -264,6 +264,18 @@ try {
   b = await booking(e.code)
   check(c.status === 'ended' && c.ended_reason === 'unpaid' && b.total === TOTAL && b.status === 'paid' && (await shares(e.code)).join() === [PRICE, PRICE, PRICE].join(), `ended: the plan and the shares as they were (${c.status} ${c.ended_reason}, ${b.total})`)
   check(back.length === 1 && back[0].amount === CLASS && back[0].number === 2, `Kofi's part went back in full, by itself, once (${JSON.stringify(back)})`)
+  // Kofi's again, as if new, with Paystack's answer lost (#752): two more minutes send it once, pending and raised
+  await db.query(`DELETE FROM payment_refund WHERE payment_id = (SELECT id FROM payment WHERE reference = $1)`, [r.json.reference])
+  await db.query('UPDATE payment SET refund_held_at = now() WHERE reference = $1', [r.json.reference])
+  const askedLost = fake.state.refunds.length
+  fake.state.refundLost = true
+  await minuteJob()
+  fake.state.refundLost = false
+  await minuteJob()
+  const lost = await one('SELECT f.id, f.status, p.refund_held_at IS NOT NULL AS held FROM payment_refund f JOIN payment p ON p.id = f.payment_id WHERE p.reference = $1', [r.json.reference])
+  const raised = (await db.query(`SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1`, [e.code])).rows
+  check(lost?.status === 'pending' && !lost.held && fake.state.refunds.length - askedLost === 1, `no clear answer to a part's refund: pending, not held for another try, asked once (${JSON.stringify(lost)}, ${fake.state.refunds.length - askedLost} asked)`)
+  check(raised.filter(x => x.key === `refund_unsent:${lost?.id}`).length === 1 && !raised.some(x => /refused/.test(x.detail)), `raised for a person, not as refused (${raised.map(x => x.key.split(':')[0])})`)
   await paid(late.json.reference, CLASS)
   await sleep(1500)
   back = await refunds(e.code)

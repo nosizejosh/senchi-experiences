@@ -44,8 +44,9 @@ async function record(c: Change, s: Supplier, answer: 'yes' | 'no') {
 async function sendRefund(c: Change) {
   busy.value = `refund-${c.id}`
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true } })
-    toast.add({ title: `${staffCedis(c.backPesewas)} sent back`, description: 'The guest is told it\'s on its way.', color: 'success' })
+    const r = await $fetch<{ refundsUnclear: string[] }>(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true } })
+    if (r.refundsUnclear.length) toast.add({ title: 'It may have gone', description: 'Paystack didn\'t answer clearly about the refund. 82Brands is checking; don\'t send it again.', color: 'warning' })
+    else toast.add({ title: `${staffCedis(c.backPesewas)} sent back`, description: 'The guest is told it\'s on its way.', color: 'success' })
     emit('changed')
   }
   catch (e) {
