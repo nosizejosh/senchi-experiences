@@ -8,7 +8,7 @@ Back-office screens for a host's partners, products and schedules. Layer `layers
 | --- | --- | --- |
 | `/admin/<host>/catalogue` | `app/pages/admin/[tenant_slug]/catalogue/index.vue` | Products tab (table: partner rate with Estimate badge, guest price, ready-to-publish count) and Partners tab (cards). New product; new partner for sys-admins |
 | `/admin/<host>/catalogue/products/<id>` | `…/products/[id].vue` | Details, price with a live guest price and margin, included and logistics, schedule rules and closed dates, publishing checks with the reasons it can't publish yet |
-| `/admin/<host>/catalogue/partners/<id>` | `…/partners/[id].vue` | Agreement terms (rate basis, commission, rates fixed until, confirmation window, cancellation scale, guest-data days, estimates flag, status) and partner details (type, WhatsApp, payout method and Paystack recipient code) and **Licences and checks** (#136, D166: record with a document from Files, archive, history) |
+| `/admin/<host>/catalogue/partners/<id>` | `…/partners/[id].vue` | Agreement terms (rate basis, commission, rates fixed until, cancellation scale, guest-data days, estimates flag, status) and partner details (type, WhatsApp, payout method and Paystack recipient code) and **Licences and checks** (#136, D166: record with a document from Files, archive, history) |
 
 The **Catalogue** menu item shows only in host organisations.
 
