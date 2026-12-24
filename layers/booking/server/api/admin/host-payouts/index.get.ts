@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
   return {
     on: usePayoutService().enabled,
     hosts: (rows.rows as { id: string, name: string, slug: string, accountSet: boolean, payouts: number, leftPesewas: number }[])
-      .map(h => ({ ...h, on: on.includes(h.id), waiting: waiting.filter(w => w.organizationId === h.id).length }))
+      .map(h => ({ ...h, on: on.has(h.id), waiting: waiting.filter(w => w.organizationId === h.id).length }))
   }
 })

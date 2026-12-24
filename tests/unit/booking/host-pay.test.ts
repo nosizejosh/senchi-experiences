@@ -5,7 +5,7 @@ import { DEFAULT_TAX_SETTINGS } from '../../../layers/catalogue/shared/utils/tax
 import { LAUNCH_TERMS } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const line = (o: Partial<HostPayLine> = {}): HostPayLine => ({ id: 'a', own: true, kind: 'stay_night', night: true, amountPesewas: 60_000, inStay: false, terms: null, swapKeptPesewas: null, ...o })
-const booking = (o: Partial<HostPayBooking> = {}): HostPayBooking => ({ kind: 'delivered', discountPesewas: 0, tripTotalPesewas: 60_000, founding: false, taxTerms: null, policy: LAUNCH_TERMS, daysBefore: 0, heldPesewas: 1_000_000, lines: [line()], ...o })
+const booking = (o: Partial<HostPayBooking> = {}): HostPayBooking => ({ kind: 'delivered', discountPesewas: 0, totalPesewas: 60_000, tripTotalPesewas: 60_000, founding: false, taxTerms: null, policy: LAUNCH_TERMS, daysBefore: 0, heldPesewas: 1_000_000, lines: [line()], ...o })
 const taxed = { ...structuredClone(DEFAULT_TAX_SETTINGS) }
 for (const k of ['vat', 'nhil', 'getfund', 'tourism'] as const) taxed.lines[k].on = true
 
@@ -29,6 +29,16 @@ describe('what a host is paid for its own stops (#730, D328)', () => {
   it('a founding guest\'s offer is the host\'s own: it comes off its rooms and nothing else (D315)', () => {
     const got = hostStops(booking({ founding: true, discountPesewas: 25_001, lines: [line({ amountPesewas: 60_000 }), line({ id: 'b', amountPesewas: 40_000 }), line({ id: 'meal', kind: 'meal', night: false, amountPesewas: 10_000 }), line({ id: 'p', own: false, night: false, amountPesewas: 30_000 })] }))
     expect(got.map(s => [s.lineId, s.amountPesewas])).toEqual([['a', 45_000], ['b', 29_999], ['meal', 10_000]])
+  })
+})
+
+describe('money that went back to the guest after a trip that happened', () => {
+  it('is shared in proportion: 1.00 of 600.00 is 1.00, half is half, all of it leaves nothing', () => {
+    const at = (heldPesewas: number) => hostStops(booking({ heldPesewas })).map(s => s.amountPesewas)
+    expect([at(59_900), at(30_000), at(0)]).toEqual([[59_900], [30_000], []])
+  })
+  it('with 82Brands\' code, what is in is the discounted total: nothing is cut', () => {
+    expect(hostStops(booking({ discountPesewas: 15_000, totalPesewas: 45_000, tripTotalPesewas: 45_000, heldPesewas: 45_000 }))[0]!.amountPesewas).toBe(60_000)
   })
 })
 

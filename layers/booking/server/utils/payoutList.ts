@@ -217,10 +217,11 @@ const isHostsOwn = sql`${payout.partnerOrganizationId} = ${payout.organizationId
  */
 async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, weekOf: string }) {
   if (!usePayoutService().enabled) return { payouts: [] as string[], added: 0, removed: 0 }
-  const { owed } = await ownStops(tx, o.orgId, o.upTo)
-  const now = new Map(owed.map(s => [s.lineId, s]))
+  // The payouts first, locked: one paid meanwhile is then seen as paid, and its stops never join twice
   const open = await tx.select({ id: payout.id, code: payout.code, status: payout.status }).from(payout)
     .where(and(isHostsOwn, inArray(payout.status, ['owed', 'failed']), o.orgId ? eq(payout.organizationId, o.orgId) : sql`true`)).orderBy(payout.id).for('update')
+  const { owed } = await ownStops(tx, o.orgId, o.upTo)
+  const now = new Map(owed.map(s => [s.lineId, s]))
   let removed = 0
   for (const p of open) {
     const items = await tx.select({ id: payoutItem.id, lineId: payoutItem.bookingLineId, amount: payoutItem.amountPesewas }).from(payoutItem).where(eq(payoutItem.payoutId, p.id))

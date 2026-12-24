@@ -9,22 +9,23 @@ import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 
 export interface HostPayRules {
   [k: string]: number | string
-  /** Its own stops join the payout list: on | off (82Brands' own hosts, or one paid another way) */
+  /** Its own stops join the payout list: on | off (paid another way: by hand until payouts are on, 82Brands' own hosts) */
   payOwn: string
 }
 
-export const HOST_PAY_DEFAULTS: HostPayRules = { payOwn: 'on' }
+export const HOST_PAY_DEFAULTS: HostPayRules = { payOwn: 'off' }
 
 export const HOST_PAY_RULES: RuleGroup<HostPayRules> = {
   key: 'host-pay',
   title: 'Paying hosts',
   intro: 'How 82Brands pays a host for its own stays and experiences while payouts are switched on: its price for each stop, less the taxes in it, once the guest has paid in full and the day is over.',
-  applies: 'The next list follows them.',
-  appliesTo: 'The next list follows them.',
+  applies: 'On: stops that are over from today join the next list. Off: what is owed comes off it, for you to pay another way.',
+  appliesTo: 'On: stops that are over from today join the next list. Off: what is owed comes off it, for you to pay another way.',
+  reviewNote: 'Switching on never brings back a stop that was over before today, so nothing you already paid by hand is paid again. Pay those by hand if you haven\'t.',
   hostOwned: true,
   platformOnly: true,
   fields: [
-    { key: 'payOwn', kind: 'choice', label: 'Pay it from the payout list', help: 'Off for 82Brands\' own hosts, or one paid another way.', options: [{ value: 'on', label: 'On: its own stops join the list' }, { value: 'off', label: 'Off: paid another way' }] }
+    { key: 'payOwn', kind: 'choice', label: 'Pay it from the payout list', help: 'Payouts must be switched on first. Keep it off for 82Brands\' own hosts, or one paid another way.', options: [{ value: 'off', label: 'Off: paid another way' }, { value: 'on', label: 'On: its own stops join the list' }] }
   ],
   defaults: HOST_PAY_DEFAULTS
 }

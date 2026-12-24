@@ -32,6 +32,8 @@ export interface HostPayBooking {
   /** delivered | late_cancel */
   kind: 'delivered' | 'late_cancel'
   discountPesewas: number
+  /** The whole booking's total, in-stay orders included: what a paid booking holds unless money went back */
+  totalPesewas: number
   /** The trip's total after any code, without in-stay orders: what cancelling shares a code's money off by */
   tripTotalPesewas: number
   /** The code was a founding guest's invitation: the host's own offer on its own rooms (D315) */
@@ -90,7 +92,9 @@ export function termsKept(b: HostPayBooking): number {
 
 /**
  * What each of the host's own stops on a booking is owed. Delivered: its
- * price. Cancelled late by the guest: the share its terms kept, cut in
+ * price; when some of the guest's money went back since, that much less, in
+ * proportion, so a goodwill refund is shared and a full one pays nothing.
+ * Cancelled late by the guest: the share its terms kept, cut in
  * proportion when less is in than the terms keep (a deposit smaller than what
  * is kept: nothing more is ever asked of the guest, so there is nothing more
  * to pass on). A stop that keeps nothing is left out.
@@ -111,7 +115,8 @@ export function hostStops(b: HostPayBooking): HostStopPay[] {
       keepsPercent = l.amountPesewas > 0 ? Math.round(gross * 100 / l.amountPesewas) : 0
     }
     else gross = Math.floor(price(l) * keepsPercent / 100)
-    if (b.kind === 'late_cancel' && held < keptAll) gross = Math.floor(gross * held / keptAll)
+    const due = b.kind === 'late_cancel' ? keptAll : b.totalPesewas
+    if (held < due) gross = Math.floor(gross * held / due)
     if (gross <= 0) continue
     const split = splitInclusive(gross, taxes ? taxesFor(l.kind, taxes) : [])
     out.push({ lineId: l.id, grossPesewas: gross, taxesPesewas: gross - split.netPesewas, keepsPercent, amountPesewas: split.netPesewas })
