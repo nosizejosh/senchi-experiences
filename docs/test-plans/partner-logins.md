@@ -176,3 +176,37 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 **Steps:** Open Home, Trips and Your money on a phone (390 wide) and a laptop.
 
 **Expected:** Deep lagoon colours (partner mode); the menu shows Home, Trips, Your money, Settings; nothing cut off or overlapping.
+
+## H. Where we pay you
+
+Payouts must be on (`NUXT_PAYOUTS_ENABLED=true` on staging, with Paystack's test key). Sign in as the partner's owner from section 0.
+
+### H1. Two-step sign-in first · 3 min · backoffice
+**Steps:** Open **Your money** with two-step sign-in off.
+
+**Expected:** **Where we pay you** says to turn on two-step sign-in first, with a link to Settings, Security. There's no **Set it up** or **Change** button.
+
+### H2. Set it up · 4 min · backoffice
+**Steps:** Turn two-step sign-in on, go back to **Your money**, tap **Set it up**. Type a name, pick MTN and type a Paystack test number. Save.
+
+**Expected:** The card shows "MTN •••" and the number's last three digits. It doesn't say you have to wait.
+
+### H3. A number that isn't a Ghana mobile · 2 min · backoffice
+**Steps:** Tap **Change** and type `030 212 3456`.
+
+**Expected:** "A Ghana number, like 024 123 4567" under the box, and **Save** stays grey.
+
+### H4. Change it: a day's wait and an email · 5 min · backoffice
+**Steps:** Change it to another network and number, and save.
+
+**Expected:** The new last three digits, and "Changed. We can pay it from" with this time tomorrow. Each owner and admin whose address is on staging's allowlist gets an email headed "Your payout account was changed", with the last three digits and never the whole number.
+
+### H5. Pay now waits · 3 min · sysadmin
+**Steps:** As a sys-admin, open the host's Payouts within a day of H4 and tap **Pay now** on this partner's payout.
+
+**Expected:** It isn't sent. The message says the partner changed its payout account and from when it can be paid.
+
+### H6. A member can't change it · 2 min · backoffice
+**Steps:** Open **Your money** as a member of the partner.
+
+**Expected:** The last three digits show, with "Your owners and admins can change this" and no button.

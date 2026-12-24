@@ -6,7 +6,7 @@ audience: [host]
 
 # 18 Payouts: paying partners and affiliates, and their statements
 
-**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer or register a partner's mobile money. Partners don't see this page; they see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
+**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer. Partners don't see this page; they set where they're paid and see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
 
 Back office → **Payouts** (#46, D124).
 
@@ -34,7 +34,7 @@ If the list changed since you opened the page, it refuses and asks you to look a
 
 This is only for sys-admins, and only when transfers are switched on (`NUXT_PAYOUTS_ENABLED`). Otherwise the page says so and you pay by hand.
 
-1. **Register the partner's mobile money** once, in the card at the bottom: the name on the account, the number and the network. The number goes to Paystack; we keep only Paystack's code for it.
+1. **The partner sets its mobile money** under Your money, or you register it for them in the card at the bottom: the name on the account, the number and the network. The number goes to Paystack; we keep Paystack's codes and the last three digits. An account the partner changed itself can't be paid for 24 hours (System → Payments can change that), and the card says from when. If a partner says they didn't change it, ring them on a number you already had, then register the right one yourself.
 2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts the business owner (Josh) a code. Pay now stops at GH₵20,000 a transfer (D12; System → Payments can change it, up to Paystack's own GH₵50,000); above that, pay by hand.
 3. Type the code and tap **Approve the transfer**. **Send a new code** asks Paystack for another.
 
@@ -42,6 +42,18 @@ The payout turns **Paid** when Paystack's own record says the money went.
 
 - **Failed: still owed:** Paystack said no (for example, the balance was too low) or the transfer was reversed. Pay it again, or by hand.
 - **Sending** with "No clear answer": Paystack didn't answer, so the money may or may not have gone. Don't pay by hand. Tap **Check with Paystack**; it never sends twice by itself. If Paystack still has no such transfer 10 minutes after the send, the check marks it owed again. A transfer still sending after 30 minutes, or one that fails or is reversed, is emailed to you as money that needs attention.
+
+## Partners paid at checkout
+
+82Brands can switch on **Pay partners their share at checkout** (System → Payments). Paystack then sends a partner its share the moment the guest pays, but only on the payment that completes a booking, once no stop is waiting for an answer, and only when the partner would keep all of it if the guest cancelled (under 7 days before, on the usual terms). Everything else is paid from this list.
+
+The list takes off what a partner already has:
+
+- A payout covered whole goes straight to **Paid**, "by Paystack at checkout". One covered in part says how much went when the guests paid and what's **left to pay**. Pay only that.
+- **Paid at checkout** lists shares no payout has counted yet:
+  - **Paid ahead of the day:** nothing to do. It comes off that stop's payout after the day.
+  - **Comes off their next payout:** the booking was refunded or the stop ended, so the partner has money it isn't owed. If Paystack took it back with the refund, or the partner returned it, a sys-admin taps **It came back**.
+  - **Check in Paystack:** Paystack's record didn't show the share we asked for. That payout can't be paid until a sys-admin looks the payment up in Paystack and taps **It reached them** or **It never left**.
 
 ## Monthly statement
 

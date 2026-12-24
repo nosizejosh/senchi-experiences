@@ -13,6 +13,11 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | `affiliate_earning.payout_id` | The payout an earning is on; null until a build takes it, or for earnings marked paid by hand. |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
+| `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0084): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split, everywhere. |
+| `payment_split` | A partner's share of one guest payment, one row per payment and stop: `subaccount_ref`, `amount_pesewas` (after withholding), `status` pending, settled, unclear, not_made or returned. RLS: the host's members read. |
+| `payout_credit` | How much of a settled share a payout counted. Worked out again on every build while the payout is owed. |
+| `partner_profile.payout_subaccount_ref`, `payout_hint`, `payout_changed_at`, `payout_usable_from` | Paystack's subaccount, "MTN ••• 567", and when the account was set and can be paid. |
+
 ## Building the list
 
 `buildPayouts()` (`layers/booking/server/utils/payoutList.ts`), one at a time under an advisory lock:
@@ -29,6 +34,22 @@ It takes every partner line (supplier ≠ host) not on a payout yet that is owed
 
 `owedFor()` in `layers/booking/shared/utils/payouts.ts` does the sums. A line with no copied rate uses today's product rate (`rate_from_today`); one with no rate at all is returned by `stopsWithoutRate()` and shown on the page.
 
+## Shares paid at checkout (#67, D290)
+
+Off unless payouts are on and System → Payments' `splitAtCheckout` is `on` (`rules.partner-payouts`). Sums: `layers/booking/shared/utils/splitCheckout.ts`; server: `layers/booking/server/utils/splitCheckout.ts`.
+
+1. **Checkout.** `startCheckout()` calls `planShares()` inside the booking's lock, only for a charge of purpose `full` or `balance`. `splittable()` picks the stops (nothing on the booking still to be answered or priced, the partner keeps 100% from today, not already split or on a payout), `withholdingOn()` takes the tax off, `fitShares()` keeps whole shares that fit after Paystack's fee. `keepShares()` writes the `pending` rows and `initializeCheckout()` sends `split: { type: 'flat', bearer_type: 'account', subaccounts }`. Reusing an open checkout reuses its shares.
+2. **Payment.** `settleCharge()` calls `settleShares()` with the shares on Paystack's own record (`verifyTransaction().splitShares`). An exact match is `settled`; anything else is `unclear`, with a `payout_problem` attention. It never guesses.
+3. **The list.** After withholding, `creditPayout()` counts settled shares against each owed partner payout: its own stops' first, then shares for nothing in the end (the stop or booking ended with nothing owed, or was paid for twice). A share for a trip still to come is never taken off another trip's payout. A payout covered whole becomes `paid` with `method` null and reference `At checkout`.
+4. **Paying the rest.** `payoutBlocked()` refuses Mark paid and Pay now (409) while a share on one of its stops is unclear, or was settled after the list was built.
+5. **A person's word.** `POST /api/host/:slug/payouts/shares/:id` (`decideShare()`, sys-admin, two-step sign-in, a note and `confirm`): `made` or `not_made` for an unclear share, `returned` for a settled one. Refused once a sent or paid payout has counted it. The list is built again.
+
+`sweepUnearnedShares()` (the five-minute payments sweep) raises one attention per share whose booking ended. A guest's own cancellation or a swapped stop waits 8 days first, because the Monday list usually owes the partner for it.
+
+## The payout account (#67, D290)
+
+`savePayoutAccount()` (`layers/booking/server/utils/payoutDetails.ts`) is the only writer: the partner's own route (`PUT /api/partner/:slug/payout-details`: owners and admins, two-step sign-in, 5 an hour) and the sys-admin's (`POST …/payouts/recipients`). It makes a transfer recipient and a new subaccount at Paystack, then swaps both in under a lock. If Paystack refuses the subaccount, the old one is cleared and the partner is paid from the list. A partner's own change of an account sets `payout_usable_from` by `changeHoldHours`; until then Pay now is 409 and `planShares()` leaves the partner out. Owners and admins are emailed through the outbox.
+
 ## Paying
 
 | Route | Who | What |
@@ -36,7 +57,8 @@ It takes every partner line (supplier ≠ host) not on a payout yet that is owed
 | `GET /api/host/:slug/payouts` | members | the list, stops with no rate, partners, `transfersOn`, `canMarkPaid`, `canTransfer` |
 | `GET /api/host/:slug/payouts/:id` | members | a payout's items |
 | `POST …/payouts/:id/paid` | owners, admins, sys-admins, two-step sign-in | `{ reference, expectPesewas }`: owed or failed → paid, `method` manual |
-| `POST …/payouts/recipients` | sys-admin, two-step sign-in, payouts on | registers mobile money with Paystack; stores only the recipient code on `partner_profile` |
+| `POST …/payouts/recipients` | sys-admin, two-step sign-in, payouts on | registers mobile money with Paystack; stores only its codes and the last three digits on `partner_profile` |
+| `POST …/payouts/shares/:id` | sys-admin, two-step sign-in | what happened to a share paid at checkout (#67) |
 | `POST …/payouts/:id/send` | sys-admin, two-step sign-in, payouts on | `{ expectPesewas }`: claims owed or failed → sending, then `disburse()` |
 | `POST …/payouts/:id/otp` | sys-admin, two-step sign-in | `{ otp }` or `{ resend: true }` (D25); the code is never logged |
 | `POST …/payouts/:id/check` | owners, admins, sys-admins | asks Paystack (`verify()`), records the result |
@@ -54,4 +76,4 @@ The payout adapter reaches Paystack through `paystackBase()`, like collections: 
 
 ## Checks
 
-`tests/unit/booking/payouts.test.ts` (sums, list week, CSV, PDF structure); `scripts/payout-check.mjs` (smoke step "The payout list, paying partners and their statements", affiliates included); `scripts/tax-check.mjs` (a person's withholding on its payout, counted once); `scripts/api-cross-tenant.mjs` (another host's payouts are 404 or refused); `scripts/rls-cross-tenant.mjs` (`payout`, `payout_item`).
+`tests/unit/booking/split-checkout.test.ts` and `scripts/split-payout-check.mjs` (smoke step "partners paid at checkout") cover shares and payout accounts (#67). `tests/unit/booking/payouts.test.ts` (sums, list week, CSV, PDF structure); `scripts/payout-check.mjs` (smoke step "The payout list, paying partners and their statements", affiliates included); `scripts/tax-check.mjs` (a person's withholding on its payout, counted once); `scripts/api-cross-tenant.mjs` (another host's payouts are 404 or refused); `scripts/rls-cross-tenant.mjs` (`payout`, `payout_item`).

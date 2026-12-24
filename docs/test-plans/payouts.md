@@ -230,3 +230,61 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 **Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
 
+## G. Partners paid at checkout
+
+On staging with payouts on (0.2), as a sys-admin with two-step sign-in. Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.
+
+### G1. The setting is off to begin with · 2 min · sysadmin
+**Steps:** System → Payments → **Partner payouts**.
+
+**Expected:** **Pay partners their share at checkout** is "Off: the Monday list pays them" and the wait is 24 hours.
+
+### G2. Switch it on · 2 min · sysadmin
+**Steps:** Choose **On: Paystack splits it to them**, save, give a reason, confirm.
+
+**Expected:** Saved, and the change is in the card's history with your name and reason.
+
+### G3. Set Dodi World's account and see its subaccount in Paystack · 6 min · sysadmin
+**Steps:** Payouts → **Partner mobile money for pay now** → **Register an account** for Dodi World, with one of Paystack's test mobile-money numbers. Then look in the Paystack test dashboard under Subaccounts.
+
+**Expected:** The card shows the network and the number's last three digits, never the whole number. Paystack has a subaccount named Dodi World. If the card says "Paid from the list only", Paystack refused the subaccount: report G3 with what the audit log's `payout.recipient_registered` row says after `split`.
+
+### G4. A booking 3 days ahead pays the partner at checkout · 8 min · sysadmin
+**Steps:** Book a Lake day-out for 3 days from now, 2 guests, keeping only stops that book at once (no "we ask the partner" stop). Pay it in full with Paystack's test mobile money. Open Payouts.
+
+**Expected:** The guest pays the usual total. **Paid at checkout** lists Dodi World with the booking's code, GH₵700.00 and "Paid ahead of the day". The transaction in Paystack's dashboard shows the split. If it says "Check in Paystack" instead, report G4: Paystack's record came back in a shape we don't read.
+
+### G5. No share on a deposit · 5 min · sysadmin
+**Steps:** Book the same day for 30 days ahead and pay the deposit. Open Payouts.
+
+**Expected:** Nothing new under **Paid at checkout**.
+
+### G6. No share while a partner still has to answer · 6 min · sysadmin
+**Steps:** Book 3 days ahead with a stop on request, and pay. Open Payouts.
+
+**Expected:** Nothing new under **Paid at checkout** for this booking, even for its stops that book at once.
+
+### G7. After the day, nothing is left to pay · 4 min · sysadmin
+**Steps:** The day after G4's trip, tap **Build the list now**.
+
+**Expected:** If G4 was Dodi World's only new stop, its payout goes straight to **Paid**, "by Paystack at checkout". If it joined others, the payout says how much went when the guests paid and what's left to pay, and **Mark paid** asks for the rest only.
+
+### G8. A full refund comes off the next payout · 8 min · sysadmin
+**Steps:** Book and pay another day 3 days ahead, then cancel it from its page with **Full refund**. Open Payouts, and look at both the refund and the split in Paystack's dashboard.
+
+**Expected:** The share now says "Comes off their next payout", and within 5 minutes System → Payments lists it as money that needs attention. Write down in your report whether Paystack took the refund from our balance or from the partner's subaccount.
+
+### G9. It came back · 3 min · sysadmin
+**Steps:** On G8's share tap **It came back**, type what Paystack shows, confirm.
+
+**Expected:** The share leaves the list, and nothing comes off Dodi World's next payout.
+
+### G10. An owner can't settle a share · 2 min · sysadmin
+**Steps:** Open Payouts as the owner from 0.1 while a share is listed.
+
+**Expected:** The owner sees the shares but no **It came back**, **It reached them** or **It never left**.
+
+### G11. Switch it off again · 2 min · sysadmin
+**Steps:** System → Payments → Partner payouts → Off, save. Book and pay a day 3 days ahead.
+
+**Expected:** Nothing new under **Paid at checkout**. Shares already listed stay.

@@ -17,5 +17,12 @@ How to write it:
 **Editing products on sale** <!-- for: tester, host -->
 - A product on sale whose rate is still an estimate, like Senchi's own test flats, can be edited again: its photos, words and who it suits save. A new rate still marked as an estimate is refused (#618).
 
+**Partners** <!-- for: partner -->
+- **Set where you're paid.** Under Your money, an owner or admin can set or change the mobile money your payouts go to, with two-step sign-in. A change waits a day before it is paid, and your owners and admins are emailed. It shows once 82Brands pays through Paystack (#67).
+
+**Hosts** <!-- for: host -->
+- **Paid at checkout, on Payouts.** Where 82Brands switches it on, Paystack sends a partner its share when the guest pays, close to the day. Payouts lists those shares and asks only for what's left. Off for now (#67).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new: AL11)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): H (new)

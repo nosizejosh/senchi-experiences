@@ -18,7 +18,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `NUXT_TENANT_SIGNUP_ENABLED` | `false` | `true` lets any business sign up and create its own host organisation, and approves partner → host requests at once. `false`: invitation only. |
-| `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts. Leave `false` except while paying or testing. |
+| `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts, lets partners set where they're paid, and lets System → Payments' **Partner payouts** pay partners at checkout (#67). Leave `false` except while paying or testing. |
 | `NUXT_GITHUB_ISSUES_TOKEN` | not set | The Test Lab opens a GitHub issue when a tester's failure is accepted (D64, #283 for how to make the token). Not set: reports can still be accepted, with no issue or linked by number. |
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
@@ -85,6 +85,8 @@ Two more groups of numbers (#659, D272), each defaulting to how it was built, sa
 
 - **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
 - **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
+
+- **System → Payments → Partner payouts** (#67, D290): whether partners are paid **their share at checkout** (off by default; [18 Partners paid at checkout](18-payouts.md#partners-paid-at-checkout)), and how long an account a partner changed itself waits before it is paid (24 hours; 0 to 168). Both do nothing while `NUXT_PAYOUTS_ENABLED` is `false`. A change applies to checkouts started and accounts changed after it.
 
 ### Shared plans and Memories
 
