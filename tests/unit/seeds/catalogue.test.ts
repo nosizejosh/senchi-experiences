@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { PARTNER_TYPES } from '../../../layers/catalogue/shared/utils/partnerTypes'
 
 const read = (name: string) => JSON.parse(readFileSync(join(__dirname, '../../../seeds', name), 'utf8'))
 const themes = read('themes.json').themes as any[]
@@ -48,7 +49,7 @@ const partner = z.object({
   key: z.string().regex(/^[a-z0-9-]+$/),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,48}$/),
   name: z.string().min(2),
-  partnerType: z.enum(['cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other']),
+  partnerType: z.enum(PARTNER_TYPES),
   placeholder: z.boolean(),
   products: z.array(product).min(1)
 }).strict()
@@ -123,7 +124,8 @@ describe('launch partners seed (#23)', () => {
 
   it('agreement defaults follow D8 and D9', () => {
     const a = partnersFile.agreement
-    expect(a.confirmationWindowHours).toBe(4)
+    // The time to answer is the host's window (D271) until a partner's own hours are set (#677, D280)
+    expect(a).not.toHaveProperty('confirmationWindowHours')
     expect(a.guestDataDays).toBe(30)
     expect(a.cancellationScale).toEqual([
       { minDaysBefore: 14, partnerKeepsPercent: 0 },
@@ -151,6 +153,17 @@ describe('launch partners seed (#23)', () => {
     for (const t of themes) {
       for (const key of t.addOns ?? []) {
         expect(products.some(p => p.key === key) || waiting.has(key), `${t.slug}: ${key}`).toBe(true)
+      }
+    }
+  })
+
+  it('no theme\'s wording promises an add-on that is waiting for a partner (#94)', () => {
+    const words: Record<string, RegExp> = { 'photographer': /photograph/i, 'branded-banner': /banner/i, 'food-trays': /food.?trays?/i, 'laundry': /laundry/i }
+    for (const key of partnersFile.addOnsWithoutPartner as string[]) {
+      expect(words[key], `say what words mean ${key}`).toBeDefined()
+      for (const t of themes) {
+        const { addOns: _a, upsell: _u, ...said } = t
+        expect(JSON.stringify(said), `${t.slug}: ${key}`).not.toMatch(words[key]!)
       }
     }
   })

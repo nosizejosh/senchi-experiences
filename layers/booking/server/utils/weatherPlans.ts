@@ -9,12 +9,13 @@
  * email. Off until NUXT_WEATHER_USER_AGENT is set: MET Norway's terms need an
  * identifying User-Agent with a contact.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, hold, member, partnerProfile, product, scheduleException, scheduleRule, slot, user as userTable } from '~~/server/database/schema'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { gsmText, sendSms } from '~~/server/utils/sms'
+import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -23,6 +24,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -70,9 +72,8 @@ interface DueRow {
 
 const today = (now: Date) => now.toISOString().slice(0, 10)
 
-/** A product's slots for one day, made from its schedule where the nightly sync hasn't yet (as submit does) */
-export async function ensureSlots(productId: string, onDate: string) {
-  const db = getAdminDB()
+/** A product's slots for one day, made from its schedule where the nightly sync hasn't yet (as submit does). `db`: the transaction this runs inside, so it never waits on a second connection */
+export async function ensureSlots(productId: string, onDate: string, db: Pick<ReturnType<typeof getAdminDB>, 'select' | 'insert'> = getAdminDB()) {
   const [p] = await db.select({ organizationId: product.organizationId }).from(product).where(eq(product.id, productId)).limit(1)
   if (!p) return
   const rules = await db.select().from(scheduleRule).where(eq(scheduleRule.productId, productId))
@@ -156,6 +157,8 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
       (l.supplier_organization_id is not null) as answerable
     from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
     where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
+      -- An in-stay order isn't a stop of the trip: the host does it or refunds it (#66, D312)
+      and l.stay_order_id is null
       and p.outdoors and p.lat is not null and (p.weather_rain_mm is not null or p.weather_wind_kmh is not null)
       and l.start_time <> '' and l.on_date between ${day}::date and (${day}::date + 7)
       -- Only stops due a look come back, so a busy week never pushes later ones out of the batch
@@ -188,6 +191,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
     // Told once: only a channel that failed is tried again on the next run (the ledger keeps the rest)
     const sent = Object.values(r.weather_told ?? {})
     if (w.over && !r.weather_kept_at && !r.move_asked_at && (!sent.length || sent.includes('failed'))) {
+      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
       const msg = weatherWarning({
         label: r.label,
         day: shortDay(r.on_date),
@@ -195,18 +199,21 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         words: weatherWords(w, lines),
         better: w.better?.time ?? null,
         askable,
-        link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+        link: bookingLink,
         appName: s.appName || 'Senchi Experiences'
       })
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
         kind: 'weather_alert',
+        // The day and time too: a stop that moved is warned about afresh
+        subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
         booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
         payer: { isOrganiser: true, email: null, phone: null },
         ledger: lineLedger(r.line_id),
         content: {
           email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` }
+          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
+          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
         }
       }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
       told = `; ${summary}`
@@ -230,7 +237,7 @@ const GOING_AHEAD = ['awaiting_partner', 'confirmed', 'balance_due', 'paid']
 export async function guestWeatherChoice(b: { id: string, organizationId: string, code: string, status: string }, stop: { product: string, day: number }, choice: { keep: true } | { to: string }, now = new Date()) {
   if (!GOING_AHEAD.includes(b.status)) throw new BookingError(409, 'This booking isn\'t going ahead, so nothing can move.')
   const db = getAdminDB()
-  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day))).limit(1)
+  const [l] = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.productSlug, stop.product), eq(bookingLine.day, stop.day), isNull(bookingLine.stayOrderId))).limit(1)
   if (!l || l.status === 'cancelled' || l.status === 'declined') throw new BookingError(404, 'That stop isn\'t on this booking.')
   if ('keep' in choice) {
     await db.update(bookingLine).set({ weatherKeptAt: now }).where(eq(bookingLine.id, l.id))
@@ -415,24 +422,27 @@ export async function tellMoveAnswers(): Promise<string[]> {
   const out: string[] = []
   for (const r of rows) {
     // After a yes the line's start is already the new departure, so a yes names only that
+    const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({
       label: r.label,
       day: shortDay(r.on_date),
       from: r.start_time.slice(0, 5),
       to: r.move_to,
       answer: r.move_answer,
-      link: `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date))}`,
+      link: bookingLink,
       appName: s.appName || 'Senchi Experiences'
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
     const { summary } = await notifyGuest({
       kind: 'weather_move_answer',
+      subject: `${r.id}:${r.asked}`,
       booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
       payer: { isOrganiser: true, email: null, phone: null },
       ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
       content: {
         email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
-        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` }
+        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },
+        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
       }
     }).catch((err: Error) => ({ summary: `answer message failed: ${String(err.message).slice(0, 60)}` }))
     out.push(`${r.code} ${r.product_slug}: ${r.move_answer}; ${summary}`)

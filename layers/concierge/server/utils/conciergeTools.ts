@@ -21,6 +21,8 @@ export interface ConciergeEffects {
   plan?: ConciergePlan & { labels: Record<string, string> }
   link?: { url: string, label: string }
   person?: boolean
+  /** WhatsApp only: the model couldn't tell what the guest meant (D302) */
+  notUnderstood?: boolean
 }
 
 export interface ToolContext {
@@ -30,6 +32,8 @@ export interface ToolContext {
   effects: ConciergeEffects
   /** The most days one availability look covers (System → Concierge, #665) */
   availabilityDays?: number
+  /** WhatsApp has no plan on a screen: a price names its occasion (D302) */
+  channel?: 'whatsapp'
 }
 
 const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'meal', day_pass: 'day pass', stay_night: 'stay', transfer: 'transfer', add_on: 'extra' }
@@ -76,6 +80,7 @@ export function quoteForModel(d: PlannedDay) {
     ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
     ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
     hostPricesIt: d.hostPrices,
+    ...(d.hostPrices && q.guests > d.quoteAboveGuests ? { whyHostPricesIt: `groups over ${d.quoteAboveGuests} are priced by the host` } : {}),
     canBook: q.bookable,
     cancellation: short(d.policy?.wording?.cancellation, 400)
   }
@@ -119,7 +124,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           bookable: t.status === 'bookable',
           intro: short(t.intro, 400),
           groupSize: t.groupSize,
-          usualStops: (t.stops ?? []).map(s => ({ product: s.product, name: s.label, ...(s.published ? { price: s.guestPricePesewas != null ? `${cedisText(s.guestPricePesewas)} ${BASIS_WORDS[s.priceBasis ?? ''] ?? ''}`.trim() : 'priced for the group' } : { notOnSaleYet: true }) })),
+          usualStops: (t.stops ?? []).map(s => ({ product: s.product, name: s.label, ...(s.published ? { price: s.guestPricePesewas != null ? `${s.priceFrom ? 'from ' : ''}${cedisText(s.guestPricePesewas)} ${BASIS_WORDS[s.priceBasis ?? ''] ?? ''}`.trim() : 'priced for the group' } : { notOnSaleYet: true }) })),
           depositPercent: t.policy?.depositPercent ?? null,
           cancellation: short(t.policy?.cancellation, 400),
           weather: short(t.policy?.weather, 300),
@@ -134,7 +139,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           name: e.name,
           kind: KIND_WORDS[e.kind] ?? e.kind,
           by: e.partner.name,
-          price: e.guestPricePesewas != null ? `${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
+          price: e.guestPricePesewas != null ? `${e.priceFrom ? 'from ' : ''}${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
           ...(e.durationMinutes ? { minutes: e.durationMinutes } : {}),
           ...(e.maxGuests ? { maxGuests: e.maxGuests } : {}),
@@ -147,12 +152,13 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           slug: e.slug,
           name: e.name,
           by: e.partner.name,
-          price: e.guestPricePesewas != null ? `${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
+          price: e.guestPricePesewas != null ? `${e.priceFrom ? 'from ' : ''}${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
           included: e.included,
           notIncluded: e.excluded,
           meetingPoint: e.meetingPoint,
           about: short(e.description, 400),
+          ...(e.nightRates ? { nightRates: { weekend: e.nightRates.weekend ? { nights: e.nightRates.weekend.nights, price: cedisText(e.nightRates.weekend.pricePesewas) } : null, peak: e.nightRates.peak ? { dates: e.nightRates.peak.dates, price: cedisText(e.nightRates.peak.pricePesewas) } : null } } : {}),
           schedule: e.schedule,
           triedBySenchi: e.trust?.triedOn ?? null
         })
@@ -164,7 +170,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
       }
       case 'price_plan': {
-        const d = await priced(ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })
+        const d = await priced(ctx.channel === 'whatsapp' ? String(args.occasion ?? '') : ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })
         return JSON.stringify(quoteForModel(d))
       }
       case 'change_plan': {
@@ -192,7 +198,11 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
       }
       case 'ask_a_person':
         ctx.effects.person = true
+        if (ctx.channel === 'whatsapp') return JSON.stringify({ passedOn: 'A person will answer in this chat. Say so in one sentence; don\'t promise when.' })
         return JSON.stringify({ shown: 'A button to ask a person on WhatsApp is under your reply.' })
+      case 'not_understood':
+        ctx.effects.notUnderstood = true
+        return JSON.stringify({ noted: 'Ask the guest one short question about what they mean.' })
       default:
         return JSON.stringify({ refused: `There is no tool called ${name}.` })
     }

@@ -9,9 +9,9 @@ import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from '../../../../..
 import { fetchProblem, staffCedis } from '../../../../../shared/utils/staff'
 import { lastCardDay } from '../../../../../shared/utils/corporate'
 
-interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, floorPesewas: number | null }
+interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, dearestPricePesewas: number | null, floorPesewas: number | null }
 interface Card { id: string, validFrom: string, validTo: string, note: string | null, inForce: boolean, prices: Price[] }
-interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
+interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, /** A stay's dearest night (#209): a card price covers any night */ dearestPricePesewas: number | null, floorPesewas: number | null }
 interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
 interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
 interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** System → Bookings (#663) */ bounds?: CompanyRules }
@@ -140,12 +140,14 @@ function openCard(c: Card | null) {
   cardOpen.value = true
 }
 const productOf = (pid: string) => data.value?.products.find(p => p.id === pid) ?? data.value?.cards.flatMap(c => c.prices).find(p => p.productId === pid)
-const choices = computed(() => (data.value?.products ?? []).filter(p => !card.rows.some(r => r.productId === p.id)).map(p => ({ label: p.name, value: p.id, description: `${p.guestPricePesewas != null ? `${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}` : 'no guest price yet'}${p.status === 'draft' ? ' · draft' : ''}` })))
+const choices = computed(() => (data.value?.products ?? []).filter(p => !card.rows.some(r => r.productId === p.id)).map(p => ({ label: p.name, value: p.id, description: `${p.guestPricePesewas != null ? `${staffCedis(p.guestPricePesewas)}${p.dearestPricePesewas != null ? ` to ${staffCedis(p.dearestPricePesewas)}` : ''} ${BASIS[p.priceBasis] ?? ''}` : 'no guest price yet'}${p.status === 'draft' ? ' · draft' : ''}` })))
 const pick = ref<string | undefined>()
 watch(pick, (v) => {
   if (!v) return
   const p = data.value?.products.find(x => x.id === v)
-  card.rows.push({ productId: v, cedis: p?.guestPricePesewas != null ? p.guestPricePesewas / 100 : null })
+  // A card's price is for any night (D313): a stay starts at its dearest, for staff to bring down
+  const start = p?.dearestPricePesewas ?? p?.guestPricePesewas
+  card.rows.push({ productId: v, cedis: start != null ? start / 100 : null })
   pick.value = undefined
 })
 const floorOf = (pid: string) => {
@@ -228,7 +230,7 @@ async function saveCard() {
                     <tr v-for="p in c.prices" :key="p.productId" class="border-t border-default">
                       <td class="py-1">{{ p.name }} <span class="text-muted">· {{ BASIS[p.priceBasis] ?? p.priceBasis }}</span></td>
                       <td class="py-1 text-right tabular-nums">{{ staffCedis(p.unitPricePesewas) }}</td>
-                      <td class="py-1 text-right tabular-nums text-muted">{{ staffCedis(p.guestPricePesewas) }}</td>
+                      <td class="py-1 text-right tabular-nums text-muted">{{ staffCedis(p.guestPricePesewas) }}{{ p.dearestPricePesewas != null ? ` to ${staffCedis(p.dearestPricePesewas)}` : '' }}</td>
                       <td class="py-1 text-right tabular-nums text-muted" :class="p.floorPesewas != null && p.unitPricePesewas < p.floorPesewas ? 'text-error' : ''">{{ staffCedis(p.floorPesewas) }}</td>
                     </tr>
                   </tbody>

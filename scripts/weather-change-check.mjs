@@ -141,7 +141,7 @@ try {
     INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, outdoors)
     VALUES (gen_random_uuid(), $1, $1, $2, 'meal', 'Weather check cooking class', 'per_person', 10000, 'instant', 'published', true, true, current_date, 90, false) RETURNING id`, [host.id, SWAP])).rows[0].id
   productIds.push(cruise, room, klass)
-  for (const [id, times, cap] of [[cruise, '{10:00,14:00}', 6], [room, '{}', 4], [klass, '{14:00}', 6]]) {
+  for (const [id, times, cap] of [[cruise, '{10:00,14:00}', 6], [room, '{14:00}', 4], [klass, '{14:00}', 6]]) {
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host.id, id, times, cap])
   }
 
@@ -205,7 +205,16 @@ try {
   await stormOn(bb.code, WX)
   v = await view(bb)
   const totalB = v.totalPesewas
+  // One room only for this part, so the guest's own places can't make their extra night full (#274)
+  const rooms = async (n) => {
+    await db.query(`UPDATE schedule_rule SET capacity_per_slot = $2 WHERE product_id = $1`, [room, n])
+    await db.query(`UPDATE slot SET capacity = $2 WHERE product_id = $1`, [room, n])
+  }
+  await rooms(1)
+  // The room now takes two nights or more: that's for arrivals, so the guest already there can still have one more (#209)
+  await db.query(`UPDATE product SET min_nights = 2 WHERE slug = $1`, [STAY])
   r = await offers(bb, 1)
+  await db.query(`UPDATE product SET min_nights = 1 WHERE slug = $1`, [STAY])
   const ob = r.json
   check(r.status === 200 && ob.nextDay?.extraNight === true && ob.nextDay.toDate === inDays(7) && ob.nextDay.differencePesewas === 60000 && ob.nextDay.stayLabel, `the next day with one more night: GH₵600 more (${JSON.stringify(ob?.nextDay)} ${ob?.nextDayWhy} ${ob?.why})`)
   check(ob.nextDay?.suppliers?.length === 2 && ob.nextDay.suppliers.includes(deal.name) && ob.nextDay.suppliers.includes(host.name), `both ${deal.name} and ${host.name} must say yes (${ob.nextDay?.suppliers})`)
@@ -223,7 +232,7 @@ try {
   const deadline = Math.min(yesAt + 24 * 3_600_000, Date.parse(`${inDays(7)}T12:00:00Z`), Date.parse(`${inDays(6)}T12:00:00Z`))
   check(r.status === 200 && cb.status === 'held' && cb.pay_pesewas === 60000 && Math.abs(new Date(cb.hold_until).getTime() - deadline) < 60_000, `every yes: held until ${cb.hold_until}, GH₵600 to pay (${r.json?.status})`)
   const heldRows = (await db.query(`SELECT h.status, s.on_date::text AS d, s.start_time FROM hold h JOIN slot s ON s.id = h.slot_id WHERE h.weather_change_id = $1 ORDER BY s.start_time`, [cb.id])).rows
-  check(heldRows.length === 2 && heldRows.every(h => h.status === 'active') && heldRows.some(h => h.d === inDays(6) && h.start_time === '') && heldRows.some(h => h.d === inDays(7) && h.start_time === '14:00'), `held: the room on ${inDays(6)} and the cruise on ${inDays(7)} (${JSON.stringify(heldRows)})`)
+  check(heldRows.length === 2 && heldRows.every(h => h.status === 'active') && heldRows.some(h => h.d === inDays(6) && h.start_time === '14:00') && heldRows.some(h => h.d === inDays(7) && h.start_time === '14:00'), `held: the room on ${inDays(6)} and the cruise on ${inDays(7)} (${JSON.stringify(heldRows)})`)
   v = await view(bb)
   check(v.totalPesewas === totalB && v.nights === 1 && v.lines.find(l => l.product === WX).date === inDays(6), 'nothing changed before payment')
   const wcView = v.weatherChanges?.find(c => c.status === 'held')
@@ -242,7 +251,8 @@ try {
   const night = v.lines.find(l => /one more night/.test(l.label))
   check(st?.state === 'processed' && /applied/.test(st.note) && cb.status === 'applied', `verified by the server: applied (${st?.note})`)
   check(v.nights === 2 && v.totalPesewas === totalB + 60000 && v.status === 'paid' && v.lines.find(l => l.product === WX).date === inDays(7) && night?.date === inDays(6) && night.amountPesewas === 60000 && night.status === 'accepted', `the trip is a day longer, one more night as its own line, GH₵600 more, paid (${v.nights}, ${v.totalPesewas}, ${night?.date})`)
-  check((await slotUse(room, inDays(6), '')).held === 0 && (await db.query(`SELECT count(*)::int AS n FROM hold WHERE weather_change_id = $1 AND status = 'converted'`, [cb.id])).rows[0].n === 2, 'its holds became booked places')
+  check((await slotUse(room, inDays(6), '14:00')).held === 0 && (await db.query(`SELECT count(*)::int AS n FROM hold WHERE weather_change_id = $1 AND status = 'converted'`, [cb.id])).rows[0].n === 2, 'its holds became booked places')
+  await rooms(4)
   r = await payStart(payPath, { token: bb.token, change: cb.id })
   check(r.status === 409, `paying again → 409 (${r.status})`)
 
@@ -321,7 +331,7 @@ try {
   await minuteJob()
   cd = await change(d.code)
   check(cd.status === 'ended' && cd.ended_reason === 'unpaid' && (await db.query(`SELECT count(*)::int AS n FROM hold WHERE weather_change_id = $1 AND status = 'active'`, [cd.id])).rows[0].n === 0, `not paid in time: ended by the minute job, its holds gone (${cd.status} ${cd.ended_reason})`)
-  check((await slotUse(room, inDays(8), '')).held === 0, 'the room\'s held count is back')
+  check((await slotUse(room, inDays(8), '14:00')).held === 0, 'the room\'s held count is back')
   r = await payStart(`/api/bookings/${d.code}/weather-change/pay`, { token: d.token, change: cd.id })
   check(r.status === 409 && /run out/.test(r.text), `paying after the deadline → 409 (${r.status})`)
   const late = await settle(lateRef, 60000, new Date().toISOString())
@@ -425,7 +435,7 @@ try {
   r = await put({ ...R0.settings, payHours: 73 })
   check(r.status === 422 && /1 hour to 72 hours/.test(r.text), `73 hours → 422 (${r.status})`)
   r = await put({ ...R0.settings, shares: 'on' })
-  check(r.status === 422 && /#642/.test(r.text), `shares on waits for #642 → 422 (${r.status})`)
+  check(r.status === 422, `groups paying in shares: only one of the choices → 422 (${r.status})`)
   r = await put({ ...R0.settings, payHours: 6 }, '')
   check(r.status === 400, `no reason → 400 (${r.status})`)
   r = await put({ ...R0.settings, payHours: 6 }, 'Weather check', '2020-01-01T00:00:00.000Z')

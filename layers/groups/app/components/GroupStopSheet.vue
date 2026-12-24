@@ -75,7 +75,7 @@ const times = ref<string[]>([])
 const freeTimes = ref(['', ''])
 const picks = ref<string[]>([])
 const closes = ref('')
-interface Option { slug: string, name: string, kind: string | null, partnerName: string | null, guestPricePesewas: number | null }
+interface Option { slug: string, name: string, kind: string | null, partnerName: string | null, guestPricePesewas: number | null, priceFrom?: boolean }
 const others = ref<Option[]>([])
 async function startAsking() {
   asking.value = true
@@ -154,7 +154,7 @@ async function ask() {
           <fieldset v-if="kind === 'swap'" class="space-y-2">
             <legend class="text-sm font-bold">Put up to 3 against it</legend>
             <p v-if="!others.length" class="text-sm text-ds-ink-muted">Nothing like it is on sale yet.</p>
-            <label v-for="o in others" :key="o.slug" class="g-opt"><input v-model="picks" type="checkbox" :value="o.slug" :disabled="picks.length >= 3 && !picks.includes(o.slug)"><span class="flex-1">{{ o.name }}<span class="block text-[0.8125rem] text-ds-ink-muted">{{ o.partnerName }}<template v-if="o.guestPricePesewas">, {{ formatCedis(o.guestPricePesewas) }}</template></span></span></label>
+            <label v-for="o in others" :key="o.slug" class="g-opt"><input v-model="picks" type="checkbox" :value="o.slug" :disabled="picks.length >= 3 && !picks.includes(o.slug)"><span class="flex-1">{{ o.name }}<span class="block text-[0.8125rem] text-ds-ink-muted">{{ o.partnerName }}<template v-if="o.guestPricePesewas">, {{ o.priceFrom ? 'from ' : '' }}{{ formatCedis(o.guestPricePesewas) }}</template></span></span></label>
           </fieldset>
           <label class="g-field">Close the vote (optional)<input v-model="closes" type="datetime-local"></label>
           <button type="submit" class="g-btn w-full" :disabled="busy">Ask the group</button>

@@ -1,0 +1,53 @@
+import type { PgBoss } from 'pg-boss'
+import { sweepCovers } from '~~/server/utils/messageLog'
+import { whatsappSettings } from '~~/server/utils/whatsapp'
+import { coverTimes, runNotices } from '../utils/notices'
+import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
+import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
+
+const RETENTION_QUEUE = 'whatsapp.retention'
+
+/**
+ * WhatsApp's jobs (#43, #507, #61): Meta's notices as they come, the notices
+ * and the sweep each minute, and the 30-day clear-out. Nothing runs while
+ * WhatsApp is off but the clear-out, so switching it off still ends what is
+ * kept. A setting missing while the switch is on is said once, by name.
+ */
+export default defineNitroPlugin((nitroApp) => {
+  const s = whatsappSettings()
+  if (s.enabled && s.missing.length) console.warn(`[whatsapp] NUXT_WHATSAPP_ENABLED is on but these aren't set, so WhatsApp stays off: ${s.missing.join(', ')}`)
+  nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
+    try {
+      if (!(await boss.getQueue(RETENTION_QUEUE))) await boss.createQueue(RETENTION_QUEUE, { policy: 'singleton' })
+      await boss.work(RETENTION_QUEUE, async () => {
+        const r = await deleteOldChats()
+        if (r.chats || r.events) console.log(`[whatsapp] ${r.chats} chats and ${r.events} notices past 30 days deleted`)
+      })
+      await boss.schedule(RETENTION_QUEUE, '47 4 * * *', {}, { tz: 'Africa/Accra', missed: 'once' })
+      if (!s.on) {
+        // Off: a schedule left from when it was on would only fill a queue nobody reads
+        if (await boss.getQueue(WHATSAPP_SWEEP_QUEUE)) await boss.unschedule(WHATSAPP_SWEEP_QUEUE)
+        return
+      }
+      // stately: at most one waiting and one running per notice, so the sweep never doubles one in hand
+      for (const q of [WHATSAPP_EVENT_QUEUE, WHATSAPP_CHAT_QUEUE]) if (!(await boss.getQueue(q))) await boss.createQueue(q, { policy: 'stately' })
+      if (!(await boss.getQueue(WHATSAPP_SWEEP_QUEUE))) await boss.createQueue(WHATSAPP_SWEEP_QUEUE, { policy: 'singleton' })
+      for (const q of [WHATSAPP_EVENT_QUEUE, WHATSAPP_CHAT_QUEUE]) {
+        await boss.work<{ id: string }>(q, { pollingIntervalSeconds: 1 }, async (jobs) => {
+          for (const job of jobs) console.log(`[whatsapp] ${await processEvent(job.data.id)}`)
+        })
+      }
+      await boss.work(WHATSAPP_SWEEP_QUEUE, async () => {
+        for (const l of await runNotices()) console.log(`[whatsapp] ${l}`)
+        for (const l of await sweepCovers(await coverTimes())) console.log(`[whatsapp] ${l}`)
+        await tellHostsAgain()
+        const n = await requeueEvents()
+        if (n) console.log(`[whatsapp] ${n} notices queued again`)
+      })
+      await boss.schedule(WHATSAPP_SWEEP_QUEUE, '* * * * *', {}, { tz: 'Africa/Accra' })
+    }
+    catch (err) {
+      console.error('[whatsapp] Could not start the jobs:', err)
+    }
+  })
+})

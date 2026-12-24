@@ -5,7 +5,8 @@
  * tests/unit/catalogue/geo.test.ts. Nothing here may carry a draft, a net
  * rate, a placeholder partner or any guest data.
  */
-import { bookingModeLabel, formatCedis, priceBasisLabel } from './money'
+import { bookingModeLabel, unitPriceWords } from './money'
+import { rateRows, type StayRates } from './stayRates'
 import { productFaqs, type FaqFacts } from './productFaqs'
 import { START_PLACES } from './nearYou'
 import type { RefundTier } from './cancellation'
@@ -29,6 +30,10 @@ export interface GeoExperience {
   partnerName: string
   partnerSlug: string
   guestPricePesewas: number | null
+  /** A stay whose weekend or peak nights cost more (#209): its price is the lowest, "from" (optional for older fixtures) */
+  priceFrom?: boolean
+  /** Its weekend and peak prices and dates; null with one price */
+  rates?: StayRates | null
   priceBasis: string
   durationMinutes: number | null
   minGuests: number
@@ -50,8 +55,12 @@ export interface GeoExperience {
   ownTerms?: RefundTier[] | null
   /** When it runs, as its page shows it: rules still in force, closed days in the next 90 (optional for older fixtures) */
   schedule?: FaqFacts['schedule']
+  /** It has a published treasure trail, at /trail/<slug> (#128; optional for older fixtures) */
+  trail?: boolean
   /** An airport pick-up (#540, D262): big bags a car, and children's seats (null: not said); null for anything else */
   pickup?: { bagsPerCar: number, childSeats: number | null, /** minutes from landing to the car leaving */ waitMinutes: number } | null
+  /** An airport drop-off for the flight home (#644, D298); null for anything else */
+  dropoff?: { bagsPerCar: number, childSeats: number | null, /** minutes at the airport before the flight */ leadMinutes: number } | null
 }
 
 export interface GeoPartner {
@@ -97,6 +106,7 @@ export interface HelpLink { slug: string, question: string, topic: string, answe
 
 /** The /near pages (#131, D182): one per starting place */
 export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
+export const trailUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/trail/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
@@ -108,6 +118,7 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: H
     { loc: url(site, '/'), lastmod: newest && day(newest) },
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
+    ...r.experiences.filter(e => e.trail).map(e => ({ loc: trailUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
@@ -143,10 +154,7 @@ const line = (s: string) => s.replace(/\s+/g, ' ').trim()
 const hoursText = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 
 function priceText(e: GeoExperience): string | null {
-  const p = formatCedis(e.guestPricePesewas)
-  if (!p) return null
-  const basis = priceBasisLabel(e.priceBasis)
-  return basis ? `${p} ${basis}` : p
+  return unitPriceWords(e)
 }
 
 function bookingLine(site: GeoSite): string {
@@ -313,7 +321,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>> & { trust?: { checks?: LdCheck[] } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -342,13 +350,15 @@ export function experienceLd(
   if (e.guestPricePesewas) {
     const price = (e.guestPricePesewas / 100).toFixed(2)
     const unit = e.priceBasis ? UNIT[e.priceBasis] : undefined
+    // A stay with weekend or peak nights (#209): the lowest and highest a night, as its page lists them
+    const high = Math.max(e.guestPricePesewas, ...rateRows(e.guestPricePesewas, e.rates, new Date().toISOString().slice(0, 10)).map(r => r.pricePesewas))
     node.offers = {
-      '@type': 'Offer',
+      '@type': high > e.guestPricePesewas ? 'AggregateOffer' : 'Offer',
       'url': page,
       'priceCurrency': 'GHS',
-      price,
+      ...(high > e.guestPricePesewas ? { lowPrice: price, highPrice: (high / 100).toFixed(2) } : { price }),
       // What the price is for: a person, a group, a car or a night
-      ...(unit ? { priceSpecification: { '@type': 'UnitPriceSpecification', price, 'priceCurrency': 'GHS', 'unitText': unit } } : {}),
+      ...(unit && high === e.guestPricePesewas ? { priceSpecification: { '@type': 'UnitPriceSpecification', price, 'priceCurrency': 'GHS', 'unitText': unit } } : {}),
       'availability': site.bookingOpen ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
       'seller': { '@id': `${url(site, '/')}#agency` }
     }

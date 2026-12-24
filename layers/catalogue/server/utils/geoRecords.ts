@@ -1,8 +1,10 @@
 import type { H3Event } from 'h3'
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
-import { organization, partnerProfile, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule, theme, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
+import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from './stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
@@ -42,21 +44,27 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
       minNights: product.minNights,
+      ...stayRateColumns,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
       airportPickup: product.airportPickup,
       bagsPerCar: product.bagsPerCar,
       childSeats: product.childSeats,
       pickupWaitMinutes: product.pickupWaitMinutes,
+      airportDropoff: product.airportDropoff,
+      dropoffLeadMinutes: product.dropoffLeadMinutes,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
-      partnerType: partnerProfile.partnerType
+      partnerType: partnerProfile.partnerType,
+      /** It has a published treasure trail (#128), so /trail/<slug> is a page */
+      trail: sql<boolean>`${trail.live} is not null`
     })
     .from(product)
+    .leftJoin(trail, eq(trail.productId, product.id))
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-    .where(eq(product.status, 'published'))
+    .where(and(eq(product.status, 'published'), ne(product.inStay, 'only')))
     .orderBy(asc(product.name), asc(product.createdAt))
 
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
@@ -75,11 +83,15 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const schedules = await productSchedules(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
-  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, ...p } of listed) {
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
-    experiences.push({ ...p, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    // Weekend and peak nights (#209): the price is then the lowest, "from"
+    const rates = stayRatesOf({ priceBasis: p.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights })
+    // The drive back for the flight home (#644, D298)
+    const dropoff = airportDropoff && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, leadMinutes: dropoffLeadMinutes ?? pickupRules.leadMinutes } : null
+    experiences.push({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt

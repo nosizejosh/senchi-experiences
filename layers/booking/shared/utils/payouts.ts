@@ -4,6 +4,7 @@
  */
 
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
+import { nightGroups, type NightRate, type StayRates } from '../../../catalogue/shared/utils/stayRates'
 
 /** The launch agreement's scale (D9), for a line with nothing copied and no partnership terms */
 export const D9_PARTNER_SCALE: PartnerTier[] = [
@@ -57,9 +58,35 @@ export function listWeek(today: string) {
   return { weekOf: mondayOf(today), upTo: accraDate(Date.parse(`${today}T00:00:00Z`) - 86_400_000) }
 }
 
+/**
+ * What a partner is paid for a line (#209, D313): the total copied at submit
+ * when a stay's nights had different rates, else units × the rate per unit.
+ * Every sum of partner pay goes through here. Null with no rate or no units.
+ */
+export function lineNetPesewas(l: { units: number | null, unitNetPesewas: number | null, netPesewas?: number | null }): number | null {
+  if (l.unitNetPesewas == null) return null
+  return l.netPesewas ?? Math.max(0, l.units ?? 0) * l.unitNetPesewas
+}
+
+/**
+ * What a partner is paid for a stay's nights at their own rates (#209). One
+ * rate: that rate a unit, no total. More than one: the total for the rooms,
+ * and its average a unit. Null when a rate it needs is missing.
+ */
+export function nightsNet(unit: Record<NightRate, number | null>, rates: StayRates | null, dates: string[], rooms: number | null): { unitNetPesewas: number | null, netPesewas: number | null } {
+  const groups = nightGroups(0, rates, dates)
+  const rows = groups.map(g => ({ nights: g.nights, net: unit[g.rate] }))
+  if (rows.length <= 1) return { unitNetPesewas: rows.length ? rows[0]!.net : unit.weekday, netPesewas: null }
+  if (rooms == null || rows.some(r => r.net == null)) return { unitNetPesewas: null, netPesewas: null }
+  const net = rooms * rows.reduce((n, r) => n + r.nights * r.net!, 0)
+  return { unitNetPesewas: Math.round(net / (rooms * dates.length)), netPesewas: net }
+}
+
 export interface OwedLine {
   units: number | null
   unitNetPesewas: number | null
+  /** The whole line's rate when a stay's nights differ (#209); else units × the unit rate */
+  netPesewas?: number | null
   onDate: string
   /** For a late cancellation: when the guest cancelled (Accra date) and the partner's copied terms */
   cancelledOn?: string | null
@@ -73,7 +100,7 @@ export interface OwedLine {
  */
 export function owedFor(kind: 'delivered' | 'late_cancel', l: OwedLine): { amountPesewas: number, keepsPercent: number } | null {
   if (l.unitNetPesewas == null) return null
-  const full = (l.units ?? 0) * l.unitNetPesewas
+  const full = lineNetPesewas(l)!
   if (kind === 'delivered') return { amountPesewas: full, keepsPercent: 100 }
   const keeps = partnerKeeps(l.partnerTerms, daysBetween(l.cancelledOn ?? l.onDate, l.onDate))
   return { amountPesewas: Math.round(full * keeps / 100), keepsPercent: keeps }
@@ -119,11 +146,11 @@ export interface Statement {
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null }[]
   totals: { owedPesewas: number, paidPesewas: number, stillOwedPesewas: number }
   /** The payouts these stops are on, with withholding tax (#549, D216): due, withheld, sent */
-  payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, sentPesewas: number, status: string }[]
+  payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, sentPesewas: number, status: string }[]
 }
 
 const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share' } as Record<string, string>
-const HOW = { manual: 'mobile money', paystack: 'Paystack transfer' } as Record<string, string>
+const HOW = { manual: 'mobile money', paystack: 'Paystack transfer', split: 'Paystack at checkout' } as Record<string, string>
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
 export function statementCsv(st: Statement): string {
@@ -134,7 +161,9 @@ export function statementCsv(st: Statement): string {
     csvRow(['total paid', '', '', '', '', '', '', plainCedis(st.totals.paidPesewas)]),
     csvRow(['still owed', '', '', '', '', '', '', plainCedis(st.totals.stillOwedPesewas)]),
     // Withholding tax on each payout these stops are on (D216): due, the rate, withheld for GRA, sent
-    ...(st.payouts ?? []).filter(p => p.withheldPesewas).map(p => csvRow([`payout ${p.code}`, 'withholding tax', `${p.whtRateBp / 100}%`, `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.withheldPesewas), '', p.status, '', '', `sent ${plainCedis(p.sentPesewas)}`]))
+    ...(st.payouts ?? []).filter(p => p.withheldPesewas).map(p => csvRow([`payout ${p.code}`, 'withholding tax', `${p.whtRateBp / 100}%`, `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.withheldPesewas), '', p.status, '', '', `${p.splitPesewas ? 'after tax' : 'sent'} ${plainCedis(p.duePesewas - p.withheldPesewas)}`])),
+    // What the partner already had when guests paid (#67, D290)
+    ...(st.payouts ?? []).filter(p => p.splitPesewas).map(p => csvRow([`payout ${p.code}`, 'paid at checkout', '', `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.splitPesewas!), '', p.status, '', '', `sent ${plainCedis(p.sentPesewas)}`]))
   ]
   return lines.join('\r\n') + '\r\n'
 }
@@ -170,8 +199,14 @@ export function statementLines(st: Statement): string[] {
       ? ['', 'Withholding tax, held back for GRA (a credit against your income tax):', ...(st.payouts ?? []).filter(p => p.withheldPesewas).flatMap(p => [
           total(`${p.code}: due`, p.duePesewas),
           total(`  withholding tax ${(p.whtRateBp / 100).toFixed(2).replace(/\.?0+$/, '')}%`, -p.withheldPesewas),
-          total(`  ${p.status === 'paid' ? 'sent' : 'to send'}`, p.sentPesewas)
+          total(`  ${p.splitPesewas ? 'after tax' : p.status === 'paid' ? 'sent' : 'to send'}`, p.duePesewas - p.withheldPesewas)
         ])]
+      : []),
+    ...((st.payouts ?? []).some(p => p.splitPesewas)
+      ? ['', 'Paid to you by Paystack when the guests paid:', ...(st.payouts ?? []).filter(p => p.splitPesewas).flatMap(p => [
+          total(`${p.code}: at checkout`, p.splitPesewas!),
+          total(`  ${p.status === 'paid' ? 'sent after' : 'left to send'}`, p.sentPesewas)
+        ]), ...((st.payouts ?? []).some(p => p.splitPesewas && p.status !== 'paid') ? ['Still owed above counts a whole payout until the rest of it is paid.'] : [])]
       : []),
     '',
     ...(st.payee === 'affiliate'

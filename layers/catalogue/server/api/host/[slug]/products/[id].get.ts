@@ -32,9 +32,10 @@ export default defineEventHandler(async (event) => {
     ? await db.select({ slug: theme.slug, name: theme.name, status: theme.status }).from(theme).orderBy(asc(theme.sortOrder), asc(theme.name))
     : []
   const others = stay
-    ? await db.select({ name: product.name, fit: product.stayFit }).from(product)
+    ? await db.select({ id: product.id, name: product.name, fit: product.stayFit, priceBasis: product.priceBasis, partOf: product.partOfProductId }).from(product)
       .where(and(eq(product.organizationId, org.id), eq(product.supplierOrganizationId, p.supplierOrganizationId), eq(product.kind, 'stay_night'), ne(product.id, p.id))).orderBy(asc(product.name))
     : []
+  const parts = others.filter(o => o.partOf === p.id).map(o => ({ id: o.id, name: o.name }))
   const together = new Map<string, string[]>()
   for (const o of others) if (o.fit?.together) together.set(o.fit.together, [...(together.get(o.fit.together) ?? []), o.name])
 
@@ -63,6 +64,9 @@ export default defineEventHandler(async (event) => {
     exceptions,
     /** Stays (#208): the occasions it may suit, hidden ones included, and the together keys the same supplier's other stays use, with those stays */
     occasions,
+    /** The space it shares (#274, D314): the stays it could be part of (none once it has parts), and its own parts */
+    wholes: parts.length ? [] : others.filter(o => o.priceBasis === 'night' && !o.partOf).map(o => ({ id: o.id, name: o.name })),
+    parts,
     togetherKeys: [...together].map(([key, stays]) => ({ key, stays })),
     /** Unpublishing it leaves these bookable occasions with an unpriced stop (#428, D135) */
     bookableThemes: await bookableThemesWith(p.slug, p.id)

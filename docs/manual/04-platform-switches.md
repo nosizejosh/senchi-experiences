@@ -17,8 +17,8 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `NUXT_TENANT_SIGNUP_ENABLED` | `false` | `true` lets any business sign up and create its own host organisation, and approves partner → host requests at once. `false`: invitation only. |
-| `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts. Leave `false` except while paying or testing. |
+| `NUXT_TENANT_SIGNUP_ENABLED` | `false` | `true` lets any business make an account and apply to sell. It is no host until a sys-admin approves its application in System → Organisations ([02 Organisations](02-organisations.md#businesses-that-signed-themselves-up-82brands)). `false`: invitation only. |
+| `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts, lets partners set where they're paid, and lets System → Payments' **Partner payouts** pay partners at checkout (#67). Leave `false` except while paying or testing. |
 | `NUXT_GITHUB_ISSUES_TOKEN` | not set | The Test Lab opens a GitHub issue when a tester's failure is accepted (D64, #283 for how to make the token). Not set: reports can still be accepted, with no issue or linked by number. |
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
@@ -57,27 +57,37 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | --- | --- | --- |
 | Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
 | Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
-| Groups larger than this ask for a quote | 10 | 2 to 100 |
 | How far ahead people can book | 548 days (18 months) | 30 to 730 days |
 | How far ahead departures are made | 120 days | 30 to 730 days |
 | How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |
+
+**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book.
+
+**Group size and Today** (#674, D295), on the same page: the platform's, which each host follows until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)).
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Groups larger than this ask for a quote | 10 | 2 to 100 |
 | A quote request shows as late after | 24 hours | 1 to 168 hours |
 | Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
 
-**Guests and AI assistants read these numbers.** The booking terms and the Book screen say the hold time; the API's description and the MCP tools say the hold, the bookings one person may keep waiting, the group size and how far ahead. A new hold time is a new version of the booking terms: a guest with the Book screen open is asked to read them again before booking. Departures and closed dates can't be set further ahead than people can book. The group size and Today's two windows will be each host's own choice later (#674); for now this value is every host's.
+A day's price on the site and in the API says its own host's group size; the API's description gives the platform's as the usual one.
 
-**Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
+**Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)), and a host may give one partner its own hours on the partner's page (#677, D280). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
+
+**Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
 **Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵1,000,000 |
-| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 12 months |
-| Credit's longest terms, after the trip | 60 days | 7 to 60 days |
-| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
+| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵10,000,000 |
+| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 24 months |
+| Credit's longest terms, after the trip | 60 days | 7 to 120 days |
+| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵10,000,000 |
+| When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
 
-A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
 
 ## Launch terms, Paystack's fee and transfers
 
@@ -85,6 +95,8 @@ Two more groups of numbers (#659, D272), each defaulting to how it was built, sa
 
 - **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
 - **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
+
+- **System → Payments → Partner payouts** (#67, D290): whether partners are paid **their share at checkout** (off by default; [18 Partners paid at checkout](18-payouts.md#partners-paid-at-checkout)), and how long an account a partner changed itself waits before it is paid (24 hours; 0 to 168). Both do nothing while `NUXT_PAYOUTS_ENABLED` is `false`. A change applies to checkouts started and accounts changed after it.
 
 ### Shared plans and Memories
 
@@ -107,12 +119,14 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | Setting | Default | Range |
 | --- | --- | --- |
 | A payment after the deadline, or a second one for the same change | Refund it in full by itself | Refund by itself, or raise it for the host to refund |
-| Groups paying in shares | Not offered: ask a person | Offered waits for #642 |
+| Groups paying in shares | Not offered: ask a person | Not offered; offered, with the organiser paying what is more; or offered, with each paying their part by their share (#642, D288) |
 | Time to pay a dearer change after the last yes | 24 hours | 1 to 72 hours |
 | …but never later than this before the stop | 2 hours | 0 to 24 hours |
 | What a swap gives back for the dropped stop | Its own terms on the day | Its own terms, always in full (the host bears it), or a set percentage (0 to 100%) |
 | Indoor swaps offered | 3 | 0 (off) to 5 |
 | Times a stop can move to the next day | 1 | 0 (off) to 2 |
+
+**Groups paying in shares:** when each pays their part, the change goes ahead only once every part is in. If one is missing at the deadline, nothing changes and every part goes back by itself. A cheaper change always gives each payer back their own part, whichever you choose.
 
 **Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
 
@@ -130,6 +144,10 @@ Below the split payment's settings, **System → Groups and split payment** has 
 | A partner's check counts as running out | 30 days | 7 to 90 days |
 | A check that ran out is still emailed up to | 3 days late | 1 to 7 days |
 | An occasion's missing bundle item is emailed again after | 3 days | 1 to 14 days |
+| A company with a booking on credit is reminded, before the due day | 7 days | 0 (never) to 30 days |
+| …and after the due day | 1 day | 0 (never) to 14 days |
+| …from this time of day (Ghana time) | 08:00 | 00:00 to 12:00, on the hour |
+| …the one after the due day still up to this many days late | 3 days | 1 to 7 days |
 | A pick-up shows as late after | 15 minutes | 5 to 60 minutes |
 | A phone this close to the meeting place has arrived | 300 metres | 100 to 2,000 metres |
 | The day ends this long after the last stop starts | 3 hours | 1 to 12 hours |
@@ -138,7 +156,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 
 ## The planner
 
-**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in four cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in five cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
@@ -151,10 +169,19 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
-| Airport pick-ups | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
-| | Arrivals one pick-up takes; big bags one arrival can bring | 8; 40 | 1 to 20; 1 to 100 |
-| Ideas and first days | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
-| | The day a plan starts on: business trip; romantic weekend; funeral weekend; every other occasion | Tuesday; Friday; Friday; Saturday | any day |
+| Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
+| | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
+| | Flights one pick-up or drop-off takes; big bags on one flight | 8; 40 | 1 to 20; 1 to 100 |
+| Ideas | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
+
+The day each occasion's plans start on is the occasion's own, in **System → Themes → Edit → Status → Plans start on** ([7 Themes](07-themes.md)).
+| Treasure trails | A treasure opens within | 25 metres | 10 to 100 metres |
+| Treasure trails | On a boat trip, a treasure opens within | 300 metres | 50 to 2,000 metres |
+| Treasure trails | Treasures show from (on a boat trip, at least twice as far as they open) | 400 metres | 50 to 2,000 metres |
+| Treasure trails | The camera closes near water within | 30 metres | 20 to 200 metres |
+| Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
+| Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |
+| Treasure trails | Treasures on one trail | 12 | 3 to 30 |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

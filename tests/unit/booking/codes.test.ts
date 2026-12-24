@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  affiliateShare, bookingMargin, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil,
+  affiliateShare, bookingMargin, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil, foundingCode, foundingOff, foundingUntil,
   giftCardCode, looksLikeGiftCard, normaliseGiftCode, settingsDiff, settingsProblems, spendRefusal, withDefaults
 } from '../../../layers/booking/shared/utils/codes'
 import { nextCharge } from '../../../layers/booking/shared/utils/payments'
@@ -236,5 +236,40 @@ describe('offer codes set in the dashboard (D171)', () => {
     expect(offerProblem({ ...ok, minSpend: { 'lakeside-day': 50000 } }, themes)).toMatch(/goes with an occasion/)
     expect(offerProblem({ ...ok, endsOn: '2026-12-31' }, themes)).toMatch(/on or after/)
     expect(offerProblem({ ...ok, maxUses: -1 }, themes)).toMatch(/Uses/)
+  })
+})
+
+describe('founding guests (#65, D315)', () => {
+  it('starts off, at the playbook\'s offer: 25% for 10 weeks, 24 stays', () => {
+    const f = DEFAULT_CODE_SETTINGS.founding
+    expect([f.enabled, f.percentOff, f.weeks, f.maxStays, f.startsOn]).toEqual([false, 25, 10, 24, null])
+  })
+  it('needs a first night before it can be on, and keeps every number inside its bounds', () => {
+    const s = copy()
+    s.founding.enabled = true
+    expect(fields(s)).toEqual(['founding.startsOn'])
+    s.founding.startsOn = '2028-04-07'
+    expect(fields(s)).toEqual([])
+    Object.assign(s.founding, { percentOff: 60, weeks: 0, maxStays: 500, startsOn: '2028-02-30', hostIds: [] })
+    expect(fields(s)).toEqual(['founding.percentOff', 'founding.weeks', 'founding.maxStays', 'founding.startsOn', 'founding.hostIds'])
+  })
+  it('never asks for a review in return', () => {
+    const s = copy()
+    s.founding.asks = 'An honest review on Google and a call.'
+    expect(fields(s)).toEqual(['founding.asks'])
+    s.founding.asks = 'Two Reviews please, thanks.'
+    expect(fields(s)).toEqual(['founding.asks'])
+  })
+  it('covers ten whole weeks of arrivals', () => {
+    expect(foundingUntil({ startsOn: '2028-04-07', weeks: 10 })).toBe('2028-06-15')
+    expect(foundingUntil({ startsOn: null, weeks: 10 })).toBeNull()
+  })
+  it('takes the percent of the rooms, down to the pesewa', () => {
+    expect(foundingOff(176_000, 25)).toBe(44_000)
+    expect(foundingOff(70_401, 25)).toBe(17_600)
+    expect(foundingOff(0, 25)).toBe(0)
+  })
+  it('makes codes a guest can type', () => {
+    expect(foundingCode(new Uint8Array([0, 1, 31, 32, 200, 255]))).toMatch(/^FOUND[0-9A-HJKMNP-TV-Z]{6}$/)
   })
 })

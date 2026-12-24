@@ -1,4 +1,5 @@
 import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
+import { lineNetPesewas } from './payouts'
 
 /**
  * Gift cards, referral and affiliate codes (#62, D170, D171): the dashboard
@@ -41,7 +42,23 @@ export interface AffiliateSettings {
   linkDays: number
   minPayoutPesewas: number
 }
-export interface CodeSettings { giftCards: GiftCardSettings, referral: ReferralSettings, affiliate: AffiliateSettings }
+/** Founding guests (#65, D315): invitations to a host's own rooms in its first weeks */
+export interface FoundingSettings {
+  enabled: boolean
+  /** Percent off the room rate, whole */
+  percentOff: number
+  /** The first night a founding guest can arrive, YYYY-MM-DD; needed before it can be on */
+  startsOn: string | null
+  /** Arrivals count for this many weeks from then */
+  weeks: number
+  /** Founding stays at most, over every invitation */
+  maxStays: number
+  /** Hosts whose own rooms it is for; null = every host */
+  hostIds: string[] | null
+  /** What we ask in return, said before they book. Never a review: Google bars reviews given for a discount (D315) */
+  asks: string
+}
+export interface CodeSettings { giftCards: GiftCardSettings, referral: ReferralSettings, affiliate: AffiliateSettings, founding: FoundingSettings }
 
 /** D170 and D171's first values: estimates until Finance and Growth set them; everything starts off */
 export const DEFAULT_CODE_SETTINGS: CodeSettings = {
@@ -60,11 +77,15 @@ export const DEFAULT_CODE_SETTINGS: CodeSettings = {
     dailyAlertPesewas: 1000000
   },
   referral: { enabled: false, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'completed_trip' },
-  affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000 }
+  affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000 },
+  // The launch playbook's offer (D315): 25% off the room for the first 10 weeks, 24 stays
+  founding: { enabled: false, percentOff: 25, startsOn: null, weeks: 10, maxStays: 24, hostIds: null, asks: 'After your stay, a 10-minute call with us about how it went, and photos only if you say yes on the day.' }
 }
 
 const CEDI = 100
 type Problem = { field: string, message: string }
+const hostsOk = (h: unknown) => h === null || (Array.isArray(h) && h.length > 0 && h.every(x => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))
+const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n)
 function within(out: Problem[], field: string, v: unknown, lo: number, hi: number, unit: 'cedis' | 'plain' | 'percent' = 'plain') {
@@ -83,7 +104,8 @@ export function settingsProblems(s: CodeSettings): Problem[] {
   const g = s?.giftCards
   const r = s?.referral
   const a = s?.affiliate
-  if (!g || !r || !a) return [{ field: 'settings', message: 'Gift cards, referral and affiliate settings are all needed' }]
+  const f = s?.founding
+  if (!g || !r || !a || !f) return [{ field: 'settings', message: 'Gift cards, referral, affiliate and founding guest settings are all needed' }]
   if (typeof g.selling !== 'boolean') out.push({ field: 'giftCards.selling', message: 'On or off' })
   within(out, 'giftCards.minPesewas', g.minPesewas, 50 * CEDI, 20000 * CEDI, 'cedis')
   within(out, 'giftCards.maxPesewas', g.maxPesewas, 50 * CEDI, 20000 * CEDI, 'cedis')
@@ -99,7 +121,7 @@ export function settingsProblems(s: CodeSettings): Problem[] {
   within(out, 'giftCards.validMonths', g.validMonths, 0, 36)
   within(out, 'giftCards.refundDays', g.refundDays, 0, 30)
   within(out, 'giftCards.extendDays', g.extendDays, 0, 365)
-  if (g.hostIds !== null && (!Array.isArray(g.hostIds) || !g.hostIds.length || g.hostIds.some(h => typeof h !== 'string' || !/^[0-9a-f-]{36}$/i.test(h)))) out.push({ field: 'giftCards.hostIds', message: 'Every host, or one or more hosts' })
+  if (!hostsOk(g.hostIds)) out.push({ field: 'giftCards.hostIds', message: 'Every host, or one or more hosts' })
   within(out, 'giftCards.triesPerMinute', g.triesPerMinute, 1, 60)
   within(out, 'giftCards.triesPerDayPerBooking', g.triesPerDayPerBooking, 1, 200)
   within(out, 'giftCards.cardsPerBuyerPerDay', g.cardsPerBuyerPerDay, 1, 50)
@@ -120,6 +142,17 @@ export function settingsProblems(s: CodeSettings): Problem[] {
   within(out, 'affiliate.guestOffPesewas', a.guestOffPesewas, 0, 1000 * CEDI, 'cedis')
   within(out, 'affiliate.linkDays', a.linkDays, 1, 90)
   within(out, 'affiliate.minPayoutPesewas', a.minPayoutPesewas, 0, 1000 * CEDI, 'cedis')
+
+  if (typeof f.enabled !== 'boolean') out.push({ field: 'founding.enabled', message: 'On or off' })
+  within(out, 'founding.percentOff', f.percentOff, 5, 50)
+  within(out, 'founding.weeks', f.weeks, 1, 52)
+  within(out, 'founding.maxStays', f.maxStays, 1, 200)
+  if (f.startsOn !== null && !isDate(f.startsOn)) out.push({ field: 'founding.startsOn', message: 'A date' })
+  if (f.enabled === true && !f.startsOn) out.push({ field: 'founding.startsOn', message: 'Choose the first night before turning it on' })
+  if (!hostsOk(f.hostIds)) out.push({ field: 'founding.hostIds', message: 'Every host, or one or more hosts' })
+  const asks = typeof f.asks === 'string' ? f.asks.trim() : ''
+  if (asks.length < 10 || asks.length > 300) out.push({ field: 'founding.asks', message: 'Say what you ask in return, in 10 to 300 characters' })
+  else if (/\breviews?\b/i.test(asks)) out.push({ field: 'founding.asks', message: 'Don\'t ask for a review in return for money off: Google bars it and takes such reviews down. Ask every guest for one, separately' })
   return out
 }
 
@@ -137,14 +170,15 @@ export function withDefaults(stored: unknown): CodeSettings {
   return {
     giftCards: known(DEFAULT_CODE_SETTINGS.giftCards, s.giftCards),
     referral: known(DEFAULT_CODE_SETTINGS.referral, s.referral),
-    affiliate: known(DEFAULT_CODE_SETTINGS.affiliate, s.affiliate)
+    affiliate: known(DEFAULT_CODE_SETTINGS.affiliate, s.affiliate),
+    founding: known(DEFAULT_CODE_SETTINGS.founding, s.founding)
   }
 }
 
 /** What changed, setting by setting, for the review before saving and the history */
 export function settingsDiff(before: CodeSettings, after: CodeSettings): Array<{ field: string, before: unknown, after: unknown }> {
   const out: Array<{ field: string, before: unknown, after: unknown }> = []
-  for (const group of ['giftCards', 'referral', 'affiliate'] as const) {
+  for (const group of ['giftCards', 'referral', 'affiliate', 'founding'] as const) {
     const b = before[group] as unknown as Record<string, unknown>
     const a = after[group] as unknown as Record<string, unknown>
     for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
@@ -273,7 +307,7 @@ export const showReferralCode = (code: string) => code.replace(/^([A-Z]+)([0-9A-
  * off, less Paystack's fee on what came in by Paystack. Only stops still on
  * the booking count. Never below 0.
  */
-export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
+export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, netPesewas?: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
   return marginOfBooking(lines, discountPesewas, paystackInPesewas, fee).marginPesewas
 }
 
@@ -294,11 +328,11 @@ export function taxesLessCardPart(taxPesewas: number[], cardTaxedPesewas: number
  * taxes in them (prices include taxes), what the partners are paid, the
  * money off, Paystack's fee on what came in by Paystack, and the margin.
  */
-export function marginOfBooking(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
+export function marginOfBooking(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, netPesewas?: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number, fee = PAYSTACK_FEE_GH) {
   const partner = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
   const soldPesewas = partner.reduce((n, l) => n + l.amountPesewas!, 0)
   const taxesPesewas = partner.reduce((n, l) => n + (l.taxPesewas ?? 0), 0)
-  const partnersPesewas = partner.reduce((n, l) => n + l.units! * l.unitNetPesewas!, 0)
+  const partnersPesewas = partner.reduce((n, l) => n + lineNetPesewas(l)!, 0)
   const feePesewas = Math.round(paystackInPesewas * fee)
   return { soldPesewas, taxesPesewas, partnersPesewas, discountPesewas, feePesewas, marginPesewas: Math.max(0, soldPesewas - taxesPesewas - partnersPesewas - discountPesewas - feePesewas) }
 }
@@ -330,3 +364,19 @@ export function offerProblem(o: OfferInput, themes: string[]): string | null {
 
 /** The code a booking keeps for an affiliate link's money off (`AFF` and the link name): no guest can type it, nothing counts its uses */
 export const affiliateCodeOf = (slug: string) => `AFF${slug.toUpperCase().replace(/[^A-Z0-9]/g, '')}`.slice(0, 24)
+
+// ---------------------------------------------------------------------------
+// Founding guests (#65, D315)
+// ---------------------------------------------------------------------------
+
+/** The last night a founding guest can arrive: the first night plus the weeks, less a day */
+export const foundingUntil = (f: Pick<FoundingSettings, 'startsOn' | 'weeks'>) => f.startsOn ? plusDays(f.startsOn, f.weeks * 7 - 1) : null
+
+/** `FOUND` and 6 characters easy to read out: about 30 bits, single use, and only while the offer is on */
+export function foundingCode(random: Uint8Array): string {
+  if (random.length < 6) throw new Error('6 random bytes needed')
+  return `FOUND${Array.from(random.slice(0, 6), b => CODE_ALPHABET[b % 32]).join('')}`
+}
+
+/** The money off: the percent of what the host's own rooms cost on the trip, rounded down to the pesewa; nothing else on the day */
+export const foundingOff = (roomsPesewas: number, percentOff: number) => Math.floor(Math.max(0, roomsPesewas) * percentOff / 100)

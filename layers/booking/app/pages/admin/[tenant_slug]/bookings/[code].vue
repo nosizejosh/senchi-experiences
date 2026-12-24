@@ -11,7 +11,7 @@ import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
@@ -59,7 +59,7 @@ interface Staff {
   cardPrices: Record<string, { unitPesewas: number, units: number | null, unitLabel: string }>
   invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, paid: { state: InvoicePaid, leftPesewas: number } }>
   /** On credit, and what credit would do (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }> } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, chargePesewas?: number | null, backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, reminders?: string[] } | null
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
 }
@@ -72,15 +72,15 @@ const { data: b, error, refresh } = await useFetch<Staff>(() => `/api/host/${slu
 // The tab title stays in browser history on shared office computers: the code only, no name
 useHead({ title: () => `Booking ${code.value}` })
 
-// A company's card prices start the quote (D223): in place of the catalogue's unit price
+// A company's card prices start the quote (D223): in place of the catalogue's unit price, and of its weekend and peak nights (D313)
 const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
   const c = b.value?.cardPrices?.[l.product]
-  return c ? { ...l, unitPricePesewas: c.unitPesewas, units: l.units ?? c.units } : l
+  return c ? { ...l, unitPricePesewas: c.unitPesewas, units: l.units ?? c.units, nightRates: null } : l
 }))
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
 // Nothing is owed on a booking that has ended
 // A booking on credit counts the bank transfers recorded on it too (#583, D254)
-const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas - (b.value.credit?.transferredPesewas ?? 0)) : null)
+const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas - (b.value.credit?.transferredPesewas ?? 0)) : b.value?.credit?.chargePesewas ? b.value.credit.leftPesewas : null)
 // What a no would send back: paid, less refunds already paid or on their way
 const refundable = computed(() => b.value ? Math.max(0, b.value.netPesewas - b.value.refundPendingPesewas) : 0)
 const dayPassed = computed(() => !!b.value && b.value.date < new Date().toISOString().slice(0, 10))
@@ -126,7 +126,7 @@ const ACTION: Record<string, string> = {
   'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
   'booking.weather_change_asked': 'Guest asked for a weather change', 'booking.weather_change_accepted': 'Weather change: a yes', 'booking.weather_change_declined': 'Weather change: a no', 'booking.weather_change_ended': 'Weather change ended', 'partner.change_told': 'Told about a weather change', 'payment.weather_change_refund': 'Weather change refund sent',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
-  'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'invoice.sent': 'Invoice emailed',
+  'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'booking.transfer_paid_back': 'Bank transfer paid back', 'invoice.sent': 'Invoice emailed', 'invoice.reminded': 'Reminder to the company',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
   'payment.refund_not_started': 'Refund didn\'t start', 'payment.mismatch': 'Payment didn\'t match',
@@ -259,6 +259,7 @@ async function copyLink() {
                   <p class="text-sm text-muted">
                     {{ l.date }}{{ l.startTime ? ` ${l.startTime}` : '' }}{{ l.unitLabel ? ` · ${l.unitLabel}` : (l.units ? ` · ${l.units}` : '') }}{{ l.supplier ? ` · ${l.supplier}` : '' }}
                   </p>
+                  <p v-if="nightRateWords(l.nightRates, staffCedis)" class="text-sm text-muted">{{ nightRateWords(l.nightRates, staffCedis) }}</p>
                   <p v-if="l.arrival" class="text-sm">{{ arrivalWords(l.arrival) }}</p>
                   <p v-if="l.asked && l.status === 'requested' && l.partnerDueAt" class="text-sm text-warning">Partner answers by {{ when(l.partnerDueAt) }}</p>
                   <p v-if="l.declineReason" class="text-sm text-muted">Declined ({{ l.declineReason === 'timeout' ? 'no answer in time' : 'by the partner' }})</p>
@@ -382,6 +383,9 @@ async function copyLink() {
               </template>
               <dt v-if="b.refundedPesewas" class="text-muted">Refunded</dt><dd v-if="b.refundedPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundedPesewas) }}</dd>
               <dt v-if="b.refundPendingPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.refundPendingPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundPendingPesewas) }}</dd>
+              <template v-if="b.credit?.chargePesewas">
+                <dt class="text-muted">Cancellation charge</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.chargePesewas) }}</dd>
+              </template>
               <dt class="font-medium">Left to pay</dt><dd class="text-right font-medium tabular-nums">{{ staffCedis(left) }}<span v-if="left && b.balanceDueDate" class="block text-xs font-normal text-muted">by {{ b.balanceDueDate }}</span></dd>
             </dl>
             <ul v-if="b.payments.length" class="mt-3 space-y-2 border-t border-default pt-3 text-sm">

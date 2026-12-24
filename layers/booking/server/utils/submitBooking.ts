@@ -5,11 +5,15 @@ import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/serv
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
+import { foundingStays, planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
+import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { lockFounding } from './founding'
+import { freshenFeeds } from './channelSync'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
@@ -82,7 +86,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
-  // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
+  // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
   // The launch terms now (#659, D272): kept on the booking, so a later change never reaches it
@@ -102,9 +106,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const existing = await findByKey(idempotencyKey)
   if (existing) return replay(existing, hash)
 
+  // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
+  if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
   let plan = await planDay(trip)
+  // An occasion's own bundle names no stops: read now, and the locked check below sees it
+  if (!trip.stops) await freshenFeeds({ productIds: [...plan.products.values()].map(p => p.id) })
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
-  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode, rules.quoteAboveGuests) === 'requested') plan = await planDay({ ...trip, code: undefined })
+  if (plan.promo?.applied && plan.hostPrices) plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
@@ -118,12 +126,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
   // On the guest site it must have its arrivals; an assistant's is one car count for the group (the v1 spec has no flights)
   if (who.via !== 'agent') {
-    const bare = plan.stops.find(s => plan.products.get(s.product)?.airportPickup && !plan.arrivals.has(s.product))
-    if (bare) throw new BookingError(400, `Add the flight number and when it lands for ${bare.label}.`, { arrival: bare.product })
+    const bare = plan.stops.find(s => (plan.products.get(s.product)?.airportPickup || plan.products.get(s.product)?.airportDropoff) && !plan.arrivals.has(s.product))
+    if (bare) throw new BookingError(400, `Add the flight number and when it ${plan.products.get(bare.product)?.airportDropoff ? 'leaves' : 'lands'} for ${bare.label}.`, { arrival: bare.product })
   }
   for (const [slug, list] of plan.arrivals) {
     const gap = list.map(arrivalMissing).find(Boolean)
-    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport pick-up'}.`, { arrival: slug })
+    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport car'}.`, { arrival: slug })
   }
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
@@ -135,7 +143,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (hosts.size > 1) throw new BookingError(409, 'These stops are sold by different hosts and can\'t be booked together yet.')
   const hostId = [...hosts][0]!
 
-  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, rules.quoteAboveGuests)
+  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, plan.quoteAboveGuests)
   const scheduled = new Set([...plan.products.values()].filter(p => p.hasSchedule).map(p => p.slug))
   const needs = status === 'awaiting_payment' ? holdNeeds(quote, plan.stops, scheduled, body.times) : []
   const productIds = new Map([...plan.products.values()].map(p => [p.slug, p.id]))
@@ -156,13 +164,20 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
         let codeTerms: Record<string, unknown> | null = null
         if (promo?.code) {
-          const [row] = (await tx.execute(sql`select max_uses, active, kind, owner_booking_id from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean, kind: string, owner_booking_id: string | null }>
+          const [row] = (await tx.execute(sql`select max_uses, active, kind, founding, owner_booking_id from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean, kind: string, founding: boolean, owner_booking_id: string | null }>
           if (!row?.active) throw new BookingError(409, `${promoMessage('unknown')} The price is without it now.`, { promo: 'unknown', code: promo.code })
           if (row.kind === 'referral') {
             // A friend's code (D171): not on the owner's own phone or email, and only for a first booking
             const refusal = await referralRefusal(tx, row.owner_booking_id, { phone, email: body.contact.email?.toLowerCase() ?? null })
             if (refusal) throw new BookingError(409, `${refusal} The price is without it now.`, { promo: 'referral', code: promo.code })
             codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
+          }
+          else if (row.founding) {
+            // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D315)
+            await lockFounding(tx)
+            const f = settings.founding
+            if (!f.enabled || await promoUses(tx, promo.code) > 0 || await foundingStays(tx) >= f.maxStays) throw new BookingError(409, `${promoMessage('used_up')}`, { promo: 'used_up', code: promo.code })
+            codeTerms = { kind: 'founding', code: promo.code, percentOff: f.percentOff, maxStays: f.maxStays, asks: f.asks }
           }
           else if (await promoUses(tx, promo.code) >= row.max_uses) {
             throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })
@@ -239,19 +254,22 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
-            // A pick-up starts when its flight lands (#540)
-            startTime: a?.at ?? '',
-            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags } : null,
+            // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
+            startTime: a?.carAt ?? a?.at ?? '',
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}) } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
+            // The nights by rate, copied like the price (#209, T7)
+            nightRates: l.nightRates ?? null,
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
             refundTiers: p?.ownTerms ?? null,
             // What the partner is paid and keeps on a cancellation, copied like the price (T7, #46, D124)
             unitNetPesewas: p?.unitNetPesewas ?? null,
+            netPesewas: p?.netPesewas ?? null,
             partnerTerms: p?.partnerTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
@@ -265,7 +283,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             throw new BookingError(409, `You already have ${rules.holdsPerContact} ${rules.holdsPerContact === 1 ? 'booking' : 'bookings'} waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
-          const fit = allocate(needs, productIds, locked)
+          const fit = allocate(needs, productIds, locked.slots, locked.space)
           if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
           const lineId = new Map(lines.map(l => [l.sortOrder, l.id]))
           await tx.insert(hold).values(fit.holds.map(h => ({
@@ -367,9 +385,10 @@ async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, 
 /**
  * Makes sure each slot the needs touch exists (slots are made `slotDays`
  * ahead nightly; a later date or a missed run makes them here from the same rules),
- * then locks every candidate row in id order and reads its live held count.
+ * then locks every candidate row in id order, after the space each stay's
+ * night shares (#274), and reads its live held count and what's taken on its nights.
  */
-async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<LockedSlot[]> {
+async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<{ slots: LockedSlot[], space: StaySpace }> {
   for (const need of needs) {
     const stop = plan.stops.find(s => s.product === need.product)!
     const productId = productIds.get(need.product)!
@@ -387,14 +406,17 @@ async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof hold
   const candidates = await tx.select({ id: slot.id }).from(slot)
     .where(sql`${inArray(slot.productId, pids)} and ${inArray(slot.onDate, dates)}`)
     .orderBy(asc(slot.id))
-  if (!candidates.length) return []
+  if (!candidates.length) return { slots: [], space: emptySpace() }
   const ids = candidates.map(c => c.id)
-  // Lock in id order: every submit takes locks in the same order, so none waits on another in a circle
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  // Locked in id order: every submit takes locks in the same order, so none waits on another in a circle
+  await lockSlotsAndKin(tx, ids)
   const rows = (await tx.execute(sql`
     select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
     from slot s where s.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
   `)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
-  return rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  const sorted = [...dates].sort()
+  const space = await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!)
+  const slots = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  return { slots, space }
 }

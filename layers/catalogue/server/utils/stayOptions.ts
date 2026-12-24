@@ -1,8 +1,12 @@
 import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from './stayRateColumns'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 
 const DAY_MS = 86_400_000
 
@@ -22,7 +26,7 @@ export interface StayAskInput {
  * the public GET /api/stays/suggest and System → Suggestions' preview, which
  * also asks for each option's score and breakdown. The caller checks dates.
  */
-export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean } = {}) {
+export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean, /** A company's card prices by product id, for its host's stays (#641, D285) */ agreed?: { organizationId: string, prices: Map<string, number> } } = {}) {
   const { date, nights, guests, occasion, spend, feel } = input
   const limit = opts.limit ?? 12
   const withScore = !!opts.withScore
@@ -40,6 +44,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
@@ -47,8 +52,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .where(and(eq(product.status, 'published'), eq(product.kind, 'stay_night')))
-    .orderBy(asc(product.createdAt))
+    .orderBy(asc(product.createdAt), asc(product.slug))
   // The public pages show the oldest published product with a slug; use the same one
+  const agreedPrice = (p: { id: string, organizationId: string }) => p.organizationId === opts.agreed?.organizationId ? opts.agreed.prices.get(p.id) : undefined
+  // Ranked and priced at what this person pays: the company's card, else the usual price (planDay() does the same)
+  for (const r of rows) r.guestPricePesewas = agreedPrice(r) ?? r.guestPricePesewas
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
   const chosen = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
@@ -62,7 +70,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
         db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
       ])
     : [[], []]
+  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
+  const space = await readStaySpace(db, ids, date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    taken: takenByNight(space, p.id, stayDates),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
@@ -70,17 +82,22 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
 
+  const slugById = new Map(chosen.map(p => [p.id, p.slug]))
   const candidates: StayCandidate[] = chosen.map(p => ({
     slug: p.slug,
     name: p.name,
+    // A part of another stay (#274): never put together with the whole it is part of
+    partOf: slugById.get(space.kin.get(p.id)?.whole ?? '') ?? null,
     sleeps: p.maxGuests!,
     roomsFree: roomsFree(stopOf(p), date, nights),
-    pricePesewas: p.guestPricePesewas!,
+    // What a night costs on these dates, on average (#209): weekend and peak nights count at their own rates
+    pricePesewas: Math.round(nightsTotal(nightGroups(p.guestPricePesewas!, stayRatesOf(p), stayDates)) / stayDates.length),
     onRequest: p.bookingMode !== 'instant',
     own: p.supplierOrganizationId === p.organizationId,
     // A together key joins units of one supplier only (#208, D263): two places typing the same key never meet
@@ -101,6 +118,8 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
       tight: o.tight,
       ...(withScore ? { score: o.score, breakdown: o.breakdown } : {}),
       totalPesewas: q.totalPesewas,
+      /** At least one of its units is at the company's price (#641) */
+      agreed: o.picks.some(pk => agreedPrice(bySlug.get(pk.slug)!) != null),
       bookable: q.bookable,
       picks: o.picks.map((pk, i) => {
         const p = bySlug.get(pk.slug)!
@@ -115,6 +134,7 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
           guests: pk.guests,
           amountPesewas: line.amountPesewas,
           unitLabel: line.unitLabel,
+          nightRates: line.nightRates ?? null,
           availability: line.availability
         }
       })
@@ -130,5 +150,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
 
   // Stays left out only for being too short for these nights (#215): the planner keeps a guest's own pick and offers the nights
   const tooShort = candidates.filter(c => (c.minNights ?? 1) > nights).map(c => ({ slug: c.slug, minNights: c.minNights! }))
-  return { date, nights, guests, options: withRoomier, tooShort }
+  // Stays that would sleep everyone but for what's sold those nights (#274): the planner says a guest's pick is taken, not too small
+  const taken = chosen.filter((p) => {
+    const rooms = Math.ceil(guests / p.maxGuests!)
+    const stop = stopOf(p)
+    return rooms > roomsFree(stop, date, nights) && rooms <= roomsFree({ ...stop, taken: undefined }, date, nights)
+  }).map(p => p.slug)
+  return { date, nights, guests, options: withRoomier, tooShort, taken }
 }

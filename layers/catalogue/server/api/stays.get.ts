@@ -1,9 +1,13 @@
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { organization, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from '../utils/stayRateColumns'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
@@ -12,7 +16,8 @@ import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shar
  * Published stays for a first night, each priced for the nights and group by
  * the quote engine (D39), and the published experiences, meals and day passes
  * open on each day of the stay, from arrival to the day you leave (#201). A stay is only free when
- * every one of its nights is (the worst night wins). Everything that sets an
+ * every one of its nights is (the worst night wins), counting what is sold and
+ * held on it and on the rooms that share its space (#274). Everything that sets an
  * amount comes from the database; no rates, markups, contacts or guest data.
  * Nothing is held. Rate-limited like the quote.
  */
@@ -50,14 +55,15 @@ export default defineEventHandler(async (event) => {
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
-    .where(and(eq(product.status, 'published'), inArray(product.kind, ['stay_night', ...FITS])))
-    .orderBy(asc(product.createdAt))
+    .where(and(and(eq(product.status, 'published'), ne(product.inStay, 'only')), inArray(product.kind, ['stay_night', ...FITS])))
+    .orderBy(asc(product.createdAt), asc(product.slug))
   // The public pages show the oldest published product with a slug; use the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
@@ -70,7 +76,11 @@ export default defineEventHandler(async (event) => {
       ])
     : [[], []]
 
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
+  const nightDates = Array.from({ length: nights }, (_, n) => addDaysIso(date, n))
+  const space = await readStaySpace(db, chosen.filter(p => p.kind === 'stay_night').map(p => p.id), date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    ...(p.kind === 'stay_night' ? { taken: takenByNight(space, p.id, nightDates) } : {}),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
@@ -78,6 +88,7 @@ export default defineEventHandler(async (event) => {
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
@@ -101,6 +112,9 @@ export default defineEventHandler(async (event) => {
       priceBasis: p.priceBasis,
       amountPesewas: line.amountPesewas,
       unitLabel: line.unitLabel,
+      // The nights by rate when they aren't all the weekday rate (#209), and whether the price a night changes
+      nightRates: line.nightRates ?? null,
+      priceFrom: priceVaries(p),
       note: line.note,
       availability: line.availability,
       // Too small for the group on any date: all its rooms together sleep fewer than the group (#210)

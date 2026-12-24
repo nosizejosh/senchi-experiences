@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Reports (#47, D125): monthly totals by occasion, counts and cedis only,
- * with a CSV for Finance to copy into Money OS. docs/manual/19-reports-and-guest-data.md
+ * with a CSV for Finance to copy into Money OS, and how often Plan it with your
+ * group was tapped (#320). docs/manual/19-reports-and-guest-data.md
  */
 import { staffCedis } from '../../../../shared/utils/staff'
 
@@ -20,6 +21,8 @@ const to = ref(monthOf(0))
 const valid = computed(() => /^\d{4}-\d{2}$/.test(from.value) && /^\d{4}-\d{2}$/.test(to.value) && from.value <= to.value)
 const query = computed(() => ({ from: from.value, to: to.value }))
 const { data, error, status } = await useFetch<{ rows: Row[] }>(() => `/api/host/${slug.value}/reports/monthly`, { query, immediate: valid.value, watch: [query] })
+const { data: taps, error: tapsError, status: tapsStatus } = await useFetch<{ rows: Array<{ month: string, theme: string, taps: number }> }>(() => `/api/host/${slug.value}/reports/group-taps`, { query, immediate: valid.value, watch: [query] })
+const tapRows = computed(() => taps.value?.rows ?? [])
 const csvUrl = computed(() => `/api/host/${slug.value}/reports/monthly?from=${from.value}&to=${to.value}&format=csv`)
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 const rows = computed(() => data.value?.rows ?? [])
@@ -67,7 +70,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
       </div>
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load the totals" :description="error.statusMessage || error.message" class="mb-4" />
       <USkeleton v-else-if="status === 'pending'" class="h-40 w-full" />
-      <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Monthly totals">
+      <div v-else class="shrink-0 overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Monthly totals">
         <table class="w-full text-sm">
           <thead class="bg-elevated/50 text-left text-xs text-muted">
             <tr>
@@ -100,6 +103,51 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
       <p class="mt-3 text-xs text-muted">
         Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Taxes in it: each payment's share of its booking's taxes, less refunds' share. Affiliates owed: what affiliates earned on trips that fell that month, on a payout yet or not. Kept: takings less refunds, the fee estimate, taxes, partners owed and affiliates owed. Partners paid: payouts paid that month. Affiliates paid: affiliates' earnings paid that month.
       </p>
+      <h2 class="mt-8 text-sm font-medium text-highlighted">
+        Plan it with your group
+      </h2>
+      <p class="mt-1 mb-3 text-sm text-muted">
+        How often booked guests tapped it, by occasion, in these months. Only the number is kept, never whose booking it was.
+      </p>
+      <p v-if="tapsError" role="alert" class="text-sm text-error">
+        Could not load the taps. Check the months, or try again.
+      </p>
+      <p v-else-if="tapsStatus === 'pending' && !taps" class="text-sm text-muted">
+        Loading…
+      </p>
+      <p v-else-if="!tapRows.length" class="text-sm text-muted">
+        No taps in these months.
+      </p>
+      <div v-else class="w-full max-w-md shrink-0 overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Plan it with your group taps">
+        <table class="w-full text-sm">
+          <thead class="bg-elevated/50 text-left text-xs text-muted">
+            <tr>
+              <th class="px-3 py-2 font-normal">
+                Month
+              </th>
+              <th class="px-3 py-2 font-normal">
+                Occasion
+              </th>
+              <th class="px-3 py-2 text-right font-normal">
+                Taps
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in tapRows" :key="r.month + r.theme" class="border-t border-default">
+              <td class="px-3 py-1.5 whitespace-nowrap">
+                {{ tapRows[i - 1]?.month === r.month ? '' : monthLabel(r.month) }}
+              </td>
+              <td class="px-3 py-1.5 whitespace-nowrap">
+                {{ r.theme }}
+              </td>
+              <td class="px-3 py-1.5 text-right tabular-nums">
+                {{ r.taps }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </template>
   </UDashboardPanel>
 </template>

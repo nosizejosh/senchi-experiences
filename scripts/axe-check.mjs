@@ -15,6 +15,10 @@
  * mode (#592): a partner-only organisation's pages (PARTNER_PAGES) as its owner,
  * a user the gate makes with the sys-admin and NUXT_DATABASE_URL and removes after.
  *
+ * The back office is checked light at both widths, then once more dark at
+ * laptop width (#143, D303): contrast is what differs, and it doesn't change
+ * with the width.
+ *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
  * elsewhere), so no browser download. Photos from Unsplash are blocked so
  * the result doesn't depend on the network.
@@ -47,11 +51,13 @@ async function backofficeRecords(request) {
   const code = (await json('/api/host/senchi/bookings'))?.bookings?.[0]?.code
   const products = (await json('/api/host/senchi/products'))?.products ?? []
   const product = (products.find(p => p.partnershipId) ?? products[0])?.id
+  // The seeded test walk's trail (#128), so the editor is checked with treasures in it, not empty
+  const trail = products.find(p => p.slug === 'test-gorge-walk')?.id ?? product
   const partner = (await json('/api/host/senchi/partners'))?.partners?.[0]?.partnershipId
   // A company (#63): the corporate check runs in another smoke group, so make one here when none exists
   let company = (await json('/api/host/senchi/companies'))?.companies?.[0]?.id
   if (!company) company = (await (await request.post(`${base}/api/host/senchi/companies`, { data: { name: 'Axe gate company' }, headers: { origin: base } })).json().catch(() => null))?.id
-  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
+  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, trail: trail && `/admin/senchi/catalogue/trails/${trail}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
   const missing = Object.keys(pages).filter(k => !pages[k])
   if (missing.length) {
     console.error(`FAIL no ${missing.join(', ')} to open: those pages would drop out unseen`)
@@ -66,7 +72,9 @@ async function catalogPages() {
     const list = await (await fetch(`${base}/api/experiences`)).json()
     const stay = list.find(p => p.kind === 'stay_night')
     const thing = list.find(p => p.kind !== 'stay_night')
-    return [stay && `/stays/${stay.slug}`, thing && `/experiences/${thing.slug}`].filter(Boolean)
+    // The seeded walk has Look around and a treasure trail (#128, #137); while it's there, both of its pages are checked
+    const walk = list.find(p => p.trail)
+    return [...new Set([stay && `/stays/${stay.slug}`, thing && `/experiences/${thing.slug}`, walk && `/experiences/${walk.slug}`, walk && `/trail/${walk.slug}`])].filter(Boolean)
   }
   catch {
     return []
@@ -108,7 +116,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const failures = []
 
 /** Opens one page at `width` and runs axe; a back-office page must render in `mode` (backoffice or partner), not an error or a redirect */
-async function checkPage(ctx, path, width, mode) {
+async function checkPage(ctx, path, width, mode, dark = false) {
+  const label = dark ? `${width}px dark` : `${width}px`
   const page = await ctx.newPage()
   await page.setViewportSize({ width, height: 900 })
   const res = await page.goto(base + path, { waitUntil: 'networkidle' })
@@ -116,6 +125,8 @@ async function checkPage(ctx, path, width, mode) {
   // A back-office page that didn't render (refused, moved, an error) would pass axe with nothing on it
   // A redirect to another page in the back office (not a member, a System page under a host) answers 200 too
   const landed = new URL(page.url()).pathname
+  // A dark pass that didn't turn dark would only repeat the light one
+  if (mode && dark && !(await page.locator('html.dark').count())) failures.push(`${label} ${path}: didn't render dark`)
   if (mode && (res?.status() !== 200 || landed !== path.split('?')[0] || /went wrong/i.test(await page.title()) || !(await page.locator(`html[data-mode=${mode}]`).count()))) {
     failures.push(`${width}px ${path}: didn't render as a ${mode} page (${res?.status()}, landed on ${landed}, ${await page.title()}, mode ${await page.locator('html').getAttribute('data-mode')})`)
     console.log(`FAIL ${width}px ${path} (didn't render in ${mode} mode: ${res?.status()})`)
@@ -127,9 +138,9 @@ async function checkPage(ctx, path, width, mode) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   for (const v of violations) {
     // The target and axe's own summary (it names the colours and the ratio), so a CI failure can be fixed from the log
-    failures.push(`${width}px ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
+    failures.push(`${label} ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
   }
-  console.log(`${violations.length ? 'FAIL' : 'ok  '} ${width}px ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
+  console.log(`${violations.length ? 'FAIL' : 'ok  '} ${label} ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
   await page.close()
 }
 
@@ -152,6 +163,11 @@ for (const width of [390, 1280]) {
     pages = [...BACKOFFICE_PAGES, ...extra, ...await backofficeRecords(ctx.request)]
   }
   for (const path of pages) await checkPage(ctx, path, width, backoffice ? 'backoffice' : null)
+  if (backoffice && width === 1280) {
+    await ctx.addCookies([{ name: 'bo-appearance', value: 'dark', url: base }])
+    for (const path of pages) await checkPage(ctx, path, width, 'backoffice', true)
+    await ctx.addCookies([{ name: 'bo-appearance', value: 'light', url: base }])
+  }
   // Partner mode (#592), once, with the sys-admin's session to make its owner
   if (backoffice && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
@@ -194,6 +210,8 @@ async function partnerPass(admin) {
     for (const width of [390, 1280]) {
       for (const path of pages) await checkPage(ctx, path, width, 'partner')
     }
+    await ctx.addCookies([{ name: 'bo-appearance', value: 'dark', url: base }])
+    for (const path of pages) await checkPage(ctx, path, 1280, 'partner', true)
   }
   catch (e) {
     failures.push(`partner mode: ${e.message}`)

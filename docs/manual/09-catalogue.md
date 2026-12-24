@@ -27,7 +27,7 @@ Tap a product to edit it.
 - your in-person test (tap **Mark tested today**);
 - every check it needs (see **Checks this needs** below), on file for the partner and in date.
 
-When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. If the product is in the default bundle of an occasion guests can book, a line under **Unpublish** names those occasions first, and unpublishing says so again: they keep being bookable and show that stop without a price until it's published again or taken out of the occasion, and 82Brands sees them flagged in System → Themes. **Guest page** opens what guests see; drafts open as a preview only you can see.
+When nothing is missing, tap **Save and publish**. A product already on sale can still be edited while something on the list was already missing, as with Senchi's own test flats, whose rates are estimates: its photos and words save. A change that would take one of these away, or a new price (or what it's per) while anything is missing, is refused (#618). **Unpublish** hides it again straight away. If the product is in the default bundle of an occasion guests can book, a line under **Unpublish** names those occasions first, and unpublishing says so again: they keep being bookable and show that stop without a price until it's published again or taken out of the occasion, and 82Brands sees them flagged in System → Themes. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
 **Photos.** Paste a photo's https link, say what it shows (screen readers read this aloud) and, if you like, who took it, then **Add photo** and **Save**. The first photo is the cover: it shows on the Near you cards, the occasion page's tickets, the planner and the top of the product's page. **Make cover** moves one to the front. Up to six. Until real photos are taken (#50), Senchi Retreat's products get stock photos from Unsplash, credited on the product page as "(stock photo)"; replacing or removing them here is kept. A product with no photo shows a drawing of the lake.
 
@@ -39,9 +39,33 @@ When nothing is missing, tap **Save and publish**. **Unpublish** hides it again 
 
 **Airport pick-ups.** A transfer priced by the car can tick **Picks up from the airport** (#540, D262). Guests then give each arrival's flight number, landing time, people, children's seats and big bags, and get one car or more per arrival: enough seats for everyone (**Max guests** is the seats in a car) and room for the bags (**Big bags a car**, 4 if left empty, or what System → Planner sets). **Children's seats** is how many the driver has: 0 means none, and empty means you haven't said. A guest asking for more is told to use Ask a person. **Minutes after landing** is how long the driver allows from landing to the car leaving (immigration, bags, customs; 45 if left empty, or what System → Planner sets): the guest's day is timed from it. A guest landing at Kotoka gets the pick-up as the first stop of their plan. Until real drivers are signed, a made-up one, "Test driver: Airport Cars", has a published **Kotoka arrivals to Senchi** (GH₵1,408 a car for up to 4 and 4 big bags, 1 children's seat, 45 minutes after landing, 10 cars every day), test data like the test lodges.
 
+**Airport drop-offs.** A transfer priced by the car can tick **Drops off at the airport for the flight home** instead (#644, D298). It's a product of its own, with its own price. Guests give each flight's number, when it leaves, people, children's seats and big bags. **Minutes before the flight** is how early you get them there (180 if left empty, or what System → Planner sets); your pick-up time is worked back from it and the drive. The test driver has one too, **Senchi to Kotoka departures** (GH₵1,408 a car).
+
 **Minimum nights (stays).** A stay has **Min nights** (any arrival day, 1 to start). A schedule rule for a stay can also set **Min nights** for arrivals on its days, so a lodge can ask for 2 nights from Friday and Saturday and 1 on other days: add one rule for Sun–Thu and one for Fri–Sat with Min nights 2. Guests asking for fewer see "At least 2 nights when you arrive on a Saturday" with **Make it 2 nights**, and the planner doesn't suggest the stay for shorter trips.
 
-**Who it suits (stays, #208).** A stay's page has **Who it suits**, which is what the planner reads to suggest the stay that fits a guest's trip (the guest can always pick another). Tap the **occasions** it suits: a stay can suit several, and occasions not bookable yet are marked. Tap its **feel**: guests ask for Quiet or Lively, and the others (romantic, family, group, solo, work) describe it. Pick a **price band** for what guests asking for Light, Middle or A treat should see, or **Let the price decide** from the price a guest a night. Units at one place that can be booked together for a big group share a **Booked together as** key, like `senchi-retreat` for Senchi's flats; a key only joins stays from the same supplier, and the keys that supplier's other stays use are listed to pick from. **Best for** is for a unit that sleeps more than it suits: the studio sleeps 2 but is best for 1, so a couple can book it and the planner says it's tight. Press **Save**; guests' suggestions change on their next search. The card shows once a product is saved as a **Night's stay**.
+**Weekend and peak nights (stays).** Something priced by the night can cost more at weekends and in peak season. The rate at the top of **Price** is the weekday rate. Under **Weekend and peak nights** enter a **weekend rate**, a **peak rate**, or both, as the partner's net rate (or public price on commission); the line below shows what guests will pay for each. Choose the **weekend nights** (Friday and Saturday unless you change them) and add the **peak dates**: a name guests will read, the first night and the last night. A night is the day it starts on, so Friday is Friday into Saturday. Peak wins over weekend. **Fewest nights at peak** is for places that won't take one night at Easter. Leave a rate empty and those nights cost the weekday rate.
+
+Guests see "from GH₵704 a night", a list of what each night costs on the stay's page, and for their dates "1 weekday night × GH₵704 + 2 weekend nights × GH₵880". The weekday price must be the lowest: if your weekends are cheaper, put that rate as the weekday rate and choose the other nights instead. A change reaches new quotes and bookings; bookings already made keep their price, and the partner is paid each night at the rate it had when the guest booked. A company's agreed price is for any night. Until 2028, F2, F3, F4, F5a and F5b are test listings at GH₵704, GH₵880 and GH₵1,115.
+
+**Part of another stay (stays, #274).** For a suite you sell whole and also as separate rooms: open each room, and under **Part of another stay** choose the suite. From then on, booking the suite takes its rooms for those nights, and booking a room takes the suite; the rooms don't take each other. The suite's page lists its parts. To sell the suite whole on ordinary nights, close the rooms on their schedule for those dates: that only stops them being sold alone. Both must be the same supplier's, and a room can be part of one suite.
+
+### Channels
+
+**Airbnb, Booking.com and other channels (stays, #65).** Connect each stay's listing elsewhere, so a night sold there closes here and a night sold here closes there. Do it before you list the room there.
+
+1. Open the stay in Catalogue and find **Airbnb, Booking.com and other channels** → **Connect a channel**.
+2. Paste the channel's calendar link. On Airbnb: the listing's calendar → Availability → Connect to another website. In the Booking.com extranet: Rates and availability → Sync calendars.
+3. The site reads it, then shows **Our calendar** with a link. Paste that into the same page on the channel. The badge says **Both ways** once the channel has read it.
+
+- **How fast.** We read each channel every 15 minutes, and again just before a guest books here. Channels read ours when they choose: Airbnb about every 3 hours. So a night sold here can still be sold there for a few hours. Tonight is always shown to channels as taken, for the same reason. You can change these in [Booking rules](17-bookings.md#channel-calendars).
+- **Closed dates.** Dates you close by hand on Airbnb close here too, for that room only. Airbnb also shows dates further ahead than it sells as closed: let it sell 12 months ahead or more, or switch those dates off on the card. Booking.com doesn't say whether a night is a booking or closed by hand, so every one counts as a booking.
+- **A night sold twice** shows in red on the stay's page and is emailed to you once: the date, the booking's code and the channel. Move or call one of the guests, then press **Dealt with**. It also goes by itself when the booking here, or the one on Airbnb, is cancelled or moved. After you cancel one on Booking.com, press **Dealt with**: Booking.com keeps the date closed because it is sold here, and doesn't say that isn't a booking.
+- **A calendar that can't be read** says why, and its nights from the last good read still count. Copy the channel's link again if it keeps failing.
+- **Disconnect** opens that channel's nights here at once, and stops our link. Close the listing there first.
+- One calendar is one room. A stay that sells several rooms a night has to be split into a stay for each room first.
+- Bookings made on a channel are managed there: its guests, prices and payments don't come here.
+
+**Who it suits (stays, #208).** A stay's page has **Who it suits**, which is what the planner reads to suggest the stay that fits a guest's trip (the guest can always pick another). Tap the **occasions** it suits: a stay can suit several, and occasions not bookable yet are marked. Tap its **feel**: guests ask for Quiet or Lively, and the others (romantic, family, group, solo, work) describe it. Pick a **price band** for what guests asking for Light, Middle or A treat should see, or **Let the price decide** from the price a guest a night. Units at one place that can be booked together for a big group share a **Booked together as** key, like `senchi-retreat` for Senchi's flats; a key only joins stays from the same supplier, and the keys that supplier's other stays use are listed to pick from. **Best for** is for a unit that sleeps more than it suits: F5b sleeps 4 with its sofa bed but is best for 2, so four can book it and the planner says it's tight. Press **Save**; guests' suggestions change on their next search. The card shows once a product is saved as a **Night's stay**.
 
 **Slots.** Every night the site makes the bookable slots for the next 120 days (System → Bookings sets how far) from each product's schedule. When you add or remove a rule or a closed date, that product's slots change within a minute. A closed day keeps its slots but closes them, so nothing already booked is lost; bookings (from slice 3) hold places in these slots.
 
@@ -62,9 +86,14 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, the confirmation window, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
-- their details: WhatsApp for notices, and payout method with the Paystack recipient code;
+- the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
+- their **time to answer** (below);
 - their **licences and checks** (below).
+
+### Time to answer
+
+A partner has your [Booking rules](17-bookings.md#booking-rules)' time to say yes or no to a stop a guest has paid for. If a partner's agreement gives it longer or shorter, switch on **This partner has its own time to answer**, set the hours (1 to 12), say why and press **Save time to answer**. Only your owner can, with two-step sign-in. It applies to that partner's asks from then on; earlier ones keep the time they were given. The hours partners answer in and the next morning's hour stay your Booking rules', so nobody is asked to answer at night. Switch it off to go back to your own window (#677, D280).
 
 ### Licences and checks
 
@@ -81,9 +110,22 @@ On a partner's page, **Licences and checks** lists what you've seen for them, ea
 
 **On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days (System → Reminders), the products that need it, and how many booked stops fall after that day; and any water or tour product published before checks existed that still has none chosen ("choose the checks it needs"). On the Partners tab a card says "1 check ran out" or "1 check runs out soon". **By email:** each check is also emailed to you twice, once when it comes within 30 days of running out and once on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note). It goes to the organisation's attention addresses, or its owners if none are set, and once a renewal is recorded the old check's reminders stop.
 
-Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here; payouts use the recipient code from System → Payments.
+Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here.
 
 **New partner** (82Brands staff only): **+ Partner** on the Partners tab creates the partner's organisation and links it to this host with the launch agreement's terms.
+
+**Type** says what a partner does, and guests see it on the partner's and its products' pages (Driver / transport reads Transport, Branded banner reads Branded banners, and Other reads Partner, or nothing on a product's page). The choices: Boat cruises, Restaurant, Resort, Lodge, Driver / transport, Private cook, Photographer, Branded banner, Food trays, Laundry or Other. The last four before Other supply the occasions' add-ons (#94). Adding the partner doesn't offer anything by itself: add its product (kind **Add-on**) once its rate is in writing, and guests see it only once it's published.
+
+## From partners
+
+Guides, cooks and other partners write their own experiences and send them to you ([34 Writing and changing your experiences](34-your-experiences.md)). You're emailed, and **From partners** shows how many wait for you, the longest wait first. Each one shows every answer, the partner's price, and what guests would pay with a 15% markup, which you can change on the product.
+
+- **Take it on** makes it a draft in your catalogue, sold on request, with its days and times. You're asked whether it's on water or a guided tour: if it is, their licence and insurance must be on file (82Brands may have seen them, but ask the partner for copies). Add their photos. Then do the usual checks: try it yourself, put the partner's terms on file and any licence in date, and publish it. The price they sent counts as their rate in writing.
+- **Send back** asks for a change. **Decline** closes it. Both need a note, which they read in the app and by email.
+
+A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. If the change would break a publishing check, it's refused and says why.
+
+Your owners and admins answer; members can read.
 
 ## Placeholders
 

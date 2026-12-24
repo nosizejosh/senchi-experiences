@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { organization, partnerProfile, policyPreset, product, type theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { cleanThemeMedia } from '../../shared/utils/themeMedia'
 import { safeTokens } from '../../shared/utils/themeSkin'
 import { ticketBadges, trustFacts } from '../../../catalogue/shared/utils/trust'
+import { priceVaries } from '../../../catalogue/shared/utils/stayRates'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
 
 /**
@@ -13,7 +14,7 @@ import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
  * and by System → Themes' draft preview (#124), which passes the draft laid
  * onto the live row, so the preview is the page guests would get.
  */
-export type ThemePageRow = Pick<typeof theme.$inferSelect, 'slug' | 'name' | 'status' | 'bookingMode' | 'policyPresetSlug' | 'groupSize' | 'defaultBundle' | 'addOns' | 'upsell' | 'photoSet' | 'tokens' | 'content'>
+export type ThemePageRow = Pick<typeof theme.$inferSelect, 'slug' | 'name' | 'status' | 'bookingMode' | 'policyPresetSlug' | 'startDay' | 'groupSize' | 'defaultBundle' | 'addOns' | 'upsell' | 'photoSet' | 'tokens' | 'content'>
 
 export async function buildThemePage(row: ThemePageRow) {
   // The policy the theme sells under, as guests read it (PRD Policies)
@@ -30,14 +31,14 @@ export async function buildThemePage(row: ThemePageRow) {
   const published = slugs.length
     ? await getAdminDB()
       .select({
-        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
+        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
         // The trust layer on each ticket (#136)
         hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType
       })
       .from(product)
       .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
       .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-      .where(and(inArray(product.slug, slugs), eq(product.status, 'published')))
+      .where(and(inArray(product.slug, slugs), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
       .orderBy(asc(product.createdAt))
     : []
   const bySlug = new Map<string, (typeof published)[number]>()
@@ -63,6 +64,11 @@ export async function buildThemePage(row: ThemePageRow) {
   const kindOf = new Map<string, string>()
   for (const k of kinds) if (!kindOf.has(k.slug)) kindOf.set(k.slug, k.kind)
 
+  // An add-on is named only once someone sells it: the API never offers one still waiting for a partner (#94)
+  const sold = row.addOns?.length
+    ? new Set((await getAdminDB().select({ slug: product.slug }).from(product).where(and(inArray(product.slug, row.addOns), eq(product.status, 'published')))).map(p => p.slug))
+    : new Set<string>()
+
   return {
     slug: row.slug,
     name: row.name,
@@ -70,6 +76,8 @@ export async function buildThemePage(row: ThemePageRow) {
     bookingMode: row.bookingMode,
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
+    /** The weekday its plans start on when the guest hasn't chosen (#679, D294) */
+    startDay: row.startDay,
     groupSize: row.groupSize,
     bundle: bundleItems.map((item) => {
       const p = bySlug.get(item.product)
@@ -82,6 +90,8 @@ export async function buildThemePage(row: ThemePageRow) {
         partnerSlug: p?.partnerSlug ?? null,
         guestPricePesewas: p?.guestPricePesewas ?? null,
         priceBasis: p?.priceBasis ?? null,
+        // A stay whose weekend or peak nights cost more: "from" (#209)
+        priceFrom: !!p && priceVaries(p),
         durationMinutes: p?.durationMinutes ?? null,
         // The cover of a published product (#193)
         photo: p?.photos?.[0] ?? null,
@@ -90,7 +100,7 @@ export async function buildThemePage(row: ThemePageRow) {
         safety: trustOf.get(item.product)?.safety ?? null
       }
     }),
-    addOns: row.addOns,
+    addOns: (row.addOns ?? []).filter(a => sold.has(a)),
     upsell: row.upsell,
     photoSet: row.photoSet,
     // The hero's photo and clip (#113), checked; none means the drawn postcard

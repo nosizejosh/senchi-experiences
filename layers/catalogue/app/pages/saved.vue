@@ -12,7 +12,7 @@ definePageMeta({ layout: 'guest', auth: false })
 useSeoMeta({ title: 'Saved', robots: 'noindex' })
 useThemeSkin(null)
 
-interface Product { slug: string, name: string, kind: string, partnerName: string, guestPricePesewas: number | null, priceBasis: string, photo: { src: string, alt: string, credit?: string } | null }
+interface Product { slug: string, name: string, kind: string, partnerName: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, photo: { src: string, alt: string, credit?: string } | null }
 interface Theme { slug: string, name: string, tagline: string | null, status: string, tokens: Record<string, string> }
 
 const route = useRoute()
@@ -113,12 +113,7 @@ watch(currentId, () => {
 })
 
 const about = useApproxPrice()
-const priceLine = (p: Product) => {
-  const a = formatCedis(p.guestPricePesewas)
-  if (!a) return null
-  const basis = priceBasisLabel(p.priceBasis)
-  return basis ? `${a} ${basis}` : a
-}
+const priceLine = (p: Product) => unitPriceWords(p)
 const linkTo = (p: Product) => p.kind === 'stay_night' ? `/stays/${p.slug}` : `/experiences/${p.slug}`
 </script>
 

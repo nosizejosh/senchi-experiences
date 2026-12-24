@@ -46,11 +46,13 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
       unitLabel: l.unitLabel || null,
       unitPricePesewas: l.unitPricePesewas,
       amountPesewas: l.amountPesewas,
+      nightRates: l.nightRates ?? null,
       // As submit sets it on a guest's request; saving the quote then marks every line quoted
       status,
       asked: status === 'requested',
       refundTiers: p.ownTerms ?? null,
       unitNetPesewas: p.unitNetPesewas ?? null,
+      netPesewas: p.netPesewas ?? null,
       partnerTerms: p.partnerTerms ?? null
     }
   })

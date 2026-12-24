@@ -42,7 +42,9 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * what's left of the deposit (a gift card may have paid part, #62), and after
  * it, what's left of the total.
  */
-export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null }): number | null {
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
+  // Cancelled on credit (#632, D287): what's left of the charge
+  if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
@@ -115,6 +117,17 @@ export function dueWords(iso: string): string {
   return `${formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
+/**
+ * When the partners asked must answer (#658, #677): "By Sat 26 Dec, 14:30",
+ * or each stop with its own time when they differ, since a no or no answer to
+ * any one of them ends the booking. Null while nobody's time is known.
+ */
+export function partnerByWords(lines: Array<{ label: string, partnerDueAt: string }>): string | null {
+  const asks = [...lines].sort((a, b) => a.partnerDueAt.localeCompare(b.partnerDueAt)).map(l => ({ label: l.label, by: dueWords(l.partnerDueAt) }))
+  if (!asks.length) return null
+  return new Set(asks.map(a => a.by)).size === 1 ? `By ${asks[0]!.by}` : asks.map(a => `${a.label} by ${a.by}`).join('; ')
+}
+
 export interface NextUp { title: string, line: string | null, action: 'pay' | 'directions' | 'plan-again' | 'plan-another' | null }
 
 /**
@@ -144,12 +157,19 @@ export function nextUp(o: {
   partnerBy?: string | null
   /** The usual window in words, when no deadline is known yet */
   partnerWindow?: string
+  /** Cancelled on credit (#632, D287): the charge and what's left of it, in words; `left` null once it's paid */
+  charge?: { total: string, left: string | null } | null
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
   if (o.splitPaid) {
     // At a split's deadline the places (or the quote) go and everyone who paid gets it back (D178, D221)
     if (o.status === 'awaiting_payment' && o.holdLeft) return { title: 'You\'ve paid your part', line: `The others have ${o.holdLeft} to pay theirs. If they don't, the places go and you get yours back.`, action: null }
     if (o.status === 'quoted') return { title: 'You\'ve paid your part', line: `The others pay theirs${o.dueWords ? ` by ${o.dueWords}` : ''}. If they don't, the quote ends and you get yours back.`, action: null }
+  }
+  if (o.charge) {
+    return o.charge.left
+      ? { title: `Pay the cancellation charge${o.dueWords ? ` by ${o.dueWords}` : ''}`, line: `The booking terms keep ${o.charge.total}; ${o.charge.left} is left to pay.`, action: 'pay' }
+      : { title: 'Cancelled', line: `The cancellation charge, ${o.charge.total}, is paid. Nothing more is due.`, action: 'plan-again' }
   }
   const ended = statusWords(o.status, { paidAny: o.paidAny })
   switch (o.status) {
@@ -162,7 +182,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? o.partnerBy : `Usually ${o.partnerWindow ?? answerWindowWords(PARTNER_ANSWER_DEFAULTS)}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':

@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { organization, partnerCheck, partnerProfile, product } from '~~/server/database/schema'
+import { priceVaries } from '../../../shared/utils/stayRates'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 /**
@@ -25,9 +26,9 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
+    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
-    .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), eq(product.status, 'published')))
+    .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.name))
 
   if (!products.length && !preview) throw createError({ statusCode: 404, statusMessage: 'Not found' })
@@ -43,6 +44,6 @@ export default defineEventHandler(async (event) => {
     ...publicPartner,
     checks,
     draft: !products.some(p => p.status === 'published'),
-    products: products.map(({ status, hostId: _host, ...p }) => ({ ...p, draft: status !== 'published' }))
+    products: products.map(({ status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published' }))
   }
 })

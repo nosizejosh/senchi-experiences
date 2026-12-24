@@ -3,6 +3,8 @@
  * stops, which is the guest's price less the partner's net rate (D35). Pure,
  * so the sums are unit-tested. Integer pesewas.
  */
+import { lineNetPesewas } from './payouts'
+
 
 export interface MarginLine {
   /** The partner supplying the stop; null for a host's own product, which earns 82Brands no margin */
@@ -11,6 +13,8 @@ export interface MarginLine {
   units: number | null
   amountPesewas: number | null
   unitNetPesewas: number | null
+  /** The line's total when a stay's nights have different rates (#209) */
+  netPesewas?: number | null
 }
 
 /** Stops that don't count: the guest isn't paying for them, or never will */
@@ -24,7 +28,7 @@ const NO_MARGIN = new Set(['declined', 'cancelled', 'to_price'])
 export function lineMarginPesewas(l: MarginLine): number {
   if (!l.supplierOrganizationId || NO_MARGIN.has(l.status)) return 0
   if (l.amountPesewas == null || l.unitNetPesewas == null || l.units == null) return 0
-  return Math.max(0, l.amountPesewas - l.units * l.unitNetPesewas)
+  return Math.max(0, l.amountPesewas - lineNetPesewas(l)!)
 }
 
 /**

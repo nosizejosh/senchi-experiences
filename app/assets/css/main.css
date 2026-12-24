@@ -15,6 +15,10 @@
 @source "../../../layers/catalogue/";
 @source not "../../../layers/catalogue/app/pages/admin";
 @source "../../../layers/groups/";
+@source "../../../layers/booking/";
+@source not "../../../layers/booking/app/pages/admin";
+@source not "../../../layers/booking/app/components/{Admin,Attention,BookingTest,HostToday,Partner,Reconcile}*.vue";
+@source not "../../../layers/booking/{server,shared}";
 @source "../../../app/";
 
 /* Theme skins (#25, docs/code/21-theme-skins.md): a theme's variables are set
@@ -44,8 +48,7 @@ html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
 /* Nuxt UI follows the design system in light mode: the brand's primary
    everywhere (guest pages override it again per occasion through
    useThemeSkin), and the back office and partner surfaces, text and
-   borders by mode. Dark mode keeps Nuxt UI's own palette until the design
-   system has a dark theme. */
+   borders by mode. The back office's dark theme is in backoffice.css (D303). */
 :root:not(.dark) {
   --ui-primary: var(--ds-primary);
   /* Warning text and its 10% tints (UAlert, UBadge subtle and soft) pass AA: Nuxt UI's own shade 500 is 1.7:1 (#238, D143) */

@@ -1,7 +1,8 @@
 import { refreshBookingTaxes } from './bookingTaxes'
+import { arrivalWords } from '../../../catalogue/shared/utils/pickup'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, slot, weatherChange } from '~~/server/database/schema'
+import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, paymentSplit, slot, weatherChange } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -9,6 +10,8 @@ import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQu
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
+import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
@@ -54,7 +57,11 @@ export async function planMove(organizationId: string, code: string, input: { da
 
   const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
   const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []
-  if (paidOut.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
+  // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
+  const atCheckout = lines.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, lines.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
+  if (paidOut.length || atCheckout.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
+  // Orders from the flat (#66, D310) are for the days they were ordered for
+  if (lines.some(l => l.stayOrderId)) throw new BookingError(409, 'This guest has ordered in the flat, so the stay\'s day can\'t change.')
   // A weather change waiting for answers or payment (#590, D261) holds places for the old days: it ends first
   const changing = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.bookingId, b.id), inArray(weatherChange.status, ['asked', 'held']))).limit(1)
   if (changing.length) throw new BookingError(409, 'A weather change is waiting on this booking. Record the partners\' answers, or let it run out, before changing the date.')
@@ -64,7 +71,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
   if (booked) {
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) })
+    await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines) })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
@@ -104,7 +112,9 @@ export async function planMove(organizationId: string, code: string, input: { da
       priceKept: keepPrice,
       /** Staff must confirm the partners agreed the new day */
       needsPartners: booked && partners,
-      stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) }))
+      stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) })),
+      /** Flights on it (#540, #644): they keep their number and time, so staff check each is right for the new day */
+      flights: lines.filter(l => l.arrival).map(l => arrivalWords(l.arrival!))
     }
   }
 }
@@ -148,7 +158,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
         onDate: addDaysIso(input.date, l.day),
         // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
         moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, weather: null, weatherTold: null, weatherKeptAt: null,
-        ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas } : {})
+        ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null } : {})
       }).where(eq(bookingLine.id, l.id))
     }
     await tx.update(booking).set({
@@ -214,7 +224,7 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
   if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  await lockSlotsAndKin(tx, ids)
   const rows = (await tx.execute(sql`
     select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
@@ -223,7 +233,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const own = new Map<string, number>()
   for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
   const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
-  const fit = allocate(needs, productIds, locked)
+  const sorted = [...dates].sort()
+  const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
     const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => l.label)
     throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })
@@ -257,12 +268,23 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
   return out
 }
 
+/** The cars its flights home were booked with (#644), in the order of `stopsOfLines()` */
+function carsOfLines(lines: LineRow[]): Map<string, Array<{ day: number, at: string }>> {
+  const by = new Map<string, Array<{ day: number, at: string }>>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
+  return by
+}
+
 /** The booking's stops as the planner sends them: one stop a product, a pick-up's arrivals together on it (#540, D262) */
-export function stopsOfLines(lines: LineRow[]): Array<{ product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }> {
-  const by = new Map<string, { product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }>()
+export function stopsOfLines(lines: LineRow[]): Array<{ product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }> {
+  const by = new Map<string, { product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }>()
   for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day }
-    if (l.arrival) s.arrivals = [...(s.arrivals ?? []), { ...l.arrival, day: l.day }]
+    // A departure's day is its flight's, which may be the one after its car's (#644)
+    if (l.arrival) {
+      const { nextDay, ...a } = l.arrival
+      s.arrivals = [...(s.arrivals ?? []), { flight: '', ...a, day: l.day + (nextDay ? 1 : 0) }]
+    }
     by.set(l.productSlug, s)
   }
   return [...by.values()]

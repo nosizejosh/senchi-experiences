@@ -12,7 +12,7 @@ Everything runs on staging (https://senchi-experiences-production.up.railway.app
 - **Contact:** the card books with your own name and email.
 - **Dates:** use Wednesdays at least three weeks ahead, a fresh one where a test says so, because a paid flat stays booked on staging. Call them W1, W2, W3… The expected balance date is always 7 days before the date you pick.
 - **Paystack test payments:** pay with Paystack's test card (on its checkout page) or the MTN test number. Leave a checkout page open without paying when a test asks you to.
-- **What the published stays cost** (from the seeds): F2 and F3 GH₵704.00 a night, sleep 2, one each per night, check-in 14:00 · F1 GH₵1,877.00, sleeps 8 · Compact studio GH₵411.00, sleeps 2 · Family room for three GH₵1,056.00 (on request, 4 a night) · Riverside room with breakfast GH₵763.00 (on request, no schedule) · Cabin for two GH₵939.00 (at least 2 nights from Friday or Saturday) · Hilltop chalet GH₵1,643.00 (Fridays and Saturdays only).
+- **What the published stays cost** (from the seeds): F2 and F3 GH₵704.00 a night (GH₵880.00 on Friday and Saturday nights, GH₵1,115.00 on peak dates, #209), sleep 2, one each per night, check-in 14:00 · F1 GH₵1,877.00, sleeps 8 · F4, F5a (the garden studio) and F5b (the deck studio) the same as F2; F5a sleeps 2 and is the studio in the tests below · F5, the garden suite GH₵1,232.00 (GH₵1,525.00 weekend, GH₵1,936.00 peak), sleeps 6, and shares its nights with F5a and F5b (#274) · Family room for three GH₵1,056.00 (on request, 4 a night) · Riverside room with breakfast GH₵763.00 (on request, no schedule) · Cabin for two GH₵939.00 (at least 2 nights from Friday or Saturday) · Hilltop chalet GH₵1,643.00 (Fridays and Saturdays only).
 - **Policies:** A stay by the Volta and Anniversary use Standard: 30% now, the rest 7 days before. Graduation and Lake day-out use Day trip: paid in full. Team day-out books by quote.
 
 Card 6 shows amounts without the thousands comma (GH₵1408.00 for the 1,408.00 below).
@@ -72,9 +72,9 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 **Expected:** Red "That date has passed."
 
 ### A11. Graduation stay paid in full · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: Graduation · W1 · 1 · 1 · `senchi-f4-studio`
+**Steps:** Occasion · date · guests · nights · stops: Graduation · W1 · 1 · 1 · `senchi-f5a`
 
-**Expected:** Total 411.00, Pay now 411.00, Balance 0.00 with no date (a day-trip policy is paid in full). Line Compact studio · held
+**Expected:** Total 704.00, Pay now 704.00, Balance 0.00 with no date (a day-trip policy is paid in full). Line F5a, the garden studio · held
 
 ### A12. Inside the 7-day window the whole total is due · 2 min · sysadmin
 **Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · a date 3 days from today · 2 · 1 · `senchi-f2`
@@ -150,9 +150,9 @@ The server works out every amount; the card only shows it. After Paystack, you l
 **Expected:** The same Paystack page opens, with the same reference ending `-1` and GH₵211.20 (a second tap within 30 minutes never starts a second checkout). Check status: one payment, `-1`, initialized
 
 ### C4. Day-trip policy pays in full and goes to paid · 4 min · sysadmin
-**Steps:** Graduation · W6 · 1 guest · 1 night · `senchi-f4-studio` → **Pay GH₵411.00**, pay
+**Steps:** Graduation · W6 · 1 guest · 1 night · `senchi-f5a` → **Pay GH₵704.00**, pay
 
-**Expected:** Straight to status paid, Paid 411.00, one payment `-1` · full · success
+**Expected:** Straight to status paid, Paid 704.00, one payment `-1` · full · success
 
 ### C5. Paying after the hold ran out is refused · 18 min · sysadmin
 **Steps:** Book F2 for W7, wait 16 minutes, tap Pay
@@ -430,14 +430,14 @@ Card 8 in System → Payments, and an email to the super admins' address for eac
 Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booking that hasn't ended: pick why, tap **Preview the refund**, then the red button. Expected amounts below were worked out by running the code. Use fresh Wednesdays W15, W16 and W17. Your sys-admin account needs two-step sign-in on.
 
 ### J1. Give the studio its own cancellation terms · 3 min · sysadmin
-**Steps:** In Senchi Retreat → Catalogue, open Compact studio (`senchi-f4-studio`) and give it its own cancellation terms: at least 3 days before the partner keeps 50%; 0 days, keeps 100%. Save
+**Steps:** In Senchi Retreat → Catalogue, open F5a, the garden studio (`senchi-f5a`) and give it its own cancellation terms: at least 3 days before the partner keeps 50%; 0 days, keeps 100%. Save
 
 **Expected:** Saved. Its page's Cancelling line reads "Cancel 3 or more days before for half, and no refund within 3 days."
 
 ### J2. Book F3 and the studio: own terms on the studio line · 3 min · sysadmin
-**Steps:** Card 6: A stay by the Volta · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f4-studio` → Book
+**Steps:** Card 6: A stay by the Volta · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f5a` → Book
 
-**Expected:** Total 1115.00, Pay now 334.50, Balance 780.50. Two lines: F3 704.00 held; Compact studio 411.00 held with "own terms: 3+ days 50%, 0+ days 0%" under it. F3 shows no own terms
+**Expected:** Total 1408.00, Pay now 422.40, Balance 985.60. Two lines: F3 704.00 held; F5a, the garden studio 704.00 held with "own terms: 3+ days 50%, 0+ days 0%" under it. F3 shows no own terms
 
 ### J3. Editing the product later leaves the booking's terms · 2 min · sysadmin
 **Steps:** Change the studio's terms on its catalogue page (say partner keeps 0% at 0 days), then tap Check status on J2
@@ -445,29 +445,29 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Expected:** The studio line still says "own terms: 3+ days 50%, 0+ days 0%": a booking keeps the terms it was made with. Put J1's terms back
 
 ### J4. Pay deposit then balance · 4 min · sysadmin
-**Steps:** Pay J2's deposit (GH₵334.50), come back, then pay the balance (GH₵780.50)
+**Steps:** Pay J2's deposit (GH₵422.40), come back, then pay the balance (GH₵985.60)
 
-**Expected:** Status paid. Two payments: …-1 deposit 334.50 and …-2 balance 780.50, both success
+**Expected:** Status paid. Two payments: …-1 deposit 422.40 and …-2 balance 985.60, both success
 
 ### J5. Preview a guest cancellation: kept by each line's terms and split newest first · 2 min · sysadmin
 **Steps:** Cancel it: keep "The guest asked", tap Preview the refund
 
-**Expected:** "\<days to W15> days before. Keeps GH₵205.50 by the terms. Refund GH₵909.50: GH₵780.50 from SNCH-…-2, GH₵129.00 from SNCH-…-1." (F3 is 14+ days out so all of it comes back; the studio keeps half of 411.00.) Nothing has changed yet
+**Expected:** "\<days to W15> days before. Keeps GH₵352.00 by the terms. Refund GH₵1056.00: GH₵985.60 from SNCH-…-2, GH₵70.40 from SNCH-…-1." (F3 is 14+ days out so all of it comes back; the studio keeps half of 704.00.) Nothing has changed yet
 
 ### J6. Preview a full refund · 1 min · sysadmin
 **Steps:** Pick "Full refund (partner or weather)" and preview again
 
-**Expected:** The preview clears when you switch; then "Everything paid goes back. Refund GH₵1115.00: GH₵780.50 from SNCH-…-2, GH₵334.50 from SNCH-…-1." Switch back to "The guest asked" and preview again (J5's line)
+**Expected:** The preview clears when you switch; then "Everything paid goes back. Refund GH₵1408.00: GH₵985.60 from SNCH-…-2, GH₵422.40 from SNCH-…-1." Switch back to "The guest asked" and preview again (J5's line)
 
 ### J7. Cancel and refund · 2 min · sysadmin
-**Steps:** Tap "Cancel and refund GH₵909.50"
+**Steps:** Tap "Cancel and refund GH₵1056.00"
 
-**Expected:** Green "Cancelled: Refund of GH₵909.50 started". Status cancelled with "guest" beside it; both lines cancelled; the Cancel it section is gone
+**Expected:** Green "Cancelled: Refund of GH₵1056.00 started". Status cancelled with "guest" beside it; both lines cancelled; the Cancel it section is gone
 
 ### J8. After the refunds process it stays cancelled · 3 min · sysadmin
 **Steps:** When Paystack has processed the refunds (test mode: usually minutes), tap Check status
 
-**Expected:** Paid 1115.00 (refunded 909.50); …-2 refunded 780.50, …-1 refunded 129.00. Status stays cancelled (GH₵205.50 is kept), not refunded
+**Expected:** Paid 1408.00 (refunded 1056.00); …-2 refunded 985.60, …-1 refunded 70.40. Status stays cancelled (GH₵352.00 is kept), not refunded
 
 ### J9. The cancelled room books again · 1 min · sysadmin
 **Steps:** Book F3 for W15 again (2 guests, 1 night)
@@ -492,7 +492,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 ### J13. Audit log row with no contact details · 2 min · sysadmin
 **Steps:** System maintenance → Audit log after J7
 
-**Expected:** booking.cancelled for the code with from paid, reason guest, daysBefore, keptPesewas 20550, refundPesewas 90950; two payment.refund\_requested rows. No name, phone or email
+**Expected:** booking.cancelled for the code with from paid, reason guest, daysBefore, keptPesewas 35200, refundPesewas 105600; two payment.refund\_requested rows. No name, phone or email
 
 ### J14. Signed out the cancel preview is refused · 1 min · sysadmin
 **Steps:** In a private window, open `/api/host/senchi/bookings/<J2's code>/cancel`
@@ -510,7 +510,7 @@ Needs the #119 pull request merged. You play the assistant from the browser's co
 
 ```
 const W18 = '2027-04-07'
-const trip = { theme: 'graduation', date: W18, guests: 1, nights: 1, stops: ['senchi-f4-studio'] }
+const trip = { theme: 'graduation', date: W18, guests: 1, nights: 1, stops: ['senchi-f5a'] }
 const post = (path, body, key) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'idempotency-key': key } : {}) }, body: JSON.stringify(body) }).then(async r => { const j = await r.json(); console.log(r.status, j); return j })
 const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: { name: 'Josh test', email: 'you@example.com' }, agent: { name: 'Josh console' }, ...extra }, key)
 ```
@@ -520,7 +520,7 @@ const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: {
 
 **Expected:**
 
-200. bookable true, needsQuote false, totalPesewas 41100, depositPesewas 41100, balancePesewas 0, balanceDueDate null. One line: Compact studio, open, startTimes \["14:00"\], "1 room × 1 night", 41100, ownTerms null. policy Day trip with three refund tiers (14 days 100, 7 days 50, 0 days 0). No net rate or markup anywhere
+200. bookable true, needsQuote false, totalPesewas 70400, depositPesewas 70400, balancePesewas 0, balanceDueDate null. One line: F5a, the garden studio, open, startTimes \["14:00"\], "1 room × 1 night", 70400, ownTerms null. policy Day trip with three refund tiers (14 days 100, 7 days 50, 0 days 0). No net rate or markup anywhere
 
 ### K2. A team day-out quote needs the host · 1 min · sysadmin
 **Steps:** `post('/api/v1/quotes', { theme: 'team-day-out', date: W18, guests: 25 })`
@@ -532,7 +532,7 @@ const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: {
 
 **Expected:**
 
-201. status awaiting\_payment, holdExpiresAt 15 minutes from now, termsAccepted false, totalPesewas 41100, paidPesewas 0. paymentUrl ends `/booking/SNCH-…?token=…`. Nowhere in it: "Josh test", your email or "Josh console"
+201. status awaiting\_payment, holdExpiresAt 15 minutes from now, termsAccepted false, totalPesewas 70400, paidPesewas 0. paymentUrl ends `/booking/SNCH-…?token=…`. Nowhere in it: "Josh test", your email or "Josh console"
 
 ### K4. Retry returns the same booking and a changed request is refused · 2 min · sysadmin
 **Steps:** `book('josh-k4')` twice, then `book('josh-k4', { guests: 2 })`
@@ -557,7 +557,7 @@ const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: {
 ### K8. Agree then pay and the status says paid · 4 min · sysadmin
 **Steps:** `const p = await post('/api/bookings/' + b.code + '/pay', { token: new URL(b.paymentUrl).searchParams.get('token'), acceptTerms: true })`, then open `p.authorizationUrl` and pay with the test card
 
-**Expected:** 200 with an authorizationUrl for 41100. After paying, K3's statusUrl shows status paid, paidPesewas 41100, termsAccepted true
+**Expected:** 200 with an authorizationUrl for 70400. After paying, K3's statusUrl shows status paid, paidPesewas 70400, termsAccepted true
 
 ### K9. Audit log rows with no contact details · 2 min · sysadmin
 **Steps:** Audit log
@@ -588,7 +588,7 @@ Needs the #275 pull request merged. The guest screens add the code box and read 
 ```
 const W20 = '2027-04-14'
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async r => { const j = await r.json(); console.log(r.status, j); return j })
-const day = { theme: 'lake-day-out', date: W20, guests: 1, nights: 1, stops: ['senchi-f4-studio'] }
+const day = { theme: 'lake-day-out', date: W20, guests: 1, nights: 1, stops: ['senchi-f5a'] }
 const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.randomUUID(), contact: { name: 'Josh test', email: 'you@example.com' }, acceptTerms: true, ...extra })
 ```
 
@@ -597,7 +597,7 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 
 **Expected:**
 
-200. pricedTotalPesewas 41100, discountPesewas 15000, totalPesewas 26100, depositPesewas 26100, balancePesewas 0. promo: code LAUNCH, label Launch offer, applied true, left 20 (fewer if the code was used on staging before)
+200. pricedTotalPesewas 70400, discountPesewas 15000, totalPesewas 55400, depositPesewas 55400, balancePesewas 0. promo: code LAUNCH, label Launch offer, applied true, left 20 (fewer if the code was used on staging before)
 
 ### L2. The launch code on a romantic weekend with a deposit · 2 min · sysadmin
 **Steps:** `post('/api/plan/quote', { theme: 'romantic-weekend', date: W20, guests: 2, nights: 2, stops: ['senchi-f3'], code: 'LAUNCH' })`
@@ -605,21 +605,21 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 **Expected:** pricedTotalPesewas 140800, discountPesewas 25000, totalPesewas 115800, depositPesewas 34740, balancePesewas 81060, balanceDueDate a week before W20
 
 ### L3. Another occasion says the code doesn't apply · 1 min · sysadmin
-**Steps:** `post('/api/plan/quote', { theme: 'graduation', date: W20, guests: 1, nights: 1, stops: ['senchi-f4-studio'], code: 'LAUNCH' })`
+**Steps:** `post('/api/plan/quote', { theme: 'graduation', date: W20, guests: 1, nights: 1, stops: ['senchi-f5a'], code: 'LAUNCH' })`
 
-**Expected:** totalPesewas 41100, discountPesewas 0. promo: applied false, reason not\_this\_occasion, message "That code is for another kind of trip, so it doesn't change this one."
+**Expected:** totalPesewas 70400, discountPesewas 0. promo: applied false, reason not\_this\_occasion, message "That code is for another kind of trip, so it doesn't change this one."
 
 ### L4. An unknown code · 1 min · sysadmin
 **Steps:** `post('/api/plan/quote', { ...day, code: 'NOPE' })`
 
-**Expected:** totalPesewas 41100; promo reason unknown, message "That code isn't one I know. Check the spelling?"
+**Expected:** totalPesewas 70400; promo reason unknown, message "That code isn't one I know. Check the spelling?"
 
 ### L5. Book with the code and link tags · 2 min · sysadmin
 **Steps:** `const b = await book({ code: 'launch', attribution: { source: 'Instagram', medium: 'paid social', campaign: 'Launch Dec' } })`
 
 **Expected:**
 
-201. totalPesewas 26100, discountPesewas 15000, promoCode LAUNCH, source instagram, medium paid-social, campaign launch-dec; promo applied true
+201. totalPesewas 55400, discountPesewas 15000, promoCode LAUNCH, source instagram, medium paid-social, campaign launch-dec; promo applied true
 
 ### L6. One use fewer left · 1 min · sysadmin
 **Steps:** Run L1 again
@@ -629,12 +629,12 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 ### L7. Personal data in tags isn't kept · 2 min · sysadmin
 **Steps:** `book({ attribution: { source: 'ama@example.com', campaign: '024 000 0000' } })`
 
-**Expected:** 201 at 41100 (no code), source null, campaign null: personal data isn't kept, and the booking still goes through
+**Expected:** 201 at 70400 (no code), source null, campaign null: personal data isn't kept, and the booking still goes through
 
 ### L8. The checkout asks for the discounted total · 2 min · sysadmin
 **Steps:** `post('/api/bookings/' + b.code + '/pay', { token: b.token })`
 
-**Expected:** 200 with amountPesewas 26100 and an authorizationUrl: the checkout asks for the discounted total
+**Expected:** 200 with amountPesewas 55400 and an authorizationUrl: the checkout asks for the discounted total
 
 ### L9. Audit log names the code and tags with no contact details · 2 min · sysadmin
 **Steps:** System maintenance → Audit log
@@ -651,9 +651,9 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 Needs the #41 pull request merged, and one setting on staging first: in Railway, open the site's service → **Variables** → **New Variable**, name `NUXT_PUBLIC_SELLER_NAME`, value `82Brands, Accra` (the seller named on receipts; without it no receipt is sent). Staging sends only to your own address (messages aren't live), so book with your email. W21 and W22 are fresh Wednesdays at least three weeks ahead.
 
 ### M1. A receipt after paying in full · 4 min · sysadmin
-**Steps:** Card 6: Graduation · W21 · 1 guest · 1 night · `senchi-f4-studio` → Book, then pay GH₵411.00 with the test card
+**Steps:** Card 6: Graduation · W21 · 1 guest · 1 night · `senchi-f5a` → Book, then pay GH₵704.00 with the test card
 
-**Expected:** Within a minute, an email from the site's name. Subject "Receipt: GH₵411.00 paid for SNCH-…". Body: "Thank you. Your payment is in.", then "Booking: SNCH-…, for \<W21>", "Paid: GH₵411.00 by card on \<today>", "Reference: SNCH-…-1", "Paid so far: GH₵411.00 of GH₵411.00", no "Still to pay" line, "Your booking: \<link>", "Sold by 82Brands, Accra." and the site's name
+**Expected:** Within a minute, an email from the site's name. Subject "Receipt: GH₵704.00 paid for SNCH-…". Body: "Thank you. Your payment is in.", then "Booking: SNCH-…, for \<W21>", "Paid: GH₵704.00 by card on \<today>", "Reference: SNCH-…-1", "Paid so far: GH₵704.00 of GH₵704.00", no "Still to pay" line, "Your booking: \<link>", "Sold by 82Brands, Accra." and the site's name
 
 ### M2. The receipt's booking link opens the booking · 1 min · sysadmin
 **Steps:** Open the email's booking link
@@ -668,7 +668,7 @@ Needs the #41 pull request merged, and one setting on staging first: in Railway,
 ### M4. A refund receipt · 5 min · sysadmin
 **Steps:** Card 3: refund GH₵50.00 of M1's payment (its reference, amount 5000). Wait for Paystack to process it (card 5 shows refund.processed)
 
-**Expected:** Email "Refund: GH₵50.00 for SNCH-…": "Your refund is on its way.", "Refunded: GH₵50.00 on \<date>, to the card or mobile money account that paid SNCH-…-1", "It can take a few working days…", "Paid in all: GH₵411.00; refunded in all: GH₵50.00"
+**Expected:** Email "Refund: GH₵50.00 for SNCH-…": "Your refund is on its way.", "Refunded: GH₵50.00 on \<date>, to the card or mobile money account that paid SNCH-…-1", "It can take a few working days…", "Paid in all: GH₵704.00; refunded in all: GH₵50.00"
 
 ### M5. The booking's details (JSON) list its receipts · 2 min · sysadmin
 **Steps:** Card 6 → Check status on M1, or open `/api/bookings/<code>?token=<token>` from the email's link with `/api` in front of `/booking`
@@ -744,29 +744,29 @@ Needs the #384 pull request merged. Until booking opens, only a signed-in sys-ad
 **Expected:** `senchi:came-from` holds source `instagram`, medium `paid-social`, campaign `launch-dec` and today's date
 
 ### O2. A wrong code says so and changes nothing · 2 min · sysadmin
-**Steps:** Open `<staging>/plan/lake-day-out?stay=senchi-f4-studio&date=<W23>&guests=1&nights=1` → **Book** → **Have an offer code?**, type `NOPE`, **Apply**
+**Steps:** Open `<staging>/plan/lake-day-out?stay=senchi-f5a&date=<W23>&guests=1&nights=1` → **Book** → **Have an offer code?**, type `NOPE`, **Apply**
 
-**Expected:** Under the box: "That code isn't one I know. Check the spelling?" The box has a red border. Total GH₵411, Pay now, in full GH₵411
+**Expected:** Under the box: "That code isn't one I know. Check the spelling?" The box has a red border. Total GH₵704, Pay now, in full GH₵704
 
 ### O3. LAUNCH on a Lake day-out stay · 2 min · sysadmin
 **Steps:** Replace it with ` launch  ` (small letters and a space) → **Apply**
 
-**Expected:** The summary reads Your trip GH₵411, LAUNCH · Launch offer −GH₵150, Total GH₵261, Pay now, in full GH₵261. Under it: "LAUNCH takes GH₵150 off. N left at this price." (N is 20 less the uses on staging). The button says Hold my places and pay GH₵261
+**Expected:** The summary reads Your trip GH₵704, LAUNCH · Launch offer −GH₵150, Total GH₵554, Pay now, in full GH₵554. Under it: "LAUNCH takes GH₵150 off. N left at this price." (N is 20 less the uses on staging). The button says Hold my places and pay GH₵554
 
 ### O4. Remove the code · 1 min · sysadmin
 **Steps:** **Remove**
 
-**Expected:** Back to Total GH₵411 with no code row, and **Have an offer code?** again. Apply LAUNCH again
+**Expected:** Back to Total GH₵704 with no code row, and **Have an offer code?** again. Apply LAUNCH again
 
 ### O5. Close and open the sheet: the code stays · 1 min · sysadmin
 **Steps:** **Close**, then **Book** again
 
-**Expected:** The code is still on: Total GH₵261
+**Expected:** The code is still on: Total GH₵554
 
 ### O6. Book with LAUNCH: Paystack and the booking page · 6 min · sysadmin
-**Steps:** Fill in your name and email, tick the terms, **Hold my places and pay GH₵261**, pay with the test card
+**Steps:** Fill in your name and email, tick the terms, **Hold my places and pay GH₵554**, pay with the test card
 
-**Expected:** Paystack asks for GH₵261. Back on the booking page, Pay shows Your trip GH₵411, Code LAUNCH −GH₵150, Total GH₵261, Paid GH₵261. The booking's JSON (put `/api` in front of `/booking` in its link) has promoCode LAUNCH, discountPesewas 15000, source instagram, medium paid-social, campaign launch-dec
+**Expected:** Paystack asks for GH₵554. Back on the booking page, Pay shows Your trip GH₵704, Code LAUNCH −GH₵150, Total GH₵554, Paid GH₵554. The booking's JSON (put `/api` in front of `/booking` in its link) has promoCode LAUNCH, discountPesewas 15000, source instagram, medium paid-social, campaign launch-dec
 
 ### O7. LAUNCH on a Romantic weekend: deposit and balance · 3 min · sysadmin
 **Steps:** Open `<staging>/plan/romantic-weekend?stay=senchi-f3&date=<W23>&guests=2&nights=2` → **Book** → apply LAUNCH
@@ -774,9 +774,9 @@ Needs the #384 pull request merged. Until booking opens, only a signed-in sys-ad
 **Expected:** Your trip GH₵1,408, LAUNCH · Launch offer −GH₵250, Total GH₵1,158, Pay now (30%) GH₵347.40, The rest by \<a week before W23> GH₵810.60
 
 ### O8. LAUNCH on an occasion it isn't for · 2 min · sysadmin
-**Steps:** Open `<staging>/plan/graduation?stay=senchi-f4-studio&date=<W23>&guests=1&nights=1` → **Book** → apply LAUNCH
+**Steps:** Open `<staging>/plan/graduation?stay=senchi-f5a&date=<W23>&guests=1&nights=1` → **Book** → apply LAUNCH
 
-**Expected:** "That code is for another kind of trip, so it doesn't change this one." Total stays GH₵411
+**Expected:** "That code is for another kind of trip, so it doesn't change this one." Total stays GH₵704
 
 ### O9. A later campaign link doesn't replace the first · 2 min · sysadmin
 **Steps:** In the same window open `<staging>/?utm_source=whatsapp&utm_campaign=group-plan`
@@ -791,7 +791,7 @@ Needs the #384 pull request merged. Until booking opens, only a signed-in sys-ad
 ### O11. A reload keeps the code · 2 min · sysadmin
 **Steps:** Open O2's link again, Book, apply LAUNCH, then reload the page (F5) and tap Book
 
-**Expected:** LAUNCH is still on after the reload: Total GH₵261. (Once a booking is made with it, as in O6, the next Book starts without a code.)
+**Expected:** LAUNCH is still on after the reload: Total GH₵554. (Once a booking is made with it, as in O6, the next Book starts without a code.)
 
 ## P. What AI assistants bring (#122, D113)
 
@@ -823,9 +823,9 @@ Needs the #122 pull request merged (after #384's). Open **System → AI and agen
 **Expected:** Bookings assistants made: Claude, Bookings one more, Booked unchanged. Pay it through its paymentUrl with the test card, refresh: Booked one more and Booked value up by its total
 
 ### P6. A booking from an assistant's link · 6 min · sysadmin
-**Steps:** In P1's window sign in as your sys-admin, book the O2 stay (`senchi-f4-studio`, 1 guest, 1 night) and pay GH₵411
+**Steps:** In P1's window sign in as your sys-admin, book the O2 stay (`senchi-f5a`, 1 guest, 1 night) and pay GH₵704
 
-**Expected:** Bookings from assistants' links: ChatGPT, Bookings and Booked one more, Booked value up GH₵411. The booking's JSON has source chatgpt.com, medium ai
+**Expected:** Bookings from assistants' links: ChatGPT, Bookings and Booked one more, Booked value up GH₵704. The booking's JSON has source chatgpt.com, medium ai
 
 ### P7. Hidden from everyone but sys-admins · 2 min · sysadmin
 **Steps:** Sign in as a host owner (not a sys-admin) and open `<staging>/admin/82brands/system/ai-traffic`
@@ -834,10 +834,10 @@ Needs the #122 pull request merged (after #384's). Open **System → AI and agen
 
 ## Q. Guests, from the bookings (#383, D128)
 
-Needs the #383 pull request merged. Sign in as a Senchi Retreat member (owner, admin or member) or your sys-admin. Set up first, booking on the site as in section A with `senchi-f4-studio` on a Lake day-out, 1 guest, 1 night (GH₵411): W24 and W25 are fresh Wednesdays at least three weeks ahead.
+Needs the #383 pull request merged. Sign in as a Senchi Retreat member (owner, admin or member) or your sys-admin. Set up first, booking on the site as in section A with `senchi-f5a` on a Lake day-out, 1 guest, 1 night (GH₵704): W24 and W25 are fresh Wednesdays at least three weeks ahead.
 
-- **Guest 1:** book W24 as "Q Test One" with phone `024 555 0101` and your email, and pay GH₵411 with the test card. Book W25 as "Q Test One" with phone `+233245550101` and no email, and pay GH₵411 too.
-- **Guest 2:** book W25 as "Q Test Two" with only an email, `qtwo@example.com`, and pay GH₵411.
+- **Guest 1:** book W24 as "Q Test One" with phone `024 555 0101` and your email, and pay GH₵704 with the test card. Book W25 as "Q Test One" with phone `+233245550101` and no email, and pay GH₵704 too.
+- **Guest 2:** book W25 as "Q Test Two" with only an email, `qtwo@example.com`, and pay GH₵704.
 - **Guest 3:** book W24 as "Q Test Three" with phone `020 555 0303`, and let the 15 minutes run out without paying.
 
 ### Q1. Guests lists everyone who booked · 4 min · backoffice
@@ -863,7 +863,7 @@ Needs the #383 pull request merged. Sign in as a Senchi Retreat member (owner, a
 ### Q5. A guest who gave only an email · 3 min · backoffice
 **Steps:** Find Q Test Two
 
-**Expected:** Email only, no phone; "1 booking"; GH₵411 / GH₵411; "next \<W25>". The email opens your mail
+**Expected:** Email only, no phone; "1 booking"; GH₵704 / GH₵704; "next \<W25>". The email opens your mail
 
 ### Q6. Places let go at checkout don't count · 4 min · sysadmin
 **Steps:** After the 15 minutes, search `Q Test Three`
@@ -906,7 +906,7 @@ Run P5 and P6 first, the same day. Home's card **From AI assistants** sits under
 ### S2. Home counts a booking from an assistant's link · 3 min · sysadmin
 **Steps:** Same Home, after P6
 
-**Expected:** Sent by assistants: one more booking and one more booked than before P6, value up GH₵411, ChatGPT in the list
+**Expected:** Sent by assistants: one more booking and one more booked than before P6, value up GH₵704, ChatGPT in the list
 
 ### S3. Dates with none say so · 2 min · backoffice
 **Steps:** Set Home's dates to 1–7 Jan 2026
@@ -927,11 +927,13 @@ Run P5 and P6 first, the same day. Home's card **From AI assistants** sits under
 
 Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put every setting back to its default at the end (T8): the other sections expect 15 minutes, 3 bookings, groups above 10 and 18 months.
 
+The group size and Today's two numbers are a card of their own since #674: back office, section O.
+
 ### T1. The page and its defaults · 3 min · sysadmin
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with five settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -965,7 +967,7 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 
 ### T6. A group above the new size asks for a quote · 4 min · sysadmin
 **Steps:**
-1. Set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
+1. In the **Group size and Today** card set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
 2. In card 6, book Lake day-out · W3 · 5 guests; then 4 guests.
 
 **Expected:** 5 guests: status requested, nothing held, **Quote it** shows. 4 guests: awaiting\_payment with its hold.
@@ -979,7 +981,7 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 **Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
 
 ### T8. Put the defaults back · 2 min · sysadmin
-**Steps:** In System → Bookings set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
+**Steps:** In System → Bookings, in both cards, set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
 
 **Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
 

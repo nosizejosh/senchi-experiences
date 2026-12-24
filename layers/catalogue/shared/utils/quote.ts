@@ -26,11 +26,22 @@
  * you leave). Each stop is checked on its own day's date; a stay is checked
  * on every night it covers, and the worst night wins.
  *
+ * Rates by night (#209, D313): a stay's nights may cost a weekday, weekend or
+ * peak rate (stayRates.ts). The amount adds each night at its own rate; with
+ * more than one rate the line's unit price is null and `nightRates` says how
+ * many nights cost what. A stay on a later day pays for the nights from its
+ * day, the ones it holds.
+ *
+ * Places taken (#274, D314): a stay's nights already sold or held, with what
+ * the rooms sharing its space have sold, come in as `taken` by date, so a sold
+ * night reads as full. Departures are still checked only when booking.
+ *
  * Airport pick-ups (#540, D262): a car stop with `arrivals` gives one line
  * per arrival, each on its own day, for the cars that arrival needs (seats
  * and big bags, carsFor()). `arrival` on the line is its place in the list.
  */
 import { carWords, carsFor, type ArrivalCount } from './pickup'
+import { nightGroups, nightsTotal, peakOn, type NightRateGroup, type StayRates } from './stayRates'
 
 
 export type PriceBasis = 'per_person' | 'group' | 'car' | 'night'
@@ -76,6 +87,10 @@ export interface QuoteStop {
   arrivals?: ArrivalCount[]
   /** Big bags a car for a pick-up; 4 when not set */
   bagsPerCar?: number | null
+  /** Stays: weekend and peak prices over the guest price, which is the weekday's (#209); null or missing for one price */
+  rates?: StayRates | null
+  /** Stays: rooms that can't be sold, by night (#274): `takenByNight()`; missing when none */
+  taken?: Record<string, number>
 }
 
 export interface QuoteInput {
@@ -112,6 +127,8 @@ export interface QuoteLine {
   minNights: number | null
   /** An airport pick-up's line: which arrival it is, 0 first (#540) */
   arrival?: number
+  /** A stay's nights by rate (#209); missing when every night is the weekday rate. With more than one, the unit price is null */
+  nightRates?: NightRateGroup[]
 }
 
 export interface Quote {
@@ -185,7 +202,7 @@ function availability(stop: QuoteStop, date: string, needed: number): { availabi
   if (!rules.length) return { availability: 'closed', startTimes: [] }
   const capacity = ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))
   const startTimes = [...new Set(rules.flatMap(r => r.startTimes))].sort()
-  return { availability: needed > capacity ? 'full' : 'open', startTimes }
+  return { availability: needed + (stop.taken?.[date] ?? 0) > capacity ? 'full' : 'open', startTimes }
 }
 
 /** An airport pick-up's line for one arrival (#540, D262): its own day, its own cars */
@@ -220,10 +237,12 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const lines: QuoteLine[] = stops.flatMap((stop): QuoteLine | QuoteLine[] => {
     if (stop.arrivals?.length && stop.priceBasis === 'car') return stop.arrivals.map((a, i) => arrivalLine(stop, a, i, input, nights))
     const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
-    const u = units(stop, share, nights)
-    const needed = stop.priceBasis === 'per_person' ? (u.units ?? share) : (u.units ?? 1)
     // Its own day, kept inside the trip; a stay covers every night from its day (#201)
     const day = Math.min(Math.max(0, Math.floor(stop.day ?? 0)), nights)
+    // The nights a stay covers, so what it costs is what it holds (#209); at least one
+    const stayNights = Math.max(1, nights - day)
+    const u = units(stop, share, stop.priceBasis === 'night' ? stayNights : nights)
+    const needed = stop.priceBasis === 'per_person' ? (u.units ?? share) : (u.units ?? 1)
     const date = addDaysIso(input.date, day)
     let a = availability(stop, date, needed)
     if (stop.priceBasis === 'night') {
@@ -244,10 +263,14 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
         minNights = need.nights
       }
     }
-    const unitPrice = stop.guestPricePesewas
-    const amount = unitPrice != null && u.units != null ? unitPrice * u.units : null
+    // Each night at its own rate (#209): one price a unit when they are all the same
+    const groups = stop.priceBasis === 'night' && stop.guestPricePesewas != null
+      ? nightGroups(stop.guestPricePesewas, stop.rates, Array.from({ length: stayNights }, (_, n) => addDaysIso(date, n)))
+      : null
+    const unitPrice = groups ? (groups.length === 1 ? groups[0]!.unitPricePesewas : null) : stop.guestPricePesewas
+    const amount = stop.guestPricePesewas == null || u.units == null ? null : groups ? nightsTotal(groups) * (u.units / stayNights) : stop.guestPricePesewas * u.units
     const need = minNights ? minNightsOn(stop, date) : null
-    const note = !stop.priceBasis ? 'Not open for booking yet' : need ? (need.byDay ? `At least ${need.nights} nights when you arrive on a ${WEEKDAY[weekday(date)]}` : `At least ${need.nights} nights`) : unitPrice == null ? 'Price to confirm with the partner' : u.note
+    const note = !stop.priceBasis ? 'Not open for booking yet' : need ? (need.peak ? `At least ${need.nights} nights for ${need.peak}` : need.byDay ? `At least ${need.nights} nights when you arrive on a ${WEEKDAY[weekday(date)]}` : `At least ${need.nights} nights`) : stop.guestPricePesewas == null ? 'Price to confirm with the partner' : u.note
     return {
       kind: stop.kind ?? null,
       product: stop.product,
@@ -261,7 +284,8 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
       note,
       day,
       date,
-      minNights
+      minNights,
+      ...(groups && (groups.length > 1 || groups[0]!.rate !== 'weekday') ? { nightRates: groups } : {})
     }
   })
   const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
@@ -303,11 +327,11 @@ export function splitPayment(totalPesewas: number | null, input: Pick<QuoteInput
 }
 
 /**
- * Rooms free on every night of a stay from `date` (#207): the lowest capacity
- * across the nights, 0 if any night is closed, and Infinity for a stay with
- * no schedule (it confirms on request). Bookings will lower this in slice 3.
+ * Rooms free on every night of a stay from `date` (#207): the lowest across
+ * the nights of its capacity less what's taken (#274), 0 if any night is
+ * closed, and Infinity for a stay with no schedule (it confirms on request).
  */
-export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions'>, date: string, nights: number): number {
+export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions' | 'taken'>, date: string, nights: number): number {
   if (!stop.rules.length) return Number.POSITIVE_INFINITY
   let free = Number.POSITIVE_INFINITY
   for (let n = 0; n < Math.max(1, nights); n++) {
@@ -316,19 +340,22 @@ export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions'>, date: s
     if (ex?.closed) return 0
     const rules = stop.rules.filter(r => r.daysOfWeek.includes(weekday(d)) && r.validFrom <= d && (!r.validTo || r.validTo >= d))
     if (!rules.length) return 0
-    free = Math.min(free, ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot)))
+    free = Math.min(free, Math.max(0, (ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))) - (stop.taken?.[d] ?? 0)))
   }
   return free
 }
 
 /**
  * The fewest nights a stay takes for an arrival on `date` (#215): its own
- * minimum, or the rule's for that weekday when that is more. `byDay` says the
- * arrival day set it, so the guest is told why.
+ * minimum, or the rule's for that weekday when that is more, or the peak
+ * dates' when that is more again (#209). `byDay` says the arrival day set it
+ * and `peak` names the peak dates that did, so the guest is told why.
  */
-export function minNightsOn(stop: Pick<QuoteStop, 'rules' | 'minNights'>, date: string): { nights: number, byDay: boolean } {
+export function minNightsOn(stop: Pick<QuoteStop, 'rules' | 'minNights' | 'rates'>, date: string): { nights: number, byDay: boolean, peak?: string } {
   const own = Math.max(1, stop.minNights ?? 1)
   const rules = stop.rules.filter(r => r.daysOfWeek.includes(weekday(date)) && r.validFrom <= date && (!r.validTo || r.validTo >= date))
   const byRule = Math.max(0, ...rules.map(r => r.minNights ?? 0))
+  const peak = stop.rates?.peakMinNights ? peakOn(stop.rates, date) : null
+  if (peak && stop.rates!.peakMinNights! > Math.max(own, byRule)) return { nights: stop.rates!.peakMinNights!, byDay: false, peak: peak.name }
   return byRule > own ? { nights: byRule, byDay: true } : { nights: own, byDay: false }
 }

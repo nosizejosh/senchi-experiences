@@ -18,6 +18,11 @@ import { AGREE_TERMS } from '../../../themes/shared/utils/wording'
 /** The hold and the terms' version from System → Bookings (#657) */
 const bookingWords = useBookingWords()
 interface SheetQuote {
+  /** The host prices the day first: booking sends a request (#674) */
+  hostPrices?: boolean
+  /** The largest group its host takes without pricing it first */
+  quoteAboveGuests?: number
+  guests?: number
   totalPesewas: number | null
   pricedTotalPesewas: number
   depositPesewas: number | null
@@ -33,7 +38,7 @@ interface SheetQuote {
   /** The taxes in the total, as guests may see them (#549, D215) */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
 }
-type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null }
+type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null, /** What we ask a founding guest in return (#65) */ asks?: string }
   | { code: string, applied: false, reason?: string, message: string | null }
 interface BookingAnswer {
   code: string
@@ -86,7 +91,10 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${q.value.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
 // An occasion with no scale of its own is sold under the launch terms (#659), which the booking keeps
 const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers?.length ? q.value.policy.refundTiers : bookingWords.value.launchTerms))
-const priced = computed(() => q.value.totalPesewas != null)
+/** Every stop has its price, and the server would hold it: anything else is a request the host prices first (the same rule submit holds places by) */
+const priced = computed(() => q.value.totalPesewas != null && !q.value.hostPrices)
+/** Why a day with every price is still a request: the group is over its host's own size, or the occasion always is */
+const askWhy = computed(() => (q.value.guests ?? 0) > (q.value.quoteAboveGuests ?? Infinity) ? `Groups over ${q.value.quoteAboveGuests} are priced by your host first, so this is a request` : 'Your host prices this day first, so this is a request')
 const seller = useRuntimeConfig().public.sellerName as string
 const deposit = computed(() => q.value.depositPesewas ?? q.value.totalPesewas)
 const payNowLabel = computed(() => !q.value.balancePesewas ? 'Pay now, in full' : `Pay now (${q.value.policy?.depositPercent ?? 0}%)`)
@@ -270,7 +278,8 @@ async function submit() {
       localStorage.setItem('senchi:last-booking', JSON.stringify({ code: a.code, token: a.token }))
     }
     catch { /* the booking page's own link still works */ }
-    if (a.priceChanged) {
+    // Only a held booking has places and something to pay (#674): a request goes to its page, which says the host prices it
+    if (a.priceChanged && a.status === 'awaiting_payment') {
       state.value = 'changed'
       return
     }
@@ -360,6 +369,7 @@ async function go(a: BookingAnswer) {
           <p class="row mt-1"><span>{{ payNowLabel }}</span><b>{{ cedis(deposit) }}</b></p>
           <p v-if="q.balancePesewas && due" class="row mt-1 text-ds-ink-muted"><span>The rest, by {{ due }}</span><span>{{ cedis(q.balancePesewas) }}</span></p>
         </template>
+        <p v-else-if="q.totalPesewas != null" class="text-sm" data-host-prices>{{ askWhy }}: nothing is held or paid until you agree. At the usual prices it comes to {{ cedis(q.totalPesewas) }}.</p>
         <p v-else class="text-sm">Some of this still needs a price, so this is a request: your host prices it and nothing is paid until you agree. {{ q.pricedTotalPesewas ? `${cedis(q.pricedTotalPesewas)} is priced so far.` : '' }}</p>
       </div>
 
@@ -372,6 +382,7 @@ async function go(a: BookingAnswer) {
             <span><b>{{ applied.code || applied.label }}</b> takes {{ cedis(applied.discountPesewas) }} off.{{ applied.left == null ? '' : applied.left === 1 ? ' The last one at this price.' : ` ${applied.left} left at this price.` }}</span>
             <button v-if="applied.code" ref="removeBtn" type="button" class="link" :disabled="codeBusy" @click="removeCode">Remove</button>
           </p>
+          <p v-if="applied.asks" class="mt-1.5 text-sm">In return: {{ applied.asks }}</p>
           <p v-if="codeNote" class="mt-1.5 text-sm" role="alert">{{ codeNote }}</p>
         </template>
         <button v-else-if="!codeOpen" ref="openBtn" type="button" class="link" @click="openCode">Have an offer code?</button>
@@ -398,7 +409,7 @@ async function go(a: BookingAnswer) {
 
       <form v-else class="mt-5" novalidate @submit.prevent="submit">
         <h3 class="text-lg font-extrabold">Who's booking?</h3>
-        <p class="mt-0.5 text-[0.8125rem] text-ds-ink-muted">For your confirmation. Only your host and I see it.</p>
+        <p class="mt-0.5 text-[0.8125rem] text-ds-ink-muted">For messages about this booking. Only your host and I see it.</p>
         <div class="mt-3 space-y-3">
           <label class="field">Your name<input ref="nameInput" v-model="name" type="text" autocomplete="name" maxlength="80" required></label>
           <label class="field">Phone (WhatsApp)<input v-model="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="024 123 4567"></label>
@@ -416,7 +427,7 @@ async function go(a: BookingAnswer) {
         <p v-if="state === 'offline'" class="mt-3 text-sm" role="alert">No signal, so nothing was booked or paid. <b>Try again</b> sends the same booking, so you can't book twice.</p>
         <p v-if="staff" class="mt-3 rounded-ds-m bg-ds-surface-muted p-2.5 text-[0.8125rem]">Staff test: booking isn't open to guests yet. You can book because you're signed in as a sys-admin.</p>
         <button type="submit" class="btn is-main mt-4 w-full" :disabled="state === 'sending' || state === 'paying' || codeBusy">
-          {{ state === 'sending' ? 'Holding your places…' : state === 'paying' ? 'Opening Paystack…' : state === 'offline' ? 'Try again' : button }}
+          {{ state === 'sending' ? (priced ? 'Holding your places…' : 'Sending your request…') : state === 'paying' ? 'Opening Paystack…' : state === 'offline' ? 'Try again' : button }}
         </button>
         <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. {{ group ? 'I hold your places while you choose how the group pays.' : `I hold your places for ${bookingWords.holdMinutes} minutes.` }}</p>
       </form>

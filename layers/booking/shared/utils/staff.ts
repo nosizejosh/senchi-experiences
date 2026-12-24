@@ -29,7 +29,7 @@ export const STATUS_LABEL: Record<string, { label: string, color: 'neutral' | 'i
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const plusDays = (day: string, n: number) => isoDay(new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000))
 
-/** When Today calls things late or near (System → Bookings, #657): a quote request unanswered `quoteLateHours` is late (the PRD: nothing waits silently); balances show `balanceAheadDays` before they fall due */
+/** When Today calls things late or near (the host's own, else System → Bookings, #657, #674): a quote request unanswered `quoteLateHours` is late (the PRD: nothing waits silently); balances show `balanceAheadDays` before they fall due */
 export interface TodayRules { quoteLateHours: number, balanceAheadDays: number }
 
 export interface TodayLine { label: string, asked: boolean, status: string, partnerDueAt: string | Date | null }
@@ -67,6 +67,10 @@ export interface Today {
   balances: TodayItem[]
   holds: TodayItem[]
   trips: TodayItem[]
+  /** In-stay orders to do, and money to send back for one that couldn't be (#66, D311) */
+  orders: Array<TodayItem & { item: string, owed: boolean, amountPesewas: number }>
+  /** Guests waiting for a person on WhatsApp (#61, D302), added by the route for those who may answer */
+  chats?: TodayItem[]
   /** How many are late across every list */
   late: number
 }
@@ -92,11 +96,11 @@ export const staffCedis = (p: number | null | undefined) => p == null ? '—' : 
  * holds about to lapse, and today's and tomorrow's trips. Each list is
  * soonest first.
  */
-export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRules): Today {
+export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRules, orders: Today['orders'] = []): Today {
   const t = now.getTime()
   const today = isoDay(now)
   const tomorrow = plusDays(today, 1)
-  const out: Today = { partners: [], quoteRequests: [], quotesOut: [], balances: [], holds: [], trips: [], late: 0 }
+  const out: Today = { partners: [], quoteRequests: [], quotesOut: [], balances: [], holds: [], trips: [], orders: [], late: 0 }
   for (const b of bookings) {
     const who = `${b.contactName} · ${b.guests} ${b.guests === 1 ? 'guest' : 'guests'} · ${b.onDate}`
     if (b.status === 'awaiting_partner') {
@@ -128,7 +132,8 @@ export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRule
     }
   }
   for (const list of [out.partners, out.quoteRequests, out.quotesOut, out.balances, out.holds, out.trips]) list.sort((a, b) => a.due.localeCompare(b.due) || a.code.localeCompare(b.code))
-  out.late = [out.partners, out.quoteRequests, out.quotesOut, out.balances].reduce((n, l) => n + l.filter(i => i.late).length, 0)
+  out.orders = [...orders].sort((a, b) => Number(b.owed) - Number(a.owed) || a.due.localeCompare(b.due))
+  out.late = [out.partners, out.quoteRequests, out.quotesOut, out.balances, out.orders].reduce((n, l) => n + l.filter(i => i.late).length, 0)
   return out
 }
 
@@ -141,7 +146,7 @@ export function guestWhatsApp(phone: string | null | undefined, text: string): s
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`
 }
 
-export interface StaffQuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null }
+export interface StaffQuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null, /** A stay's nights by rate (#209) */ nightRates?: Array<{ rate: 'weekday' | 'weekend' | 'peak', nights: number, unitPricePesewas: number }> | null }
 
 /**
  * The quote builder's starting price for each stop, in pesewas: what the

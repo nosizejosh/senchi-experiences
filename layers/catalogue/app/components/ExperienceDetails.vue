@@ -17,11 +17,16 @@ const props = defineProps<{
     trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null } | null
     draft: boolean
     minNights?: number
+    guestPricePesewas?: number | null
+    rates?: StayRates | null
     schedule: { rules: Rule[], closedDates: string[], changedDates?: Array<{ date: string, places: number }> } | null
   }
 }>()
 const e = computed(() => props.experience)
 const today = new Date().toISOString().slice(0, 10)
+/** What each night costs (#209), when weekend or peak nights cost more */
+const rates = computed(() => rateRows(e.value.guestPricePesewas ?? null, e.value.rates, today))
+const peakNights = computed(() => e.value.rates?.peakMinNights && e.value.rates.peakMinNights > (e.value.minNights ?? 1) && e.value.rates.peakDates.some(d => d.to >= today) ? e.value.rates.peakMinNights : null)
 const niceDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** When it runs (#179): days and times always; places only if the partner shows them */
 const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
@@ -46,6 +51,14 @@ const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.saf
 
 <template>
   <div>
+    <!-- Prices by night (#209) -->
+    <section v-if="rates.length" class="mt-6" aria-labelledby="rates-h">
+      <h2 id="rates-h" class="font-heading text-lg mb-2">What a night costs</h2>
+      <ul class="space-y-1 text-sm">
+        <li v-for="r in rates" :key="r.rate"><span class="font-semibold">{{ formatCedis(r.pricePesewas) }}</span> {{ r.rate === 'peak' ? 'on peak dates' : r.rate === 'weekend' ? r.when : r.when.toLowerCase() }}<template v-if="r.dates"> ({{ peakDatesText(r.dates) }})</template></li>
+      </ul>
+      <p v-if="peakNights" class="mt-1 text-sm text-theme-muted">At least {{ peakNights }} nights when you arrive on a peak date.</p>
+    </section>
     <section v-if="e.included.length || e.excluded.length" class="mt-6 grid gap-4 sm:grid-cols-2" aria-label="What the price covers">
       <div v-if="e.included.length">
         <h2 class="font-heading text-lg mb-2">Included</h2>

@@ -3,6 +3,7 @@ import { taxesFor } from '../../../../../shared/utils/tax'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { organization, partnership, product, productSaveDay } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { priceVaries } from '../../../../../shared/utils/stayRates'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
       id: product.id, slug: product.slug, name: product.name, kind: product.kind, status: product.status,
       bookingMode: product.bookingMode, priceBasis: product.priceBasis,
       netRatePesewas: product.netRatePesewas, publicPricePesewas: product.publicPricePesewas, markupPercent: product.markupPercent,
-      guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate,
+      guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, rateIsEstimate: product.rateIsEstimate,
       rateInWriting: product.rateInWriting, termsOnFile: product.termsOnFile, testedOn: product.testedOn,
       needsLicence: product.needsLicence, licenceOnFile: product.licenceOnFile, requiredChecks: product.requiredChecks, supplierId: product.supplierOrganizationId,
       supplierName: organization.name, partnershipId: product.partnershipId, partnershipStatus: partnership.status,
@@ -44,8 +45,9 @@ export default defineEventHandler(async (event) => {
   const today = ghanaToday()
   return {
     canEdit,
-    products: rows.map(({ supplierId, ...r }) => ({
+    products: rows.map(({ supplierId, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...r }) => ({
       ...r,
+      priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
       saves30: savesOf.get(r.id) ?? 0,
       margin: marginPesewas({ rateBasis: r.rateBasis ?? 'net_rate', netRatePesewas: r.netRatePesewas, publicPricePesewas: r.publicPricePesewas, markupPercent: r.markupPercent, commissionPercent: r.commissionPercent }, taxesFor(r.kind, taxSettings), fee),
       blockers: [

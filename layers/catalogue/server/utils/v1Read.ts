@@ -1,11 +1,15 @@
-import { and, asc, eq, gte, lte } from 'drizzle-orm'
+import { and, asc, eq, gte, lte, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
 import { PUBLIC_SLUG } from './catalogue'
+import { stayRatesOf } from '../../shared/utils/stayRates'
+import { stayRateColumns } from './stayRateColumns'
 import { loadGeoRecords } from './geoRecords'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
@@ -89,8 +93,9 @@ export async function v1Availability(raw: unknown) {
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
+    ...stayRateColumns,
     bookingMode: product.bookingMode
-  }).from(product).where(and(eq(product.slug, q.product), eq(product.status, 'published'))).orderBy(asc(product.createdAt)).limit(1)
+  }).from(product).where(and(eq(product.slug, q.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).orderBy(asc(product.createdAt)).limit(1)
   if (!p) throw notFound()
 
   const isStay = p.priceBasis === 'night'
@@ -100,14 +105,18 @@ export async function v1Availability(raw: unknown) {
     db.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id)),
     db.select().from(scheduleException).where(and(eq(scheduleException.productId, p.id), gte(scheduleException.onDate, q.date), lte(scheduleException.onDate, lastDate)))
   ])
+  // A stay's nights already sold, or taken by the rooms sharing its space, read as full (#274)
+  const space = isStay ? await readStaySpace(db, [p.id], q.date, lastDate) : null
   const stop: QuoteStop = {
     product: p.slug,
+    ...(space ? { taken: takenByNight(space, p.id, Array.from({ length: q.days + nights! }, (_, n) => addDaysIso(q.date, n))) } : {}),
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
     guestPricePesewas: p.guestPricePesewas,
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,
+    rates: stayRatesOf(p),
     bookingMode: p.bookingMode,
     rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))

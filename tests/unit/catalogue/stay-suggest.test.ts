@@ -10,6 +10,7 @@ const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.
 const fromSeed = (p: Record<string, any>, own: boolean): StayCandidate => ({
   slug: p.slug,
   name: p.name,
+  partOf: p.partOf ?? null,
   sleeps: p.maxGuests,
   roomsFree: p.rules.length ? Math.max(...p.rules.map((r: { capacityPerSlot: number }) => r.capacityPerSlot)) : Number.POSITIVE_INFINITY,
   pricePesewas: p.guestPricePesewas,
@@ -20,12 +21,15 @@ const fromSeed = (p: Record<string, any>, own: boolean): StayCandidate => ({
 })
 // The hilltop chalets open Friday and Saturday only; on a Saturday they're free
 const all: StayCandidate[] = [...file.lodges.map((l: { product: Record<string, unknown> }) => fromSeed(l.product, false)), ...file.hostUnits.map((u: Record<string, unknown>) => fromSeed(u, true))]
+/** A studio that sleeps two and suits one (#214): the test units had one until the F4 and F5 split (#274) */
+const compact: StayCandidate = { ...all.find(c => c.slug === 'senchi-f5a')!, slug: 'compact-studio', name: 'Compact studio', partOf: null, pricePesewas: 41_100, fit: { suits: ['business-trip', 'lake-day-out'], feel: ['quiet', 'solo'], band: 'light', together: 'senchi-retreat', comfortableFor: 1 } }
+const withCompact = [...all, compact]
 
 describe('suggestStays (#207, D46)', () => {
-  it('suggests the studio to one person on a quiet day trip on a light budget', () => {
+  it('suggests the garden studio to one person on a quiet day trip on a light budget', () => {
     const [top] = suggestStays(all, { occasion: 'lake-day-out', guests: 1, nights: 1, spend: 'light', feel: 'quiet' })
-    expect(top!.picks).toEqual([{ slug: 'senchi-f4-studio', rooms: 1, guests: 1 }])
-    expect(top!.why).toEqual(['Quiet', 'Just right for one', 'The lightest price I have', 'Made for this kind of trip'])
+    expect(top!.picks).toEqual([{ slug: 'senchi-f5a', rooms: 1, guests: 1 }])
+    expect(top!.why).toEqual(['Quiet', 'Sleeps 2', 'The lightest price I have', 'Made for this kind of trip'])
     expect(top!.tight).toBe(false)
   })
 
@@ -41,22 +45,33 @@ describe('suggestStays (#207, D46)', () => {
 
   it('never puts a unit in that nobody needs', () => {
     const keys = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 }, 50).map(o => o.key)
-    expect(keys).not.toContain('senchi-f1+senchi-f2+senchi-f4-studio')
-    expect(keys).toContain('senchi-f1+senchi-f4-family')
+    expect(keys).not.toContain('senchi-f1+senchi-f2+senchi-f5a')
+    expect(keys).toContain('senchi-f1+senchi-f5a')
   })
 
   it('leaves out units already taken that night', () => {
     const taken = all.map(c => c.slug === 'senchi-f1' ? { ...c, roomsFree: 0 } : c)
     const options = suggestStays(taken, { occasion: 'team-day-out', guests: 10, nights: 1 }, 50)
     expect(options.some(o => o.key.includes('senchi-f1'))).toBe(false)
-    // Without F1 the rest sleep exactly 10 only with two in the studio: offered, but tight
+    // Without F1 it takes three units with F5 whole, or four with it split; never F5 beside one of its own parts (#274)
     const rest = options.filter(o => o.key.startsWith('senchi'))
-    expect(rest.map(o => [o.key, o.tight])).toEqual([['senchi-f2+senchi-f3+senchi-f4-family+senchi-f4-studio', true]])
+    expect(rest[0]!.key).toBe('senchi-f2+senchi-f3+senchi-f5')
+    expect(rest.map(o => o.key)).toContain('senchi-f2+senchi-f3+senchi-f5a+senchi-f5b')
   })
 
-  it('a couple asking for romance and a treat gets the garden flat', () => {
+  it('never puts a whole and one of its own parts together (#274, D314)', () => {
+    // Only F5 and its parts, for eight: F5 (6) with F5a (2) would do it if they weren't the same rooms
+    const f5 = all.filter(c => ['senchi-f5', 'senchi-f5a', 'senchi-f5b'].includes(c.slug))
+    expect(suggestStays(f5, { occasion: null, guests: 8, nights: 1 }, 50)).toEqual([])
+    // The two parts do go together
+    expect(suggestStays(f5, { occasion: null, guests: 5, nights: 1 }, 50).map(o => o.key).sort()).toEqual(['senchi-f5', 'senchi-f5a+senchi-f5b'])
+    // Not a rule about names: without the link the pair is offered
+    expect(suggestStays(f5.map(c => ({ ...c, partOf: null })), { occasion: null, guests: 8, nights: 1 }, 50).length).toBeGreaterThan(0)
+  })
+
+  it('a couple asking for romance and a treat gets the garden suite', () => {
     const [top] = suggestStays(all, { occasion: 'romantic-weekend', guests: 2, nights: 2, spend: 'treat' })
-    expect(top!.picks[0]!.slug).toBe('senchi-f4-family')
+    expect(top!.picks[0]!.slug).toBe('senchi-f5')
   })
 
   it('a couple on a middle budget gets a flat for two, cheapest first', () => {
@@ -75,20 +90,21 @@ describe('suggestStays (#207, D46)', () => {
   })
 
   it('returns nothing when nothing sleeps the group', () => {
-    expect(suggestStays(all.filter(c => c.slug === 'senchi-f4-studio'), { occasion: null, guests: 3, nights: 1 })).toEqual([])
+    expect(suggestStays([compact], { occasion: null, guests: 3, nights: 1 })).toEqual([])
   })
 
-  it('lets a couple have the studio, tight, and ranks it below the flats unless they asked for light (#214)', () => {
-    const middle = suggestStays(all, { occasion: 'stay-by-the-volta', guests: 2, nights: 1 }, 50)
-    const studio = middle.find(o => o.key === 'senchi-f4-studio')!
+  it('lets a couple have a studio for one, tight, and ranks it below the flats unless they asked for light (#214)', () => {
+    const middle = suggestStays(withCompact, { occasion: 'stay-by-the-volta', guests: 2, nights: 1 }, 50)
+    const studio = middle.find(o => o.key === 'compact-studio')!
     expect(studio.tight).toBe(true)
     expect(studio.why).toContain('Best for one, tight for two')
-    expect(middle.findIndex(o => o.key === 'senchi-f4-studio')).toBeGreaterThan(middle.findIndex(o => o.key === 'senchi-f2'))
-    const light = suggestStays(all, { occasion: 'stay-by-the-volta', guests: 2, nights: 1, spend: 'light' })
-    expect(light[0]!.key).toBe('senchi-f4-studio')
+    expect(middle.findIndex(o => o.key === 'compact-studio')).toBeGreaterThan(middle.findIndex(o => o.key === 'senchi-f2'))
+    const light = suggestStays(withCompact.filter(c => c.slug !== 'senchi-f5a'), { occasion: 'stay-by-the-volta', guests: 2, nights: 1, spend: 'light' })
+    expect(light[0]!.key).toBe('compact-studio')
     expect(light[0]!.why).toEqual(['Best for one, tight for two', 'The lightest price I have'])
     // No spend: a couple on a day trip is offered a flat for two first, not the studio
-    expect(suggestStays(all, { occasion: 'lake-day-out', guests: 2, nights: 1 })[0]!.key).toBe('senchi-f2')
+    const small = [compact, ...all.filter(c => c.slug !== 'senchi-f5a')]
+    expect(suggestStays(small, { occasion: 'lake-day-out', guests: 2, nights: 1 })[0]!.key).toBe('senchi-f2')
   })
 
   it('leaves out a stay that takes more nights than the trip has (#215)', () => {
@@ -177,10 +193,11 @@ describe('tunable weights (#216)', () => {
     expect('stray' in w).toBe(false)
   })
 
-  it('a weight changes the ranking: with no penalty for tight, a couple on a day trip gets the studio', () => {
+  it('a weight changes the ranking: with no penalty for tight, a studio for one moves up for a couple', () => {
     const ask = { occasion: 'lake-day-out', guests: 2, nights: 1 }
-    expect(suggestStays(all, ask)[0]!.key).toBe('senchi-f2')
-    expect(suggestStays(all, ask, 5, mergeWeights({ tight: 0 }))[0]!.key).toBe('senchi-f4-studio')
+    const small = [compact, ...all.filter(c => c.slug !== 'senchi-f5a')]
+    expect(suggestStays(small, ask)[0]!.key).toBe('senchi-f2')
+    expect(suggestStays(small, ask, 5, mergeWeights({ tight: 0 }))[0]!.key).toBe('compact-studio')
   })
 
   it('every option says where its points came from, and they add up', () => {

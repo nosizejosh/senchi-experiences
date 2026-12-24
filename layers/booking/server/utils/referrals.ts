@@ -215,7 +215,7 @@ async function recordAffiliateEarnings() {
     // The affiliate's terms: the booking's own, or nested under a friend's code on the same booking
     const terms = d.code_terms?.kind === 'affiliate' ? d.code_terms : d.code_terms?.affiliate
     if (d.net_in <= 0 || !terms?.shareKind || terms.shareValue == null) continue
-    const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.status, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, status: string, kind: string | null }>
+    const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.net_pesewas, l.status, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, net_pesewas: number | null, status: string, kind: string | null }>
     // The taxes in each stop's own price, under the booking's terms (#549, D215): they are never ours to keep
     const taxTerms = bookingTaxTerms(d.tax_terms)
     // Shared out the way the booking's own taxes were: money off first, then each stop by its kind
@@ -223,7 +223,7 @@ async function recordAffiliateEarnings() {
     const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
     // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold
     const taxed = taxesLessCardPart(lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0), Number(d.card_taxed), Number(d.total_pesewas ?? 0))
-    const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in), feeRate(await rulesNow(PAYSTACK_RULES)))
+    const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, netPesewas: l.net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in), feeRate(await rulesNow(PAYSTACK_RULES)))
     const margin = parts.marginPesewas
     const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
     const [row] = await db.insert(affiliateEarning).values({ affiliateId: d.affiliate_id, bookingId: d.id, bookingCode: d.code, onDate: d.on_date, marginPesewas: margin, marginParts: parts, amountPesewas: amount })
@@ -391,7 +391,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
 export async function listOfferCodes() {
   const rows = (await getAdminDB().execute(sql`
     select c.*, (select count(*)::int from booking b where b.promo_code = c.code and b.status not in ('expired', 'requested')) as used
-    from promo_code c where c.kind = 'offer' order by c.created_at`)).rows as Array<Record<string, unknown>>
+    from promo_code c where c.kind = 'offer' and not c.founding order by c.created_at`)).rows as Array<Record<string, unknown>>
   return rows.map(r => ({
     code: r.code as string, label: r.label as string, amounts: r.amounts as Record<string, number>, minSpend: r.min_spend as Record<string, number>,
     maxUses: r.max_uses as number, startsOn: r.starts_on ? String(r.starts_on).slice(0, 10) : null, endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
@@ -413,7 +413,7 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
     if (opts.create && before) throw new BookingError(409, 'That code is taken.')
-    if (!opts.create && (!before || before.kind !== 'offer')) throw new BookingError(404, 'Offer code not found')
+    if (!opts.create && (!before || before.kind !== 'offer' || before.founding)) throw new BookingError(404, 'Offer code not found')
     const values = { label: input.label.trim(), amounts: input.amounts, minSpend: input.minSpend, maxUses: input.maxUses, startsOn: input.startsOn, endsOn: input.endsOn, active: input.active, editedAt: new Date() }
     if (before) await tx.update(promoCode).set(values).where(eq(promoCode.code, code))
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })

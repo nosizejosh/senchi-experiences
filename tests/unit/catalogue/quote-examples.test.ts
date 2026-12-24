@@ -26,7 +26,8 @@ function product(slug: string): QuoteStop {
     return { product: slug, label: p.name, priceBasis: p.priceBasis, guestPricePesewas: guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: p.netRatePesewas, publicPricePesewas: null, markupPercent: 15 }), minGuests: 1, maxGuests: p.maxGuests ?? null, bookingMode: p.bookingMode, rules: [], exceptions: [] }
   }
   const u = units.find((x: { slug: string }) => x.slug === slug)
-  return { product: slug, label: u.name, priceBasis: 'night', guestPricePesewas: guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: u.netRatePesewas, publicPricePesewas: null, markupPercent: u.markupPercent }), minGuests: 1, maxGuests: u.maxGuests, bookingMode: u.bookingMode, rules: everyDay, exceptions: [] }
+  return { product: slug, label: u.name, priceBasis: 'night', guestPricePesewas: guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: u.netRatePesewas, publicPricePesewas: null, markupPercent: u.markupPercent }), minGuests: 1, maxGuests: u.maxGuests, bookingMode: u.bookingMode, rules: everyDay, exceptions: [],
+    rates: u.rates ? { weekendNights: u.rates.weekendNights, weekendPricePesewas: u.rates.weekendGuestPricePesewas, peakPricePesewas: u.rates.peakGuestPricePesewas, peakDates: u.rates.peakDates, peakMinNights: null } : null }
 }
 const SAT = '2027-03-13'
 const quote = (stops: QuoteStop[], o: Omit<QuoteInput, 'depositPercent' | 'balanceDaysBefore'> & { policy: string }) => {
@@ -81,14 +82,14 @@ describe('the ten worked examples (#32)', () => {
       lines: ['Island cruise on the Volta: 12 people × 41100 = 493200'], total: 493200, perPerson: 41100, deposit: 246600, balance: 246600, due: '2027-03-06'
     })
   })
-  it('8. A stay by the Volta, F2 for 2, 2 nights from Friday: 30% now', () => {
+  it('8. A stay by the Volta, F2 for 2, 2 nights from Friday, both weekend nights (#209): 30% now', () => {
     expect(summary(quote([product('senchi-f2')], { date: '2027-03-12', guests: 2, nights: 2, policy: 'standard', today: '2027-01-15' }))).toEqual({
-      lines: ['F2, a flat for two: 1 room × 2 nights × 70400 = 140800'], total: 140800, perPerson: 70400, deposit: 42240, balance: 98560, due: '2027-03-05'
+      lines: ['F2, a flat for two: 1 room × 2 nights × 88000 = 176000'], total: 176000, perPerson: 88000, deposit: 52800, balance: 123200, due: '2027-03-05'
     })
   })
   it('9. F1 and F2 put together for 10, 1 night, with dinner for everyone', () => {
     expect(summary(quote([{ ...product('senchi-f1'), guests: 8 }, { ...product('senchi-f2'), guests: 2 }, product('afrikiko-riverside-dinner')], { date: SAT, guests: 10, nights: 1, policy: 'standard', today: '2027-01-15' }))).toEqual({
-      lines: ['F1, the big flat: 1 room × 1 night × 187700 = 187700', 'F2, a flat for two: 1 room × 1 night × 70400 = 70400', 'Riverside dinner: 10 people × 58700 = 587000'], total: 845100, perPerson: 84510, deposit: 253530, balance: 591570, due: '2027-03-06'
+      lines: ['F1, the big flat: 1 room × 1 night × 187700 = 187700', 'F2, a flat for two: 1 room × 1 night × 88000 = 88000', 'Riverside dinner: 10 people × 58700 = 587000'], total: 862700, perPerson: 86270, deposit: 258810, balance: 603890, due: '2027-03-06'
     })
   })
   it('10. Funeral weekend, F1 for 8, 2 nights from Friday, booked the Tuesday before: the balance is due Wednesday, so 50% now', () => {

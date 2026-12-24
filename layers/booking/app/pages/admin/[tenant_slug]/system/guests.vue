@@ -110,10 +110,11 @@ async function exportCopy() {
 
 // The monthly retention job (#433, D134): what it would forget now, counts only
 const retention = ref<{ cutoff: string, months: number, forgotten: number } | null>(null)
-onMounted(async () => {
+async function countRetention() {
   try { retention.value = await $fetch('/api/admin/guests/retention') }
   catch { /* the line just doesn't show */ }
-})
+}
+onMounted(countRetention)
 
 const confirming = ref(false)
 // Other numbers and emails on the bookings and sign-ups just forgotten: search them too
@@ -149,7 +150,7 @@ async function forget() {
         When a guest asks what we hold about them, or asks to be forgotten. Search each phone number and email they booked or signed up with. Forgetting clears their name, phone and email from what that search finds, and keeps the bookings, payments and partner records without them.
       </p>
       <p v-if="retention" class="max-w-3xl text-sm text-muted">
-        Kept for {{ retention.months }} months: on the 1st of each month, guests whose last trip and last sign-up were before {{ retention.cutoff }} are forgotten the same way, unless they booked or signed up again. {{ retention.forgotten ? `${retention.forgotten} ${retention.forgotten === 1 ? 'guest is' : 'guests are'} that old now.` : 'Nobody is that old yet.' }}
+        Kept for {{ retention.months }} months: on the 1st of each month, guests whose last trip and last sign-up were before {{ retention.cutoff }} are forgotten the same way, unless they booked or signed up again. What was given before the months last changed keeps the months it was given under. {{ retention.forgotten ? `${retention.forgotten} ${retention.forgotten === 1 ? 'guest is' : 'guests are'} that old now.` : 'Nobody is that old yet.' }}
       </p>
     </div>
 
@@ -259,6 +260,9 @@ async function forget() {
         </ul>
       </template>
     </section>
+
+    <!-- How long everything is kept (#664, D282) -->
+    <AdminRuleSettings group="retention" @saved="countRetention" />
 
     <UModal :open="!!toDestroy" title="Destroy this file for good?" description="This can't be undone." @update:open="v => { if (!v) toDestroy = null }">
       <template #body>

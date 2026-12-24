@@ -3,6 +3,7 @@ import { member, session as sessionTable, tester, user as userTable } from '~~/s
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 
 export class RemoveUserError extends Error {
   constructor(public statusCode: number, message: string, public reason: string) {
@@ -36,6 +37,7 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   // lock, so two people deleting each other at once can't both pass (#510).
   let memberships = 0
   let tokens: string[] = []
+  let photo: string | null = null
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('user.remove'))`)
     const [isTester] = await tx.select({ id: tester.id }).from(tester).where(eq(tester.userId, u.id)).limit(1)
@@ -53,7 +55,8 @@ export async function removeUserAccount(by: string, input: { userId: string, con
     memberships = m?.n ?? 0
     tokens = (await tx.select({ token: sessionTable.token }).from(sessionTable).where(eq(sessionTable.userId, u.id))).map(r => r.token)
     try {
-      await tx.delete(userTable).where(eq(userTable.id, u.id))
+      // The photo as it is now: one changed a moment ago goes too (#501)
+      photo = (await tx.delete(userTable).where(eq(userTable.id, u.id)).returning({ image: userTable.image }))[0]?.image ?? null
     }
     catch (err) {
       const code = (err as { code?: string, cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code
@@ -64,6 +67,8 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   })
   if (outcome) throw await refuse(outcome.status, outcome.message, outcome.reason)
 
+  // Their profile photo goes with them (#501)
+  await deleteStaffPhoto(u.id, photo)
   // Sessions live in the cache too (secondaryStorage); drop theirs so a signed-in tab stops at once
   for (const t of tokens) await cacheClient.delete(t).catch(() => {})
   await cacheClient.delete(`active-sessions-${u.id}`).catch(() => {})

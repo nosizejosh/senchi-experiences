@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
 /**
  * A partner's public page, /partners/<slug> (#26): who they are and what
  * they run for our guests. Shown once they have a published product; a
  * sys-admin can preview it with ?preview=1. No contact or payout details.
  */
-definePageMeta({ layout: 'guest', auth: false })
+definePageMeta({ layout: 'guest', auth: false, middleware: ['host-brand'] })
 
 interface PartnerPage {
   name: string
@@ -13,7 +14,7 @@ interface PartnerPage {
   draft: boolean
   /** Checks in date (#136): the guest sentence, until when, who issues it */
   checks?: { kind: string, line: string, until: string, issuer: string | null }[]
-  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceBasis: string, draft: boolean }[]
+  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, draft: boolean }[]
 }
 
 
@@ -23,7 +24,9 @@ const preview = computed(() => route.query.preview === '1')
 const { data: p, error } = await useFetch<PartnerPage>(() => `/api/partners/${route.params.slug}`, { query: computed(() => (preview.value ? { preview: '1' } : {})) })
 if (error.value || !p.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
-useThemeSkin(null)
+// A host's own page takes its brand with the add-on on (#142, D304)
+const brand = useHostBrand()
+useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens, extra: brandStyle(brand.value.tokens) } : null))
 useSeoMeta({
   title: () => `${p.value!.name} · ${appName}`,
   description: () => `${p.value!.name} at Senchi and the Volta: what they run for our guests.`,
@@ -62,7 +65,7 @@ useHead(() => ({
             <span v-if="x.draft" class="ml-1 rounded-ds-m border border-ds-line px-1.5 text-xs font-semibold text-ds-ink">Draft</span>
           </span>
           <span class="text-sm text-theme-muted shrink-0">
-            {{ formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}
+            {{ x.priceFrom ? unitPriceWords(x) : formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}
           </span>
         </NuxtLink>
       </li>

@@ -16,7 +16,7 @@ describe('pwa-options (#33, D50)', () => {
     for (const p of ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2']) expect(nav(p), p).toBe(true)
   })
   it('never keeps the back office, sign-in, accounts, the API or a draft preview', () => {
-    for (const p of ['/admin', '/admin/senchi/catalogue', '/signin', '/signup', '/logout', '/forgot-password', '/reset-password', '/accept-invitation', '/pricing', '/upgrade', '/403', '/api/auth/session', '/experiences/x?preview=1']) expect(nav(p), p).toBe(false)
+    for (const p of ['/admin', '/admin/senchi/catalogue', '/host/senchi', '/signin', '/signup', '/logout', '/forgot-password', '/reset-password', '/accept-invitation', '/pricing', '/upgrade', '/403', '/api/auth/session', '/experiences/x?preview=1']) expect(nav(p), p).toBe(false)
     expect(nav('/', false)).toBe(false)
   })
   it('keeps the public catalogue but never prices, plans or anything signed in', () => {
@@ -80,7 +80,7 @@ describe('pwa-options (#33, D50)', () => {
     expect(nav('/offline.htm')).toBe(false)
     expect(nav('/offline.htm?x=1')).toBe(false)
     // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
-    for (const r of rules.filter(r => r.options.cacheName !== 'senchi-pages')) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
   })
   it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
     const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')

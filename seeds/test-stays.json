@@ -1,5 +1,5 @@
 {
-  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts. Each stay has two to five stock photos for the listing grid (#228); the seed adds the later ones to a test stay that still has only its earlier photos from this file.",
+  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts. Each stay has two to five stock photos for the listing grid (#228); the seed adds the later ones to a test stay that still has only its earlier photos from this file. walks (#128): a made-up guide with a published walk and its treasure trail, so the trail can be tried (Practise where you are works anywhere).",
   "stockUntil": "2027-02-08",
   "lodges": [
     {
@@ -124,7 +124,8 @@
       }
     }
   ],
-  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. Rates are the brief's (GH₵600 a night per flat, Sun–Thu) or estimates where the brief has none (F1, F4); all are marked estimates. F4 follows Layout 3 of the split study: a two-bedroom family unit and a studio.",
+  "hostUnitsUntil": "2028-01-01",
+  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. They stay until hostUnitsUntil: Senchi's flats are test listings until 2028 (Josh, 24 December 2026), so everything is proven on them. F2 and F3 have the brief's rates (net GH₵600 Sunday to Thursday, GH₵750 Friday and Saturday, GH₵950 peak, #209); peak dates are the launch playbook's (15 December to 5 January, Easter), without this Christmas. F4, F5a and F5b carry the same rates, the brief's for any flat that sleeps two; F5 whole is an estimate a little under the two studios together (GH₵1,050, 1,300 and 1,650), and F1 has one rate, until Finance sets theirs; all are marked estimates. F4 and F5 follow the unit descriptions and D63 (#274): F5 sells whole or as its parts F5a and F5b (partOf).",
   "hostUnits": [
     {
       "slug": "senchi-f1",
@@ -154,6 +155,15 @@
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
       "minGuests": 1, "maxGuests": 2,
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
@@ -173,6 +183,15 @@
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
       "minGuests": 1, "maxGuests": 2,
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
@@ -184,44 +203,117 @@
       ]
     },
     {
-      "slug": "senchi-f4-family",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
-      "name": "F4, the garden flat",
-      "description": "Two bedrooms, the big kitchen, the deck and the private water garden: a family of four. Test listing; opens 2028.",
-      "fit": { "suits": ["romantic-weekend", "honeymoon", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat" },
+      "slug": "senchi-f4",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F4, a quiet flat for two",
+      "description": "One open room for two at the quiet end of the garden, with its own door off the walkway and the bed in an alcove away from it. It has no porch. Test listing; opens 2028.",
+      "fit": {"suits": ["romantic-weekend", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat"},
       "priceBasis": "night", "bookingMode": "instant",
-      "netRatePesewas": 100000, "markupPercent": 15, "guestPricePesewas": 117300,
-      "minGuests": 1, "maxGuests": 4,
-      "included": ["Private water garden", "Deck", "Kitchen", "Wi-Fi", "Parking"],
-      "excluded": ["Breakfast (add it)", "Dinner"],
-      "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          {"from": "2027-03-26", "to": "2027-03-28", "name": "Easter"},
+          {"from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year"},
+          {"from": "2028-04-14", "to": "2028-04-16", "name": "Easter"}
+        ]
+      },
+      "minGuests": 1, "maxGuests": 2,
+      "included": ["A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Breakfast (add it)", "Dinner"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
       "photos": [
-        { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+        {"src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"}
       ]
     },
     {
-      "slug": "senchi-f4-studio",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
-      "name": "Compact studio",
-      "description": "A small studio with its own door, a double bed, a shower room and a tea counter: best for one, tight for two. Test listing; opens 2028.",
-      "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat", "comfortableFor": 1 },
+      "slug": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5, the garden suite",
+      "description": "Two bedrooms at opposite ends, each with its own washroom, and two living rooms between them: one opens onto a private porch and the water garden, the other onto the deck. Four sleep in beds; a sofa bed makes six, with meals from the house. Test listing; opens 2028.",
+      "fit": {"suits": ["honeymoon", "romantic-weekend", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat", "comfortableFor": 4},
       "priceBasis": "night", "bookingMode": "instant",
-      "netRatePesewas": 35000, "markupPercent": 15, "guestPricePesewas": 41100,
-      "minGuests": 1, "maxGuests": 2,
-      "included": ["Shower room", "Tea counter", "Wi-Fi", "Parking"],
-      "excluded": ["Breakfast (add it)", "A kitchen"],
-      "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
+      "netRatePesewas": 105000, "markupPercent": 15, "guestPricePesewas": 123200,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 130000, "weekendGuestPricePesewas": 152500,
+        "peakRatePesewas": 165000, "peakGuestPricePesewas": 193600,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 6,
+      "included": ["The porch and the deck to yourselves", "Two washrooms", "Two kitchenettes with two-burner hobs", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Meals (add them; for five or six they come from the house)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
       "photos": [
-        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" }
+        {"src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)"}
+      ]
+    },
+    {
+      "slug": "senchi-f5a",
+      "partOf": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5a, the garden studio",
+      "description": "One room for two behind an 8 ft wall of glass that slides away onto its own porch, with its own gate from the water garden. Guests in the other studio may use the water garden too. Test listing; opens 2028.",
+      "fit": {"suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat"},
+      "priceBasis": "night", "bookingMode": "instant",
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 2,
+      "included": ["A private porch", "A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "The water garden to yourself (it is shared)", "Breakfast (add it)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
+      "photos": [
+        {"src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)"}
+      ]
+    },
+    {
+      "slug": "senchi-f5b",
+      "partOf": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5b, the deck studio",
+      "description": "A bedroom with its own door and a living room that opens onto the 23 ft deck. Best for two; a sofa bed makes four. Test listing; opens 2028.",
+      "fit": {"suits": ["wellness-reset", "business-trip", "graduation", "stay-by-the-volta"], "feel": ["quiet", "work"], "band": "middle", "together": "senchi-retreat", "comfortableFor": 2},
+      "priceBasis": "night", "bookingMode": "instant",
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 4,
+      "included": ["The deck", "A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Breakfast (add it)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
+      "photos": [
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)"}
       ]
     }
   ],
-  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
+  "retiredUnitsComment": "The two test units the F4 and F5 split replaced (#274, D63, D314): taken off sale once, in the run that adds the new ones; their bookings stay.",
+  "retiredUnits": ["senchi-f4-family", "senchi-f4-studio"],
+  "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D298), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
     {
       "slug": "test-airport-cars",
@@ -246,7 +338,367 @@
         "included": ["Meet and greet at arrivals", "Bottled water", "Up to 90 minutes' wait for a late flight"],
         "excluded": ["Tolls on another route"],
         "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
+      },
+      "dropoff": {
+        "slug": "test-kotoka-dropoff",
+        "name": "Senchi to Kotoka departures",
+        "description": "A driver takes you from Senchi to Kotoka in time for your flight home. Test data.",
+        "priceBasis": "car",
+        "bookingMode": "instant",
+        "netRatePesewas": 120000,
+        "markupPercent": 15,
+        "guestPricePesewas": 140800,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "bagsPerCar": 4,
+        "childSeats": 1,
+        "dropoffLeadMinutes": 180,
+        "meetingPoint": "Where you're staying, or your last stop",
+        "place": { "lat": 5.6052, "lng": -0.1668, "note": "Kotoka airport" },
+        "included": ["Help with bags", "Bottled water"],
+        "excluded": ["Tolls on another route"],
+        "rules": [{ "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": [], "capacityPerSlot": 10 }]
       }
     }
-  ]
+  ],
+  "walks": [
+    {
+      "slug": "test-gorge-guides",
+      "name": "Test guide: Gorge Walks",
+      "partnerType": "other",
+      "product": {
+        "slug": "test-gorge-walk",
+        "name": "Guided gorge walk",
+        "description": "A guide walks you up through the hills, with stories and viewpoints hidden along the way. Test data.",
+        "priceBasis": "per_person",
+        "bookingMode": "on_request",
+        "netRatePesewas": 20000,
+        "markupPercent": 15,
+        "guestPricePesewas": 23500,
+        "minGuests": 1,
+        "maxGuests": 12,
+        "durationMinutes": 150,
+        "meetingPoint": "Atimpoku, by the bridge",
+        "place": { "lat": 6.24, "lng": 0.095, "note": "Made up for the test walk, in the hills east of Atimpoku" },
+        "included": ["A local guide", "Drinking water"],
+        "excluded": ["Lunch", "Transport to the start"],
+        "rules": [{"daysOfWeek": [0, 6], "startTimes": ["07:30"], "capacityPerSlot": 12}],
+        "photos": [
+          {
+            "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5",
+            "alt": "An empty road running through green bush",
+            "credit": "Yoel Winkler on Unsplash (stock photo)"
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+            "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+            "credit": "Ato Aikins on Unsplash (stock photo)"
+          }
+        ],
+        "trail": {
+          "mode": "walk",
+          "title": "Find what the gorge is hiding",
+          "intro": "Ten stories and viewpoints are pinned along this walk. This is a test trail: the places and the words are made up until the guide writes the real ones.",
+          "treasures": [
+            {
+              "id": "test00",
+              "kind": "viewpoint",
+              "name": "The first lookout",
+              "hint": "A gap in the trees",
+              "story": "Test viewpoint. The guide will say what you can see from here, and which way is Akosombo.",
+              "lat": 6.240507,
+              "lng": 0.095186,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5",
+                "alt": "An empty road running through green bush",
+                "credit": "Yoel Winkler on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test01",
+              "kind": "story",
+              "name": "Why the path bends here",
+              "hint": "Look down at the path",
+              "story": "Test story. The guide will tell why the path turns at this point and who made it.",
+              "lat": 6.240971,
+              "lng": 0.095853,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test02",
+              "kind": "history",
+              "name": "The old lookout",
+              "hint": "Something old, on your left",
+              "story": "Test history. A few true lines, checked with the community, about who used to keep watch here.",
+              "lat": 6.241782,
+              "lng": 0.096423,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test03",
+              "kind": "story",
+              "name": "Listen for this one",
+              "hint": "Stop and be quiet",
+              "story": "Test story. The guide will name the birds you are most likely to hear at this spot.",
+              "lat": 6.241914,
+              "lng": 0.097181,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test04",
+              "kind": "story",
+              "name": "By the water",
+              "hint": "Water ahead",
+              "story": "Test story by the water. The camera stays off near here; this one opens as a card.",
+              "lat": 6.241727,
+              "lng": 0.09825,
+              "byWater": true,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test05",
+              "kind": "viewpoint",
+              "name": "The long view",
+              "hint": "Climb a little further",
+              "story": "Test viewpoint. The widest view on the walk, best before ten in the morning.",
+              "lat": 6.242568,
+              "lng": 0.098399,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+                "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+                "credit": "Ato Aikins on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test06",
+              "kind": "history",
+              "name": "Names on the hills",
+              "hint": "Two hills, side by side",
+              "story": "Test history. The names of the hills in front of you, and what they mean.",
+              "lat": 6.243581,
+              "lng": 0.097811,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test07",
+              "kind": "story",
+              "name": "The tree that stayed",
+              "hint": "The biggest trunk",
+              "story": "Test story. What this tree is called here, and what it is used for.",
+              "lat": 6.24427,
+              "lng": 0.098393,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            },
+            {
+              "id": "test08",
+              "kind": "offer",
+              "name": "Lunch with a view",
+              "hint": "Something to eat",
+              "story": "Test offer. Show this to the guide for a cold drink with your lunch. Between noon and three.",
+              "lat": 6.244547,
+              "lng": 0.099158,
+              "byWater": false,
+              "opens": "12:00",
+              "closes": "15:00",
+              "photo": {
+                "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+                "alt": "Restaurant tables set beside a flowing river",
+                "credit": "Nadzeya Matskevich on Unsplash (stock photo)"
+              },
+              "audio": null
+            },
+            {
+              "id": "test09",
+              "kind": "viewpoint",
+              "name": "The way home",
+              "hint": "Look back",
+              "story": "Test viewpoint. Look back along the walk you have just done.",
+              "lat": 6.243955,
+              "lng": 0.098941,
+              "byWater": false,
+              "opens": null,
+              "closes": null,
+              "photo": null,
+              "audio": null
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "inStayComment": "What guests order from the QR card in a Senchi flat (#66, D309), as test items on the in-stay menu only, so no public page, plan or API shows them. Prices are the brief's add-ons (breakfast GH₵150 a person, chef dinner GH₵250 a person, celebration set-up from GH₵1,200, Accra transfer GH₵1,200 a car), marked estimates; notice and times are placeholders until the host is chosen. The flats named here get a card.",
+  "inStay": {
+    "units": [
+      {
+        "product": "senchi-f2",
+        "label": "F2"
+      },
+      {
+        "product": "senchi-f3",
+        "label": "F3"
+      }
+    ],
+    "menu": [
+      {
+        "slug": "in-flat-breakfast",
+        "kind": "meal",
+        "name": "Breakfast",
+        "description": "Brought to your porch: eggs, bread, fruit and tea or coffee.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 14700,
+        "markupPercent": 0,
+        "guestPricePesewas": 15000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "07:30",
+              "08:30",
+              "09:30"
+            ],
+            "capacityPerSlot": 8
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-chef-dinner",
+        "kind": "meal",
+        "name": "Chef dinner in your flat",
+        "description": "Cooked for you in your own kitchen.",
+        "priceBasis": "per_person",
+        "netRatePesewas": 24500,
+        "markupPercent": 0,
+        "guestPricePesewas": 25000,
+        "noticeHours": 4,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "18:30",
+              "19:00",
+              "19:30"
+            ],
+            "capacityPerSlot": 4
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-celebration",
+        "kind": "add_on",
+        "name": "Celebration set-up",
+        "description": "Flowers, candles and a cake on the table.",
+        "priceBasis": "group",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 6,
+        "minGuests": 1,
+        "maxGuests": null,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "17:00",
+              "20:00"
+            ],
+            "capacityPerSlot": 1
+          }
+        ]
+      },
+      {
+        "slug": "in-flat-car-to-accra",
+        "kind": "transfer",
+        "name": "Car back to Accra",
+        "description": "A car for up to 4, at the time you choose.",
+        "priceBasis": "car",
+        "netRatePesewas": 117600,
+        "markupPercent": 0,
+        "guestPricePesewas": 120000,
+        "noticeHours": 12,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "rules": [
+          {
+            "daysOfWeek": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "startTimes": [
+              "08:00",
+              "10:00",
+              "12:00",
+              "14:00",
+              "16:00"
+            ],
+            "capacityPerSlot": 2
+          }
+        ]
+      }
+    ]
+  }
 }

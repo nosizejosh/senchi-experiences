@@ -1,7 +1,9 @@
-import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
-import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
+import { and, asc, eq, gte, isNull, lte, or, ne } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
+import { priceVaries, stayRatesOf } from '../../../shared/utils/stayRates'
+import { stayRateColumns } from '../../utils/stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
 
@@ -32,6 +34,8 @@ export default defineEventHandler(async (event) => {
       included: product.included,
       excluded: product.excluded,
       photos: product.photos,
+      scenes: product.scenes,
+      trail: trail.live,
       meetingPoint: product.meetingPoint,
       lat: product.lat,
       lng: product.lng,
@@ -39,6 +43,7 @@ export default defineEventHandler(async (event) => {
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
       minNights: product.minNights,
+      ...stayRateColumns,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
       showPlaces: product.showPlaces,
@@ -57,12 +62,13 @@ export default defineEventHandler(async (event) => {
     .from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
-    .where(preview ? eq(product.slug, slug) : and(eq(product.slug, slug), eq(product.status, 'published')))
+    .leftJoin(trail, eq(trail.productId, product.id))
+    .where(preview ? eq(product.slug, slug) : and(eq(product.slug, slug), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.createdAt))
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, trail: trailLive, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
   const today = new Date().toISOString().slice(0, 10)
@@ -77,7 +83,13 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each
+    priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
+    rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),
     photos: rest.photos ?? [],
+    // Look around before booking (#137), and its published treasure trail (#128): how many, never what they are
+    scenes: rest.scenes ?? [],
+    trail: trailLive ? { title: String(trailLive.title ?? ''), count: (trailLive.treasures as unknown[] | undefined)?.length ?? 0, boat: trailLive.mode === 'boat' } : null,
     // Who runs this (#194): only facts on file, worked out here
     trust: trustFacts({ testedOn, needsLicence, requiredChecks, checks: (await keptChecks(hostId, [supplierId])).get(supplierId) ?? [], kind: rest.kind, partnerType: rest.partnerType }, today),
     draft: status !== 'published',

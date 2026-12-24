@@ -1,0 +1,76 @@
+/* Senchi Experiences design system, dark: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */
+
+html.dark[data-mode="backoffice"] {
+  --ds-surface: #141416;
+  --ds-surface-raised: #1d1d20;
+  --ds-surface-muted: #27272b;
+  --ds-surface-tint: #25211c;
+  --ds-ink: #ececec;
+  --ds-ink-muted: #a6aab0;
+  --ds-line: #33333a;
+  --ds-line-strong: #747881;
+  --ds-primary: #f28d66;
+  --ds-primary-hover: #f7a888;
+  --ds-on-primary: #141414;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #4fc6c2;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #f2839d;
+  --ds-calm: #12302f;
+  --ds-focus: #86b7f7;
+  --ds-success: #63cf90;
+  --ds-warning: #e9b04c;
+  --ds-danger: #ff8f86;
+}
+html.dark[data-mode="partner"] {
+  --ds-surface: #0f1515;
+  --ds-surface-raised: #162020;
+  --ds-surface-muted: #1f2a2a;
+  --ds-surface-tint: #132827;
+  --ds-ink: #ececec;
+  --ds-ink-muted: #9fafb1;
+  --ds-line: #2a3939;
+  --ds-line-strong: #66787a;
+  --ds-primary: #4fc6c2;
+  --ds-primary-hover: #79d7d4;
+  --ds-on-primary: #141414;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #4fc6c2;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #f2839d;
+  --ds-calm: #12302f;
+  --ds-focus: #86b7f7;
+  --ds-success: #63cf90;
+  --ds-warning: #e9b04c;
+  --ds-danger: #ff8f86;
+}
+
+/* A theme preview shows what guests see, and guest pages are light */
+html.dark[data-mode] .theme-scope {
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-muted: #f7f7f7;
+  --ds-surface-tint: #fcefe2;
+  --ds-ink: #222222;
+  --ds-ink-muted: #6a6a6a;
+  --ds-line: #ebebeb;
+  --ds-line-strong: #8c8c8c;
+  --ds-primary: #c8481a;
+  --ds-primary-hover: #b23f15;
+  --ds-on-primary: #ffffff;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #0b7a78;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #c23a5a;
+  --ds-calm: #e4f6f5;
+  --ds-focus: #1f5fad;
+  --ds-success: #197044;
+  --ds-warning: #865700;
+  --ds-danger: #b42318;
+}

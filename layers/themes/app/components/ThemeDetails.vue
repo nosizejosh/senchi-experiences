@@ -15,6 +15,8 @@ interface BundleItem {
   partnerSlug: string | null
   guestPricePesewas: number | null
   priceBasis: string | null
+  /** A stay whose weekend or peak nights cost more (#209) */
+  priceFrom?: boolean
   durationMinutes: number | null
   photo?: { src: string, alt: string, credit?: string } | null
   /** Facts on file about who runs it, worked out on the server (#136) */
@@ -37,12 +39,7 @@ const bookingWords = useBookingWords()
 const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
 const faqs = computed(() => t.value.content.faqs ?? [])
 const total = computed(() => perPersonTotal(t.value.bundle))
-const stopPrice = (i: BundleItem) => {
-  const p = formatCedis(i.guestPricePesewas)
-  if (!p) return null
-  const basis = i.priceBasis ? priceBasisLabel(i.priceBasis) : ''
-  return basis ? `${p} ${basis}` : p
-}
+const stopPrice = (i: BundleItem) => unitPriceWords(i)
 const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 
 // Explain only the booking paths this trip uses
@@ -68,14 +65,7 @@ const safetyAt = computed(() => {
   return at
 })
 
-const groupLine = computed(() => {
-  const g = t.value.groupSize
-  if (!g) return null
-  const range = g.min === g.max ? `${g.min}` : `${g.min} to ${g.max}`
-  const people = g.max === 1 ? 'person' : 'people'
-  const above = g.aboveMaxBy === 'quote' ? `; more than ${g.max} by quote` : g.aboveMaxBy === 'on_request' ? `; more than ${g.max} on request` : ''
-  return `${range} ${people}${above}`
-})
+const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAboveGuests))
 </script>
 
 <template>

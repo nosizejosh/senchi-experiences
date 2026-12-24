@@ -41,8 +41,11 @@ const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, deliversPhotos: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
+  weekendRate: null as number | null, peakRate: null as number | null, weekendNights: [...DEFAULT_WEEKEND_NIGHTS] as number[], peakDates: [] as PeakDates[], peakMinNights: null as number | null,
+  // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
+  partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null,
+  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -54,10 +57,13 @@ function load() {
     netRate: p.netRatePesewas == null ? null : p.netRatePesewas / 100,
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
+    weekendRate: p.weekendRatePesewas == null ? null : p.weekendRatePesewas / 100, peakRate: p.peakRatePesewas == null ? null : p.peakRatePesewas / 100,
+    weekendNights: [...(p.weekendNights ?? DEFAULT_WEEKEND_NIGHTS)], peakDates: (p.peakDates ?? []).map((d: PeakDates) => ({ ...d })), peakMinNights: p.peakMinNights ?? null,
+    partOf: p.partOfProductId ?? 'none',
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null,
+    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -86,6 +92,20 @@ const photosChanged = computed(() => {
   const saved = (data.value?.product.photos ?? []) as Array<{ src: string, alt: string, credit?: string }>
   return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
 })
+
+// Places to look around before booking (#137, D308): kept with the form on Save, sent only when changed, as photos are
+const scenes = ref<Scene[]>([])
+watch(data, () => { scenes.value = (data.value?.product.scenes ?? []).map(s => ({ ...s })) }, { immediate: true })
+const newScene = reactive({ name: '', src: '', alt: '', credit: '', spread: 360 })
+const sceneError = ref('')
+function addScene() {
+  const checked = cleanScenes([...scenes.value, { ...newScene }])
+  if ('error' in checked) { sceneError.value = checked.error; return }
+  scenes.value = checked.scenes
+  Object.assign(newScene, { name: '', src: '', alt: '', credit: '', spread: 360 })
+  sceneError.value = ''
+}
+const scenesChanged = computed(() => JSON.stringify(scenes.value.map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])) !== JSON.stringify((data.value?.product.scenes ?? []).map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])))
 
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
@@ -119,6 +139,34 @@ const previewInput = computed(() => ({
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
 const previewPrice = computed(() => guestPricePesewas(previewInput.value, data.value?.feeRate))
+/** Weekend and peak nights (#209): each rate through the same pricing engine, previewed as saving will work it out */
+const rateAt = (cedis: number | null) => guestPricePesewas({ ...previewInput.value, netRatePesewas: toPesewas(cedis), publicPricePesewas: toPesewas(cedis) }, data.value?.feeRate)
+const byNight = computed(() => f.priceBasis === 'night')
+const weekendPrice = computed(() => rateAt(f.weekendRate))
+const peakPrice = computed(() => rateAt(f.peakRate))
+const ratesError = computed(() => {
+  if (!byNight.value) return null
+  const nights = cleanWeekendNights(f.weekendNights)
+  if ('error' in nights) return nights.error
+  const dates = cleanPeakDates(f.peakDates)
+  if ('error' in dates) return dates.error
+  return stayRatesProblem({ weekday: previewPrice.value, weekend: weekendPrice.value, peak: peakPrice.value, peakDates: dates.dates })
+})
+const ratesBody = () => byNight.value
+  ? { weekendRatePesewas: toPesewas(f.weekendRate), peakRatePesewas: toPesewas(f.peakRate), weekendNights: f.weekendNights, peakDates: f.peakDates, peakMinNights: f.peakMinNights || null }
+  : {}
+// The space a stay shares (#274, D314)
+const wholeItems = computed(() => [{ label: 'Nothing: it is a stay of its own', value: 'none' }, ...(data.value?.wholes ?? []).map(w => ({ label: w.name, value: w.id }))])
+const newPeak = reactive({ name: '', from: '', to: '' })
+const peakError = ref('')
+function addPeak() {
+  const checked = cleanPeakDates([...f.peakDates, { ...newPeak, to: newPeak.to || newPeak.from }])
+  if ('error' in checked) { peakError.value = checked.error; return }
+  f.peakDates = checked.dates
+  Object.assign(newPeak, { name: '', from: '', to: '' })
+  peakError.value = ''
+}
+
 /** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
 const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? [], data.value?.feeRate))
 /** Paystack's fee as System → Payments sets it (#659): "1.95%" */
@@ -206,14 +254,17 @@ async function save(extra: Record<string, unknown> = {}) {
     const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
+        seenAt: data.value?.product.updatedAt,
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
-        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, bagsPerCar: f.airportPickup ? f.bagsPerCar || null : null, childSeats: f.airportPickup ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null } : { airportPickup: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
+        ...ratesBody(),
+        ...(f.kind === 'stay_night' && f.priceBasis === 'night' ? { partOfProductId: f.partOf === 'none' ? null : f.partOf } : {}),
         ...(f.kind === 'stay_night' && data.value?.product.kind === 'stay_night' ? fitBody() : {}),
         ...extra
       }
@@ -300,6 +351,7 @@ const KIND_ITEMS = [
   { label: 'Night\'s stay', value: 'stay_night' }, { label: 'Transfer', value: 'transfer' }, { label: 'Add-on', value: 'add_on' }
 ]
 const BASIS_ITEMS = [{ label: 'Per person', value: 'per_person' }, { label: 'Per group', value: 'group' }, { label: 'Per car', value: 'car' }, { label: 'Per night', value: 'night' }]
+const SCENE_ITEMS = SCENE_SPREADS.map(s => ({ label: s.label, value: s.value }))
 const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request', value: 'on_request' }, { label: 'By quote', value: 'quote' }]
 </script>
 
@@ -380,6 +432,49 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>
+              <!-- Weekend and peak nights (#209, D313): settings of this stay -->
+              <div v-if="byNight" class="space-y-3 rounded-md border border-default p-3">
+                <div>
+                  <h3 class="text-sm font-semibold">Weekend and peak nights</h3>
+                  <p class="text-sm text-muted">The rate above is the weekday rate. Leave a rate empty and those nights cost the same as a weekday. New quotes and bookings follow a change; a booking keeps the price it was made at.</p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-3">
+                  <UFormField label="Weekend rate (GH₵)"><UInputNumber v-model="f.weekendRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As weekday" class="w-full" /></UFormField>
+                  <UFormField label="Peak rate (GH₵)"><UInputNumber v-model="f.peakRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="As usual" class="w-full" /></UFormField>
+                  <UFormField label="Fewest nights at peak"><UInputNumber v-model="f.peakMinNights" :min="1" :max="30" placeholder="As usual" class="w-full" /></UFormField>
+                </div>
+                <p class="text-sm">
+                  Guests pay <b>{{ formatCedis(previewPrice) ?? '—' }}</b> a weekday night, <b>{{ formatCedis(weekendPrice ?? previewPrice) ?? '—' }}</b> a weekend night and <b>{{ formatCedis(peakPrice ?? weekendPrice ?? previewPrice) ?? '—' }}</b> a peak night.
+                </p>
+                <div>
+                  <p id="weekend-nights" class="text-sm font-medium">Weekend nights</p>
+                  <div class="mt-1 flex flex-wrap gap-1.5" role="group" aria-labelledby="weekend-nights">
+                    <UButton
+                      v-for="d in [1, 2, 3, 4, 5, 6, 0]" :key="d" size="xs" :color="f.weekendNights.includes(d) ? 'primary' : 'neutral'" :variant="f.weekendNights.includes(d) ? 'solid' : 'outline'"
+                      :aria-pressed="f.weekendNights.includes(d)" @click="f.weekendNights = f.weekendNights.includes(d) ? f.weekendNights.filter(x => x !== d) : [...f.weekendNights, d]"
+                    >{{ DAYS[d] }}</UButton>
+                  </div>
+                  <p class="mt-1 text-xs text-muted">A night is the day it starts on: Friday is Friday into Saturday.</p>
+                </div>
+                <div>
+                  <p class="text-sm font-medium">Peak dates</p>
+                  <ul v-if="f.peakDates.length" class="mt-1 space-y-1" aria-label="Peak dates">
+                    <li v-for="(d, i) in f.peakDates" :key="d.from" class="flex items-center justify-between gap-3 text-sm">
+                      <span :class="{ 'text-muted': d.to < today }">{{ peakDatesLine(d) }}{{ d.to < today ? ' (past)' : '' }}</span>
+                      <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${d.name}`" @click="f.peakDates = f.peakDates.filter((_, x) => x !== i)">Remove</UButton>
+                    </li>
+                  </ul>
+                  <p v-else class="text-sm text-muted">None yet. The peak rate needs its dates.</p>
+                  <div class="mt-2 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
+                    <UFormField label="Name" hint="Guests see it"><UInput v-model="newPeak.name" placeholder="Easter" class="w-full" /></UFormField>
+                    <UFormField label="First night"><UInput v-model="newPeak.from" type="date" class="w-full" /></UFormField>
+                    <UFormField label="Last night"><UInput v-model="newPeak.to" type="date" class="w-full" /></UFormField>
+                    <UButton color="neutral" variant="outline" icon="i-lucide-plus" :disabled="!newPeak.from || !newPeak.name.trim()" @click="addPeak">Add</UButton>
+                  </div>
+                  <p v-if="peakError" class="mt-1 text-sm text-error" role="alert">{{ peakError }}</p>
+                </div>
+                <p v-if="ratesError" class="text-sm text-error" role="alert">{{ ratesError }}</p>
+              </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
             </fieldset>
           </UCard>
@@ -417,6 +512,46 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           </UCard>
 
           <UCard>
+            <template #header>
+              <h2 class="font-semibold">Look around</h2>
+              <p class="text-sm text-muted">Places guests can turn round in before they book: a 360 photo, a phone panorama or a wide photo, by link. The page says which it is. The photo's host must let other sites read it, or guests see it flat.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <ul v-if="scenes.length" class="space-y-2" aria-label="Places to look around">
+                <li v-for="(s, i) in scenes" :key="s.src" class="flex items-center gap-3 rounded-md border border-default p-2">
+                  <img :src="photoSrc(s.src, 160)" alt="" class="size-16 shrink-0 rounded object-cover bg-elevated" loading="lazy">
+                  <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium text-highlighted">{{ s.name }}</p>
+                    <p class="text-muted">{{ sceneKind(s.spread) }} · {{ s.alt }}</p>
+                  </div>
+                  <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${s.name}`" @click="scenes.splice(i, 1)">Remove</UButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">None yet, so guests don't see Look around.</p>
+              <template v-if="scenes.length < MAX_SCENES">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <UFormField label="Name of the place"><UInput v-model="newScene.name" :maxlength="40" placeholder="The top deck" class="w-full" /></UFormField>
+                  <UFormField label="Kind of photo"><USelect v-model="newScene.spread" :items="SCENE_ITEMS" class="w-full" /></UFormField>
+                  <UFormField label="Link to the photo"><UInput v-model="newScene.src" placeholder="https://…" class="w-full" /></UFormField>
+                  <UFormField label="What you can see there"><UInput v-model="newScene.alt" :maxlength="200" placeholder="Chairs in rows under a white canopy" class="w-full" /></UFormField>
+                  <UFormField label="Who took it" hint="Optional"><UInput v-model="newScene.credit" :maxlength="120" class="w-full" /></UFormField>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <UButton color="neutral" variant="outline" icon="i-lucide-rotate-3d" :disabled="!newScene.src.trim()" @click="addScene">Add place</UButton>
+                  <p v-if="sceneError" class="text-sm text-error" role="alert">{{ sceneError }}</p>
+                  <p v-else-if="scenesChanged" class="text-sm text-muted">Save to keep these changes.</p>
+                </div>
+              </template>
+            </fieldset>
+            <!-- The treasure trail (#128) has a page of its own -->
+            <USeparator class="my-4" />
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm text-muted">Stories and viewpoints pinned along the way, found on a phone.</p>
+              <UButton color="neutral" variant="outline" icon="i-lucide-gem" :to="`/admin/${slug}/catalogue/trails/${id}`" label="Treasure trail" />
+            </div>
+          </UCard>
+
+          <UCard>
             <template #header><h2 class="font-semibold">Included and logistics</h2></template>
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -443,22 +578,45 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
-                <UCheckbox v-model="f.airportPickup" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
-                <div v-if="f.airportPickup" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
+                <UCheckbox v-model="f.airportPickup" :disabled="f.airportDropoff" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
+                <UCheckbox v-model="f.airportDropoff" :disabled="f.airportPickup" label="Drops off at the airport for the flight home" description="Guests give each flight's number and when it leaves, and the car's time is worked back from it. A pick-up and a drop-off are two products, each with its own price." />
+                <div v-if="f.airportPickup || f.airportDropoff" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
                   <UFormField label="Big bags a car" hint="System → Planner's when empty"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
                   <UFormField label="Children's seats" hint="How many you have; 0 = none, empty = not said"><UInputNumber v-model="f.childSeats" :min="0" :max="20" class="w-full" /></UFormField>
-                  <UFormField label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportDropoff" label="Minutes before the flight" hint="At the airport by then; System → Planner's when empty"><UInputNumber v-model="f.dropoffLeadMinutes" :min="60" :max="360" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportPickup" label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
                 </div>
               </div>
             </fieldset>
           </UCard>
+
+          <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night' && f.priceBasis === 'night'">
+            <template #header>
+              <h2 class="font-semibold">Part of another stay</h2>
+              <p class="text-sm text-muted">For a suite you also sell as separate rooms (D314). On any night, booking the suite takes its rooms, and booking a room takes the suite. The rooms don't take each other.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-3">
+              <template v-if="data.parts.length">
+                <p class="text-sm">Sold whole here, or as its parts:</p>
+                <ul class="space-y-1 text-sm">
+                  <li v-for="p in data.parts" :key="p.id"><NuxtLink :to="`/admin/${slug}/catalogue/products/${p.id}`" class="text-primary underline">{{ p.name }}</NuxtLink></li>
+                </ul>
+              </template>
+              <UFormField v-else label="It is part of" description="The whole stay that uses the same space">
+                <USelect v-model="f.partOf" :items="wholeItems" class="w-full sm:w-80" />
+              </UFormField>
+              <p class="text-sm text-muted">Closing a room on its Schedule stops it being sold alone and leaves the suite on sale. Only a booking blocks the others.</p>
+            </fieldset>
+          </UCard>
+
+          <AdminStayChannels v-if="data.product.kind === 'stay_night' && data.product.priceBasis === 'night'" :host="slug" :stay="id" />
 
           <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night'">
             <template #header>
               <h2 class="font-semibold">Who it suits</h2>
               <p class="text-sm text-muted">The planner suggests the stay that fits the guest's occasion, group, spend and feel from these (D46). The guest can always pick another.</p>
             </template>
-            <fieldset :disabled="!canEdit" class="space-y-4">
+            <fieldset :disabled="!canEdit" class="relative space-y-4">
               <legend class="sr-only">Who it suits</legend>
               <div>
                 <p id="fit-suits" class="text-sm font-medium">Occasions</p>

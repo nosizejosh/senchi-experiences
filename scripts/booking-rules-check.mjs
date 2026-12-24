@@ -73,8 +73,8 @@ try {
   r = await admin('GET', '/api/admin/rules/booking')
   const R0 = r.json
   rulesWere = R0?.settings ?? null
-  const D = { holdMinutes: 15, holdsPerContact: 3, quoteAboveGuests: 10, horizonDays: 548, slotDays: 120, listDays: 90, quoteLateHours: 24, balanceAheadDays: 7 }
-  check(r.status === 200 && JSON.stringify(R0.defaults) === JSON.stringify(D) && R0.fields.length === 8, `the defaults are the code's old numbers (${r.status} ${JSON.stringify(R0?.defaults)})`)
+  const D = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90 }
+  check(r.status === 200 && JSON.stringify(R0.defaults) === JSON.stringify(D) && R0.fields.length === 5, `the defaults are the code's old numbers (${r.status} ${JSON.stringify(R0?.defaults)})`)
   check((await anon('GET', '/api/admin/rules/booking')).status === 401 && (await anon('PUT', '/api/admin/rules/booking', { settings: D, reason: 'x', basedOn: null })).status === 401, 'signed out: 401')
 
   r = await anon('GET', '/api/booking-rules')
@@ -91,7 +91,7 @@ try {
 
   console.log('== saving: two-step sign-in, bounds, cross checks, a reason, the version read')
   const put = (settings, reason = 'Rules check', basedOn = R0.updatedAt) => admin('PUT', '/api/admin/rules/booking', { settings, reason, basedOn })
-  const want = { ...R0.settings, holdMinutes: 20, holdsPerContact: 1, quoteAboveGuests: 4, horizonDays: 365, slotDays: 120, listDays: 60 }
+  const want = { ...R0.settings, holdMinutes: 20, holdsPerContact: 1, horizonDays: 365, slotDays: 120, listDays: 60 }
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
   r = await put(want)
   check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in → 403 (${r.status})`)
@@ -110,19 +110,19 @@ try {
   check(r.status === 409, `an old version → 409 (${r.status})`)
   r = await put(want)
   const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.booking' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-  check(r.status === 200 && r.json.changes.length === 5 && audit.includes('holdMinutes: 15 minutes → 20 minutes') && audit.includes('"reason":"Rules check"'), `saved, five changes, audited (${r.status} ${audit.slice(0, 140)})`)
+  check(r.status === 200 && r.json.changes.length === 4 && audit.includes('holdMinutes: 15 minutes → 20 minutes') && audit.includes('"reason":"Rules check"'), `saved, four changes, audited (${r.status} ${audit.slice(0, 140)})`)
   await settle()
 
   console.log('== what guests and agents read says the new numbers')
   r = await anon('GET', '/api/booking-rules')
   const W1 = r.json
-  check(W1?.holdMinutes === 20 && W1.holdsPerContact === 1 && W1.quoteAboveGuests === 4 && W1.horizonDays === 365 && W1.listDays === 60 && W1.termsVersion !== W0.termsVersion && W1.termsVersion.startsWith(`${W0.termsVersion}-`), `the new numbers and a new terms version (${JSON.stringify(W1)})`)
+  check(W1?.holdMinutes === 20 && W1.holdsPerContact === 1 && W1.horizonDays === 365 && W1.listDays === 60 && W1.termsVersion !== W0.termsVersion && W1.termsVersion.startsWith(`${W0.termsVersion}-`), `the new numbers and a new terms version (${JSON.stringify(W1)})`)
   r = await anon('GET', `/api/v1/experiences/${STOP}`, undefined, '10.86.0.10')
   check(r.status === 200 && !r.json?.schedule?.closedDates?.includes(inDays(70)), `…and not under 60, at once (${r.status} ${JSON.stringify(r.json?.schedule?.closedDates)})`)
   r = await anon('GET', '/terms')
   check(r.status === 200 && /held for 20 minutes/.test(r.text) && !/held for 15 minutes/.test(r.text), 'the terms page says 20 minutes')
   r = await anon('GET', '/api/v1/openapi.json')
-  check(/holds its places for 20 minutes/.test(r.text) && /already has 1 booking waiting/.test(r.text) && /more than 4 guests/.test(r.text) && /up to 12 months ahead/.test(r.text) && /next 60 days/.test(r.text) && !/15 minutes|more than 10 guests|18 months|has 3 bookings/.test(r.text), 'the API description says 20 minutes, 4 guests, 12 months, 60 days')
+  check(/holds its places for 20 minutes/.test(r.text) && /already has 1 booking waiting/.test(r.text) && /up to 12 months ahead/.test(r.text) && /next 60 days/.test(r.text) && !/15 minutes|18 months|has 3 bookings/.test(r.text), 'the API description says 20 minutes, 12 months, 60 days')
   r = await fetch(`${H}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
   const tools = await r.text()
   check(/holds the places for 20 minutes/.test(tools) && /at most 1 booking waiting to be paid/.test(tools) && /today to 12 months ahead/.test(tools) && !/15 minutes|at most 3 bookings/.test(tools), `the MCP tools say 20 minutes, 1 booking, 12 months (${r.status})`)
@@ -139,13 +139,6 @@ try {
   const second = await agentBook({ contact: { name: 'Rules cap guest', phone: '024 000 0059' } }, '10.86.0.5')
   if (second.json?.code) codes.add(second.json.code)
   check(first.status === 201 && second.status === 409 && second.json?.data?.heldCap?.includes(STOP) && /already have 1 booking waiting to be paid for Rules check boat/.test(second.text), `the cap is 1: a second for the same person → 409, in the singular (${first.status} ${second.status} ${second.json?.statusMessage})`)
-  r = await admin('POST', '/api/v1/quotes', { theme: 'lake-day-out', date: inDays(33), guests: 5, stops: [STOP] }, '10.86.0.6')
-  check(r.status === 200 && r.json.needsQuote === true, `5 guests: the host prices it (${r.status} ${r.json?.needsQuote})`)
-  r = await admin('POST', '/api/v1/quotes', { theme: 'lake-day-out', date: inDays(33), guests: 4, stops: [STOP] }, '10.86.0.6')
-  check(r.status === 200 && r.json.needsQuote === false, `4 guests: books straight away (${r.json?.needsQuote})`)
-  r = await agentBook({ guests: 5, contact: { name: 'Rules group guest', phone: '024 000 0060' } }, '10.86.0.7')
-  if (r.json?.code) codes.add(r.json.code)
-  check(r.status === 201 && r.json.status === 'requested' && !r.json.holdExpiresAt, `a booking for 5 is a request with nothing held (${r.status} ${r.json?.status})`)
   r = await anon('GET', `/api/v1/availability?product=${STOP}&date=${inDays(366)}`, undefined, '10.86.0.8')
   check(r.status === 400 && /12 months ahead/.test(r.text), `a day past 365 days → 400 "12 months" (${r.status} ${r.json?.statusMessage})`)
   r = await anon('GET', `/api/v1/availability?product=${STOP}&date=${inDays(364)}`, undefined, '10.86.0.8')
