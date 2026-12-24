@@ -407,8 +407,7 @@ export interface ListingDetails {
   maxGuests: number | null
   noticeHours: number
   outdoors: boolean
-  photos: { src: string, alt: string, credit?: string }[]
-  /** When it runs, for a new one: 0 = Sunday … 6 = Saturday, 'HH:MM', and places at each time. A change to one on sale leaves its days alone */
+  /** When it runs, for a new one: 0 = Sunday … 6 = Saturday, 'HH:MM', and how many guests (or groups, priced by the group) at each time. A change to one on sale leaves its days alone */
   days: number[]
   times: string[]
   places: number | null
@@ -435,6 +434,8 @@ export const partnerListing = pgTable('partner_listing', {
   details: jsonb('details').$type<ListingDetails>().notNull(),
   /** A change: the product as it was when the partner started it, so accepting it writes only what the partner changed */
   base: jsonb('base').$type<ListingDetails>(),
+  /** What the price in `details` is: the net rate, or the public price on a commission. An agreement that changed since refuses the answer */
+  rateBasis: text('rate_basis').notNull(),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   submittedAt: timestamp('submitted_at', { withTimezone: true }),
   /** The host's decision and the note the partner reads */

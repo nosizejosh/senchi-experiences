@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { z } from 'zod'
+import { plainNameProblem } from '~~/server/utils/plainText'
 import { LISTING_LIMITS as MAX, type ListingDetails } from '../../shared/utils/partnerListing'
 
 const lines = z.array(z.string().trim().min(1).max(MAX.line)).max(MAX.lines)
@@ -17,7 +18,6 @@ const body = z.object({
   maxGuests: z.number().int().min(1).max(MAX.guests).nullable(),
   noticeHours: z.number().int().min(0).max(MAX.noticeHours),
   outdoors: z.boolean(),
-  photos: z.array(z.unknown()).max(20),
   days: z.array(z.number().int().min(0).max(6)).max(7),
   times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(MAX.times),
   places: z.number().int().min(1).max(MAX.places).nullable()
@@ -27,10 +27,11 @@ const body = z.object({
 export async function readListing(event: H3Event): Promise<ListingDetails> {
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Check the form and try again' })
-  const checked = cleanPhotos(parsed.data.photos)
-  if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+  // It goes into an email to the host (D291): no links or markup
+  const problem = parsed.data.name ? plainNameProblem(parsed.data.name, 'A name', 1, MAX.name) : null
+  if (problem) throw createError({ statusCode: 400, statusMessage: problem })
   const d = parsed.data
-  return { ...d, photos: checked.photos, days: [...new Set(d.days)].sort(), times: [...new Set(d.times)].sort() }
+  return { ...d, days: [...new Set(d.days)].sort(), times: [...new Set(d.times)].sort() }
 }
 
 /** The partner's owners and admins write; its members read (#64). A sys-admin who isn't a member never writes as the partner */

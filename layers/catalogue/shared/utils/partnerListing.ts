@@ -19,7 +19,7 @@ export const LISTING_BASES = { per_person: 'Per person', group: 'Per group' } as
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 
 /** The longest answers a listing takes; a product's own limits (products/[id].patch.ts) */
-export const LISTING_LIMITS = { name: 100, description: 1200, meetingPoint: 200, lines: 20, line: 160, minutes: 60 * 24, guests: 500, noticeHours: 24 * 60, places: 500, times: 12 } as const
+export const LISTING_LIMITS = { name: 100, description: 1200, meetingPoint: 200, lines: 20, line: 160, minutes: 60 * 24 * 14, guests: 500, noticeHours: 24 * 60, places: 500, times: 12 } as const
 /** Fewer characters than this say too little for a guest to choose it */
 export const LISTING_DESCRIPTION_MIN = 40
 /** Listings one partner may have open (not accepted) at once: room to work, and no way to flood a host */
@@ -27,8 +27,11 @@ export const LISTINGS_OPEN_MAX = 20
 
 export const EMPTY_LISTING: ListingDetails = {
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '',
-  durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, photos: [], days: [], times: [], places: null
+  durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null
 }
+
+/** Times one partner may send to its hosts in an hour: each emails every owner and admin there */
+export const LISTING_SENDS_AN_HOUR = 10
 
 /** The partner may write and send it only in these states */
 export const canEditListing = (s: ListingStatus) => s === 'draft' || s === 'changes'
@@ -49,7 +52,7 @@ export function listingProblems(d: ListingDetails, kind: ListingKind): { field: 
   if (kind === 'new') {
     need('days', d.days.length, 'Choose the days you run it.')
     need('times', d.times.length, 'Give at least one start time.')
-    need('places', d.places, 'Say how many guests you can take at each time.')
+    need('places', d.places, `Say how many ${d.priceBasis === 'group' ? 'groups' : 'guests'} you can take at each time.`)
   }
   return out
 }
@@ -74,21 +77,20 @@ const FIELDS: { key: keyof ListingDetails, label: string, words: (d: ListingDeta
   { key: 'durationMinutes', label: 'How long', words: d => durationWords(d.durationMinutes) ?? '' },
   { key: 'maxGuests', label: 'Group size', words: d => d.maxGuests == null ? `From ${d.minGuests}` : `${d.minGuests} to ${d.maxGuests}` },
   { key: 'noticeHours', label: 'Notice needed', words: d => `${d.noticeHours} hours` },
-  { key: 'outdoors', label: 'Outdoors', words: d => d.outdoors ? 'Yes' : 'No' },
-  { key: 'photos', label: 'Photos', words: d => d.photos.map(p => p.alt).join('; ') }
+  { key: 'outdoors', label: 'Outdoors', words: d => d.outdoors ? 'Yes' : 'No' }
 ]
 
 /** Every answer in words, for the host to read; days and times only on a new one */
 export function listingRows(d: ListingDetails, kind: ListingKind): { key: string, label: string, value: string }[] {
   const rows = FIELDS.map(f => ({ key: f.key as string, label: f.label, value: f.words(d) || 'Not said' }))
-  if (kind === 'new') rows.push({ key: 'days', label: 'When', value: `${whenItRuns({ daysOfWeek: d.days, startTimes: d.times })}, ${d.places} places each time` })
+  if (kind === 'new') rows.push({ key: 'days', label: 'When', value: `${whenItRuns({ daysOfWeek: d.days, startTimes: d.times })}, ${d.places} ${d.priceBasis === 'group' ? d.places === 1 ? 'group' : 'groups' : 'places'} each time` })
   return rows
 }
 
-/** What a change alters, in words: only the rows that differ. Photos also count when a link changed under the same words */
+/** What a change alters, in words: only the rows that differ */
 export function listingChanges(now: ListingDetails, next: ListingDetails): { key: string, label: string, from: string, to: string }[] {
   return FIELDS.map(f => ({ key: f.key as string, label: f.label, from: f.words(now) || 'Not said', to: f.words(next) || 'Not said' }))
-    .filter(r => r.from !== r.to || (r.key === 'photos' && JSON.stringify(now.photos) !== JSON.stringify(next.photos)))
+    .filter(r => r.from !== r.to)
 }
 
 /**
@@ -100,7 +102,7 @@ export function partnersChanges(base: ListingDetails, now: ListingDetails, next:
   return listingChanges(now, next).filter(c => theirs.has(c.key))
 }
 
-/** An address for a new product from its name, made different when the host already uses it */
+/** An address for a new product from its name, made different when any host already uses it: guests' addresses are shared */
 export function listingSlug(name: string, taken: string[]): string {
   const base = name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'experience'
   if (!taken.includes(base)) return base

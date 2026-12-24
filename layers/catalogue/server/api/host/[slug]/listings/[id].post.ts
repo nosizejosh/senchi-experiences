@@ -4,7 +4,7 @@ const note = z.string().trim().min(10).max(1000)
 /** When the one they read was sent, so an answer never lands on another */
 const readAt = z.iso.datetime()
 const body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('accept'), readAt, note: z.string().trim().max(1000).optional() }),
+  z.object({ action: z.literal('accept'), readAt, needsLicence: z.boolean().optional(), note: z.string().trim().max(1000).optional() }),
   z.object({ action: z.literal('changes'), readAt, note }),
   z.object({ action: z.literal('decline'), readAt, note })
 ])

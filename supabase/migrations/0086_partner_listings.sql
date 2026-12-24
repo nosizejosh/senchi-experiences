@@ -8,6 +8,7 @@ CREATE TABLE "partner_listing" (
 	"status" text DEFAULT 'draft' NOT NULL,
 	"details" jsonb NOT NULL,
 	"base" jsonb,
+	"rate_basis" text NOT NULL,
 	"created_by" uuid,
 	"submitted_at" timestamp with time zone,
 	"decision_note" text,

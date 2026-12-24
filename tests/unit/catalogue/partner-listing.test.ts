@@ -34,14 +34,12 @@ describe('a change', () => {
   it('and what the host has already made the same', () => {
     expect(partnersChanges(walk, { ...walk, pricePesewas: 25_000 }, { ...walk, pricePesewas: 25_000 })).toEqual([])
   })
-  it('notices another photo under the same words', () => {
-    const photo = (src: string) => ({ ...walk, photos: [{ src, alt: 'The ridge' }] })
-    expect(listingChanges(photo('https://a.example/1'), photo('https://a.example/2')).map(c => c.key)).toEqual(['photos'])
-  })
 })
 
 it('says when a new one runs, and never on a change', () => {
   expect(listingRows(walk, 'new').find(r => r.key === 'days')?.value).toBe('Weekends at 06:00, 8 places each time')
+  // Priced by the group, a place is a group: 2 groups of 8, never 8 of them by mistake
+  expect(listingRows({ ...walk, priceBasis: 'group', places: 2 }, 'new').find(r => r.key === 'days')?.value).toBe('Weekends at 06:00, 2 groups each time')
   expect(listingRows(walk, 'change').some(r => r.key === 'days')).toBe(false)
 })
 

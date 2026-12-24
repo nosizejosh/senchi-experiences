@@ -1,5 +1,5 @@
 {
-  "id": "85247768-9690-4054-98ea-3b7cac0d9eac",
+  "id": "c88e0a44-f2ee-41ff-b2e9-761a0e60fefa",
   "prevId": "2f6b4036-6b67-4c6e-9469-53f879188147",
   "version": "7",
   "dialect": "postgresql",
@@ -866,6 +866,12 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "rate_basis": {
+          "name": "rate_basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         },
         "created_by": {
           "name": "created_by",
