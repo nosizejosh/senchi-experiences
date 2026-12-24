@@ -323,7 +323,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H3. The company's prices in the planner · 5 min · guest
 **Steps:** Tap **Start planning**, plan a day for 2 with the Volta cruise and another stop not on the card, on a day in the card's dates.
 
-**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add still shows usual prices (#641). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
+**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add shows the same prices (H8). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
 
 ### H4. Book it · 5 min · sysadmin
 **Steps:** Book the day from H3 (booking is open to sys-admins before launch), then open it in the back office and the company's page.
@@ -344,6 +344,16 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
 
 **Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
+
+### H8. The company's prices in the lists · 5 min · guest
+**Steps:** The cruise must be **Published** in Senchi Retreat's catalogue (ask a sys-admin if it's a draft: drafts are never in these lists). On the phone with the live link, plan an **Anniversary or birthday** for 2 in the card's dates, tap an activity and look under **Or swap for**. Then open the ideas (Keep or skip) and tap **see them all as a list**. Then move the plan to a day after the card's last day and look at both again. Then tap "Stop using this link" on the link's page and look once more.
+
+**Expected:** In the card's dates the cruise says "GH₵367 a person (your company's price)" in both places; a stop not on the card has its usual price and no mark. After the card's last day, and once the link is no longer used: the usual price, no mark. The total agrees with the list each time.
+
+### H9. A stay on the card · 5 min · sysadmin
+**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
+
+**Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
 
 ## I. The bounds of companies and credit
 
