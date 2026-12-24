@@ -364,6 +364,15 @@ try {
   for (const [m, path] of [['GET', `${pBase}/photo-sets`], ['GET', `${pBase}/photo-sets/${made.lineId}`], ['POST', `${pBase}/photo-sets/${made.lineId}/items`], ['GET', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`], ['DELETE', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`]]) {
     r = await b.call(m, path, m === 'POST' ? {} : undefined); check(r.status === 403, `${m} ${path.replace(pBase, 'Senchi\'s partner')} as host B's owner → 403 (got ${r.status})`)
   }
+  // Treasure trails (#128, D285): another organisation's, under its address and under host B's
+  const aTrail = { trail: { mode: 'walk', title: 'Taken over', intro: '', treasures: [] }, version: 0 }
+  for (const [m, path, body] of [['GET', `${pBase}/trails`], ['GET', `${pBase}/trails/${sProduct.id}`], ['PUT', `${pBase}/trails/${sProduct.id}`, aTrail], ['GET', `/api/host/senchi/trails/${sProduct.id}`], ['PUT', `/api/host/senchi/trails/${sProduct.id}`, aTrail], ['POST', `/api/host/senchi/trails/${sProduct.id}/publish`, { on: true, version: 1, walked: true }]]) {
+    r = await b.call(m, path, body); check(r.status === 403, `${m} ${path.replace(sProduct.id, 'Senchi\'s product')} as host B's owner → 403 (got ${r.status})`)
+  }
+  for (const [m, path, body] of [['GET', `${base}/trails/${sProduct.id}`], ['PUT', `${base}/trails/${sProduct.id}`, aTrail], ['POST', `${base}/trails/${sProduct.id}/publish`, { on: true, version: 1, walked: true }]]) {
+    r = await b.call(m, path, body); check(r.status === 404, `${m} the trail of Senchi's product under host B's address → 404 (got ${r.status})`)
+  }
+  check(Number((await one(`SELECT count(*)::int AS n FROM trail WHERE product_id = $1 AND draft->>'title' = 'Taken over'`, [sProduct.id])).n) === 0, 'no trail was written on Senchi\'s product')
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
   await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
@@ -372,6 +381,8 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 404, `answer a weather move on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}/items/${fakeItem}`); check(r.status === 404, `an item of it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
