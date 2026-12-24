@@ -747,6 +747,8 @@ export const payout = pgTable('payout', {
   withheldPesewas: integer('withheld_pesewas').notNull().default(0),
   /** Already with the partner: what Paystack split to it at checkout for these stops (#67, D290; the sum of its payout_credit rows). Left to pay = amount − withheld − split */
   splitPesewas: integer('split_pesewas').notNull().default(0),
+  /** 82Brands' subscription taken off a host's own payout (#731, D329; the sum of its host_charge_take rows): left to pay = amount − withheld − split − charge */
+  chargePesewas: integer('charge_pesewas').notNull().default(0),
   /** manual (mobile money by hand) | paystack (pay now); null while owed, and for one paid whole at checkout (#67) */
   method: text('method'),
   /** The mobile-money reference typed by hand, or our Paystack transfer reference */
@@ -776,6 +778,7 @@ export const payout = pgTable('payout', {
   check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
   check('payout_withheld_check', sql`${t.withheldPesewas} >= 0 and ${t.withheldPesewas} <= ${t.amountPesewas} and ${t.whtRateBp} between 0 and 3000`),
   check('payout_split_check', sql`${t.splitPesewas} >= 0 and ${t.splitPesewas} <= ${t.amountPesewas} - ${t.withheldPesewas}`),
+  check('payout_charge_check', sql`${t.chargePesewas} >= 0 and ${t.chargePesewas} <= ${t.amountPesewas} - ${t.withheldPesewas} - ${t.splitPesewas}`),
   check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
 ])
 
@@ -809,6 +812,9 @@ export const payoutItem = pgTable('payout_item', {
    */
   grossPesewas: integer('gross_pesewas'),
   taxesPesewas: integer('taxes_pesewas'),
+  /** 82Brands' commission on it (#731, D329): the percent set when it was booked, and the amount, already off `amount_pesewas` */
+  chargePercent: smallint('charge_percent'),
+  chargePesewas: integer('charge_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('payout_item_line_unique').on(t.bookingLineId),
@@ -825,8 +831,59 @@ export const payoutItem = pgTable('payout_item', {
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
   check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`),
+  check('payout_item_charge_check', sql`(${t.chargePercent} is null) = (${t.chargePesewas} is null) and (${t.chargePesewas} is null or (${t.grossPesewas} is not null and ${t.chargePercent} between 0 and 100 and ${t.chargePesewas} >= 0 and ${t.amountPesewas} = ${t.grossPesewas} - ${t.taxesPesewas} - ${t.chargePesewas}))`),
   // A host is never due more than its price less the taxes in it (#730)
   check('payout_item_host_check', sql`(${t.grossPesewas} is null) = (${t.taxesPesewas} is null) and (${t.grossPesewas} is null or (${t.taxesPesewas} >= 0 and ${t.amountPesewas} <= ${t.grossPesewas} - ${t.taxesPesewas}))`)
+])
+
+/**
+ * A month's subscription a host owes 82Brands (#731, D329): one a month, made
+ * once the month is over, at what was set as it began. Taken off the host's
+ * own payouts (`host_charge_take`).
+ */
+export const hostCharge = pgTable('host_charge', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The month's first day */
+  month: date('month').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('host_charge_id_org_unique').on(t.id, t.organizationId),
+  unique('host_charge_month_unique').on(t.organizationId, t.month),
+  check('host_charge_check', sql`${t.amountPesewas} > 0 and extract(day from ${t.month}) = 1`)
+])
+
+/**
+ * How much of a month a host's payout has taken (#731). Worked out again on
+ * every build while the payout is still to pay, and stands once it is sent or
+ * paid.
+ */
+export const hostChargeTake = pgTable('host_charge_take', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  payoutId: uuid('payout_id').notNull(),
+  hostChargeId: uuid('host_charge_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('host_charge_take_once_unique').on(t.payoutId, t.hostChargeId),
+  index('host_charge_take_charge_idx').on(t.hostChargeId),
+  foreignKey({
+    name: 'host_charge_take_payout_same_org_fk',
+    columns: [t.payoutId, t.organizationId],
+    foreignColumns: [payout.id, payout.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'host_charge_take_charge_same_org_fk',
+    columns: [t.hostChargeId, t.organizationId],
+    foreignColumns: [hostCharge.id, hostCharge.organizationId]
+  }).onDelete('restrict'),
+  check('host_charge_take_amount_check', sql`${t.amountPesewas} > 0`)
 ])
 
 /**

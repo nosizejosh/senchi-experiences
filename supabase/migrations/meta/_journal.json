@@ -736,6 +736,13 @@
       "when": 1798139300000,
       "tag": "0109_host_payouts",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798141726265,
+      "tag": "0110_host_charges",
+      "breakpoints": true
     }
   ]
 }

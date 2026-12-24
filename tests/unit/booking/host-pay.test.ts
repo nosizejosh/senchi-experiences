@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { hostStops, termsKept, type HostPayBooking, type HostPayLine } from '../../../layers/booking/shared/utils/hostPay'
+import { hostStops, subscriptionFor, takeCharges, termsKept, type HostPayBooking, type HostPayLine } from '../../../layers/booking/shared/utils/hostPay'
+import { HOST_CHARGE_DEFAULTS } from '../../../layers/booking/shared/utils/hostPayRules'
 import { planCancel } from '../../../layers/booking/shared/utils/cancel'
 import { DEFAULT_TAX_SETTINGS } from '../../../layers/catalogue/shared/utils/tax'
 import { LAUNCH_TERMS } from '../../../layers/catalogue/shared/utils/cancellation'
@@ -12,7 +13,7 @@ for (const k of ['vat', 'nhil', 'getfund', 'tourism'] as const) taxed.lines[k].o
 describe('what a host is paid for its own stops (#730, D328)', () => {
   it('its whole price, and never a partner\'s stop', () => {
     expect(hostStops(booking({ lines: [line(), line({ id: 'p', own: false, amountPesewas: 40_000 })] })))
-      .toEqual([{ lineId: 'a', grossPesewas: 60_000, taxesPesewas: 0, keepsPercent: 100, amountPesewas: 60_000 }])
+      .toEqual([{ lineId: 'a', grossPesewas: 60_000, taxesPesewas: 0, keepsPercent: 100, chargePesewas: 0, amountPesewas: 60_000 }])
   })
 
   it('less the taxes in it, which 82Brands pays: 600.00 at 21% holds 104.14 of tax', () => {
@@ -88,4 +89,41 @@ describe('a guest\'s late cancellation', () => {
 it('a stop swapped out for the weather: only what the guest didn\'t get back', () => {
   expect(hostStops(booking({ lines: [line({ swapKeptPesewas: 20_000 }), line({ id: 'b', amountPesewas: 50_000 })] })).map(s => [s.amountPesewas, s.keepsPercent])).toEqual([[20_000, 33], [50_000, 100]])
   expect(hostStops(booking({ lines: [line({ swapKeptPesewas: 0 })] }))).toEqual([])
+})
+
+describe('what 82Brands charges on a stop (#731, D329)', () => {
+  it('nothing until a commission is set', () => {
+    expect(hostStops(booking())[0]).toMatchObject({ chargePesewas: 0, amountPesewas: 60_000 })
+  })
+  it('a percent of the price before taxes, to the pesewa', () => {
+    expect(hostStops(booking({ commissionPercent: 5 }))[0]).toMatchObject({ chargePesewas: 3_000, amountPesewas: 57_000 })
+    // 600.00 holds 104.14 of tax at 21%: 5% of 495.86 is 24.79
+    expect(hostStops(booking({ commissionPercent: 5, taxTerms: taxed }))[0]).toMatchObject({ grossPesewas: 60_000, taxesPesewas: 10_414, chargePesewas: 2_479, amountPesewas: 47_107 })
+  })
+  it('on a late cancellation, of what was kept', () => {
+    expect(hostStops(booking({ commissionPercent: 10, kind: 'late_cancel', daysBefore: 10 }))[0]).toMatchObject({ grossPesewas: 30_000, chargePesewas: 3_000, amountPesewas: 27_000 })
+  })
+})
+
+describe('taking a subscription off a payout (#731, D329)', () => {
+  const due = [{ id: 'jan', remaining: 20_000 }, { id: 'feb', remaining: 20_000 }]
+  it('the oldest month first, and never more than there is to send', () => {
+    expect(takeCharges(50_000, due)).toEqual([{ id: 'jan', amountPesewas: 20_000 }, { id: 'feb', amountPesewas: 20_000 }])
+    expect(takeCharges(25_000, due)).toEqual([{ id: 'jan', amountPesewas: 20_000 }, { id: 'feb', amountPesewas: 5_000 }])
+    expect(takeCharges(0, due)).toEqual([])
+    expect(takeCharges(-1, due)).toEqual([])
+  })
+})
+
+describe('the subscription for a month (#731, D329)', () => {
+  const sub = (monthlyCedis: number) => ({ chargeBy: 'subscription', commissionPercent: 0, monthlyCedis })
+  it('is what was set when the month began: one set during it starts with the next', () => {
+    expect(subscriptionFor('2027-02-01', { hostSince: null, at: d => d < new Date('2027-02-10') ? HOST_CHARGE_DEFAULTS : sub(200) })).toBe(0)
+    expect(subscriptionFor('2027-03-01', { hostSince: null, at: () => sub(200) })).toBe(20_000)
+  })
+  it('nothing for a host that joined during it, on commission, or at 0', () => {
+    expect(subscriptionFor('2027-03-01', { hostSince: new Date('2027-03-02'), at: () => sub(200) })).toBe(0)
+    expect(subscriptionFor('2027-03-01', { hostSince: null, at: () => ({ ...sub(200), chargeBy: 'commission' }) })).toBe(0)
+    expect(subscriptionFor('2027-03-01', { hostSince: null, at: () => sub(0) })).toBe(0)
+  })
 })

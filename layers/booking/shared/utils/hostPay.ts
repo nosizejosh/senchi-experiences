@@ -6,9 +6,12 @@
  * A host is paid its own price for each stop, less the taxes in it (82Brands
  * is the seller, so it pays them) and less the host's own offer. An offer
  * code, a referral or an affiliate comes out of 82Brands' margin and never
- * out of the host's price (D100), as with a partner's rate.
+ * out of the host's price (D100), as with a partner's rate. What 82Brands
+ * charges the host (#731, D329) comes off last: a commission on each stop, or a
+ * subscription off the whole payout.
  */
 import { splitInclusive, taxesFor, taxWithDefaults } from '../../../catalogue/shared/utils/tax'
+import type { HostChargeRules } from './hostPayRules'
 import { refundPercent, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 
 export interface HostPayLine {
@@ -46,6 +49,8 @@ export interface HostPayBooking {
   daysBefore: number
   /** What is still in: payments and bank transfers less everything refunded or on its way back */
   heldPesewas: number
+  /** 82Brands' share of each stop, as set when the booking was made (#731); nothing when missing */
+  commissionPercent?: number
   /** The lines that count: standing ones, or for a cancellation the ones that had been committed to */
   lines: HostPayLine[]
 }
@@ -58,7 +63,9 @@ export interface HostStopPay {
   taxesPesewas: number
   /** The share of the stop kept (100 when it happened) */
   keepsPercent: number
-  /** What the host is due */
+  /** 82Brands' commission on the price before taxes (#731) */
+  chargePesewas: number
+  /** What the host is due: the price less the taxes and the commission */
   amountPesewas: number
 }
 
@@ -119,7 +126,36 @@ export function hostStops(b: HostPayBooking): HostStopPay[] {
     if (held < due) gross = Math.floor(gross * held / due)
     if (gross <= 0) continue
     const split = splitInclusive(gross, taxes ? taxesFor(l.kind, taxes) : [])
-    out.push({ lineId: l.id, grossPesewas: gross, taxesPesewas: gross - split.netPesewas, keepsPercent, amountPesewas: split.netPesewas })
+    const chargePesewas = Math.round(split.netPesewas * Math.min(100, Math.max(0, b.commissionPercent ?? 0)) / 100)
+    out.push({ lineId: l.id, grossPesewas: gross, taxesPesewas: gross - split.netPesewas, keepsPercent, chargePesewas, amountPesewas: split.netPesewas - chargePesewas })
+  }
+  return out
+}
+
+/** The commission in force, 0 while the host is on a subscription */
+export const commissionOf = (r: HostChargeRules) => r.chargeBy === 'commission' ? r.commissionPercent : 0
+
+/**
+ * What a host owes for one whole month (its first day, YYYY-MM-DD) by
+ * subscription, in pesewas: what was set as the month began, so one set during
+ * it starts with the next. Nothing for a host that joined after it began.
+ */
+export function subscriptionFor(month: string, o: { hostSince: Date | null, at: (d: Date) => HostChargeRules }): number {
+  const start = new Date(`${month}T00:00:00Z`)
+  if (o.hostSince && o.hostSince > start) return 0
+  const r = o.at(start)
+  return r.chargeBy === 'subscription' ? Math.max(0, r.monthlyCedis) * 100 : 0
+}
+
+/** Months still owed taken off what a payout has left to send, the oldest first; the rest waits for the next payout */
+export function takeCharges(leftPesewas: number, charges: { id: string, remaining: number }[]): { id: string, amountPesewas: number }[] {
+  const out: { id: string, amountPesewas: number }[] = []
+  let left = leftPesewas
+  for (const c of charges) {
+    const take = Math.min(left, c.remaining)
+    if (take <= 0) continue
+    out.push({ id: c.id, amountPesewas: take })
+    left -= take
   }
   return out
 }
