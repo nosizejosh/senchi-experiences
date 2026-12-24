@@ -2,7 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { RETENTION_QUEUE, retentionSweep } from '../utils/guestData'
 
 /**
- * Guests' personal fields go after 24 months unless they book again (#433,
+ * Guests' personal fields go after 24 months (by default) unless they book again (#433,
  * D134): on the 1st of each month at 03:23 Accra time, the retention job
  * forgets every guest old enough, as System → Guests and data does on
  * request. A month the server was down for runs once when it is back.

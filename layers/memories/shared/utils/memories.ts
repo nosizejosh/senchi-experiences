@@ -184,7 +184,7 @@ export const inviteExpiry = (now: Date, keptUntil: string, days = MEMORY_DEFAULT
 
 /**
  * Who removes an item (D210): its adder, an organiser, a sys-admin for abuse
- * (D208), the 13-month job, or a sys-admin forgetting the guest who added it
+ * (D208), the job that ends albums, or a sys-admin forgetting the guest who added it
  * (System → Guests and data, D259; `forgotten` is that sys-admin's id)
  */
 export type DestroyBy =
