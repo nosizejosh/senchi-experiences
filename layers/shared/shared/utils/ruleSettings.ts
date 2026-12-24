@@ -180,3 +180,40 @@ export interface RuleEra<T> { from: Date | null, to: Date | null, rules: T }
 export function eraAt<T>(eras: RuleEra<T>[], at: Date): T {
   return (eras.find(e => (!e.from || at >= e.from) && (!e.to || at < e.to)) ?? eras.at(-1)!).rules
 }
+
+/** One saved change, as `setting_change` keeps it; a host going back to the platform's is marked `cleared` */
+export interface RuleChange { at: Date, before: unknown, after: unknown }
+const wasCleared = (after: unknown) => !!after && typeof after === 'object' && (after as { cleared?: unknown }).cleared === true
+
+/**
+ * The rules a host was under at any moment (#730): its own while it had its
+ * own, else the platform's at that moment, else the defaults. For a rule
+ * read long after what it covers was made, as `eraAt()` is for the platform's.
+ * Changes are oldest first; `…Now` are the stored values (null: none).
+ */
+export function rulesAtFrom<T extends RuleValues>(g: RuleGroup<T>, o: { platform: RuleChange[], host: RuleChange[], platformNow: unknown, hostNow: unknown }): (at: Date) => T {
+  const last = (cs: RuleChange[], at: Date) => cs.filter(c => c.at <= at).at(-1)
+  return (at) => {
+    const own = last(o.host, at)
+    if (own && !wasCleared(own.after)) return rulesAsMade(g, own.after)
+    if (!own && !o.host.length && o.hostNow) return rulesAsMade(g, o.hostNow)
+    const platform = last(o.platform, at)
+    if (platform) return rulesAsMade(g, platform.after)
+    return rulesAsMade(g, o.platform.length ? o.platform[0]!.before : o.platformNow)
+  }
+}
+
+/**
+ * Since when a host's rules have been as `is` asks, without a break: the
+ * moment of the change that made them so. Null when they aren't now, or when
+ * no change says when, so whatever counts from it counts nothing (#730).
+ */
+export function rulesSince<T extends RuleValues>(at: (d: Date) => T, changes: Date[], is: (r: T) => boolean, now = new Date()): Date | null {
+  if (!is(at(now))) return null
+  let since: Date | null = null
+  for (const t of [...changes].filter(c => c <= now).sort((a, b) => b.getTime() - a.getTime())) {
+    if (!is(at(t))) break
+    since = t
+  }
+  return since
+}
