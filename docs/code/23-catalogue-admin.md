@@ -24,6 +24,7 @@ All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` 
 | `GET partners`, `GET partners/:id` | Partnerships with partner details and product counts |
 | `POST partners` | **Sys-admin only** (creating an organisation is a platform act, D24): partner organisation with join history, profile and a partnership with the D9 scale |
 | `PATCH partners/:id` | Agreement and profile. Phone numbers are normalised to `+233…`; payout is a `RCP_…` code only; the audit log records field names only |
+| `PUT partners/:id/answer-hours` | One partner's own time to answer, or null for the host's window: the owner or a sys-admin with two-step sign-in, a reason and the value read (#677, D280; in `layers/booking`) |
 | `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
 | `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
 | `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`) |
