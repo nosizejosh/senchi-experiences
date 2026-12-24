@@ -70,6 +70,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // Every stay by night, from this site and every channel (#145, D324)
+  label: 'Calendar',
+  icon: 'i-lucide-calendar-range',
+  to: `/admin/${tenantSlug.value}/calendar`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   // What each partner is owed, paid and their statements (#46, D124)
   label: 'Payouts',
   icon: 'i-lucide-hand-coins',

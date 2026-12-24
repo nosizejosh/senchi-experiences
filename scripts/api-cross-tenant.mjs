@@ -152,6 +152,9 @@ try {
   check(r.status === 404, `POST an exception on Senchi's product → 404 (got ${r.status})`)
   r = await b.call('DELETE', `${base}/products/${sProduct.id}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception → 404 (got ${r.status})`)
   r = await b.call('DELETE', `${base}/products/${bProduct}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception through host B's own product → 404 (got ${r.status})`)
+  // The calendar of every stay (#145)
+  r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/calendar`); check(r.status === 200 && r.json?.stays.length === 0 && r.json?.channels.length === 0 && r.json?.clashes.length === 0, `host B's calendar holds none of Senchi's stays (got ${r.status}, ${r.json?.stays?.length})`)
   // Channel calendars and nights sold twice (#65)
   made.feedId = randomUUID()
   const feedLink = `https://www.airbnb.com/calendar/ical/xt-${suffix}.ics`
@@ -486,6 +489,8 @@ try {
   if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
+  if (made.feedId) await q(`DELETE FROM channel_feed WHERE id = $1`, [made.feedId])
+  if (made.clashId) await q(`DELETE FROM stay_clash WHERE id = $1`, [made.clashId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
   if (made.invitationId) await q(`DELETE FROM invitation WHERE id = $1`, [made.invitationId])
