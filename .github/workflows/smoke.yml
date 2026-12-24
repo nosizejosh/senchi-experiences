@@ -1269,7 +1269,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
-      - name: Paying hosts for their own stays and experiences (#730)
+      - name: Paying hosts for their own stays and experiences, and what they are charged (#730, #731)
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |
           echo "== paying hosts for their own stays and experiences"

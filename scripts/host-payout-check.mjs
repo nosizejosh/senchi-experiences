@@ -25,6 +25,9 @@
  * - paid another way (Paying hosts: off): nothing joins and nothing is paid;
  * - the statement and the monthly totals name no guest and keep the host apart
  *   from partners.
+ * - what 82Brands charges it (#731, D329): nothing by default; a commission on
+ *   bookings made since it was set; or a subscription, each whole month once,
+ *   never more than the payout has; only a sys-admin sets it.
  * With payouts off: no host can be switched on, nothing joins the list, no account can be set, and a payout
  * already there can't be marked paid. Run it on both (`docs/code/38-payouts.md`).
  *
@@ -101,13 +104,20 @@ const build = (who = admin) => who('POST', `${base}/payouts/build`)
 const own = () => one(`SELECT * FROM payout WHERE organization_id = $1 AND partner_organization_id = $1 AND status <> 'paid' ORDER BY created_at DESC LIMIT 1`, [host])
 const items = async () => q(`SELECT i.* FROM payout_item i JOIN payout p ON p.id = i.payout_id WHERE p.organization_id = $1 AND p.partner_organization_id = $1`, [host])
 const itemOf = async (b, slug = slugs.own) => (await q(`SELECT i.* FROM payout_item i JOIN booking_line l ON l.id = i.booking_line_id WHERE i.booking_code = $1 AND l.product_slug = $2`, [b.code, slug]))[0]
-const left = p => p.amount_pesewas - p.withheld_pesewas - p.split_pesewas
+const left = p => p.amount_pesewas - p.withheld_pesewas - p.split_pesewas - p.charge_pesewas
 const paid = (who, p, reference = 'MOMO-OWN-1', expectPesewas = left(p)) => who('POST', `${base}/payouts/${p.id}/paid`, { reference, expectPesewas })
 const twoStep = (id, v) => q(`UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1`, [id, v])
 const rule = async (payOwn) => {
   const now = (await admin('GET', `${base}/rules/host-pay`)).json
   return await admin('PUT', `${base}/rules/host-pay`, { settings: { ...now.settings, payOwn }, reason: 'Own stops check', basedOn: now.updatedAt })
 }
+
+/** What 82Brands charges it (#731) */
+const charge = async (settings, who = admin) => {
+  const now = (await admin('GET', `${base}/rules/host-charge`)).json
+  return await who('PUT', `${base}/rules/host-charge`, { settings: { ...now.settings, ...settings }, reason: 'Own stops check', basedOn: now.updatedAt })
+}
+const months = async () => q(`SELECT to_char(month, 'YYYY-MM') AS month, amount_pesewas FROM host_charge WHERE organization_id = $1 ORDER BY 1`, [host])
 
 /** The host was switched on this many days ago, not today */
 const onSince = days => q(`UPDATE setting_change SET created_at = now() - make_interval(days => $2) WHERE key = $1`, [`rules.host-pay@${host}`, days])
@@ -116,7 +126,7 @@ try {
   host = randomUUID()
   partner = randomUUID()
   deal = randomUUID()
-  await q(`INSERT INTO organization (id, name, slug, is_host, joined_as, joined_via, host_since) VALUES ($1, $2, $3, true, 'host', 'platform', now())`, [host, `Own stops host ${s}`, HOST])
+  await q(`INSERT INTO organization (id, name, slug, is_host, joined_as, joined_via, host_since) VALUES ($1, $2, $3, true, 'host', 'platform', now() - interval '200 days')`, [host, `Own stops host ${s}`, HOST])
   await q(`INSERT INTO organization (id, name, slug, is_partner, joined_as) VALUES ($1, $2, $3, true, 'partner')`, [partner, `Own stops partner ${s}`, `test-own-partner-${s}`])
   await q(`INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis) VALUES ($1, $2, $3, 'net_rate')`, [deal, host, partner])
   await q(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES (gen_random_uuid(), $1, 'cruise')`, [partner])
@@ -384,17 +394,87 @@ try {
     r = await paid(admin, po, 'MOMO-OWN-3')
     check(r.status === 200 && (await one(`SELECT status FROM payout WHERE id = $1`, [po.id])).status === 'paid', `with it, marked paid (${r.status})`)
 
+    console.log('== what 82Brands charges: nothing until it is set, then a commission on bookings made since')
+    check(!(await items()).some(x => x.charge_pesewas !== 0), 'nothing was charged on any stop so far')
+    r = await charge({ commissionPercent: 10 }, owner)
+    check(r.status === 403, `the host's owner can't set it (403, got ${r.status})`)
+    r = await owner('GET', `${base}/rules/host-charge`)
+    check(r.status === 200 && r.json.canEdit === false && r.json.settings.commissionPercent === 0, 'it reads it')
+    check((await charge({ commissionPercent: 31 })).status === 422, 'above 30% is refused (422)')
+    const b7 = await book([slugs.own])
+    r = await charge({ commissionPercent: 10 })
+    check(r.status === 200, `82Brands sets 10% (${r.status})`)
+    const b8 = await book([slugs.own, slugs.partner])
+    for (const b of [b7, b8]) {
+      await pay(b)
+      await move(b, yesterday)
+    }
+    await build()
+    i = await itemOf(b8)
+    check((await itemOf(b7))?.amount_pesewas === 50000, `one booked before keeps its whole price (${(await itemOf(b7))?.amount_pesewas})`)
+    check(i?.amount_pesewas === 45000 && i.charge_pesewas === 5000 && i.charge_percent === 10 && (await itemOf(b8, slugs.partner))?.amount_pesewas === 40000, `one booked since: 500.00 less 50.00, and nothing off the partner's (${i?.amount_pesewas}, ${i?.charge_pesewas})`)
+    await charge({ commissionPercent: 20 })
+    r = await build()
+    check((await itemOf(b8))?.amount_pesewas === 45000 && r.json.hostStopsTakenOff === 0, 'raising it to 20% leaves both as booked')
+
+    console.log('== or a subscription: a whole month, once, never more than the payout')
+    r = await charge({ chargeBy: 'subscription', monthlyCedis: 200 })
+    await onSince(90)
+    r = await build()
+    check(r.json.subscriptions === 0 && (await months()).length === 0, 'set this month: last month isn\'t charged')
+    await q(`UPDATE setting_change SET created_at = now() - interval '80 days' WHERE key = $1 AND after->>'chargeBy' = 'subscription'`, [`rules.host-charge@${host}`])
+    await onSince(1)
+    await build()
+    check((await months()).length === 0, 'a month the host was paid another way isn\'t charged')
+    await onSince(90)
+    po = await own()
+    const full = left(po)
+    r = await build()
+    const last = day(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 2, 1)).slice(0, 7)
+    po = await own()
+    check(r.json.subscriptions === 1 && JSON.stringify(await months()) === JSON.stringify([{ month: last, amount_pesewas: 20000 }]) && po.charge_pesewas === 20000 && left(po) === full - 20000, `last month's 200.00 comes off the payout (${full} → ${left(po)})`)
+    r = await build()
+    check(r.json.subscriptions === 0 && (await months()).length === 1 && (await own()).charge_pesewas === 20000, 'once, however often the list is built')
+    r = await member('GET', `${base}/payouts/${po.id}`)
+    check(JSON.stringify(r.json.charges) === JSON.stringify([{ month: last, amountPesewas: 20000 }]), 'the host sees which month')
+    r = await paid(admin, po, 'MOMO-OWN-4', full)
+    check(r.status === 409, `the amount before it is refused (409, got ${r.status})`)
+    r = await paid(admin, po, 'MOMO-OWN-4')
+    check(r.status === 200, `the amount after it is paid (${r.status})`)
+    await q(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES (gen_random_uuid(), $1, '2020-01-01', 60000)`, [host])
+    const [b9, b10] = [await book([slugs.own]), await book([slugs.own])]
+    await pay(b9)
+    await pay(b10)
+    await move(b9, yesterday)
+    await build()
+    po = await own()
+    const nine = po.amount_pesewas
+    check(nine > 0 && nine < 60000 && po.charge_pesewas === nine && left(po) === 0, `600.00 owed and ${nine / 100} on the payout: all of it, never more (${po.charge_pesewas})`)
+    check((await paid(admin, po, 'MOMO-OWN-5', 0)).status !== 200, 'nothing to send: it can\'t be marked paid, and stays open')
+    r = await member('GET', `${base}/payouts`)
+    check(r.json.own.owingPesewas === 60000 - nine, `the host sees what is still to come off (${r.json.own.owingPesewas})`)
+    await move(b10, yesterday)
+    await build()
+    const after = await own()
+    check(after.id === po.id && after.charge_pesewas === 60000 && left(after) === after.amount_pesewas - 60000 && left(after) > 0, `the next stop covers the rest (${after.amount_pesewas} − ${after.charge_pesewas})`)
+
     console.log('== the statement and the monthly totals')
     const month = yesterday.slice(0, 7)
     r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
     const row = r.text.split('\r\n').find(l => l.includes(b1.code))
-    check(r.status === 200 && r.text.split('\r\n')[0].endsWith(',your_price_ghs,taxes_ghs') && row?.endsWith(',500.00,86.77') && row.includes(',413.23,'), `its statement gives the price, the taxes and what it got (${row})`)
+    check(r.status === 200 && r.text.split('\r\n')[0].endsWith(',your_price_ghs,taxes_ghs,commission_ghs') && row?.endsWith(',500.00,86.77,0.00') && row.includes(',413.23,'), `its statement gives the price, the taxes and what it got (${row})`)
     check(!r.text.includes(GUEST) && !r.text.includes('0000017') && !r.text.includes(slugs.partner), 'no guest, and none of the partner\'s stops')
     r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=pdf`)
     check(r.status === 200 && r.text.startsWith('%PDF') && r.text.includes('From: 82Brands'), 'the PDF is from 82Brands')
     r = await member('GET', `${base}/reports/monthly?from=${month}&to=${month}`)
     const all = r.json.rows.find(x => x.theme === 'all')
     const sums = await one(`SELECT coalesce(sum(i.amount_pesewas) FILTER (WHERE i.gross_pesewas IS NOT NULL), 0)::int AS own, coalesce(sum(i.amount_pesewas) FILTER (WHERE i.gross_pesewas IS NULL), 0)::int AS partners FROM payout_item i WHERE i.organization_id = $1 AND to_char(i.on_date, 'YYYY-MM') = $2`, [host, month])
+    const charged = await one(`SELECT sum(charge_pesewas)::int AS n FROM payout_item WHERE organization_id = $1 AND to_char(on_date, 'YYYY-MM') = $2`, [host, month])
+    check(charged.n > 0 && all.commissionPesewas === charged.n, `the commission is its own column (${all.commissionPesewas})`)
+    r = await member('GET', `${base}/reports/monthly?from=${last}&to=${last}`)
+    check(r.json.rows.find(x => x.theme === 'all').subscriptionPesewas === 20000, 'and the subscription is on the month it was for')
+    r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
+    check(r.text.split('\r\n').find(l => l.includes(b8.code))?.endsWith(',500.00,0.00,50.00') && /subscription to 82Brands,.*-200\.00/.test(r.text), 'its statement gives the commission on the stop and the subscription on the payout')
     check(all.hostOwedPesewas === sums.own && all.partnersOwedPesewas === sums.partners && sums.own > 0, `the host's own (${all.hostOwedPesewas}) is apart from partners' (${all.partnersOwedPesewas})`)
   }
 }
@@ -408,11 +488,12 @@ finally {
   await quiet(`DELETE FROM stay_order_item WHERE organization_id = $1`, [host])
   await quiet(`UPDATE booking_line SET stay_order_id = NULL WHERE organization_id = $1`, [host])
   for (const t of ['stay_order', 'stay_unit']) await quiet(`DELETE FROM ${t} WHERE organization_id = $1`, [host])
+  for (const t of ['host_charge_take', 'host_charge']) await quiet(`DELETE FROM ${t} WHERE organization_id = $1`, [host])
   await quiet(`DELETE FROM money_attention WHERE booking_code = ANY($1) OR reference IN (SELECT code FROM payout WHERE organization_id = $2)`, [codes, host])
   await quiet(`DELETE FROM payout WHERE organization_id = $1`, [host])
   await quiet(`DELETE FROM host_payout_account WHERE organization_id = $1`, [host])
-  await quiet(`DELETE FROM setting_change WHERE key = $1`, [`rules.host-pay@${host}`])
-  await quiet(`DELETE FROM platform_setting WHERE key = $1`, [`rules.host-pay@${host}`])
+  await quiet(`DELETE FROM setting_change WHERE key = ANY($1)`, [[`rules.host-pay@${host}`, `rules.host-charge@${host}`]])
+  await quiet(`DELETE FROM platform_setting WHERE key = ANY($1)`, [[`rules.host-pay@${host}`, `rules.host-charge@${host}`]])
   await quiet(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
   await quiet(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
   await quiet(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
