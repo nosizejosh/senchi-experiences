@@ -808,16 +808,16 @@ Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Vo
 
 ## P. The plan once it's booked (#753, D340)
 
-Use a paid booking a group of 3 made from its plan, with an outdoor stop (the lake cruise) four or more days away, and System → Weather offering changes to groups (`The organiser pays what is more`). Phone B has joined.
+Set up the outdoor cruise, the indoor class and the forecast as in the Weather plan's section 0 (0 and 01). Use two paid bookings, X and Y, each made by a group of 3 from its plan with the cruise on it, four or more days away, and System → Weather offering changes to groups (`The organiser pays what is more`). Phone B has joined both. P2 uses X and P3 uses Y: a moved stop is not offered a swap until its forecast is looked at again.
 
 ### P1. The booked times · 3 min · sysadmin
 **Steps:** On Phone B open the group's plan and compare its stops with the trip card's.
 
-**Expected:** the same stops at the same times on both.
+**Expected:** the same stops at the same times on both. An organiser has no **Change or book**, and nobody has **Suggest something**.
 
 ### P2. A stop moved the same day · 6 min · sysadmin
 **Steps:**
-1. Keep the plan open on Phone B.
+1. Keep X's plan open on Phone B.
 2. On the booking's page ask to move the cruise to another departure, as in the Weather plan.
 3. In the back office record the partner's yes. Wait 20 seconds and look at Phone B.
 
@@ -825,12 +825,17 @@ Use a paid booking a group of 3 made from its plan, with an outdoor stop (the la
 
 ### P3. A stop swapped · 8 min · sysadmin
 **Steps:**
-1. On Phone B comment "Can't wait" on the cruise.
+1. On Phone B comment "Can't wait" on the cruise in Y's plan.
 2. Swap the cruise for an indoor stop from the booking's page, record the yes and pay what is more. Look at Phone B.
 
-**Expected:** the indoor stop is listed at its time and price, with "Can't wait" under it. The cruise is not on the list. The plan's own total ("GH₵… for 3") is gone; the group's booking shows what was paid.
+**Expected:** the indoor stop is listed at its time and price, with "Can't wait" under it. The cruise is not on the list. The bar at the bottom says **Booked**, not a price; the group's booking shows what was paid.
 
 ### P4. Still collecting · 3 min · sysadmin
 **Steps:** Open a group's plan whose shares are not all paid yet.
 
 **Expected:** the plan is listed as the group made it.
+
+### P5. Staff change the date · 4 min · sysadmin
+**Steps:** Keep X's plan open on Phone B. In the back office move X's booking to the next day. Wait 20 seconds.
+
+**Expected:** without a reload, **When** and every stop say the new day.
