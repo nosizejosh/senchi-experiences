@@ -33,9 +33,9 @@ export interface ReceiptInput {
   balanceDueDate?: string | null
   /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
   goingBack?: 'late_payment' | 'overpaid' | null
-  /** How much of it goes back, when that is only a part (#632, D284) */
+  /** How much of it goes back, when that is only a part (#632, D293) */
   goingBackPesewas?: number | null
-  /** The booking was cancelled on credit and this is towards its charge (#632, D284): `totalPesewas` is then the charge */
+  /** The booking was cancelled on credit and this is towards its charge (#632, D293): `totalPesewas` is then the charge */
   cancellationCharge?: boolean
   /**
    * A team budget's booking (#103, D220): the company's receipt says what it

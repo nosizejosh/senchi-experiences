@@ -13,7 +13,7 @@ const body = z.object({
   why: z.enum(['guest', 'full_refund']),
   /** The refund the preview showed; when today's sums differ, nothing changes (409) */
   expectRefundPesewas: z.number().int().min(0),
-  /** On credit, the charge the preview showed the app will invoice (#632, D284); a different one is 409 */
+  /** On credit, the charge the preview showed the app will invoice (#632, D293); a different one is 409 */
   expectChargePesewas: z.number().int().min(0).optional(),
   /** Why the terms are set aside: required for a full refund (PRD: overrides need a reason and are logged; D104) */
   reason: z.string().trim().max(200).optional()

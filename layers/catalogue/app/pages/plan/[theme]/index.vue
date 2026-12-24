@@ -423,7 +423,7 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   too_short: { label: 'More nights needed', tone: 'no' }
 }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
-/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D282); not for a group's shared plan */
+/* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D291); not for a group's shared plan */
 const agreed = useCompanyPrices(date, computed(() => ready.value && !groupCode.value))
 const optionPrice = (o: Option) => {
   const price = agreed.priceOf(o.slug, o.guestPricePesewas)
@@ -663,7 +663,7 @@ async function suggest() {
     const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
     type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
-    // Through a company's link (#641, D282): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
+    // Through a company's link (#641, D291): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
     const company = groupCode.value ? undefined : companyToken()
     const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch((e: { data?: { data?: { companyLink?: string } } }) => {
       if (e.data?.data?.companyLink !== 'ended') throw e
@@ -847,7 +847,7 @@ const personHref = computed(() => whatsappLink(config.supportWhatsapp as string 
 /** The first-use line, in the sky and in the chat start alike; once it has been on screen a message may go (D239) */
 const noticeOnScreen = computed(() => concierge.available.value && !concierge.noticeSeen.value)
 watch(noticeOnScreen, (on) => { if (on) nextTick(() => concierge.shown()) })
-const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for 30 days. Please don't type names or phone numbers.` : '')
+const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for ${concierge.status.value.keepDays} ${concierge.status.value.keepDays === 1 ? 'day' : 'days'}. Please don't type names or phone numbers.` : '')
 async function askConcierge(text: string, say: (reply: string) => void) {
   // Whether it's on is asked when the talk box gets focus; a quick sender may get here first
   await concierge.wake()

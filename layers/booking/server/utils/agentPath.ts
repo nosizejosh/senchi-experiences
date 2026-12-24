@@ -11,6 +11,7 @@ import { isBookingCode } from '../../shared/utils/holds'
 import { BookingError, submitBody, submitBooking } from './submitBooking'
 import { bookingView } from './bookingView'
 import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 
 /**
  * The agent path (#119, D34, D85): a quote, a booking that holds for 15
@@ -101,7 +102,7 @@ export async function agentBook(input: { raw: unknown, key: string, ip: string, 
     const view = (await bookingView(r.bookingId))!
     return {
       created: r.created,
-      booking: v1Booking(view, { page: bookingToken(r.bookingId, view.date), status: bookingStatusToken(r.bookingId, view.date) }, origin, { priceChanged: r.priceChanged })
+      booking: v1Booking(view, { page: bookingToken(r.bookingId, view.date, await linkKeep()), status: bookingStatusToken(r.bookingId, view.date, await linkKeep()) }, origin, { priceChanged: r.priceChanged })
     }
   }
   catch (err) {

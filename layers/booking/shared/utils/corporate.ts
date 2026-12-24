@@ -183,7 +183,7 @@ export function shareInvoice(o: { sharePesewas: number, totalPesewas: number, ta
 export const shareNote = (company: string) => `${company}'s share of the team's trip. Beyond the allowances: the organiser's own choices, places not named yet and people without a share of their own. Team members pay their own choices beyond the allowance themselves; those are not on this invoice.`
 
 /**
- * A cancellation charge as an invoice (#632, D284): one line for what the
+ * A cancellation charge as an invoice (#632, D293): one line for what the
  * booking's own terms keep, with each tax in the trip's price in proportion
  * to it, as the monthly totals count the taxes in money that is kept (D215).
  */

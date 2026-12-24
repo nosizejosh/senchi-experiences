@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Cancelling a booking on credit end to end (#632, D284), against a running
+ * Cancelling a booking on credit end to end (#632, D293), against a running
  * server, its database and the stand-in Paystack on port 4010:
  *
  * - by hand (the default): nothing is invoiced; the window says what the

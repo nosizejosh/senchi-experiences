@@ -121,7 +121,7 @@ export async function bookingView(id: string) {
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
-    splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments) : null,
+    splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
     receipts: receipts.map(r => ({ kind: r.kind, for: r.kind === 'payment' ? payments.find(p => p.id === r.subjectId)?.reference ?? null : payments.find(p => p.id === refunds.find(x => x.id === r.subjectId)?.paymentId)?.reference ?? null, channel: r.channel, status: r.status, sentAt: r.sentAt })),
     /** Each charge attempt with its own reference; no payer contact */
@@ -145,7 +145,7 @@ export async function bookingView(id: string) {
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
     /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
-    /** Cancelled on credit (#632, D284): the charge the company owes, what's left of it and by when; null for everyone else */
+    /** Cancelled on credit (#632, D293): the charge the company owes, what's left of it and by when; null for everyone else */
     cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: Math.max(0, b.cancelChargePesewas - money.netPesewas), dueOn: b.creditDueOn } : null,
     createdAt: b.createdAt
   }

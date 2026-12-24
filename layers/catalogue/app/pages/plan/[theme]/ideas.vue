@@ -175,7 +175,7 @@ const listView = ref(false)
 const kindGroups = computed(() => KIND_ORDER.map(k => ({ kind: k, word: KIND_WORD[k], items: cards.value.filter(c => (c.kind ?? 'experience') === k) })).filter(g => g.items.length))
 
 /* Words on a card */
-// Through a company's booking link, its agreed prices, as the total below has (#641, D282)
+// Through a company's booking link, its agreed prices, as the total below has (#641, D291)
 const agreed = useCompanyPrices(date, ready)
 const priceWords = (c: DeckCard) => {
   const price = agreed.priceOf(c.slug, c.guestPricePesewas)

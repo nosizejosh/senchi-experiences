@@ -7,10 +7,11 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { notifyGuest, payerContact, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { usePgBoss } from '~~/server/plugins/pgboss'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, ownedAmounts } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { transfersPesewas } from './transfers'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 
 export const RECEIPT_QUEUE = 'receipts.send'
 export type ReceiptKind = 'payment' | 'refund'
@@ -110,7 +111,7 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
  * row. Of the company's payments, the first ones up to the allowances count
  * as allowances; anything past them goes beyond, so its receipt says so.
  */
-async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$inferSelect, payments: Array<typeof payment.$inferSelect>): Promise<ReceiptInput['team']> {
+async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$inferSelect, payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>): Promise<ReceiptInput['team']> {
   const t = b.teamBudget
   if (!t) return null
   const [payer] = await getAdminDB().select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
@@ -118,9 +119,9 @@ async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$infer
   const [linked] = b.corporateAccountId ? await getAdminDB().select({ name: corporateAccount.name }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
   const base = { company: linked?.name ?? t.company, people: t.people, allowancePesewas: t.allowancePesewas }
   if (!payer?.isOrganiser) return { ...base, payer: 'person' }
-  // The company's payments before this one (by when they were paid) used up that much of the allowances
+  // The company's payments before this one (by when they were paid, and never what was sent back as extra, #690) used up that much of the allowances
   const at = (p: typeof payment.$inferSelect) => (p.paidAt ?? p.createdAt).getTime()
-  const before = payments.filter(p => p.payerId === pay.payerId && p.status === 'success' && p.id !== pay.id && at(p) <= at(pay)).reduce((n, p) => n + p.amountPesewas, 0)
+  const before = ownedAmounts(payments, refunds).filter(p => p.payerId === pay.payerId && p.status === 'success' && p.id !== pay.id && at(p) <= at(pay)).reduce((n, p) => n + p.amountPesewas, 0)
   return { ...base, payer: 'company', allowancesInThisPesewas: t.allowancesPesewas == null ? pay.amountPesewas : t.allowancesPesewas - before }
 }
 
@@ -143,14 +144,14 @@ async function receiptInput(
   // This payment is going straight back: the booking had ended, or it was more than the booking needed (D71)
   const back = kind === 'payment' ? refunds.find(r => r.paymentId === pay.id && r.status !== 'failed' && (r.reason === 'late_payment' || r.reason === 'overpaid')) ?? null : null
   const goingBack = back?.reason ?? null
-  // Cancelled on credit (#632, D284): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
+  // Cancelled on credit (#632, D293): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
   const charged = !!b.onCreditAt && !!b.cancelChargePesewas
   const transfers = b.onCreditAt ? await transfersPesewas(db, b.id) : 0
   return {
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
-    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`,
+    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`,
     code: b.code,
     tripDate: b.onDate,
     amountPesewas: kind === 'payment' ? pay.amountPesewas : refund!.amountPesewas,
@@ -164,7 +165,7 @@ async function receiptInput(
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
     goingBackPesewas: back?.amountPesewas ?? null,
-    team: kind === 'payment' ? await teamOf(b, pay, payments) : null,
+    team: kind === 'payment' ? await teamOf(b, pay, payments, refunds) : null,
     giftCardLast4: card?.last4 ?? null,
     ...taxes,
     // A refund's part of the booking's taxes (#568); none for a card taxed at its sale, whose taxes were on the card (D215)

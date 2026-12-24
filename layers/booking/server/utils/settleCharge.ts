@@ -6,7 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -151,8 +151,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 type PaymentRow = typeof payment.$inferSelect
 type RefundRow = typeof paymentRefund.$inferSelect
 
-/** A payer's payments less what went back, or is on its way back */
-const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => payments.filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
+/** A payer's payments less what went back, or is on its way back; one held for a person to refund is owed back on its own, so it isn't extra here too (#690) */
+const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
 
 /**
  * Sends back the part of a payment its booking can't keep, once (#632): the
@@ -209,7 +209,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
-  // Cancelled on credit (#632, D284): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
+  // Cancelled on credit (#632, D293): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
   if (['cancelled', 'refunded'].includes(b!.status) && b!.cancelChargePesewas != null) {
     const charge = b!.cancelChargePesewas
     const reason: RefundReason = charge ? 'overpaid' : 'cancelled'
@@ -231,7 +231,10 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
   if (partial) {
     // Worked out again under the lock: a notice and a check of the same payment at once must not each send this part
-    const sent = await refundExtraOnce(pay.id, reason, async (_tx, now) => overpaidBy(payer!, kept(now.payments, now.refunds, payer!.id)))
+    const sent = await refundExtraOnce(pay.id, reason, async (tx, now) => {
+      const [fresh] = await tx.select().from(bookingPayer).where(eq(bookingPayer.id, payer!.id)).limit(1)
+      return overpaidBy(fresh!, kept(now.payments, now.refunds, payer!.id))
+    })
     if (!sent) return null
     partial = sent
   }
@@ -295,7 +298,7 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
 export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
-  // Towards the charge of a cancelled booking on credit (#632, D284): the booking stays cancelled
+  // Towards the charge of a cancelled booking on credit (#632, D293): the booking stays cancelled
   if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
@@ -306,9 +309,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
   const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
-  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas + transfers
+  const toward = b.split ? paidTowardShares(splitPayers, payments, refunds) : money.paidPesewas + transfers
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
-  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments).ready : true
+  const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, refunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
   // A split quote (#534, D221) is collected the same way, before its own deadline

@@ -4,6 +4,8 @@ import { interestSignup, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { privacyVersion, RETENTION_RULES } from '../../../../booking/shared/utils/retentionRules'
 import { consentTime } from '../../utils/consentTime'
 import { checkConsentToken } from '../../utils/consentToken'
 
@@ -63,7 +65,7 @@ export default defineEventHandler(async (event) => {
   let sentence = interestConsentSentence(t)
   // The privacy version the page was built with, when its signature proves it; else today's (D133, D174)
   const signed = input.wording !== undefined ? checkConsentToken(input.theme, input.wording, input.wordingToken) : null
-  const version = signed ?? PRIVACY_VERSION
+  const version = signed ?? privacyVersion(await rulesNow(RETENTION_RULES))
   if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
     // Words the site showed before they were changed: kept as shown (#493, D174)
     if (!signed) {
@@ -83,10 +85,10 @@ export default defineEventHandler(async (event) => {
   const agreed = {
     consentAt: consentTime(input.agreedAt),
     consentOffers: input.offers,
-    consentWording: input.offers && version === PRIVACY_VERSION ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+    consentWording: input.offers && version.startsWith(PRIVACY_VERSION) ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
     consentVersion: version
   }
-  // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so the 24 months start again
+  // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so its months start again
   if (existing && !input.website) {
     await db.update(interestSignup).set(agreed).where(eq(interestSignup.id, existing.id))
   }

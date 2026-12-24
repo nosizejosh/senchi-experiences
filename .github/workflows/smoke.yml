@@ -1245,6 +1245,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/retention-check.mjs http://localhost:3000
 
+      - name: How long data is kept as settings, forward only, with the privacy notice (#664, D282)
+        if: matrix.group == 'admin'
+        run: |
+          echo "== retention settings"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/retention-rules-check.mjs http://localhost:3000
+
       - name: A bookable theme flagged when a bundle product goes off sale (#428)
         if: matrix.group == 'admin'
         run: |

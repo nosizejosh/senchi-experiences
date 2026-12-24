@@ -10,6 +10,7 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
@@ -269,7 +270,7 @@ export async function setBookingCompany(orgId: string, code: string, accountId: 
 async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: string | null): Promise<InvoiceContent> {
   const [a] = await tx.select().from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId!)).limit(1)
   if (b.cancelChargePesewas && b.cancelledAt) {
-    // Cancelled on credit (#632, D284): what the terms keep, not the trip
+    // Cancelled on credit (#632, D293): what the terms keep, not the trip
     const [named] = await tx.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
     const cancelledOn = b.cancelledAt.toISOString().slice(0, 10)
     const charge = chargeInvoice({ chargePesewas: b.cancelChargePesewas, totalPesewas: b.totalPesewas ?? 0, taxes: (b.taxBreakdown as TaxBreakdown | null)?.taxes ?? [], cancelledOn, tripDate: b.onDate, daysBefore: Math.max(0, daysBefore(b.onDate, cancelledOn)) })
@@ -400,7 +401,7 @@ async function placeInvoice(tx: Tx, b: typeof booking.$inferSelect, content: Inv
 
 /**
  * Settles a booking on credit that has just been cancelled inside `tx`
- * (#632, D284, when System → Bookings has the app invoice the charge): the
+ * (#632, D293, when System → Bookings has the app invoice the charge): the
  * charge is kept on the booking and due by its own net days from today; the
  * invoice in force is void, replaced by one for the charge, or by none when
  * nothing is kept. The company's earlier reminders were for the trip, so
@@ -515,13 +516,13 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   if (!i) throw new CorporateError(404, 'Invoice not found')
   const got = await received(i.bookingId, i.content.share?.payer ?? null)
   const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status, creditDueOn: booking.creditDueOn, onCreditAt: booking.onCreditAt }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
-  // A cancellation charge is still owed on a booking that has ended (#632, D284)
+  // A cancellation charge is still owed on a booking that has ended (#632, D293)
   const ended = !!b && ENDED.includes(b.status) && !i.content.cancellation
   // A company's share that changed since this was issued (#614, D253): never "paid in full" on the old amount
   const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
   const stale = nowShare != null && nowShare !== i.totalPesewas
   const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
-  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
+  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate, await linkKeep()))}` : null
   return {
     number: i.number,
     status: i.status,

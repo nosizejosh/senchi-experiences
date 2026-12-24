@@ -6,7 +6,7 @@ import { raiseAttention } from './attention'
 const key = (code: string) => `transfer_back:${code}`
 
 /**
- * A company's bank transfer is to be paid back (#632, D284): only a person
+ * A company's bank transfer is to be paid back (#632, D293): only a person
  * can send it, so it joins what needs Josh (System → Payments, and an email,
  * D83), whoever or whatever cancelled the booking. Raised again if it was
  * cleared and is owed once more. The code and the amount, never the company.
