@@ -1,3 +1,4 @@
+import { unitsText } from '../../../layers/booking/shared/utils/partnerPortal'
 import { describe, expect, it } from 'vitest'
 import { arrivalWords, carsFor, cleanArrival, shareRides, together, withoutFlights, type ArrivalCount } from '../../../layers/catalogue/shared/utils/pickup'
 import { quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
@@ -94,6 +95,15 @@ describe('the quote engine prices the ride (#737, D39)', () => {
     expect(q.lines[1]!.note).toBe('A car for up to 4 and 4 big bags, shared with the flights landing by 16:45; leaves once the 16:45 flight is in, about 25 minutes later')
     expect(q.lines[0]!.note).toBe('Rides with the 16:20 flight; leaves once everyone is in')
   })
+  it('tells the partner who has the cars and who is in them, in the words their messages use', () => {
+    const q = quote(pickup([fl('16:20', 2), fl('16:45', 1), fl('19:00', 1)]))
+    expect(q.lines.map(l => unitsText(l.units, l.unitLabel))).toEqual(['1 car for 2 flights, 16:20 to 16:45', '1 person in the 16:20 flight\'s cars', '1 car'])
+  })
+  it('keeps the rides a booking was made with, whatever the window and seats for children are now', () => {
+    const ride = { n: 0, first: '16:20', last: '16:45' }
+    const q = quote(pickup([fl('16:20', 2, 2, { ride, childSeats: 1 }), fl('16:45', 2, 2, { ride, childSeats: 1 }), fl('16:45', 1, 0)], { shareMinutes: 0, childSeats: 1 }))
+    expect(q.lines.map(l => [l.units, l.ride?.n])).toEqual([[1, 0], [0, 0], [1, undefined]])
+  })
   it('counts the cars for everyone in the ride', () => {
     const q = quote(pickup([fl('16:20', 3, 5), fl('16:45', 2, 3)]))
     expect(q.lines.map(l => l.units)).toEqual([2, 0])
@@ -112,7 +122,7 @@ describe('the quote engine prices the ride (#737, D39)', () => {
     expect(q.bookable).toBe(true)
     expect(holdNeeds(q, [stop], new Set(['pickup'])).map(n => [n.line, n.quantity])).toEqual([[0, 1]])
     const none = quote(pickup([fl('16:20', 2), fl('16:45', 2)], { rules, free: { [`${FRI} `]: 0 } }))
-    expect(none.lines.map(l => l.availability)).toEqual(['full', 'full'])
+    expect(none.lines.map(l => [l.availability, l.soldOut])).toEqual([['full', true], ['full', true]])
   })
 })
 

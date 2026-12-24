@@ -427,7 +427,9 @@ function afterFlight(s: LayoutStop, at: number, minutes: number, landed: { at: n
 function missedLastStart(s: LayoutStop, earliest: number, scheduled: number | undefined): string | null {
   const times = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y)
   if (!times.length || scheduled != null || earliest <= times.at(-1)!) return null
-  return `The last start that day is ${toClock(times.at(-1)!)}; the stops before run past it`
+  const last = toClock(times.at(-1)!)
+  const later = [...new Set([...(s.soldOutTimes ?? []), ...(s.fullTimes ?? [])])].sort().find(t => toMinutes(t) >= earliest)
+  return later ? `The ${later} ${fullWords(s, later)}, and the stops before run past the ${last}` : `The last start that day is ${last}; the stops before run past it`
 }
 const listTimes = (t: string[]) => t.length === 1 ? t[0]! : `${t.slice(0, -1).join(', ')} or ${t.at(-1)}`
 

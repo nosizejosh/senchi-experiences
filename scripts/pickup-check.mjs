@@ -159,6 +159,25 @@ try {
   check(ride.length === 2 && ride.map(l => l.cars).join() === '1,0' && ride.every(l => l.arrival?.ride?.first === '16:20' && l.arrival.ride.last === '16:45') && ride[1].amount_pesewas === 0, `the car is held once, and each flight's line says it shares (got ${JSON.stringify(ride)})`)
   const kept = (await db.query(`SELECT rules->'airport_pickup'->>'shareMinutes' AS m FROM booking WHERE code = $1`, [together?.code])).rows[0]?.m
   check(kept === '60', `the booking keeps the time it was made with (got ${kept})`)
+  // A move keeps the ride from the booking's own lines: this one as made when flights 85 minutes apart could share, which 60 wouldn't now
+  await db.query(`UPDATE booking SET status = 'paid', hold_expires_at = NULL WHERE code = $1`, [together?.code])
+  await db.query(`UPDATE booking_line l SET arrival = jsonb_set(CASE WHEN l.start_time = '16:45' THEN jsonb_set(l.arrival, '{at}', '"17:45"') ELSE l.arrival END, '{ride,last}', '"17:45"'), start_time = CASE WHEN l.start_time = '16:45' THEN '17:45' ELSE l.start_time END FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [together?.code])
+  r = await admin.call('POST', `/api/host/senchi/bookings/${together?.code}/move`, { date: inDays(50), reason: 'The ride stays whole', partnersAgreed: true })
+  const movedRide = (await db.query(`SELECT l.on_date::text AS d, l.units FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order`, [together?.code])).rows
+  const movedTotal = (await db.query(`SELECT total_pesewas FROM booking WHERE code = $1`, [together?.code])).rows[0]?.total_pesewas
+  check(r.status === 200 && movedTotal === car && movedRide.map(l => `${l.d} ${l.units}`).join() === `${inDays(50)} 1,${inDays(50)} 0`, `moved to another day, the ride stays whole at one car (got ${r.status} ${r.status === 200 ? "" : r.json?.statusMessage}, ${movedTotal}, ${JSON.stringify(movedRide)})`)
+
+  // A partner who confirms each booking is asked once for a ride, on the flight that has the cars
+  await db.query(`UPDATE product SET booking_mode = 'on_request' WHERE slug = $1`, [PICKUP])
+  try {
+    r = await admin.call('POST', '/api/bookings', { ...trip(close(true), { guests: 4 }), idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.40.2.5')
+  }
+  finally {
+    await db.query(`UPDATE product SET booking_mode = 'instant' WHERE slug = $1`, [PICKUP])
+  }
+  codes.add(r.json?.code)
+  const askedOf = (await db.query(`SELECT l.status, l.unit_label FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order`, [r.json?.code])).rows
+  check(askedOf.map(l => `${l.status}: ${l.unit_label}`).join(' | ') === 'requested: 1 car for 2 flights, 16:20 to 16:45 | held: 2 people in the 16:20 flight\'s cars', `the partner is asked once for the ride (got ${JSON.stringify(askedOf)})`)
 
   console.log('== a staff quote shares the pick-up\'s price between its arrivals')
   r = await admin.call('POST', '/api/bookings', { ...trip(two, { theme: 'team-day-out', guests: 5 }), idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.40.1.4')

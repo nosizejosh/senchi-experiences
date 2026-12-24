@@ -17,9 +17,9 @@ function take(r: Ratings | null) {
   data.value = r
   mine.value = Object.fromEntries((r?.stops ?? []).map(s => [s.product, { stars: s.stars, words: s.words ?? '' }]))
 }
-onMounted(async () => {
-  take(await $fetch<Ratings>(`/api/bookings/${props.code}/ratings`, { query: { token: props.token } }).catch(() => null))
-})
+// With the page, so the card doesn't push the day down when it arrives
+const { data: first } = await useFetch<Ratings>(`/api/bookings/${props.code}/ratings`, { query: { token: props.token }, key: `ratings-${props.code}` })
+take(first.value ?? null)
 
 const id = useId()
 const changed = computed(() => (data.value?.stops ?? []).filter((s) => {

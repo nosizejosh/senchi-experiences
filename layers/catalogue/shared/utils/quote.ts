@@ -284,7 +284,8 @@ function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteIn
     product: stop.product,
     label: stop.label,
     units: cars,
-    unitLabel: cars == null ? 'cars' : plural(cars, 'car', 'cars'),
+    // Partners read this in their messages: who has the cars, and who is in them (#737)
+    unitLabel: cars == null ? 'cars' : !shared ? plural(cars, 'car', 'cars') : rides ? `${plural(a.people, 'person', 'people')} in the ${shared.ride.first} flight's cars` : `${plural(cars, 'car', 'cars')} for ${shared.flights} flights, ${shared.ride.first} to ${shared.ride.last}`,
     unitPricePesewas: unitPrice,
     amountPesewas: unitPrice != null && cars != null ? unitPrice * cars : null,
     availability: stop.bookingMode === 'on_request' && av.availability === 'open' ? 'on_request' : av.availability,
@@ -299,18 +300,23 @@ function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteIn
   }
 }
 
-interface Shared { ride: Ride, first: boolean, all: Pick<ArrivalCount, 'people' | 'bags'> }
+interface Shared { ride: Ride, first: boolean, flights: number, all: Pick<ArrivalCount, 'people' | 'bags'> }
 
 /** Each arrival's shared ride (#737), or null with cars of its own */
 function sharedRides(stop: QuoteStop): Array<Shared | null> {
   const list = stop.arrivals!
   const out: Array<Shared | null> = list.map(() => null)
-  if (!stop.maxGuests || !stop.shareMinutes) return out
-  for (const run of shareRides(list, { window: stop.shareMinutes, seats: stop.maxGuests, bagsPerCar: stop.bagsPerCar, childSeats: stop.childSeats })) {
+  if (!stop.maxGuests) return out
+  // A booking that shares keeps its rides whatever the settings and the product say since (D333)
+  const kept = new Map<number, number[]>()
+  list.forEach((a, i) => { if (a.ride) kept.set(a.ride.n, [...(kept.get(a.ride.n) ?? []), i]) })
+  const runs = kept.size ? [...kept.values()] : stop.shareMinutes ? shareRides(list, { window: stop.shareMinutes, seats: stop.maxGuests, bagsPerCar: stop.bagsPerCar, childSeats: stop.childSeats }) : []
+  for (const r of runs) {
+    const run = [...r].sort((x, y) => list[x]!.at!.localeCompare(list[y]!.at!) || x - y)
     if (run.length < 2) continue
     const ride = { n: run[0]!, first: list[run[0]!]!.at!, last: list[run.at(-1)!]!.at! }
     const all = together(run.map(i => list[i]!))
-    for (const i of run) out[i] = { ride, first: i === run[0], all }
+    for (const i of run) out[i] = { ride, first: i === run[0], flights: run.length, all }
   }
   return out
 }
@@ -329,7 +335,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
         return line
       })
       // Whoever rides in another flight's cars is as sure of them as that flight is
-      return lines.map(l => l.ride && l.ride.n !== l.arrival ? { ...l, availability: lines[l.ride.n]!.availability } : l)
+      return lines.map(l => l.ride && l.ride.n !== l.arrival ? { ...l, availability: lines[l.ride.n]!.availability, ...(lines[l.ride.n]!.soldOut ? { soldOut: true as const } : {}) } : l)
     }
     const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
     // Its own day, kept inside the trip; a stay covers every night from its day (#201)

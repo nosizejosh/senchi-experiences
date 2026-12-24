@@ -7,6 +7,7 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import type { Ride } from '../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
@@ -74,8 +75,9 @@ export async function planMove(organizationId: string, code: string, input: { da
   let plan: PlannedDay | null = null
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), shareMinutes: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).shareMinutes })
-    const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
+    // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
+    const shut = plan.quote.lines.filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night')).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
   const [payments, refunds] = await Promise.all([
@@ -268,6 +270,13 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
 function carsOfLines(lines: LineRow[]): Map<string, Array<{ day: number, at: string }>> {
   const by = new Map<string, Array<{ day: number, at: string }>>()
   for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
+  return by
+}
+
+/** The rides its flights share (#737, D333), in the order of `stopsOfLines()`: whoever booked chose them, so a move never breaks one up */
+function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
+  const by = new Map<string, Array<Ride | null>>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), l.arrival.ride ?? null])
   return by
 }
 

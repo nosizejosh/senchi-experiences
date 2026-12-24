@@ -349,6 +349,11 @@ function planRequest(flights = false): Record<string, unknown> {
   if (company) body.company = company
   return flights ? body : withoutFlights(body)
 }
+/** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
+function bookClosed(stale: boolean) {
+  bookOpen.value = false
+  if (stale) requote()
+}
 async function requote() {
   if (!bookable.value || !stops.value.length) {
     quote.value = null
@@ -621,6 +626,11 @@ function setDay(product: string, d: number) {
 const unavailable = (product: string) => ['closed', 'full', 'too_short'].includes(lineFor(product)?.availability ?? '')
 /** A stay booked for fewer nights than it takes from that arrival day (#215): the nights the trip needs */
 const needsNights = (product: string) => lineFor(product)?.availability === 'too_short' && lineFor(product)?.minNights ? lineFor(product)!.minNights! + (lineFor(product)!.day ?? 0) : null
+/** No car left for this flight (#734); its card says so, as any other stop's does */
+const noCar = (item: StopItem) => {
+  const l = lineFor(item.product, item.arrival)
+  return l && ['closed', 'full'].includes(l.availability) ? `${l.availability === 'closed' ? 'No cars run' : l.soldOut ? 'Every car is taken' : 'Too few cars are left'} on ${longDateOf(l.day ?? 0)}. I can't book it that day.` : null
+}
 const unavailableWhy = (product: string) => lineFor(product)?.availability === 'too_short' ? (lineFor(product)?.note ?? 'It needs more nights') : `${lineFor(product)?.soldOut ? 'Sold out' : lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
 /** A stop whose time the guest can change: not transport, a night, an extra, or locked */
 const movable = (item: StopItem) => !fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)
@@ -1279,6 +1289,12 @@ async function openBook() {
       return
     }
   }
+  // Laid out at a time its partner doesn't run, or that has no room: say so, never book another time for them (#734)
+  const off = day.value.find((i): i is StopItem => i.type === 'stop' && i.kind !== 'transfer' && i.kind !== 'add_on' && departuresOf(i.product).length > 1 && !lineFor(i.product)!.startTimes.includes(i.start))
+  if (off) {
+    reply.value = `${off.label} can't start at ${off.start}. ${off.clash ? `${off.clash}. ` : ''}Pick another time or take something out, then book.`
+    return
+  }
   bookOpen.value = true
 }
 const bookTitle = computed(() => own ? (ownName.value ?? ownTitle(own)) : t.value.name)
@@ -1456,7 +1472,7 @@ useHead({ titleTemplate: null })
                   :days="arrivalOf(item)!.out ? homeDays : arrivalDays"
                   :on-day="arrivalOf(item)!.out ? homeDay(arrivalOf(item)!) : undefined"
                   :car-at="carOf(item.product, arrivalOf(item)!)?.at ?? null"
-                  :problem="homeProblem(item.product, arrivalOf(item)!)"
+                  :problem="noCar(item) ?? homeProblem(item.product, arrivalOf(item)!)"
                   :max-bags="plannerRules.pickup.maxBags"
                   :their-time="theirClock(arrivalOf(item)!)"
                   @change="a => setArrival(item.product, item.arrival!, a)"
@@ -1760,7 +1776,7 @@ useHead({ titleTemplate: null })
     <!-- Plan it together (#99): loaded on tap -->
     <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
-    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest(true)" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookOpen = false" />
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest(true)" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookClosed" />
 
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">

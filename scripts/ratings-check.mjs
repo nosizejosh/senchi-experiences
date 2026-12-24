@@ -152,13 +152,17 @@ try {
   check(r.status === 200 && after.n === 5 && after.words === 0, `forgotten: the words are gone, the five stars stay (got ${r.status} ${r.text.slice(0, 120)}, ${JSON.stringify(after)})`)
   a = await api()
   check(a.rating?.count === 5 && a.rating.words.length === 0, 'and off the page')
+  r = await rate(first, 1, 'Back again')
+  check((await see(first)).json?.open === false && r.status === 409 && (await one(`SELECT count(words)::int AS n FROM trip_rating WHERE product_id = $1`, [productId])).n === 0, `their old link takes nothing new (got ${r.status})`)
   const audit = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = ANY($1) AND action LIKE 'rating.%'`, [codes])).rows
   check(['rating.given', 'rating.words_shown', 'rating.words_private', 'rating.left_out', 'rating.counted_again'].every(x => audit.some(y => y.action === x)) && !audit.some(x => /captain|boat was wet|Ratingcheck/.test(x.details ?? '')), 'every step is audited, never a word')
   if (process.env.KEEP_RATINGS === '1') {
-    await rate(first, 4, 'Kept for the gates: the boat was dry and on time')
-    const kept = (await host()).ratings.find(x => x.code === first.code)
-    await answer(kept.id, { action: 'show', wordsAt: kept.wordsAt })
-    writeFileSync('.rating-pages', `/booking/${first.code}?token=${encodeURIComponent(first.token)} /experiences/${SLUG}`)
+    const last = await went(1, 'paid', `+23320${String(Date.now()).slice(-7)}`)
+    const given = await rate(last, 4, 'Kept for the gates: the boat was dry and on time')
+    const row = (await host()).ratings.find(x => x.code === last.code)
+    const shown = await answer(row.id, { action: 'show', wordsAt: row.wordsAt })
+    check(given.status === 200 && shown.status === 200 && (await page()).includes('Kept for the gates'), 'kept for the gates: a booking to rate and a page with a rating and words')
+    writeFileSync('.rating-pages', `/booking/${last.code}?token=${encodeURIComponent(last.token)} /experiences/${SLUG}`)
   }
 }
 catch (err) {

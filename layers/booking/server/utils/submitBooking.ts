@@ -268,7 +268,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             amountPesewas: l.amountPesewas,
             // The nights by rate, copied like the price (#209, T7)
             nightRates: l.nightRates ?? null,
-            status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
+            // In another flight's cars (#737): the partner is asked once, on that flight's line
+            status: l.units === 0 && l.ride && lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested' ? 'held' : lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
             refundTiers: p?.ownTerms ?? null,

@@ -51,8 +51,8 @@ export interface Arrival {
 /** Flights that share cars (#737): the first and last to land, 'HH:MM' */
 export interface Ride { n: number, first: string, last: string }
 
-/** What the quote engine needs from an arrival: no flight number, and the landing time only to share cars (#737) */
-export type ArrivalCount = Pick<Arrival, 'people' | 'childSeats' | 'bags' | 'share'> & { day?: number, at?: string }
+/** What the quote engine needs from an arrival: no flight number, and the landing time only to share cars (#737); `ride` only on a booking that already shares, which keeps it */
+export type ArrivalCount = Pick<Arrival, 'people' | 'childSeats' | 'bags' | 'share' | 'ride'> & { day?: number, at?: string }
 
 const FLIGHT = /^([A-Z0-9]{2}[A-Z]?)\s?(\d{1,4}[A-Z]?)$/
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
