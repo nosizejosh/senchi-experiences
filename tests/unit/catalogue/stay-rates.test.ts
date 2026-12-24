@@ -18,7 +18,7 @@ const everyDay = [{ daysOfWeek: [0, 1, 2, 3, 4, 5, 6], startTimes: ['14:00'], ca
 const flat = (o: Partial<QuoteStop> = {}): QuoteStop => ({ product: 'f2', label: 'F2', kind: 'stay_night', priceBasis: 'night', guestPricePesewas: 70_400, minGuests: 1, maxGuests: 2, bookingMode: 'instant', rules: everyDay, exceptions: [], rates, ...o })
 const quote = (date: string, nights: number, o: Partial<QuoteStop> = {}, guests = 2) => quoteDay([flat(o)], { date, guests, nights, depositPercent: 30, balanceDaysBefore: 7, today: '2027-01-15' })
 
-describe('a stay priced night by night (#209, D320)', () => {
+describe('a stay priced night by night (#209, D313)', () => {
   // 11 March 2027 is a Thursday
   it('one weekday night: the weekday price, nothing else said', () => {
     const l = quote('2027-03-10', 1).lines[0]!

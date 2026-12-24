@@ -208,7 +208,7 @@ Gift cards by month (#538, D227). Run in a month where you've done sections B to
 
 ## J. Founding guests
 
-Invitations for the first weeks: 25% off the host's own rooms, one booking each (#65, D322). `scripts/founding-check.mjs` checks the money and the cap. Use F2, a flat for two (a Senchi test listing: GH₵704 a night, Sunday to Thursday). **W** is a free Monday at least three weeks away.
+Invitations for the first weeks: 25% off the host's own rooms, one booking each (#65, D315). `scripts/founding-check.mjs` checks the money and the cap. Use F2, a flat for two (a Senchi test listing: GH₵704 a night, Sunday to Thursday). **W** is a free Monday at least three weeks away.
 
 ### J1. It needs a first night · 3 min · sysadmin
 **Steps:** System → Gift cards and codes → **Settings** → **Founding guests**: turn on **Accept founding guest codes**, **Review and save** with the reason "test round". Then set **First night** to the Saturday before W and **Stays, at most** to 2, and save again.

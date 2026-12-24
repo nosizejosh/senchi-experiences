@@ -66,7 +66,7 @@ CREATE UNIQUE INDEX "channel_feed_org_url_idx" ON "channel_feed" USING btree ("o
 CREATE UNIQUE INDEX "stay_clash_open_idx" ON "stay_clash" USING btree ("product_id","on_date") WHERE "stay_clash"."resolved_at" is null;--> statement-breakpoint
 CREATE INDEX "stay_clash_org_idx" ON "stay_clash" USING btree ("organization_id","on_date");
 --> statement-breakpoint
--- Channel calendars (#65, D323): RLS on with no policy, so only the server's owner connection reads them (a channel's link opens its calendar to anyone)
+-- Channel calendars (#65, D316): RLS on with no policy, so only the server's owner connection reads them (a channel's link opens its calendar to anyone)
 ALTER TABLE "channel_feed" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "channel_night" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "channel_served" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

@@ -59,7 +59,7 @@ describe('suggestStays (#207, D46)', () => {
     expect(rest.map(o => o.key)).toContain('senchi-f2+senchi-f3+senchi-f5a+senchi-f5b')
   })
 
-  it('never puts a whole and one of its own parts together (#274, D321)', () => {
+  it('never puts a whole and one of its own parts together (#274, D314)', () => {
     // Only F5 and its parts, for eight: F5 (6) with F5a (2) would do it if they weren't the same rooms
     const f5 = all.filter(c => ['senchi-f5', 'senchi-f5a', 'senchi-f5b'].includes(c.slug))
     expect(suggestStays(f5, { occasion: null, guests: 8, nights: 1 }, 50)).toEqual([])

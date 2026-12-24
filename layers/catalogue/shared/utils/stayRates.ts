@@ -1,5 +1,5 @@
 /**
- * Weekday, weekend and peak rates for a stay (#209, D320). Pure and shared by
+ * Weekday, weekend and peak rates for a stay (#209, D313). Pure and shared by
  * the server and the back office; unit-tested in
  * tests/unit/catalogue/stay-rates.test.ts.
  *

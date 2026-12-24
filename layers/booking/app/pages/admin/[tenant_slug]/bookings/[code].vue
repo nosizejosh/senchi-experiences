@@ -72,7 +72,7 @@ const { data: b, error, refresh } = await useFetch<Staff>(() => `/api/host/${slu
 // The tab title stays in browser history on shared office computers: the code only, no name
 useHead({ title: () => `Booking ${code.value}` })
 
-// A company's card prices start the quote (D223): in place of the catalogue's unit price, and of its weekend and peak nights (D320)
+// A company's card prices start the quote (D223): in place of the catalogue's unit price, and of its weekend and peak nights (D313)
 const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
   const c = b.value?.cardPrices?.[l.product]
   return c ? { ...l, unitPricePesewas: c.unitPesewas, units: l.units ?? c.units, nightRates: null } : l

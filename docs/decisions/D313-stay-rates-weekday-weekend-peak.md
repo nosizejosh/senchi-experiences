@@ -1,4 +1,4 @@
-## 2026-12-24 — D320: A stay has a weekday, a weekend and a peak rate, each a setting of that stay, and every night is priced at its own
+## 2026-12-24 — D313: A stay has a weekday, a weekend and a peak rate, each a setting of that stay, and every night is priced at its own
 
 - **Decision (Josh, 24 Dec 2026: "weekday, weekend and peak rates for stays, as settings per stay, D267"; #209):**
   - **Three rates.** The product's own rate is the weekday rate. A stay may also have a **weekend rate** and a **peak rate**, in the same basis (the partner's net rate, or their public price on commission). Each guest price comes from the same pricing engine on save (D35). A rate left empty means those nights cost the weekday rate.

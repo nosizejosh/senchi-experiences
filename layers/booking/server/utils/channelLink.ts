@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 /**
- * The link a channel reads our calendar at (#65, D323): the feed, its link's
+ * The link a channel reads our calendar at (#65, D316): the feed, its link's
  * version and a signature made with a key derived from the Better-Auth
  * secret, so nothing secret is stored. A new version ends the old link. It
  * shows which nights are taken and nothing else.

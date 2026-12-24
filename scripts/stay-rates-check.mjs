@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Weekday, weekend and peak rates for stays, end to end against a running
- * server and its database (#209, D320).
+ * server and its database (#209, D313).
  *
  * - the back office saves a stay's rates; the server works out each guest
  *   price; rates that don't fit are refused, and staff without the role too;

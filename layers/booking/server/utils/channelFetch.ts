@@ -6,7 +6,7 @@ import { CalendarError } from '../../shared/utils/ical'
 import { channelUrlProblem, type StayChannel } from '../../shared/utils/channels'
 
 /**
- * Reads a calendar from an address a host typed in (#65, D323). The address
+ * Reads a calendar from an address a host typed in (#65, D316). The address
  * is untrusted: https only, on the channel's own site where it has one, and
  * the connection is made only to a public address, checked at the moment it
  * connects (so a name can't point somewhere else afterwards), at every

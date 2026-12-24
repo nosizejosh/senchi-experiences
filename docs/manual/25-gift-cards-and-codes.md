@@ -43,7 +43,7 @@ Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a
 
 ## Founding guests
 
-Invitations for the first weeks after the rooms open (#65, D322). A founding guest types their code on the Book sheet and gets a percent off **the host's own rooms** on the trip. Boat trips, meals and partners' rooms keep their price.
+Invitations for the first weeks after the rooms open (#65, D315). A founding guest types their code on the Book sheet and gets a percent off **the host's own rooms** on the trip. Boat trips, meals and partners' rooms keep their price.
 
 - **The offer** is in Settings: 25% off, for arrivals over 10 weeks from the first night you choose, 24 stays in all, and whose rooms. It can't be on without a first night.
 - **An invitation** is for one booking. A booking that is let go or refunded in full gives it back.

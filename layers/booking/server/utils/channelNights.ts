@@ -17,7 +17,7 @@ export interface ChannelNight {
   echo: boolean
 }
 
-/** The nights the channels show as taken, `from` to `to` inclusive, for these stays (#65, D323) */
+/** The nights the channels show as taken, `from` to `to` inclusive, for these stays (#65, D316) */
 export async function readChannelNights(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, productIds: string[], from: string, to: string): Promise<ChannelNight[]> {
   if (!productIds.length) return []
   const rows = (await db.execute(sql`

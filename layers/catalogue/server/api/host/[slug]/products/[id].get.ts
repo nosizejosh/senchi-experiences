@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
     exceptions,
     /** Stays (#208): the occasions it may suit, hidden ones included, and the together keys the same supplier's other stays use, with those stays */
     occasions,
-    /** The space it shares (#274, D321): the stays it could be part of (none once it has parts), and its own parts */
+    /** The space it shares (#274, D314): the stays it could be part of (none once it has parts), and its own parts */
     wholes: parts.length ? [] : others.filter(o => o.priceBasis === 'night' && !o.partOf).map(o => ({ id: o.id, name: o.name })),
     parts,
     togetherKeys: [...together].map(([key, stays]) => ({ key, stays })),

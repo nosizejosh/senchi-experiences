@@ -239,7 +239,7 @@ describe('offer codes set in the dashboard (D171)', () => {
   })
 })
 
-describe('founding guests (#65, D322)', () => {
+describe('founding guests (#65, D315)', () => {
   it('starts off, at the playbook\'s offer: 25% for 10 weeks, 24 stays', () => {
     const f = DEFAULT_CODE_SETTINGS.founding
     expect([f.enabled, f.percentOff, f.weeks, f.maxStays, f.startsOn]).toEqual([false, 25, 10, 24, null])
