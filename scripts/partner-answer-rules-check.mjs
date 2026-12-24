@@ -225,6 +225,9 @@ try {
   // The host's 05:00 to 23:00, else 07:00, with 2 hours in place of 1
   const ownDue = t => t < day(t) + 5 * HOUR ? day(t) + 7 * HOUR : t + 2 * HOUR <= day(t) + 23 * HOUR ? t + 2 * HOUR : day(t) + 31 * HOUR
   const near = (due, f) => { for (let t = both.at; t <= Date.now(); t += 500) if (due != null && Math.abs(f(t) - due) < 1_000) return true; return false }
+  // From 22:00 to 05:00 GMT both windows end at 07:00, so then this can't tell them apart
+  const apart = near(both.partnerDue, ownDue) && ![22, 23, 0, 1, 2, 3, 4].includes(new Date(both.at).getUTCHours())
+  console.log(apart ? '     (the two windows differ at this hour)' : '     NOTE: at this hour both windows end at 07:00: run it between 05:00 and 22:00 GMT to prove the partner\'s hours')
   check(near(both.partnerDue, ownDue), `on one booking, the partner's stop is due by its own 2 hours (${new Date(both.partnerDue ?? 0).toISOString()})`)
   check(near(both.due, hostDue), `…and the host's own stop by the host's 1 hour (${new Date(both.due ?? 0).toISOString()})`)
   r = await owner('GET', `/api/host/senchi/partners/${deal.id}`)
@@ -234,12 +237,15 @@ try {
   await db.query('BEGIN')
   try {
     const moved = {}
-    const backfill = readFileSync(new URL('../supabase/migrations/0083_partner_answer_hours.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')[1]
+    const [, backfill, history] = readFileSync(new URL('../supabase/migrations/0083_partner_answer_hours.sql', import.meta.url), 'utf8').split('--> statement-breakpoint')
     for (const h of [4, 8, 72]) {
       await db.query('UPDATE partnership SET confirmation_window_hours = $2, answer_hours = NULL WHERE id = $1', [deal.id, h])
       await db.query(backfill)
       moved[h] = (await db.query('SELECT answer_hours FROM partnership WHERE id = $1', [deal.id])).rows[0].answer_hours
     }
+    await db.query(history)
+    const carried = (await db.query(`SELECT after, reason FROM setting_change WHERE key = $1 ORDER BY created_at DESC LIMIT 1`, [`partnership.answer_hours@${deal.id}`])).rows[0]
+    check(carried?.after?.hours === 12 && /^Carried over/.test(carried.reason), 'migration 0083 puts a carried-over number in the partner\'s history')
     check(moved[4] === null && moved[8] === 8 && moved[72] === 12, `migration 0083: the default 4 → the host's window, 8 → 8, 72 → 12 (${JSON.stringify(moved)})`)
   }
   finally {
