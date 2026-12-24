@@ -11,13 +11,13 @@
  */
 import { isQuiet } from './occasions'
 
-/** How the pieces move: the keyframes in BookedMoment.vue, each at most 2 seconds, delays included */
+/** How the pieces move: the keyframes in BookedMoment.vue, each over within the moment's 2.4 seconds, delays included */
 export type SignatureMotion = 'toss' | 'rise' | 'fly' | 'meet' | 'breathe' | 'glow' | 'swing'
 
 export interface SignaturePiece {
   /** A path in a 24 × 24 box */
   d: string
-  /** Fill: a brand fill, white, or `none` for a line in the pass's own ink */
+  /** A brand fill, or white */
   fill: string
   /** Pixels across */
   size: number

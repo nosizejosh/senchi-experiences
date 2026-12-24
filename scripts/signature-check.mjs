@@ -96,20 +96,25 @@ try {
   await db.query('UPDATE booking SET status = \'confirmed\', hold_expires_at = NULL WHERE code = $1', [code])
   const hub = `${H}/booking/${code}?token=${encodeURIComponent(r.json.token)}`
   const drawn = page => page.locator('.booked-moment .sig').count()
-  const open = async (ctx) => {
+  const open = async (ctx, still = false) => {
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(hub, { waitUntil: 'domcontentloaded' })
-    await page.locator('.booked-moment').waitFor({ state: 'attached', timeout: 8000 }).catch(() => {})
+    await page.locator('.booked-moment').waitFor({ state: 'attached', timeout: still ? 2500 : 8000 }).catch(() => {})
     return { page, errors }
   }
   for (const [slug, pieces] of Object.entries(PIECES)) {
     await db.query('UPDATE booking SET theme_slug = $2, theme_id = (SELECT id FROM theme WHERE slug = $2) WHERE code = $1', [code, slug])
     const ctx = await context()
-    const { page, errors } = await open(ctx)
+    const { page, errors } = await open(ctx, slug === 'funeral-weekend')
+    if (slug === 'funeral-weekend') {
+      check(await page.locator('.booked-moment').count() === 0 && await page.locator('.pass h1').isVisible(), 'funeral-weekend: nothing plays at all, and the pass is there')
+      await ctx.close()
+      continue
+    }
     const n = await drawn(page)
-    const decor = await page.locator('.booked-moment').evaluate(el => el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none').catch(() => slug === 'funeral-weekend')
+    const decor = await page.locator('.booked-moment').evaluate(el => el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).pointerEvents === 'none').catch(() => false)
     // Held at a tenth, the middle and the end: every piece moves, is seen half-way, and ends unseen
     const at = async ms => page.locator('.booked-moment').evaluate((el, t) => {
       for (const a of el.getAnimations({ subtree: true })) { a.pause(); a.currentTime = t }
@@ -137,7 +142,7 @@ try {
       await page.getByRole('switch', { name: /Less motion/ }).click()
       await page.close()
     }
-    const { page } = await open(ctx)
+    const { page } = await open(ctx, true)
     const seen = await page.locator('.booked-moment .sig').first().isVisible().catch(() => false)
     const shown = await page.locator('.pass h1').isVisible().catch(() => false)
     check(!seen && shown, `${who} less motion: nothing plays, and the pass is there`)

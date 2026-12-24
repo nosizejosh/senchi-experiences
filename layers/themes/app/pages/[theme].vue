@@ -120,9 +120,10 @@ useHead(() => ({
 /* The lake answers a tap (#360, D299): the ring opens where the finger was, except on See it move */
 const ring = ref<{ x: number, y: number, n: number } | null>(null)
 function tapWater(e: MouseEvent) {
-  if (!rippleOnTap(t.value.slug) || (e.target as Element).closest('button')) return
+  // An occasion set to Still in System → Themes stays still
+  if (!rippleOnTap(t.value.slug) || motionOf(t.value.slug, t.value.tokens) === 'still' || (e.target as Element).closest('button')) return
   const card = e.currentTarget as HTMLElement
-  // The card is tilted a degree; its own box, not the tilted one, places the ring
+  // The card is tilted a degree, so this can be a few pixels out
   ring.value = { x: e.clientX - card.getBoundingClientRect().left, y: e.clientY - card.getBoundingClientRect().top, n: (ring.value?.n ?? 0) + 1 }
 }
 </script>
