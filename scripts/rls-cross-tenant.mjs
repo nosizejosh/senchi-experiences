@@ -186,7 +186,7 @@ try {
     const feed = id()
     const stay = org === A ? prodAOwn : prodB
     await client.query(`INSERT INTO channel_feed (id, organization_id, product_id, channel, name, import_url) VALUES ($1, $2, $3, 'airbnb', 'Airbnb', $4)`, [feed, org, stay, `https://www.airbnb.com/calendar/ical/${code}.ics`])
-    await client.query(`INSERT INTO channel_night (feed_id, on_date, organization_id, kind) VALUES ($1, current_date, $2, 'booking')`, [feed, org])
+    await client.query(`INSERT INTO channel_night (feed_id, on_date, organization_id, kind, event_on) VALUES ($1, current_date, $2, 'booking', current_date)`, [feed, org])
     await client.query(`INSERT INTO channel_served (feed_id, on_date, organization_id, first_served_at) VALUES ($1, current_date, $2, now())`, [feed, org])
     await client.query(`INSERT INTO stay_clash (id, organization_id, product_id, on_date, parties) VALUES ($1, $2, $3, current_date, '[]')`, [id(), org, stay])
     // Push reminders (#246): the phone's subscription is the server's alone; the host sees which reminders went
