@@ -423,6 +423,8 @@ try {
     r = await build()
     check(r.json.subscriptions === 0 && (await months()).length === 0, 'set this month: last month isn\'t charged')
     await q(`UPDATE setting_change SET created_at = now() - interval '80 days' WHERE key = $1 AND after->>'chargeBy' = 'subscription'`, [`rules.host-charge@${host}`])
+    // It was on commission again as this month began, so this month's bookings keep theirs
+    await q(`INSERT INTO setting_change (id, key, before, after, reason, created_at) VALUES (gen_random_uuid(), $1, '{"chargeBy":"subscription","commissionPercent":20,"monthlyCedis":200}', '{"chargeBy":"commission","commissionPercent":20,"monthlyCedis":200}', 'x', date_trunc('month', now()) - interval '1 hour')`, [`rules.host-charge@${host}`])
     await onSince(1)
     await build()
     check((await months()).length === 0, 'a month the host was paid another way isn\'t charged')
@@ -450,13 +452,21 @@ try {
     po = await own()
     const nine = po.amount_pesewas
     check(nine > 0 && nine < 60000 && po.charge_pesewas === nine && left(po) === 0, `600.00 owed and ${nine / 100} on the payout: all of it, never more (${po.charge_pesewas})`)
-    check((await paid(admin, po, 'MOMO-OWN-5', 0)).status !== 200, 'nothing to send: it can\'t be marked paid, and stays open')
+    r = await paid(admin, po, 'MOMO-OWN-5', 0)
+    check(r.status === 400 && (await own()).status === 'owed', `nothing to send: a payment of 0 is refused, and it stays open (400, got ${r.status})`)
     r = await member('GET', `${base}/payouts`)
     check(r.json.own.owingPesewas === 60000 - nine, `the host sees what is still to come off (${r.json.own.owingPesewas})`)
     await move(b10, yesterday)
     await build()
     const after = await own()
     check(after.id === po.id && after.charge_pesewas === 60000 && left(after) === after.amount_pesewas - 60000 && left(after) > 0, `the next stop covers the rest (${after.amount_pesewas} − ${after.charge_pesewas})`)
+    await q(`UPDATE payout SET status = 'failed', failure = 'x' WHERE id = $1`, [after.id])
+    await q(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES (gen_random_uuid(), $1, '2020-02-01', 900000)`, [host])
+    await build()
+    const failed = await one(`SELECT * FROM payout WHERE id = $1`, [after.id])
+    check(failed.charge_pesewas === 60000 && left(failed) === left(after), `a failed payout takes no more than when it was sent (${failed.charge_pesewas})`)
+    r = await paid(admin, failed, 'MOMO-OWN-6')
+    check(r.status === 200, `so it can still be paid (${r.status})`)
 
     console.log('== the statement and the monthly totals')
     const month = yesterday.slice(0, 7)
@@ -474,7 +484,7 @@ try {
     r = await member('GET', `${base}/reports/monthly?from=${last}&to=${last}`)
     check(r.json.rows.find(x => x.theme === 'all').subscriptionPesewas === 20000, 'and the subscription is on the month it was for')
     r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
-    check(r.text.split('\r\n').find(l => l.includes(b8.code))?.endsWith(',500.00,0.00,50.00') && /subscription to 82Brands,.*-200\.00/.test(r.text), 'its statement gives the commission on the stop and the subscription on the payout')
+    check(r.text.split('\r\n').find(l => l.includes(b8.code))?.endsWith(',500.00,0.00,50.00') && r.text.split('\r\n').some(l => l.includes(`subscription to 82Brands,${last},`) && l.includes('-200.00,')), `its statement gives the commission on the stop and the month of subscription on the payout (${r.text.split('\r\n').filter(l => l.includes(b8.code) || l.includes('subscription')).join(' / ')})`)
     check(all.hostOwedPesewas === sums.own && all.partnersOwedPesewas === sums.partners && sums.own > 0, `the host's own (${all.hostOwedPesewas}) is apart from partners' (${all.partnersOwedPesewas})`)
   }
 }
