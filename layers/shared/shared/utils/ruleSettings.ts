@@ -56,6 +56,11 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
    * (System), which follows the defaults.
    */
   hostOwned?: boolean
+  /**
+   * With `hostOwned`: one host's values are 82Brands' to set, never the host's (what it is paid and charged, #730).
+   * The host's members read them; only a sys-admin changes them, and only they read the reasons
+   */
+  platformOnly?: boolean
   /** Said again in the review before a save, where a change reaches more than new bookings (a price, the terms) */
   reviewNote?: string
   /** What follows a change, under the review's title and in the saved message; "New bookings and asks follow them; earlier ones keep theirs." otherwise (#663) */

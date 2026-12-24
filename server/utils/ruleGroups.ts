@@ -15,6 +15,7 @@ import { CHANNEL_RULES } from '../../layers/booking/shared/utils/channels'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../layers/booking/shared/utils/termsFeesRules'
 import { IN_STAY_RULES } from '../../layers/booking/shared/utils/inStayRules'
 import { PARTNER_PAYOUT_RULES } from '../../layers/booking/shared/utils/partnerPayoutRules'
+import { HOST_PAY_RULES } from '../../layers/booking/shared/utils/hostPayRules'
 import { RETENTION_RULES } from '../../layers/booking/shared/utils/retentionRules'
 import { COMPANY_RULES } from '../../layers/booking/shared/utils/companyRules'
 import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
@@ -24,7 +25,7 @@ import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
  * `/api/admin/rules/<key>` and the page's `<AdminRuleSettings group="…">`
  * name one of these. Add a group here when its area moves to settings.
  */
-export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
+export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
 
 export function ruleGroupOf(key: string | undefined): RuleGroup<RuleValues> {
   const g = key ? RULE_GROUPS[key] : undefined
