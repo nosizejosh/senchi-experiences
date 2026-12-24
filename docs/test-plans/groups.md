@@ -805,3 +805,32 @@ Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Vo
 **Steps:** On Phone A book the plan, with the pick-up in it. Look at Phone B.
 
 **Expected:** Phone B has no **Flights** button any more, and the booking has the flights as booked.
+
+## P. The plan once it's booked (#753, D340)
+
+Use a paid booking a group of 3 made from its plan, with an outdoor stop (the lake cruise) four or more days away, and System → Weather offering changes to groups (`The organiser pays what is more`). Phone B has joined.
+
+### P1. The booked times · 3 min · sysadmin
+**Steps:** On Phone B open the group's plan and compare its stops with the trip card's.
+
+**Expected:** the same stops at the same times on both.
+
+### P2. A stop moved the same day · 6 min · sysadmin
+**Steps:**
+1. Keep the plan open on Phone B.
+2. On the booking's page ask to move the cruise to another departure, as in the Weather plan.
+3. In the back office record the partner's yes. Wait 20 seconds and look at Phone B.
+
+**Expected:** without a reload, the plan lists the cruise at its new time only.
+
+### P3. A stop swapped · 8 min · sysadmin
+**Steps:**
+1. On Phone B comment "Can't wait" on the cruise.
+2. Swap the cruise for an indoor stop from the booking's page, record the yes and pay what is more. Look at Phone B.
+
+**Expected:** the indoor stop is listed at its time and price, with "Can't wait" under it. The cruise is not on the list. The plan's own total ("GH₵… for 3") is gone; the group's booking shows what was paid.
+
+### P4. Still collecting · 3 min · sysadmin
+**Steps:** Open a group's plan whose shares are not all paid yet.
+
+**Expected:** the plan is listed as the group made it.
