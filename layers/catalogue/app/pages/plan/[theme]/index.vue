@@ -10,7 +10,7 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
-import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
+import { COMPANY_LINK_FORGOTTEN, companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
@@ -209,10 +209,18 @@ function backOnline() {
   offline.value = false
   // Price the plan again the moment the signal is back, with no tap (#255)
   if (ready.value && (quoteError.value || !quote.value)) requote()
+  // The stays that fit may have failed to load, or be priced as usual, while there was no signal (#641)
+  if (ready.value) suggest()
+}
+/* The company's link was forgotten, here or while booking (#641): the stays, and once the sheet has it, the total, go back to the usual prices */
+function linkForgotten() {
+  suggest()
+  if (bookOpen.value) requote()
 }
 onBeforeUnmount(() => {
   window.removeEventListener('offline', wentOffline)
   window.removeEventListener('online', backOnline)
+  window.removeEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
 })
 
 /*
@@ -262,6 +270,7 @@ onMounted(async () => {
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
+  window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
   const fromG = await fromGroup()
   const door = fromG ? false : await fromStaysDoor()
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
@@ -332,8 +341,6 @@ async function requote() {
     // The company's link has ended (#585, D256): forget it and price the day as anyone's
     if ((err.data?.data as { companyLink?: string } | undefined)?.companyLink === 'ended') {
       forgetCompanyLink()
-      agreed.reload()
-      suggest()
       return requote()
     }
     // A price for the plan as it was is wrong for the plan as it is now (#255)
@@ -656,9 +663,12 @@ async function suggest() {
     const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
     type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
-    // Through a company's link (#641, D282): its stays at its prices; the token goes in the body, never the address. A link that has ended: the usual prices
+    // Through a company's link (#641, D282): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
     const company = groupCode.value ? undefined : companyToken()
-    const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch(usual) : await usual()
+    const res = company ? await $fetch<Stays>('/api/stays/suggest', { method: 'POST', body: { ...ask, company } }).catch((e: { data?: { data?: { companyLink?: string } } }) => {
+      if (e.data?.data?.companyLink !== 'ended') throw e
+      return usual()
+    }) : await usual()
     if (n === asked) {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
@@ -1477,7 +1487,7 @@ useHead({ titleTemplate: null })
               <p class="text-theme-muted">{{ p.partnerName }}<template v-if="p.amountPesewas != null">, {{ formatCedis(p.amountPesewas) }}</template></p>
             </div>
           </div>
-          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}.<template v-if="roomierLine(nightOffer)"> {{ roomierLine(nightOffer) }}</template></p>
+          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}{{ nightOffer.agreed ? ' (with your company\'s prices)' : '' }}.<template v-if="roomierLine(nightOffer)"> {{ roomierLine(nightOffer) }}</template></p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="night-btn" @click="nightDeclined = true">Keep it a day</button>
             <button type="button" class="night-btn is-main" @click="stayTheNight">Stay the night</button>
