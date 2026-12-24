@@ -1,0 +1,46 @@
+/** #664, D282: how long data is kept, as settings; the notice's version; what was given before a change keeps its period */
+import { describe, expect, it } from 'vitest'
+import { checkRules, eraAt } from '../../../layers/shared/shared/utils/ruleSettings'
+import { periodsOfVersion, periodWords, PRIVACY_QUOTES, privacyVersion, RETENTION_DEFAULTS, RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
+import { PRIVACY_VERSION } from '../../../layers/themes/shared/utils/wording'
+
+describe('the periods', () => {
+  it('default to what the site kept before they were settings', () => {
+    expect(RETENTION_DEFAULTS).toEqual({ guestMonths: 24, albumMonths: 13, planDays: 60, linkDays: 60, linkMinDays: 14, conciergeDays: 30, evidenceUnusedDays: 2, evidenceReviewedDays: 60 })
+  })
+  it.each([['guestMonths', 11], ['guestMonths', 37], ['albumMonths', 12], ['planDays', 29], ['linkDays', 29], ['linkMinDays', 6], ['conciergeDays', 6], ['conciergeDays', 61], ['evidenceUnusedDays', 0], ['evidenceReviewedDays', 29]])('refuses %s at %i', (key, value) => {
+    expect(checkRules(RETENTION_RULES, { ...RETENTION_DEFAULTS, [key]: value })).toHaveProperty('error')
+  })
+  it('says one and many', () => {
+    expect([periodWords(1, 'day'), periodWords(24, 'month')]).toEqual(['1 day', '24 months'])
+  })
+})
+
+describe('the privacy notice\'s version', () => {
+  it('is the words\' own at the defaults, and another for each period it says', () => {
+    expect(privacyVersion(RETENTION_DEFAULTS)).toBe(PRIVACY_VERSION)
+    const versions = PRIVACY_QUOTES.map(k => privacyVersion({ ...RETENTION_DEFAULTS, [k]: Number(RETENTION_DEFAULTS[k]) + 1 }))
+    expect(new Set([PRIVACY_VERSION, ...versions]).size).toBe(PRIVACY_QUOTES.length + 1)
+    for (const v of versions) expect(v).toMatch(new RegExp(`^${PRIVACY_VERSION}-[0-9a-f]{8}$`))
+  })
+  it('names the periods a sign-up agreed to, whatever words the release had', () => {
+    const short = { ...RETENTION_DEFAULTS, guestMonths: 12 }
+    const eras = [{ rules: RETENTION_DEFAULTS }, { rules: short }, { rules: { ...RETENTION_DEFAULTS, guestMonths: 36 } }]
+    expect(periodsOfVersion(eras, PRIVACY_VERSION)?.guestMonths).toBe(24)
+    expect(periodsOfVersion(eras, privacyVersion(short))?.guestMonths).toBe(12)
+    expect(periodsOfVersion(eras, 'privacy-2026-12-15-0123abcd')?.guestMonths).toBe(24)
+    expect(periodsOfVersion(eras, `privacy-2026-12-15-0123abcd${privacyVersion(short).slice(-9)}`)?.guestMonths).toBe(12)
+    expect([periodsOfVersion(eras, null), periodsOfVersion(eras, 'privacy-2026-12-15-0123abcd-ffffffff'), periodsOfVersion(eras, 'old')]).toEqual([null, null, null])
+  })
+  it('doesn\'t move with testers\' screenshots, which it doesn\'t mention', () => {
+    expect(privacyVersion({ ...RETENTION_DEFAULTS, evidenceUnusedDays: 5, evidenceReviewedDays: 90 })).toBe(PRIVACY_VERSION)
+  })
+})
+
+describe('eraAt: the rules something was made under', () => {
+  const at = (d: string) => new Date(`${d}T12:00:00Z`)
+  const eras = [{ from: null, to: at('2027-03-01'), rules: 'first' }, { from: at('2027-03-01'), to: at('2027-05-01'), rules: 'second' }, { from: at('2027-05-01'), to: null, rules: 'third' }]
+  it('finds the era, a change counting from its own moment', () => {
+    expect(['2026-01-01', '2027-02-28', '2027-03-01', '2027-04-30', '2027-05-01', '2030-01-01'].map(d => eraAt(eras, at(d)))).toEqual(['first', 'first', 'second', 'second', 'third', 'third'])
+  })
+})

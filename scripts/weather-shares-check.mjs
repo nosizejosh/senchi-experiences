@@ -1,0 +1,339 @@
+/**
+ * Weather changes on a booking paid in shares (#642, D288), against a running
+ * server, its database and a stand-in Paystack:
+ *
+ * - by default nothing is offered: the group is told to ask a person;
+ * - the organiser pays what is more: only their share grows, and the shares
+ *   add up to the new total;
+ * - each pays their part: the server sets every part; a paid part waits, held,
+ *   and counts as nothing on the booking; the change applies with the last
+ *   one, whoever pays it; the organiser can pay everything left, and what they
+ *   paid too much (someone else paid meanwhile) goes back once;
+ * - a part missing at the deadline: nothing changes, every part goes back in
+ *   full by itself, and one that lands afterwards too;
+ * - a cheaper change shrinks every share and gives each payer back their own
+ *   money, sent once by staff with two-step sign-in; while it waits to be sent
+ *   nobody is asked for less because of it;
+ * - members see whose parts are in, not the others' amounts; a stranger and a
+ *   member with no part can't pay one; everyone with a part is told once, by
+ *   the outbox, with no contact in the audit log.
+ *
+ * Usage: NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
+ * Needs the environment of split-check.mjs. Removes what it made.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { PgBoss } from 'pg-boss'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { checker, fakePaystack, handled, inDays, notify, sleep } from './lib/money-test.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const fake = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const RUN = randomUUID().slice(0, 6)
+const WX = `test-wxs-cruise-${RUN}`
+const SWAP = `test-wxs-class-${RUN}`
+const PRICE = 26_300
+const CLASS = 10_000
+const TOTAL = 3 * PRICE
+const DAY = inDays(5)
+const PHONES = ['+447700900411', '+447700900412', '+447700900413']
+const adminEmail = adminEmails.split(',')[0].trim()
+const codes = new Set()
+const groups = new Set()
+const productIds = []
+const eventKeys = []
+let ip = 0
+let twoStepWas = null
+let rulesWere
+
+const jar = new Map()
+async function call(method, path, body, token, signedIn = true) {
+  const headers = { origin: H, 'x-forwarded-for': `10.31.${Math.floor(++ip / 200)}.${ip % 200}` }
+  if (jar.size && signedIn) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  if (token) headers['x-group-member'] = token
+  const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+  for (const c of res.headers.getSetCookie?.() ?? []) {
+    const [p] = c.split(';')
+    const i = p.indexOf('=')
+    if (p.slice(i + 1)) jar.set(p.slice(0, i), p.slice(i + 1))
+  }
+  const text = await res.text()
+  let json = null
+  try { json = JSON.parse(text) } catch { /* not JSON */ }
+  return { status: res.status, json, text }
+}
+const one = (text, args) => db.query(text, args).then(r => r.rows[0])
+/** Paystack says `reference` was paid, and sends the notice; waits for the job */
+async function paid(reference, amount) {
+  const id = fake.state.nextId++
+  fake.state.charges.set(reference, { amount, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference, amount, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`)
+}
+/** A group of three, booked, split equally and paid: GH₵263 each, the cruise's storm marked as the forecast job would */
+async function trip() {
+  const names = ['Ama', 'Kofi', 'Esi']
+  const plan = { theme: 'anniversary-or-birthday', name: 'Weather shares check', date: DAY, guests: 3, stops: [{ product: WX, label: 'Weather shares cruise' }] }
+  const made = await call('POST', '/api/groups', { plan, firstName: names[0], phone: PHONES[0] })
+  if (made.status !== 201) throw new Error(`sharing returned ${made.status}: ${made.text.slice(0, 200)}`)
+  const group = made.json.code
+  groups.add(group)
+  const tokens = [made.json.token]
+  for (const i of [1, 2]) tokens.push((await call('POST', `/api/groups/${group}/join`, { firstName: names[i], phone: PHONES[i] })).json.token)
+  for (const t of tokens) await call('POST', `/api/groups/${group}/act`, { do: 'coming' }, t)
+  const b = (await call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: DAY, guests: 1, stops: ['not-what-is-booked'], group, idempotencyKey: randomUUID(), contact: { name: 'Weather shares organiser', phone: PHONES[0] }, acceptTerms: true }, tokens[0])).json
+  if (!b?.code) throw new Error(`not booked: ${JSON.stringify(b).slice(0, 200)}`)
+  codes.add(b.code)
+  const v = (await call('GET', `/api/groups/${group}`, undefined, tokens[0])).json
+  const req = { method: 'equal', members: v.roster.map(r => r.memberId).filter(id => id && id !== v.booking.bookedBy) }
+  const preview = (await call('POST', `/api/groups/${group}/split`, { do: 'preview', ...req }, tokens[0])).json
+  await call('POST', `/api/groups/${group}/split`, { do: 'start', ...req, expect: preview.shares.map(s => s.sharePesewas) }, tokens[0])
+  for (const t of tokens) {
+    const p = await call('POST', `/api/groups/${group}/pay`, {}, t)
+    await paid(p.json.reference, p.json.amountPesewas)
+  }
+  await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [b.code])
+  return { ...b, group, tokens }
+}
+const booking = code => one('SELECT status, total_pesewas AS total FROM booking WHERE code = $1', [code])
+const shares = code => db.query('SELECT p.share_pesewas AS s FROM booking_payer p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 ORDER BY p.number', [code]).then(r => r.rows.map(x => x.s))
+const change = code => one(`SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1 ORDER BY c.asked_at DESC LIMIT 1`, [code])
+const refunds = code => db.query(`SELECT r.amount_pesewas AS amount, r.reason, r.weather_change_id AS change, p.reference, y.number FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 ORDER BY y.number, r.created_at`, [code]).then(r => r.rows)
+const offers = b => call('GET', `/api/bookings/${b.code}/weather-change?token=${encodeURIComponent(b.token)}&product=${WX}&day=0`).then(r => r.json)
+const groupView = (b, i) => call('GET', `/api/groups/${b.group}`, undefined, b.tokens[i]).then(r => r.json)
+/** The organiser asks for the class, and the host says yes */
+async function swapped(b) {
+  const r = await call('POST', `/api/bookings/${b.code}/weather-change`, { token: b.token, product: WX, day: 0, kind: 'swap', swap: SWAP })
+  if (r.status !== 200) throw new Error(`not asked: ${r.status} ${r.text.slice(0, 200)}`)
+  const c = await change(b.code)
+  const yes = await call('POST', `/api/host/senchi/bookings/${b.code}/weather-changes/${c.id}/answer`, { answer: 'yes', supplier: c.suppliers[0].organizationId })
+  if (yes.status !== 200) throw new Error(`no yes: ${yes.status} ${yes.text.slice(0, 200)}`)
+  return change(b.code)
+}
+const payPart = (b, i, c) => call('POST', `/api/groups/${b.group}/pay`, { change: c.id }, b.tokens[i])
+const payAsOrganiser = (b, c, rest) => call('POST', `/api/bookings/${b.code}/weather-change/pay`, { token: b.token, change: c.id, ...(rest ? { rest: true } : {}) })
+async function minuteJob() {
+  const boss = new PgBoss({ connectionString: url })
+  boss.on('error', () => {})
+  await boss.start()
+  await boss.send('bookings.partner-timeouts', {})
+  await sleep(6000)
+  await boss.stop({ graceful: false })
+}
+async function rules(patch) {
+  const now = (await call('GET', '/api/admin/rules/weather')).json
+  if (Object.entries(patch).every(([k, v]) => now.settings[k] === v)) return
+  const r = await call('PUT', '/api/admin/rules/weather', { settings: { ...now.settings, ...patch }, reason: 'Weather shares check', basedOn: now.updatedAt })
+  if (r.status !== 200) throw new Error(`rules not saved: ${r.status} ${r.text.slice(0, 200)}`)
+}
+const sum = list => list.reduce((n, x) => n + x, 0)
+
+try {
+  let r = await call('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`)).id
+  const deal = await one(`SELECT p.id, p.partner_organization_id AS partner FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'dodi-world'`, [host])
+  const cruise = (await one(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, outdoors, weather_rain_mm, weather_wind_kmh)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Weather shares cruise', 'per_person', 20000, $5, 'instant', 'published', true, true, current_date, 120, true, 2, 30) RETURNING id`, [host, deal.partner, deal.id, WX, PRICE])).id
+  const klass = (await one(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, outdoors)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'meal', 'Weather shares class', 'per_person', $3, 'instant', 'published', true, true, current_date, 90, false) RETURNING id`, [host, SWAP, CLASS])).id
+  productIds.push(cruise, klass)
+  for (const id of productIds) await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{14:00}', 40, current_date)`, [host, id])
+  twoStepWas = (await one(`SELECT two_factor_enabled AS on FROM "user" WHERE email = $1`, [adminEmail])).on
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  rulesWere = (await one(`SELECT value FROM platform_setting WHERE key = 'rules.weather'`))?.value ?? null
+  await rules({ shares: 'off', swapRefund: 'terms' })
+
+  console.log('== not offered by default')
+  const a = await trip()
+  check((await booking(a.code)).status === 'paid' && (await shares(a.code)).join() === [PRICE, PRICE, PRICE].join(), `three people paid GH₵263 each (${await shares(a.code)})`)
+  let o = await offers(a)
+  check(/pays in shares, so ask us/.test(o?.why ?? '') && !o.swaps.length, `told to ask a person (${o?.why})`)
+  r = await call('POST', `/api/bookings/${a.code}/weather-change`, { token: a.token, product: WX, day: 0, kind: 'swap', swap: SWAP })
+  check(r.status === 409, `and asking is refused (${r.status})`)
+
+  console.log('== the organiser pays what is more')
+  await rules({ shares: 'organiser' })
+  o = await offers(a)
+  check(o?.shares === 'organiser' && o.swaps[0]?.differencePesewas === 3 * CLASS && o.swaps[0].yourPartPesewas === null, `the class is offered at GH₵300 more (${JSON.stringify(o?.swaps?.[0])})`)
+  let c = await swapped(a)
+  check(c.status === 'held' && c.pay_pesewas === 3 * CLASS && c.parts === null, `held for the organiser to pay GH₵300 (${c.status} ${c.pay_pesewas})`)
+  r = await payPart(a, 1, c)
+  check(r.status === 404, `nobody else has a part of it (${r.status})`)
+  r = await payAsOrganiser(a, c)
+  check(r.status === 200 && r.json.amountPesewas === 3 * CLASS, `the organiser is asked for GH₵300 (${r.json?.amountPesewas})`)
+  await paid(r.json.reference, r.json.amountPesewas)
+  let b = await booking(a.code)
+  let s = await shares(a.code)
+  check((await change(a.code)).status === 'applied' && b.total === TOTAL + 3 * CLASS && b.status === 'paid' && s.join() === [PRICE + 3 * CLASS, PRICE, PRICE].join(), `applied: only the organiser's share grew, and the shares add up to GH₵1,089 (${s}, ${b.total}, ${b.status})`)
+  check((await refunds(a.code)).length === 0, 'nothing refunded')
+
+  console.log('== each pays their part')
+  await rules({ shares: 'everyone' })
+  const d = await trip()
+  o = await offers(d)
+  check(o?.shares === 'everyone' && o.swaps[0]?.yourPartPesewas === CLASS, `the organiser sees their own part, GH₵100 (${o?.swaps?.[0]?.yourPartPesewas})`)
+  c = await swapped(d)
+  check(c.status === 'held' && c.parts?.map(p => p.payPesewas).join() === [CLASS, CLASS, CLASS].join() && c.parts.every(p => !p.paymentId), `held: three parts of GH₵100 (${JSON.stringify(c.parts?.map(p => p.payPesewas))})`)
+  let v = await groupView(d, 1)
+  check(v.booking.changes.length === 1 && v.booking.changes[0].minePesewas === CLASS && v.booking.changes[0].parts.filter(p => p.payPesewas != null).length === 1, `a member sees their own part and nobody else's amount (${JSON.stringify(v.booking.changes)})`)
+  check((await groupView(d, 0)).booking.changes[0].parts.every(p => p.payPesewas === CLASS), 'the organiser sees them all')
+  // Every payer's receipt links to the booking page, so it says how many parts are in and never whose or how much (D217, #624)
+  const page = (await call('GET', `/api/bookings/${d.code}?token=${encodeURIComponent(d.token)}`)).json.weatherChanges[0]
+  check(page.group.paid === 0 && page.group.of === 3 && page.group.restPesewas === 3 * CLASS && !/Kofi|Esi/.test(JSON.stringify(page)), `the booking page counts the parts and names nobody (${JSON.stringify(page.group)})`)
+  r = await call('POST', `/api/groups/${d.group}/pay`, { change: c.id }, undefined, false)
+  check(r.status === 401, `a stranger can't pay one (${r.status})`)
+  r = await payPart(a, 1, c)
+  check(r.status === 404, `nor a member of another group (${r.status})`)
+  r = await payPart(d, 1, c)
+  check(r.status === 200 && r.json.amountPesewas === CLASS && /-P2-/.test(r.json.reference), `Kofi is asked for his GH₵100 (${r.json?.amountPesewas} ${r.json?.reference})`)
+  await paid(r.json.reference, CLASS)
+  c = await change(d.code)
+  b = await booking(d.code)
+  const held = await one('SELECT refund_held_at IS NOT NULL AS held FROM payment WHERE reference = $1', [r.json.reference])
+  check(c.status === 'held' && c.parts.filter(p => p.paymentId).length === 1 && held.held && b.total === TOTAL && b.status === 'paid', `his part waits: nothing has changed (${c.status}, ${b.total})`)
+  r = await payPart(d, 1, c)
+  check(r.status === 409 && /Your part of this change is paid/.test(r.text), `he isn't asked twice (${r.status})`)
+  const staff = (await call('GET', `/api/host/senchi/bookings/${d.code}`)).json
+  check(staff.staffWeatherChanges?.[0]?.parts?.paid === 1 && staff.staffWeatherChanges[0].parts.of === 3 && !staff.staffWeatherChanges[0].paymentsToRefund.length, `staff see 1 of 3 in, and nothing to refund (${JSON.stringify(staff.staffWeatherChanges?.[0]?.parts)})`)
+  r = await call('POST', `/api/host/senchi/bookings/${d.code}/weather-changes/${c.id}/refund`, { confirm: true, paymentId: c.parts.find(p => p.paymentId).paymentId })
+  check(r.status === 409, `and can't refund his part while it waits (${r.status})`)
+  // Ama pays her own part twice (two checkouts, the first too old to reuse): the second never pays for someone else
+  const first = await payAsOrganiser(d, c)
+  await db.query(`UPDATE payment SET created_at = now() - interval '40 minutes' WHERE reference = $1`, [first.json.reference])
+  const again = await payAsOrganiser(d, c)
+  await paid(first.json.reference, CLASS)
+  await paid(again.json.reference, CLASS)
+  await sleep(1500)
+  c = await change(d.code)
+  let back = await refunds(d.code)
+  check(first.json.reference !== again.json.reference && c.status === 'held' && c.parts.filter(p => p.paymentId).length === 2 && back.length === 1 && back[0].amount === CLASS && back[0].reference === again.json.reference, `the organiser's own part paid twice: one kept, one back, Esi's still open (${c.status}, ${JSON.stringify(back)})`)
+
+  const g = await trip()
+  c = await swapped(g)
+  r = await payPart(g, 1, c)
+  await paid(r.json.reference, CLASS)
+  // Ama pays everything left; Esi pays hers before Ama's payment lands
+  const all = await payAsOrganiser(g, c, true)
+  check(all.status === 200 && all.json.amountPesewas === 2 * CLASS, `the organiser can pay everything left, GH₵200 (${all.json?.amountPesewas})`)
+  r = await payPart(g, 2, c)
+  await paid(r.json.reference, CLASS)
+  await paid(all.json.reference, 2 * CLASS)
+  await sleep(2000)
+  c = await change(g.code)
+  b = await booking(g.code)
+  s = await shares(g.code)
+  back = await refunds(g.code)
+  check(c.status === 'applied' && b.total === TOTAL + 3 * CLASS && b.status === 'paid' && s.join() === Array(3).fill(PRICE + CLASS).join(), `every part in: applied, GH₵363 each (${s}, ${b.total}, ${b.status})`)
+  check(back.length === 1 && back[0].amount === CLASS && back[0].number === 1 && back[0].reason === 'overpaid', `the GH₵100 the organiser paid for Esi goes back, once (${JSON.stringify(back)})`)
+  v = await groupView(g, 0)
+  check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.changes.length === 1 && v.booking.changes[0].applied && v.booking.paidPesewas === TOTAL + 3 * CLASS, `the plan says everyone has paid, and that the day changed (${v.booking.paidPesewas})`)
+
+  console.log('== a part missing at the deadline')
+  const e = await trip()
+  c = await swapped(e)
+  r = await payPart(e, 1, c)
+  await paid(r.json.reference, CLASS)
+  const late = await payPart(e, 2, c)
+  await minuteJob()
+  c = await change(e.code)
+  check(!!c.told['part:3'] && !c.told['part:2'] && !c.told['part:1'] && !!c.told.held, `Esi was told her part; Kofi had paid already, and the organiser has the change's own message (${Object.keys(c.told)})`)
+  await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [c.id])
+  await minuteJob()
+  await minuteJob()
+  c = await change(e.code)
+  back = await refunds(e.code)
+  b = await booking(e.code)
+  check(c.status === 'ended' && c.ended_reason === 'unpaid' && b.total === TOTAL && b.status === 'paid' && (await shares(e.code)).join() === [PRICE, PRICE, PRICE].join(), `ended: the plan and the shares as they were (${c.status} ${c.ended_reason}, ${b.total})`)
+  check(back.length === 1 && back[0].amount === CLASS && back[0].number === 2, `Kofi's part went back in full, by itself, once (${JSON.stringify(back)})`)
+  await paid(late.json.reference, CLASS)
+  await sleep(1500)
+  back = await refunds(e.code)
+  check(back.length === 2 && back[1].amount === CLASS && back[1].number === 3 && (await change(e.code)).status === 'ended', `Esi's, landing after, too (${back.map(x => x.amount)})`)
+
+  console.log('== a cheaper change')
+  await rules({ shares: 'everyone', swapRefund: 'full' })
+  const f = await trip()
+  o = await offers(f)
+  const less = TOTAL - 3 * CLASS
+  check(o?.swaps[0]?.differencePesewas === -less && o.swaps[0].yourPartPesewas === null, `GH₵489 less (${o?.swaps?.[0]?.differencePesewas})`)
+  c = await swapped(f)
+  b = await booking(f.code)
+  s = await shares(f.code)
+  check(c.status === 'applied' && b.total === 3 * CLASS && b.status === 'paid' && s.join() === [CLASS, CLASS, CLASS].join() && c.back_pesewas === less && sum(c.backs.map(x => x.amountPesewas)) === less, `applied at once: GH₵100 each, GH₵489 to give back (${s}, ${c.back_pesewas})`)
+  v = await groupView(f, 0)
+  check(v.booking.payers.every(p => p.paidPesewas === CLASS && p.leftPesewas === 0), `money still to be sent back doesn't count toward a share (${v.booking.payers.map(p => p.paidPesewas)})`)
+  r = await call('POST', `/api/host/senchi/bookings/${f.code}/weather-changes/${c.id}/refund`, { confirm: true })
+  back = await refunds(f.code)
+  check(r.status === 200 && back.length === 3 && back.map(x => x.amount).join() === [PRICE - CLASS, PRICE - CLASS, PRICE - CLASS].join() && back.map(x => x.number).join() === '1,2,3' && back.every(x => x.change === c.id), `sent: GH₵163 to each, on their own payment (${JSON.stringify(back.map(x => [x.number, x.amount]))})`)
+  r = await call('POST', `/api/host/senchi/bookings/${f.code}/weather-changes/${c.id}/refund`, { confirm: true })
+  check(r.status === 409, `once (${r.status})`)
+  v = await groupView(f, 0)
+  check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.paidPesewas === 3 * CLASS, `and the plan still says GH₵300 of GH₵300 paid (${v.booking.paidPesewas})`)
+  console.log('== a split paid by deposit: one has paid in full, the others part')
+  await rules({ shares: 'everyone', swapRefund: 'percent', swapRefundPercent: 50 })
+  const h = await trip()
+  await db.query(`UPDATE payment SET amount_pesewas = 10000 WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND payer_id IN (SELECT y.id FROM booking_payer y WHERE y.number > 1)`, [h.code])
+  await db.query(`UPDATE booking SET status = 'confirmed', balance_due_date = current_date + 2, policy = jsonb_set(coalesce(policy, '{}'::jsonb), '{splitPays}', '"deposit"') WHERE code = $1`, [h.code])
+  c = await swapped(h)
+  b = await booking(h.code)
+  s = await shares(h.code)
+  // Half of GH₵789 back, rounded down, less the class: GH₵694.50, so GH₵231.50 each
+  check(c.status === 'applied' && b.total === 69_450 && b.status === 'confirmed' && s.join() === '23150,23150,23150' && c.back_pesewas === PRICE - 23_150, `smaller shares; only Ama, who had paid in full, is owed (${s}, ${c.back_pesewas}, ${b.status})`)
+  const seen = (await call('GET', `/api/bookings/${h.code}?token=${encodeURIComponent(h.token)}`)).json
+  check(seen.netPesewas === 43_150 && seen.totalPesewas - seen.netPesewas === 2 * 13_150, `the page still says what the others owe, though Ama's money hasn't gone back yet (${seen.totalPesewas - seen.netPesewas})`)
+  // Cancelled 5 days before, when the terms keep everything: what Ama is owed is hers all the same
+  const plan = (await call('GET', `/api/host/senchi/bookings/${h.code}/cancel?why=guest`)).json
+  r = await call('POST', `/api/host/senchi/bookings/${h.code}/cancel`, { why: 'guest', expectRefundPesewas: plan.refundPesewas })
+  back = await refunds(h.code)
+  check(r.status === 200 && plan.refundPesewas === 3150 && back.length === 1 && back[0].number === 1 && back[0].amount === 3150, `cancelled before it was sent: Ama's GH₵31.50 goes back to her, and nobody else's share of it (${plan.refundPesewas}, ${JSON.stringify(back)})`)
+  const told = await one(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = ANY($1) AND (details LIKE '%7700900%' OR details LIKE '%Kofi%')`, [[...codes]])
+  check(told.n === 0, 'no name or number in the history')
+}
+catch (err) {
+  check(false, `crashed: ${err.stack ?? err}`)
+}
+finally {
+  if (rulesWere === null) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.weather'`)
+  else if (rulesWere) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.weather'`, [rulesWere])
+  if (rulesWere !== undefined) await sleep(16_000) // the server keeps its rules 15 s: the next check starts from the ones it was given
+  if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2`, [twoStepWas, adminEmail])
+  const ids = [...codes]
+  if (ids.length) {
+    for (const t of ['hold', 'weather_change', 'receipt', 'payer_reminder', 'payment_refund', 'payment', 'booking_line', 'booking_payer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
+    await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
+    await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids]).catch(err => console.error('left behind:', err.message))
+  }
+  for (const g of groups) await db.query('DELETE FROM group_plan WHERE code = $1', [g]).catch(() => {})
+  for (const id of productIds) {
+    for (const t of ['slot', 'schedule_rule']) await db.query(`DELETE FROM ${t} WHERE product_id = $1`, [id]).catch(() => {})
+    await db.query('DELETE FROM product WHERE id = $1', [id]).catch(() => {})
+  }
+  if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
+  await db.end()
+  fake.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} weather shares check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll weather shares checks passed')

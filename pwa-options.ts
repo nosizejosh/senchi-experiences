@@ -84,10 +84,16 @@ export const pwaOptions = {
         options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }
       },
       {
+        // A treasure trail's page (#128): people keep it days before a walk with no signal, so it has a store of its own and lasts 60 days
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && !url.searchParams.has('preview') && url.pathname.startsWith('/trail/'),
+        handler: 'NetworkFirst' as const,
+        options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
+      },
+      {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }
@@ -99,10 +105,10 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-build', expiration: { maxEntries: 300, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
-        // The public catalogue (published products, occasions, partners, exchange rates): fresh when online, the last copy offline
+        // The public catalogue (published products, occasions, partners, treasure trails, exchange rates): fresh when online, the last copy offline
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.method === 'GET'
           && !url.searchParams.has('preview')
-          && /^\/api\/(?:experiences|themes|partners|fx|planner-rules)(?:\/|$)/.test(url.pathname),
+          && /^\/api\/(?:experiences|themes|partners|trails|fx|planner-rules)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-catalogue', networkTimeoutSeconds: 4, expiration: { maxEntries: 120, maxAgeSeconds: 24 * 3600 } }
       },

@@ -156,7 +156,7 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 ### C9. How long guests are kept · 1 min · sysadmin
 **Steps:** With #433 on staging, open System → Guests and data and read the second paragraph under the heading. Then open /privacy.
 
-**Expected:** "Kept for 24 months: on the 1st of each month, guests whose last trip and last sign-up were before \<today's date 24 months ago> are forgotten the same way, unless they booked or signed up again. Nobody is that old yet." The privacy notice has a section "How long we keep it" saying 24 months after your last trip or sign-up, removed at the next monthly clear-out.
+**Expected:** "Kept for 24 months: on the 1st of each month, guests whose last trip and last sign-up were before \<today's date 24 months ago> are forgotten the same way, unless they booked or signed up again. What was given before the months last changed keeps the months it was given under. Nobody is that old yet." The privacy notice has a section "How long we keep it" saying 24 months after your last trip or sign-up, removed at the next monthly clear-out.
 
 ## D. Shared trip plans (#515, D231)
 
@@ -215,3 +215,58 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** step 2's line says "1 photo or clip in the album" and the dialog adds that the surprise is cleared from its plan "(their first name, the organisers' words and their number's hash), as when organisers turn it off" and that the 1 photo or clip is destroyed. The `/s/` link says it's gone; the album on GH's phone shows "This album has ended" and the photo is gone for the organiser too. The plan is no longer a surprise. Finding GH again finds nothing.
 
+## E. How long data is kept, as settings (#664, D282)
+
+As the sys-admin, with two-step sign-in on. Worked out with `scripts/retention-rules-check.mjs` on the production build, 24 Dec 2026. Do E4 last: other sections expect the defaults.
+
+### E1. The card and its defaults · 2 min · sysadmin
+**Steps:** Open System → Guests and data and find **How long data is kept**.
+
+**Expected:** eight settings, each with "Default …" and its range under it: guests' names, phones and emails 24 months (12 months to 36 months); a group's album 13 months (13 months to 24 months); a shared plan's names, numbers and comments 60 days (30 days to 180 days); a booking's link and trip card 60 days (30 days to 180 days); a booking's link for at least 14 days (7 days to 60 days); the AI helper's conversations 30 days (7 days to 60 days); a tester's screenshot not sent with a report 2 days (1 day to 14 days); a tester's screenshots after the review 60 days (30 days to 180 days).
+
+### E2. A change is a new privacy notice · 4 min · sysadmin
+**Steps:**
+1. Open `/privacy` and note the version at the end of **How long we keep it**.
+2. In the card set guests to 12 months and the AI helper's conversations to 10 days. Press **Review and save**, read the box, give a reason and save. Wait a minute.
+3. Reload `/privacy` and System → Guests and data.
+
+**Expected:** 1: "This is version privacy-" with a date and 8 letters and digits. 2: the box lists both changes, says "New bookings, sign-ups, plans, conversations and screenshots follow it; what was given before keeps its period.", and warns that saving publishes a new version of the notice and that what goes can't be brought back; **Save** is grey until there is a reason. 3: the notice says 12 months after your last trip or sign-up and 10 days after your last message, and its version is the old one with 8 more letters and digits. The page's second paragraph says "Kept for 12 months".
+
+### E3. What was given before keeps its period · 3 min · sysadmin
+**Steps:** After E2, find a guest who signed up or booked before it (C's G1 or a new sign-up made earlier). On a phone, open an album or booking link made before E2, if you have one.
+
+**Expected:** nothing is forgotten or closed by the change: the guest is still found, the album says the same day as before, and the link opens. **Nobody is that old yet** still shows.
+
+### E4. Put the defaults back · 2 min · sysadmin
+**Steps:** Set guests to 24 months and conversations to 30 days, and save with "Back to defaults". Wait a minute and reload `/privacy`.
+
+**Expected:** the notice says 24 months and 30 days, and its version is the one noted in E2. The card's history shows both changes with your name and reasons; System → Audit log has two **rules.settings_changed** for `rules.retention`.
+
+## F. Plan it with your group, counted (#320, D293)
+
+A booked trip (deposit paid) for one occasion, its booking page open on a phone; and Back office → **Reports** as a member of Senchi Retreat, From and To set to this month. Note the occasion's **Taps** first (no row means 0).
+
+### F1. A tap adds one · 3 min · sysadmin
+**Steps:** On the booking page tap **Plan it with your group** once and close WhatsApp or the share sheet without sending. Reload Reports.
+
+**Expected:** The occasion's Taps is up by exactly 1. The text above the table says only the number is kept. No booking code, name or phone number is shown.
+
+### F2. A double tap counts once; a later tap counts again · 3 min · sysadmin
+**Steps:** Tap the button twice quickly. Reload Reports. Wait 15 seconds, tap once more and reload.
+
+**Expected:** Up by 1 after the double tap, and by 1 more after the later one. Sharing opens each time.
+
+### F3. Another occasion has its own row · 5 min · sysadmin
+**Steps:** Do E1 with a booking for a different occasion.
+
+**Expected:** Its own row goes up by 1; the first occasion's doesn't change. Within a month the most tapped occasion is first.
+
+### F4. Months with none, and the CSV · 2 min · sysadmin
+**Steps:** Set From and To to a month before this was released. Then set them back and tap **CSV**.
+
+**Expected:** "No taps in these months." The CSV has the same columns as before (A3): no taps in it.
+
+### F5. Opening the page isn't a tap · 1 min · sysadmin
+**Steps:** Reload the booking page three times without tapping the button. Reload Reports.
+
+**Expected:** Taps doesn't change.

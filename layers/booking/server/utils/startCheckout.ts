@@ -6,7 +6,11 @@ import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { bookingMoney, nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
+import { raiseAttention } from './attention'
+import { dropShares, keepShares, planShares } from './splitCheckout'
 import { transfersPesewas } from './transfers'
+import { bySubaccount } from '../../shared/utils/splitCheckout'
+import { owedInAll } from '../../shared/utils/credit'
 
 /**
  * What a payer is charged now, by Paystack or a gift card (#600): on a split
@@ -15,9 +19,9 @@ import { transfersPesewas } from './transfers'
  * share), the amount the booking page's Pay shows; otherwise `nextCharge()`.
  * Null when there is nothing to pay.
  */
-export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof nextCharge>[3] = []) {
+export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof splitDueNow>[4]) {
   if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds)
-  const now = await splitDueNow(tx, b, payer.number, payments)
+  const now = await splitDueNow(tx, b, payer.number, payments, refunds)
   return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
 }
 
@@ -32,7 +36,8 @@ export const CHECKOUT_REUSE_MINUTES = 30
  * open checkout instead of starting another, so a guest can't be charged
  * twice by tapping twice. Each new attempt is a `payment` row with its own
  * reference (`<code>-<attempt>`, or `-P<n>-` for other payers, D70) made
- * before Paystack is asked.
+ * before Paystack is asked. Partners' shares, when they are paid at checkout
+ * (#67, D290), are worked out here from the booking and kept with the payment.
  */
 export async function startCheckout(code: string, opts: { payer: number, callbackUrl: string }) {
   const db = getAdminDB()
@@ -57,6 +62,8 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
       // A split quote has its own deadline (#534, D221): after it the group's shares go back
       if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
+    // A cancelled booking on credit is still paid its charge, against its invoice (#632, D287)
+    else if (b!.status === 'cancelled' && b!.cancelChargePesewas) { /* what's left of the charge, below */ }
     // A booking on credit waiting for its partner can be paid against its invoice too (#583, D254)
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due' && !(b!.onCreditAt && b!.status === 'awaiting_partner')) {
       throw new BookingError(409, b!.status === 'requested' ? 'This booking waits for a quote before it can be paid.' : 'There is nothing to pay on this booking.')
@@ -72,14 +79,15 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     // A booking on credit (#583, D254): everything left, net of refunds, after Paystack and the bank transfers a sys-admin recorded
     let credit: { amountPesewas: number, purpose: 'balance' } | null = null
     if (b!.onCreditAt) {
-      const left = (b!.totalPesewas ?? 0) - bookingMoney(payments, refunds).netPesewas - await transfersPesewas(tx, b!.id)
+      const money = bookingMoney(payments, refunds)
+      const left = owedInAll(b!) - money.netPesewas - await transfersPesewas(tx, b!.id)
       if (left <= 0) throw new BookingError(409, 'There is nothing to pay on this booking.')
       credit = { amountPesewas: left, purpose: 'balance' }
     }
     const charge = credit ?? await chargeNow(tx, b!, payer, payments, refunds)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
-    const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl
+    const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl && !p.weatherChangeId && !p.stayOrderId
       && p.amountPesewas === charge.amountPesewas && p.purpose === charge.purpose
       && dbNow - p.createdAt.getTime() < CHECKOUT_REUSE_MINUTES * 60_000)
     if (open) return { reference: open.reference, authorizationUrl: open.authorizationUrl!, amountPesewas: open.amountPesewas, purpose: open.purpose, reused: true }
@@ -99,9 +107,22 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     // Inside the lock, so two taps at once can't open two checkouts. If Paystack refuses, nothing is kept
     const email = receiptEmail(payer.isOrganiser ? b!.contactEmail : payer.email, String(config.public.appContactEmail || process.env.NUXT_APP_CONTACT_EMAIL || ''), b!.code)
     if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
-    const res = await initializeCheckout({ amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl }, secretKey)
+    let shares = await planShares(tx, b!, { chargePesewas: charge.amountPesewas, completes: charge.purpose === 'full' || charge.purpose === 'balance' })
+    await keepShares(tx, b!.organizationId, row!.id, shares)
+    const ask = { amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl }
+    const res = await initializeCheckout({ ...ask, split: bySubaccount(shares) }, secretKey).catch(async (err: unknown) => {
+      // Paystack said no to a checkout with shares (a 4xx, so nothing was made): a partner's account must never stop a guest paying.
+      // Ask again without them; the partner is paid from the list, and Josh is told
+      const status = (err as { statusCode?: number, response?: { status?: number } })?.response?.status ?? (err as { statusCode?: number })?.statusCode ?? 0
+      if (!shares.length || status < 400 || status >= 500) throw err
+      await dropShares(tx, row!.id)
+      shares = []
+      const plain = await initializeCheckout(ask, secretKey)
+      await raiseAttention({ kind: 'payout_problem', key: `split_refused:${b!.code}`, bookingCode: b!.code, reference, detail: 'Paystack refused to split this payment with a partner, so all of it comes to us and the partner is paid from the Monday list. Check the partner\'s subaccount in Paystack.' })
+      return plain
+    })
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose }) })
+    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) }) })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }
   })
 }

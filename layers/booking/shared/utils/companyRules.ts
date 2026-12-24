@@ -3,11 +3,10 @@
  * Bookings. They are the bounds of settings each record already has (a
  * company's allowance, a team's budget, a rate card's dates, a company's
  * credit terms), so a change applies to the next save of a record and never
- * to one already granted. Each default is the code's number as built, and
- * each is also the most the setting allows: the database's own checks on
- * corporate_account and rate_card hold these numbers (a fixed guarantee), so
- * the settings can tighten them but not pass them; raising them needs those
- * checks widened first (a labelled migration, see D273).
+ * to one already granted. Each default is the code's number as built. The
+ * most each allows (`COMPANY_LIMITS`, #687, D289) is what the database's own
+ * checks on corporate_account and rate_card hold, a fixed guarantee: raising
+ * those needs the checks widened first, in a labelled migration.
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
@@ -26,25 +25,35 @@ export interface CompanyRules {
   creditLimitMinPesewas: number
   /** …to */
   creditLimitMaxPesewas: number
+  /** A booking on credit is cancelled (#632, D287): Finance invoices the charge and pays transfers back by hand, or the app invoices it and lists what to pay back */
+  cancelCharge: 'by_hand' | 'invoice'
 }
 
-/** As built: GH₵1 to GH₵1,000,000; a year; 60 days; GH₵1 to GH₵1,000,000 */
-export const COMPANY_DEFAULTS: CompanyRules = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000 }
+/** As built: GH₵1 to GH₵1,000,000; a year; 60 days; GH₵1 to GH₵1,000,000; a cancellation settled by hand */
+export const COMPANY_DEFAULTS: CompanyRules = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000, cancelCharge: 'by_hand' }
+
+/**
+ * The furthest any bound can be set, and what a record already granted is
+ * checked against when something else on it changes (#687, D289): the
+ * database's own checks. Ten times GH₵1,000,000, two years, 120 days.
+ */
+export const COMPANY_LIMITS = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 1_000_000_000, cardMaxMonths: 24, creditDaysMax: 120, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 1_000_000_000 }
 
 export const COMPANY_RULES: RuleGroup<CompanyRules> = {
   key: 'companies',
   title: 'Companies and credit',
-  intro: 'The bounds of what each company and team trip can be given: a company\'s allowance and a team\'s budget, how long a rate card runs, and credit\'s longest terms and limits. A change applies the next time a company, card or budget is saved; one already granted keeps what it has. Each can be set lower than it is today, not higher.',
+  intro: 'The bounds of what each company and team trip can be given: a company\'s allowance and a team\'s budget, how long a rate card runs, and credit\'s longest terms and limits. A change applies the next time a company, card or budget is saved; one already granted keeps what it has. Raise one only when a company asks for more: credit is 82Brands\' own money until the company pays. The last is what a cancelled booking on credit does.',
   fields: [
-    { key: 'teamMoneyMinPesewas', kind: 'number', label: 'A company\'s allowance or a team\'s budget from', unit: 'pesewas', min: 100, max: 100_000 },
-    { key: 'teamMoneyMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: 100_000_000 },
-    { key: 'cardMaxMonths', kind: 'number', label: 'A rate card runs at most', help: 'From its first day to the day before the same date this many months on.', unit: 'months', min: 1, max: 12 },
-    { key: 'creditDaysMax', kind: 'number', label: 'Credit\'s longest terms, after the trip', unit: 'days', min: 7, max: 60 },
-    { key: 'creditLimitMinPesewas', kind: 'number', label: 'A credit limit from', unit: 'pesewas', min: 100, max: 1_000_000 },
-    { key: 'creditLimitMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: 100_000_000 }
+    { key: 'teamMoneyMinPesewas', kind: 'number', label: 'A company\'s allowance or a team\'s budget from', unit: 'pesewas', min: COMPANY_LIMITS.teamMoneyMinPesewas, max: 100_000 },
+    { key: 'teamMoneyMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: COMPANY_LIMITS.teamMoneyMaxPesewas },
+    { key: 'cardMaxMonths', kind: 'number', label: 'A rate card runs at most', help: 'From its first day to the day before the same date this many months on.', unit: 'months', min: 1, max: COMPANY_LIMITS.cardMaxMonths },
+    { key: 'creditDaysMax', kind: 'number', label: 'Credit\'s longest terms, after the trip', unit: 'days', min: 7, max: COMPANY_LIMITS.creditDaysMax },
+    { key: 'creditLimitMinPesewas', kind: 'number', label: 'A credit limit from', unit: 'pesewas', min: COMPANY_LIMITS.creditLimitMinPesewas, max: 1_000_000 },
+    { key: 'creditLimitMaxPesewas', kind: 'number', label: '…up to', unit: 'pesewas', min: 100_000, max: COMPANY_LIMITS.creditLimitMaxPesewas },
+    { key: 'cancelCharge', kind: 'choice', label: 'When a booking on credit is cancelled', help: 'Its own cancellation terms decide the charge either way. Agree the invoice and its taxes with Finance before the app sends one.', options: [{ value: 'by_hand', label: 'Finance invoices the charge and pays transfers back by hand' }, { value: 'invoice', label: 'Invoice the charge, and list what to pay back by bank' }] }
   ],
   defaults: COMPANY_DEFAULTS,
-  appliesTo: 'Companies, rate cards, credit terms and team budgets saved from now on follow them; those already saved keep theirs.',
+  appliesTo: 'Companies, rate cards, credit terms and team budgets saved from now on follow them; those already saved keep theirs. A booking on credit cancelled from now on follows the last one.',
   cross: s => s.teamMoneyMinPesewas >= s.teamMoneyMaxPesewas
     ? 'The allowance and budget\'s lowest must be below their highest.'
     : s.creditLimitMinPesewas >= s.creditLimitMaxPesewas ? 'The credit limit\'s lowest must be below its highest.' : null

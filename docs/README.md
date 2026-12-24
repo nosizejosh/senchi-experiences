@@ -44,7 +44,13 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 25. [Taxes: what's in a price, what guests see, and withholding on payouts](manual/30-taxes.md)
 26. [Companies: rate cards and invoices](manual/31-companies-and-invoices.md) (hosts)
 27. [The concierge: switching it on, its budget, and reading what it said](manual/32-concierge.md)
-28. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+28. [Signing up to sell your stays and experiences](manual/33-signing-up-to-sell.md) (applicants, hosts, partners)
+29. [Writing and changing your experiences](manual/34-your-experiences.md) (partners, hosts)
+30. [WhatsApp: switching it on, the messages, and answering guests in the Inbox](manual/35-whatsapp.md)
+31. [Your brand on your pages](manual/36-host-brand.md) (hosts)
+32. [In-stay ordering and the host app: the card in each flat, orders, no signal](manual/37-in-stay-ordering.md) (hosts)
+33. [Treasure trails and Look around](manual/38-treasure-trails.md) (hosts, partners)
+34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
@@ -92,5 +98,9 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [53 The AI concierge: the talk bar, the tools, the model, the cap, the model test](code/53-concierge.md)
 - [54 Weather changes: the next day or an indoor swap, priced, held, paid or refunded](code/54-weather-changes.md)
 - [55 Business rules: every number the business could want different, where it lives, and the batches that make each a setting](code/55-business-rules.md)
+- [62 In-stay ordering and the host app: cards, passes, orders, taps, the host app offline](code/62-in-stay.md)
+- [57 Treasure trails, clips and Look around: the camera view, the editor, publishing, no signal, 360 photos, the site visit](code/57-trails-and-look-around.md)
+- [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
+- [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

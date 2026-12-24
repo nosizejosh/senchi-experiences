@@ -10,6 +10,7 @@
 import { check, date, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
+import { organization } from './organization'
 
 export const aiTraffic = pgTable('ai_traffic', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -26,4 +27,22 @@ export const aiTraffic = pgTable('ai_traffic', {
   check('ai_traffic_kind_check', sql`${t.kind} in ('visit', 'api', 'mcp')`),
   check('ai_traffic_client_check', sql`${t.client} ~ '^[a-z0-9._-]{1,40}$'`),
   check('ai_traffic_count_check', sql`${t.count} >= 0`)
+])
+
+/**
+ * Taps on Plan it with your group (#320, D293): how many in a day, for each
+ * host's occasion. A day, an occasion and a number: no booking, person, phone
+ * or address. The host's own (organization_id, RLS for its members); only the
+ * server writes it, when the button asks for the trip card's link.
+ */
+export const groupShareTap = pgTable('group_share_tap', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** Accra's day (GMT) */
+  onDate: date('on_date').notNull(),
+  themeSlug: text('theme_slug').notNull(),
+  count: integer('count').notNull().default(0)
+}, t => [
+  uniqueIndex('group_share_tap_org_day_theme_unique').on(t.organizationId, t.onDate, t.themeSlug),
+  check('group_share_tap_count_check', sql`${t.count} >= 0`)
 ])

@@ -1,0 +1,391 @@
+<script setup lang="ts">
+/**
+ * In your flat, /in/<code> (#66, D309, D310; canvas "In your flat", A chosen
+ * 24 Dec): where the QR card in a flat leads. The phone that booked goes
+ * straight in with its booking's link; any other gives the booking code and
+ * the last four digits of the phone that booked, once. Then a menu by when
+ * you want it, one order, and Paystack. The server prices everything and only
+ * it marks anything paid; nothing is ordered without a signal. Guest page:
+ * no Nuxt UI. docs/code/62-in-stay.md
+ */
+import type { GuestOrder, MenuItem } from '../../../server/utils/inStayOrders'
+
+definePageMeta({ layout: 'guest', auth: false })
+
+interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, items: MenuItem[], orders: GuestOrder[] }
+/** One thing picked: for how many, on which days, at one time ('' any time; null once that time has gone, until they choose again) */
+interface Pick { people: number, days: string[], time: string | null }
+
+const route = useRoute()
+const code = String(route.params.code ?? '').toUpperCase()
+const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const ask = useAskPerson()
+const { data: card, error } = await useFetch<{ unit: string, host: string }>(`/api/in-stay/${code}`, { key: `in-stay-${code}` })
+if (error.value || !card.value) throw createError({ statusCode: error.value?.statusCode === 429 ? 429 : 404, statusMessage: error.value?.statusCode === 429 ? 'Too many requests. Please try again in a minute.' : 'This card isn\'t in use', fatal: true })
+const unit = card.value.unit
+
+const menu = ref<Menu | null>(null)
+const step = ref<'open' | 'menu' | 'order'>('open')
+const problem = ref<string | null>(null)
+const busy = ref(false)
+const ready = ref(false)
+const checking = ref(false)
+
+/* The occasion's look, once we know whose stay it is */
+const look = ref<{ slug: string, tokens: ThemeTokens } | null>(null)
+useThemeSkin(look)
+
+/* ---- this phone's pass, and what it was choosing ---- */
+const PASS = `senchi:stay:${code}`
+const DRAFT = `senchi:stay-order:${code}`
+const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const write = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode: it asks again next time */ } }
+let pass = ''
+const picks = ref<Record<string, Pick>>({})
+const note = ref('')
+let orderKey = ''
+/** The order these picks became: once it's paid they are done with, however they came back */
+let became = ''
+const saveDraft = () => write(DRAFT, Object.keys(picks.value).length ? JSON.stringify({ picks: picks.value, note: note.value, became }) : null)
+watch([picks, note], () => { orderKey = ''; became = ''; saveDraft() }, { deep: true, flush: 'sync' })
+
+type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean } } }
+const NO_SIGNAL = 'No signal, so nothing was ordered or paid. Your choices are still here. Join the flat\'s Wi-Fi and try again.'
+
+async function load(check = false): Promise<boolean> {
+  try {
+    menu.value = await $fetch<Menu>(`/api/in-stay/${code}/menu`, { headers: { 'x-stay-pass': pass }, query: check ? { check: '1' } : {} })
+  }
+  catch (e) {
+    if ((e as Failed).statusCode === 401) { pass = ''; write(PASS, null); menu.value = null; step.value = 'open' }
+    return false
+  }
+  if (became && menu.value.orders.some(o => o.id === became && o.status === 'paid')) { picks.value = {}; note.value = '' }
+  // Only what can still be ordered stays picked; a time that went is theirs to choose again, never moved for them
+  const gone: string[] = []
+  for (const [slug, p] of Object.entries(picks.value)) {
+    const i = menu.value.items.find(x => x.product === slug)
+    const days = i ? p.days.filter(d => i.times.some(t => t.date === d)) : []
+    if (!i || !days.length || p.people > mostPeople(i)) { gone.push(i?.name ?? 'Something'); const { [slug]: _gone, ...rest } = picks.value; picks.value = rest }
+    else if (days.length < p.days.length || (p.time !== null && !timesFor(i, { ...p, days }).includes(p.time))) picks.value = { ...picks.value, [slug]: { ...p, days, time: null } }
+  }
+  if (gone.length) problem.value = `${gone.join(' and ')} can't be ordered any more, so I took it off. Nothing was paid.`
+  if (step.value === 'open') step.value = 'menu'
+  if (!look.value) $fetch<Array<{ slug: string, tokens: ThemeTokens }>>('/api/themes').then((all) => { const t = all.find(x => x.slug === menu.value?.theme); if (t) look.value = { slug: t.slug, tokens: t.tokens } }).catch(() => {})
+  return true
+}
+
+const booking = ref('')
+const last4 = ref('')
+async function openWith(body: { booking: string, token?: string, last4?: string }) {
+  const r = await $fetch<{ pass: string }>(`/api/in-stay/${code}/open`, { method: 'POST', body })
+  pass = r.pass
+  write(PASS, pass)
+  await load()
+}
+async function openMenu() {
+  problem.value = null
+  busy.value = true
+  try { await openWith({ booking: booking.value.trim(), last4: last4.value.trim() }) }
+  catch (e) { problem.value = (e as Failed).statusCode ? (e as Failed).data?.statusMessage ?? 'I couldn\'t open the menu just now.' : 'No signal. Join the flat\'s Wi-Fi and try again.' }
+  busy.value = false
+}
+
+/* Back from Paystack, or while the host has it: look again */
+let timer: ReturnType<typeof setTimeout> | undefined
+const opened = Date.now()
+const waitingPay = computed(() => (menu.value?.orders ?? []).find(o => o.status === 'awaiting_payment') ?? null)
+async function again() {
+  clearTimeout(timer)
+  if (document.visibilityState === 'visible' && menu.value && step.value === 'menu') {
+    await load(!!waitingPay.value?.paying)
+    if (checking.value && (!waitingPay.value || Date.now() - opened > 120_000)) checking.value = false
+  }
+  timer = setTimeout(again, checking.value ? 4_000 : 30_000)
+}
+onMounted(async () => {
+  ready.value = true
+  const paid = route.query.paid === '1'
+  if (paid) history.replaceState(history.state, '', location.pathname)
+  try {
+    const d = JSON.parse(read(DRAFT) ?? 'null')
+    if (d?.picks && !paid && Object.values(d.picks as Record<string, Pick>).every(p => Array.isArray(p.days))) {
+      picks.value = d.picks
+      note.value = typeof d.note === 'string' ? d.note : ''
+      became = typeof d.became === 'string' ? d.became : ''
+    }
+  }
+  catch { /* an old draft: start again */ }
+  if (paid) saveDraft()
+  pass = read(PASS) ?? ''
+  if (!pass || !await load(paid)) {
+    // The phone that booked holds its link: the Book sheet kept it, or its booking page just passed it on
+    for (const raw of [(() => { try { return sessionStorage.getItem('senchi:stay-from') } catch { return null } })(), read('senchi:last-booking')]) {
+      try {
+        const b = JSON.parse(raw ?? 'null')
+        if (!menu.value && b?.code && b?.token) await openWith({ booking: b.code, token: b.token })
+      }
+      catch { /* not staying here now: ask for the code */ }
+    }
+  }
+  if (paid && waitingPay.value) checking.value = true
+  timer = setTimeout(again, checking.value ? 4_000 : 30_000)
+  document.addEventListener('visibilitychange', again)
+})
+onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('visibilitychange', again) })
+
+/* ---- words ---- */
+const money = (p: number) => formatCedis(p) ?? ''
+const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const dayName = (iso: string) => iso === menu.value?.today ? 'Today' : iso === plus(menu.value?.today ?? iso, 1) ? 'Tomorrow' : formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
+const WHY = { too_late: 'Too late to order for this stay.', full: 'Full for the rest of your stay.', closed: 'Not running during your stay.' }
+function whenWords(i: MenuItem) {
+  const first = i.times[0]
+  if (!first) return WHY[i.why ?? 'closed']
+  const that = i.times.filter(t => t.date === first.date)
+  const hours = !first.time ? 'any time' : that.length > 1 ? `${that[0]!.time} to ${that.at(-1)!.time}` : first.time
+  return `${dayName(first.date)}, ${hours}.${i.noticeHours ? ` Order ${i.noticeHours} ${i.noticeHours === 1 ? 'hour' : 'hours'} ahead.` : ''}${that.length === 1 && first.left < 6 && first.time ? ` ${first.left} left.` : ''}`
+}
+const groups = computed(() => MENU_GROUPS.map(g => ({ key: g, title: MENU_TITLE[g], items: (menu.value?.items ?? []).filter(i => i.group === g) })).filter(g => g.items.length))
+const amountOf = (i: MenuItem, p: Pick) => (i.perPerson ? i.unitPricePesewas * p.people : i.unitPricePesewas) * p.days.length
+/** The most people any one time still has room for */
+function mostPeople(i: MenuItem) { return i.perPerson ? Math.min(i.maxPeople, Math.max(0, ...i.times.map(t => t.left))) : Infinity }
+/** The times with room for them on every day they chose */
+function timesFor(i: MenuItem, p: Pick) {
+  const ok = (d: string, time: string) => i.times.some(t => t.date === d && t.time === time && (!i.perPerson || t.left >= p.people))
+  return [...new Set(i.times.map(t => t.time))].filter(time => p.days.every(d => ok(d, time))).sort()
+}
+const namePick = (i: MenuItem, p: Pick) => `${forPeople(i.name, i.perPerson ? 'per_person' : '', p.people)}${p.days.length > 1 ? `, ${p.days.length} days` : ''}`
+const toChoose = computed(() => chosen.value.filter(c => c.p.time === null))
+const chosen = computed(() => (menu.value?.items ?? []).filter(i => picks.value[i.product]).map(i => ({ i, p: picks.value[i.product]!, amount: amountOf(i, picks.value[i.product]!) })))
+const total = computed(() => chosen.value.reduce((n, c) => n + c.amount, 0))
+const summary = computed(() => chosen.value.map(c => namePick(c.i, c.p)).join(', '))
+
+function add(i: MenuItem) {
+  const people = i.perPerson ? Math.min(Math.max(menu.value!.guests, i.minPeople), mostPeople(i)) : menu.value!.guests
+  const t = i.times.find(x => !i.perPerson || x.left >= people) ?? i.times[0]!
+  picks.value = { ...picks.value, [i.product]: { people, days: [t.date], time: t.time } }
+}
+function change(i: MenuItem, by: number) {
+  const p = picks.value[i.product]!
+  const people = p.people + by
+  if (!i.perPerson || people < i.minPeople) { const { [i.product]: _off, ...rest } = picks.value; picks.value = rest }
+  else if (people <= mostPeople(i)) set(i, { ...p, people })
+}
+/** Keeps their time while it still has room; otherwise they choose again */
+function set(i: MenuItem, p: Pick) { picks.value = { ...picks.value, [i.product]: { ...p, time: p.time !== null && timesFor(i, p).includes(p.time) ? p.time : null } } }
+const datesOf = (i: MenuItem) => [...new Set(i.times.map(t => t.date))]
+function toggleDay(i: MenuItem, date: string) {
+  const p = picks.value[i.product]!
+  const days = p.days.includes(date) ? p.days.filter(d => d !== date) : [...p.days, date].sort()
+  if (days.length) set(i, { ...p, days })
+}
+
+const orderTitle = ref<HTMLElement | null>(null)
+const menuTitle = ref<HTMLElement | null>(null)
+async function go(to: 'menu' | 'order', keepProblem = false) {
+  if (!keepProblem) problem.value = null
+  step.value = to
+  await nextTick()
+  window.scrollTo({ top: 0 })
+  ;(to === 'order' ? orderTitle.value : menuTitle.value)?.focus({ preventScroll: true })
+}
+watch(() => chosen.value.length, (n) => { if (!n && step.value === 'order') go('menu', true) })
+
+async function pay() {
+  problem.value = null
+  if (toChoose.value.length) { problem.value = `Choose a time for ${toChoose.value.map(c => c.i.name).join(' and ')}.`; return }
+  busy.value = true
+  orderKey ||= crypto.randomUUID()
+  try {
+    const r = await $fetch<{ order: string, authorizationUrl: string }>(`/api/in-stay/${code}/orders`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { items: chosen.value.flatMap(c => c.p.days.map(date => ({ product: c.i.product, date, time: c.p.time, people: c.p.people }))), note: note.value.trim() || undefined, idempotencyKey: orderKey, expectedTotalPesewas: total.value } })
+    became = r.order
+    saveDraft()
+    window.location.assign(r.authorizationUrl)
+    return
+  }
+  catch (e) {
+    const err = e as Failed
+    const said = err.statusCode ? err.data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL
+    if (err.data?.data?.menuChanged || err.statusCode === 409) { orderKey = ''; await load() }
+    problem.value = said
+  }
+  busy.value = false
+}
+async function payAgain(id: string) {
+  problem.value = null
+  busy.value = true
+  try {
+    const r = await $fetch<{ authorizationUrl: string }>(`/api/in-stay/${code}/orders/${id}/pay`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: {} })
+    window.location.assign(r.authorizationUrl)
+    return
+  }
+  catch (e) { problem.value = (e as Failed).statusCode ? (e as Failed).data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL }
+  busy.value = false
+  await load()
+}
+
+const STEPS = ['new', 'seen', 'on_way', 'done'] as const
+const STEP_WORDS = ['Paid', 'Seen', 'On its way', 'Done']
+/** The orders to show: this stay's paid things, the soonest first, done ones last */
+const shownItems = computed(() => (menu.value?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items).sort((a, b) => Number(['done', 'cant'].includes(a.status)) - Number(['done', 'cant'].includes(b.status)) || `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)))
+const lead = computed(() => shownItems.value.find(i => i.status !== 'done') ?? null)
+const letGo = computed(() => { const o = menu.value?.orders[0]; return o?.status === 'ended' && !o.moneyBack ? o : null })
+const cameBack = computed(() => (menu.value?.orders ?? []).filter(o => o.moneyBack))
+
+useSeoMeta({ title: `In ${unit} · ${appName}`, robots: 'noindex, nofollow' })
+useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
+</script>
+
+<template>
+  <div class="mx-auto w-full max-w-xl px-4 pb-10 pt-5 font-sans">
+    <OfflineNote text="No signal. I can't take an order until it's back; your choices stay on this phone." @back="load()" />
+
+    <!-- Any phone but the one that booked, once -->
+    <template v-if="step === 'open'">
+      <p class="eyebrow">{{ unit }} · {{ card!.host }}</p>
+      <h1 class="h1 font-heading">What would you like?</h1>
+      <p class="lead">Food, a celebration or a day out, ordered from here and paid by MoMo or card. First, tell me which booking it's for.</p>
+      <form class="card mt-4" @submit.prevent="openMenu">
+        <label class="field">Booking code<input v-model="booking" name="booking" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SNCH-7KQ2MD" required :disabled="!ready"></label>
+        <p class="hint">It's in the message that confirmed your stay.</p>
+        <label class="field mt-3">Last 4 digits of the phone that booked<input v-model="last4" name="last4" autocomplete="off" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required :disabled="!ready"></label>
+        <button type="submit" class="btn is-main mt-4 w-full" :disabled="busy || !ready">{{ busy ? 'One moment…' : 'Open the menu' }}</button>
+        <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+        <p class="hint mt-3">This phone can then order until you check out. It can't see or change the booking.</p>
+      </form>
+      <p v-if="ask" class="mt-4 text-sm">Can't find it? <a :href="ask" class="link">Ask a person on WhatsApp</a></p>
+    </template>
+
+    <template v-else-if="menu && step === 'menu'">
+      <p class="eyebrow">{{ unit }} · until {{ dayName(menu.until).toLowerCase() === 'today' ? 'today' : dayName(menu.until) }}</p>
+      <h1 ref="menuTitle" class="h1 font-heading" tabindex="-1">What would you like, {{ menu.firstName }}?</h1>
+      <p class="lead">Order here and pay by MoMo or card. I tell your host the moment it's paid.</p>
+
+      <div aria-live="polite">
+        <p v-if="checking" class="card mt-4 text-sm font-semibold">Checking your payment…</p>
+        <section v-else-if="waitingPay" class="card mt-4" aria-label="Not paid yet">
+          <p class="text-base font-extrabold">Not paid yet: {{ money(waitingPay.totalPesewas) }}</p>
+          <p class="hint">{{ waitingPay.items.map(i => i.label).join(', ') }}. I'm keeping it until {{ waitingPay.holdUntil?.slice(11, 16) }}.</p>
+          <button type="button" class="btn is-main mt-3 w-full" :disabled="busy" @click="payAgain(waitingPay.id)">Pay {{ money(waitingPay.totalPesewas) }}</button>
+        </section>
+        <p v-else-if="letGo" class="card mt-4 text-sm">{{ letGo.endedReason === 'full' ? 'That filled up before you paid, so it wasn\'t ordered.' : 'The time to pay ran out, so that order was let go. Order it again below.' }}</p>
+      </div>
+      <p v-for="o in cameBack" :key="o.id" class="card mt-4 text-sm font-semibold">Your payment of {{ money(o.totalPesewas) }} for {{ o.items.map(i => i.label).join(', ') }} came in too late to order it. All of it is on its way back to you.</p>
+      <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+
+      <section v-if="shownItems.length" class="mt-4" aria-label="Your orders">
+        <div v-if="lead" class="now" :class="{ 'is-no': lead.status === 'cant' }">
+          <p class="now-when">{{ dayName(lead.date) }}{{ lead.time ? ` · ${lead.time}` : '' }}</p>
+          <p class="now-title">{{ lead.title }}</p>
+          <p class="mt-1 text-[0.9375rem]">{{ lead.label }}</p>
+          <ol v-if="lead.status !== 'cant'" class="steps">
+            <li v-for="(s, n) in STEPS" :key="s" :class="{ 'is-on': STEPS.indexOf(lead.status as typeof s) >= n }" :aria-current="lead.status === s ? 'step' : undefined">{{ STEP_WORDS[n] }}</li>
+          </ol>
+          <p v-if="lead.line" class="mt-3 text-[0.8125rem]">{{ lead.line }}</p>
+          <a v-if="lead.askPerson && ask" :href="ask" class="btn is-quiet mt-3">Ask a person on WhatsApp</a>
+        </div>
+        <ul v-if="shownItems.length > (lead ? 1 : 0)" class="card mt-2 py-1">
+          <li v-for="i in shownItems.filter(x => x !== lead)" :key="i.id" class="orow"><span><b>{{ i.label }}</b><span class="hint block">{{ dayName(i.date) }}{{ i.time ? `, ${i.time}` : '' }}</span></span><span class="pill">{{ i.status === 'cant' ? (i.refundSent ? 'Refunded' : 'Money coming back') : STEP_WORDS[STEPS.indexOf(i.status as 'new')] }}</span></li>
+        </ul>
+      </section>
+
+      <p v-if="menu.cant" class="card mt-4 text-sm font-semibold">{{ menu.cant }}</p>
+      <template v-for="g in groups" :key="g.key">
+        <h2 class="cap">{{ g.title }}</h2>
+        <ul class="card py-1">
+          <li v-for="i in g.items" :key="i.product" class="item">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-base font-bold leading-snug">{{ i.name }}<template v-if="i.by">, {{ i.by }}</template></h3>
+              <p v-if="i.line" class="hint line-clamp-2">{{ i.line }}</p>
+              <p class="hint">{{ whenWords(i) }}</p>
+              <p class="mt-1 text-sm font-bold">{{ money(i.unitPricePesewas) }} {{ i.unitWords }}</p>
+            </div>
+            <template v-if="i.times.length && !menu.cant">
+              <div v-if="picks[i.product]" class="qty" role="group" :aria-label="i.name">
+                <button type="button" :aria-label="!i.perPerson || picks[i.product]!.people <= i.minPeople ? `Take ${i.name} off` : 'One fewer'" @click="change(i, -1)">−</button>
+                <span aria-live="polite">{{ i.perPerson ? picks[i.product]!.people : 1 }}</span>
+                <button v-if="i.perPerson" type="button" aria-label="One more" :disabled="picks[i.product]!.people >= mostPeople(i)" @click="change(i, 1)">+</button>
+              </div>
+              <button v-else type="button" class="add" :aria-label="`Add ${i.name}`" @click="add(i)">+</button>
+            </template>
+          </li>
+        </ul>
+      </template>
+      <p v-if="!menu.items.length" class="card mt-4 text-sm">Nothing is on the menu just now. Ask a person if there's something you'd like.</p>
+      <p v-if="ask" class="mt-4 text-sm">Not here? <a :href="ask" class="link">Ask a person on WhatsApp</a></p>
+      <div v-if="chosen.length" class="bar">
+        <p class="flex items-baseline justify-between gap-3 text-sm"><span class="min-w-0 truncate">{{ summary }}</span><b class="text-base">{{ money(total) }}</b></p>
+        <button type="button" class="btn is-main mt-2 w-full" @click="go('order')">See my order</button>
+      </div>
+    </template>
+
+    <form v-else-if="menu" @submit.prevent="pay">
+      <button type="button" class="link text-sm" @click="go('menu')">Back to the menu</button>
+      <h1 ref="orderTitle" class="h1 font-heading" tabindex="-1">Your order for {{ unit }}</h1>
+      <div class="card mt-4">
+        <section v-for="c in chosen" :key="c.i.product" class="osec" :aria-label="c.i.name">
+          <p class="flex justify-between gap-3 text-base font-bold"><span>{{ namePick(c.i, c.p) }}</span><span>{{ money(c.amount) }}</span></p>
+          <fieldset v-if="datesOf(c.i).length > 1" class="mt-2"><legend class="hint">Which days</legend>
+            <div class="chips"><label v-for="d in datesOf(c.i)" :key="d" class="chip" :class="{ 'is-on': c.p.days.includes(d) }"><input type="checkbox" class="sr-only" :checked="c.p.days.includes(d)" :disabled="c.p.days.length === 1 && c.p.days[0] === d" @change="toggleDay(c.i, d)">{{ dayName(d) }}</label></div>
+          </fieldset>
+          <fieldset v-if="c.i.times.some(t => t.time)" class="mt-2"><legend class="hint">{{ c.p.days.length > 1 ? 'Each day' : dayName(c.p.days[0]!) }} at</legend>
+            <div v-if="timesFor(c.i, c.p).length" class="chips"><label v-for="t in timesFor(c.i, c.p)" :key="t" class="chip" :class="{ 'is-on': c.p.time === t }"><input type="radio" class="sr-only" :name="`t-${c.i.product}`" :checked="c.p.time === t" @change="set(c.i, { ...c.p, time: t })">{{ t || 'Any time' }}</label></div>
+            <p v-else class="hint">No time has room for {{ c.p.people }} on {{ c.p.days.length > 1 ? 'all those days' : 'that day' }}. Choose {{ c.p.days.length > 1 ? 'fewer days' : 'another day' }} or fewer people.</p>
+            <p v-if="c.p.time === null && timesFor(c.i, c.p).length" class="problem">Choose a time.</p>
+          </fieldset>
+          <p v-else-if="datesOf(c.i).length === 1" class="hint mt-1">{{ dayName(c.p.days[0]!) }}, any time</p>
+        </section>
+        <label class="field mt-3">Anything your host should know?<input v-model="note" name="note" maxlength="300" autocomplete="off" placeholder="No fish, please"></label>
+        <p class="mt-4 flex justify-between text-lg font-extrabold"><span>Total</span><span>{{ money(total) }}</span></p>
+        <p class="hint">Paid now, on top of your stay, by MoMo or card with Paystack. If your host can't do something, that part comes back to you in full. To change your mind after paying, ask a person.</p>
+        <button type="submit" class="btn is-main mt-3 w-full" :disabled="busy">{{ busy ? 'Opening Paystack…' : `Pay ${money(total)}` }}</button>
+        <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+      </div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.eyebrow { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.02em; color: var(--theme-accent); }
+.h1 { margin-top: 0.375rem; font-size: 1.75rem; font-weight: 800; line-height: 1.12; outline: none; }
+.lead { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.45; color: var(--ds-ink-muted); }
+.hint { font-size: 0.8125rem; line-height: 1.4; color: var(--ds-ink-muted); }
+.cap { margin: 1.25rem 0 0.5rem; font-size: 0.875rem; font-weight: 800; color: var(--ds-ink); }
+.card { padding: 1rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-surface, var(--ds-surface-raised)); color: var(--ds-ink); }
+.card.py-1 { padding-block: 0.25rem; }
+.item { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 0; border-top: 1px solid var(--ds-line); }
+.item:first-child, .orow:first-child, .osec:first-child { border-top: 0; }
+.orow { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0; border-top: 1px solid var(--ds-line); font-size: 0.9375rem; }
+.osec { padding: 0.875rem 0; border-top: 1px solid var(--ds-line); }
+.osec:first-child { padding-top: 0; }
+.add { flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); font-size: 1.375rem; font-weight: 700; color: var(--ds-ink); }
+.qty { display: flex; flex: none; align-items: center; height: 2.75rem; border: 2px solid var(--theme-accent); border-radius: 999px; font-weight: 800; }
+.qty button { width: 2.625rem; height: 2.5rem; font-size: 1.25rem; color: var(--theme-accent); }
+.qty button:disabled { opacity: 0.4; }
+.qty span { min-width: 1.25rem; text-align: center; }
+.qty span:last-child { padding-right: 0.875rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.375rem; }
+.chip { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); cursor: pointer; }
+.chip.is-on { border-color: var(--theme-accent); background: var(--theme-accent); color: var(--theme-accent-ink); }
+.chip:focus-within { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.pill { flex: none; padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.75rem; font-weight: 700; color: var(--ds-ink); }
+.field { display: block; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
+.field input { display: block; width: 100%; height: 3.25rem; margin-top: 0.375rem; padding: 0 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-m); background: var(--ds-surface-raised); font-size: 1.0625rem; font-weight: 600; color: var(--ds-ink); }
+.field input::placeholder { color: var(--ds-ink-muted); font-weight: 500; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0 1rem; border-radius: 999px; font-size: 1rem; font-weight: 800; }
+.btn.is-main { background: var(--theme-accent); color: var(--theme-accent-ink); }
+.btn.is-main:disabled { opacity: 0.7; }
+.btn.is-quiet { display: inline-flex; min-height: 2.75rem; background: var(--ds-surface-raised); font-size: 0.875rem; color: var(--ds-ink); }
+.link { font-weight: 700; text-decoration: underline; }
+button.link { min-height: 2.75rem; }
+.problem { margin-top: 0.75rem; font-size: 0.875rem; font-weight: 600; color: var(--ds-danger); }
+.now { padding: 1.125rem; border-radius: var(--ds-radius-l); background: var(--theme-accent); color: var(--theme-accent-ink); }
+.now.is-no { border: 1px solid var(--theme-border); background: var(--ds-surface-raised); color: var(--ds-ink); }
+.now-when { font-size: 0.8125rem; font-weight: 700; }
+.now-title { margin-top: 0.375rem; font-size: 1.5rem; font-weight: 800; line-height: 1.15; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; margin-top: 0.875rem; font-size: 0.75rem; font-weight: 700; }
+.steps li { padding-top: 0.375rem; border-top: 4px solid color-mix(in srgb, currentColor 35%, transparent); }
+.steps li.is-on { border-color: currentColor; }
+.bar { position: sticky; bottom: 0; z-index: 10; margin: 1.25rem -1rem -2.5rem; padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--ds-line); background: var(--ds-surface-raised); color: var(--ds-ink); }
+</style>

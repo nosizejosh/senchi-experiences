@@ -28,8 +28,8 @@ export async function linkOf(accountId: string) {
 
 /**
  * Makes the company's booking link, ending any other (one live link per
- * company): it works until the last day of the rate card in force, or a
- * year from today when there's none. Answers the link once.
+ * company): it works until the last day of the rate card in force, or
+ * as long as a card can run (System → Bookings) when there's none. Answers the link once.
  */
 export async function makeLink(orgId: string, accountId: string, base: string, by: string) {
   const token = randomBytes(24).toString('base64url')

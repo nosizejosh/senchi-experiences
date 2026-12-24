@@ -255,6 +255,9 @@ try {
     await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
     await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
   }
+  // Its copy has what they ordered in the flat and when they came and went (#66)
+  r = await admin('POST', '/api/admin/guests/export', { q: PHONE })
+  check(r.json.bookings.every(b => b.role !== 'organiser' || (Array.isArray(b.orderedInTheFlat) && Array.isArray(b.arrivedAndLeft))), 'their copy has a place for orders in the flat, and for arriving and leaving')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 1, signups: 1 } })
   check(r.status === 409 && /changed/.test(r.text), `what matches changed: refused (${r.status})`)
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
@@ -272,6 +275,10 @@ try {
   const flight = (code, f) => db.query(`UPDATE booking_line SET arrival = $2::jsonb WHERE id = (SELECT id FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY sort_order LIMIT 1)`, [code, JSON.stringify({ flight: f, at: '16:20', people: 2, childSeats: 0, bags: 2 })])
   await flight(b1.code, 'KL 589')
   await flight(b3.code, 'BA 81')
+  // A note on an order in their flat, and on the friend's (#66): theirs goes, the order stays
+  const flat = (await db.query(`SELECT id, organization_id FROM product WHERE slug = 'senchi-f2'`)).rows[0]
+  await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F2', 'GDCHECKGDCHE') ON CONFLICT (product_id) DO NOTHING`, [flat.organization_id, flat.id])
+  for (const b of [b1, b3]) await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, note, hold_until) SELECT gen_random_uuid(), b.organization_id, b.id, u.id, gen_random_uuid(), 'x', 'ended', 'unpaid', 15000, 'For Forget Me, no fish', now() FROM booking b, stay_unit u WHERE b.code = $1 AND u.product_id = $2`, [b.code, flat.id])
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
   const rows = (await db.query(`SELECT code, contact_name, contact_phone, contact_email, quote_note, forgotten_at FROM booking WHERE code = ANY($1) ORDER BY code`, [[b1.code, b2.code, b3.code]])).rows
@@ -279,6 +286,8 @@ try {
   check(f1.contact_name === 'Forgotten guest' && f1.contact_phone === null && f1.contact_email === null && f1.forgotten_at, `their booking: name, phone and email cleared, marked (${JSON.stringify(f1)})`)
   const f3 = rows.find(x => x.code === b3.code)
   check(f3.contact_name === 'Their Friend' && f3.contact_phone === '+233240000012' && f3.forgotten_at === null, 'the friend\'s booking keeps the friend\'s details')
+  const notes = (await db.query(`SELECT b.code, o.note, o.total_pesewas FROM stay_order o JOIN booking b ON b.id = o.booking_id WHERE b.code = ANY($1)`, [[b1.code, b3.code]])).rows
+  check(notes.find(n => n.code === b1.code)?.note === null && notes.find(n => n.code === b1.code)?.total_pesewas === 15000 && notes.find(n => n.code === b3.code)?.note !== null, `their note on an order in their flat is gone, the order kept; the friend's stays (${JSON.stringify(notes)})`)
   const payer2 = (await db.query(`SELECT name, phone, email, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])).rows[0]
   check(payer2.name === null && payer2.phone === null && payer2.forgotten_at, 'only their payer row on it is cleared, and marked')
   const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
@@ -313,7 +322,7 @@ try {
   const gpCode = `GD${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'X').slice(0, 12)
   const gp = (await db.query(`INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on) VALUES (gen_random_uuid(), $1, 'lake-day-out', $2, current_date + 10, current_date + 10) RETURNING id`, [gpCode, JSON.stringify({ theme: 'lake-day-out', date: inDays(10), guests: 2, stops: [] })])).rows[0].id
   groupPlanIds.push(gp)
-  const mine = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash) VALUES (gen_random_uuid(), $1, 'Abena', $2, 'organiser', $3) RETURNING id`, [gp, GPHONE, `gd-${suffix}-a`])).rows[0].id
+  const mine = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, flights) VALUES (gen_random_uuid(), $1, 'Abena', $2, 'organiser', $3, $4) RETURNING id`, [gp, GPHONE, `gd-${suffix}-a`, JSON.stringify({ in: { flight: 'KL 589', at: '08:10', date: inDays(10), people: 1, childSeats: 0, bags: 1 } })])).rows[0].id
   const other = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Kwesi', '+233240000032', 'member') RETURNING id`, [gp])).rows[0].id
   await db.query(`INSERT INTO group_comment (id, group_id, member_id, target, body) VALUES (gen_random_uuid(), $1, $2, 'stop:x', 'Abena says lunch at noon'), (gen_random_uuid(), $1, $3, 'stop:x', 'Kwesi agrees')`, [gp, mine, other])
   await db.query(`INSERT INTO group_traveller (id, group_id, member_id, added_by, first_name, skips, note) VALUES (gen_random_uuid(), $1, $2, $2, 'Abena', '["x"]', 'no fish'), (gen_random_uuid(), $1, $3, $3, 'Kwesi', '[]', null)`, [gp, mine, other])
@@ -321,10 +330,10 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
   const gPlan = r.json?.plans?.[0]
   check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
-  check(!r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code and no other member in what staff see')
+  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight or other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
-  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
   check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
   const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
@@ -355,11 +364,11 @@ try {
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 2 } })
-  const gm = (await db.query(`SELECT id, first_name, phone, token_hash FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
+  const gm = (await db.query(`SELECT id, first_name, phone, token_hash, flights FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
   const gc = (await db.query(`SELECT member_id, body, deleted_at FROM group_comment WHERE group_id = $1`, [gp])).rows
   const gt = (await db.query(`SELECT member_id, first_name, note, skips FROM group_traveller WHERE group_id = $1`, [gp])).rows
   const me = gm.find(x => x.id === mine) ?? {}
-  check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null, `forgotten: their name is Guest, no number, no link key (${r.status} ${JSON.stringify(me)})`)
+  check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null && me.flights === null, `forgotten: their name is Guest, no number, no link key, no flight (${r.status} ${JSON.stringify(me)})`)
   check(gc.find(c => c.member_id === mine)?.body === '' && gc.find(c => c.member_id === mine)?.deleted_at && gc.find(c => c.member_id === other)?.body === 'Kwesi agrees', 'their comment emptied; the other member\'s stays')
   const myPlace = gt.find(t => t.member_id === mine) ?? {}
   check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
@@ -425,6 +434,7 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM affiliate_earning WHERE booking_code = ANY($1)`, [ids]).catch(e => console.error(e))
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

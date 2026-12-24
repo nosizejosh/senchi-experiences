@@ -6,6 +6,7 @@ import { verifyTransaction } from '../../../payments/server/utils/paystack'
 import { processPaymentEvent, settleCharge } from './settleCharge'
 import { raiseAttention } from './attention'
 import { sweepStuckPayouts } from './payoutList'
+import { sweepUnearnedShares } from './splitCheckout'
 
 /** One job per stored Paystack notice (#37) */
 export const PAYMENT_EVENT_QUEUE = 'payments.event'
@@ -54,6 +55,7 @@ export async function sweepPaymentEvents() {
   }
   // Pay-now transfers with no answer for 30 minutes (#46)
   const stuckPayouts = await sweepStuckPayouts()
+  await sweepUnearnedShares()
   return { queued: waiting.length, failed: failed.length, unsentRefunds: unsent.length, stuckPayouts }
 }
 

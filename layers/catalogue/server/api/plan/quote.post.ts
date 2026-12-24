@@ -28,10 +28,12 @@ export default defineEventHandler(async (event) => {
   const parsed = planRequest.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
 
-  const { theme, policy, quote, products, promo, taxes, taxSettings, company } = await planDay(parsed.data)
+  const { theme, policy, quote, products, promo, taxes, taxSettings, company, hostPrices, quoteAboveGuests } = await planDay(parsed.data)
   setHeader(event, 'cache-control', 'no-store')
   // The terms the money follows (#32): deposit and when the balance is due
   return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, label: l.label, refundTiers: products.get(l.product)!.ownTerms! }] : []), ...quote, promo: promo && (promo.ok ? { code: promo.code, label: promo.label, applied: promo.applied, discountPesewas: quote.discountPesewas, left: promo.left, message: promo.message } : { code: promo.code, applied: false, reason: promo.reason, message: promo.message }),
+    /** The host prices it first: booking sends a request and holds nothing; and the largest group its host takes without asking (#674) */
+    hostPrices, quoteAboveGuests,
     // The taxes in the total, as guests may see them (#549, D215): null while none are on
     taxes: guestTaxes(taxes, taxSettings.show),
     /** Booking through a company's link (#585, D256): its name only */

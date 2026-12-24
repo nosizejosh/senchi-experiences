@@ -29,18 +29,17 @@ const canAsk = computed(() => {
 async function askToHost() {
   asking.value = true
   try {
-    const res = await $fetch<{ status: string }>('/api/org/host-request', {
+    await $fetch<{ status: string }>('/api/org/host-request', {
       method: 'POST',
       body: { slug: profile.value!.slug, note: note.value || undefined }
     })
     toast.add({
-      title: res.status === 'approved' ? 'You are now a host' : 'Request sent',
-      description: res.status === 'approved' ? 'Host menus are now available.' : '82Brands will review it and let you know.',
+      title: 'Request sent',
+      description: '82Brands will review it and let you know.',
       color: 'success'
     })
     note.value = ''
     await refresh()
-    if (res.status === 'approved') reloadNuxtApp()
   } catch (caught) {
     const e = asApiError(caught)
     toast.add({ title: 'Could not send the request', description: e?.data?.message || e?.message, color: 'error' })
@@ -61,11 +60,15 @@ async function askToHost() {
         <span class="text-muted">Joined as</span> <strong>{{ kindLabel[profile.joinedAs] || profile.joinedAs }}</strong>
         on {{ fmt(profile.joinedAt) }}, {{ viaLabel[profile.joinedVia] || profile.joinedVia }}.
       </p>
-      <p v-if="profile.hostSince && profile.joinedAs !== 'host'">
+      <p v-if="profile.hostSince && (profile.joinedAs !== 'host' || profile.joinedVia === 'self_signup')">
         <span class="text-muted">Host since</span> {{ fmt(profile.hostSince) }}.
       </p>
       <p v-if="profile.partnerSince && profile.joinedAs !== 'partner'">
         <span class="text-muted">Partner since</span> {{ fmt(profile.partnerSince) }}.
+      </p>
+      <p v-if="profile.application && profile.application.status !== 'approved'">
+        <span class="text-muted">Application:</span> {{ applicationWords(profile.application.kind, profile.application.status).label }}.
+        <ULink :to="`/admin/${profile.slug}/apply`" class="font-medium text-primary underline">Open it</ULink>
       </p>
       <p v-if="profile.myRole" class="text-muted">Your role here: {{ profile.myRole }}</p>
     </div>
@@ -84,7 +87,7 @@ async function askToHost() {
           Your last request was declined on {{ fmt(profile.hostRequest.decidedAt) }}. You can ask again.
         </p>
         <UTextarea v-model="note" :rows="2" placeholder="Optional: what you would like to list (e.g. 4 lakeside chalets)" class="w-full" />
-        <UButton :label="profile.hostRequestsAutoApproved ? 'Become a host' : 'Ask to become a host'" :loading="asking" @click="askToHost" />
+        <UButton label="Ask to become a host" :loading="asking" @click="askToHost" />
       </template>
       <p v-else class="text-sm text-muted">Only this organisation's owner or an admin can ask.</p>
     </div>

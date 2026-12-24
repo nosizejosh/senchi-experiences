@@ -1,4 +1,4 @@
-import { ghanaDate, ghs } from './receipt'
+import { cedis, ghanaDate, ghs } from './receipt'
 import { REMINDER_RULES, type ReminderRules } from './reminderRules'
 
 /**
@@ -7,7 +7,7 @@ import { REMINDER_RULES, type ReminderRules } from './reminderRules'
  * round is due for a payer, and what it says. The server sends each round
  * once per payer and channel (`payer_reminder`), through the guest message
  * dispatcher and the outbox: SMS to the phone, the email as the copy where
- * there is one. WhatsApp joins the dispatcher with #43; nothing here changes.
+ * there is one, and WhatsApp first while it is on (#43).
  *
  * - `start`: just after the split, to every payer but the organiser who
  *   booked (payer 1, whose booking it is): their share (or deposit part)
@@ -128,7 +128,7 @@ const tripDay = (iso: string) => {
  * the link) and an email. First names only; never another payer's name or
  * amount, never a number or address.
  */
-export function splitReminderMessage(r: SplitReminderInput): { subject: string, text: string, sms: string } {
+export function splitReminderMessage(r: SplitReminderInput): { subject: string, text: string, sms: string, whatsapp: { trip: string, amount: string, by: string, note: string } } {
   const what = r.deposit ? 'your deposit' : 'your share'
   const amount = ghs(r.amountPesewas)
   const trip = `the trip on ${tripDay(r.tripDate)} (${r.code})`
@@ -157,7 +157,9 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
     ? `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left to pay ${what} for ${r.code}`
     : balance ? `The rest of your share for ${r.code} is due by ${by}` : `Please pay ${what} for ${r.code}`
   const text = [`${r.firstName ? `Hi ${r.firstName.slice(0, 30)},` : 'Hello,'}`, '', cap(lead), ...(after ? ['', after] : []), '', `Pay on the group's page, by mobile money or card: ${r.link}`, '', r.appName].join('\n')
-  return { subject, text, sms }
+  // WhatsApp's template says the rest (#43): the last hours, who asks, or what happens if a share is missing
+  const note = r.round === 'last' ? `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left. ${after}` : r.round.startsWith('nudge:') ? `${who} asks you to pay it.` : after || 'It keeps your place on the trip.'
+  return { subject, text, sms, whatsapp: { trip: `${tripDay(r.tripDate)} (${r.code})`, amount: cedis(r.amountPesewas), by, note } }
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
