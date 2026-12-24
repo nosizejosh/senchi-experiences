@@ -1298,6 +1298,12 @@ jobs:
           NODE_ENV=test node scripts/destroy-file-check.mjs http://localhost:3000
           if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
 
+      - name: Staff profile photos, drawn again and private to their teams (#501, D298)
+        if: matrix.group == 'admin'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/staff-photo-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         if: matrix.group == 'guest'
         run: |
