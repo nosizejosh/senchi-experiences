@@ -301,7 +301,7 @@ export const product = pgTable('product', {
   /** Stays: the fewest nights a booking may have, whatever the arrival day (#215); a schedule rule may ask for more on its days */
   minNights: smallint('min_nights').notNull().default(1),
   /**
-   * Stays: weekend and peak rates over the product's own rate, which is the weekday rate (#209, D280).
+   * Stays: weekend and peak rates over the product's own rate, which is the weekday rate (#209, D320).
    * Each rate is in the product's own basis (the partner's net rate or public price); its guest price is
    * worked out by the pricing engine on save, never by the browser. Null: those nights cost the weekday rate
    */
@@ -316,7 +316,7 @@ export const product = pgTable('product', {
   /** The fewest nights for an arrival on a peak night; null for the stay's usual */
   peakMinNights: smallint('peak_min_nights'),
   /**
-   * Stays: the whole this one is a part of (#274, D63, D281): F5a and F5b are parts of F5. The same space, so on
+   * Stays: the whole this one is a part of (#274, D63, D321): F5a and F5b are parts of F5. The same space, so on
    * any night selling the whole takes its parts and selling a part takes the whole; parts don't take each other.
    * One level: a part has no parts of its own. The server keeps whole and part with one host and one supplier
    */
@@ -371,7 +371,7 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
-  // Weekend and peak rates are for nights only, each with its guest price and never below the weekday price (#209, D280)
+  // Weekend and peak rates are for nights only, each with its guest price and never below the weekday price (#209, D320)
   check('product_stay_rates_check', sql`(${t.weekendRatePesewas} is null) = (${t.weekendGuestPricePesewas} is null) and (${t.peakRatePesewas} is null) = (${t.peakGuestPricePesewas} is null)
     and (${t.priceBasis} = 'night' or (${t.weekendRatePesewas} is null and ${t.peakRatePesewas} is null and ${t.peakMinNights} is null))
     and (${t.weekendGuestPricePesewas} is null or (${t.guestPricePesewas} is not null and ${t.weekendRatePesewas} >= 0 and ${t.weekendGuestPricePesewas} >= ${t.guestPricePesewas}))

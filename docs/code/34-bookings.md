@@ -44,7 +44,7 @@ The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed b
 - The `bookings.holds` pg-boss job runs every minute (`holdSweep.ts`): marks run-out holds `expired`, gives the count back to `slot.held`, and moves `awaiting_payment` bookings past their deadline to `expired` (audited).
 - `syncSlots` closes, rather than deletes, any slot a hold names (the foreign key is `ON DELETE RESTRICT`).
 
-## Rooms that share a space (#274, D281)
+## Rooms that share a space (#274, D321)
 
 A stay can be part of another (`product.part_of_product_id`). `layers/booking/shared/utils/staySpace.ts` holds the rules, pure (`takenOn()`: its own sales, the whole's, and the most any one part has sold); `layers/booking/server/utils/staySpace.ts` is the only code that reads or takes them:
 

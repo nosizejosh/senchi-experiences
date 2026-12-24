@@ -3,7 +3,7 @@ import { emptySpace, spaceKey, takeNights, takenByNight, takenOn, type StaySpace
 import { allocate, type LockedSlot } from '../../../layers/booking/shared/utils/holds'
 import { quoteDay, roomsFree, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 
-/* F5 is sold whole, or as F5a and F5b (#274, D63, D281) */
+/* F5 is sold whole, or as F5a and F5b (#274, D63, D321) */
 const FRI = '2027-03-12'
 const SAT = '2027-03-13'
 const SUN = '2027-03-14'

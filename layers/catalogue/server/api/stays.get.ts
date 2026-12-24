@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
       ])
     : [[], []]
 
-  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D281)
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D321)
   const nightDates = Array.from({ length: nights }, (_, n) => addDaysIso(date, n))
   const space = await readStaySpace(db, chosen.filter(p => p.kind === 'stay_night').map(p => p.id), date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Rooms that share a space (#274, D63, D281), against a running server, its
+ * Rooms that share a space (#274, D63, D321), against a running server, its
  * database and a stand-in Paystack (scripts/lib). A suite sold whole or as
  * two studios, made for this run:
  *

@@ -25,7 +25,7 @@ const takenSql = (i: SpaceIgnore) => sql`(s.booked
 
 /**
  * What's taken on each night, `from` to `to` inclusive, for the stays named
- * and every room that shares their space (#274, D281). The one place this is
+ * and every room that shares their space (#274, D321). The one place this is
  * worked out: quotes, the Stays door, suggestions, the public API, submit,
  * late payments, moves and weather changes all read it here. Products not
  * priced by the night are left out: their departures share nothing.
