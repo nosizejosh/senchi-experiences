@@ -49,6 +49,7 @@ const slugOf = { a: `test-split-a-${suffix}`, b: `test-split-b-${suffix}` }
 const STOP = `test-split-stop-${suffix}`
 const STOP_B = `test-split-other-${suffix}`
 const ASK = `test-split-ask-${suffix}`
+const KEEP = `test-split-keep-${suffix}`
 const MOMO = '0240000067'
 const MOMO2 = '0540000068'
 const KEY = 'rules.partner-payouts'
@@ -58,6 +59,7 @@ const eventKeys = []
 const productIds = []
 const userIds = []
 let ip = 0
+const started = new Date()
 let adminId = null
 let hadTwoFactor = null
 let savedRule = null
@@ -95,7 +97,7 @@ const build = () => admin('POST', '/api/host/senchi/payouts/build')
 const payoutOf = b => one(`SELECT p.* FROM payout p JOIN payout_item i ON i.payout_id = p.id WHERE i.booking_code = $1 AND p.partner_organization_id = $2`, [b.code, org.a])
 const details = (who, slug = slugOf.a) => who('GET', `/api/partner/${slug}/payout-details`)
 const setDetails = (who, phone = MOMO, network = 'MTN', slug = slugOf.a) => who('PUT', `/api/partner/${slug}/payout-details`, { name: 'Split Check Partner', phone, network })
-const decide = (id, outcome, who = admin) => who('POST', `/api/host/senchi/payouts/shares/${id}`, { outcome, note: 'Looked in Paystack', confirm: true })
+const decide = (id, outcome, who = admin, amountPesewas = 40000) => who('POST', `/api/host/senchi/payouts/shares/${id}`, { outcome, ...(outcome === 'made' ? { amountPesewas } : {}), note: 'Looked in Paystack', confirm: true })
 const twoStep = (id, on) => q(`UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1`, [id, on])
 
 try {
@@ -112,12 +114,14 @@ try {
     await q(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES (gen_random_uuid(), $1, 'cruise')`, [org[k]])
   }
   // 200.00 net a person, sold at 250.00; partner b at 100.00; one of a's on request
-  for (const [slug, k, net, mode] of [[STOP, 'a', 20000, 'instant'], [STOP_B, 'b', 10000, 'instant'], [ASK, 'a', 20000, 'on_request']]) {
+  for (const [slug, k, net, mode] of [[STOP, 'a', 20000, 'instant'], [STOP_B, 'b', 10000, 'instant'], [ASK, 'a', 20000, 'on_request'], [KEEP, 'a', 20000, 'instant']]) {
     const id = (await one(`
       INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', $5, 'per_person', $6, 25000, $7, 'published', true, true, current_date) RETURNING id`,
     [host, org[k], pships[k], slug, `Split check ${slug.split('-')[2]}`, net, mode])).id
     productIds.push(id)
+    // One whose own terms keep everything from any day, so only the kind of payment can stop its share
+    if (slug === KEEP) await q(`UPDATE product SET partner_cancellation = '[{"minDaysBefore":0,"partnerKeepsPercent":100}]' WHERE id = $1`, [id])
     await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 40, current_date)`, [host, id])
   }
   const adminEmail = adminEmails.split(',')[0].trim()
@@ -196,9 +200,14 @@ try {
   check(guestView.includes(b1.code) && !/ACCT_|splitPesewas|partnersPesewas|\b40000\b/.test(guestView), 'the guest\'s booking says nothing of the partner\'s share')
 
   console.log('== no share goes out on a deposit, with an answer still to come, or for a trip the guest could still cancel')
-  const far = await book([STOP], 30)
+  const far = await book([KEEP], 30)
   c = await checkout(far)
-  check(c.purpose === 'deposit' && !c.init.split, `30 days before, a deposit: none (${c.purpose})`)
+  check(c.purpose === 'deposit' && !c.init.split, `a deposit, though the partner keeps everything from any day: none (${c.purpose})`)
+  await paid(c)
+  c = await checkout(far)
+  check(c.purpose === 'balance' && c.amountPesewas === 35000 && c.init.split?.subaccounts[0]?.share === 34317, `its balance, 350.00, completes the booking: 343.17 of the 400.00 share goes with it, all that is left after Paystack's 6.83 (${c.amountPesewas} ${c.purpose} ${JSON.stringify(c.init.split?.subaccounts)})`)
+  c = await checkout(await book([STOP], 30))
+  check(!c.init.split, 'a stop the guest could still cancel for less: none')
   const asked = await book([STOP, ASK], 3)
   c = await checkout(asked)
   check(!c.init.split, 'a stop still to be answered could refund it all: none')
@@ -247,10 +256,20 @@ try {
   s2 = (await sharesOf(b3))[0]
   check(s2.status === 'unclear', `another amount than we asked is unclear too (${s2.status})`)
   await happened(b3)
-  r = await decide(s2.id, 'made')
+  check((await decide(s2.id, 'made', admin, 40001)).status === 400, 'more than the share can\'t have reached them (400)')
+  r = await decide(s2.id, 'made', admin, 100)
   po = await payoutOf(b3)
-  check(r.status === 200 && po?.status === 'paid' && po.split_pesewas === 40000, `it reached them: the list is built again and it is paid (${r.status} ${po?.status})`)
-  check((await decide(s2.id, 'returned')).status === 409, 'once a paid payout has counted it, it can\'t be taken back (409)')
+  check(r.status === 200 && po?.status === 'owed' && po.split_pesewas === 100, `1.00 reached them: only that counts, the rest is owed (${r.status} ${po?.status} ${po?.split_pesewas})`)
+  r = await admin('POST', `/api/host/senchi/payouts/${po.id}/paid`, { reference: 'MM670003', expectPesewas: 39900 })
+  check(r.status === 200, `and is paid by hand (${r.status})`)
+  check((await decide(s2.id, 'returned')).status === 409, 'once a paid payout has counted all of it, it can\'t be taken back (409)')
+  const b3b = await book([STOP])
+  c = await checkout(b3b)
+  await paid(c, { split: null })
+  await happened(b3b)
+  r = await decide((await sharesOf(b3b))[0].id, 'made')
+  po = await payoutOf(b3b)
+  check(r.status === 200 && po?.status === 'paid' && po.split_pesewas === 40000, `all of it reached them: the list is built again and it is paid (${r.status} ${po?.status})`)
 
   console.log('== a refunded booking\'s share comes off the next payout')
   const b4 = await book([STOP], 3, 1)
@@ -297,6 +316,58 @@ try {
   check(r.status === 200 && row.status === 'awaiting_otp' && paystack.state.transfers.get(row.reference)?.amount === rest, `the transfer is for the rest, ${rest} (${row.status}, ${paystack.state.transfers.get(row.reference)?.amount})`)
   r = await admin('POST', `/api/host/senchi/payouts/${po.id}/otp`, { otp: '123456' })
   check((await one(`SELECT status FROM payout WHERE id = $1`, [po.id])).status === 'paid', `and Paystack's record of the rest marks it paid (${r.text})`)
+
+  console.log('== a share that lands late, twice, or on a payout that failed')
+  const late = await book([STOP])
+  const lateCheckout = await checkout(late)
+  // A second checkout while the first link can still be paid: the stop's share goes out once at most
+  await q(`UPDATE payment SET created_at = now() - interval '31 minutes' WHERE reference = $1`, [lateCheckout.reference])
+  c = await checkout(late)
+  check(lateCheckout.init.split && c.reference !== lateCheckout.reference && !c.init.split, 'a second checkout carries no share while the first link can still be paid')
+  await paid(c)
+  await happened(late)
+  await build()
+  po = await payoutOf(late)
+  const all = po.amount_pesewas - po.withheld_pesewas
+  r = await admin('POST', `/api/host/senchi/payouts/${po.id}/send`, { expectPesewas: all })
+  check(r.status === 200, `its payout is sent whole (${r.status})`)
+  await paid(lateCheckout)
+  check((await q(`SELECT 1 FROM money_attention WHERE dedupe_key LIKE 'split_twice:%' AND booking_code = $1`, [late.code])).length === 1, 'the first link is paid after all: Josh is told the partner may have been paid twice')
+  // Paystack fails the transfer: the payout is owed again, less what they now have
+  row = await one(`SELECT reference FROM payout WHERE id = $1`, [po.id])
+  paystack.state.transfers.get(row.reference).status = 'failed'
+  await admin('POST', `/api/host/senchi/payouts/${po.id}/check`)
+  po = await payoutOf(late)
+  r = await admin('POST', `/api/host/senchi/payouts/${po.id}/paid`, { reference: 'MM670004', expectPesewas: all })
+  check(po.status === 'failed' && r.status === 409 && /Build the list again/.test(r.text), `failed, and it can't be paid beside the share (${po.status} ${r.status})`)
+  await build()
+  po = await payoutOf(late)
+  check(po.status === 'paid' && po.split_pesewas === all, `a build counts the share on the failed payout: nothing left to send (${po.status} ${po.split_pesewas})`)
+
+  console.log('== a booking whose share has gone can\'t move')
+  const moving = await book([STOP])
+  c = await checkout(moving)
+  await paid(c)
+  r = await admin('GET', `/api/host/senchi/bookings/${moving.code}/move?date=${inDays(20)}`)
+  check(r.status === 409 && /already been paid/.test(r.text), `its day can't change (409, got ${r.status})`)
+
+  console.log('== Paystack refuses the split: the guest still pays')
+  paystack.state.refuseSplits = true
+  c = await checkout(await book([STOP]))
+  paystack.state.refuseSplits = false
+  check(!c.init.split && c.init.amount === c.amountPesewas, 'the checkout opens without the share')
+  check((await q(`SELECT 1 FROM payment_split s JOIN payment p ON p.id = s.payment_id WHERE p.reference = $1`, [c.reference])).length === 0, 'and no share is kept for it')
+
+  console.log('== nothing else sets the account, or shows its codes')
+  const partnerList = (await admin('GET', '/api/host/senchi/partners')).json
+  const deal = pships.a
+  r = await admin('GET', `/api/host/senchi/partners/${deal}`)
+  check(r.status === 200 && !/RCP_|ACCT_/.test(r.text) && r.json.profile.payoutHint === 'MTN ••• 067' && !/RCP_|ACCT_/.test(JSON.stringify(partnerList)), 'the partner\'s page shows its last three digits, never a code')
+  const codeBefore = (await one(`SELECT payout_recipient_ref AS r FROM partner_profile WHERE organization_id = $1`, [org.a])).r
+  await admin('PATCH', `/api/host/senchi/partners/${deal}`, { profile: { payoutRecipientRef: 'RCP_taken', status: 'active' } })
+  check((await one(`SELECT payout_recipient_ref AS r FROM partner_profile WHERE organization_id = $1`, [org.a])).r === codeBefore, 'the partner form can\'t change it')
+  const logs = JSON.stringify(await q(`SELECT details FROM audit_log WHERE (action LIKE 'split.%' OR action LIKE 'payout.%') AND created_at >= $1`, [started]))
+  check(!logs.includes('ACCT_'), 'no subaccount code in the audit log')
 
   console.log('== a changed account waits: no share, no transfer')
   r = await setDetails(owner, MOMO2, 'Telecel')

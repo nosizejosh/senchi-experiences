@@ -31,10 +31,10 @@ export function checker() {
  * Split payouts (#67): `subaccounts` records each one made; a charge whose
  * checkout asked for a split answers with those shares on verify, as Paystack's
  * split object, unless the charge says `split: null` (the record shows none).
- * `refuseSubaccounts` refuses new ones.
+ * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
  */
 export async function fakePaystack(sk) {
-  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
+  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, refuseSplits: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
   const splitOf = (ref, c) => {
     const shares = c.split === undefined ? state.inits.findLast(i => i.reference === ref)?.split?.subaccounts : c.split
     return shares?.length ? { shares: { subaccounts: shares.map(s => ({ subaccount_code: s.subaccount, amount: s.share })) } } : {}
@@ -73,6 +73,7 @@ export async function fakePaystack(sk) {
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {
         const b = JSON.parse(body)
+        if (b.split && state.refuseSplits) return send(400, { status: false, message: 'Invalid Split Configuration' })
         state.inits.push(b)
         return send(200, { status: true, message: 'Authorization URL created', data: { authorization_url: `https://checkout.paystack.test/${b.reference}`, access_code: `ac_${b.reference}`, reference: b.reference } })
       }

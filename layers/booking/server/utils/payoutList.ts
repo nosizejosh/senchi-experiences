@@ -8,7 +8,7 @@ import { safeSubject } from '~~/server/utils/outbox'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
 import { raiseAttention } from './attention'
 import { payeeYear } from './payeeYear'
-import { creditPayout, payoutBlocked } from './splitCheckout'
+import { blockedOn, creditPayout } from './splitCheckout'
 import { getCodeSettings } from './codeSettings'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
@@ -170,8 +170,9 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     const aff = await addAffiliateEarnings(tx, { orgId: opts.orgId ?? null, today: opts.today ?? accraDate(), weekOf })
     touched.push(...aff.payouts)
     // Every owed payout, not only those with new stops (D216): a change of settings or a partner's kind applies at the next build
+    // A failed one is owed again: its tax stays as it was sent, but shares settled or returned since are counted (#67)
     const owedNow = await tx.select({ id: payout.id }).from(payout)
-      .where(and(eq(payout.status, 'owed'), opts.orgId ? eq(payout.organizationId, opts.orgId) : sql`true`)).orderBy(payout.weekOf, payout.code)
+      .where(and(inArray(payout.status, ['owed', 'failed']), opts.orgId ? eq(payout.organizationId, opts.orgId) : sql`true`)).orderBy(payout.weekOf, payout.code)
     const atCheckout: string[] = []
     for (const o of owedNow) {
       await withholdOn(tx, o.id, wht)
@@ -284,7 +285,7 @@ async function payeeOf(db: Db, p: { partnerOrganizationId: string | null, affili
  */
 async function withholdOn(tx: Tx, payoutId: string, w: TaxSettings['withholding']) {
   const [row] = await tx.select({ amount: payout.amountPesewas, partnerOrganizationId: payout.partnerOrganizationId, affiliateId: payout.affiliateId }).from(payout)
-    .where(and(eq(payout.id, payoutId), eq(payout.status, 'owed'))).limit(1)
+    .where(and(eq(payout.id, payoutId), eq(payout.status, 'owed'))).for('update').limit(1)
   if (!row) return
   const payee = await payeeOf(tx, row)
   const year = await payeeYear(tx, payee, payoutId)
@@ -307,7 +308,8 @@ export async function rewithholdPartner(tx: Tx, partnerId: string) {
     sql`(${payout.partnerOrganizationId} = ${partnerId}::uuid or ${payout.affiliateId} in (select id from affiliate where partner_organization_id = ${partnerId}::uuid))`))
   for (const o of owed) {
     await withholdOn(tx, o.id, wht)
-    await creditPayout(tx, o.id)
+    const covered = await creditPayout(tx, o.id)
+    if (covered) await logAuditEvent({ category: 'payment', action: 'payout.paid_at_checkout', targetType: 'payout', targetId: covered })
   }
 }
 
@@ -384,9 +386,14 @@ const cedisWords = (p: number) => ruleValueWords({ key: 'cap', label: '', kind: 
 const leftToPay = (p: { amountPesewas: number, withheldPesewas: number, splitPesewas: number }) => p.amountPesewas - p.withheldPesewas - p.splitPesewas
 const leftSql = sql`${payout.amountPesewas} - ${payout.withheldPesewas} - ${payout.splitPesewas}`
 
-/** A payout can't be paid while a share its stops had at checkout is unclear or not counted yet (#67) */
-async function refuseBlocked(id: string) {
-  const why = await payoutBlocked(id)
+/**
+ * Locks the payout, then refuses while a share its stops had at checkout is
+ * unclear or not counted yet (#67). Settling a share takes the same lock, so
+ * a payout is never paid beside a share nobody has seen.
+ */
+async function lockToPay(tx: Tx, id: string) {
+  await tx.execute(sql`select id from payout where id = ${id}::uuid for update`)
+  const why = await blockedOn(tx, id)
   if (why) throw new PayoutError(409, why)
 }
 
@@ -408,11 +415,11 @@ export async function oneOf(orgId: string, id: string) {
  */
 export async function markPaid(orgId: string, id: string, o: { reference: string, expectPesewas: number, by: string }) {
   const p = await oneOf(orgId, id)
-  await refuseBlocked(id)
   // An affiliate's earnings are paid in the same transaction as their payout (D228)
   const done = await getAdminDB().transaction(async (tx) => {
+    await lockToPay(tx, id)
     const [row] = await tx.update(payout).set({ status: 'paid', method: 'manual', reference: o.reference, paidAt: new Date(), paidBy: o.by, failure: null })
-      .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
+      .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${leftSql} > 0`))
       .returning({ code: payout.code })
     if (row && p.affiliateId) await syncAffiliateEarnings(tx, id)
     return row
@@ -435,7 +442,6 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   const service = usePayoutService()
   if (!service.enabled) throw new PayoutError(409, 'Payouts are switched off (NUXT_PAYOUTS_ENABLED). Pay by mobile money and mark it paid.')
   const p = await oneOf(orgId, id)
-  await refuseBlocked(id)
   // D12's safety limit for one transfer, System → Payments (#659; GH₵20,000 by default): above it, pay by hand
   const cap = (await rulesNow(PAYSTACK_RULES)).transferCapPesewas
   if (leftToPay(p) > cap) throw new PayoutError(409, `Pay now stops at ${cedisWords(cap)} a transfer (D12). Pay this one by mobile money and mark it paid.`)
@@ -450,9 +456,12 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   if (usableFrom && usableFrom.getTime() > Date.now()) throw new PayoutError(409, `The partner changed its payout account. It can be paid from ${usableFrom.toISOString().slice(0, 16).replace('T', ' ')} Ghana time. If you must pay sooner, ring them first and pay by mobile money.`)
   // Paystack's reference for this attempt: a new one after a failure, the same one if it is checked again
   const reference = service.generateReference('GH', p.code)
-  const [claimed] = await getAdminDB().update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
-    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
-    .returning({ id: payout.id })
+  const [claimed] = await getAdminDB().transaction(async (tx) => {
+    await lockToPay(tx, id)
+    return await tx.update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
+      .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${leftSql} = ${o.expectPesewas}`, sql`${leftSql} > 0`))
+      .returning({ id: payout.id })
+  })
   if (!claimed) throw new PayoutError(409, leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
   // The partner gets what's due less withholding tax (D216), kept for GRA, and less what it had at checkout (#67)
   const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: leftToPay(p), currency: 'GHS', reference, reason: `Senchi payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })

@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
       select a.id, a.name, (a.payout_recipient_ref is not null) as "canTransfer"
       from affiliate a where exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = a.id and b.organization_id = ${access.org.id}::uuid)
       order by a.name`),
-    openShares(access.org.id)
+    openShares({ hostId: access.org.id })
   ])
   const sysAdmin = isSystemAdmin(access.user.role)
   return {

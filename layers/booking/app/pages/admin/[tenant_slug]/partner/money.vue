@@ -12,7 +12,9 @@ interface Payout { id: string, code: string, host: string, status: string, amoun
 interface Statement { hostId: string, host: string, month: string, affiliateId?: string }
 /** Present only when this organisation is also an affiliate (#610, D228) */
 interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Payout[], statements: Required<Statement>[] }
-interface Money { owedPesewas: number, payouts: Payout[], statements: Statement[], affiliate: AffiliateSide | null }
+/** Paid when a guest paid, on no payout yet (#67) */
+interface AtCheckout { id: string, bookingCode: string, label: string, onDate: string, leftPesewas: number, state: 'ahead' | 'kept' | 'unearned' }
+interface Money { owedPesewas: number, atCheckout: AtCheckout[], payouts: Payout[], statements: Statement[], affiliate: AffiliateSide | null }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -54,6 +56,16 @@ const hasReference = (p: Payout) => !!p.reference && !!p.method
           </section>
 
           <PartnerPayoutAccount :slug="slug" />
+
+          <section v-if="data.atCheckout.length" class="flex flex-col" aria-labelledby="at-checkout">
+            <h2 id="at-checkout" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">
+              Paid when the guest paid
+            </h2>
+            <div v-for="s in data.atCheckout" :key="s.id" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
+              <span><b>{{ s.label }}</b> · {{ ghanaDate(s.onDate) }}<br><span class="text-muted">{{ s.bookingCode }} · {{ s.state === 'unearned' ? 'the booking didn\'t go ahead, or it was paid twice: this comes off your next payout' : s.state === 'kept' ? 'the guest cancelled late: this is yours' : 'on your payout after the day, already paid' }}</span></span>
+              <span class="shrink-0 tabular-nums">{{ formatCedis(s.leftPesewas) }}</span>
+            </div>
+          </section>
 
           <section class="flex flex-col" aria-labelledby="paid">
             <h2 id="paid" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">

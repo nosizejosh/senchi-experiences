@@ -7,8 +7,8 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 /**
  * PATCH /api/host/:slug/partners/:id — the agreement terms and the
  * partner's operating details (#28). In Phase 0 partners don't sign in, so
- * the host keeps their profile. Payout details are a gateway recipient code
- * only, never an account or phone number (CLAUDE.md).
+ * the host keeps their profile. Where a partner is paid is never changed
+ * here: only `savePayoutAccount()` does, with two-step sign-in (#67, D290).
  */
 const tier = z.object({ minDaysBefore: z.number().int().min(0).max(365), partnerKeepsPercent: z.number().int().min(0).max(100) })
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
@@ -29,8 +29,6 @@ const body = z.object({
     whatsappContact: z.string().trim().max(30).nullable().optional(),
     licenceExpiresOn: date.optional(),
     insuranceExpiresOn: date.optional(),
-    payoutMethod: z.enum(['mobile_money', 'bank']).nullable().optional(),
-    payoutRecipientRef: z.string().trim().regex(/^RCP_[A-Za-z0-9]+$/, 'A Paystack recipient code starts with RCP_').nullable().optional(),
     status: z.enum(['onboarding', 'active', 'paused', 'ended']).optional()
   }).optional()
 })

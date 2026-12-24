@@ -6,7 +6,8 @@ import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { bookingMoney, nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
-import { keepShares, planShares } from './splitCheckout'
+import { raiseAttention } from './attention'
+import { dropShares, keepShares, planShares } from './splitCheckout'
 import { transfersPesewas } from './transfers'
 import { bySubaccount } from '../../shared/utils/splitCheckout'
 
@@ -102,9 +103,20 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     // Inside the lock, so two taps at once can't open two checkouts. If Paystack refuses, nothing is kept
     const email = receiptEmail(payer.isOrganiser ? b!.contactEmail : payer.email, String(config.public.appContactEmail || process.env.NUXT_APP_CONTACT_EMAIL || ''), b!.code)
     if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
-    const shares = await planShares(tx, b!, { chargePesewas: charge.amountPesewas, completes: charge.purpose === 'full' || charge.purpose === 'balance' })
+    let shares = await planShares(tx, b!, { chargePesewas: charge.amountPesewas, completes: charge.purpose === 'full' || charge.purpose === 'balance' })
     await keepShares(tx, b!.organizationId, row!.id, shares)
-    const res = await initializeCheckout({ amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl, split: bySubaccount(shares) }, secretKey)
+    const ask = { amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl }
+    const res = await initializeCheckout({ ...ask, split: bySubaccount(shares) }, secretKey).catch(async (err: unknown) => {
+      // Paystack said no to a checkout with shares (a 4xx, so nothing was made): a partner's account must never stop a guest paying.
+      // Ask again without them; the partner is paid from the list, and Josh is told
+      const status = (err as { statusCode?: number, response?: { status?: number } })?.response?.status ?? (err as { statusCode?: number })?.statusCode ?? 0
+      if (!shares.length || status < 400 || status >= 500) throw err
+      await dropShares(tx, row!.id)
+      shares = []
+      const plain = await initializeCheckout(ask, secretKey)
+      await raiseAttention({ kind: 'payout_problem', key: `split_refused:${b!.code}`, bookingCode: b!.code, reference, detail: 'Paystack refused to split this payment with a partner, so all of it comes to us and the partner is paid from the Monday list. Check the partner\'s subaccount in Paystack.' })
+      return plain
+    })
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
     await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) }) })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }

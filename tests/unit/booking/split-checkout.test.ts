@@ -35,11 +35,11 @@ describe('splittable', () => {
 
 describe('fitShares', () => {
   const s = (lineId: string, amountPesewas: number) => ({ lineId, partnerId: 'p', subaccount: 'ACCT_1', amountPesewas })
-  it('keeps whole shares that fit after Paystack\'s fee, never part of one', () => {
+  it('sends shares in order until the payment less Paystack\'s fee runs out, the last one in part', () => {
     // 100.00 less 1.95% leaves 98.05
     expect(fitShares([s('a', 9805)], 10_000, 0.0195).map(x => x.lineId)).toEqual(['a'])
-    expect(fitShares([s('a', 9806)], 10_000, 0.0195)).toEqual([])
-    expect(fitShares([s('a', 6000), s('b', 5000), s('c', 3000)], 10_000, 0.0195).map(x => x.lineId)).toEqual(['a', 'c'])
+    expect(fitShares([s('a', 9806)], 10_000, 0.0195)).toEqual([s('a', 9805)])
+    expect(fitShares([s('a', 6000), s('b', 5000), s('c', 3000)], 10_000, 0.0195)).toEqual([s('a', 6000), s('b', 3805)])
   })
   it('never sends nothing or less', () => expect(fitShares([s('a', 0)], 10_000, 0)).toEqual([]))
 })

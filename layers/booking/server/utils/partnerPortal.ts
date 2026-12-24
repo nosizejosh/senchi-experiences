@@ -9,6 +9,7 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { receiptSettings } from '../../shared/utils/receipt'
+import { openShares } from './splitCheckout'
 import { askNotice, partnerTripState, toPartnerPesewas, type PartnerTripState } from '../../shared/utils/partnerPortal'
 
 /**
@@ -179,10 +180,13 @@ export async function partnerMoney(partnerId: string) {
     // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
     ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })
   const aff = await affiliateMoney(partnerId)
+  // Paid when guests paid and on no payout yet (#67, D290): never Paystack's reference or our notes
+  const atCheckout = (await openShares({ partnerId })).filter(s => s.state !== 'unclear').map(s => ({ id: s.id, bookingCode: s.bookingCode, label: s.label, onDate: s.onDate, leftPesewas: s.leftPesewas, state: s.state }))
   return {
     // What they'll be sent: due less withholding tax (#549, D216) and what they had at checkout (#67)
     owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas - p.splitPesewas, 0),
     payouts: payouts.map(shape),
+    atCheckout,
     statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month })),
     // Only when an affiliate is this organisation (#610); null for every other partner, so the page shows no such section
     affiliate: aff

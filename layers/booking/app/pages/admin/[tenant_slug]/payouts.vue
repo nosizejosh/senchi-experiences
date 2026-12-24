@@ -12,7 +12,7 @@ import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
-interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'unearned', note: string | null }
+interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
 interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 const route = useRoute()
@@ -116,11 +116,15 @@ const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfe
 const SHARE: Record<Share['state'], { label: string, color: 'warning' | 'info' | 'neutral' }> = {
   unclear: { label: 'Check in Paystack', color: 'warning' },
   unearned: { label: 'Comes off their next payout', color: 'warning' },
-  ahead: { label: 'Paid ahead of the day', color: 'neutral' }
+  ahead: { label: 'Paid ahead of the day', color: 'neutral' },
+  kept: { label: 'Theirs: the guest cancelled late', color: 'neutral' }
 }
 type Outcome = 'made' | 'not_made' | 'returned'
 const deciding = ref<{ share: Share, outcome: Outcome } | null>(null)
 const decideNote = ref('')
+/** For a share that reached them: how much did, in cedis (the share unless Paystack shows less) */
+const decideAmount = ref(0)
+const decideOk = computed(() => decideNote.value.trim().length >= 3 && (deciding.value?.outcome !== 'made' || (decideAmount.value > 0 && Math.round(decideAmount.value * 100) <= deciding.value.share.amountPesewas)))
 const DECIDE: Record<Outcome, { title: string, button: string, words: string }> = {
   made: { title: 'The share reached them', button: 'It reached them', words: 'It counts as paid, and the payout asks only for the rest.' },
   not_made: { title: 'The share never left', button: 'It never left', words: 'The payout asks for all of it again.' },
@@ -128,11 +132,12 @@ const DECIDE: Record<Outcome, { title: string, button: string, words: string }> 
 }
 function startDecide(share: Share, outcome: Outcome) {
   decideNote.value = ''
+  decideAmount.value = share.amountPesewas / 100
   deciding.value = { share, outcome }
 }
 async function confirmDecide() {
   const d = deciding.value!
-  const ok = await act(d.share.id, DECIDE[d.outcome].title, () => $fetch(`/api/host/${slug.value}/payouts/shares/${d.share.id}`, { method: 'POST', body: { outcome: d.outcome, note: decideNote.value.trim(), confirm: true } }))
+  const ok = await act(d.share.id, DECIDE[d.outcome].title, () => $fetch(`/api/host/${slug.value}/payouts/shares/${d.share.id}`, { method: 'POST', body: { outcome: d.outcome, ...(d.outcome === 'made' ? { amountPesewas: Math.round(decideAmount.value * 100) } : {}), note: decideNote.value.trim(), confirm: true } }))
   if (ok) deciding.value = null
 }
 
@@ -247,7 +252,7 @@ async function register() {
               </div>
             </div>
             <!-- What's due, what's withheld for GRA and what the partner gets (#549, D216) -->
-            <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · to pay {{ staffCedis(toPay(p)) }}</p>
+            <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · {{ p.splitPesewas ? 'after tax' : 'to pay' }} {{ staffCedis(p.amountPesewas - p.withheldPesewas) }}</p>
             <p v-if="p.splitPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">{{ staffCedis(p.splitPesewas) }} went to them when the guests paid · left to pay {{ staffCedis(toPay(p)) }}</p>
             <p v-if="p.blocked" class="mt-2 text-sm text-warning">
               A share may have gone to them when a guest paid. Check it under Paid at checkout before you pay this.
@@ -308,7 +313,7 @@ async function register() {
                   <span class="text-lg font-semibold tabular-nums">{{ staffCedis(s.leftPesewas) }}</span>
                 </div>
               </div>
-              <div v-if="data.canTransfer && s.state !== 'ahead'" class="mt-3 flex flex-wrap gap-2">
+              <div v-if="data.canTransfer && (s.state === 'unclear' || s.state === 'unearned')" class="mt-3 flex flex-wrap gap-2">
                 <template v-if="s.state === 'unclear'">
                   <UButton label="It reached them" size="sm" color="neutral" variant="outline" @click="startDecide(s, 'made')" />
                   <UButton label="It never left" size="sm" color="neutral" variant="outline" @click="startDecide(s, 'not_made')" />
@@ -432,6 +437,9 @@ async function register() {
           <p class="mb-3 text-sm">
             Look the payment up in Paystack first. {{ deciding ? DECIDE[deciding.outcome].words : '' }} No money moves now.
           </p>
+          <UFormField v-if="deciding?.outcome === 'made'" label="How much reached them (GH₵)" name="share-amount" class="mb-3">
+            <UInput v-model.number="decideAmount" type="number" step="0.01" min="0.01" :max="deciding.share.amountPesewas / 100" class="w-40" />
+          </UFormField>
           <UFormField label="What Paystack shows" name="share-note">
             <UInput v-model="decideNote" autocomplete="off" maxlength="200" class="w-full" />
           </UFormField>
@@ -439,7 +447,7 @@ async function register() {
         <template #footer>
           <div class="flex w-full justify-end gap-2">
             <UButton label="Not yet" color="neutral" variant="ghost" @click="deciding = null" />
-            <UButton :label="deciding ? DECIDE[deciding.outcome].button : ''" :disabled="decideNote.trim().length < 3" :loading="!!deciding && busy === deciding.share.id" @click="confirmDecide" />
+            <UButton :label="deciding ? DECIDE[deciding.outcome].button : ''" :disabled="!decideOk" :loading="!!deciding && busy === deciding.share.id" @click="confirmDecide" />
           </div>
         </template>
       </UModal>

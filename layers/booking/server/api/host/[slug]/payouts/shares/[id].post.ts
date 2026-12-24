@@ -6,6 +6,8 @@ import { decideShare } from '../../../../../utils/splitCheckout'
 
 const body = z.object({
   outcome: z.enum(['made', 'not_made', 'returned']),
+  /** For made: what reached the partner, up to the share asked for */
+  amountPesewas: z.number().int().positive().optional(),
   /** What Paystack's dashboard shows, in a few words: no names or numbers */
   note: z.string().trim().min(3).max(200),
   confirm: z.literal(true)
@@ -24,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Say what happened (made, not_made or returned), why in a few words, and confirm: true' })
-  const r = await decideShare(access.org.id, id, { outcome: b.data.outcome, note: b.data.note, by: user.id })
+  const r = await decideShare(access.org.id, id, { outcome: b.data.outcome, amountPesewas: b.data.amountPesewas, note: b.data.note, by: user.id })
   if ('error' in r) throw createError({ statusCode: r.statusCode, statusMessage: r.error })
   await buildPayouts({ orgId: access.org.id, by: user.id })
   return r

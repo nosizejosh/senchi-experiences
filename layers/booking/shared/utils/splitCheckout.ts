@@ -40,15 +40,18 @@ export function splittable(lines: SplitLine[], today: string): SplitLine[] {
 export interface SplitShare { lineId: string, partnerId: string, subaccount: string, amountPesewas: number }
 
 /**
- * Whole shares only, in order, while they fit in the payment after Paystack's
- * fee, which 82Brands bears. A share that doesn't fit is left to the list.
+ * The shares in order, as far as the payment goes after Paystack's fee, which
+ * 82Brands bears. A balance after a deposit is often less than what the
+ * partners are due: the last share is then sent in part, and the list pays
+ * the rest.
  */
 export function fitShares(shares: SplitShare[], chargePesewas: number, feeRate: number): SplitShare[] {
   let room = chargePesewas - Math.ceil(chargePesewas * feeRate)
-  return shares.filter((s) => {
-    if (s.amountPesewas <= 0 || s.amountPesewas > room) return false
-    room -= s.amountPesewas
-    return true
+  return shares.flatMap((s) => {
+    const amountPesewas = Math.min(s.amountPesewas, room)
+    if (amountPesewas <= 0) return []
+    room -= amountPesewas
+    return [{ ...s, amountPesewas }]
   })
 }
 
