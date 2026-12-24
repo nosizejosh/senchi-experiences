@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Inbox (#43, #61, D283): guests' WhatsApp chats that need a person. Those
+ * Inbox (#43, #61, D303): guests' WhatsApp chats that need a person. Those
  * waiting come first; opening one shows its words, who it is and their
  * bookings here, and a reply goes back on WhatsApp. Owners and admins of a
  * host (the server refuses everyone else). docs/manual/34-whatsapp.md

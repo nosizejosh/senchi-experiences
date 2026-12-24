@@ -67,7 +67,7 @@ export interface Today {
   balances: TodayItem[]
   holds: TodayItem[]
   trips: TodayItem[]
-  /** Guests waiting for a person on WhatsApp (#61, D283), added by the route for those who may answer */
+  /** Guests waiting for a person on WhatsApp (#61, D303), added by the route for those who may answer */
   chats?: TodayItem[]
   /** How many are late across every list */
   late: number

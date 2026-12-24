@@ -933,11 +933,11 @@ jobs:
           echo "== the starter's billing, notification-settings and migration pages are gone (#366, D117)"
           for p in /pricing /upgrade; do check $H$p; [ "$code" = 404 ]; done
           for p in /admin/senchi/settings/notifications /admin/82brands/system/migration; do check -b /tmp/cj $H$p; [ "$code" = 404 ]; done
-          echo "== the starter's made-up data needs a sign-in (#49, D108); Inbox is guests' WhatsApp chats, not sample mail, and says when WhatsApp is off (#43, D283)"
+          echo "== the starter's made-up data needs a sign-in (#49, D108); Inbox is guests' WhatsApp chats, not sample mail, and says when WhatsApp is off (#43, D303)"
           check -b /tmp/cj $H/api/mails; [ "$code" = 404 ]
           for p in /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
           check -b /tmp/cj $H/admin/senchi/inbox; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'WhatsApp is off' /tmp/body
-          echo "== WhatsApp off: its webhook isn't there, whoever calls (#43, D280)"
+          echo "== WhatsApp off: its webhook isn't there, whoever calls (#43, D300)"
           check "$H/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1"; [ "$code" = 404 ]
           check -X POST -H 'content-type: application/json' -d '{}' $H/api/whatsapp/webhook; [ "$code" = 404 ]
           check $H/api/host/senchi/chats; [ "$code" = 401 ]; check $H/api/admin/whatsapp; [ "$code" = 401 ]
@@ -1429,7 +1429,7 @@ jobs:
           m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member m join organization o on o.id = m.organization_id where o.slug = '82brands'")
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
-      - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D280 to D283)
+      - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D300 to D303)
         if: matrix.group == 'admin'
         # Last in its group: it starts its own server with WhatsApp on. Every check before this one ran with it off,
         # as it ships, and a server left running would send these messages by SMS

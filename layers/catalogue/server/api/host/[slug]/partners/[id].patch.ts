@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     input.profile.whatsappContact = phone
   }
 
-  // While WhatsApp is on, a tap from this number can cancel and refund a booking (#507, D282): changing it asks for
+  // While WhatsApp is on, a tap from this number can cancel and refund a booking (#507, D302): changing it asks for
   // what every refund does (D61, D84)
   if (input.profile?.whatsappContact !== undefined && whatsappOn()) {
     const [now] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).limit(1)

@@ -20,7 +20,7 @@ import { inDaylight, morningDue, reminderDue } from '../../shared/utils/noticeTi
 import { partnerNotice, type PartnerNoticeKind, type PartnerStopWords } from '../../shared/utils/partnerMessages'
 
 /**
- * The messages that came with WhatsApp (#43, D281), each minute while it is
+ * The messages that came with WhatsApp (#43, D301), each minute while it is
  * on: a booking received and confirmed, balances, reminders, the morning of
  * the trip and How was it? for guests; new bookings, a reminder a day before
  * and cancellations for partners. While WhatsApp is off this does nothing

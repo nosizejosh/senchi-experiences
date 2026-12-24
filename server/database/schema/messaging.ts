@@ -1,5 +1,5 @@
 /**
- * WhatsApp (#43, #507, #61, D280 to D283). Server only: RLS on with no
+ * WhatsApp (#43, #507, #61, D300 to D303). Server only: RLS on with no
  * policy, so no tenant or browser reads any of it directly; the back office
  * gets what a person may see through its own routes.
  */
@@ -17,7 +17,7 @@ export type MessageStatus = typeof MESSAGE_STATUSES[number]
  * One message on one channel, logged against its booking (TRD Messaging).
  * Every WhatsApp message to a guest or partner has a row, and is claimed
  * here before it is sent, so it goes once; the messages that only exist
- * with WhatsApp (D281) keep their SMS and email rows here too. Receipts,
+ * with WhatsApp (D301) keep their SMS and email rows here too. Receipts,
  * split reminders and weather messages keep those in their own ledgers.
  * Holds the kind, template and outcome, never a number, a name or, once it
  * is settled, any text.
@@ -74,12 +74,12 @@ export interface WhatsAppChatMessage {
   intro?: boolean
 }
 
-/** Why a chat is waiting for a person (D283) */
+/** Why a chat is waiting for a person (D303) */
 export const CHAT_REASONS = ['asked', 'not_understood', 'review', 'off', 'limit', 'error'] as const
 export type ChatReason = typeof CHAT_REASONS[number]
 
 /**
- * A guest's chat with the business number (#61, D283): who answers now (the
+ * A guest's chat with the business number (#61, D303): who answers now (the
  * concierge or a person), the words, and the contact a person's reply goes
  * to. Deleted 30 days after the guest last wrote, and when they are
  * forgotten.

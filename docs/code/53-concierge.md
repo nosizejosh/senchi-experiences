@@ -48,12 +48,12 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 
 Help's "Ask how to do something" uses this provider, key, model, stand-in and adapters (`modelCall()`), the token rates in these settings, and `scrubContact()`; its own switch (`NUXT_HELP_ASK_ENABLED`), cap and settings; its card sits under this page's. See `docs/code/36-in-app-manual.md` › Ask Help.
 
-## On WhatsApp (D238, D283)
+## On WhatsApp (D238, D303)
 
-`conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`conciergeWhatsAppPrompt()`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`. Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [56](56-whatsapp.md).
+`conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`conciergeWhatsAppPrompt()`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`. Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [58](58-whatsapp.md).
 
 ## Not yet
 
-- The blind model test on the WhatsApp instructions (#716, D283), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.
+- The blind model test on the WhatsApp instructions (#716, D303), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.
 - Ghanaian languages (D236).
 - Turning it on: after the model test, the DPC registration and the lawyer's answer (D239, D250).

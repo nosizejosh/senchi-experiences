@@ -81,7 +81,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D280)', (name) => {
+  it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D300)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

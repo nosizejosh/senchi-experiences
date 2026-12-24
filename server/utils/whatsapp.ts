@@ -3,7 +3,7 @@ import { heldRecipients, messagePolicy, normaliseAddress, outboxLine, safeSubjec
 
 /**
  * WhatsApp through Meta's Cloud API, with no reseller in between (#43, D15,
- * D238, D280). Off until `NUXT_WHATSAPP_ENABLED=true` and every setting
+ * D238, D300). Off until `NUXT_WHATSAPP_ENABLED=true` and every setting
  * below is there (the verified number, #29): until then nothing here is
  * called and messages go by SMS and email as before. Every send passes the
  * outbox first (D88). Numbers, message text and the token never go in a

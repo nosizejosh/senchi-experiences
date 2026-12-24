@@ -182,7 +182,7 @@ describe('the concierge\'s limits as settings (#665, D277)', () => {
   })
 })
 
-describe('the concierge on WhatsApp (#61, D238, D283)', () => {
+describe('the concierge on WhatsApp (#61, D238, D303)', () => {
   const tools = conciergeWhatsAppTools()
   it('has the planner\'s tools but the one that needs a screen, and a way to say it didn\'t understand', () => {
     expect(tools.map(t => t.name)).not.toContain('change_plan')

@@ -89,7 +89,7 @@ nuxt.config.ts extends: [
   layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
-  layers/inbox,          # Inbox: guests' WhatsApp chats that need a person (D283)
+  layers/inbox,          # Inbox: guests' WhatsApp chats that need a person (D303)
   layers/customers,      # the Guests page and list (the folder keeps its old name; address /guests, D140)
   layers/settings,       # user/org settings
   layers/system-maintenance,
@@ -97,7 +97,7 @@ nuxt.config.ts extends: [
   layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
   layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
-  layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D280 to D283, docs/code/56); off unless its switch and settings are there
+  layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D300 to D303, docs/code/58); off unless its switch and settings are there
   layers/auth            # Better-Auth (must be last)
 ]
 ```
@@ -163,8 +163,8 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
-| `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D280): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/56-whatsapp.md`) |
-| `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D283); off, a person does |
+| `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D300): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
+| `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D303); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 
 Full list: `.env.example`.

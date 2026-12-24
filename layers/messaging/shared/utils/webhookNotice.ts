@@ -65,7 +65,7 @@ export function stopWord(text: string | null | undefined): 'stop' | 'start' | nu
   return w === 'stop' || w === 'unsubscribe' ? 'stop' : w === 'start' ? 'start' : null
 }
 
-/** The site's own lines in a chat (D283): never the model's */
+/** The site's own lines in a chat (D303): never the model's */
 export const CHAT_LINES = {
   person: 'I\'ve passed this to a person. They\'ll answer you here.',
   off: 'Thanks for your message. A person will answer you here.',

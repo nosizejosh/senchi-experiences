@@ -195,7 +195,7 @@ export function conciergeSystemPrompt(ctx: ConciergeContext): string {
 }
 
 /**
- * WhatsApp's tools (#61, D283): the planner's without the plan on screen,
+ * WhatsApp's tools (#61, D303): the planner's without the plan on screen,
  * which a chat doesn't have. A price names its occasion, a person joins the
  * chat itself, and `not_understood` lets the site pass the chat on after
  * two in a row (D238).
@@ -214,7 +214,7 @@ export function conciergeWhatsAppTools(availabilityDays: number = CONCIERGE_LIMI
   ]
 }
 
-/** The instructions on WhatsApp (D238, D283): only our own trips, one short line for anything else, a link instead of a plan on screen */
+/** The instructions on WhatsApp (D238, D303): only our own trips, one short line for anything else, a link instead of a plan on screen */
 export function conciergeWhatsAppPrompt(ctx: ConciergeContext): string {
   return [
     `You are the travel buddy who answers ${ctx.siteName}'s WhatsApp, a site for booking arranged days and short stays around Senchi in Ghana's Eastern Region.`,
@@ -252,7 +252,7 @@ export interface ConciergeSettings {
   inputUsdPerMillion: number
   cachedUsdPerMillion: number
   outputUsdPerMillion: number
-  /** What Meta charges for one WhatsApp reply, in US dollars, counted in the same cap (D239, D283) */
+  /** What Meta charges for one WhatsApp reply, in US dollars, counted in the same cap (D239, D303) */
   whatsappUsdPerMessage: number
   /** Cedis to one US dollar, for counting */
   usdToCedis: number

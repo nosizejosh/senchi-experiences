@@ -15,13 +15,13 @@ import { MESSAGE_RULES } from '../../shared/utils/messageRules'
 import { CHAT_LINES, canReply, stopWord, wantsPerson } from '../../shared/utils/webhookNotice'
 
 /**
- * Guests' chats with the business number (#61, D238, D283): the concierge
+ * Guests' chats with the business number (#61, D238, D303): the concierge
  * answers while its WhatsApp switch is on, and a person when the guest asks
  * for one, after two misses in a row, or when the concierge can't. Logs and
  * audit rows carry the chat's id and what happened, never a word or number.
  */
 
-/** The concierge's own switch on WhatsApp: off, every message goes to a person (D283) */
+/** The concierge's own switch on WhatsApp: off, every message goes to a person (D303) */
 export const conciergeOnWhatsApp = (env: Record<string, string | undefined> = process.env) => env.NUXT_CONCIERGE_WHATSAPP_ENABLED === 'true'
 
 /** Words kept on one chat: enough to read back, not a history */

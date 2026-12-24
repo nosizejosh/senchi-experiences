@@ -4,7 +4,7 @@ import { replyToChat } from '../../../../../utils/whatsappChats'
 
 const body = z.object({ text: z.string().trim().min(1).max(2000) })
 
-/** POST /api/host/:slug/chats/:id/reply — a person's answer on WhatsApp, through the outbox (D88), within 24 hours of the guest's last words (#61, D283). Owners, admins and sys-admins */
+/** POST /api/host/:slug/chats/:id/reply — a person's answer on WhatsApp, through the outbox (D88), within 24 hours of the guest's last words (#61, D303). Owners, admins and sys-admins */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
   const id = routeId(event)
