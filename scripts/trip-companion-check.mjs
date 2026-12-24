@@ -175,6 +175,21 @@ try {
   check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
 
+  console.log('== Plan it with your group is counted per occasion: a number, never whose booking (#320, D280)')
+  {
+    const taps = async () => Number((await db.query('select coalesce(sum(count), 0)::int as n from group_share_tap where organization_id = (select organization_id from booking where code = $1) and theme_slug = (select theme_slug from booking where code = $1) and on_date = (now() at time zone \'UTC\')::date', [b.code])).rows[0].n)
+    const ask = (token, tap) => anon('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(token)}${tap}`, undefined, `10.93.0.${++ip}`)
+    const before = await taps()
+    await ask(b.token, '')
+    check(await taps() === before, 'asking for the card\'s link without the button counts nothing')
+    let t = await ask('nope.nope', '&tap=1')
+    check(t.status === 404 && await taps() === before, `a wrong token counts nothing (got ${t.status})`)
+    t = await ask(b.token, '&tap=1')
+    check(t.status === 200 && /^\/t\//.test(t.json?.path ?? '') && await taps() === before + 1, `a tap counts one and still gives the link (got ${t.status}, ${await taps() - before})`)
+    await ask(b.token, '&tap=1')
+    check(await taps() === before + 1, 'a double tap counts once')
+  }
+
   console.log('== System → Reminders: the live day\'s and reminders\' timings are settings (#660, D274)')
   {
     const adminEmail = adminEmails.split(',')[0].trim()

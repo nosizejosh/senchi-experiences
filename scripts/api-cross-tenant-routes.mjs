@@ -66,6 +66,7 @@ export const COVERED = [
   'host/[slug]/payouts/[id]/otp.post.ts',
   'host/[slug]/payouts/[id]/check.post.ts',
   'host/[slug]/reports/monthly.get.ts',
+  'host/[slug]/reports/group-taps.get.ts',
   'host/[slug]/companies/index.get.ts',
   'host/[slug]/companies/index.post.ts',
   'host/[slug]/companies/[id].get.ts',
