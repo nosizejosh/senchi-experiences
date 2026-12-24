@@ -2,11 +2,14 @@ import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { PARTNER_ANSWER_RULES, PARTNER_HOURS_MAX, PARTNER_HOURS_MIN } from '~~/layers/booking/shared/utils/partnerAnswerRules'
+import { partnerHoursHistory } from '~~/layers/booking/server/utils/partnerHours'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
 
 /** GET /api/host/:slug/partners/:id — one partnership: terms, partner profile, products (#28), licences and checks (#136) */
 export default defineEventHandler(async (event) => {
-  const { org, canEdit } = await requireHostAccess(event)
+  const { org, user, role, canEdit } = await requireHostAccess(event)
   const id = routeId(event)
   const db = getAdminDB()
   const [deal] = await db.select().from(partnership)
@@ -19,6 +22,7 @@ export default defineEventHandler(async (event) => {
   const products = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, netRatePesewas: product.netRatePesewas, guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate, requiredChecks: product.requiredChecks })
     .from(product).where(and(eq(product.organizationId, org.id), eq(product.partnershipId, deal.id))).orderBy(product.name)
   const warn = await rulesNow(REMINDER_RULES)
+  const window = await rulesNow(PARTNER_ANSWER_RULES, org.id)
 
   return {
     canEdit,
@@ -27,12 +31,17 @@ export default defineEventHandler(async (event) => {
       rateBasis: deal.rateBasis,
       commissionPercent: deal.commissionPercent,
       ratesFixedUntil: deal.ratesFixedUntil,
-      confirmationWindowHours: deal.confirmationWindowHours,
       cancellationScale: deal.cancellationScale,
       guestDataDays: deal.guestDataDays,
       ratesAreEstimates: deal.ratesAreEstimates,
       status: deal.status,
       signedOn: deal.signedOn
+    },
+    // How long this partner has to answer an ask (#677, D280): its own hours, or the host's while it has none
+    answer: {
+      own: deal.answerHours, host: window.answerHours, min: PARTNER_HOURS_MIN, max: PARTNER_HOURS_MAX,
+      openHour: window.openHour, closeHour: window.closeHour, nextMorningHour: window.nextMorningHour,
+      canEdit: isSystemAdmin(user.role) || role === 'owner', history: await partnerHoursHistory(deal.id)
     },
     profile: profile ?? null,
     products,
