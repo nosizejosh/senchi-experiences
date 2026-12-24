@@ -113,3 +113,32 @@ A stay's calendars on Airbnb, Booking.com and other channels, both ways, and nig
 **Steps:** System → Bookings → **Airbnb, Booking.com and other channels**: read the five rules. Then Settings → Booking rules as the host's owner: set **Nights kept off the channels, from tonight** to 3, with a reason. Open our calendar for a channel.
 
 **Expected:** Every 15 minutes, 5 minutes, 1 day, 6 hours and 24 hours to start with. After the change, tonight and the next two nights are in our calendar.
+
+## F. One calendar for every channel
+
+Run after A to C, with Test channel connected to F2 again (C1 **Reserved**) and the second calendar to F5a (C3 **Reserved**).
+
+### F1. Every stay, every channel · 5 min · backoffice
+**Steps:** Open **Calendar** from the menu and move to the four weeks with C1 and C3.
+
+**Expected:** A row for each stay, with F5a and F5b under F5. F2 has a bar **Test channel** on C1. F5a has one on C3, and F5 shows **↕** that night: its studio is sold. The date closed on F2's schedule in C3 is grey.
+
+### F2. A booking here · 4 min · backoffice
+**Steps:** Find the booking paid for in C2 on F2's row. Rest on it, then press it.
+
+**Expected:** The guest's name; resting on it adds the booking's code and dates. Pressing it opens the booking.
+
+### F3. A night sold twice · 8 min · sysadmin
+**Steps:** Add a **Reserved** event to Test channel on the date booked in C2. On F2's page, **Read now**. Open Calendar on that date; wait five minutes and reload.
+
+**Expected:** At once, F2 has two rows and both parties show on that night. After five minutes the night is listed at the top with both, and both bars are outlined in red. **Dealt with** clears the list; the bars stay.
+
+### F4. On a phone · 4 min · backoffice
+**Steps:** Open Calendar on a phone. Slide the nights sideways, use the arrows and **Today**.
+
+**Expected:** The stays' names stay in place while the nights slide. The arrows move four weeks, and **Today** starts from tonight, in bold.
+
+### F5. A member · 2 min · backoffice
+**Steps:** Open Calendar as a Member of the host.
+
+**Expected:** The same calendar, without **Dealt with**.

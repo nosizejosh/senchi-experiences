@@ -27,11 +27,14 @@ How to write it:
 - A night with more parties than rooms, whatever sold it, shows on the stay's page and is emailed to the host once.
 - How often calendars are read, and how many of the nearest nights stay off the channels, are in Settings → Booking rules.
 
+**One calendar for every channel** <!-- for: tester, host -->
+- Calendar in the menu shows every stay by night: bookings here, Airbnb, Booking.com and other channels, guests paying now, dates not on sale and nights sold twice ([The calendar](manual/17-bookings.md#the-calendar)).
+
 **Founding guests' invitations**
 - System → Gift cards and codes → Founding guests makes codes for one booking each: a percent off the host's own rooms, for its first weeks, up to a number of stays. Off until you set the first night.
 
 **Retest**
-- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new)
+- [Senchi test plan: channels](test-plans/channels.md): A (new), B (new), C (new), D (new), F (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AN (new), AO (new), R, T, U, W, AL
 - [Senchi test plan: bookings and payments](test-plans/booking-payment.md): A, J, K, O
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A, B
