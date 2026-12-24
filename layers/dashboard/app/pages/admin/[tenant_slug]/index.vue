@@ -41,6 +41,8 @@ const platformFailed = computed(() => platformError.value && !platformRefused.va
 const isHost = computed(() => profile.value ? profile.value.isHost : !!figures.value)
 // A partner-only organisation's Home is its partner Home (#64, D169)
 const partnerOnly = computed(() => !!profile.value?.isPartner && !profile.value.isHost && !profile.value.isPlatform)
+// A business that signed itself up and isn't approved yet (#68, D291)
+const applying = computed(() => !!profile.value?.application && profile.value.application.status !== 'approved' && !profile.value.isHost)
 const figuresError = computed(() => homeError.value && homeError.value.statusCode !== 404 ? homeError.value : null)
 </script>
 
@@ -53,7 +55,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         </template>
 
         <template #right>
-          <UTooltip v-if="!partnerOnly" text="Notifications" :shortcuts="['N']">
+          <UTooltip v-if="!partnerOnly && !applying" text="Notifications" :shortcuts="['N']">
             <UButton
               color="neutral"
               variant="ghost"
@@ -67,14 +69,14 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
             </UButton>
           </UTooltip>
 
-          <UDropdownMenu v-if="!partnerOnly" :items="items">
+          <UDropdownMenu v-if="!partnerOnly && !applying" :items="items">
             <UButton icon="i-lucide-plus" size="md" class="rounded-full" aria-label="New" />
           </UDropdownMenu>
           <HelpButton />
         </template>
       </UDashboardNavbar>
 
-      <UDashboardToolbar v-if="!partnerOnly">
+      <UDashboardToolbar v-if="!partnerOnly && !applying">
         <template #left>
           <template v-if="isHost || (isPlatform && (platformFigures || platformFailed))">
             <HomeDateRangePicker v-model="range" class="-ms-1" />
@@ -104,6 +106,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         </template>
       </template>
       <PartnerHome v-else-if="partnerOnly" :slug="String(tenantSlug)" />
+      <HomeApplication v-else-if="applying" :slug="String(tenantSlug)" :status="profile!.application!.status" />
       <UCard v-else>
         <p class="text-sm text-muted">
           {{ isPlatform ? "82Brands' figures across all hosts show here for sys-admins." : "Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages." }}

@@ -30,5 +30,6 @@ export const PARTNER_PAGES = [
 
 /** Pages the gate can't reach, with why */
 export const SKIPPED = {
+  '/admin/[tenant_slug]/apply': 'only for a business that signed itself up; scripts/host-signup-check.mjs runs axe on it, on a server with the switch on',
   '/admin': 'only for someone in no organisation; the sys-admin is in two'
 }

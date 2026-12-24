@@ -2,7 +2,8 @@
 /**
  * System → Organisations (D24, D25): every business on the platform, what it
  * is (platform, host, partner), how it joined, and host requests to decide.
- * 82Brands also adds hosts and partners here and invites their owner.
+ * 82Brands also adds hosts and partners here and invites their owner, and
+ * decides the applications of businesses that signed themselves up (#68, D291).
  */
 interface OrgRow {
   id: string
@@ -94,6 +95,8 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
         :title="`${pendingCount} host request${pendingCount > 1 ? 's' : ''} waiting`"
         description="Partners asking to list their own stays and packages. Approve or decline below."
       />
+
+      <AdminOrgApplications @decided="() => refresh()" />
 
       <UCard>
         <template #header>

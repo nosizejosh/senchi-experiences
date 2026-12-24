@@ -29,7 +29,7 @@ const signupOpen = computed(() => signupStatus.value?.tenantSignup === true)
 // Get base URL for slug preview (e.g., "localhost:3000" or "app.example.com")
 const baseUrlDisplay = computed(() => {
   const url = runtimeConfig.public.baseURL || 'http://localhost:3000'
-  return url.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/'
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/admin/'
 })
 
 const redirectTo = computed(() => {
@@ -290,6 +290,9 @@ async function onSubmit(event: any) {
       </div>
 
       <div v-else class="space-y-4">
+        <p class="text-sm text-muted">
+          Make an account for your business, then tell us about it. 82Brands reads every application before a business can sell.
+        </p>
         <template v-if="platformInfo?.google">
           <UButton
             block
@@ -401,11 +404,11 @@ async function onSubmit(event: any) {
               </span>
             </template>
             <div class="flex items-center w-full border border-gray-300 dark:border-gray-600 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-primary">
-              <span class="text-gray-400 text-sm whitespace-nowrap bg-gray-50 dark:bg-gray-800 px-3 py-2 border-r border-gray-300 dark:border-gray-600">{{ baseUrlDisplay }}</span>
+              <span class="text-toned text-sm whitespace-nowrap bg-elevated px-3 py-2 border-r border-default">{{ baseUrlDisplay }}</span>
               <input
                 v-model="state.companySlug"
                 type="text"
-                placeholder="your-company"
+                placeholder="your-business"
                 :maxlength="MAX_SLUG_LENGTH"
                 class="flex-1 px-3 py-2 bg-transparent outline-none text-sm"
                 :class="{
