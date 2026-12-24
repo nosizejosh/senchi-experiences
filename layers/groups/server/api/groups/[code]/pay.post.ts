@@ -20,7 +20,7 @@ const body = z.object({ change: z.string().uuid().optional() })
  * which asks the server to check (`?check=1`); only the server marks
  * anything paid. 401 without a token, 404 when they have no share, 409 when
  * there's nothing to pay or the time ran out. With `change`, their part of a
- * weather change the group is paying (#642, D294), set by the server too. 20 a minute per address.
+ * weather change the group is paying (#642, D288), set by the server too. 20 a minute per address.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`group-pay:${clientIp(event)}`, 20, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })

@@ -131,7 +131,7 @@ async function pay(change?: string) {
     <p v-if="b.totalPesewas != null && total" class="text-[0.8125rem] text-ds-ink-muted">The total includes {{ words(total) }}.</p>
     <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
 
-    <!-- A dearer weather change each payer pays a part of (#642, D294) -->
+    <!-- A dearer weather change each payer pays a part of (#642, D288) -->
     <p v-for="c in b.changes.filter(x => x.applied)" :key="c.id" class="mt-2 text-sm"><b>Changed for the weather:</b> {{ c.words }}.</p>
     <div v-for="c in b.changes.filter(x => !x.applied)" :key="c.id" class="mt-3 rounded-ds-m border-2 border-[var(--ds-warning)] p-3" role="region" :aria-label="`Weather change: ${c.words}`">
       <p class="g-label">Weather change · held until {{ when(c.holdUntil!) }}</p>

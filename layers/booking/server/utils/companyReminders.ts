@@ -23,7 +23,7 @@ const NOT_ASKED = ['cancelled', 'refunded', 'expired', 'paid', 'awaiting_partner
  * Every minute from the hour System → Reminders sets (08:00 by default):
  * a company with a booking on credit is emailed its invoice again before
  * the due day and after it (7 days and 1 day by default), once each, while
- * money is left (#633, D292). Through the outbox (D88): held unless messages are live or
+ * money is left (#633, D286). Through the outbox (D88): held unless messages are live or
  * the address is allowed. Each is claimed in `booking.credit_reminders`
  * under the booking's row before anything is sent, so two servers send one,
  * and one left `sending` by a crash, or by an email service that gave no
@@ -49,7 +49,7 @@ export async function remindCompanies(now = new Date()): Promise<string[]> {
   return out
 }
 
-/** A cancelled booking's charge is asked for like any booking on credit (#632, D293) */
+/** A cancelled booking's charge is asked for like any booking on credit (#632, D287) */
 const chargeOpen = sql`(${booking.status} = 'cancelled' and ${booking.cancelChargePesewas} > 0)`
 /** An error that says the email was refused: with a status. None (the connection dropped) may mean it went */
 const refused = (e: unknown) => typeof (e as { statusCode?: unknown }).statusCode === 'number'

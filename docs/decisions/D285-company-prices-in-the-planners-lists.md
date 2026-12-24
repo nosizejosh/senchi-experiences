@@ -1,4 +1,4 @@
-## 2026-12-24 — D291: Through a company's booking link, the planner's lists show the company's prices, not only the total
+## 2026-12-24 — D285: Through a company's booking link, the planner's lists show the company's prices, not only the total
 
 - **Decision (#641):** on a phone that keeps a company's booking link (D256), the planner's swap and add lists, the stays that fit and the Keep or skip cards show the rate card's price for each stop on it, marked "(your company's price)". Other stops keep the usual price with no mark.
   - **One rule for a price.** The lists use the card in force on the plan's first day, for the link's host's published products, as `planDay()` does, so a list never says something the total won't.

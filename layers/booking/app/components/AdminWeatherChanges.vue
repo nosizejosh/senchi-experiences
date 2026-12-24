@@ -11,7 +11,7 @@
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 
 interface Supplier { organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }
-interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[], /** Each payer pays a part (#642, D294) */ parts?: { paid: number, of: number } | null, /** Money back goes to each payer (#642) */ shared?: boolean, paymentsToRefund?: LatePay[] }
+interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[], /** Each payer pays a part (#642, D288) */ parts?: { paid: number, of: number } | null, /** Money back goes to each payer (#642) */ shared?: boolean, paymentsToRefund?: LatePay[] }
 interface LatePay { id: string, reference: string, amountPesewas: number }
 
 const props = defineProps<{ slug: string, code: string, canEdit: boolean, changes: Change[] }>()

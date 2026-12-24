@@ -381,7 +381,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 
 **Expected:** after the first move the next day is offered again, on the trip's last day with one more night at the stay. Set back to 1: "It has moved once already." and no next day.
 
-## I. A group paying in shares (#642, D294)
+## I. A group paying in shares (#642, D288)
 
 Worked out with `scripts/weather-shares-check.mjs`, `tests/unit/booking/weather-shares.test.ts` and the production build, 24 Dec 2026. Expected amounts are for a cruise at GH₵263 a person and an indoor class at GH₵100 a person, for three people.
 

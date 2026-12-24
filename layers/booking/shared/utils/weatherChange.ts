@@ -41,7 +41,7 @@ export function cantChange(o: {
   over: boolean
   openChange: boolean
   moveWaiting: boolean
-  /** Groups paying in shares are offered changes (System → Weather, #642, D294; not by default) */
+  /** Groups paying in shares are offered changes (System → Weather, #642, D288; not by default) */
   sharesOn?: boolean
 }): string | null {
   if (o.holdLive || o.status === 'awaiting_payment') return 'Your booking is being paid right now. Try again once that\'s done.'
@@ -261,7 +261,7 @@ export function changeGuestMessage(a: {
   answer?: 'yes' | 'no'
   payPesewas: number
   backPesewas: number
-  /** Paid in shares (#642, D294): money back goes to each payer */
+  /** Paid in shares (#642, D288): money back goes to each payer */
   shared?: boolean
   /** Each payer pays their part (#642): the organiser's own */
   group?: { yourPesewas: number, youPaid: boolean } | null
@@ -336,7 +336,7 @@ export function changeGuestMessage(a: {
 
 /**
  * What everyone but the organiser is told when a change waits for each
- * payer's part (#642, D294): what it is, theirs, by when, and what happens if
+ * payer's part (#642, D288): what it is, theirs, by when, and what happens if
  * a part is missing. The link is the group's plan, where they pay it.
  */
 export function changePartMessage(a: { change: ChangeSummary, firstName: string | null, payPesewas: number, holdUntil: Date, link: string, appName: string }): { subject: string, text: string, sms: string } {
@@ -355,18 +355,18 @@ export function changePartMessage(a: { change: ChangeSummary, firstName: string 
 }
 
 /** A weather change as the guest's booking page gets it: no partner ids or rates */
-export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D294) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
+export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D288) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
 /** The priced choices for one stop, as the booking page gets them */
 export interface GuestOffers {
   why: string | null
-  /** A booking paid in shares (#642, D294): who pays what is more; null for any other */
+  /** A booking paid in shares (#642, D288): who pays what is more; null for any other */
   shares?: 'organiser' | 'everyone' | null
   nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, suppliers: string[] } | null
   nextDayWhy: string | null
   swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
 }
 
-/** Who pays what a choice adds, or gets what it saves, after "GH₵120 more" (#642, D294 for a booking paid in shares) */
+/** Who pays what a choice adds, or gets what it saves, after "GH₵120 more" (#642, D288 for a booking paid in shares) */
 export function whoPaysWords(o: { differencePesewas: number, yourPartPesewas?: number | null }, shares: GuestOffers['shares']): string {
   if (o.differencePesewas > 0) {
     if (shares === 'everyone') return ` · each of you pays a part once they say yes${o.yourPartPesewas ? `; yours is ${ghCedis(o.yourPartPesewas)}` : ''}`

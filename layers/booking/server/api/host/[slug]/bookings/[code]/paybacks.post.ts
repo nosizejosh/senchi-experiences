@@ -11,7 +11,7 @@ const body = z.object({ amountPesewas: z.number().int(), sentOn: z.string().max(
 /**
  * POST /api/host/:slug/bookings/:code/paybacks — records that 82Brands paid a
  * company's bank transfer back after its booking on credit was cancelled
- * (#632, D293). A one-way door: only a sys-admin with two-step sign-in who
+ * (#632, D287). A one-way door: only a sys-admin with two-step sign-in who
  * has sent it from 82Brands' account (`sent: true`), never more than the
  * transfers above the charge. The app sends no money here. Audited.
  */

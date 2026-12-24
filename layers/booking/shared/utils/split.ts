@@ -402,7 +402,7 @@ export function refundByPayer(amount: number, payers: Array<{ payerId: string, r
 }
 
 /**
- * Each payer's part of a dearer weather change (#642, D294), in proportion
+ * Each payer's part of a dearer weather change (#642, D288), in proportion
  * to their share, adding up to `more` to the pesewa. Only payers still in the
  * split are asked (a covered or dropped share isn't); a part under the
  * smallest share goes to the organiser, since Paystack can't take it. If the
@@ -428,7 +428,7 @@ export function changeParts(payers: SplitPayer[], more: number, min = SPLIT_MIN_
 }
 
 /**
- * The shares after a weather change (#642, D294), adding up to the new total
+ * The shares after a weather change (#642, D288), adding up to the new total
  * to the pesewa. Dearer: each share grows by what its payer paid for the
  * change (`added`). Cheaper: every share shrinks in proportion, and whoever
  * has paid above their new share gets that back, their own money and no one

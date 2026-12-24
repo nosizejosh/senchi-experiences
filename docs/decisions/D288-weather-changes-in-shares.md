@@ -1,4 +1,4 @@
-## 2026-12-24 — D294: A group paying in shares can have a weather change, and System → Weather says who pays what is more
+## 2026-12-24 — D288: A group paying in shares can have a weather change, and System → Weather says who pays what is more
 
 - **Decision (#642):** D261's weather changes (the next day, or an indoor swap) open to bookings paid in shares (D177). **Groups paying in shares** in System → Weather has three choices:
   - **Not offered: ask a person** (the default, as D261 built it).

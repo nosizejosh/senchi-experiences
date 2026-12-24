@@ -32,7 +32,7 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   const amount = opts.amountPesewas ?? left
   if (!Number.isInteger(amount) || amount <= 0) throw new BookingError(409, 'Nothing left to refund on this payment')
   if (amount > left) throw new BookingError(409, `At most ${(left / 100).toFixed(2)} cedis can still be refunded on this payment`)
-  // Trying again what a weather change gave back and Paystack refused (#642, D294): the new row takes its place, so it comes off the payer's share once
+  // Trying again what a weather change gave back and Paystack refused (#642, D288): the new row takes its place, so it comes off the payer's share once
   const refused = refunds.find(r => r.status === 'failed' && r.weatherChangeId && r.amountPesewas === amount)
   if (refused) await tx.update(paymentRefund).set({ weatherChangeId: null }).where(eq(paymentRefund.id, refused.id))
   const [r] = await tx.insert(paymentRefund).values({

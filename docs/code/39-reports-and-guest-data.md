@@ -4,7 +4,7 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 
 ## Monthly totals
 
-`monthlyTotals(orgId, { from, to })` (`layers/booking/server/utils/monthlyTotals.ts`) runs one query over the host's own rows. Each figure is dated by its own date, as UTC (Accra is GMT). Takings are what Paystack took, so a payment held for a refund or a weather change's other parts (`refund_held_at`, D268, D294) counts on its day and its refund on its own:
+`monthlyTotals(orgId, { from, to })` (`layers/booking/server/utils/monthlyTotals.ts`) runs one query over the host's own rows. Each figure is dated by its own date, as UTC (Accra is GMT). Takings are what Paystack took, so a payment held for a refund or a weather change's other parts (`refund_held_at`, D268, D288) counts on its day and its refund on its own:
 
 | Figure | Source |
 | --- | --- |

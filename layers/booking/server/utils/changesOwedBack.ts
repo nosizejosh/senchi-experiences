@@ -8,7 +8,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 /**
  * What cheaper weather changes still owe back on a booking paid in shares
- * (#642, D294), as refunds on their way: the shares are smaller already, and
+ * (#642, D288), as refunds on their way: the shares are smaller already, and
  * the money waits for an owner or admin to send it (D104). Every sum of what
  * a payer has paid toward their share adds these to the booking's refunds, so
  * nobody is asked for less because of money that is going back to them.

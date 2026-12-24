@@ -3,7 +3,7 @@ import { COMPANY_LINK_FORGOTTEN, companyToken } from '../../../booking/shared/ut
 
 /**
  * The company's agreed prices per unit on the plan's day, by product slug
- * (#641, D291), for the lists that show a stop's price beside the total.
+ * (#641, D285), for the lists that show a stop's price beside the total.
  * Empty without a company's booking link on this phone, on a day its card
  * doesn't cover, for a group's shared plan (`on` false), or with no signal:
  * the lists then show the usual prices, as they do for anyone. Asked again

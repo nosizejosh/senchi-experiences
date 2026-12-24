@@ -10,7 +10,7 @@ export interface WeatherRules {
   [k: string]: number | string
   /** A payment for a change that arrives after its deadline, or a second one: refunded by itself (D71), or raised for the host's owners and admins to refund */
   latePayment: 'refund' | 'raise'
-  /** Groups paying in shares (#642, D294): not offered, or offered with a dearer change paid by the organiser, or by each payer in proportion to their share. Money back always goes to each payer by their share */
+  /** Groups paying in shares (#642, D288): not offered, or offered with a dearer change paid by the organiser, or by each payer in proportion to their share. Money back always goes to each payer by their share */
   shares: 'off' | 'organiser' | 'everyone'
   /** Hours the guest has to pay a dearer change after the last yes */
   payHours: number

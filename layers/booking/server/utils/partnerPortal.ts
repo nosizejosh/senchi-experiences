@@ -81,7 +81,7 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
       and b.status not in ('requested', 'quoted', 'awaiting_payment', 'expired')
       -- A cancelled or refunded booking only if the guest had paid for it (D169: unpaid bookings are never shown)
       and (b.status not in ('cancelled', 'refunded') or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
-        -- …or, on credit, owes the charge this partner is paid its share of (#632, D293)
+        -- …or, on credit, owes the charge this partner is paid its share of (#632, D287)
         or b.cancel_charge_pesewas > 0)
       ${w.from ? sql`and l.on_date >= ${w.from}::date` : sql``}
       ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}

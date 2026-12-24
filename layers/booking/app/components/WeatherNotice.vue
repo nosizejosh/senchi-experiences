@@ -127,7 +127,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
         </template>
         <template v-else-if="changeOf(l)!.status === 'held'">
           <p class="wx-label">Held for you until {{ until(changeOf(l)!.holdUntil) }}</p>
-          <!-- Each payer pays a part (#642, D294) -->
+          <!-- Each payer pays a part (#642, D288) -->
           <template v-if="changeOf(l)!.group">
             <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once your group has paid {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
             <p class="mt-2 text-sm"><b>{{ changeOf(l)!.group!.paid }} of {{ changeOf(l)!.group!.of }} parts are in</b>{{ changeOf(l)!.group!.youPaid ? ', yours too' : '' }}. Each of you pays a part by your share; your group's plan says whose are in.</p>
