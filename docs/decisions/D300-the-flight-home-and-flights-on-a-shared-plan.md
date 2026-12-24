@@ -12,7 +12,7 @@
   - **Moving a booking** keeps each car as booked (D267), and shows staff its flights to check, since a flight doesn't move with the trip.
   - **With no flight** (an assistant's booking or a staff quote, as for a pick-up in D262), the drop-off follows the last day's last stop until the driver and guest agree a time.
   - **A flight keeps its own date.** When the plan moves, the flight doesn't: the member and the organisers are told it's off the trip's dates.
-  - **Forgetting:** leaving the plan, asking to be forgotten, and the 60 days after the trip clear a member's flights; their copy includes them. The privacy notice says so (privacy-2026-12-24-48600891).
+  - **Forgetting:** leaving the plan, asking to be forgotten, and the 60 days after the trip clear a member's flights; their copy includes them. The privacy notice says so (privacy-2026-12-24-c31faab6).
 - **Not in this:** sharing cars between different flights landing close together ("Who lands when"): #737. Checking flights with an airline (D262).
 - **Why:** #644. Someone met at Kotoka had no way back in the plan. Organisers were collecting flights by chat; who is on which flight and when is personal, and only whoever books the cars needs it.
 - **Replaces:** D262's "Not in this" for the flight home and shared plans' flights; D231 stands.
