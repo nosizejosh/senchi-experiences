@@ -244,6 +244,8 @@ export const product = pgTable('product', {
   photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
   /** Photos by link, first is the cover (#193). Null until set: only then may the seed add stock photos for testing; [] means none on purpose (#50) */
   photos: jsonb('photos').$type<{ src: string, alt: string, credit?: string }[]>(),
+  /** Places to look around before booking (#137, D287): 360 photos, panoramas or wide photos by link. Null until set, as photos are; checked by cleanScenes() */
+  scenes: jsonb('scenes').$type<{ name: string, src: string, alt: string, credit?: string, spread: number }[]>(),
   /** per_person | group | car | night */
   priceBasis: text('price_basis').notNull(),
   /** What we pay the partner per unit (net_rate basis) */
@@ -464,6 +466,40 @@ export const productSaveDay = pgTable('product_save_day', {
   }).onDelete('cascade'),
   uniqueIndex('product_save_day_product_date_idx').on(t.productId, t.onDate),
   check('product_save_day_counts_check', sql`${t.saves} >= 0 and ${t.unsaves} >= 0`)
+])
+
+/**
+ * The treasure trail of one product (#128, D285): stories and viewpoints
+ * pinned to places on a walk or a boat trip. `draft` is what the host or the
+ * supplying partner is writing; `live` is the copy guests see, written only
+ * when the host publishes (null: not published). `version` goes up with each
+ * save or publish, so two people can't overwrite each other. Nothing about
+ * guests: what a phone has found stays on the phone. The host's and the
+ * supplier's members read (RLS); only the server writes.
+ */
+export const trail = pgTable('trail', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  draft: jsonb('draft').$type<Record<string, unknown>>().notNull(),
+  live: jsonb('live').$type<Record<string, unknown>>(),
+  version: integer('version').notNull().default(1),
+  updatedBy: uuid('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  publishedBy: uuid('published_by').references(() => user.id, { onDelete: 'set null' }),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('trail_product_unique').on(t.productId),
+  foreignKey({
+    name: 'trail_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  check('trail_version_check', sql`${t.version} >= 1`),
+  check('trail_published_check', sql`(${t.live} is null) = (${t.publishedAt} is null)`)
 ])
 
 /**
