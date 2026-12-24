@@ -77,6 +77,8 @@ async function onSubmit(event: FormSubmitEvent<OrgSchema>) {
 }
 
 const uploading = ref(false)
+// The side menu keeps its own list: tell it
+const logoSaved = useState<number>('org-logo-saved', () => 0)
 
 // The file is uploaded and saved at once, at an address that works everywhere (#751)
 async function onFileChange(e: Event): Promise<void> {
@@ -96,6 +98,7 @@ async function onFileChange(e: Event): Promise<void> {
     const { logo } = await $fetch<{ logo: string }>('/api/org/logo', { method: 'POST', body: form })
     orgForm.logo = logo
     await refreshOrg()
+    logoSaved.value++
     toast.add({ title: 'Logo saved', icon: 'i-lucide-check', color: 'success' })
   } catch (caught) {
     const error = asApiError(caught)

@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
-import { isBrowserOnlyAddress, ORG_LOGO_WORDS } from '../../layers/files/shared/utils/orgLogo'
+import { isBrowserOnlyAddress, ORG_LOGO_WORDS, orgLogoKey } from '../../layers/files/shared/utils/orgLogo'
 import { v7 as uuidv7 } from 'uuid'
 import { file, member, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
 import { D9_SCALE } from '../database/schema/organization'
@@ -69,6 +69,8 @@ export async function orgChangeProblem(orgId: string, change: { name?: unknown, 
   if (change.logo && (typeof change.logo !== 'string' || change.logo.length > LOGO_MAX)) return 'That logo address is too long.'
   // A new browser-only address is a logo nobody else could see (#751); one already stored doesn't block a rename
   if (typeof change.logo === 'string' && change.logo !== now?.logo && isBrowserOnlyAddress(change.logo)) return ORG_LOGO_WORDS.lasting
+  // An uploaded logo is replaced only by another upload, which also deletes the copy it replaces
+  if (change.logo !== undefined && change.logo !== now?.logo && orgLogoKey(now?.logo)) return ORG_LOGO_WORDS.uploaded
   const problem = name && !now?.isPlatform ? businessNameProblem(change.name) : null
   return problem ?? (slug ? await slugProblem(String(change.slug)) : null)
 }

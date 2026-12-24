@@ -16,7 +16,8 @@ export const ORG_LOGO_WORDS = {
   broken: 'I couldn\'t read that picture. Try another.',
   often: 'You\'ve changed the logo a few times just now. Wait a minute and try again.',
   applying: 'You can add a logo once 82Brands approves your business.',
-  lasting: 'That logo address only works on the device that made it. Choose the file again.'
+  lasting: 'That logo address only works on the device that made it. Choose the file again.',
+  uploaded: 'Change an uploaded logo by choosing a new file.'
 } as const
 
 const ID = '[A-Za-z0-9_-]{1,64}'
