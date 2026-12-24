@@ -1,5 +1,6 @@
 import { promoUses } from '../../../catalogue/server/utils/planQuote'
 import { and, eq, isNull, sql } from 'drizzle-orm'
+import { lockSlotsAndKin, placesFit, takeQuotedNights } from './staySpace'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -210,21 +211,19 @@ export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
     select id, slot_id, quantity, status, (status = 'active' and expires_at > now()) as live
     from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
   `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, live: boolean }>
-  if (!holds.length) return true
+  if (!holds.length) {
+    // A quote held nothing: its stays take their nights now (#274)
+    await takeQuotedNights(tx, bookingId)
+    return true
+  }
   const slotIds = [...new Set(holds.map(h => h.slot_id))].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
-  const slots = (await tx.execute(sql`
-    select s.id, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and h.booking_id <> ${bookingId}::uuid), 0)::int as others
-    from slot s where s.id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)})
-  `)).rows as Array<{ id: string, capacity: number, booked: number, closed: boolean, others: number }>
-  const fits = slots.every((s) => {
-    const mine = holds.filter(h => h.slot_id === s.id)
-    const need = mine.reduce((n, h) => n + h.quantity, 0)
-    // A live hold was counted before the slot closed; only a late one needs an open slot
-    const late = mine.some(h => !h.live)
-    return (!late || !s.closed) && s.capacity - s.booked - s.others >= need
-  })
+  await lockSlotsAndKin(tx, slotIds)
+  // Taken together, so a stay's night counts the rooms that share its space (#274); a live hold was counted before the
+  // slot closed, only a late one needs an open slot
+  const fits = await placesFit(tx, slotIds.map((id) => {
+    const mine = holds.filter(h => h.slot_id === id)
+    return { slotId: id, quantity: mine.reduce((n, h) => n + h.quantity, 0), closedOk: mine.every(h => h.live) }
+  }), { bookingId, heldOnly: true })
   for (const h of holds) {
     const wasActive = h.status === 'active'
     if (fits) {

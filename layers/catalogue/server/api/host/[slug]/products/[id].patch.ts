@@ -54,6 +54,8 @@ const body = z.object({
   weekendNights: z.array(z.number()).max(20).optional(),
   peakDates: z.array(z.unknown()).max(200).optional(),
   peakMinNights: z.number().int().min(1).max(30).nullable().optional(),
+  /** Stays: the whole this one is a part of (#274, D281), or null for a stay of its own; checked below */
+  partOfProductId: z.string().uuid().nullable().optional(),
   /** A car transfer that picks up from the airport (#540, D262): big bags a car (4 when null) and children's seats (null: not said, 0: none) */
   airportPickup: z.boolean().optional(),
   bagsPerCar: z.number().int().min(1).max(20).nullable().optional(),
@@ -110,6 +112,9 @@ export default defineEventHandler(async (event) => {
     : []
 
   const next = { ...p, ...input }
+  // The space it shares (#274, D281)
+  const partsWrong = await partsProblem(db, p, next)
+  if (partsWrong) throw createError({ statusCode: 400, statusMessage: partsWrong })
   // Weekend nights and peak dates (#209, D280)
   if (weekendNights) {
     const checked = cleanWeekendNights(weekendNights)
@@ -165,6 +170,7 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     weekendRatePesewas: next.weekendRatePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakRatePesewas: next.peakRatePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas,
+    partOfProductId: next.partOfProductId,
     weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
@@ -183,7 +189,7 @@ export default defineEventHandler(async (event) => {
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next) })
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
@@ -191,6 +197,28 @@ export default defineEventHandler(async (event) => {
   const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug, p.id) : []
   return { ok: true, guestPricePesewas: next.guestPricePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas, status: next.status, bookableThemes }
 })
+
+/**
+ * Why a stay can't be sold as part of another (#274, D281), or null. The
+ * whole is another stay of the same host and the same supplier, itself no
+ * part of anything; a stay with parts stays a stay and is part of nothing.
+ */
+async function partsProblem(db: ReturnType<typeof getAdminDB>, before: typeof product.$inferSelect, next: typeof product.$inferSelect): Promise<string | null> {
+  const night = next.kind === 'stay_night' && next.priceBasis === 'night'
+  if (before.kind === 'stay_night' && (!night || next.partOfProductId)) {
+    const [part] = await db.select({ name: product.name }).from(product).where(eq(product.partOfProductId, before.id)).limit(1)
+    if (part) return night ? `${part.name} is part of this one, so it can't be part of another` : `${part.name} is part of this one, so it has to stay a night's stay`
+  }
+  if (!next.partOfProductId) return null
+  if (!night) return 'Only a night\'s stay priced by the night can be part of another'
+  if (next.partOfProductId === before.id) return 'A stay can\'t be part of itself'
+  const [whole] = await db.select({ kind: product.kind, priceBasis: product.priceBasis, supplier: product.supplierOrganizationId, partOf: product.partOfProductId, name: product.name })
+    .from(product).where(and(eq(product.id, next.partOfProductId), eq(product.organizationId, before.organizationId))).limit(1)
+  if (!whole || whole.kind !== 'stay_night' || whole.priceBasis !== 'night') return 'Choose one of your own stays as the whole'
+  if (whole.supplier !== before.supplierOrganizationId) return `${whole.name} is another supplier's, so the two can't share a space`
+  if (whole.partOf) return `${whole.name} is itself a part, so it can't have parts`
+  return null
+}
 
 /** What a save changed in a stay's rates, for the audit log (#209, D280): each field before and after */
 function ratesChanged(before: typeof product.$inferSelect, after: typeof product.$inferSelect) {

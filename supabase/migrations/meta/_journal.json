@@ -589,6 +589,13 @@
       "when": 1798102532515,
       "tag": "0083_stay_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798104229564,
+      "tag": "0084_room_inventory",
+      "breakpoints": true
     }
   ]
 }

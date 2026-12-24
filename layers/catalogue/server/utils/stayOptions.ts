@@ -5,6 +5,8 @@ import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type Quo
 import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
 import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 
 const DAY_MS = 86_400_000
 
@@ -65,7 +67,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
         db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
       ])
     : [[], []]
+  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D281)
+  const space = await readStaySpace(db, ids, date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    taken: takenByNight(space, p.id, stayDates),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
@@ -79,10 +85,12 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
 
-  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
+  const slugById = new Map(chosen.map(p => [p.id, p.slug]))
   const candidates: StayCandidate[] = chosen.map(p => ({
     slug: p.slug,
     name: p.name,
+    // A part of another stay (#274): never put together with the whole it is part of
+    partOf: slugById.get(space.kin.get(p.id)?.whole ?? '') ?? null,
     sleeps: p.maxGuests!,
     roomsFree: roomsFree(stopOf(p), date, nights),
     // What a night costs on these dates, on average (#209): weekend and peak nights count at their own rates

@@ -32,6 +32,10 @@
  * many nights cost what. A stay on a later day pays for the nights from its
  * day, the ones it holds.
  *
+ * Places taken (#274, D281): a stay's nights already sold or held, with what
+ * the rooms sharing its space have sold, come in as `taken` by date, so a sold
+ * night reads as full. Departures are still checked only when booking.
+ *
  * Airport pick-ups (#540, D262): a car stop with `arrivals` gives one line
  * per arrival, each on its own day, for the cars that arrival needs (seats
  * and big bags, carsFor()). `arrival` on the line is its place in the list.
@@ -85,6 +89,8 @@ export interface QuoteStop {
   bagsPerCar?: number | null
   /** Stays: weekend and peak prices over the guest price, which is the weekday's (#209); null or missing for one price */
   rates?: StayRates | null
+  /** Stays: rooms that can't be sold, by night (#274): `takenByNight()`; missing when none */
+  taken?: Record<string, number>
 }
 
 export interface QuoteInput {
@@ -196,7 +202,7 @@ function availability(stop: QuoteStop, date: string, needed: number): { availabi
   if (!rules.length) return { availability: 'closed', startTimes: [] }
   const capacity = ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))
   const startTimes = [...new Set(rules.flatMap(r => r.startTimes))].sort()
-  return { availability: needed > capacity ? 'full' : 'open', startTimes }
+  return { availability: needed + (stop.taken?.[date] ?? 0) > capacity ? 'full' : 'open', startTimes }
 }
 
 /** An airport pick-up's line for one arrival (#540, D262): its own day, its own cars */
@@ -321,11 +327,11 @@ export function splitPayment(totalPesewas: number | null, input: Pick<QuoteInput
 }
 
 /**
- * Rooms free on every night of a stay from `date` (#207): the lowest capacity
- * across the nights, 0 if any night is closed, and Infinity for a stay with
- * no schedule (it confirms on request). Bookings will lower this in slice 3.
+ * Rooms free on every night of a stay from `date` (#207): the lowest across
+ * the nights of its capacity less what's taken (#274), 0 if any night is
+ * closed, and Infinity for a stay with no schedule (it confirms on request).
  */
-export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions'>, date: string, nights: number): number {
+export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions' | 'taken'>, date: string, nights: number): number {
   if (!stop.rules.length) return Number.POSITIVE_INFINITY
   let free = Number.POSITIVE_INFINITY
   for (let n = 0; n < Math.max(1, nights); n++) {
@@ -334,7 +340,7 @@ export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions'>, date: s
     if (ex?.closed) return 0
     const rules = stop.rules.filter(r => r.daysOfWeek.includes(weekday(d)) && r.validFrom <= d && (!r.validTo || r.validTo >= d))
     if (!rules.length) return 0
-    free = Math.min(free, ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot)))
+    free = Math.min(free, Math.max(0, (ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))) - (stop.taken?.[d] ?? 0)))
   }
   return free
 }

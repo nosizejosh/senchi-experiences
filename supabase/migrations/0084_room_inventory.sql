@@ -1,0 +1,4 @@
+ALTER TABLE "product" ADD COLUMN "part_of_product_id" uuid;--> statement-breakpoint
+ALTER TABLE "product" ADD CONSTRAINT "product_part_of_same_org_fk" FOREIGN KEY ("part_of_product_id","organization_id") REFERENCES "public"."product"("id","organization_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "product_part_of_idx" ON "product" USING btree ("part_of_product_id") WHERE "product"."part_of_product_id" is not null;--> statement-breakpoint
+ALTER TABLE "product" ADD CONSTRAINT "product_part_of_check" CHECK ("product"."part_of_product_id" is null or ("product"."part_of_product_id" <> "product"."id" and "product"."kind" = 'stay_night' and "product"."price_basis" = 'night'));

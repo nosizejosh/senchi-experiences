@@ -102,6 +102,8 @@ export interface StayFit {
 export interface StayCandidate {
   slug: string
   name: string
+  /** The slug of the stay this one is part of (#274): the same space, so the two are never put together */
+  partOf?: string | null
   /** Guests a room (unit) sleeps */
   sleeps: number
   /** Rooms free on every night of the stay; Infinity when the stay confirms on request with no count */
@@ -273,6 +275,8 @@ export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 
       if (i === units.length) {
         const beds = counts.reduce((n, k, j) => n + k * units[j]!.sleeps, 0)
         if (beds < guests || counts.filter(k => k > 0).length < 2) return
+        // A whole and one of its own parts are the same space (#274): one or the other
+        if (units.some((u, j) => counts[j]! > 0 && u.partOf && units.some((w, k) => counts[k]! > 0 && w.slug === u.partOf))) return
         // No room to spare: taking any one room away leaves someone without a bed
         if (counts.some((k, j) => k > 0 && beds - units[j]!.sleeps >= guests)) return
         const rooms = units.flatMap((u, j) => Array.from({ length: counts[j]! }, () => u))

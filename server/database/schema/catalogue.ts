@@ -315,6 +315,12 @@ export const product = pgTable('product', {
   peakDates: jsonb('peak_dates').$type<{ from: string, to: string, name: string }[]>().notNull().default([]),
   /** The fewest nights for an arrival on a peak night; null for the stay's usual */
   peakMinNights: smallint('peak_min_nights'),
+  /**
+   * Stays: the whole this one is a part of (#274, D63, D281): F5a and F5b are parts of F5. The same space, so on
+   * any night selling the whole takes its parts and selling a part takes the whole; parts don't take each other.
+   * One level: a part has no parts of its own. The server keeps whole and part with one host and one supplier
+   */
+  partOfProductId: uuid('part_of_product_id'),
   /** Only when this partner's Schedule A row is shorter than the agreement's scale */
   partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
   policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),
@@ -347,6 +353,14 @@ export const product = pgTable('product', {
     columns: [t.partnershipId, t.organizationId, t.supplierOrganizationId],
     foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
   }).onDelete('restrict'),
+  // A part belongs to a whole of the same host (#274); a whole with parts is never deleted from under them
+  foreignKey({
+    name: 'product_part_of_same_org_fk',
+    columns: [t.partOfProductId, t.organizationId],
+    foreignColumns: [t.id, t.organizationId]
+  }).onDelete('restrict'),
+  index('product_part_of_idx').on(t.partOfProductId).where(sql`${t.partOfProductId} is not null`),
+  check('product_part_of_check', sql`${t.partOfProductId} is null or (${t.partOfProductId} <> ${t.id} and ${t.kind} = 'stay_night' and ${t.priceBasis} = 'night')`),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
   check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
   check('product_weather_check', sql`(${t.weatherRainMm} is null or ${t.weatherRainMm} > 0) and (${t.weatherWindKmh} is null or ${t.weatherWindKmh} > 0)`),

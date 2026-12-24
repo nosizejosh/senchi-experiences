@@ -9,6 +9,7 @@ import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQu
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
+import { lockSlotsAndKin, readStaySpace } from './staySpace'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
@@ -64,7 +65,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
   if (booked) {
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
@@ -214,7 +215,7 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
   if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  await lockSlotsAndKin(tx, ids)
   const rows = (await tx.execute(sql`
     select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
@@ -223,7 +224,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const own = new Map<string, number>()
   for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
   const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
-  const fit = allocate(needs, productIds, locked)
+  const sorted = [...dates].sort()
+  const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
     const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => l.label)
     throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })

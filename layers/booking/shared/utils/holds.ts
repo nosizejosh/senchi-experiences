@@ -11,8 +11,11 @@
  *   per-person stops, rooms for stays, groups or cars otherwise.
  * - Free space on a slot is capacity − booked − active unexpired holds. A
  *   closed slot has none.
+ * - A stay's night also counts what the rooms sharing its space have sold or
+ *   hold (#274, D281, staySpace.ts).
  */
 import { addDaysIso, type Quote, type QuoteStop } from '../../../catalogue/shared/utils/quote'
+import { emptySpace, takeNights, takenOn, type StaySpace } from './staySpace'
 
 /**
  * The products a new booking would hold places on where its contact (a phone
@@ -84,11 +87,15 @@ export const freeSpace = (s: Pick<LockedSlot, 'capacity' | 'booked' | 'heldLive'
  * Places each need on slots, or names the products that don't fit.
  * `slots` are the locked rows for the products (keyed by product id via
  * `productIds`). Works on a copy of the free space, so two needs on one slot
- * (never in one booking today) still can't oversell.
+ * (never in one booking today) still can't oversell. `space` is what's taken
+ * on the stays' nights with the rooms that share them (#274): a stay in it
+ * counts that instead of its own slot, and each room placed counts for the
+ * next, so a whole and its own part never both fit.
  */
-export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slots: LockedSlot[]):
+export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slots: LockedSlot[], space: StaySpace = emptySpace()):
   { ok: true, holds: Array<{ line: number, slotId: string, quantity: number, startTime: string }> } | { ok: false, full: string[] } {
-  const free = new Map(slots.map(s => [s.id, freeSpace(s)]))
+  const own = new Map(slots.map(s => [s.id, freeSpace(s)]))
+  const freeOf = (s: LockedSlot) => !space.kin.has(s.productId) ? own.get(s.id) ?? 0 : s.closed ? 0 : Math.max(0, s.capacity - takenOn(space, s.productId, s.onDate))
   const holds: Array<{ line: number, slotId: string, quantity: number, startTime: string }> = []
   const full: string[] = []
   for (const need of needs) {
@@ -99,14 +106,14 @@ export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slo
     if (need.startTime === null) {
       // Any departure that day with room for the whole need, earliest first
       const day = need.dates[0]!
-      const pick = mine.filter(s => s.onDate === day).sort((a, b) => a.startTime.localeCompare(b.startTime)).find(s => (free.get(s.id) ?? 0) >= need.quantity)
+      const pick = mine.filter(s => s.onDate === day).sort((a, b) => a.startTime.localeCompare(b.startTime)).find(s => freeOf(s) >= need.quantity)
       if (pick) taken.push({ line: need.line, slotId: pick.id, quantity: need.quantity, startTime: pick.startTime })
       else ok = false
     }
     else {
       for (const d of need.dates) {
         const s = mine.find(x => x.onDate === d && x.startTime === need.startTime)
-        if (!s || (free.get(s.id) ?? 0) < need.quantity) {
+        if (!s || freeOf(s) < need.quantity) {
           ok = false
           break
         }
@@ -117,7 +124,8 @@ export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slo
       full.push(need.product)
       continue
     }
-    for (const h of taken) free.set(h.slotId, free.get(h.slotId)! - h.quantity)
+    for (const h of taken) own.set(h.slotId, own.get(h.slotId)! - h.quantity)
+    if (pid && space.kin.has(pid)) space = takeNights(space, pid, need.dates, need.quantity)
     holds.push(...taken)
   }
   return full.length ? { ok: false, full } : { ok: true, holds }

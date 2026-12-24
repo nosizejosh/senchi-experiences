@@ -39,6 +39,7 @@ import { bookingToken } from './bookingLink'
 import { refreshBookingTaxes } from './bookingTaxes'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
+import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
 import { departuresWithRoom, ensureSlots, forecastHours } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 
@@ -74,15 +75,6 @@ async function priceStop(themeSlug: string, slug: string, date: string, guests: 
 }
 
 type Priced = NonNullable<Awaited<ReturnType<typeof priceStop>>>
-
-/** Free places on one slot of a product (made from its schedule if missing), not counting live holds; null when there's no such slot */
-async function freeOn(db: Db | Tx, productId: string, date: string, time: string): Promise<number | null> {
-  const [r] = (await db.execute(sql`
-    select s.closed, s.capacity - s.booked - coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as free
-    from slot s where s.product_id = ${productId}::uuid and s.on_date = ${date}::date and s.start_time = ${time} limit 1`)).rows as Array<{ closed: boolean, free: number }>
-  if (!r) return null
-  return r.closed ? 0 : Number(r.free)
-}
 
 /** How many places a line takes: its converted holds, else its units, else 1 */
 async function lineQuantity(db: Db | Tx, lineId: string, units: number | null): Promise<number> {
@@ -200,8 +192,8 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
       if (nd.kind === 'extend' && stay) {
         night = await priceStop(b.themeSlug, stay.productSlug, nightDate, b.guests, 1)
         if (night) await ensureSlots(stay.productId!, nightDate)
-        const free = night ? await freeOn(db, stay.productId!, nightDate, '') : null
-        if (!night || free == null || free < await lineQuantity(db, stay.id, null)) night = null
+        const room = night ? await nightSlot(db, stay.productId!, nightDate) : null
+        if (!night || !room || !await placesFit(db, [{ slotId: room, quantity: await lineQuantity(db, stay.id, null) }])) night = null
       }
       if (!newStop) nextDayWhy = 'It can\'t be priced for the next day.'
       else if (nd.kind === 'extend' && !night) nextDayWhy = 'The stay has no room for one more night.'
@@ -354,10 +346,11 @@ export async function answerChange(changeId: string, who: { partnerId: string } 
 /** The slots a change takes: the new departure (or the swap's), and on a last day the stay's next night; each with the line its hold hangs from */
 function changeNeeds(c: ChangeRow, b: BookingRow) {
   const pr = c.priced as { stop?: Priced, stay?: Priced, swap?: Priced }
-  const needs: Array<{ productId: string, date: string, time: string, quantity: number, lineId: string }> = []
+  // `time` null: a stay's night, on whichever slot it has (its check-in time is the stay's own, #274)
+  const needs: Array<{ productId: string, date: string, time: string | null, quantity: number, lineId: string }> = []
   if (c.kind === 'next_day') {
     needs.push({ productId: pr.stop!.productId, date: c.toDate, time: c.toTime, quantity: c.quantity, lineId: c.lineId })
-    if (c.extraNight && c.stayLineId && pr.stay) needs.push({ productId: pr.stay.productId, date: addDaysIso(b.onDate, b.nights ?? 0), time: '', quantity: 0, lineId: c.stayLineId })
+    if (c.extraNight && c.stayLineId && pr.stay) needs.push({ productId: pr.stay.productId, date: addDaysIso(b.onDate, b.nights ?? 0), time: null, quantity: 0, lineId: c.stayLineId })
   }
   else needs.push({ productId: c.swapProductId!, date: c.toDate, time: c.toTime, quantity: c.quantity, lineId: c.lineId })
   return needs
@@ -394,20 +387,20 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   // The stay's night takes as many places as the stay holds a night
   for (const n of needs) if (n.quantity === 0) n.quantity = await lineQuantity(tx, n.lineId, null)
   for (const n of needs) await ensureSlots(n.productId, n.date)
-  const slots = (await tx.execute(sql`select id, product_id, on_date::text as on_date, start_time from slot where ${sql.join(needs.map(n => sql`(product_id = ${n.productId}::uuid and on_date = ${n.date}::date and start_time = ${n.time})`), sql` or `)}`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string }>
-  const slotOf = (n: typeof needs[number]) => slots.find(s => s.product_id === n.productId && s.on_date === n.date && s.start_time === n.time)
-  if (needs.some(n => !slotOf(n))) return end('full')
-  const ids = [...new Set(slots.map(s => s.id))].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  const slotIds: string[] = []
   for (const n of needs) {
-    const free = await freeOn(tx, n.productId, n.date, n.time)
-    if (free == null || free < n.quantity) return end('full')
+    const [s] = n.time == null
+      ? [{ id: await nightSlot(tx, n.productId, n.date) }]
+      : (await tx.execute(sql`select id from slot where product_id = ${n.productId}::uuid and on_date = ${n.date}::date and start_time = ${n.time} limit 1`)).rows as Array<{ id: string | null }>
+    if (!s?.id) return end('full')
+    slotIds.push(s.id)
   }
+  await lockSlotsAndKin(tx, slotIds)
+  if (!await placesFit(tx, needs.map((n, i) => ({ slotId: slotIds[i]!, quantity: n.quantity })))) return end('full')
   const expires = money.payPesewas > 0 ? until : new Date(now.getTime() + 10 * 60_000)
-  for (const n of needs) {
-    const s = slotOf(n)!
-    await tx.insert(hold).values({ organizationId: b.organizationId, bookingId: b.id, bookingLineId: n.lineId, slotId: s.id, quantity: n.quantity, expiresAt: expires, status: 'active', weatherChangeId: c.id })
-    await tx.execute(sql`update slot set held = held + ${n.quantity}, updated_at = now() where id = ${s.id}::uuid`)
+  for (const [i, n] of needs.entries()) {
+    await tx.insert(hold).values({ organizationId: b.organizationId, bookingId: b.id, bookingLineId: n.lineId, slotId: slotIds[i]!, quantity: n.quantity, expiresAt: expires, status: 'active', weatherChangeId: c.id })
+    await tx.execute(sql`update slot set held = held + ${n.quantity}, updated_at = now() where id = ${slotIds[i]!}::uuid`)
   }
   await tx.update(weatherChange).set({ refundPesewas: refund, differencePesewas: money.differencePesewas, totalAfterPesewas: money.totalAfterPesewas, payPesewas: money.payPesewas, backPesewas: money.backPesewas, holdUntil: money.payPesewas > 0 ? until : null }).where(eq(weatherChange.id, c.id))
   if (money.payPesewas > 0) {
@@ -435,12 +428,9 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
   const old = (await tx.execute(sql`select id, slot_id, quantity from hold where booking_line_id = ${c.lineId}::uuid and status = 'converted'`)).rows as Array<{ id: string, slot_id: string, quantity: number }>
   const ids = [...new Set([...holds.map(h => h.slot_id), ...old.map(h => h.slot_id)])].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  await lockSlotsAndKin(tx, ids)
   // A hold that ran out (a payment verified after the deadline but made before it) needs its place still free
-  for (const h of holds.filter(x => !x.live)) {
-    const [r] = (await tx.execute(sql`select s.closed, s.capacity - s.booked - coalesce((select sum(x.quantity) from hold x where x.slot_id = s.id and x.status = 'active' and x.expires_at > now()), 0)::int as free from slot s where s.id = ${h.slot_id}::uuid`)).rows as Array<{ closed: boolean, free: number }>
-    if (!r || r.closed || Number(r.free) < h.quantity) return false
-  }
+  if (!await placesFit(tx, holds.filter(h => !h.live).map(h => ({ slotId: h.slot_id, quantity: h.quantity })))) return false
   for (const h of holds) {
     await tx.execute(sql`update slot set booked = booked + ${h.quantity}, held = greatest(0, held - ${h.status === 'active' ? h.quantity : 0}), updated_at = now() where id = ${h.slot_id}::uuid`)
     await tx.execute(sql`update hold set status = 'converted', updated_at = now() where id = ${h.id}::uuid`)
