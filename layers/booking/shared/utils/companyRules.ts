@@ -26,7 +26,7 @@ export interface CompanyRules {
   creditLimitMinPesewas: number
   /** …to */
   creditLimitMaxPesewas: number
-  /** A booking on credit is cancelled (#632, D293): Finance invoices the charge and pays transfers back by hand, or the app invoices it and lists what to pay back */
+  /** A booking on credit is cancelled (#632, D287): Finance invoices the charge and pays transfers back by hand, or the app invoices it and lists what to pay back */
   cancelCharge: 'by_hand' | 'invoice'
 }
 

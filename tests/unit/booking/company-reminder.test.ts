@@ -1,4 +1,4 @@
-/** Reminders to a company on credit (#633, D292): which day each goes, and what it says */
+/** Reminders to a company on credit (#633, D286): which day each goes, and what it says */
 import { describe, expect, it } from 'vitest'
 import { companyReminderDue, companyReminderEmail, companyReminderWords } from '../../../layers/booking/shared/utils/companyReminder'
 import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'

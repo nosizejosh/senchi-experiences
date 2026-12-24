@@ -144,7 +144,7 @@ async function receiptInput(
   // This payment is going straight back: the booking had ended, or it was more than the booking needed (D71)
   const back = kind === 'payment' ? refunds.find(r => r.paymentId === pay.id && r.status !== 'failed' && (r.reason === 'late_payment' || r.reason === 'overpaid')) ?? null : null
   const goingBack = back?.reason ?? null
-  // Cancelled on credit (#632, D293): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
+  // Cancelled on credit (#632, D287): the charge is what is owed now, not the trip; bank transfers count as paid, as everywhere on credit (D254)
   const charged = !!b.onCreditAt && !!b.cancelChargePesewas
   const transfers = b.onCreditAt ? await transfersPesewas(db, b.id) : 0
   return {

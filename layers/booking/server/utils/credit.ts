@@ -53,7 +53,7 @@ async function gotFor(db: Db | Tx, bookingId: string) {
 /**
  * What a company's bookings on credit still owe, and whether one is overdue
  * (past its day with money left). Bookings that ended owe nothing, except a
- * cancellation charge the app invoiced (#632, D293).
+ * cancellation charge the app invoiced (#632, D287).
  */
 export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId: string | null = null) {
   const r = await db.execute(sql`
@@ -162,7 +162,7 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     const [row] = await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, bankReference: t.reference.trim(), recordedBy: by }).returning({ id: bankTransfer.id })
     const paid = t.amountPesewas >= left && (b!.status === 'confirmed' || b!.status === 'balance_due')
     if (paid) await tx.update(booking).set({ status: 'paid' }).where(eq(booking.id, b!.id))
-    // Money seen after the cancellation: what is above the charge is to be paid back, so a booking already refunded isn't any more (#632, D293)
+    // Money seen after the cancellation: what is above the charge is to be paid back, so a booking already refunded isn't any more (#632, D287)
     const back = backOwed(b!, { ...got, transfers: got.transfers + t.amountPesewas })
     if (back > 0 && b!.status === 'refunded') await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, b!.id))
     return { id: row!.id, leftPesewas: Math.max(0, left - t.amountPesewas), paid, from: b!.status, back }
@@ -173,12 +173,12 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
   return out
 }
 
-/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D293) */
+/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D287) */
 const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, transfers: number }) => transfersToPayBack({ chargePesewas: b.cancelChargePesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers })
 
 /**
  * Records that a bank transfer was paid back after a cancellation (#632,
- * D293), by a sys-admin with two-step sign-in who has sent it from the
+ * D287), by a sys-admin with two-step sign-in who has sent it from the
  * account (the route checks). The app moves no money here: it keeps what
  * left, when and the bank's reference, never more than is to go back,
  * worked out under the booking's lock. With nothing kept and everything
@@ -241,7 +241,7 @@ export async function creditView(b: typeof booking.$inferSelect) {
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
   // A reminder that didn't go is tried again only while it is still due and money is left (#633)
   const trying = open && left > 0 && b.creditDueOn ? companyReminderDue({ dueOn: b.creditDueOn, onCreditOn: b.onCreditAt.toISOString().slice(0, 10) }, today(), await rulesNow(REMINDER_RULES)) : null
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D293); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got), leftPesewas: open ? left : 0, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D292), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, /** The charge of a cancelled booking (#632, D287); null while it stands or when Finance settles it by hand */ chargePesewas: b.cancelChargePesewas, /** Transfers a person still has to pay back */ backPesewas: backOwed(b, got), leftPesewas: open ? left : 0, transferredPesewas: got.transfers, overdue: open && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D286), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!, trying === k)] : []).filter(w => w != null) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

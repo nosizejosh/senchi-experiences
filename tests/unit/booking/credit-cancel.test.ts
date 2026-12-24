@@ -1,4 +1,4 @@
-/** Cancelling a booking on credit (#632, D293): what is charged, what goes back and how, and the invoice for it */
+/** Cancelling a booking on credit (#632, D287): what is charged, what goes back and how, and the invoice for it */
 import { describe, expect, it } from 'vitest'
 import { byHandMoney, chargeDueOn, creditCancelMoney, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack } from '../../../layers/booking/shared/utils/credit'
 import { chargeInvoice } from '../../../layers/booking/shared/utils/corporate'

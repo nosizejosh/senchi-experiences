@@ -12,7 +12,7 @@ const emit = defineEmits<{ done: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 const toast = useToast()
 
-interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, /** On credit (#632, D293): the charge, who settles it, and what transfers go back */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number, leftPesewas: number, backPesewas: number, dueOn: string | null } | null }
+interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, /** On credit (#632, D287): the charge, who settles it, and what transfers go back */ credit?: { mode: 'by_hand' | 'invoice', chargePesewas: number, leftPesewas: number, backPesewas: number, dueOn: string | null } | null }
 const why = ref<'guest' | 'full_refund'>('guest')
 const plan = ref<Plan | null>(null)
 const problem = ref<string | null>(null)

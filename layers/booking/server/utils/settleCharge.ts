@@ -209,7 +209,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
-  // Cancelled on credit (#632, D293): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
+  // Cancelled on credit (#632, D287): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
   if (['cancelled', 'refunded'].includes(b!.status) && b!.cancelChargePesewas != null) {
     const charge = b!.cancelChargePesewas
     const reason: RefundReason = charge ? 'overpaid' : 'cancelled'
@@ -298,7 +298,7 @@ export type AdvanceResult = { note: string, code?: string, steps?: BookingStatus
  * stay, and it waits for the rest by Paystack (`nextCharge()` asks for it).
  */
 export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: PartnerAnswerRules): Promise<AdvanceResult> {
-  // Towards the charge of a cancelled booking on credit (#632, D293): the booking stays cancelled
+  // Towards the charge of a cancelled booking on credit (#632, D287): the booking stays cancelled
   if (b.status === 'cancelled' && b.cancelChargePesewas) return { note: 'paid towards the cancellation charge', code: b.code }
   const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
