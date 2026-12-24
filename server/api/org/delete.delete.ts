@@ -11,10 +11,10 @@
  */
 
 import { useDB } from '../../utils/db'
-import { organization } from '../../database/schema'
+import { getAdminDB } from '../../utils/db-admin'
+import { file, organization, orgApplication, session } from '../../database/schema'
 import { eq } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
-import { applicationOf } from '../../utils/orgApplications'
 
 export default defineEventHandler(async (event) => {
   // Check if current user is an owner
@@ -33,15 +33,24 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const application = await applicationOf(activeOrgId)
-  if (application && application.status !== 'draft') {
-    throw createError({ statusCode: 409, statusMessage: 'This organisation can\'t be deleted', message: 'It has sent 82Brands an application. Ask 82Brands to remove it instead.' })
+  // In one go, so an application sent meanwhile is never lost (#68). A session on this organisation points at it (#728)
+  const gone = await getAdminDB().transaction(async (tx) => {
+    const [a] = await tx.select({ status: orgApplication.status }).from(orgApplication).where(eq(orgApplication.organizationId, activeOrgId)).for('update').limit(1)
+    if (a && a.status !== 'draft') return 'sent' as const
+    // Archived ones too: a file kept as evidence outlives nothing it belongs to (D190)
+    const [f] = await tx.select({ id: file.id }).from(file).where(eq(file.organizationId, activeOrgId)).limit(1)
+    if (f) return 'files' as const
+    await tx.update(session).set({ activeOrganizationId: null }).where(eq(session.activeOrganizationId, activeOrgId))
+    await tx.delete(organization).where(eq(organization.id, activeOrgId))
+    return 'deleted' as const
+  })
+  if (gone !== 'deleted') {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'This organisation can\'t be deleted',
+      message: gone === 'sent' ? 'It has sent 82Brands an application. Ask 82Brands to remove it instead.' : 'It has files, archived ones included. Ask 82Brands to remove it instead.'
+    })
   }
-
-  // Delete organization (cascade will handle members, invitations, etc.)
-  await db
-    .delete(organization)
-    .where(eq(organization.id, activeOrgId))
 
   return {
     success: true,
