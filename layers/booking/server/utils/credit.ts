@@ -11,6 +11,7 @@ import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { transfersPesewas } from './transfers'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
+import { companyReminderWords } from '../../shared/utils/companyReminder'
 
 /**
  * Credit terms (#583, D254): 82Brands grants a company credit; staff confirm
@@ -193,7 +194,7 @@ export async function creditView(b: typeof booking.$inferSelect) {
   const left = Math.max(0, (b.totalPesewas ?? 0) - got.paystack - got.transfers)
   const transfers = await db.select({ id: bankTransfer.id, amountPesewas: bankTransfer.amountPesewas, receivedOn: bankTransfer.receivedOn, reference: bankTransfer.bankReference, status: bankTransfer.status, reverseReason: bankTransfer.reverseReason, recordedAt: bankTransfer.recordedAt })
     .from(bankTransfer).where(eq(bankTransfer.bookingId, b.id)).orderBy(desc(bankTransfer.recordedAt))
-  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, leftPesewas: ENDED.includes(b.status) ? 0 : left, transferredPesewas: got.transfers, overdue: !ENDED.includes(b.status) && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers }
+  return { onCreditAt: b.onCreditAt.toISOString(), dueOn: b.creditDueOn, leftPesewas: ENDED.includes(b.status) ? 0 : left, transferredPesewas: got.transfers, overdue: !ENDED.includes(b.status) && left > 0 && !!b.creditDueOn && b.creditDueOn < today(), transfers, /** The company's reminders (#633, D281), in words */ reminders: (['before', 'after'] as const).flatMap(k => b.creditReminders?.[k] ? [companyReminderWords(k, b.creditReminders[k]!)] : []) }
 }
 
 /** What a company can still do on credit for this booking, for the Company card: null without terms */

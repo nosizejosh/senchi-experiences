@@ -27,12 +27,20 @@ export interface ReminderRules {
   checkCatchUpDays: number
   /** A bookable occasion's missing bundle item is emailed again after this many days (D265) */
   themeBundleAgainDays: number
+  /** A company is reminded of a booking on credit this many days before it falls due (#633, D281); 0 for never */
+  companyBeforeDays: number
+  /** …and this many days after, while money is left; 0 for never */
+  companyAfterDays: number
+  /** …from this time of day, Ghana time (minutes after midnight) */
+  companyFrom: number
+  /** …and still up to this many days late */
+  companyCatchUpDays: number
 }
 
 export const REMINDER_RULES: RuleGroup<ReminderRules> = {
   key: 'reminders',
   title: 'Reminders and alerts',
-  intro: 'When reminders go to guests and payers, and when the host and sys-admins are told about partners\' checks and occasions missing a bundle item. A change applies from the next run; reminders already sent stay sent.',
+  intro: 'When reminders go to guests, payers and companies on credit, and when the host and sys-admins are told about partners\' checks and occasions missing a bundle item. A change applies from the next run; reminders already sent stay sent.',
   fields: [
     { key: 'pushDaysAhead', kind: 'number', label: 'Push reminders: days before the trip and a balance\'s day', help: 'For guests who turned on Remind me on this phone.', unit: 'days', min: 1, max: 7 },
     { key: 'pushFrom', kind: 'number', label: 'Push reminders go from', unit: 'time', min: 360, max: 600, step: 60 },
@@ -42,7 +50,11 @@ export const REMINDER_RULES: RuleGroup<ReminderRules> = {
     { key: 'splitNudgeGapHours', kind: 'number', label: 'An organiser can remind one payer once in', unit: 'hours', min: 1, max: 24 },
     { key: 'checkWarnDays', kind: 'number', label: 'A partner\'s check counts as running out', help: 'Days before its last day: the host is emailed, and it shows as running out.', unit: 'days', min: 7, max: 90 },
     { key: 'checkCatchUpDays', kind: 'number', label: 'A check that ran out is still emailed up to', help: 'Days late, in case the job was down on the day.', unit: 'days', min: 1, max: 7 },
-    { key: 'themeBundleAgainDays', kind: 'number', label: 'An occasion\'s missing bundle item is emailed again after', help: 'Once only, if it is still not on sale.', unit: 'days', min: 1, max: 14 }
+    { key: 'themeBundleAgainDays', kind: 'number', label: 'An occasion\'s missing bundle item is emailed again after', help: 'Once only, if it is still not on sale.', unit: 'days', min: 1, max: 14 },
+    { key: 'companyBeforeDays', kind: 'number', label: 'A company with a booking on credit is reminded, before the due day', help: 'Its invoice again, to its billing email, once, while money is left. 0 for never.', unit: 'days', min: 0, max: 30 },
+    { key: 'companyAfterDays', kind: 'number', label: '…and after the due day', help: 'Once, while money is left. 0 for never.', unit: 'days', min: 0, max: 14 },
+    { key: 'companyFrom', kind: 'number', label: '…from this time of day', unit: 'time', min: 0, max: 720, step: 60 },
+    { key: 'companyCatchUpDays', kind: 'number', label: '…and still up to this many days late', help: 'In case the job was down, or the billing email was added late.', unit: 'days', min: 1, max: 7 }
   ],
-  defaults: { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3 }
+  defaults: { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
 }

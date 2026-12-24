@@ -19,7 +19,7 @@ const props = defineProps<{
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }> } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
   /** What credit would do for a company with terms; `refusal` says why not */
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
@@ -236,6 +236,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <UBadge v-if="credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge>
           <span class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
         </p>
+        <p v-for="r in credit.reminders ?? []" :key="r" class="text-xs text-muted">{{ r }}</p>
         <ul v-if="credit.transfers.length" class="space-y-1 text-xs">
           <li v-for="t in credit.transfers" :key="t.id" class="flex flex-wrap items-center justify-between gap-2">
             <span :class="t.status === 'reversed' ? 'text-muted line-through' : ''">Bank transfer {{ t.reference }} · {{ t.receivedOn }}</span>
