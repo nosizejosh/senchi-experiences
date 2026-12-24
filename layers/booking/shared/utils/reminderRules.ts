@@ -54,7 +54,7 @@ export const REMINDER_RULES: RuleGroup<ReminderRules> = {
     { key: 'companyBeforeDays', kind: 'number', label: 'A company with a booking on credit is reminded, before the due day', help: 'Its invoice again, to its billing email, once, while money is left. 0 for never.', unit: 'days', min: 0, max: 30 },
     { key: 'companyAfterDays', kind: 'number', label: '…and after the due day', help: 'Once, while money is left. 0 for never.', unit: 'days', min: 0, max: 14 },
     { key: 'companyFrom', kind: 'number', label: '…from this time of day', unit: 'time', min: 0, max: 720, step: 60 },
-    { key: 'companyCatchUpDays', kind: 'number', label: '…and still up to this many days late', help: 'In case the job was down, or the billing email was added late.', unit: 'days', min: 1, max: 7 }
+    { key: 'companyCatchUpDays', kind: 'number', label: '…the one after the due day still up to this many days late', help: 'In case the job was down, or the billing email was added late. The one before can go until the day before the due day.', unit: 'days', min: 1, max: 7 }
   ],
   defaults: { pushDaysAhead: 2, pushFrom: 480, pushUntil: 1200, splitLastHours: 3, splitLastAfterStartMinutes: 60, splitNudgeGapHours: 6, checkWarnDays: 30, checkCatchUpDays: 3, themeBundleAgainDays: 3, companyBeforeDays: 7, companyAfterDays: 1, companyFrom: 480, companyCatchUpDays: 3 }
 }
