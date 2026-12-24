@@ -47,6 +47,13 @@ const body = z.object({
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
   /** Stays: the fewest nights, whatever the arrival day (#215) */
   minNights: z.number().int().min(1).max(30).optional(),
+  /** Stays: weekend and peak rates over the product's own, which is the weekday rate (#209, D280), in the same basis; null takes a rate off */
+  weekendRatePesewas: money.optional(),
+  peakRatePesewas: money.optional(),
+  /** Checked by cleanWeekendNights and cleanPeakDates below */
+  weekendNights: z.array(z.number()).max(20).optional(),
+  peakDates: z.array(z.unknown()).max(200).optional(),
+  peakMinNights: z.number().int().min(1).max(30).nullable().optional(),
   /** A car transfer that picks up from the airport (#540, D262): big bags a car (4 when null) and children's seats (null: not said, 0: none) */
   airportPickup: z.boolean().optional(),
   bagsPerCar: z.number().int().min(1).max(20).nullable().optional(),
@@ -81,7 +88,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, licenceOnFile: _ticked, stayFit, ...input } = parsed.data
+  const { tested, photos, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
@@ -103,6 +110,17 @@ export default defineEventHandler(async (event) => {
     : []
 
   const next = { ...p, ...input }
+  // Weekend nights and peak dates (#209, D280)
+  if (weekendNights) {
+    const checked = cleanWeekendNights(weekendNights)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    next.weekendNights = checked.nights
+  }
+  if (peakDates) {
+    const checked = cleanPeakDates(peakDates)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    next.peakDates = checked.dates
+  }
   // Who a stay suits (#208, D263): any occasion there is, or one it already names; only on a stay
   if (stayFit) {
     if (next.kind !== 'stay_night') throw createError({ statusCode: 400, statusMessage: 'Only a night\'s stay has who it suits' })
@@ -118,7 +136,18 @@ export default defineEventHandler(async (event) => {
   if (next.airportPickup && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can pick up from the airport' })
 
   // Paystack's fee from System → Payments (#659): a change reaches a product's guest price when it is saved
-  next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent }, feeRate(await rulesNow(PAYSTACK_RULES)))
+  const fee = feeRate(await rulesNow(PAYSTACK_RULES))
+  const priceAt = (rate: number | null) => guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: rate, publicPricePesewas: rate, markupPercent: next.markupPercent }, fee)
+  next.guestPricePesewas = priceAt((deal?.rateBasis ?? 'net_rate') === 'commission' ? next.publicPricePesewas : next.netRatePesewas)
+  // The weekend and peak nights' guest prices, worked out the same way (#209); a product not priced by the night has none
+  if (next.priceBasis !== 'night') {
+    if (input.weekendRatePesewas != null || input.peakRatePesewas != null || input.peakMinNights != null) throw createError({ statusCode: 400, statusMessage: 'Only a product priced by the night has weekend and peak rates' })
+    Object.assign(next, { weekendRatePesewas: null, peakRatePesewas: null, peakMinNights: null })
+  }
+  next.weekendGuestPricePesewas = priceAt(next.weekendRatePesewas)
+  next.peakGuestPricePesewas = priceAt(next.peakRatePesewas)
+  const ratesProblem = stayRatesProblem({ weekday: next.guestPricePesewas, weekend: next.weekendGuestPricePesewas, peak: next.peakGuestPricePesewas, peakDates: next.peakDates })
+  if (ratesProblem) throw createError({ statusCode: 422, statusMessage: ratesProblem })
 
   // The partner's checks (#136, D166): a product with none to require (the host's own) requires none;
   // "licence on file" now means every required check is in date today
@@ -135,6 +164,8 @@ export default defineEventHandler(async (event) => {
   await db.update(product).set({
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
+    weekendRatePesewas: next.weekendRatePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakRatePesewas: next.peakRatePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas,
+    weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes,
@@ -152,11 +183,18 @@ export default defineEventHandler(async (event) => {
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}) })
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next) })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   // Taken off sale while a bookable theme still names it: said back, the theme is flagged in System → Themes (#428, D135)
   const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug, p.id) : []
-  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status, bookableThemes }
+  return { ok: true, guestPricePesewas: next.guestPricePesewas, weekendGuestPricePesewas: next.weekendGuestPricePesewas, peakGuestPricePesewas: next.peakGuestPricePesewas, status: next.status, bookableThemes }
 })
+
+/** What a save changed in a stay's rates, for the audit log (#209, D280): each field before and after */
+function ratesChanged(before: typeof product.$inferSelect, after: typeof product.$inferSelect) {
+  const fields = ['weekendRatePesewas', 'weekendGuestPricePesewas', 'peakRatePesewas', 'peakGuestPricePesewas', 'weekendNights', 'peakDates', 'peakMinNights'] as const
+  const changes = fields.filter(f => JSON.stringify(before[f]) !== JSON.stringify(after[f])).map(f => ({ field: f, before: before[f], after: after[f] }))
+  return changes.length ? { rates: changes } : {}
+}
