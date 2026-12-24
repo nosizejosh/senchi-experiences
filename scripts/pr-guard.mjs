@@ -234,7 +234,7 @@ export const DOORS = [
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },

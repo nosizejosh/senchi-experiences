@@ -1287,6 +1287,15 @@ jobs:
         if: matrix.group == 'admin'
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
+      - name: Businesses that sign themselves up (#68, D291)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== businesses that sign themselves up: no host until 82Brands approves"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/host-signup-check.mjs http://localhost:3000
+
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
         if: matrix.group == 'admin'
         run: |
