@@ -51,7 +51,7 @@ let became = ''
 const saveDraft = () => write(DRAFT, Object.keys(picks.value).length ? JSON.stringify({ picks: picks.value, note: note.value, became }) : null)
 watch([picks, note], () => { orderKey = ''; became = ''; saveDraft() }, { deep: true, flush: 'sync' })
 
-type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean } } }
+type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean, ended?: boolean } } }
 const NO_SIGNAL = 'No signal, so nothing was ordered or paid. Your choices are still here. Join the flat\'s Wi-Fi and try again.'
 
 async function load(check = false): Promise<boolean> {
@@ -256,8 +256,8 @@ async function pay() {
   catch (e) {
     const err = e as Failed
     const said = err.statusCode ? err.data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL
-    // A card that was refused leaves the order waiting: the same order is paid another way
-    if (err.data?.data?.menuChanged || (err.statusCode === 409 && !became)) { orderKey = ''; await load() }
+    // A card that was refused leaves the order waiting: the same order is paid another way, until its time runs out
+    if (err.data?.data?.menuChanged || err.data?.data?.ended || (err.statusCode === 409 && !became)) { orderKey = ''; became = ''; await load() }
     problem.value = said
   }
   busy.value = false
@@ -405,7 +405,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <button type="submit" class="btn is-main mt-3 w-full" :disabled="busy || total > menu.onCompany.roomPesewas">{{ busy ? 'Ordering…' : `Order it, ${money(total)} on the bill` }}</button>
         </template>
         <template v-else>
-          <p class="hint">Paid now, on top of your stay{{ cardOpen ? ', from your gift card' : ', by MoMo or card with Paystack' }}. If your host can't do something, that part comes back to you in full. You can move or cancel most things yourself up to a little before their time.</p>
+          <p class="hint">Paid now, on top of your stay{{ cardOpen ? ', from your gift card' : ', by MoMo or card with Paystack' }}. If your host can't do something, that part comes back to you in full.{{ menu.guestChanges ? ' You can move or cancel most things yourself up to a little before their time.' : '' }}</p>
           <template v-if="menu.giftCards">
             <button v-if="!cardOpen" type="button" class="link text-sm" @click="cardOpen = true">Pay with a gift card</button>
             <div v-else class="mt-3">

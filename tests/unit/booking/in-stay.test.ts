@@ -108,10 +108,13 @@ describe('a guest changing their own order (#724, D338)', () => {
     const moved = day([item({ movedAt: '2026-12-24T09:20:00.000Z' })])
     expect(withTaps(moved, [{ id: '1', kind: 'on_way', item: 'a', at: '2026-12-24T09:10:00.000Z' }]).items[0]!.status).toBe('new')
     expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:21:00.000Z' }]).items[0]!.status).toBe('seen')
+    // By what the phone showed, when it says: a clock ten minutes slow doesn't lose the tap
+    expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:10:00.000Z', moved: moved.items[0]!.movedAt }]).items[0]!.status).toBe('seen')
+    expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:59:00.000Z', moved: null }]).items[0]!.status).toBe('new')
   })
   it('lists what the guest cancelled, so nobody makes it', () => {
     const r = hostRows(day([item({ status: 'cant', byGuest: true }), item({ id: 'b', status: 'cant', byGuest: true, owed: true }), item({ id: 'c', status: 'cant' })]))
-    expect([r.off.map(i => i.id), r.owed.map(i => i.id), r.fresh.length]).toEqual([['a'], ['b'], 0])
+    expect([r.off.map(i => i.id), r.owed.map(i => i.id), r.fresh.length]).toEqual([['a', 'b'], ['b'], 0])
   })
 })
 

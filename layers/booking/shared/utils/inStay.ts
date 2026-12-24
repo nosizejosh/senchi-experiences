@@ -150,7 +150,7 @@ export interface HostStay { lineId: string, unit: string, who: string, guests: n
 export interface HostStop { id: string, unit: string | null, who: string, label: string, date: string, time: string, guests: number }
 export interface HostDay { user: string, at: string, today: string, keepDays: number, unseenMinutes: number, canRefund: boolean, items: HostItem[], stays: HostStay[], stops: HostStop[] }
 /** A tap waiting on the phone */
-export interface QueuedTap { id: string, kind: StayTapKind, item?: string, line?: string, at: string }
+export interface QueuedTap { id: string, kind: StayTapKind, item?: string, line?: string, at: string, /** The guest's move this phone was showing (#724), null for none */ moved?: string | null }
 
 /**
  * The kept Today on a later day: a phone with no signal past midnight still
@@ -164,7 +164,7 @@ export function withTaps(day: HostDay, taps: QueuedTap[]): HostDay {
   const out: HostDay = structuredClone(day)
   for (const t of [...taps].sort((a, b) => a.at.localeCompare(b.at))) {
     const i = t.item ? out.items.find(x => x.id === t.item) : null
-    if (i && !(i.movedAt && t.at < i.movedAt)) {
+    if (i && !(i.movedAt && (t.moved !== undefined ? t.moved !== i.movedAt : t.at < i.movedAt))) {
       const r = tapItem(i.status, t.kind as ItemTap)
       if (r.moved) Object.assign(i, { status: r.status, statusAt: t.at })
     }
@@ -209,5 +209,5 @@ export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomor
   }
   const byTime = (a: HostRow, b: HostRow) => (a.time || '99').localeCompare(b.time || '99') || a.key.localeCompare(b.key)
   fresh.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`))
-  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), later: after.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`)), done: done.sort(byTime), owed: d.items.filter(i => i.owed), off: d.items.filter(i => i.byGuest && !i.owed) }
+  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), later: after.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`)), done: done.sort(byTime), owed: d.items.filter(i => i.owed), off: d.items.filter(i => i.byGuest) }
 }

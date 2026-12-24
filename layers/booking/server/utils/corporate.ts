@@ -449,6 +449,9 @@ async function auditInvoice(code: string, out: PlacedInvoice, by: string | null)
  * isn't sent a new number for each breakfast; staff can issue it by hand at
  * any time. One voided by hand is never brought back. Run every minute.
  */
+/** The same lines, whatever order their keys were stored in */
+const inOrder = (x: unknown): unknown => Array.isArray(x) ? x.map(inOrder) : x && typeof x === 'object' ? Object.entries(x).sort(([p], [q]) => p < q ? -1 : 1).map(([k, v]) => [k, inOrder(v)]) : x
+const sameLines = (a: object[], b: object[]) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b))
 export async function invoiceStayOrders(now = new Date()): Promise<string[]> {
   if (!receiptSettings().sellerName) return []
   const db = getAdminDB()
@@ -456,7 +459,7 @@ export async function invoiceStayOrders(now = new Date()): Promise<string[]> {
   const due = (await db.execute(sql`
     select b.id, b.code from booking b join invoice i on i.booking_id = b.id and i.status = 'issued'
     where b.on_credit_at is not null and b.status in ('confirmed', 'balance_due', 'paid', 'completed') and b.on_date + coalesce(b.nights, 0) < ${day}::date
-      and i.total_pesewas <> b.total_pesewas - b.in_stay_pesewas
+      and b.on_date + coalesce(b.nights, 0) >= ${day}::date - 31
       and exists (select 1 from stay_order o where o.booking_id = b.id and o.on_credit and o.status = 'paid')
     order by b.on_date limit 50`)).rows as Array<{ id: string, code: string }>
   const out: string[] = []
@@ -467,8 +470,8 @@ export async function invoiceStayOrders(now = new Date()): Promise<string[]> {
       const [open] = await tx.select().from(invoice).where(and(eq(invoice.bookingId, d.id), eq(invoice.status, 'issued'))).limit(1)
       if (!open || !INVOICEABLE.includes(b!.status) || open.content.cancellation) return null
       const content = await contentFor(tx, b!, open.content.po ?? null)
-      if (content.totalPesewas <= 0 || content.totalPesewas === open.totalPesewas) return null
-      return placeInvoice(tx, b!, content, open, 'Replaced: what was ordered during the stay was added.', null)
+      if (content.totalPesewas <= 0 || (content.totalPesewas === open.totalPesewas && sameLines(content.lines, open.content.lines))) return null
+      return placeInvoice(tx, b!, content, open, 'Replaced: it now lists what was ordered during the stay.', null)
     })
     if (!placed) continue
     await auditInvoice(d.code, placed, null)

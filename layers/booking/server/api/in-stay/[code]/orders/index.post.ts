@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
     return { order: order.id, onCredit: false as const, ...await startOrderCheckout(unit, stay, order.id, `${base}/in/${unit.code}?paid=1`) }
   }
   catch (e) {
-    if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message })
+    if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message, data: e.data })
     return paystackError(e)
   }
 })

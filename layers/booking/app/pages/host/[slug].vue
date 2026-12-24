@@ -102,7 +102,7 @@ async function refresh(): Promise<void> {
 async function tap(t: { kind: StayTapKind, item?: string, line?: string }) {
   if (!day.value) return
   const id = crypto.randomUUID()
-  await hostStore.addTap({ id, slug, user: day.value.user, tap: { id, at: new Date().toISOString(), kind: t.kind, ...(t.item ? { item: t.item } : { line: t.line }) } })
+  await hostStore.addTap({ id, slug, user: day.value.user, tap: { id, at: new Date().toISOString(), kind: t.kind, ...(t.item ? { item: t.item, moved: day.value.items.find(i => i.id === t.item)?.movedAt ?? null } : { line: t.line }) } })
   await reread()
   said.value = `${TAP_WORDS[t.kind]}.`
   // Sent by the browser when the signal returns, even with the app closed, where it can

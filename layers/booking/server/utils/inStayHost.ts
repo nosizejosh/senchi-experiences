@@ -5,7 +5,7 @@
  * cards and menu. docs/code/62-in-stay.md
  */
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import { booking, bookingLine, hold, moneyAttention, organization, payment, paymentRefund, payoutItem, product, stayOrder, stayOrderItem, stayTap, stayUnit, theme } from '~~/server/database/schema'
+import { booking, bookingLine, hold, moneyAttention, organization, paymentRefund, payoutItem, product, stayOrder, stayOrderItem, stayTap, stayUnit, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -18,8 +18,8 @@ import { offeredSlots, ordersOpen, tellHostChange, tellPartnerMoved, tellPartner
 import { newUnitCode } from './inStayPass'
 import { prepareRefund, sendRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
-import { transfersPesewas } from './transfers'
-import { bookingMoney } from '../../shared/utils/payments'
+import { receivedFor } from './transfers'
+import { settleStayOver } from './transferBack'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -77,7 +77,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   }
 }
 
-export interface TapIn { id: string, kind: StayTapKind, item?: string, line?: string, at: string }
+export interface TapIn { id: string, kind: StayTapKind, item?: string, line?: string, at: string, /** The guest's move of it the phone was showing, null for none (#724); left out by an app opened before that */ moved?: string | null }
 /** ok: counted (again, for one sent twice); too_late: it changed meanwhile, so the guest isn't shown it; gone: not this host's, or no longer there */
 export type TapResult = { id: string, result: 'ok' | 'too_late' | 'gone' }
 
@@ -96,12 +96,14 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
       const [had] = await tx.select({ org: stayTap.organizationId, result: stayTap.result }).from(stayTap).where(eq(stayTap.id, t.id)).limit(1)
       if (had) return { id: t.id, result: had.org !== organizationId ? 'gone' : had.result === 'applied' ? 'ok' : 'too_late' }
       if (t.item) {
+        // The booking first, as a guest's own change and the host's no take them, so the two never wait on each other
+        await tx.execute(sql`select b.id from booking b join stay_order_item i on i.booking_id = b.id where i.id = ${t.item}::uuid and i.organization_id = ${organizationId}::uuid for update of b`)
         const [i] = await tx.select().from(stayOrderItem).where(and(eq(stayOrderItem.id, t.item), eq(stayOrderItem.organizationId, organizationId))).for('update')
         if (!i) return { id: t.id, result: 'gone' }
         const [o] = await tx.select({ paidAt: stayOrder.paidAt, status: booking.status, onCreditAt: booking.onCreditAt }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
         const at = clampTap(t.at, o!.paidAt ?? now, now)
-        // Made before the guest moved it: about the old time, so it says nothing of the new one (#724)
-        const before = !!i.movedAt && Date.parse(t.at) < i.movedAt.getTime()
+        // Made looking at its old time, before the guest moved it: it says nothing of the new one (#724). By what the phone showed, since its clock can be wrong
+        const before = !!i.movedAt && (t.moved !== undefined ? t.moved !== i.movedAt.toISOString() : Date.parse(t.at) < i.movedAt.getTime())
         const r = ordersOpen(o!) && !before ? tapItem(i.status as ItemStatus, t.kind as ItemTap) : { status: i.status as ItemStatus, result: 'too_late' as const, moved: false }
         await tx.insert(stayTap).values({ id: t.id, organizationId, bookingId: i.bookingId, itemId: i.id, kind: t.kind, tappedAt: at, result: r.result, byUserId: userId })
         if (r.moved) await tx.update(stayOrderItem).set({ status: r.status, statusAt: at }).where(eq(stayOrderItem.id, i.id))
@@ -118,7 +120,7 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
   return out
 }
 
-interface TakenOff { code: string, amount: number, label: string, line: string, onCredit: boolean, /** On credit: the company has paid this much more than it now owes, to pay back by bank */ overPesewas: number, paid: boolean }
+interface TakenOff { code: string, amount: number, label: string, line: string, onCredit: boolean, /** On a company's credit, and all it now owes is in */ paid: boolean }
 /**
  * Takes one thing off a booking, under the booking's lock and its own (D312,
  * #724): its line is declined, its place goes back, and the booking's total
@@ -141,7 +143,7 @@ async function takeOff(tx: Tx, b: typeof booking.$inferSelect, i: typeof stayOrd
   const paid = onCredit && b.status !== 'paid' && got >= total
   await tx.update(booking).set({ totalPesewas: total, ...(onCredit ? {} : { inStayPesewas: b.inStayPesewas - i.amountPesewas }), ...(paid ? { status: 'paid' as const } : {}) }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
-  return { code: b.code, amount: i.amountPesewas, label: i.label, line: i.bookingLineId!, onCredit, overPesewas: Math.max(0, Math.min(got - total, i.amountPesewas)), paid }
+  return { code: b.code, amount: i.amountPesewas, label: i.label, line: i.bookingLineId!, onCredit, paid }
 }
 
 /** An item's booked places go back to their slots */
@@ -153,17 +155,10 @@ async function releaseItem(tx: Tx, itemId: string) {
   }
 }
 
-/** What a booking has in, by Paystack and by bank, less what went or is going back */
-async function receivedFor(tx: Tx, bookingId: string): Promise<number> {
-  const [pays, refs] = [await tx.select().from(payment).where(eq(payment.bookingId, bookingId)), await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))]
-  const m = bookingMoney(pays, refs)
-  return m.netPesewas - m.refundPendingPesewas + await transfersPesewas(tx, bookingId)
-}
-
 /** After something came off a company's bill: the booking's history, and what 82Brands must pay back by bank, if the company had paid for it */
-async function afterCredit(itemId: string, t: TakenOff, userId?: string) {
+async function afterCredit(t: TakenOff, userId?: string) {
   if (t.paid) await logAuditEvent({ userId, category: 'booking', action: 'booking.paid', targetType: 'booking', targetId: t.code, details: JSON.stringify({ from: 'confirmed', by: 'in-stay item taken off' }) })
-  if (t.overPesewas) await raiseAttention({ kind: 'refund_not_started', key: `in_stay_credit_over:${itemId}`, bookingCode: t.code, amountPesewas: t.overPesewas, detail: `"${t.label}" came off this stay after the company had paid its bill, so ${cedis(t.overPesewas)} is to be paid back to the company by bank, or kept towards its next booking if it agrees.` })
+  await settleStayOver(t.code)
 }
 
 /**
@@ -190,7 +185,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
   await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.in_stay_refused', targetType: 'booking', targetId: done.code, details: JSON.stringify({ item: itemId, product: done.label, reason, amountPesewas: done.amount }) })
   await tellPartnerRefused(done.line, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   if (done.onCredit) {
-    await afterCredit(itemId, done, by.userId)
+    await afterCredit(done, by.userId)
     return { code: done.code, amountPesewas: done.amount, refund: 'none' as const }
   }
   if (by.mayRefund) {
@@ -240,15 +235,27 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
   }
   catch (err) {
     const status = (err as { statusCode?: number }).statusCode
-    if (!(err instanceof BookingError) && !(status && status >= 400 && status < 500)) {
+    // Onto a gift card it is our own ledger, once per refund: tried again now, then left for a person
+    if (claimed.prepared.giftCardId) {
+      try {
+        await sendRefund(claimed.prepared, { reason: claimed.reason, userId: by.userId })
+      }
+      catch {
+        await raiseAttention({ kind: 'refund_not_started', key: `in_stay_unclear:${claimed.prepared.refundId}`, bookingCode: claimed.code, reference: claimed.prepared.reference, amountPesewas: claimed.prepared.amount, detail: 'This refund for an in-stay order couldn\'t be put back on the gift card that paid it. Check the card\'s history, then correct its balance if it isn\'t there.' })
+        throw new BookingError(502, 'It couldn\'t be put back on the gift card just now. 82Brands is checking; don\'t send it again.')
+      }
+    }
+    else if (!(err instanceof BookingError) && !(status && status >= 400 && status < 500)) {
       // No clear answer: Paystack may have sent it. Kept as on its way, and a person checks before anyone sends it again
       await db.update(paymentRefund).set({ status: 'pending' }).where(eq(paymentRefund.id, claimed.prepared.refundId))
       await raiseAttention({ kind: 'refund_not_started', key: `in_stay_unclear:${claimed.prepared.refundId}`, bookingCode: claimed.code, reference: claimed.prepared.reference, amountPesewas: claimed.prepared.amount, detail: 'Paystack gave no clear answer to this refund for an in-stay order. Look for it in Paystack before sending it again.' })
       throw new BookingError(502, 'Paystack didn\'t answer clearly, so it may have gone. 82Brands is checking; don\'t send it again.')
     }
-    // Paystack refused: owed again, so it can be sent once that is sorted out
-    await db.update(stayOrderItem).set({ refundId: null }).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.refundId, claimed.prepared.refundId)))
-    throw err
+    else {
+      // Paystack refused: owed again, so it can be sent once that is sorted out
+      await db.update(stayOrderItem).set({ refundId: null }).where(and(eq(stayOrderItem.id, itemId), eq(stayOrderItem.refundId, claimed.prepared.refundId)))
+      throw err
+    }
   }
   await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId ?? null }).where(and(eq(moneyAttention.dedupeKey, `in_stay_cant:${itemId}`), eq(moneyAttention.status, 'open')))
   return { code: claimed.code, amountPesewas: claimed.prepared.amount }
@@ -293,7 +300,7 @@ export async function guestCancel(stay: Stay, unitId: string, itemId: string, no
   await tellHostChange(itemId, 'cancelled', now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   await tellPartnerRefused(off.line, now, true).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
   if (off.onCredit) {
-    await afterCredit(itemId, off)
+    await afterCredit(off)
     return { refund: 'none', amountPesewas: off.amount }
   }
   try {

@@ -42,6 +42,8 @@ import { queueReceipt } from './receipts'
 import { queueVerify } from './paymentJobs'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { BookingError } from './submitBooking'
+import { settleStayOver } from './transferBack'
+import { receivedFor } from './transfers'
 
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -189,6 +191,8 @@ export async function stayMenu(unit: Unit, stay: Stay, now = new Date()) {
     unit: unit.label, host: unit.hostName, firstName: stay.b.contactName.split(' ')[0] ?? '', guests: stay.b.guests, today: today(now), until: stay.until, theme: stay.b.themeSlug,
     cant: cantOrder(stay.b) ?? (stay.b.onCreditAt && !rules.creditMaxPesewas ? 'Your company is paying for this stay, so ask a person to add something.' : null),
     /** A company pays for this stay on credit (#723): orders go on its bill, up to this much more */
+    /** Whether guests change their own orders here now (#724, D338) */
+    guestChanges: rules.guestChanges === 'on',
     onCompany: stay.b.onCreditAt ? { roomPesewas: await creditRoom(db, stay.b.id, rules.creditMaxPesewas) } : null,
     /** A gift card can pay for an order (#724): while cards are sold, or any still holds money */
     giftCards: !stay.b.onCreditAt && await cardsInUse(db),
@@ -324,11 +328,14 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
     if (!onCredit) return { id: o!.id, created: true, onCredit, reopened: false, code: b!.code, amount: total }
     await joinBooking(tx, b!, o!, { paidAt: now, appliedId: o!.id, onCredit })
     // Paid by bank already: the company owes something again, so the booking is no longer paid
-    if (b!.status === 'paid') await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, b!.id))
-    return { id: o!.id, created: true, onCredit, reopened: b!.status === 'paid', code: b!.code, amount: total }
+    // …unless it had paid for something that came off since, which covers this
+    const reopened = b!.status === 'paid' && await receivedFor(tx, b!.id) < b!.totalPesewas! + total
+    if (reopened) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, b!.id))
+    return { id: o!.id, created: true, onCredit, reopened, code: b!.code, amount: total }
   })
   if (placed.onCredit && placed.created) {
     await logAuditEvent({ category: 'booking', action: 'booking.in_stay_on_credit', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ order: placed.id, amountPesewas: placed.amount }) })
+    await settleStayOver(placed.code)
     if (placed.reopened) await logAuditEvent({ category: 'booking', action: 'booking.confirmed', targetType: 'booking', targetId: placed.code, details: JSON.stringify({ from: 'paid', by: 'in-stay order on credit' }) })
     await tellHostOrders(now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   }
@@ -403,7 +410,7 @@ export async function startOrderCheckout(unit: Unit, stay: Stay, orderId: string
     const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
     const at = new Date(now).getTime()
     if (o.status === 'paid') throw new BookingError(409, 'This order is paid.')
-    if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.')
+    if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.', { ended: true })
     // Nothing is ever paid by the guest on a company's credit (#723)
     if (cantOrder(b!) || b!.onCreditAt) throw new BookingError(409, cantOrder(b!) ?? 'Your company is paying for this stay now. Order it again to put it on its bill.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, 1))).limit(1)
@@ -443,7 +450,7 @@ export async function payOrderWithGiftCard(unit: Unit, stay: Stay, orderId: stri
     const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
     const at = new Date(now)
     if (o.status === 'paid') throw new BookingError(409, 'This order is paid.')
-    if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at.getTime()) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.')
+    if (o.status !== 'awaiting_payment' || o.holdUntil.getTime() <= at.getTime()) throw new BookingError(409, 'The time to pay ran out, so this order was let go. Nothing was paid. Order it again.', { ended: true })
     if (cantOrder(b!) || b!.onCreditAt) throw new BookingError(409, cantOrder(b!) ?? 'Your company is paying for this stay now. Order it again to put it on its bill.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, 1))).limit(1)
     if (!payer) throw new BookingError(404, 'Payer not found')

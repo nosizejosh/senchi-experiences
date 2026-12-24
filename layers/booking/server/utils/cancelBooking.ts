@@ -1,4 +1,4 @@
-import { and, asc, eq, like, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, like, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -141,7 +141,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
     // Refused in-stay items' money is in this refund (#66, D312): nobody is asked to send it again
-    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), like(moneyAttention.dedupeKey, 'in_stay_cant:%')))
+    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%'))))
     // What weather changes still owed back goes with these refunds (#642)
     if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []
