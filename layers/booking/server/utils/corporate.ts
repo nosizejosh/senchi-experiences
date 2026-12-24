@@ -57,7 +57,12 @@ async function productCosts(orgId: string, ids: string[] | null) {
       case when p.supplier_organization_id = p.organization_id then 0
         when coalesce(pa.rate_basis, 'net_rate') = 'commission'
           then p.guest_price_pesewas - round(p.guest_price_pesewas * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
-        else p.net_rate_pesewas end as partner_pesewas
+        else p.net_rate_pesewas end as partner_pesewas,
+      -- A card's price is for any night (#209, D280), so a stay's floor covers its dearest night's partner rate
+      case when p.supplier_organization_id = p.organization_id then 0
+        when coalesce(pa.rate_basis, 'net_rate') = 'commission'
+          then greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) - round(greatest(p.weekend_guest_price_pesewas, p.peak_guest_price_pesewas) * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
+        else greatest(p.weekend_rate_pesewas, p.peak_rate_pesewas) end as dearest_pesewas
     from product p left join partnership pa on pa.id = p.partnership_id
     where p.organization_id = ${orgId}::uuid ${ids ? sql`and p.id in ${ids.length ? sql`(${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})` : sql`(null)`}` : sql`and p.status <> 'unpublished'`}
     order by p.name`)
@@ -66,7 +71,7 @@ async function productCosts(orgId: string, ids: string[] | null) {
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   return (r.rows as Array<Record<string, unknown>>).map((x) => {
     // A partner's product with no rate yet (a draft the quote path prices by hand) has no floor until it has one
-    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax), fee }
+    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Math.max(Number(x.partner_pesewas), Number(x.dearest_pesewas ?? 0)), taxes: taxesFor(String(x.kind), tax), fee }
     return { id: String(x.id), slug: String(x.slug), name: String(x.name), kind: String(x.kind), priceBasis: String(x.price_basis), status: String(x.status), guestPricePesewas: x.guest_price_pesewas == null ? null : Number(x.guest_price_pesewas), floor, floorPesewas: floor ? floorPrice(floor) : null }
   })
 }

@@ -43,6 +43,8 @@ interface Candidate {
   onDate: string
   units: number
   unitNetPesewas: number | null
+  /** The line's total when a stay's nights have different rates (#209) */
+  netPesewas: number | null
   rateFromToday: boolean
   cancelledOn: string | null
   partnerTerms: PartnerTier[] | null
@@ -59,7 +61,7 @@ interface Candidate {
 async function candidates(orgId: string | null, upTo: string): Promise<Candidate[]> {
   const r = await getAdminDB().execute(sql`
     select l.id as line_id, l.organization_id, l.supplier_organization_id as partner_id, b.code, l.label, l.on_date::text as on_date,
-      coalesce(l.units, 0) as units, l.unit_net_pesewas, l.partner_terms,
+      coalesce(l.units, 0) as units, l.unit_net_pesewas, l.net_pesewas, l.partner_terms,
       case when b.status = 'cancelled' or l.swapped_at is not null then 'late_cancel' else 'delivered' end as kind,
       to_char(coalesce(l.swapped_at, b.cancelled_at) at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on,
       case when coalesce(pa.rate_basis, 'net_rate') = 'commission'
@@ -97,6 +99,7 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
       onDate: String(x.on_date),
       units: Number(x.units),
       unitNetPesewas: own ?? today,
+      netPesewas: x.net_pesewas == null ? null : Number(x.net_pesewas),
       rateFromToday: own == null && today != null,
       cancelledOn: x.cancelled_on ? String(x.cancelled_on) : null,
       partnerTerms: (x.partner_terms ?? x.today_terms ?? null) as PartnerTier[] | null

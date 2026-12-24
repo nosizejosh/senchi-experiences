@@ -37,6 +37,8 @@ export interface PartnerStop {
   units: number | null
   unitLabel: string | null
   unitNetPesewas: number | null
+  /** A stay's nights are paid at different rates (#209): the unit rate is their average */
+  ratesVary: boolean
   toPartnerPesewas: number | null
   bookingMode: string
   asked: boolean
@@ -51,12 +53,12 @@ export interface PartnerStop {
 
 interface StopRow {
   id: string, code: string, host: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null
-  unit_net_pesewas: number | null, booking_mode: string, asked: boolean, status: string, decline_reason: string | null
+  unit_net_pesewas: number | null, net_pesewas: number | null, booking_mode: string, asked: boolean, status: string, decline_reason: string | null
   partner_due_at: string | Date | null, answered_at: string | Date | null, booking_status: string, cancel_reason: string | null, surprise: boolean
   arrival: LineArrival | null
 }
 interface AskRow {
-  id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
+  id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null, net_pesewas: number | null
   partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
 }
 
@@ -71,7 +73,7 @@ const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00
  */
 export async function partnerStops(partnerId: string, w: { from?: string, to?: string, order?: 'asc' | 'desc', limit?: number, askedOnly?: boolean } = {}): Promise<PartnerStop[]> {
   const rows = (await getAdminDB().execute(sql`
-    select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas,
+    select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.net_pesewas,
       l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason, l.arrival,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l
@@ -101,7 +103,8 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
       units: r.units,
       unitLabel: r.unit_label,
       unitNetPesewas: r.unit_net_pesewas,
-      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas),
+      ratesVary: r.net_pesewas != null,
+      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas, r.net_pesewas),
       bookingMode: r.booking_mode,
       asked: r.asked,
       partnerDueAt: r.partner_due_at ? new Date(r.partner_due_at).toISOString() : null,
@@ -258,7 +261,7 @@ export async function partnerLine(partnerId: string, lineId: string) {
 export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
+    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.net_pesewas, l.partner_due_at, l.product_slug,
       b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
     from booking_line l
     join booking b on b.id = l.booking_id
@@ -280,7 +283,7 @@ export async function notifyPartnerAsks(now = new Date()) {
       startTime: r.start_time ?? '',
       units: r.units,
       unitLabel: r.unit_label,
-      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas),
+      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas, r.net_pesewas),
       dueAt: r.partner_due_at,
       // To answer works for every partner, and is the right page when the partner is a host too (D169)
       link: `${s.base}/admin/${r.partner_slug}/partner`,

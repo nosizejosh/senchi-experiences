@@ -85,7 +85,7 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
       const mine = lines.filter(l => l.productSlug === product).sort((x, y) => x.sortOrder - y.sortOrder)
       const parts = shareAmount(amount, mine.map(l => l.units))
       for (const [i, l] of mine.entries()) {
-        await tx.update(bookingLine).set({ amountPesewas: parts[i]!, unitPricePesewas: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
+        await tx.update(bookingLine).set({ amountPesewas: parts[i]!, unitPricePesewas: null, nightRates: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
       }
     }
     await tx.update(booking).set({
@@ -133,7 +133,7 @@ async function changeStops(tx: Tx, b: typeof booking.$inferSelect, all: Array<ty
   if (goneLines.length) {
     const held = await tx.select({ id: hold.id }).from(hold).where(inArray(hold.bookingLineId, goneLines.map(l => l.id))).limit(1)
     if (held.length) throw new BookingError(409, 'That stop holds a place, so it can\'t be taken off here.')
-    await tx.update(bookingLine).set({ status: 'cancelled', amountPesewas: null, unitPricePesewas: null, asked: false, partnerDueAt: null })
+    await tx.update(bookingLine).set({ status: 'cancelled', amountPesewas: null, unitPricePesewas: null, nightRates: null, asked: false, partnerDueAt: null })
       .where(inArray(bookingLine.id, goneLines.map(l => l.id)))
   }
   // One line per stop: a stop taken off earlier and added back takes its old line again, so a slug never has two rows
