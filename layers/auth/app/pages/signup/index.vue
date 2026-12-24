@@ -34,7 +34,8 @@ const baseUrlDisplay = computed(() => {
 
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
-  return localePath(redirect || '/')
+  // Their back office, where Home says what to do next; the guest site is no place to land after signing up (#68)
+  return localePath(redirect || '/admin')
 })
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -239,8 +240,10 @@ async function onSubmit(event: any) {
     email: event.data.email,
     password: event.data.password,
     companyName: event.data.companyName,
-    companySlug: event.data.companySlug
-  })
+    companySlug: event.data.companySlug,
+    // Where the link in the email lands: it signs them in
+    callbackURL: redirectTo.value
+  } as Parameters<typeof auth.signUp.email>[0])
   
   if (error) {
     const code = (error as any)?.code ?? (error as any)?.data?.code

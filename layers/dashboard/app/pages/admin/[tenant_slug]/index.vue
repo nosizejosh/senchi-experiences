@@ -89,6 +89,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
     <template #body>
       <template v-if="isHost">
         <UAlert v-if="figuresError" color="error" variant="subtle" title="Could not load the figures" :description="figuresError.statusMessage || figuresError.message" />
+        <HomeFirstSteps v-if="profile?.application" :slug="String(tenantSlug)" />
         <HomeStats v-if="figures" :figures="figures" />
         <HostTodayLists />
         <HostChecksDue />

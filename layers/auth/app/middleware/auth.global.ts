@@ -117,9 +117,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (orgSlug) {
       return navigateTo(localePath(`/admin/${orgSlug}`))
     }
-    // Signed in with no organisation (Google, or a sign-up whose business wasn't made): name the business, while sign-up is open (#68)
-    const signup = await $fetch<{ tenantSignup: boolean }>('/api/platform/signup').catch(() => null)
-    if (signup?.tenantSignup) return navigateTo(localePath('/signup/business'))
   }
 
   // Validate tenant routes - ensure user has access to the org slug in the URL.

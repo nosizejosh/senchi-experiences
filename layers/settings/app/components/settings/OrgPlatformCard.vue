@@ -60,7 +60,7 @@ async function askToHost() {
         <span class="text-muted">Joined as</span> <strong>{{ kindLabel[profile.joinedAs] || profile.joinedAs }}</strong>
         on {{ fmt(profile.joinedAt) }}, {{ viaLabel[profile.joinedVia] || profile.joinedVia }}.
       </p>
-      <p v-if="profile.hostSince && profile.joinedAs !== 'host'">
+      <p v-if="profile.hostSince && (profile.joinedAs !== 'host' || profile.joinedVia === 'self_signup')">
         <span class="text-muted">Host since</span> {{ fmt(profile.hostSince) }}.
       </p>
       <p v-if="profile.partnerSince && profile.joinedAs !== 'partner'">

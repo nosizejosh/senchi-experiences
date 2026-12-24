@@ -4,6 +4,7 @@ definePageMeta({ auth: { only: 'user' }, layout: false })
 useHead({ title: 'Name your business' })
 
 const auth = useAuth()
+if (!auth.loggedIn.value) await navigateTo('/signin?redirect=/signup/business')
 const { data: signup } = await useFetch<{ tenantSignup: boolean }>('/api/platform/signup')
 const name = ref('')
 const address = ref('')
