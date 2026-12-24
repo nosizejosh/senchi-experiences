@@ -102,7 +102,17 @@ export const COVERED = [
   'org/files/[id].delete.ts',
   'org/application/index.get.ts',
   'org/application/index.put.ts',
-  'org/application/submit.post.ts'
+  'org/application/submit.post.ts',
+  // Partners' listings (#138)
+  'partner/[slug]/listings/index.get.ts',
+  'partner/[slug]/listings/index.post.ts',
+  'partner/[slug]/listings/[id].get.ts',
+  'partner/[slug]/listings/[id].put.ts',
+  'partner/[slug]/listings/[id].delete.ts',
+  'partner/[slug]/listings/[id]/submit.post.ts',
+  'partner/[slug]/listings/[id]/withdraw.post.ts',
+  'host/[slug]/listings/index.get.ts',
+  'host/[slug]/listings/[id].post.ts'
 ]
 
 /**

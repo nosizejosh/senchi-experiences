@@ -371,6 +371,28 @@ try {
   for (const [m, path] of [['GET', `${pBase}/photo-sets`], ['GET', `${pBase}/photo-sets/${made.lineId}`], ['POST', `${pBase}/photo-sets/${made.lineId}/items`], ['GET', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`], ['DELETE', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`]]) {
     r = await b.call(m, path, m === 'POST' ? {} : undefined); check(r.status === 403, `${m} ${path.replace(pBase, 'Senchi\'s partner')} as host B's owner → 403 (got ${r.status})`)
   }
+  // Its listings (#138, D292), under its own address and, once host B is a partner too, under host B's; and the host's side
+  const listingId = randomUUID()
+  const emptyListing = { name: 'Taken over', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '', durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, photos: [], days: [], times: [], places: null }
+  await q(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, now())`, [listingId, senchi.id, sPartner, sDeal.id, JSON.stringify({ ...emptyListing, name: `XT listing ${suffix}` })])
+  const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`]]
+  for (const [m, path, body] of listingCalls(pBase)) {
+    r = await b.call(m, path, body); check(r.status === 403 && !r.text.includes('XT listing'), `${m} ${path.replace(pBase, 'Senchi\'s partner').replace(listingId, ':id')} as host B's owner → 403 (got ${r.status})`)
+  }
+  await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
+  for (const [m, path, body] of listingCalls(`/api/partner/${bSlug}`)) {
+    r = await b.call(m, path, body); const list = m === 'GET' && path.endsWith('/listings')
+    check(r.status === (list ? 200 : 404) && !r.text.includes('XT listing'), `${m} it under host B's own partner address → ${list ? 'none of it' : '404'} (${path.replace(listingId, ':id').split('/').slice(4).join('/')}, got ${r.status})`)
+  }
+  await q(`UPDATE organization SET is_partner = false WHERE id = $1`, [made.orgId])
+  r = await b.call('GET', '/api/host/senchi/listings'); check(r.status === 403 && !r.text.includes('XT listing'), `read what partners sent Senchi → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/listings`); check(r.status === 200 && !r.text.includes('XT listing'), `host B's own list holds none of it (got ${r.status})`)
+  for (const p of ['/api/host/senchi', base]) {
+    r = await b.call('POST', `${p}/listings/${listingId}`, { action: 'decline', readAt: new Date().toISOString(), note: 'Taken over by host B' }); check(r.status === (p === base ? 404 : 403), `answer it ${p === base ? 'under host B\'s own address → 404' : 'as Senchi → 403'} (got ${r.status})`)
+  }
+  check((await one(`SELECT status FROM partner_listing WHERE id = $1`, [listingId])).status === 'submitted', `Senchi's partner's listing is as it was`)
+  await q(`DELETE FROM partner_listing WHERE id = $1`, [listingId])
+
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
   await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
@@ -405,7 +427,7 @@ try {
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
   // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
-  const noFields = { businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
+  const noFields = { kind: 'host', businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
   r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)
   r = await b.call('PUT', '/api/org/application', { slug: 'senchi', ...noFields }); check(r.status === 403, `PUT Senchi's application → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/application/submit', { slug: 'senchi', declare: true }); check(r.status === 403, `send Senchi's application → 403 (got ${r.status})`)

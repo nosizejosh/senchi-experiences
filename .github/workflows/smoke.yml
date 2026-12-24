@@ -1296,6 +1296,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/host-signup-check.mjs http://localhost:3000
 
+      - name: Guides, cooks and makers write their own experiences (#138, D292)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== guides, cooks and makers: applying, writing, the host's answer, a booking and the payout"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
+
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
         if: matrix.group == 'admin'
         run: |

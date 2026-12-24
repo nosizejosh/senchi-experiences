@@ -19,22 +19,17 @@
  * NUXT_SUPER_ADMIN_INITIAL_PASSWORD, Chrome (CHROME_PATH) and the catalogue seeds. SERVER_LOG adds
  * its server's log to a file. Removes what it made. Refuses NODE_ENV=production.
  */
-import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { openSync } from 'node:fs'
 import pg from 'pg'
-import { AxeBuilder } from '@axe-core/playwright'
-import { chromium } from 'playwright-core'
 import { checker, person as call } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { signupServer } from './lib/signup-server.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
   process.exit(2)
 }
 const MAIN = process.argv[2] ?? 'http://localhost:3000'
-const PORT = process.env.SIGNUP_CHECK_PORT ?? '3018'
-const H = `http://localhost:${PORT}`
 requireFreshBuild(MAIN)
 const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
 if (!url || !adminEmails || !adminPassword) {
@@ -42,19 +37,13 @@ if (!url || !adminEmails || !adminPassword) {
   process.exit(2)
 }
 const { check, failures } = checker()
-const log = process.env.SERVER_LOG ? openSync(process.env.SERVER_LOG, 'a') : 'ignore'
-const server = spawn(process.execPath, ['.output/server/index.mjs'], { env: { ...process.env, NODE_ENV: 'production', PORT, NUXT_TENANT_SIGNUP_ENABLED: 'true' }, stdio: ['ignore', log, log === 'ignore' ? 'inherit' : log] })
-const exited = new Promise(resolve => server.once('exit', resolve))
+const server = await signupServer({ main: MAIN, port: process.env.SIGNUP_CHECK_PORT ?? '3018' })
+const { person } = server
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 const q = (text, values) => db.query(text, values).then(r => r.rows)
 const one = (text, values) => q(text, values).then(r => r[0])
-// Better-Auth trusts the app's own address: requests name it as their origin
-const person = () => {
-  const p = call(H)
-  return (m, path, body, ip) => p(m, path, body, ip, { origin: MAIN })
-}
 const suffix = randomUUID().slice(0, 6)
 const slug = k => `test-signup-${k}-${suffix}`
 const email = k => `signup-${k}-${suffix}@example.com`
@@ -65,43 +54,17 @@ let adminId = null
 let hadTwoFactor = null
 let fileId = null
 let ip = 0
-const full = { businessType: 'registered', registrationNumber: 'BN123456', about: 'Guided walks to the hills above the river for groups of up to eight, with lunch.', area: 'Atimpoku, Eastern Region', contactName: CONTACT, contactPhone: PHONE, licence: 'applied', licenceFileId: null }
+const full = { kind: 'host', businessType: 'registered', registrationNumber: 'BN123456', about: 'Guided walks to the hills above the river for groups of up to eight, with lunch.', area: 'Atimpoku, Eastern Region', contactName: CONTACT, contactPhone: PHONE, licence: 'applied', licenceFileId: null }
 const signUp = (who, k, s = slug(k)) => who('POST', '/api/auth/sign-up/email', { name: `Signup ${k} person`, email: email(k), password, companyName: `Signup check ${k} ${suffix}`, companySlug: s }, `10.90.0.${++ip}`)
 const signIn = (who, k) => who('POST', '/api/auth/sign-in/email', { email: email(k), password }, `10.91.0.${++ip}`)
 const orgOf = k => one(`SELECT * FROM organization WHERE slug = $1`, [slug(k)])
 const appOf = async k => one(`SELECT * FROM org_application WHERE organization_id = $1`, [(await orgOf(k)).id])
 const checks = { identity: true, licence: true, agreement: true }
 
-/** Opens each page at both widths, as `k`'s owner when given, and checks its words, its width and axe */
-async function look(pages, k) {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
-  for (const width of [390, 1280]) {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
-    if (k) await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: email(k), password }, headers: { 'origin': MAIN, 'x-real-ip': `10.92.0.${++ip}` } })
-    for (const [path, words, name] of pages) {
-      const page = await ctx.newPage()
-      await page.goto(H + path, { waitUntil: 'networkidle' })
-      // Reachable, not only present: a card squeezed to nothing still holds its words, but they can't be hit
-      const seen = await page.getByText(words).first().click({ trial: true, timeout: 10_000 }).then(() => true, () => false)
-      await page.mouse.move(0, 0)
-      await page.waitForTimeout(400)
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true })
-      check(seen && wide <= 0 && !violations.length, `${width}px ${path.replace(suffix, '…')}${seen ? '' : ` (no "${words}", on ${new URL(page.url()).pathname})`}${wide > 0 ? ` (${wide}px too wide)` : ''}${violations.length ? ` (${violations.map(v => `${v.id}: ${v.nodes[0].target.join(' ')}`).join(', ')})` : ''}`)
-      await page.close()
-    }
-    await ctx.close()
-  }
-  await browser.close()
-}
+const look = (pages, k) => server.look(pages, { check, hide: suffix, ip: () => `10.92.0.${++ip}`, as: k ? { email: email(k), password } : null })
 
 try {
-  for (let i = 0; i < 60; i++) {
-    try { if ((await fetch(`${H}/api/health`)).ok) break }
-    catch { /* starting */ }
-    await new Promise(r => setTimeout(r, 500))
-  }
+  await server.up()
   const admin = person()
   const adminEmail = adminEmails.split(',')[0].trim()
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
@@ -170,7 +133,7 @@ try {
   await q(`INSERT INTO file (id, original_name, file_name, mime_type, file_type, size, path, storage_provider, organization_id) VALUES ($1, 'senchi-licence.pdf', 'x.pdf', 'application/pdf', 'document', 1, 'x', 'local', $2)`, [fileId, senchi])
   r = await owner('PUT', '/api/org/application', { slug: slug('a'), ...full, licence: 'have', licenceFileId: fileId })
   check(r.status === 400 && !(await appOf('a')).licence_file_id, `another organisation's file is refused (got ${r.status})`)
-  r = await owner('PUT', '/api/org/application', { slug: slug('a'), ...full, status: 'approved', kind: 'platform' })
+  r = await owner('PUT', '/api/org/application', { slug: slug('a'), ...full, status: 'approved', isHost: true })
   check(r.status === 200 && (await appOf('a')).status === 'draft', 'a status in the request is ignored')
   const member = person()
   await signUp(member, 'm')
@@ -271,9 +234,7 @@ finally {
   if (fileId) await q(`DELETE FROM file WHERE id = $1`, [fileId])
   if (adminId) await q(`UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1`, [adminId, hadTwoFactor])
   await db.end()
-  server.kill('SIGTERM')
-  await Promise.race([exited, new Promise(r => setTimeout(r, 15_000))])
-  if (server.exitCode === null) server.kill('SIGKILL')
+  await server.stop()
 }
 if (failures.length) {
   console.error(`\n${failures.length} host sign-up checks failed`)
