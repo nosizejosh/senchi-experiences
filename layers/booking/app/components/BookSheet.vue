@@ -278,7 +278,8 @@ async function submit() {
       localStorage.setItem('senchi:last-booking', JSON.stringify({ code: a.code, token: a.token }))
     }
     catch { /* the booking page's own link still works */ }
-    if (a.priceChanged) {
+    // Only a held booking has places and something to pay (#674): a request goes to its page, which says the host prices it
+    if (a.priceChanged && a.status === 'awaiting_payment') {
       state.value = 'changed'
       return
     }

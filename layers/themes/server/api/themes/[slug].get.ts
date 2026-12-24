@@ -3,12 +3,14 @@ import { theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { buildThemePage } from '../../utils/themePage'
 import { consentToken } from '../../utils/consentToken'
+import { groupSizeOf } from '../../../../catalogue/server/utils/planQuote'
 import { interestConsentSentence, PRIVACY_VERSION } from '../../../shared/utils/wording'
 
 /**
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
  * with everything its page needs: tokens, wording, FAQs, and the bundle's
  * stops with their partner and guest price where the product is published.
+ * `quoteAboveGuests` is its host's own group size (#674, D297).
  * Hidden or unknown themes are 404. Platform content only (D24, D27).
  * `consentToken` signs the "Tell me when" sentence this page shows and the
  * privacy notice's version (#493, D174), so a sign-up sent after the words
@@ -24,7 +26,7 @@ const themePage = defineCachedFunction(async (slug: string) => {
     .from(theme)
     .where(and(eq(theme.slug, slug), ne(theme.status, 'hidden')))
     .limit(1)
-  return row ? { ...await buildThemePage(row), sentence: interestConsentSentence(row) } : null
+  return row ? { ...await buildThemePage(row), quoteAboveGuests: await groupSizeOf((row.defaultBundle ?? []).map(i => i.product)), sentence: interestConsentSentence(row) } : null
 }, {
   name: 'theme-by-slug',
   maxAge: 300,

@@ -135,6 +135,14 @@ async function hostOfDay(wanted: string[], bySlug: Map<string, { organizationId:
   return hosts.size === 1 ? [...hosts][0]! : null
 }
 
+/** The largest group an occasion's host takes without pricing it first (#674), for its page's words: the host of its own stops, else the platform's */
+export async function groupSizeOf(slugs: string[]): Promise<number> {
+  const rows = slugs.length ? await getAdminDB().select({ slug: product.slug, organizationId: product.organizationId }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt)) : []
+  const bySlug = new Map<string, { organizationId: string }>()
+  for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
+  return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
+}
+
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)

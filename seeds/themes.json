@@ -344,7 +344,7 @@
       "status": "bookable",
       "order": 5,
       "tagline": "A family day by the lake for the graduate.",
-      "summary": "A graduation day-out for the family: return transfer from Accra, a Volta cruise and a celebratory riverside lunch. Groups above 10 are priced by quote.",
+      "summary": "A graduation day-out for the family: return transfer from Accra, a Volta cruise and a celebratory riverside lunch. Bigger groups are priced by quote.",
       "intro": "Bring the family together after the ceremony. The day runs like the Lake day-out, with a longer celebratory lunch and space for photos.",
       "booking": "instant",
       "groupSize": {
@@ -396,8 +396,8 @@
       "photoSet": "graduation",
       "faqs": [
         {
-          "q": "We're more than 10 people. Can we still come?",
-          "a": "Yes. Groups above 10 get a written quote, with a larger vehicle and lunch arranged for everyone."
+          "q": "We're a big group. Can we still come?",
+          "a": "Yes. A bigger group gets a written quote, with a larger vehicle and lunch arranged for everyone."
         },
         {
           "q": "Can we use the school's colours?",
@@ -418,7 +418,7 @@
       ],
       "seo": {
         "title": "Graduation day-out at the Volta for the family",
-        "description": "Celebrate a graduation by the Volta: transfer from Accra, island cruise and a riverside lunch. Groups above 10 by quote."
+        "description": "Celebrate a graduation by the Volta: transfer from Accra, island cruise and a riverside lunch. Bigger groups by quote."
       }
     },
     {

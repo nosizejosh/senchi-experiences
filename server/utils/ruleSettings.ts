@@ -114,4 +114,6 @@ export async function rulesHistory<T extends RuleValues>(g: RuleGroup<T>, limit 
     .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
     .where(eq(settingChange.key, rulesKey(g, host))).orderBy(desc(settingChange.createdAt)).limit(limit)
   return rows.map(r => ({ id: r.id, at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, changes: rulesDiff(g, rulesFrom(g, r.before), rulesFrom(g, r.after)) }))
+    // A change only to settings since moved to another group shows there (#674), not as an empty line here
+    .filter(r => r.changes.length > 0)
 }

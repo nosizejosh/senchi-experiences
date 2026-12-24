@@ -18,6 +18,8 @@ interface ThemePage {
   status: 'bookable' | 'interest'
   bookingMode: string | null
   groupSize: { min: number, max: number, aboveMaxBy?: string } | null
+  /** The host prices a bigger group first (#674) */
+  quoteAboveGuests?: number
   bundle: {
     product: string
     label: string

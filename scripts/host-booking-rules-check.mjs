@@ -189,6 +189,18 @@ try {
   }
   let text = await sheet(5, 'Ask to book')
   check(/Groups over 4 are priced by your host first, so this is a request: nothing is held or paid until you agree\. At the usual prices it comes to GH₵1,500/.test(text) && /Send my request/.test(text) && !/Hold my places|I hold your places|offer code/.test(text), 'the sheet for 5 says why, asks, and never offers to hold or pay')
+  // The price moved while the sheet was open: a request still holds nothing, so it never says it does
+  await page.route('**/api/bookings', x => x.request().method() === 'POST' ? x.fulfill({ status: 201, json: { code: 'SNCH-NOPAGE', token: 'x', status: 'requested', priceChanged: true, totalPesewas: 160_000, promo: null } }) : x.continue())
+  const open = page.locator('dialog[open]')
+  await open.locator('input[autocomplete="name"]').fill('Rules check')
+  await open.locator('input[type="tel"]').fill('024 000 0066')
+  await open.locator('input[type="checkbox"]').first().check()
+  await open.getByRole('button', { name: 'Send my request' }).click()
+  await page.waitForURL(/\/booking\/SNCH-NOPAGE/, { timeout: 8000 }).catch(() => {})
+  check(/\/booking\/SNCH-NOPAGE/.test(page.url()), `a request whose price changed goes to its page, never "Your places are held" (${page.url().slice(0, 80)})`)
+  await page.unroute('**/api/bookings')
+  const words = (await (await fetch(`${H}/lake-day-out`)).text()).match(/more than \d+ by quote/)?.[0]
+  check(words === 'more than 4 by quote', `the occasion's page says the host's own size (${words})`)
   text = await sheet(4, 'Book')
   check(/Hold my places and pay GH₵/.test(text) && !/priced by your host/.test(text), 'the sheet for 4 offers to hold and pay')
 

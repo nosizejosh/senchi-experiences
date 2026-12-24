@@ -28,7 +28,7 @@ export const HOST_BOOKING_RULES: RuleGroup<HostBookingRules> = {
   appliesTo: 'New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once.',
   hostOwned: true,
   fields: [
-    { key: 'quoteAboveGuests', kind: 'number', label: 'Groups larger than this ask for a quote', help: 'Nothing is held or paid until the host prices it. The Book screen and AI assistants say this number.', unit: 'count', min: 2, max: 100 },
+    { key: 'quoteAboveGuests', kind: 'number', label: 'Groups larger than this ask for a quote', help: 'Nothing is held or paid until the host prices it. The Book screen, occasion pages and AI assistants say this number. An occasion\'s own largest group (System → Themes) still limits the planner.', unit: 'count', min: 2, max: 100 },
     { key: 'quoteLateHours', kind: 'number', label: 'A quote request shows as late after', help: 'Red on Today, and in the late email.', unit: 'hours', min: 1, max: 168 },
     { key: 'balanceAheadDays', kind: 'number', label: 'Balances show on Today this long before they fall due', unit: 'days', min: 1, max: 30 }
   ],
