@@ -484,15 +484,15 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
  * card paid: with more than one rate the line has a total, and the unit rate
  * is its average, for show.
  */
-export function partnerSide(p: Parameters<typeof stayRatesOf>[0] & { weekendRatePesewas: number | null, peakRatePesewas: number | null, organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }, line: QuoteLine | undefined, nights: number) {
+export function partnerSide(p: Partial<Parameters<typeof stayRatesOf>[0]> & { weekendRatePesewas?: number | null, peakRatePesewas?: number | null, organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }, line?: QuoteLine, nights = 1) {
   if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, netPesewas: null, partnerTerms: null }
   const unitAt = (netRatePesewas: number | null, guestPricePesewas: number | null) => partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas, guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission })
   const weekday = unitAt(p.netRatePesewas, p.guestPricePesewas)
   const stayNights = line ? Math.max(1, nights - line.day) : 0
   const paid = line && p.priceBasis === 'night'
     ? nightsNet(
-        { weekday, weekend: unitAt(p.weekendRatePesewas, p.weekendGuestPricePesewas), peak: unitAt(p.peakRatePesewas, p.peakGuestPricePesewas) },
-        stayRatesOf(p),
+        { weekday, weekend: unitAt(p.weekendRatePesewas ?? null, p.weekendGuestPricePesewas ?? null), peak: unitAt(p.peakRatePesewas ?? null, p.peakGuestPricePesewas ?? null) },
+        stayRatesOf({ priceBasis: p.priceBasis ?? null, weekendNights: p.weekendNights ?? null, weekendGuestPricePesewas: p.weekendGuestPricePesewas ?? null, peakGuestPricePesewas: p.peakGuestPricePesewas ?? null, peakDates: p.peakDates ?? null, peakMinNights: p.peakMinNights ?? null }),
         Array.from({ length: stayNights }, (_, n) => addDaysIso(line.date, n)),
         line.units == null ? null : line.units / stayNights
       )
