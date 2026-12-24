@@ -927,11 +927,13 @@ Run P5 and P6 first, the same day. Home's card **From AI assistants** sits under
 
 Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put every setting back to its default at the end (T8): the other sections expect 15 minutes, 3 bookings, groups above 10 and 18 months.
 
+The group size and Today's two numbers are a card of their own since #674: back office, section O.
+
 ### T1. The page and its defaults · 3 min · sysadmin
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with eight settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **Groups larger than this ask for a quote** 10 (2 to 100); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days); **A quote request shows as late after** 24 hours (1 hour to 168 hours); **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with five settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -965,7 +967,7 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 
 ### T6. A group above the new size asks for a quote · 4 min · sysadmin
 **Steps:**
-1. Set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
+1. In the **Group size and Today** card set **Groups larger than this ask for a quote** to 4 and save with a reason; wait 15 seconds.
 2. In card 6, book Lake day-out · W3 · 5 guests; then 4 guests.
 
 **Expected:** 5 guests: status requested, nothing held, **Quote it** shows. 4 guests: awaiting\_payment with its hold.
@@ -979,7 +981,7 @@ Worked out with `scripts/booking-rules-check.mjs` on the production build, 20 De
 **Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
 
 ### T8. Put the defaults back · 2 min · sysadmin
-**Steps:** In System → Bookings set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
+**Steps:** In System → Bookings, in both cards, set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
 
 **Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
 

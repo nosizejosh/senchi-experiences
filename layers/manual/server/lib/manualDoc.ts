@@ -16,11 +16,12 @@
 import { Marked } from 'marked'
 import { headingSlug, parseFeatureMap } from '../../../shared/shared/utils/featureMap'
 
-export const AUDIENCES = ['tester', 'host', 'partner', 'sys-admin', 'guest'] as const
+export const AUDIENCES = ['tester', 'host', 'partner', 'applicant', 'sys-admin', 'guest'] as const
 export type Audience = typeof AUDIENCES[number]
 /**
  * Who "everyone" means in a `<!-- for: everyone -->` tag: the people with an
- * account. Guests (#334, D183) read only pages written for them, on /help.
+ * account. Guests (#334, D183) read only pages written for them, on /help, and
+ * so does a business still applying to sell (#68): only pages that name it.
  */
 export const STAFF_AUDIENCES: Audience[] = ['tester', 'host', 'partner', 'sys-admin']
 

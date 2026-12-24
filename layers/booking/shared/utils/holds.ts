@@ -134,7 +134,7 @@ export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slo
 /**
  * Where a submitted booking starts (TRD booking states): `requested` when it
  * needs a quote first (the occasion books by quote, the group is larger than
- * `quoteAbove` (D5, D81; 10 by default, System → Bookings, #657), or a stop
+ * `quoteAbove` (D5, D81; 10 by default; the host's own, #674), or a stop
  * has no price yet), otherwise `awaiting_payment` with its holds.
  */
 export function startingStatus(quote: Pick<Quote, 'totalPesewas' | 'guests'>, themeBookingMode: string | null, quoteAbove: number): 'requested' | 'awaiting_payment' {

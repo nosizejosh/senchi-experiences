@@ -108,7 +108,7 @@ try {
 
   console.log('== on, and who runs the model')
   let r = await guest('GET', '/api/concierge/status')
-  check(r.status === 200 && r.json?.on === true && r.json.provider?.name === 'Anthropic' && Object.keys(r.json).sort().join() === 'on,provider', `status: on, Anthropic, nothing else (got ${r.status} ${r.text.slice(0, 120)})`)
+  check(r.status === 200 && r.json?.on === true && r.json.provider?.name === 'Anthropic' && Object.keys(r.json).sort().join() === 'keepDays,on,provider', `status: on, Anthropic, nothing else (got ${r.status} ${r.text.slice(0, 120)})`)
   r = await guest('GET', '/privacy')
   check(r.status === 200 && r.text.includes('id="concierge"') && r.text.includes('Anthropic'), 'the privacy notice names the provider in use')
 

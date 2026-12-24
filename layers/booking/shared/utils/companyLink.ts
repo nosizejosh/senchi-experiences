@@ -38,10 +38,14 @@ export function companyToken(): string | undefined {
   }
 }
 
+/** Said on `window` when the link is forgotten, so whatever shows the company's prices goes back to the usual ones (#641) */
+export const COMPANY_LINK_FORGOTTEN = 'company-link-forgotten'
+
 /** Forget the link on this phone (it ended, or the person stopped booking for the company) */
 export function forgetCompanyLink() {
   try {
     window.localStorage.removeItem(COMPANY_LINK_KEY)
   }
   catch { /* private mode */ }
+  window.dispatchEvent(new Event(COMPANY_LINK_FORGOTTEN))
 }

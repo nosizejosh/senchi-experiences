@@ -135,8 +135,8 @@ const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s
 
 export const findSenders = (files: { file: string, text: string }[]) =>
   files.filter(f => !SENDER_FILES.includes(f.file) && SENDER.test(f.text)).map(f => f.file)
-/** The only files that talk to a message provider: email (Resend), SMS (D102) and web push (D149); each goes through the outbox */
-export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts', 'server/utils/push.ts']
+/** The only files that talk to a message provider: email (Resend), SMS (D102), web push (D149) and WhatsApp (D299); each goes through the outbox */
+export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts', 'server/utils/push.ts', 'server/utils/whatsapp.ts']
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -153,7 +153,12 @@ describe('hard blocks in the code (D88)', () => {
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
     // Pushes ask the outbox inside the sender, like email and SMS (D149)
     expect(readFileSync(join(root, 'server/utils/push.ts'), 'utf8')).toMatch(/sendPush \([^\n]*\{\n {2}if \(!pushAllowed\(contact, env\)\) return \{ status: 'held'/)
-    expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
+    // WhatsApp: the outbox is asked before the one request that sends, and nothing else in the file posts a message (#43, D299)
+    const wa = readFileSync(join(root, 'server/utils/whatsapp.ts'), 'utf8')
+    expect(wa.match(/\/messages`/g)).toHaveLength(1)
+    const sender = wa.slice(wa.indexOf('export async function sendWhatsApp ('), wa.indexOf('/messages`'))
+    expect(sender).toMatch(/if \(!s\.on\) return \{ status: 'not_configured'[\s\S]*if \(heldRecipients\(messagePolicy\(env\), to\)\.length\) \{\n[^\n]*\n {4}return \{ status: 'held'/)
+    expect(findSenders([{ file: 'layers/messaging/server/utils/other.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
   })
 
   it('never hard-deletes guest data: bookings, payers, payments, refunds or sign-ups', () => {

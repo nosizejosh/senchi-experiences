@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PARTNER_TYPES } from '../../../../../shared/utils/partnerTypes'
 import { eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -15,8 +16,8 @@ import { D9_SCALE } from '~~/server/database/schema/organization'
 const body = z.object({
   name: z.string().trim().min(2).max(80),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Lowercase letters, numbers and dashes')
-    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking', 'privacy', 'help', 'near'].includes(s), 'That address is reserved'),
-  partnerType: z.enum(['cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other'])
+    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking', 'privacy', 'help', 'near', 'in', 'host'].includes(s), 'That address is reserved'),
+  partnerType: z.enum(PARTNER_TYPES)
 })
 
 export default defineEventHandler(async (event) => {

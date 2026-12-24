@@ -1,5 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
+const DAY_MS = 86_400_000
+
 /**
  * The guest's key to their booking (TRD T4: no guest accounts). Submit
  * returns a signed, expiring token; the booking page, status polling and
@@ -15,10 +17,15 @@ function key(): Buffer {
 
 const sign = (bookingId: string, exp: string) => createHmac('sha256', key()).update(`booking:${bookingId}:${exp}`).digest('base64url')
 
-/** Valid until 60 days after the trip's date, and at least 14 days from now */
-export function bookingToken(bookingId: string, tripDate: string, now = Date.now()): string {
-  const until = Math.max(Date.parse(`${tripDate}T23:59:59Z`) + 60 * 86_400_000, now + 14 * 86_400_000)
-  const exp = Math.floor(until / 1000).toString(36)
+/** Valid until the setting's days after the trip's date, and at least its fewest from now (60 and 14 by default, #664) */
+export interface LinkKeep { linkDays: number, linkMinDays: number }
+const linkEnds = (tripDate: string, keep: LinkKeep, now: number) => Math.max(Date.parse(`${tripDate}T23:59:59Z`) + keep.linkDays * DAY_MS, now + keep.linkMinDays * DAY_MS)
+
+/** The day a link that pays counts from: the due day on credit, which can come long after the trip (#687, D289), else the trip's */
+export const linkDay = (b: { onDate: string, creditDueOn?: string | null }) => b.creditDueOn && b.creditDueOn > b.onDate ? b.creditDueOn : b.onDate
+
+export function bookingToken(bookingId: string, tripDate: string, keep: LinkKeep, now = Date.now()): string {
+  const exp = Math.floor(linkEnds(tripDate, keep, now) / 1000).toString(36)
   return `${exp}.${sign(bookingId, exp)}`
 }
 
@@ -39,9 +46,8 @@ export function checkBookingToken(bookingId: string, token: string | undefined |
  */
 const signStatus = (bookingId: string, exp: string) => createHmac('sha256', key()).update(`booking-status:${bookingId}:${exp}`).digest('base64url')
 
-export function bookingStatusToken(bookingId: string, tripDate: string, now = Date.now()): string {
-  const until = Math.max(Date.parse(`${tripDate}T23:59:59Z`) + 60 * 86_400_000, now + 14 * 86_400_000)
-  const exp = Math.floor(until / 1000).toString(36)
+export function bookingStatusToken(bookingId: string, tripDate: string, keep: LinkKeep, now = Date.now()): string {
+  const exp = Math.floor(linkEnds(tripDate, keep, now) / 1000).toString(36)
   return `${exp}.${signStatus(bookingId, exp)}`
 }
 

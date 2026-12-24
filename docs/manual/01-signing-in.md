@@ -1,7 +1,7 @@
 ---
 title: Signing in, switching organisations, your password
 order: 1
-audience: [tester, host, partner]
+audience: [tester, host, partner, applicant]
 ---
 
 # Signing in, switching organisations, your password
@@ -15,7 +15,7 @@ Accounts are **by invitation** (D24). An organisation's owner or admin invites y
 3. Confirm your email from the verification email.
 4. You land on that organisation's Home.
 
-The public sign-up page says "Accounts on this platform are by invitation from 82Brands" unless self sign-up is switched on (see [Platform switches](04-platform-switches.md)).
+The public sign-up page says "Accounts on this platform are by invitation from 82Brands" unless self sign-up is switched on (see [Platform switches](04-platform-switches.md)). Then a business can make its own account and apply to sell: see [33 Signing up to sell](33-signing-up-to-sell.md).
 
 ## Signing in
 
@@ -62,9 +62,15 @@ Changing your password signs you out on every other device; this one stays signe
 
 Open it from the menu under your name → **Profile**. It shows the name and email you sign in with, whether the email is verified, when your account was made and, for 82Brands staff, the system admin badge. **This session** shows when this sign-in ends by itself, and the browser and network it came from: if you don't recognise them, change your password in Settings → Security, which signs you out everywhere else.
 
-When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. The Google address must be one that was invited.
+When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. Choose the Google account with the same email address you sign in with here; another address isn't linked, and the page says so. You come back to your profile, which then shows **Linked with Google**.
 
-Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet (#501): your initials show, or the photo from your Google account if you linked one.
+Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands.
+
+**Your photo** (#501): in **Settings → Profile**, **Add a photo** takes a JPEG, PNG or WebP of up to 10 MB. It is cropped to a square, made small and saved at once, and anything hidden in the file (such as where it was taken) is left out. The people in your organisations and 82Brands see it in the back office; guests never do. **Change photo** replaces it and **Remove** takes it off, and the old one is deleted; teammates stop seeing it the next time a page asks for it. With no photo your initials show, or the photo from your Google account if you linked one.
+
+## Light or dark
+
+The back office is light. For a dark one, open the menu under your name → **Appearance** → **Dark**. The choice stays on that browser, so set it again on another phone or laptop. The public site and the sign-in pages stay light.
 
 ## Closing your account
 

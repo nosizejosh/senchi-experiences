@@ -36,6 +36,12 @@
  *   a place (D182), or about 90 minutes when none has one; the day goes on
  *   once the last car is in. An arrival on a later day sits at its landing
  *   time on that day.
+ * - Airport drop-offs (#644, D298): each departure is its own stop at the
+ *   time its car leaves: the flight, less the partner's time at the airport
+ *   (System → Planner's when not set) and the drive from the day's last stop
+ *   with a place, else the stay. A departure on the trip's last day ends it
+ *   at the airport, in place of the drive home; a stop still running when the
+ *   last car of its day leaves says so. One with no time yet follows the day.
  *
  * Every time and length above is a setting in System → Planner (#661, D267,
  * D275), passed as `opts.rules` (and the road's, `opts.road`; the airport's
@@ -43,6 +49,7 @@
  * named here. A booking lays out with the rules it was made under.
  */
 import { START_PLACES, shownMinutes, travelMinutes, travelWords } from './nearYou'
+import { carToAirport } from './pickup'
 import { DAY_DEFAULTS, PICKUP_DEFAULTS, ROAD_DEFAULTS, type DayRules, type RoadRules } from './plannerDefaults'
 
 /** The planner's rules for a layout: System → Planner's, or a booking's own */
@@ -52,6 +59,8 @@ export interface LayoutOpts {
   road?: RoadRules
   /** Minutes from landing to the car leaving when the partner doesn't say */
   airportWait?: number
+  /** Minutes a drop-off gets to the airport before the flight when the partner doesn't say (#644) */
+  airportLead?: number
 }
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -70,7 +79,14 @@ export interface LayoutStop {
   /** Where it happens, for the drive from the airport (#540) */
   place?: { lat: number, lng: number } | null
   /** An airport pick-up's arrivals (#540, D262): each its own stop at its landing time ('' until set) */
-  arrivals?: Array<{ at: string, day?: number }>
+  arrivals?: Array<{ at: string, day?: number, /** a booked departure: when its car leaves, on `day` */ carAt?: string, /** and its flight is the next day's */ nextDay?: boolean }>
+  /** An airport drop-off (#644): its arrivals are departures, `at` when the flight leaves on its own day */
+  out?: boolean
+  /** A drop-off: the partner's minutes at the airport before the flight; System → Planner's when not said */
+  leadMinutes?: number | null
+  /** Set by the layout, from a booked departure */
+  carAt?: string
+  nextDay?: boolean
   /** Set by the layout: which arrival this stop is */
   arrival?: number
   /** An airport pick-up: the partner's minutes from landing to the car leaving (#540, D262); System → Planner's when not said */
@@ -88,8 +104,10 @@ export type LayoutItem =
     suggested?: string
     /** The day of the trip it's on (#201) */
     day: number
-    /** An airport pick-up's arrival, 0 first (#540) */
+    /** An airport pick-up's arrival, 0 first (#540), or a drop-off's departure (#644) */
     arrival?: number
+    /** A departure: it starts when the car leaves */
+    out?: true
   }
   | { type: 'travel', label: string, start: string, minutes: number }
   | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null, /** the day it's on */ day: number }
@@ -141,8 +159,35 @@ export function expandArrivals(input: LayoutStop[]): LayoutStop[] {
   return input.flatMap((s): LayoutStop | LayoutStop[] => {
     if (!s.arrivals?.length) return s
     const { arrivals, ...rest } = s
-    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day }))
+    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}) }))
   })
+}
+
+/**
+ * Minutes from where a day ends to the airport, as the guest reads them
+ * (#644): the day's last stop with a place (dinner closes it), else the stay,
+ * else about 90. The server works a booking's car out with this too.
+ */
+export function driveToAirport(stops: LayoutStop[], day: number, R: DayRules, road: RoadRules): number {
+  const typed = stops.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) }).filter(s => s.place && !s.out && s.kind !== 'transfer' && s.kind !== 'add_on')
+  const on = typed.filter(s => s.kind !== 'stay_night' && (s.day ?? 0) === day)
+  const last = on.filter(s => s.kind === 'meal' && isDinner(s)).at(-1) ?? on.at(-1) ?? typed.find(s => s.kind === 'stay_night') ?? typed.at(-1)
+  return last?.place ? shownMinutes(travelMinutes(last.place, AIRPORT, road)) : R.driveMinutes
+}
+
+/**
+ * The car for a flight home (#644): which day of the trip and when it leaves,
+ * and its drive, from where that day ends. The layout, the planner's prices
+ * and a booking's line all use this, so the three never disagree.
+ */
+export function carHome(stops: LayoutStop[], flight: { at: string, day: number }, lead: number, lastDay: number, R: DayRules = DAY_DEFAULTS, road: RoadRules = ROAD_DEFAULTS): { day: number, at: string, minutes: number, drive: number } {
+  const from = (day: number) => {
+    const drive = driveToAirport(stops, Math.min(Math.max(0, day), lastDay), R, road)
+    return { ...carToAirport(flight, lead, drive), drive }
+  }
+  const car = from(flight.day)
+  // The evening before: from where that day ends instead
+  return car.day < flight.day ? { ...from(car.day), day: car.day } : car
 }
 
 export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutItem[] {
@@ -150,7 +195,8 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
   if (!input.length) return items
   const R = opts.rules ?? DAY_DEFAULTS
   const buffer = R.buffer
-  const all = expandArrivals(input).map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) })
+  const every = expandArrivals(input).map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) })
+  const all = every.filter(s => !(s.out && s.arrival != null))
   const hasNights = all.some(s => s.kind === 'stay_night')
   // The first day's arrivals open the day, earliest first (#540)
   // Timed arrivals earliest first; one with no time yet waits after them, in the order added, until the guest says
@@ -167,6 +213,36 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
   const lastly = (s: LayoutStop) => !s.at && s.kind === 'meal' && isDinner(s)
   daytime.sort((a, b) => Number(lastly(a)) - Number(lastly(b)))
   let cursor = transfer ? R.pickup : R.dayStart
+  // The flights home (#644): when each car leaves, on which day of the trip
+  const lastDay = stay ? Math.max(1, Math.round(opts.nights ?? 1)) : 0
+  const flying = every.filter(s => s.out && s.arrival != null).map((s) => {
+    const day = Math.max(0, Math.floor(s.day ?? lastDay))
+    const road = opts.road ?? ROAD_DEFAULTS
+    const car = s.carAt ? { day, minutes: toMinutes(s.carAt), drive: driveToAirport(input, Math.min(day, lastDay), R, road) } : s.at ? carHome(input, { at: s.at, day }, s.leadMinutes ?? opts.airportLead ?? PICKUP_DEFAULTS.leadMinutes, lastDay, R, road) : null
+    return { s, drive: car?.drive ?? driveToAirport(input, Math.min(day, lastDay), R, road), day: Math.min(Math.max(0, car?.day ?? day), lastDay), // One whose car would leave outside the trip has no time here: its card says why
+      leave: car && car.day >= 0 && car.day <= lastDay ? car.minutes : null, nextDay: s.carAt ? !!s.nextDay : !!car && car.day < day }
+  })
+  /** The cars to the airport that leave on a day, after its stops, which ended at `done`; when the last one gets there, or null with none */
+  const toAirport = (day: number, done: number, after: string | null): { at: number, words: string } | null => {
+    const cars = flying.filter(f => f.day === day).sort((a, b) => (a.leave ?? Infinity) - (b.leave ?? Infinity))
+    if (!cars.length) return null
+    const lastCar = cars.filter(f => f.leave != null).at(-1)
+    // Whoever isn't flying yet can carry on, so a stop is measured against the day's last car
+    if (lastCar) for (const i of items) if (i.type === 'stop' && i.day === day && i.end && !i.clash && toMinutes(i.start) + (toMinutes(i.end) - toMinutes(i.start) + 1440) % 1440 > lastCar.leave!) i.clash = `The car to the airport leaves at ${toClock(lastCar.leave!)} for the ${lastCar.s.at} flight. Move this earlier, or take it out.`
+    let at = done
+    let there = 0
+    cars.forEach((f, n) => {
+      const leave = f.leave ?? upToHalfHour(at)
+      if (n === 0 && leave - done >= R.gapAtLeast) items.push({ type: 'gap', start: toClock(done), minutes: leave - done, after, day })
+      items.push({ type: 'stop', product: f.s.product, label: f.s.label, kind: 'transfer', start: toClock(leave), end: null, day, arrival: f.s.arrival, out: true })
+      const words = travelWords(f.drive)
+      items.push({ type: 'travel', label: `${words.charAt(0).toUpperCase()}${words.slice(1)} by road to the airport`, start: toClock(leave), minutes: f.drive })
+      at = Math.max(at, leave + f.drive)
+      there = Math.max(there, leave + f.drive)
+    })
+    const end = cars.at(-1)!
+    return { at: there, words: end.s.at && end.leave != null ? `At the airport for the ${end.s.at} flight${end.nextDay ? ' the next morning' : ''}` : 'At the airport' }
+  }
 
   if (landing.length) {
     // To the day's first stop with a place, else the stay's; as the guest reads it ("about 1 h 50"), so the times after it add up
@@ -210,9 +286,10 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
   if (stay) {
     const checkIn = Math.max(cursor, R.checkIn)
     for (const s of stays) items.push({ type: 'stop', product: s.product, label: s.label, kind: 'stay_night', start: toClock(checkIn), end: null, day: 0 })
+    toAirport(0, checkIn, null)
     const later = daytime.filter(s => dayOf(s) > 0)
     // One night with nothing on the next day stays compact; two or more show each day, free days included, to fill (#201)
-    if (!later.length && nights < 2) {
+    if (!later.length && nights < 2 && !flying.some(f => f.day > 0)) {
       items.push({ type: 'night', label: nights === 1 ? 'The night' : `${nights} nights`, at: toClock(checkIn), nights })
       // The day you leave: check out, and the drive home if the transfer is a return one (#173)
       items.push({ type: 'day', day: nights })
@@ -228,14 +305,20 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     for (let d = 1; d < nights; d++) {
       items.push({ type: 'day', day: d })
       const list = daytime.filter(s => dayOf(s) === d)
-      if (list.length) runDay(items, list, R.afterBreakfast, d, null, null, R)
+      const ran = list.length ? runDay(items, list, R.afterBreakfast, d, null, null, R) : null
+      if (toAirport(d, ran ? ran.cursor - buffer : R.afterBreakfast, ran?.prev?.product ?? null) || ran) { /* the day is laid out */ }
       else items.push({ type: 'gap', start: toClock(R.afterBreakfast), minutes: R.freeDayUntil - R.afterBreakfast, after: null, day: d })
       items.push({ type: 'night', label: 'Another night', at: toClock(R.freeDayUntil), nights: 1 })
     }
     items.push({ type: 'day', day: nights })
     const leaving = daytime.filter(s => dayOf(s) === nights)
     if (!leaving.length) {
-      if (transfer) {
+      if (flying.some(f => f.day === nights)) {
+        items.push({ type: 'travel', label: 'Check out', start: toClock(R.checkOut), minutes: 0 })
+        const there = toAirport(nights, R.checkOut, null)!
+        items.push({ type: 'end', label: there.words, at: toClock(there.at) })
+      }
+      else if (transfer) {
         items.push({ type: 'travel', label: `Check out and drive back to ${origin}`, start: toClock(R.checkOut), minutes: R.driveMinutes })
         items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(R.checkOut + R.driveMinutes) })
       }
@@ -245,7 +328,9 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     items.push({ type: 'travel', label: 'Check out', start: toClock(R.checkOut), minutes: 0 })
     const last = runDay(items, leaving, R.checkOut + buffer, nights, `You check out at ${toClock(R.checkOut)}`, null, R)
     const done = last.cursor - buffer
-    if (transfer) {
+    const there = toAirport(nights, done, last.prev?.product ?? null)
+    if (there) items.push({ type: 'end', label: there.words, at: toClock(there.at) })
+    else if (transfer) {
       const leave = upToHalfHour(done)
       items.push({ type: 'travel', label: `Drive back to ${origin}`, start: toClock(leave), minutes: R.driveMinutes })
       const home = leave + R.driveMinutes
@@ -255,7 +340,9 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     return items
   }
 
-  if (transfer) {
+  const there = toAirport(0, cursor - buffer, prev?.product ?? null)
+  if (there) items.push({ type: 'end', label: there.words, at: toClock(there.at) })
+  else if (transfer) {
     const leave = Math.max(upToHalfHour(cursor - buffer), R.returnNotBefore)
     const free = leave - (cursor - buffer)
     if (free >= R.gapAtLeast) items.push({ type: 'gap', start: toClock(cursor - buffer), minutes: free, after: prev?.product ?? null, day: 0 })

@@ -20,6 +20,8 @@ interface ThemePage {
   name: string
   status: 'bookable' | 'interest'
   groupSize: { min: number, max: number } | null
+  /** The weekday its plans start on, 0 Sunday to 6 Saturday (#679) */
+  startDay: number
   bundle: DeckBundleStop[]
   tokens: ThemeTokens
   content: { tagline?: string, nights?: number }
@@ -34,7 +36,7 @@ const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
 const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 
-/* With System → Planner's deck size and first days (#661, D275), in one wait */
+/* With System → Planner's deck size (#661, D275), in one wait */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
@@ -56,10 +58,10 @@ const top = computed(() => left.value[0] ?? null)
 const keptCards = computed(() => cards.value.filter(c => state.value.kept.includes(c.slug)))
 const decidedCount = computed(() => cards.value.length - left.value.length)
 
-/* When and how many: from the plan saved on this phone, else the occasion's own day (a Saturday unless it says otherwise, #167) for two */
+/* When and how many: from the plan saved on this phone, else the occasion's own day (System → Themes, #679) for two */
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-const date = ref(defaultStartDate(slug.value, new Date().toISOString().slice(0, 10), plannerRules.value.deck))
+const date = ref(defaultStartDate(t.value.startDay, new Date().toISOString().slice(0, 10)))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
@@ -175,7 +177,13 @@ const listView = ref(false)
 const kindGroups = computed(() => KIND_ORDER.map(k => ({ kind: k, word: KIND_WORD[k], items: cards.value.filter(c => (c.kind ?? 'experience') === k) })).filter(g => g.items.length))
 
 /* Words on a card */
-const priceWords = (c: DeckCard) => unitPriceWords(c) ?? 'Price to confirm'
+// Through a company's booking link, its agreed prices, as the total below has (#641, D285); an agreed price is one figure, so no "from" (#209)
+const agreed = useCompanyPrices(date, ready)
+const priceWords = (c: DeckCard) => {
+  const price = agreed.priceOf(c.slug, c.guestPricePesewas)
+  const words = unitPriceWords(agreed.isAgreed(c.slug) ? { guestPricePesewas: price, priceBasis: c.priceBasis } : c)
+  return words ? words + (agreed.isAgreed(c.slug) ? ' (your company\'s price)' : '') : 'Price to confirm'
+}
 const byLine = (c: DeckCard) => [c.partnerName ?? 'Partner to confirm', durationWords(c.durationMinutes)].filter(Boolean).join(', ')
 
 /* The total for what's kept: only from the quote engine */

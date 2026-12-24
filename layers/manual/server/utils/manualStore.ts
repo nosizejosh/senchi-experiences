@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { and, eq, or } from 'drizzle-orm'
-import { member, organization, tester } from '~~/server/database/schema'
+import { and, eq, isNotNull, or } from 'drizzle-orm'
+import { member, organization, orgApplication, tester } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
@@ -39,7 +39,8 @@ export async function loadManual() {
 /**
  * Who is reading (D92): signed out is 401; a sys-admin reads everything; a
  * tester (any status) reads tester pages; a member of a host or partner
- * organisation reads host or partner pages. Fails closed when the check
+ * organisation reads host or partner pages; a member of a business still
+ * applying to sell (#68) reads the applicant pages. Fails closed when the check
  * can't run (D27).
  */
 export async function manualReaders(event: H3Event): Promise<Set<Audience>> {
@@ -50,12 +51,14 @@ export async function manualReaders(event: H3Event): Promise<Set<Audience>> {
     const db = getAdminDB()
     const [t] = await db.select({ id: tester.id }).from(tester).where(eq(tester.userId, user.id)).limit(1)
     if (t) readers.add('tester')
-    const orgs = await db.select({ isHost: organization.isHost, isPartner: organization.isPartner })
+    const orgs = await db.select({ isHost: organization.isHost, isPartner: organization.isPartner, applied: orgApplication.id })
       .from(member).innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(and(eq(member.userId, user.id), or(eq(organization.isHost, true), eq(organization.isPartner, true))))
+      .leftJoin(orgApplication, eq(orgApplication.organizationId, organization.id))
+      .where(and(eq(member.userId, user.id), or(eq(organization.isHost, true), eq(organization.isPartner, true), isNotNull(orgApplication.id))))
     for (const o of orgs) {
       if (o.isHost) readers.add('host')
       if (o.isPartner) readers.add('partner')
+      if (o.applied && !o.isHost && !o.isPartner) readers.add('applicant')
     }
   }
   catch {

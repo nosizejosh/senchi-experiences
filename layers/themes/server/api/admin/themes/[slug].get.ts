@@ -2,7 +2,7 @@ import { asc, desc, eq } from 'drizzle-orm'
 import { policyPreset, themeVersion, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bundleStates, loadTheme, requireThemeAdmin } from '../../../utils/themeAdmin'
-import { rowToRecord, THEME_FONTS } from '../../../../shared/utils/themeRules'
+import { rowToRecord, THEME_FONTS, withStartDay } from '../../../../shared/utils/themeRules'
 
 /**
  * GET /api/admin/themes/:slug — sys-admins only (#124). The live record, the
@@ -14,7 +14,9 @@ export default defineEventHandler(async (event) => {
   await requireThemeAdmin(event)
   const { row, draft } = await loadTheme(getRouterParam(event, 'slug') ?? '')
   const live = rowToRecord(row)
-  const record = (draft?.data ?? null) as typeof live | null
+  const saved = (draft?.data ?? null) as typeof live | null
+  // A draft from before occasions had their own first day keeps the live one (#679)
+  const record = saved && withStartDay(saved, row)
   const slugs = [...live.defaultBundle.map(b => b.product), ...live.addOns, ...(record?.defaultBundle.map(b => b.product) ?? []), ...(record?.addOns ?? [])]
   const { states } = await bundleStates(slugs)
   const db = getAdminDB()

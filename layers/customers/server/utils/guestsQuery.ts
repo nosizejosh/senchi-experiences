@@ -25,7 +25,7 @@ export function guestsQuery(organizationId: string, opts: { q?: string, page?: n
         regexp_replace(coalesce(b.contact_phone, ''), '[^\\d+]', '', 'g') as ph,
         lower(regexp_replace(coalesce(b.contact_email, ''), '^\\s+|\\s+$', '', 'g')) as em,
         -- Paid in, less refunds out (as the bookings list works it out)
-        (coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = b.id and p.status = 'success'), 0)
+        (coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
           - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = b.id and r.status = 'processed'), 0)) as net
       from booking b
       where b.organization_id = ${organizationId} and b.status <> 'expired'

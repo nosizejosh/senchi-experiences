@@ -8,15 +8,22 @@ import { gsmText, sendSms } from '~~/server/utils/sms'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingMessage, bookingSms, messageKindFor, type BookingMessageKind } from '../../shared/utils/bookingMessage'
-import { bookingToken } from './bookingLink'
+import { owedBackPesewas } from './changesOwedBack'
+import { bookingToken, linkDay } from './bookingLink'
+import { linkKeep } from './retentionPeriods'
 import { bookingView } from './bookingView'
 import { BookingError } from './submitBooking'
+import { sendTemplate } from '~~/server/utils/messageLog'
+import { reached } from '~~/server/utils/notify'
+import { whatsappOn } from '~~/server/utils/whatsapp'
+import { staffMessageWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 
 /** The same message again within this long is taken as a double tap and refused */
 export const RESEND_GAP_MINUTES = 2
 
 /**
- * Sends the guest their quote or their booking again (#378, D146), by email
+ * Sends the guest their quote or their booking again (#378, D146), by
+ * WhatsApp while it is on and they gave a number (#43), else by email
  * when they gave one, else by SMS to a Ghana mobile, always through the
  * outbox (D88): until messages are live only the allowlist gets it and the
  * rest is held. Recorded in the history as `booking.message_sent` with the
@@ -48,7 +55,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
-    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}`,
+    link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,
     firstName: b.contactName.split(' ')[0] || b.contactName,
     occasion: named?.name ?? b.themeSlug,
@@ -61,7 +68,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     balanceDueDate: b.balanceDueDate,
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
-    netPaidPesewas: bookingMoney(payments, refunds).netPesewas
+    netPaidPesewas: bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
   }
 
   // One send at a time per booking and kind: two taps or two tabs wait here, and the second finds the first in the history
@@ -78,8 +85,20 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   })
 
   async function deliver() {
+  if (!b) throw new BookingError(404, 'Booking not found')
   let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'no_address'
   let error: string | null = null
+  let viaWhatsApp: 'sent' | 'held' | null = null
+  if (b.contactPhone && whatsappOn()) {
+    const w = await sendTemplate({ bookingId: b.id, code, audience: 'guest', kind: kind === 'quote' ? 'quote_ready' : 'booking_details', subject: `${b.id}:${Date.now()}` }, b.contactPhone, staffMessageWhatsApp(input), bookingSms(input))
+    if (reached(w.outcome)) {
+      const went = w.outcome === 'held' ? 'held' as const : 'sent' as const
+      await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.message_sent', targetType: 'booking', targetId: code, status: 'success', details: JSON.stringify({ kind, channel: 'whatsapp', result: went }) })
+      // The email still goes as the copy (D148): it has the stops and the note, and it's there if WhatsApp can't deliver
+      if (channel !== 'email') return { result: went, channel: 'whatsapp' as const }
+      viaWhatsApp = went
+    }
+  }
   if (channel === 'sms') {
     const r = await sendSms(b.contactPhone!, gsmText(bookingSms(input)), `${kind === 'quote' ? 'Quote' : 'Booking'} for ${b.code}`)
     // An unclear answer counts as sent: a second text is worse than a missing one
@@ -99,6 +118,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     else result = res.data?.id === 'outbox' ? 'held' : 'sent'
   }
   await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.message_sent', targetType: 'booking', targetId: code, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ kind, channel, result }) })
+  if (viaWhatsApp) return { result: viaWhatsApp, channel: 'whatsapp' as const }
   if (result === 'failed' || result === 'not_configured' || result === 'no_address') {
     throw new BookingError(502, `Not sent${error ? `: ${error}` : ''}. It's in the history; try again later, or WhatsApp the guest.`)
   }

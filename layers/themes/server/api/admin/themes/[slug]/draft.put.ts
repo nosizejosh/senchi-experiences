@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { themeDraft, themeVersion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { loadTheme, parseRecord, requireThemeAdmin } from '../../../../utils/themeAdmin'
-import { themeRecordSchema } from '../../../../../shared/utils/themeRules'
+import { themeRecordSchema, withStartDay } from '../../../../../shared/utils/themeRules'
 
 /**
  * PUT /api/admin/themes/:slug/draft — sys-admins only (#124). Saves the
@@ -23,10 +23,10 @@ export default defineEventHandler(async (event) => {
       .where(and(eq(themeVersion.themeId, row.id), eq(themeVersion.version, body.fromVersion))).limit(1)
     const parsed = themeRecordSchema.safeParse(v?.data)
     if (!parsed.success) throw createError({ statusCode: 404, statusMessage: 'No such version' })
-    record = parsed.data
+    record = withStartDay(parsed.data, row)
   }
   else {
-    record = parseRecord(body)
+    record = withStartDay(parseRecord(body), row)
   }
 
   const [saved] = await getAdminDB().insert(themeDraft)

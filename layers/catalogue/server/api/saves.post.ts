@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, sql, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { product, productSaveDay } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   }
   const db = getAdminDB()
   const [p] = await db.select({ id: product.id, org: product.organizationId }).from(product)
-    .where(and(eq(product.slug, parsed.data.product), eq(product.status, 'published'))).limit(1)
+    .where(and(eq(product.slug, parsed.data.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).limit(1)
   if (p) {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Accra' })
     const add = parsed.data.saved ? { saves: 1, unsaves: 0 } : { saves: 0, unsaves: 1 }

@@ -215,8 +215,11 @@ describe('System → Weather settings (#651, D268)', () => {
     // A stop later in a trip that has started is still given back in full
     expect(swapRefund({ ...o, today: '2027-03-16' }, { swapRefund: 'full', swapRefundPercent: 100 })).toBe(40_000)
   })
-  it('groups paying in shares stay off until #642', () => {
-    expect(checkRules(WEATHER_RULES, { ...R, shares: 'on' })).toEqual({ error: expect.stringMatching(/can't be chosen yet \(waits for #642\)/) })
+  it('groups paying in shares are not offered by default; who pays what is more is a choice (#642)', () => {
+    expect(R.shares).toBe('off')
+    for (const shares of ['off', 'organiser', 'everyone']) expect(checkRules(WEATHER_RULES, { ...R, shares })).toHaveProperty('settings')
+    expect(checkRules(WEATHER_RULES, { ...R, shares: 'on' })).toHaveProperty('error')
+    expect(cantChange({ ...ok, split: true, sharesOn: true })).toBeNull()
     expect(cantChange({ ...ok, split: true, sharesOn: false })).toMatch(/shares/)
   })
   it('bounds are checked, and a stored value that fails falls back whole', () => {

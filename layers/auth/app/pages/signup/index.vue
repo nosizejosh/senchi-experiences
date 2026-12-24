@@ -29,12 +29,13 @@ const signupOpen = computed(() => signupStatus.value?.tenantSignup === true)
 // Get base URL for slug preview (e.g., "localhost:3000" or "app.example.com")
 const baseUrlDisplay = computed(() => {
   const url = runtimeConfig.public.baseURL || 'http://localhost:3000'
-  return url.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/'
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/admin/'
 })
 
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
-  return localePath(redirect || '/')
+  // Their back office, where Home says what to do next; the guest site is no place to land after signing up (#68)
+  return localePath(redirect || '/admin')
 })
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -239,8 +240,10 @@ async function onSubmit(event: any) {
     email: event.data.email,
     password: event.data.password,
     companyName: event.data.companyName,
-    companySlug: event.data.companySlug
-  })
+    companySlug: event.data.companySlug,
+    // Where the link in the email lands: it signs them in
+    callbackURL: redirectTo.value
+  } as Parameters<typeof auth.signUp.email>[0])
   
   if (error) {
     const code = (error as any)?.code ?? (error as any)?.data?.code
@@ -290,6 +293,9 @@ async function onSubmit(event: any) {
       </div>
 
       <div v-else class="space-y-4">
+        <p class="text-sm text-muted">
+          Make an account for your business, or for yourself if you guide, cook or make things. Then tell us about it. 82Brands reads every application before anyone can sell.
+        </p>
         <template v-if="platformInfo?.google">
           <UButton
             block
@@ -401,11 +407,11 @@ async function onSubmit(event: any) {
               </span>
             </template>
             <div class="flex items-center w-full border border-gray-300 dark:border-gray-600 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-primary">
-              <span class="text-gray-400 text-sm whitespace-nowrap bg-gray-50 dark:bg-gray-800 px-3 py-2 border-r border-gray-300 dark:border-gray-600">{{ baseUrlDisplay }}</span>
+              <span class="text-toned text-sm whitespace-nowrap bg-elevated px-3 py-2 border-r border-default">{{ baseUrlDisplay }}</span>
               <input
                 v-model="state.companySlug"
                 type="text"
-                placeholder="your-company"
+                placeholder="your-business"
                 :maxlength="MAX_SLUG_LENGTH"
                 class="flex-1 px-3 py-2 bg-transparent outline-none text-sm"
                 :class="{

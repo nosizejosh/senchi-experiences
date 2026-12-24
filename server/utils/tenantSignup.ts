@@ -3,7 +3,7 @@
  *
  * Off by default: tenants join by invitation from 82Brands. Set the Railway
  * variable NUXT_TENANT_SIGNUP_ENABLED=true to let any business sign up and
- * create its own tenant, with no code change. Read at request time, so a
+ * apply to sell, with no code change; 82Brands reviews each one (#68, D291). Read at request time, so a
  * variable change applies after Railway's automatic restart.
  */
 export function isTenantSignupEnabled(): boolean {

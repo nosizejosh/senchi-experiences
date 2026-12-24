@@ -42,24 +42,18 @@ export default defineEventHandler(async (event) => {
     .where(eq(user.email, email))
     .limit(1)
   
-  if (!targetUser.length) {
-    throw createError({
-      statusCode: 404,
-      statusMessage: 'User not found'
-    })
-  }
-  
   // Check if target user is a member of this organization
   const targetMember = await db
     .select({ id: member.id, role: member.role })
     .from(member)
     .where(and(
       eq(member.organizationId, activeOrgId),
-      eq(member.userId, targetUser[0].id)
+      eq(member.userId, targetUser[0]?.id ?? session.user.id)
     ))
     .limit(1)
   
-  if (!targetMember.length) {
+  // One answer for no account and no membership: this never tells whether an address has an account (#68)
+  if (!targetUser.length || !targetMember.length) {
     throw createError({
       statusCode: 400,
       statusMessage: 'User must be a member of this organization'

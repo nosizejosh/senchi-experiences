@@ -4,9 +4,9 @@
  * file under pages/admin that isn't here, in RECORD_PAGES or in SKIPPED.
  */
 export const BACKOFFICE_PAGES = [
-  '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/calendar', '/admin/senchi/catalogue', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
+  '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/calendar', '/admin/senchi/catalogue', '/admin/senchi/in-stay', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
   '/admin/senchi/payouts', '/admin/senchi/reports', '/admin/senchi/companies', '/admin/senchi/help', '/admin/senchi/help/bookings', '/admin/senchi/whats-new', '/admin/senchi/profile',
-  '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules',
+  '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules', '/admin/senchi/settings/brand',
   '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',
   '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
   '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge',
@@ -15,7 +15,7 @@ export const BACKOFFICE_PAGES = [
 ]
 
 /** Pages for one record each, found in the database when the gate runs */
-export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[tenant_slug]/catalogue/products/[id]', '/admin/[tenant_slug]/catalogue/partners/[id]', '/admin/[tenant_slug]/companies/[id]']
+export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[tenant_slug]/catalogue/products/[id]', '/admin/[tenant_slug]/catalogue/trails/[id]', '/admin/[tenant_slug]/catalogue/partners/[id]', '/admin/[tenant_slug]/companies/[id]']
 
 /**
  * Partner mode (#592): a partner-only organisation's pages, checked signed in as
@@ -24,11 +24,13 @@ export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[te
  */
 export const PARTNER_ORG = 'dodi-world'
 export const PARTNER_PAGES = [
-  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`,
+  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/experiences`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`, `/admin/${PARTNER_ORG}/partner/trails`,
   `/admin/${PARTNER_ORG}/files`, `/admin/${PARTNER_ORG}/help`, `/admin/${PARTNER_ORG}/settings`, `/admin/${PARTNER_ORG}/settings/members`
 ]
 
 /** Pages the gate can't reach, with why */
 export const SKIPPED = {
+  '/admin/[tenant_slug]/partner/experiences/[id]': 'needs a listing of the partner\'s own; scripts/creator-check.mjs runs axe on one it makes',
+  '/admin/[tenant_slug]/apply': 'only for a business that signed itself up; scripts/host-signup-check.mjs runs axe on it, on a server with the switch on',
   '/admin': 'only for someone in no organisation; the sys-admin is in two'
 }
