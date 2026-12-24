@@ -1,44 +1,18 @@
+import { isTenantSignupEnabled } from '../../utils/tenantSignup'
+import { getAuthSession } from '../../utils/auth'
+import { clientIp } from '../../utils/rateLimit'
+import { slugProblem } from '../../utils/orgSlug'
+
 /**
- * @fileoverview Check if an organization slug is available
- *
- * Public endpoint used during signup to validate slug uniqueness before
- * organization creation.
+ * GET /api/org/check-slug?slug= — whether an organisation may use an address,
+ * for the sign-up and organisation forms. Public while self sign-up is open;
+ * otherwise only for someone signed in (#68). Answers yes or no and why, never
+ * whose it is; 60 a minute per address.
  */
-
-import { eq } from 'drizzle-orm'
-import { getAdminDB } from '../../utils/db-admin'
-import * as schema from '../../database/schema'
-
 export default defineEventHandler(async (event) => {
-  const query = getQuery(event)
-  const slug = query.slug as string | undefined
-
-  if (!slug || typeof slug !== 'string') {
-    throw createError({ statusCode: 400, message: 'Slug parameter is required' })
-  }
-
-  const trimmed = slug.trim().toLowerCase()
-
-  const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-  if (!slugRegex.test(trimmed) || trimmed.length < 2) {
-    return { slug: trimmed, isAvailable: false, reason: 'invalid', message: 'Slug must be 2+ characters, lowercase alphanumeric with hyphens' }
-  }
-
-  try {
-    const db = getAdminDB()
-    const existing = await db
-      .select({ id: schema.organization.id })
-      .from(schema.organization)
-      .where(eq(schema.organization.slug, trimmed))
-      .limit(1)
-
-    return {
-      slug: trimmed,
-      isAvailable: existing.length === 0,
-      reason: existing.length === 0 ? null : 'taken',
-      message: existing.length === 0 ? 'Slug is available' : 'This slug is already taken'
-    }
-  } catch {
-    throw createError({ statusCode: 500, message: 'Failed to check slug availability' })
-  }
+  if (!isTenantSignupEnabled() && !(await getAuthSession(event).catch(() => null))?.user) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  if (!allowRequest(`check-slug:${clientIp(event)}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many tries. Wait a minute.' })
+  const slug = String(getQuery(event).slug ?? '').trim().toLowerCase()
+  const message = await slugProblem(slug)
+  return { slug, isAvailable: !message, message: message ?? 'Available' }
 })
