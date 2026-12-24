@@ -154,7 +154,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 
 ## The planner
 
-**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in four cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in five cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
@@ -173,6 +173,13 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | Ideas | Cards in the keep-or-skip deck | 10 | 3 to 12 (a day is priced with up to 12 stops) |
 
 The day each occasion's plans start on is the occasion's own, in **System → Themes → Edit → Status → Plans start on** ([7 Themes](07-themes.md)).
+| Treasure trails | A treasure opens within | 25 metres | 10 to 100 metres |
+| Treasure trails | On a boat trip, a treasure opens within | 300 metres | 50 to 2,000 metres |
+| Treasure trails | Treasures show from (on a boat trip, at least twice as far as they open) | 400 metres | 50 to 2,000 metres |
+| Treasure trails | The camera closes near water within | 30 metres | 20 to 200 metres |
+| Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
+| Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |
+| Treasure trails | Treasures on one trail | 12 | 3 to 30 |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

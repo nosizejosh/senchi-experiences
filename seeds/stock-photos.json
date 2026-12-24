@@ -1,5 +1,5 @@
 {
-  "$comment": "Stock photos for testing only (#193). The seed adds them to Senchi Retreat's products that have no photos, and never replaces photos set in the back office; it adds the later photos to a product that still has only the earlier ones from this file (#228). It stops adding them after stockUntil; delete this file when real photos come in (#50). themeHeroes give an occasion page a stock hero photo (#113) when its theme names none of its own; funeral weekend, business trip and homecoming keep the drawn postcard. Free to use under the Unsplash License; credits kept for good manners.",
+  "$comment": "Stock photos for testing only (#193). The seed adds them to Senchi Retreat's products that have no photos, and never replaces photos set in the back office; it adds the later photos to a product that still has only the earlier ones from this file (#228). It stops adding them after stockUntil; delete this file when real photos come in (#50). themeHeroes give an occasion page a stock hero photo (#113) when its theme names none of its own; funeral weekend, business trip and homecoming keep the drawn postcard. Free to use under the Unsplash License; credits kept for good manners. scenes are places to look around (#137) made from the same stock photos: ordinary wide photos, so each says Wide photo, never 360; the seed adds them only where a product has none set.",
   "stockUntil": "2027-02-08",
   "themeHeroes": {
     "lake-day-out": {
@@ -85,6 +85,74 @@
       { "src": "https://images.unsplash.com/photo-1557034362-d9b6856e4cab", "alt": "A pool beside a thatched hut", "credit": "Darrell Fraser on Unsplash (stock photo)" },
       { "src": "https://images.unsplash.com/photo-1665332195309-9d75071138f0", "alt": "Jollof rice with grilled fish, skewers and fresh vegetables", "credit": "Keesha's Kitchen on Unsplash (stock photo)" },
       { "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3", "alt": "Restaurant tables set beside a flowing river", "credit": "Nadzeya Matskevich on Unsplash (stock photo)" }
+    ]
+  },
+  "scenes": {
+    "dodi-island-cruise": [
+      {
+        "name": "Out on the lake",
+        "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+        "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+        "credit": "Ato Aikins on Unsplash (stock photo)",
+        "spread": 100
+      },
+      {
+        "name": "Where boats pull up",
+        "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66",
+        "alt": "A brightly painted wooden boat pulled up on the shore",
+        "credit": "orva studio on Unsplash (stock photo)",
+        "spread": 100
+      }
+    ],
+    "afrikiko-riverside-lunch": [
+      {
+        "name": "Tables by the river",
+        "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+        "alt": "Restaurant tables set beside a flowing river",
+        "credit": "Nadzeya Matskevich on Unsplash (stock photo)",
+        "spread": 100
+      }
+    ],
+    "afrikiko-riverside-dinner": [
+      {
+        "name": "Tables by the river",
+        "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+        "alt": "Restaurant tables set beside a flowing river",
+        "credit": "Nadzeya Matskevich on Unsplash (stock photo)",
+        "spread": 100
+      }
+    ],
+    "test-gorge-walk": [
+      {
+        "name": "The way up",
+        "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5",
+        "alt": "An empty road running through green bush",
+        "credit": "Yoel Winkler on Unsplash (stock photo)",
+        "spread": 100
+      },
+      {
+        "name": "The long view",
+        "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+        "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+        "credit": "Ato Aikins on Unsplash (stock photo)",
+        "spread": 100
+      }
+    ],
+    "test-riverside-room": [
+      {
+        "name": "The room",
+        "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304",
+        "alt": "A made double bed with white linen",
+        "credit": "Point3D Commercial Imaging on Unsplash (stock photo)",
+        "spread": 100
+      },
+      {
+        "name": "Tables by the river",
+        "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+        "alt": "Restaurant tables set beside a flowing river",
+        "credit": "Nadzeya Matskevich on Unsplash (stock photo)",
+        "spread": 100
+      }
     ]
   }
 }

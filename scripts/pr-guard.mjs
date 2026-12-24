@@ -219,7 +219,7 @@ export const DOORS = [
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/]
   },
   {
     door: "Guests' words to an AI provider",

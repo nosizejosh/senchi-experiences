@@ -115,6 +115,8 @@ try {
       `INSERT INTO product_save_day (id, organization_id, product_id, on_date, saves) VALUES ($1, $2, $3, current_date, 1)`,
       [id(), org, pid]
     )
+    // A treasure trail (#128, D306): the host's and the supplying partner's members read it, drafts included
+    await client.query(`INSERT INTO trail (id, organization_id, product_id, draft) VALUES ($1, $2, $3, '{}')`, [id(), org, pid])
   }
   // Organisation tables (#74): an invitation from A, P's request to become a
   // host, a file and an audit row of A's owner
@@ -279,6 +281,7 @@ try {
     ['schedule_exception', 2, 1, 1, 0],
     ['slot', 2, 1, 1, 0],
     ['product_save_day', 2, 1, 1, 0],
+    ['trail', 2, 1, 1, 0],
     ['partner_profile', 1, 0, 1, 0],
     ['partnership', 1, 0, 1, 0],
     ['interest_signup', 0, 0, 0, 0],

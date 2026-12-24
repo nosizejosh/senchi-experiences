@@ -80,6 +80,7 @@ As the owner, the day after P1's trip.
 | `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 64 |
+| `trails.md` | Senchi test plan: treasure trails and Look around | 34 |
 | `trip-companion.md` | Senchi test plan: trip companion | 21 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 58 |

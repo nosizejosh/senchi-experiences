@@ -33,6 +33,8 @@ const body = z.object({
   excluded: lines.optional(),
   /** Photos by link (#193); checked by cleanPhotos below */
   photos: z.array(z.unknown()).max(20).optional(),
+  /** Places to look around (#137); checked by cleanScenes below */
+  scenes: z.array(z.unknown()).max(20).optional(),
   meetingPoint: z.string().trim().max(200).nullable().optional(),
   durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
   /** Where it happens (#135, #131): both or neither */
@@ -87,12 +89,17 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, licenceOnFile: _ticked, stayFit, seenAt, ...input } = parsed.data
+  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, seenAt, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
     Object.assign(input, { photos: checked.photos })
+  }
+  if (scenes) {
+    const checked = cleanScenes(scenes)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    Object.assign(input, { scenes: checked.scenes })
   }
   if (input.partnerCancellation) {
     const steps = [...input.partnerCancellation].sort((a, b) => b.minDaysBefore - a.minDaysBefore)
@@ -146,7 +153,7 @@ export default defineEventHandler(async (event) => {
   await db.update(product).set({
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
-    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
+    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,

@@ -1450,6 +1450,18 @@ jobs:
         if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
+      - name: The treasure trail, its clip and Look around (#128, #129, #137, D306 to D308)
+        if: matrix.group == 'guest'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== who writes, publishes and reads a treasure trail"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/trail-check.mjs http://localhost:3000
+          echo "== a walk in a real browser: camera, water, walking, a clip, no signal, looking around"
+          # The album the memories check kept takes a clip (D307); missing, the check fails rather than skipping it
+          ALBUM_PAGE="$(cat .memories-page 2>/dev/null)" ALBUM_KEY="$(cat .memories-key 2>/dev/null)" node scripts/trail-flow-check.mjs http://localhost:3000
+
       - name: Each occasion's signature moment (#360, D297)
         if: matrix.group == 'guest'
         run: |
@@ -1498,7 +1510,8 @@ jobs:
           STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
-          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
+          WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
@@ -1509,7 +1522,7 @@ jobs:
           # A paid booking's own page (#488), left by the booking page check; like axe, missing fails the step after the gate
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't measured"
           [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM"
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
 

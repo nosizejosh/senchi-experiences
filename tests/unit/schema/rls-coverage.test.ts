@@ -48,6 +48,7 @@ describe('row-level security coverage (D24)', () => {
     schedule_exception: true,
     slot: true,
     product_save_day: true,
+    trail: true,
     platform_setting: false,
     theme_bundle_alert: false
   }
@@ -59,7 +60,7 @@ describe('row-level security coverage (D24)', () => {
   })
 
   it('no catalogue policy lets a tenant write (the server writes after its own checks)', () => {
-    const policies = sqlText.match(/CREATE POLICY "[^"]+" ON "(theme|policy_preset|interest_signup|partner_profile|product|schedule_rule|schedule_exception|slot|platform_setting|product_save_day)"[^;]*/g) ?? []
+    const policies = sqlText.match(/CREATE POLICY "[^"]+" ON "(theme|policy_preset|interest_signup|partner_profile|product|schedule_rule|schedule_exception|slot|platform_setting|product_save_day|trail)"[^;]*/g) ?? []
     expect(policies.length).toBeGreaterThan(0)
     for (const p of policies) expect(p).toMatch(/FOR SELECT/)
   })

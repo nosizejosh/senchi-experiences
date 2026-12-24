@@ -94,6 +94,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [53 The AI concierge: the talk bar, the tools, the model, the cap, the model test](code/53-concierge.md)
 - [54 Weather changes: the next day or an indoor swap, priced, held, paid or refunded](code/54-weather-changes.md)
 - [55 Business rules: every number the business could want different, where it lives, and the batches that make each a setting](code/55-business-rules.md)
+- [56 Treasure trails, clips and Look around: the camera view, the editor, publishing, no signal, 360 photos, the site visit](code/56-trails-and-look-around.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

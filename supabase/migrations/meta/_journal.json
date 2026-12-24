@@ -687,6 +687,13 @@
       "when": 1798126862814,
       "tag": "0097_addon_partner_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798126971786,
+      "tag": "0098_treasure_trail",
+      "breakpoints": true
     }
   ]
 }
