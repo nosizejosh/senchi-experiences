@@ -5,7 +5,7 @@
  * mood. Lively: confetti in the brand's fills and white. Easy: a ripple in
  * the pass's own text colour, like water. Crisp: a check, stamped. Still: nothing moves;
  * the pass's own words say it. On top of the mood, the occasion's own
- * signature (#360, D299): caps in the air for a graduation, two rings for a
+ * signature (#360, D297): caps in the air for a graduation, two rings for a
  * honeymoon (signature.ts). Decorative only (aria-hidden): the pass's
  * headline is what screen readers hear. Gone after a couple of seconds.
  */

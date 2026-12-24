@@ -7,7 +7,7 @@ const loading = ref(false)
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 // The name is saved here (#472, D175) and the photo as it is chosen
-// (SettingsProfilePhoto, #501, D298). The email you sign in with and closing an account go through 82Brands.
+// (SettingsProfilePhoto, #501, D296). The email you sign in with and closing an account go through 82Brands.
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Too short').max(80, 'Too long')

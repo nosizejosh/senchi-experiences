@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Each occasion's signature moment in a real browser (#360, D299):
+ * Each occasion's signature moment in a real browser (#360, D297):
  *
  * - on the lake day-out's page a tap on the hero opens a ring where the
  *   finger was, which goes by itself; a tap on See it move or on another

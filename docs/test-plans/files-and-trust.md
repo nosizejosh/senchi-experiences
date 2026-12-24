@@ -302,7 +302,7 @@ A sys-admin with two-step sign-in destroys an organisation's archived file from 
 
 **Expected:** refused: "Two-step sign-in required", and the file is still there. Turn two-step sign-in back on.
 
-## H. Your profile photo (#501, D298)
+## H. Your profile photo (#501, D296)
 
 Signed in to Senchi Retreat, with a teammate signed in on another browser. Have ready: a photo taken on a phone held sideways, a PNG, any PDF renamed to end in `.jpg`, and a photo over 10 MB if you can find one.
 

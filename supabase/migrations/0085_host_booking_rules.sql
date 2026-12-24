@@ -1,4 +1,4 @@
--- The group size that asks for a quote and Today's two windows become a host rule of their own (#674, D297):
+-- The group size that asks for a quote and Today's two windows become a host rule of their own (#674, D295):
 -- the platform's values are copied from `rules.booking` to `rules.host-bookings`, and its history with them
 -- where one of the three changed. `rules.booking` keeps its copies, unread, so code from before this keeps
 -- working. Nothing stored means nothing copied: the defaults are the same numbers. Run once: a second run

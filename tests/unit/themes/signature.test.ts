@@ -1,5 +1,5 @@
 /**
- * A signature moment for each occasion (#360, D299): every seeded occasion
+ * A signature moment for each occasion (#360, D297): every seeded occasion
  * has exactly one, quiet ones none, and each fits the booked moment's time.
  */
 import { readFileSync } from 'node:fs'

@@ -5,7 +5,7 @@ import { STAFF_PHOTO_MAX_BYTES, STAFF_PHOTO_WORDS } from '../../../shared/utils/
 import { drawStaffPhoto, setStaffPhoto } from '../../utils/staffPhoto'
 
 /**
- * POST /api/profile/photo — your own profile photo (#501, D298). Signed in
+ * POST /api/profile/photo — your own profile photo (#501, D296). Signed in
  * (401), multipart, one JPEG, PNG or WebP told by its bytes (415), up to
  * 10 MB (413), 10 a minute. Drawn again as a 256-pixel square WebP and kept
  * in the private store; the photo it replaces is deleted. Always the

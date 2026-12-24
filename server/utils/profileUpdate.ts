@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api'
  * D175): the name, 2 to 80 characters once trimmed (trimmed in place).
  * `image` is refused: any address set here would load in teammates'
  * browsers. A photo goes through POST /api/profile/photo, which draws it
- * again and writes the address itself (#501, D298).
+ * again and writes the address itself (#501, D296).
  */
 export function checkProfileUpdate(body: Record<string, unknown> | undefined): void {
   if (!body) return

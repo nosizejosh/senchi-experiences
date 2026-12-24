@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Your profile photo in Settings → Profile (#501, D298): saved as soon as
+ * Your profile photo in Settings → Profile (#501, D296): saved as soon as
  * it's chosen. The server draws it again as a small square and says where it
  * is; nothing here makes an address for it. The phone's own picker opens on
  * the tap, so the page carries no file field.

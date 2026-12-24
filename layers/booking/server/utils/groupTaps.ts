@@ -3,7 +3,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
 
 /**
- * Taps on Plan it with your group (#320, D295), counted per host, day and
+ * Taps on Plan it with your group (#320, D293), counted per host, day and
  * occasion, never with the booking. A booking adds at most one in 10 seconds,
  * so a double tap counts once. Never throws: a count must not stop the share.
  */

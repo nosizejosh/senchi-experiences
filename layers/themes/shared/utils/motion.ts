@@ -75,7 +75,7 @@ export function buzzPattern(mood: MotionMood, kind: BuzzKind): number[] | null {
 }
 
 /**
- * The lake day-out's own signature moment (#360, D299): its hero answers a
+ * The lake day-out's own signature moment (#360, D297): its hero answers a
  * tap with rings on the water, where the finger was. Every other occasion's
  * plays when it's booked (signature.ts).
  */

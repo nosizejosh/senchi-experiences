@@ -1,4 +1,4 @@
-/** The button is what counts a tap (#320, D295): the check on the route adds `tap=1` itself, so this holds the button to it */
+/** The button is what counts a tap (#320, D293): the check on the route adds `tap=1` itself, so this holds the button to it */
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 

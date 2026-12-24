@@ -117,7 +117,7 @@ export interface PlannedDay {
   company: (LinkedCompany & { carded: boolean }) | null
   /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
   hostPrices: boolean
-  /** The largest group this day's host takes without pricing it first (#674, D297): its own, else the platform's */
+  /** The largest group this day's host takes without pricing it first (#674, D295): its own, else the platform's */
   quoteAboveGuests: number
 }
 

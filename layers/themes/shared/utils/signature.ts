@@ -1,5 +1,5 @@
 /**
- * A signature moment for each occasion (#360, D299): one small thing that
+ * A signature moment for each occasion (#360, D297): one small thing that
  * belongs to it alone, on top of its motion mood. The lake day-out's is on
  * its page (`rippleOnTap()` in motion.ts); everyone else's plays once over
  * the pass when the booking is confirmed. Drawn shapes and CSS, nothing to
