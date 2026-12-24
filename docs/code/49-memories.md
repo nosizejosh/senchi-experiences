@@ -1,6 +1,6 @@
 # 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243, D258, D259; the photographer's set #587)
 
-The album is the group's photos and clips from one trip, private to the people on it, kept 13 months and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set (#587) is built as below. Rules are in D208 to D211 and D240 to D243; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
+The album is the group's photos and clips from one trip, private to the people on it, kept 13 months by default (System → Guests and data, D282) and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set (#587) is built as below. Rules are in D208 to D211 and D240 to D243; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
 
 ## What the guest does
 
@@ -33,9 +33,9 @@ The album is the group's photos and clips from one trip, private to the people o
 | `layers/memories/server/api/partner/[slug]/photo-sets/…` | The photographer's sets, one set, adding (the guests' checks, its own limit of 200), its items' bytes, taking one back through `destroyMemory()` |
 | `layers/memories/server/api/memories/[code]/settings.post.ts` | **Show them in the main album**, per person |
 | `layers/memories/app/pages/admin/[tenant_slug]/partner/photos.vue` | Photos for the group, in the partner's portal (linked from Trips) |
-| `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after 13 months: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
+| `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after their last: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
 | `layers/memories/server/utils/zip.ts` | Save everything's zip: stored, one item at a time, parts of 2 GB |
-| `layers/memories/server/plugins/memoryJobs.ts` | Nightly 03:57 Accra the 13-month job; 09:07 the anniversary note |
+| `layers/memories/server/plugins/memoryJobs.ts` | Nightly 03:57 Accra the job that ends albums (13 months by default); 09:07 the anniversary note |
 | `layers/memories/server/api/memories/[code]/key.post.ts` | `POST /api/memories/:code/key`: a key with the group's token, or the cookie again with the key |
 | `layers/memories/server/api/memories/[code]/index.get.ts` | `GET /api/memories/:code`: the album; `?since=<stamp>` answers `{ same: true }` |
 | `layers/memories/server/api/memories/[code]/items/index.post.ts` | `POST /api/memories/:code/items`: add one (multipart) |
@@ -76,7 +76,7 @@ D208's second slice. A partner is the trip's photographer when it supplies a sto
 
 ## The jobs
 
-- **03:57 Accra, `memories.retention`:** every album whose trip ended more than 13 months ago (`memoryKeptUntil()`, the day after): each item through `destroyMemory()`, then its people, keys and reminders. The plan stays. An item whose store refuses is left for the next night.
+- **03:57 Accra, `memories.retention`:** every album whose trip ended longer ago than its months (13 by default, those in force when the plan was shared, D282) (`memoryKeptUntil()`, the day after): each item through `destroyMemory()`, then its people, keys and reminders. The plan stays. An item whose store refuses is left for the next night.
 - **09:07 Accra, `memories.anniversary`:** each phone that asked, of a member still in the plan, on the first anniversary of the trip's last day (or a day late): claimed, then `sendPush()`; held outside live mode unless the member's number was allowlisted when they asked (D242).
 
 ## The numbers

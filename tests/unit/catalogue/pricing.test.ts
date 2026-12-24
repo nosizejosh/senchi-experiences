@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { PAYSTACK_FEE_GH, guestPricePesewas, marginPesewas } from '../../../layers/catalogue/shared/utils/pricing'
-import { publishBlockers } from '../../../layers/catalogue/shared/utils/productRules'
+import { publishBlockers, saveBlockers } from '../../../layers/catalogue/shared/utils/productRules'
 
 const net = (netRatePesewas: number | null, markupPercent = 15) => ({ rateBasis: 'net_rate', netRatePesewas, publicPricePesewas: null, markupPercent })
 
@@ -63,5 +63,32 @@ describe('publishBlockers', () => {
   it('needs the licence for water and tour products (D7)', () => {
     expect(publishBlockers({ ...ready, needsLicence: true })).toHaveLength(1)
     expect(publishBlockers({ ...ready, needsLicence: true, licenceOnFile: true })).toEqual([])
+  })
+})
+
+describe('saveBlockers: saving a product already on sale (#618, D281)', () => {
+  const onSale = { rateInWriting: true, termsOnFile: true, testedOn: '2027-02-14', guestPricePesewas: 70400, needsLicence: false, licenceOnFile: true, rateIsEstimate: true, partnershipStatus: null, netRatePesewas: 60000, publicPricePesewas: null, markupPercent: 15, priceBasis: 'night', status: 'published' }
+  const estimate = ['The rate is still marked as an estimate']
+
+  it('lets an edit through that leaves an old blocker as it was', () => {
+    expect(saveBlockers(onSale, onSale)).toEqual([])
+    expect(saveBlockers({ ...onSale, partnershipStatus: 'paused' }, { ...onSale, partnershipStatus: 'paused', rateIsEstimate: false })).toEqual([])
+  })
+  it.each([['draft'], ['unpublished']])('still needs every check to publish from %s', (status) => {
+    expect(saveBlockers({ ...onSale, status }, onSale)).toEqual(estimate)
+  })
+  it('refuses a blocker the save adds', () => {
+    expect(saveBlockers({ ...onSale, rateIsEstimate: false }, onSale)).toEqual(estimate)
+    expect(saveBlockers(onSale, { ...onSale, termsOnFile: false })).toEqual(['The partner\'s terms are not on file'])
+    expect(saveBlockers(onSale, { ...onSale, testedOn: null })).toEqual(['Not yet tested in person'])
+  })
+  it.each([['netRatePesewas', 65000], ['publicPricePesewas', 80000], ['markupPercent', 20], ['priceBasis', 'per_person']])('refuses a new rate (%s) that is still an estimate, and takes a confirmed one', (key, value) => {
+    expect(saveBlockers(onSale, { ...onSale, [key]: value })).toEqual(estimate)
+    expect(saveBlockers(onSale, { ...onSale, [key]: value, rateIsEstimate: false })).toEqual([])
+  })
+  it('refuses a new price while the partnership is paused', () => {
+    const paused = { ...onSale, rateIsEstimate: false, partnershipStatus: 'paused' }
+    expect(saveBlockers(paused, paused)).toEqual([])
+    expect(saveBlockers(paused, { ...paused, netRatePesewas: 65000 })).toEqual(['The partnership is not active'])
   })
 })

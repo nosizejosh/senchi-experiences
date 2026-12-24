@@ -11,7 +11,7 @@
  * places are held and the guest pays the difference by a time (or the change
  * applies at once, with any money owed back). Guest page: no Nuxt UI.
  */
-import { ghCedis, differenceWords, names, whenWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
+import { ghCedis, differenceWords, names, whenWords, whoPaysWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
 
 interface Option { time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }
 interface Weather { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, askable?: boolean, options: Option[] }
@@ -92,11 +92,11 @@ async function ask(l: Line) {
     busy.value = false
   }
 }
-async function payChange(c: Change) {
+async function payChange(c: Change, rest = false) {
   busy.value = true
   problem.value = null
   try {
-    const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${props.code}/weather-change/pay`, { method: 'POST', body: { token: props.token, change: c.id } })
+    const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${props.code}/weather-change/pay`, { method: 'POST', body: { token: props.token, change: c.id, ...(rest ? { rest: true } : {}) } })
     window.location.assign(r.authorizationUrl)
   }
   catch (e) {
@@ -127,14 +127,24 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
         </template>
         <template v-else-if="changeOf(l)!.status === 'held'">
           <p class="wx-label">Held for you until {{ until(changeOf(l)!.holdUntil) }}</p>
+          <!-- Each payer pays a part (#642, D288) -->
+          <template v-if="changeOf(l)!.group">
+            <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once your group has paid {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
+            <p class="mt-2 text-sm"><b>{{ changeOf(l)!.group!.paid }} of {{ changeOf(l)!.group!.of }} parts are in</b>{{ changeOf(l)!.group!.youPaid ? ', yours too' : '' }}. Each of you pays a part by your share; your group's plan says whose are in.</p>
+            <button v-if="!changeOf(l)!.group!.youPaid" type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay my part, {{ ghCedis(changeOf(l)!.group!.yourPesewas) }}</button>
+            <button v-if="changeOf(l)!.group!.restPesewas > (changeOf(l)!.group!.youPaid ? 0 : changeOf(l)!.group!.yourPesewas)" type="button" class="wx-quiet mt-2 w-full" :disabled="busy" @click="payChange(changeOf(l)!, true)">Pay everything left, {{ ghCedis(changeOf(l)!.group!.restPesewas) }}</button>
+            <p class="mt-2 text-[0.8125rem]">A part missing by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, the places go back, and every part paid goes back in full.</p>
+          </template>
+          <template v-else>
           <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once you pay {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
           <button type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay {{ ghCedis(changeOf(l)!.payPesewas) }}</button>
           <p class="mt-2 text-[0.8125rem]">Not paid by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, nothing is charged, and the places go back.</p>
+          </template>
         </template>
         <template v-else-if="changeOf(l)!.status === 'applied'">
           <p class="wx-label">Changed</p>
           <p class="mt-1 font-extrabold">{{ capital(what(changeOf(l)!)) }}.</p>
-          <p v-if="changeOf(l)!.backPesewas > 0" class="mt-1 text-sm">{{ ghCedis(changeOf(l)!.backPesewas) }} back to you by the terms{{ changeOf(l)!.refundSent ? ', on its way to how you paid. Usually 1 to 3 days.' : '. I\'ll tell you when it\'s on its way.' }}</p>
+          <p v-if="changeOf(l)!.backPesewas > 0" class="mt-1 text-sm">{{ ghCedis(changeOf(l)!.backPesewas) }} back to {{ changeOf(l)!.shared ? 'your group' : 'you' }} by the terms{{ changeOf(l)!.refundSent ? `, on its way to how ${changeOf(l)!.shared ? 'each of you' : 'you'} paid. Usually 1 to 3 days.` : '. I\'ll tell you when it\'s on its way.' }}</p>
         </template>
       </template>
       <template v-else-if="l.move && !l.move.answer">
@@ -153,7 +163,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
         <button type="button" class="wx-quiet mt-2" :disabled="busy" @click="choose(l, { keep: true })">OK, keep {{ time(l) }}</button>
       </template>
       <template v-else-if="l.weather && !l.move">
-        <p v-if="changeEnded(l)" class="wx-note mb-2 text-sm"><b>{{ changeEnded(l)!.status === 'declined' ? 'They can\'t do it' : changeEnded(l)!.endedReason === 'unpaid' ? 'The time to pay ran out' : 'Not changed' }}:</b> {{ l.label }} stays at {{ time(l) }}, and nothing was charged.</p>
+        <p v-if="changeEnded(l)" class="wx-note mb-2 text-sm"><b>{{ changeEnded(l)!.status === 'declined' ? 'They can\'t do it' : changeEnded(l)!.endedReason === 'unpaid' ? 'The time to pay ran out' : 'Not changed' }}:</b> {{ l.label }} stays at {{ time(l) }}, and {{ changeEnded(l)!.group ? 'every part paid goes back in full' : 'nothing was charged' }}.</p>
         <p class="wx-label">Weather on {{ l.label }}</p>
         <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">
           {{ capital(words(l.weather)) }} forecast at {{ time(l) }}.<template v-if="l.weather.askable && l.weather.better"> I'd move it to {{ l.weather.better.time }}.</template>
@@ -186,7 +196,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
             <span class="flex-1">
               <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
               <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}</template></span>
-              <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b><template v-if="offerOf(l)!.nextDay!.differencePesewas > 0"> · you pay it once they say yes</template></span>
+              <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!, offerOf(l)!.shares) }}</span>
             </span>
           </label>
           <label v-for="s in offerOf(l)!.swaps" :key="s.product" class="wx-choice">
@@ -194,7 +204,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
             <span class="flex-1">
               <b class="block">Swap for {{ s.label }}</b>
               <span class="block text-[0.8125rem]">Indoors · {{ whenWords(l.date, s.toTime) }}</span>
-              <span class="block text-[0.8125rem]"><b>{{ differenceWords(s.differencePesewas) }}</b><template v-if="s.refundPesewas > 0"> · {{ ghCedis(s.refundPesewas) }} of {{ l.label }} back by its terms</template><template v-if="s.differencePesewas > 0"> · you pay it once they say yes</template></span>
+              <span class="block text-[0.8125rem]"><b>{{ differenceWords(s.differencePesewas) }}</b><template v-if="s.refundPesewas > 0"> · {{ ghCedis(s.refundPesewas) }} of {{ l.label }} back by its terms</template>{{ whoPaysWords(s, offerOf(l)!.shares) }}</span>
             </span>
           </label>
         </fieldset>
@@ -207,7 +217,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
     <section v-for="c in swapped" :key="c.id" class="wx" :aria-label="`Weather change for ${c.label}`">
       <p class="wx-label">Changed</p>
       <p class="mt-1 font-extrabold">{{ c.label }} swapped for {{ what(c) }}.</p>
-      <p v-if="c.backPesewas > 0" class="mt-1 text-sm">{{ ghCedis(c.backPesewas) }} back to you by the terms{{ c.refundSent ? ', on its way to how you paid. Usually 1 to 3 days.' : '. I\'ll tell you when it\'s on its way.' }}</p>
+      <p v-if="c.backPesewas > 0" class="mt-1 text-sm">{{ ghCedis(c.backPesewas) }} back to {{ c.shared ? 'your group' : 'you' }} by the terms{{ c.refundSent ? `, on its way to how ${c.shared ? 'each of you' : 'you'} paid. Usually 1 to 3 days.` : '. I\'ll tell you when it\'s on its way.' }}</p>
     </section>
   </div>
 </template>

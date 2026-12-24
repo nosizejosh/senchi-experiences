@@ -120,7 +120,9 @@ function generateSlug(name: string): string {
 
 // Organisations are created by 82Brands unless self sign-up is on (D24)
 const { data: signupStatus } = await useFetch<{ tenantSignup: boolean }>('/api/platform/signup')
-const canCreateOrg = computed(() => (auth.user.value as any)?.role === 'sys-admin' || signupStatus.value?.tenantSignup === true)
+const canCreateOrg = computed(() => (auth.user.value as any)?.role === 'sys-admin')
+// Anyone else applies with another business, while self sign-up is on (#68, D291)
+const canApply = computed(() => !canCreateOrg.value && signupStatus.value?.tenantSignup === true)
 
 const createName = ref('')
 const createSlug = ref('')
@@ -360,7 +362,13 @@ async function handleTransferOwnership(): Promise<void> {
       </div>
     </UPageCard>
 
-    <!-- ── Create new org: 82Brands only, unless self sign-up is on (D24) ────── -->
+    <UPageCard v-if="canApply" variant="subtle">
+      <p class="text-sm font-medium text-highlighted">Sell with a business of your own</p>
+      <p class="text-sm text-muted">Name it, then tell 82Brands about it. We read every application before a business can sell.</p>
+      <UButton to="/signup/business" label="Apply with another business" color="neutral" variant="outline" class="mt-3 w-fit" />
+    </UPageCard>
+
+    <!-- ── Create new org: 82Brands only (D24, D291) ────── -->
     <UPageCard v-if="canCreateOrg" variant="subtle">
       <p class="text-sm font-medium text-highlighted mb-4">Create a new organization</p>
       <div class="space-y-4 max-w-sm">

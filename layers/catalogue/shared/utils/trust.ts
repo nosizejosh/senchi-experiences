@@ -182,6 +182,3 @@ export function monthYear(iso: string): string {
 export function dayMonthYear(iso: string): string {
   return formatDate(new Date(`${iso}T00:00:00Z`), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
-
-/** What each kind of partner does, in guests' words */
-export const PARTNER_TYPE_LABEL: Record<string, string> = { cruise: 'Boat cruises', restaurant: 'Restaurant', resort: 'Resort', lodge: 'Lodge', driver: 'Transport', cook: 'Private cook', other: 'Partner' }

@@ -86,7 +86,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
-  // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
+  // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
   // The launch terms now (#659, D272): kept on the booking, so a later change never reaches it
@@ -112,7 +112,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // An occasion's own bundle names no stops: read now, and the locked check below sees it
   if (!trip.stops) await freshenFeeds({ productIds: [...plan.products.values()].map(p => p.id) })
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
-  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode, rules.quoteAboveGuests) === 'requested') plan = await planDay({ ...trip, code: undefined })
+  if (plan.promo?.applied && plan.hostPrices) plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
@@ -126,12 +126,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
   // On the guest site it must have its arrivals; an assistant's is one car count for the group (the v1 spec has no flights)
   if (who.via !== 'agent') {
-    const bare = plan.stops.find(s => plan.products.get(s.product)?.airportPickup && !plan.arrivals.has(s.product))
-    if (bare) throw new BookingError(400, `Add the flight number and when it lands for ${bare.label}.`, { arrival: bare.product })
+    const bare = plan.stops.find(s => (plan.products.get(s.product)?.airportPickup || plan.products.get(s.product)?.airportDropoff) && !plan.arrivals.has(s.product))
+    if (bare) throw new BookingError(400, `Add the flight number and when it ${plan.products.get(bare.product)?.airportDropoff ? 'leaves' : 'lands'} for ${bare.label}.`, { arrival: bare.product })
   }
   for (const [slug, list] of plan.arrivals) {
     const gap = list.map(arrivalMissing).find(Boolean)
-    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport pick-up'}.`, { arrival: slug })
+    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport car'}.`, { arrival: slug })
   }
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
@@ -143,7 +143,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (hosts.size > 1) throw new BookingError(409, 'These stops are sold by different hosts and can\'t be booked together yet.')
   const hostId = [...hosts][0]!
 
-  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, rules.quoteAboveGuests)
+  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode, plan.quoteAboveGuests)
   const scheduled = new Set([...plan.products.values()].filter(p => p.hasSchedule).map(p => p.slug))
   const needs = status === 'awaiting_payment' ? holdNeeds(quote, plan.stops, scheduled, body.times) : []
   const productIds = new Map([...plan.products.values()].map(p => [p.slug, p.id]))
@@ -254,9 +254,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
-            // A pick-up starts when its flight lands (#540)
-            startTime: a?.at ?? '',
-            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags } : null,
+            // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
+            startTime: a?.carAt ?? a?.at ?? '',
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}) } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,

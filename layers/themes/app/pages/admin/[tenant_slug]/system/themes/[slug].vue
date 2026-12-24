@@ -9,6 +9,7 @@
  * everyone else, page and API (D27).
  */
 import type { BundleItem, ThemeProblem, ThemeRecord } from '../../../../../../shared/utils/themeRules'
+import { WEEKDAYS } from '../../../../../../shared/utils/startDay'
 import { contrastPairs, statusOrBundleChanged, themeChanges, themeProblems, themeRecordSchema } from '../../../../../../shared/utils/themeRules'
 
 interface Version { version: number, publishedAt: string, changes: string[], by: string | null }
@@ -159,6 +160,7 @@ const fontItems = computed(() => (data.value?.fonts ?? []).map(f => ({ value: f,
 const bodyFontItems = computed(() => [...new Set([...(data.value?.fonts ?? []), 'Source Sans 3', r.value.tokens.bodyFont])].map(f => ({ value: f, label: f })))
 /** How a group's split is paid on this occasion (#548, D192) */
 const SPLIT_PAYS_ITEMS = [{ value: 'full', label: 'All at once' }, { value: 'deposit', label: 'Deposit first' }]
+const START_DAY_ITEMS = WEEKDAYS.map((label, value) => ({ label, value }))
 const presetItems = computed(() => (data.value?.presets ?? []).map(p => ({ value: p.slug, label: p.name })))
 
 function setOptional(b: BundleItem, on: boolean) {
@@ -576,6 +578,9 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
               </UFormField>
               <UFormField label="When a group splits the bill" help="Bookings made from now on. All at once: each share by the deadline. Deposit first: each share's deposit part by the deadline, the rest by the balance date. Does nothing when the policy takes everything up front.">
                 <USelect :model-value="r.splitPays ?? 'full'" :items="SPLIT_PAYS_ITEMS" class="w-full" @update:model-value="v => r.splitPays = (v === 'deposit' ? 'deposit' : undefined)" />
+              </UFormField>
+              <UFormField label="Plans start on" help="The day the planner opens on when the guest hasn't chosen one, at least three days ahead. Guests can always change it.">
+                <USelect v-model="r.startDay" :items="START_DAY_ITEMS" class="w-full" />
               </UFormField>
               <div class="grid grid-cols-2 gap-2">
                 <UFormField label="Smallest group">

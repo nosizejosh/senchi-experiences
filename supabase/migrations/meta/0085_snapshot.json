@@ -1,6 +1,6 @@
 {
-  "id": "0abd3607-3465-4526-b417-83b4afdb7eb1",
-  "prevId": "b2c8d458-2fc2-41d7-a046-6d0834aa98c1",
+  "id": "73f55438-17d9-41b9-a620-52f3bbb6e2d9",
+  "prevId": "cbd39a59-1959-4923-9ebd-3c0d4ba7a6c7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1373,56 +1373,6 @@
           "notNull": true,
           "default": 1
         },
-        "weekend_rate_pesewas": {
-          "name": "weekend_rate_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weekend_guest_price_pesewas": {
-          "name": "weekend_guest_price_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "peak_rate_pesewas": {
-          "name": "peak_rate_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "peak_guest_price_pesewas": {
-          "name": "peak_guest_price_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weekend_nights": {
-          "name": "weekend_nights",
-          "type": "smallint[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{5,6}'::smallint[]"
-        },
-        "peak_dates": {
-          "name": "peak_dates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "peak_min_nights": {
-          "name": "peak_min_nights",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "part_of_product_id": {
-          "name": "part_of_product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "partner_cancellation": {
           "name": "partner_cancellation",
           "type": "jsonb",
@@ -1525,22 +1475,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "product_part_of_idx": {
-          "name": "product_part_of_idx",
-          "columns": [
-            {
-              "expression": "part_of_product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"product\".\"part_of_product_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1612,21 +1546,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "product_part_of_same_org_fk": {
-          "name": "product_part_of_same_org_fk",
-          "tableFrom": "product",
-          "tableTo": "product",
-          "columnsFrom": [
-            "part_of_product_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1642,10 +1561,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "product_part_of_check": {
-          "name": "product_part_of_check",
-          "value": "\"product\".\"part_of_product_id\" is null or (\"product\".\"part_of_product_id\" <> \"product\".\"id\" and \"product\".\"kind\" = 'stay_night' and \"product\".\"price_basis\" = 'night')"
-        },
         "product_kind_check": {
           "name": "product_kind_check",
           "value": "\"product\".\"kind\" in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')"
@@ -1685,14 +1600,6 @@
         "product_min_nights_check": {
           "name": "product_min_nights_check",
           "value": "\"product\".\"min_nights\" between 1 and 30"
-        },
-        "product_stay_rates_check": {
-          "name": "product_stay_rates_check",
-          "value": "(\"product\".\"weekend_rate_pesewas\" is null) = (\"product\".\"weekend_guest_price_pesewas\" is null) and (\"product\".\"peak_rate_pesewas\" is null) = (\"product\".\"peak_guest_price_pesewas\" is null)\n    and (\"product\".\"price_basis\" = 'night' or (\"product\".\"weekend_rate_pesewas\" is null and \"product\".\"peak_rate_pesewas\" is null and \"product\".\"peak_min_nights\" is null))\n    and (\"product\".\"weekend_guest_price_pesewas\" is null or (\"product\".\"guest_price_pesewas\" is not null and \"product\".\"weekend_rate_pesewas\" >= 0 and \"product\".\"weekend_guest_price_pesewas\" >= \"product\".\"guest_price_pesewas\"))\n    and (\"product\".\"peak_guest_price_pesewas\" is null or (\"product\".\"guest_price_pesewas\" is not null and \"product\".\"peak_rate_pesewas\" >= 0 and \"product\".\"peak_guest_price_pesewas\" >= \"product\".\"guest_price_pesewas\"))\n    and (\"product\".\"peak_min_nights\" is null or \"product\".\"peak_min_nights\" between 1 and 30)"
-        },
-        "product_weekend_nights_check": {
-          "name": "product_weekend_nights_check",
-          "value": "cardinality(\"product\".\"weekend_nights\") between 1 and 6 and \"product\".\"weekend_nights\" <@ array[0,1,2,3,4,5,6]::smallint[]"
         },
         "product_airport_pickup_check": {
           "name": "product_airport_pickup_check",
@@ -3108,6 +3015,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 4
+        },
+        "answer_hours": {
+          "name": "answer_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "cancellation_scale": {
           "name": "cancellation_scale",
@@ -5430,6 +5343,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'in'"
+        },
         "received_on": {
           "name": "received_on",
           "type": "date",
@@ -5558,6 +5478,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "bank_transfer_direction_check": {
+          "name": "bank_transfer_direction_check",
+          "value": "\"bank_transfer\".\"direction\" in ('in', 'out')"
+        },
         "bank_transfer_amount_check": {
           "name": "bank_transfer_amount_check",
           "value": "\"bank_transfer\".\"amount_pesewas\" > 0 and \"bank_transfer\".\"amount_pesewas\" <= 100000000"
@@ -5880,6 +5804,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "cancel_charge_pesewas": {
+          "name": "cancel_charge_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_reminders": {
+          "name": "credit_reminders",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "corporate_account_id": {
           "name": "corporate_account_id",
           "type": "uuid",
@@ -6136,6 +6072,10 @@
           "name": "booking_cancel_reason_check",
           "value": "\"booking\".\"cancel_reason\" is null or \"booking\".\"cancel_reason\" in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')"
         },
+        "booking_cancel_charge_check": {
+          "name": "booking_cancel_charge_check",
+          "value": "\"booking\".\"cancel_charge_pesewas\" is null or (\"booking\".\"cancel_charge_pesewas\" >= 0 and \"booking\".\"on_credit_at\" is not null and \"booking\".\"status\" in ('cancelled', 'refunded'))"
+        },
         "booking_split_check": {
           "name": "booking_split_check",
           "value": "\"booking\".\"split\" is null or \"booking\".\"split\" in ('equal', 'choices', 'custom')"
@@ -6255,12 +6195,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "night_rates": {
-          "name": "night_rates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -6372,12 +6306,6 @@
         },
         "unit_net_pesewas": {
           "name": "unit_net_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "net_pesewas": {
-          "name": "net_pesewas",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -6573,10 +6501,6 @@
         "booking_line_net_check": {
           "name": "booking_line_net_check",
           "value": "coalesce(\"booking_line\".\"unit_net_pesewas\", 0) >= 0"
-        },
-        "booking_line_nights_net_check": {
-          "name": "booking_line_nights_net_check",
-          "value": "\"booking_line\".\"net_pesewas\" is null or (\"booking_line\".\"net_pesewas\" >= 0 and \"booking_line\".\"unit_net_pesewas\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -8510,13 +8434,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "founding": {
-          "name": "founding",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "edited_at": {
           "name": "edited_at",

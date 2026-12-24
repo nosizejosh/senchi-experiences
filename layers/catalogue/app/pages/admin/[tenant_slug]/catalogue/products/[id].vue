@@ -45,7 +45,7 @@ const f = reactive({
   // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
   partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null,
+  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -63,7 +63,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null,
+    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -92,6 +92,20 @@ const photosChanged = computed(() => {
   const saved = (data.value?.product.photos ?? []) as Array<{ src: string, alt: string, credit?: string }>
   return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
 })
+
+// Places to look around before booking (#137, D308): kept with the form on Save, sent only when changed, as photos are
+const scenes = ref<Scene[]>([])
+watch(data, () => { scenes.value = (data.value?.product.scenes ?? []).map(s => ({ ...s })) }, { immediate: true })
+const newScene = reactive({ name: '', src: '', alt: '', credit: '', spread: 360 })
+const sceneError = ref('')
+function addScene() {
+  const checked = cleanScenes([...scenes.value, { ...newScene }])
+  if ('error' in checked) { sceneError.value = checked.error; return }
+  scenes.value = checked.scenes
+  Object.assign(newScene, { name: '', src: '', alt: '', credit: '', spread: 360 })
+  sceneError.value = ''
+}
+const scenesChanged = computed(() => JSON.stringify(scenes.value.map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])) !== JSON.stringify((data.value?.product.scenes ?? []).map(s => [s.name, s.src, s.alt, s.credit ?? '', s.spread])))
 
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
@@ -240,12 +254,13 @@ async function save(extra: Record<string, unknown> = {}) {
     const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
+        seenAt: data.value?.product.updatedAt,
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
-        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, bagsPerCar: f.airportPickup ? f.bagsPerCar || null : null, childSeats: f.airportPickup ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null } : { airportPickup: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...ratesBody(),
@@ -336,6 +351,7 @@ const KIND_ITEMS = [
   { label: 'Night\'s stay', value: 'stay_night' }, { label: 'Transfer', value: 'transfer' }, { label: 'Add-on', value: 'add_on' }
 ]
 const BASIS_ITEMS = [{ label: 'Per person', value: 'per_person' }, { label: 'Per group', value: 'group' }, { label: 'Per car', value: 'car' }, { label: 'Per night', value: 'night' }]
+const SCENE_ITEMS = SCENE_SPREADS.map(s => ({ label: s.label, value: s.value }))
 const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request', value: 'on_request' }, { label: 'By quote', value: 'quote' }]
 </script>
 
@@ -496,6 +512,46 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           </UCard>
 
           <UCard>
+            <template #header>
+              <h2 class="font-semibold">Look around</h2>
+              <p class="text-sm text-muted">Places guests can turn round in before they book: a 360 photo, a phone panorama or a wide photo, by link. The page says which it is. The photo's host must let other sites read it, or guests see it flat.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <ul v-if="scenes.length" class="space-y-2" aria-label="Places to look around">
+                <li v-for="(s, i) in scenes" :key="s.src" class="flex items-center gap-3 rounded-md border border-default p-2">
+                  <img :src="photoSrc(s.src, 160)" alt="" class="size-16 shrink-0 rounded object-cover bg-elevated" loading="lazy">
+                  <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium text-highlighted">{{ s.name }}</p>
+                    <p class="text-muted">{{ sceneKind(s.spread) }} · {{ s.alt }}</p>
+                  </div>
+                  <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${s.name}`" @click="scenes.splice(i, 1)">Remove</UButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">None yet, so guests don't see Look around.</p>
+              <template v-if="scenes.length < MAX_SCENES">
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <UFormField label="Name of the place"><UInput v-model="newScene.name" :maxlength="40" placeholder="The top deck" class="w-full" /></UFormField>
+                  <UFormField label="Kind of photo"><USelect v-model="newScene.spread" :items="SCENE_ITEMS" class="w-full" /></UFormField>
+                  <UFormField label="Link to the photo"><UInput v-model="newScene.src" placeholder="https://…" class="w-full" /></UFormField>
+                  <UFormField label="What you can see there"><UInput v-model="newScene.alt" :maxlength="200" placeholder="Chairs in rows under a white canopy" class="w-full" /></UFormField>
+                  <UFormField label="Who took it" hint="Optional"><UInput v-model="newScene.credit" :maxlength="120" class="w-full" /></UFormField>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <UButton color="neutral" variant="outline" icon="i-lucide-rotate-3d" :disabled="!newScene.src.trim()" @click="addScene">Add place</UButton>
+                  <p v-if="sceneError" class="text-sm text-error" role="alert">{{ sceneError }}</p>
+                  <p v-else-if="scenesChanged" class="text-sm text-muted">Save to keep these changes.</p>
+                </div>
+              </template>
+            </fieldset>
+            <!-- The treasure trail (#128) has a page of its own -->
+            <USeparator class="my-4" />
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm text-muted">Stories and viewpoints pinned along the way, found on a phone.</p>
+              <UButton color="neutral" variant="outline" icon="i-lucide-gem" :to="`/admin/${slug}/catalogue/trails/${id}`" label="Treasure trail" />
+            </div>
+          </UCard>
+
+          <UCard>
             <template #header><h2 class="font-semibold">Included and logistics</h2></template>
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -522,11 +578,13 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
-                <UCheckbox v-model="f.airportPickup" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
-                <div v-if="f.airportPickup" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
+                <UCheckbox v-model="f.airportPickup" :disabled="f.airportDropoff" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
+                <UCheckbox v-model="f.airportDropoff" :disabled="f.airportPickup" label="Drops off at the airport for the flight home" description="Guests give each flight's number and when it leaves, and the car's time is worked back from it. A pick-up and a drop-off are two products, each with its own price." />
+                <div v-if="f.airportPickup || f.airportDropoff" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
                   <UFormField label="Big bags a car" hint="System → Planner's when empty"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
                   <UFormField label="Children's seats" hint="How many you have; 0 = none, empty = not said"><UInputNumber v-model="f.childSeats" :min="0" :max="20" class="w-full" /></UFormField>
-                  <UFormField label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportDropoff" label="Minutes before the flight" hint="At the airport by then; System → Planner's when empty"><UInputNumber v-model="f.dropoffLeadMinutes" :min="60" :max="360" class="w-full" /></UFormField>
+                  <UFormField v-if="f.airportPickup" label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
                 </div>
               </div>
             </fieldset>

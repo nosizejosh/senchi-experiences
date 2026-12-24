@@ -203,6 +203,7 @@ export function v1Quote(q: {
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], wording?: Record<string, string> } | null
   ownTerms: Array<{ product: string, refundTiers: RefundTierIn[] }>
   needsQuote: boolean
+  quoteAboveGuests: number
   /** The taxes in the total as guests may see them (#549, D215) */
   taxes?: TaxesOut | null
 }, origin: string) {
@@ -213,8 +214,9 @@ export function v1Quote(q: {
     nights: q.quote.nights,
     currency: 'GHS',
     bookable: q.quote.bookable,
-    // Asked for a quote from the host instead of paying now: a team day-out, or a group above the setting (D81, #657)
+    // Asked for a quote from the host instead of paying now: a team day-out, or a group above its host's size (D81, #657, #674)
     needsQuote: q.needsQuote,
+    quoteAboveGuests: q.quoteAboveGuests,
     lines: q.quote.lines.map(l => ({
       product: l.product,
       label: l.label,
@@ -381,7 +383,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
         post: {
           operationId: 'quoteDay',
           summary: 'Price a day or a stay for a group',
-          description: `Prices an occasion's day (or your own stops) for a group on a date, with the deposit, the balance and its date, and the cancellation terms. Nothing is held. \`needsQuote: true\` means the host prices it instead (a team day-out, or more than ${w.quoteAboveGuests} guests): booking it sends the request.`,
+          description: `Prices an occasion's day (or your own stops) for a group on a date, with the deposit, the balance and its date, and the cancellation terms. Nothing is held. \`needsQuote: true\` means the host prices it instead (a team day-out, or a group larger than its host takes without pricing it first: usually more than ${w.quoteAboveGuests} guests, and \`quoteAboveGuests\` in the answer is this day's host's own number): booking it sends the request.`,
           requestBody: { required: true, content: { 'application/json': { schema: ref('QuoteRequest') } } },
           responses: { 200: json(ref('Quote'), 'The priced day'), 400: { $ref: '#/components/responses/BadRequest' }, 404: notFound, 429: tooMany }
         }
@@ -531,6 +533,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             theme: str, date: str, guests: int, nights: int, currency: { type: 'string', const: 'GHS' },
             bookable: { type: 'boolean', description: 'No stop is closed or full on the date' },
             needsQuote: { type: 'boolean', description: 'The host prices it: booking sends the request' },
+            quoteAboveGuests: { type: 'integer', description: 'The largest group this day\'s host takes without pricing it first; a larger one needs a quote. Added in 1.4.0' },
             lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },

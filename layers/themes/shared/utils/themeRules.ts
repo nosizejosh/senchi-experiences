@@ -10,6 +10,7 @@
  */
 // Through the shared util, which turns Zod's eval probe off for the content security policy (D109)
 import { z } from '../../../shared/app/utils/zod'
+import { startDayOf, WEEKDAYS } from './startDay'
 import { cleanThemeMedia } from './themeMedia'
 import { contrastRatio, type ThemeTokens } from './themeSkin'
 
@@ -65,6 +66,8 @@ export const themeRecordSchema = z.object({
   policyPreset: slug.nullable(),
   /** How a group's split is paid (#548, D192); missing in drafts made before it = all at once */
   splitPays: z.enum(['full', 'deposit']).nullable().optional(),
+  /** The weekday its plans start on, 0 Sunday to 6 Saturday (#679, D294); missing in drafts and versions made before it: see withStartDay() */
+  startDay: z.number().int().min(0).max(6).optional(),
   groupSize: z.object({ min: z.number().int().min(1).max(500), max: z.number().int().min(1).max(500), aboveMaxBy: z.literal('quote').optional() }).strict().nullable(),
   defaultBundle: z.array(bundleItemSchema).max(12),
   addOns: z.array(slug).max(12),
@@ -85,6 +88,7 @@ export interface ThemeRowFields {
   bookingMode: string | null
   policyPresetSlug: string | null
   splitPays?: string | null
+  startDay: number
   groupSize: unknown
   defaultBundle: unknown
   addOns: string[] | null
@@ -104,6 +108,7 @@ export function rowToRecord(row: ThemeRowFields): ThemeRecord {
     policyPreset: row.policyPresetSlug ?? null,
     // Only when set: all at once (the default) leaves the key out, so it never shows as a change (#548)
     ...(row.splitPays === 'deposit' || row.splitPays === 'full' ? { splitPays: row.splitPays } : {}),
+    startDay: startDayOf(row.startDay),
     groupSize: (row.groupSize ?? null) as ThemeRecord['groupSize'],
     defaultBundle: (row.defaultBundle ?? []) as ThemeRecord['defaultBundle'],
     addOns: row.addOns ?? [],
@@ -114,6 +119,12 @@ export function rowToRecord(row: ThemeRowFields): ThemeRecord {
   }
 }
 
+/**
+ * A draft or version made before occasions had their own first day (#679)
+ * says none: it keeps the live one, so publishing it never moves the day.
+ */
+export const withStartDay = <T extends Pick<ThemeRecord, 'startDay'>>(r: T, live: Pick<ThemeRowFields, 'startDay'>): T => r.startDay == null ? { ...r, startDay: startDayOf(live.startDay) } : r
+
 /** The columns a published record writes onto the theme row */
 export function recordToRow(r: ThemeRecord) {
   return {
@@ -123,6 +134,7 @@ export function recordToRow(r: ThemeRecord) {
     bookingMode: r.booking,
     policyPresetSlug: r.policyPreset,
     splitPays: r.splitPays ?? null,
+    startDay: startDayOf(r.startDay),
     groupSize: r.groupSize,
     defaultBundle: r.defaultBundle as unknown as Array<Record<string, string>>,
     addOns: r.addOns,
@@ -144,7 +156,7 @@ const SECTION_OF: Record<string, ThemeProblem['section']> = {
   media: 'photos', photoSet: 'photos', tokens: 'look',
   defaultBundle: 'bundle', addOns: 'addOns', upsell: 'addOns',
   faqs: 'questions', seo: 'questions',
-  status: 'status', order: 'status', booking: 'status', policyPreset: 'status', splitPays: 'status', groupSize: 'status', interest: 'status', needs: 'status'
+  status: 'status', order: 'status', booking: 'status', policyPreset: 'status', splitPays: 'status', startDay: 'status', groupSize: 'status', interest: 'status', needs: 'status'
 }
 
 /** The four pairs every theme must pass at 4.5:1 (the seed test checks the same) */
@@ -261,7 +273,7 @@ export function bookableBlockers(r: Pick<ThemeRecord, 'status' | 'defaultBundle'
 /** The fields that differ between two records, as short lines for the review and the audit log */
 export function themeChanges(before: ThemeRecord, after: ThemeRecord): string[] {
   const label: Record<string, string> = {
-    name: 'Name', status: 'Status', order: 'Order on the home page', booking: 'Booking mode', policyPreset: 'Policy', splitPays: 'How a split is paid', groupSize: 'Group size',
+    name: 'Name', status: 'Status', order: 'Order on the home page', booking: 'Booking mode', policyPreset: 'Policy', splitPays: 'How a split is paid', startDay: 'First day', groupSize: 'Group size',
     defaultBundle: 'Default bundle', addOns: 'Add-ons', upsell: 'Upsell', tokens: 'Look', photoSet: 'Photo set'
   }
   const contentLabel: Record<string, string> = {
@@ -272,6 +284,7 @@ export function themeChanges(before: ThemeRecord, after: ThemeRecord): string[] 
   for (const k of Object.keys(label) as Array<keyof ThemeRecord>) {
     if (same(before[k], after[k])) continue
     if (k === 'status') out.push(`Status: ${before.status} → ${after.status}`)
+    else if (k === 'startDay') out.push(`First day: ${WEEKDAYS[startDayOf(before.startDay)]} → ${WEEKDAYS[startDayOf(after.startDay)]}`)
     else if (k === 'tokens') {
       const t0 = before.tokens as Record<string, unknown>
       const t1 = after.tokens as Record<string, unknown>

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 import { aheadWords, BOOKING_DEFAULTS, BOOKING_RULES, bookingTermsVersion, bookingWords, DEFAULT_BOOKING_WORDS, latestBookable } from '../../../layers/booking/shared/utils/bookingRules'
+import { HOST_BOOKING_DEFAULTS, HOST_BOOKING_RULES } from '../../../layers/booking/shared/utils/hostBookingRules'
 import { BOOKING_TERMS_VERSION } from '../../../layers/themes/shared/utils/wording'
 import { openApiSpec } from '../../../layers/catalogue/shared/utils/apiV1'
 import { mcpInstructions, mcpTools } from '../../../layers/booking/server/mcp/tools'
@@ -15,7 +16,8 @@ const D = BOOKING_DEFAULTS
 
 describe('the booking rules (#657)', () => {
   it('default to the numbers the code had', () => {
-    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, quoteAboveGuests: 10, horizonDays: 548, slotDays: 120, listDays: 90, quoteLateHours: 24, balanceAheadDays: 7 })
+    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90 })
+    expect(HOST_BOOKING_DEFAULTS).toEqual({ quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7 })
     expect(BOOKING_RULES.defaults).toBe(D)
   })
   it('keep each number inside the bounds in docs/code/55', () => {
@@ -24,11 +26,11 @@ describe('the booking rules (#657)', () => {
     expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 30 })).toHaveProperty('settings')
     expect(checkRules(BOOKING_RULES, { ...D, holdMinutes: 31 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, holdsPerContact: 11 })).toHaveProperty('error')
-    expect(checkRules(BOOKING_RULES, { ...D, quoteAboveGuests: 1 })).toHaveProperty('error')
+    expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, quoteAboveGuests: 1 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, horizonDays: 731 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, listDays: 13 })).toHaveProperty('error')
-    expect(checkRules(BOOKING_RULES, { ...D, quoteLateHours: 169 })).toHaveProperty('error')
-    expect(checkRules(BOOKING_RULES, { ...D, balanceAheadDays: 0 })).toHaveProperty('error')
+    expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, quoteLateHours: 169 })).toHaveProperty('error')
+    expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, balanceAheadDays: 0 })).toHaveProperty('error')
   })
   it('never make departures or list closed dates further ahead than people can book', () => {
     expect(checkRules(BOOKING_RULES, { ...D, horizonDays: 100 })).toEqual({ error: 'Departures can\'t be made further ahead than people can book.' })
@@ -75,6 +77,11 @@ describe('the terms version follows the hold time (#439, D133, #657)', () => {
     expect(bookingTermsVersion(D, { ...p, answerHours: 4 })).toBe(BOOKING_TERMS_VERSION)
     expect(bookingWords(D, p).partnerAnswer).toEqual(p)
     expect(bookingTermsVersion({ holdMinutes: 20 }, p)).not.toBe(bookingTermsVersion({ holdMinutes: 20 }))
+  })
+  it('says the platform\'s group size, a host rule since #674, and it changes no terms', () => {
+    expect(DEFAULT_BOOKING_WORDS.quoteAboveGuests).toBe(10)
+    const w = bookingWords(D, undefined, undefined, { quoteAboveGuests: 25 })
+    expect([w.quoteAboveGuests, w.termsVersion]).toEqual([25, BOOKING_TERMS_VERSION])
   })
   it('numbers the terms don\'t quote don\'t change it', () => {
     expect(bookingWords({ ...D, holdsPerContact: 5, horizonDays: 365 }).termsVersion).toBe(BOOKING_TERMS_VERSION)

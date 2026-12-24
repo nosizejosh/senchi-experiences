@@ -1,7 +1,7 @@
 ---
 title: Files
 order: 24
-audience: [host, partner]
+audience: [host, partner, applicant]
 ---
 
 # 23 Files

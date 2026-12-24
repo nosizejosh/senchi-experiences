@@ -1,3 +1,4 @@
+import { ECDH } from 'node:crypto'
 import { sendNotification, WebPushError } from 'web-push'
 import { messagePolicy, mayDeliver, outboxLine, safeSubject } from './outbox'
 
@@ -116,6 +117,17 @@ export function sameSite(origin: string | undefined, site: string, host: string)
   try {
     const o = new URL(origin)
     return o.host === host && (o.protocol === 'https:' || /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(o.host))
+  }
+  catch {
+    return false
+  }
+}
+
+/** The phone's key must be a real P-256 point, or every push to it would fail */
+export function validPhoneKey(k: string) {
+  try {
+    ECDH.convertKey(k.replace(/=+$/, ''), 'prime256v1', 'base64url', 'base64url', 'uncompressed')
+    return true
   }
   catch {
     return false

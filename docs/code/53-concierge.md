@@ -6,14 +6,14 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 
 | File | What it does |
 | --- | --- |
-| `layers/concierge/shared/utils/concierge.ts` | Imports nothing, so the model test runs it as it is. `CONCIERGE_PROVIDERS` (name, country, default model), `CONCIERGE_LIMITS` (the limits as built: System → Concierge's defaults, `conciergeRules.ts` `CONCIERGE_LIMIT_RULES`, #665, D277, which `conciergeTurn()` reads; `messagesPerMinute` fixed, `keepDays` with #664), `conciergeTools(days)` (the tools with the availability look's days), `CONCIERGE_FIXED` (the English-only and limit lines), `scrubContact()` (phone numbers of 9+ digits, emails, `SNCH-` and `SNX-` codes), `cedisText()`, `CONCIERGE_TOOLS`, `conciergeSystemPrompt()`, `planContextLine()`, the settings (`CONCIERGE_DEFAULTS`, bounds, diff), `costMicroUsd()`, `microUsdToPesewas()`, `capState()` |
+| `layers/concierge/shared/utils/concierge.ts` | Imports nothing, so the model test runs it as it is. `CONCIERGE_PROVIDERS` (name, country, default model), `CONCIERGE_LIMITS` (the limits as built: System → Concierge's defaults, `conciergeRules.ts` `CONCIERGE_LIMIT_RULES`, #665, D277, which `conciergeTurn()` reads; `messagesPerMinute` fixed; how long conversations are kept is System → Guests and data's, D282), `conciergeTools(days)` (the tools with the availability look's days), `CONCIERGE_FIXED` (the English-only and limit lines), `scrubContact()` (phone numbers of 9+ digits, emails, `SNCH-` and `SNX-` codes), `cedisText()`, `CONCIERGE_TOOLS`, `conciergeSystemPrompt()`, `planContextLine()`, the settings (`CONCIERGE_DEFAULTS`, bounds, diff), `costMicroUsd()`, `microUsdToPesewas()`, `capState()` |
 | `layers/concierge/server/utils/conciergeModels.ts` | Imports nothing. `modelCall()` for Anthropic (Messages API, instructions and tools marked for its cache), OpenAI (Chat Completions) and Gemini (generateContent, a smaller schema), over `fetch`; `ModelError` (status and a short reason, never the request); an empty tool list is left out of the request (Ask Help sends none, #666); `runTurn()`: the model answers or calls tools, each run by `exec`, up to the set calls (6 by default) |
 | `layers/concierge/server/utils/conciergeTools.ts` | `runConciergeTool()`: each tool through `v1Read.ts` and `planDay()`; answers as short JSON with GH₵ written out (`quoteForModel()`); `change_plan` and `plan_link` record the effect for the planner; a refusal becomes `{ refused }` for the model to pass on |
 | `layers/concierge/server/utils/conciergeEnv.ts` | `conciergeEnv()`: the switch, key, provider, model, stand-in base (unit-tested) |
 | `layers/concierge/server/utils/conciergeService.ts` | The settings (`getConciergeSettings`, `saveConciergeSettings`, history), `monthSpend()`, `conciergeOn()` (switch, key, cap; 30 seconds), `conciergeTurn()` (below), the 80% and 100% emails, `deleteOldConversations()` |
-| `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, provider: { name, country } }`, nothing else |
+| `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, keepDays, provider: { name, country, keeps } }`, nothing else |
 | `layers/concierge/server/api/concierge/chat.post.ts` | `POST /api/concierge/chat`: one message (below) |
-| `layers/concierge/server/api/admin/concierge/` | `GET` (sys-admins: status, settings, history, the month, the last 30 days' conversations without words), `PUT` (two-step sign-in, a reason, the version read), `GET :id` (one conversation, audited) |
+| `layers/concierge/server/api/admin/concierge/` | `GET` (sys-admins: status, settings, history, the month, the conversations kept, without words), `PUT` (two-step sign-in, a reason, the version read), `GET :id` (one conversation, audited) |
 | `layers/concierge/server/plugins/conciergeRetention.ts` | The daily clear-out at 04:41 Accra time: conversations, and Ask Help's questions (#666, D269), each on its own |
 | `layers/concierge/app/composables/useConcierge.ts` | The planner's side: the status when the talk box is used (`wake()`), the browser's id, the conversation for this occasion in this tab, the first-use line, `ask()` |
 | `layers/concierge/app/pages/admin/[tenant_slug]/system/concierge.vue` | System → Concierge |
@@ -48,8 +48,12 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 
 Help's "Ask how to do something" uses this provider, key, model, stand-in and adapters (`modelCall()`), the token rates in these settings, and `scrubContact()`; its own switch (`NUXT_HELP_ASK_ENABLED`), cap and settings; its card sits under this page's. See `docs/code/36-in-app-manual.md` › Ask Help.
 
+## On WhatsApp (D238, D302)
+
+`conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`conciergeWhatsAppPrompt()`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`. Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [58](58-whatsapp.md).
+
 ## Not yet
 
-- WhatsApp (D238): after #29 and #43, through `conciergeTurn()` with the outbox.
+- The blind model test on the WhatsApp instructions (#716, D302), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.
 - Ghanaian languages (D236).
 - Turning it on: after the model test, the DPC registration and the lawyer's answer (D239, D250).

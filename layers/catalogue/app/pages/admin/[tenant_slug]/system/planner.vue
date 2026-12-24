@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * System → Planner (#661, D267, D275): how the planner lays out a day,
- * estimates travel, prices airport pick-ups and starts a plan, each defaulting
+ * estimates travel, prices airport pick-ups, starts a plan and runs a treasure trail (#128), each defaulting
  * to how it was built. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason. Plans and
  * quotes follow a change within a minute; a booking keeps the day it was
@@ -21,5 +21,6 @@
     <AdminRuleSettings group="near_you" />
     <AdminRuleSettings group="airport_pickup" />
     <AdminRuleSettings group="planner" />
+    <AdminRuleSettings group="trails" />
   </div>
 </template>

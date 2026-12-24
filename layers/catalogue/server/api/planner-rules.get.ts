@@ -4,8 +4,8 @@ import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/ut
 /**
  * GET /api/planner-rules — public (#661, D275). The planner's rules as
  * System → Planner has them now: the day's times and lengths, travel
- * estimates, airport pick-ups' defaults and limits, the deck's size and each
- * occasion's first day. Platform settings, nothing about anyone; guest pages
+ * estimates, airport pick-ups' defaults and limits, and the deck's size (each
+ * occasion's first day comes with its theme, #679). Platform settings, nothing about anyone; guest pages
  * read it on the server with the page (`usePlannerRules()`), so a first visit
  * makes no extra request. Kept a minute on the way.
  */

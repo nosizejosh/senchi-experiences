@@ -46,10 +46,12 @@ interface View {
   lines: Array<{
     product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
-    arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
+    arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
     weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
     weatherKept?: boolean
+    /** Ordered in the flat (#66): on the bill, not in the day */
+    inStay?: boolean
     move?: { to: string | null, answer: string | null } | null
   }>
   /** The taxes in the total, as guests may see them (#549, D215) */
@@ -62,6 +64,8 @@ interface View {
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
+  /** In-stay orders, and the menu of a flat they are staying in now (#66, D310) */
+  inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   /** A split booking (#101): what the booker owes now, as checkout charges it (#600); null when not split */
@@ -151,7 +155,7 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
-const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
+const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 /** The priced stops on the bill (#549): one line each, as the total adds them up */
@@ -166,7 +170,7 @@ const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted:
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
 /** The line a stop came from: an airport pick-up's arrival by its place among its product's arrival lines (#540) */
 const lineOf = (s: { product: string, day: number, arrival?: number }) => s.arrival != null
-  ? v.value.lines.filter(l => l.product === s.product && l.arrival)[s.arrival]
+  ? v.value.lines.filter(l => l.product === s.product && l.arrival)[s.arrival] ?? v.value.lines.find(l => l.product === s.product && l.day === s.day)
   : v.value.lines.find(l => l.product === s.product && l.day === s.day && !l.arrival) ?? v.value.lines.find(l => l.product === s.product && !l.arrival)
 const lineStatus = (s: { product: string, day: number, arrival?: number }) => lineOf(s)?.status ?? null
 
@@ -183,12 +187,21 @@ onMounted(() => {
   clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
 })
 const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))) || (v.value.weatherChanges ?? []).some(c => ['asked', 'held', 'applied'].includes(c.status)))
-const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map((l, i) => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false,
+const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.filter(l => !l.inStay).map((l, i) => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false,
   // An airport pick-up's arrival: its place among its product's arrival lines (#540)
   ...(l.arrival ? { arrival: v.value.lines.slice(0, i).filter(x => x.product === l.product && x.arrival).length } : {}) })))
+/* In your flat (#66): what they ordered there, and the way to order more; the menu's page knows this phone by the link passed on */
+const flatOrders = computed(() => (v.value.inStay?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items))
+const flatMenus = computed(() => v.value.inStay?.menus ?? [])
+function toMenu() {
+  try { sessionStorage.setItem('senchi:stay-from', JSON.stringify({ code, token })) }
+  catch { /* private mode: the menu asks for the booking code */ }
+}
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
-/** Each airport pick-up's flight (#540, D262): the driver tracks it */
-const arrivals = computed(() => v.value.lines.filter(l => l.arrival).sort((a, b) => `${a.date}${a.arrival!.at}`.localeCompare(`${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, words: arrivalWords(l.arrival!) })))
+/** Each airport pick-up's flight (#540, D262), the driver tracks it; and each flight home with when its car leaves (#644) */
+const flightsOf = (out: boolean) => v.value.lines.filter(l => l.arrival && !!l.arrival.out === out).sort((a, b) => (out ? `${a.date}${a.startTime}` : `${a.date}${a.arrival!.at}`).localeCompare(out ? `${b.date}${b.startTime}` : `${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, car: out ? l.startTime?.slice(0, 5) ?? null : null, words: arrivalWords(l.arrival!) }))
+const arrivals = computed(() => flightsOf(false))
+const departures = computed(() => flightsOf(true))
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
 const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your trip')
 
@@ -196,11 +209,8 @@ const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your 
 const now = ref(Date.now())
 const countdown = computed(() => holdLeft(v.value.holdExpiresAt, now.value))
 const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
-/** When the last partner asked must answer (#658): each stop keeps the time it was given, on its host's window */
-const partnerBy = computed(() => {
-  const due = v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => String(l.partnerDueAt)).sort().at(-1)
-  return due ? dueWords(due) : null
-})
+/** When the partners asked must answer (#658, #677): each stop keeps the time it was given */
+const partnerBy = computed(() => partnerByWords(v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => ({ label: l.label, partnerDueAt: String(l.partnerDueAt) }))))
 const next = computed(() => nextUp({
   status: v.value.status,
   today: todayIso(),
@@ -215,6 +225,7 @@ const next = computed(() => nextUp({
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0,
+  charge: v.value.cancelCharge ? { total: cedis(v.value.cancelCharge.chargePesewas), left: v.value.cancelCharge.leftPesewas ? cedis(v.value.cancelCharge.leftPesewas) : null } : null,
   partnerBy: partnerBy.value,
   partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer)
 }))
@@ -335,8 +346,8 @@ async function pay(from: 'next' | 'panel' = 'next') {
     await refresh()
   }
 }
-const canPay = computed(() => PAYABLE.has(v.value.status) && !!payAmount.value && !checking.value && (v.value.status !== 'awaiting_payment' || !!countdown.value))
-const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
+const canPay = computed(() => (PAYABLE.has(v.value.status) || !!v.value.cancelCharge) && !!payAmount.value && !checking.value && (v.value.status !== 'awaiting_payment' || !!countdown.value))
+const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : v.value.cancelCharge ? `Pay the charge, ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
 
 function addToCalendar() {
   const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
@@ -362,7 +373,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
       <section class="pass" :aria-label="`Booking ${v.code}`">
-        <LazyBookedMoment v-if="celebrating" :mood="mood" @done="celebrating = false" />
+        <LazyBookedMoment v-if="celebrating" :mood="mood" :occasion="v.theme" @done="celebrating = false" />
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>
@@ -371,7 +382,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <div class="pass-stub">
           <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
           <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
-          <p v-if="left && v.netPesewas"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
+          <p v-if="left && (v.netPesewas || v.cancelCharge)"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
@@ -392,10 +403,20 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
         <TermsAgree v-if="next.action === 'pay' && canPay && needsTerms" ref="tickNext" v-model="agreed" id-for="agree-next" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
         <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
-        <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
+        <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards && !v.cancelCharge" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
+      </section>
+
+      <!-- In your flat (#66, D310): orders during the stay -->
+      <section v-if="flatMenus.length || flatOrders.length" class="card mt-3" aria-labelledby="flat-h">
+        <h2 id="flat-h" class="text-base font-extrabold">In your flat</h2>
+        <ul v-if="flatOrders.length" class="mt-2 space-y-2 text-sm">
+          <li v-for="o in flatOrders" :key="o.id" class="row"><span>{{ o.label }}<span class="block text-[0.8125rem] text-theme-muted">{{ day(o.date) }}{{ o.time ? `, ${o.time}` : '' }} · {{ o.title }}</span></span><span class="text-right">{{ o.status === 'cant' ? `${cedis(o.amountPesewas)} ${o.refundSent ? 'refunded' : 'coming back'}` : cedis(o.amountPesewas) }}</span></li>
+        </ul>
+        <p v-else class="mt-1 text-sm">Breakfast, dinner, a celebration or a day out, ordered from your phone.</p>
+        <a v-for="m in flatMenus" :key="m.path" :href="m.path" class="btn is-quiet mt-3 w-full" @click="toMenu">{{ flatOrders.length ? 'Order something else' : 'See the menu' }}{{ flatMenus.length > 1 ? ` for ${m.unit}` : '' }}</a>
       </section>
 
       <!-- Tabs, on phones and tablets -->
@@ -437,6 +458,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <p v-for="(a, i) in arrivals" :key="i" class="mt-0.5">{{ dayDates.length > 1 ? `${day(a.date, true)}: ` : '' }}{{ a.words }}</p>
             <p class="mt-0.5 text-[0.8125rem] text-theme-muted">Your driver tracks the flight. If it changes, use Help to tell your host.</p>
           </div>
+          <div v-if="departures.length" class="mt-4 text-sm">
+            <p class="font-bold">Your drive to the airport</p>
+            <p v-for="(a, i) in departures" :key="i" class="mt-0.5"><template v-if="a.car">{{ dayDates.length > 1 ? `${day(a.date, true)}, the` : 'The' }} car leaves at <b>{{ a.car }}</b>. </template>{{ a.words }}</p>
+            <p class="mt-0.5 text-[0.8125rem] text-theme-muted">If your flight changes, use Help to tell your host.</p>
+          </div>
           <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
           <div v-if="trip" class="mt-3 flex flex-wrap gap-2">
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
@@ -466,10 +492,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <TaxLines v-if="v.totalPesewas != null" :taxes="v.taxes" />
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
-          <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
+          <p v-if="v.cancelCharge" class="row"><span>Cancellation charge</span><b>{{ cedis(v.cancelCharge.chargePesewas) }}</b></p>
+          <p v-if="left && (v.netPesewas || v.cancelCharge)" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
           <TermsAgree v-if="canPay && next.action !== 'pay' && needsTerms" ref="tickPanel" v-model="agreed" id-for="agree-panel" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
           <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('panel')">{{ payLabel }}</button>
-          <LazyGiftCardPay v-if="canPay && next.action !== 'pay' && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
+          <LazyGiftCardPay v-if="canPay && next.action !== 'pay' && v.giftCards && !v.cancelCharge" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
           <p v-if="payProblem && payFrom === 'panel'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
           <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
             <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">

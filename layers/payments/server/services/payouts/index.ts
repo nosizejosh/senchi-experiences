@@ -68,6 +68,14 @@ export function createPayoutService(config: PayoutConfig) {
       return adapterFor(input.country).createRecipient(input)
     },
 
+    /** A subaccount for splitting guests' payments (#67); null where the provider has none */
+    async createSubaccount(input: CreateRecipientInput & { businessName: string }): Promise<string | null> {
+      if (!config.enabled) throw new Error('Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)')
+      const no = refused(input.country)
+      if (no) throw new Error(no)
+      return (await adapterFor(input.country).createSubaccount?.(input))?.subaccountCode ?? null
+    },
+
     async disburse(input: DisburseInput): Promise<DisburseResult> {
       if (!config.enabled) {
         return { success: false, status: 'disabled', providerTxId: null, provider: 'disabled', fee: 0, error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }

@@ -250,7 +250,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </div>
       <div v-else-if="state === 'ended'" class="empty mt-5">
         <p class="font-extrabold">This album has ended</p>
-        <p class="note mt-1">Albums are kept 13 months after the trip, then deleted for good. If you left the group's plan, it closed to you then.</p>
+        <p class="note mt-1">An album is kept until the day it showed, then deleted for good. If you left the group's plan, it closed to you then.</p>
       </div>
       <div v-else-if="state === 'stranger'" class="empty mt-5">
         <p class="font-extrabold">Memories</p>
