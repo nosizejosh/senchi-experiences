@@ -3,9 +3,11 @@ import { z } from 'zod'
 import { organization, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from '../utils/stayRateColumns'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
@@ -14,7 +16,8 @@ import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shar
  * Published stays for a first night, each priced for the nights and group by
  * the quote engine (D39), and the published experiences, meals and day passes
  * open on each day of the stay, from arrival to the day you leave (#201). A stay is only free when
- * every one of its nights is (the worst night wins). Everything that sets an
+ * every one of its nights is (the worst night wins), counting what is sold and
+ * held on it and on the rooms that share its space (#274). Everything that sets an
  * amount comes from the database; no rates, markups, contacts or guest data.
  * Nothing is held. Rate-limited like the quote.
  */
@@ -73,7 +76,11 @@ export default defineEventHandler(async (event) => {
       ])
     : [[], []]
 
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
+  const nightDates = Array.from({ length: nights }, (_, n) => addDaysIso(date, n))
+  const space = await readStaySpace(db, chosen.filter(p => p.kind === 'stay_night').map(p => p.id), date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    ...(p.kind === 'stay_night' ? { taken: takenByNight(space, p.id, nightDates) } : {}),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,

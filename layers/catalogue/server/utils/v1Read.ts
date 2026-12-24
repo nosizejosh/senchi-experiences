@@ -8,6 +8,8 @@ import { PUBLIC_SLUG } from './catalogue'
 import { stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
 import { loadGeoRecords } from './geoRecords'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
@@ -103,8 +105,11 @@ export async function v1Availability(raw: unknown) {
     db.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id)),
     db.select().from(scheduleException).where(and(eq(scheduleException.productId, p.id), gte(scheduleException.onDate, q.date), lte(scheduleException.onDate, lastDate)))
   ])
+  // A stay's nights already sold, or taken by the rooms sharing its space, read as full (#274)
+  const space = isStay ? await readStaySpace(db, [p.id], q.date, lastDate) : null
   const stop: QuoteStop = {
     product: p.slug,
+    ...(space ? { taken: takenByNight(space, p.id, Array.from({ length: q.days + nights! }, (_, n) => addDaysIso(q.date, n))) } : {}),
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
     guestPricePesewas: p.guestPricePesewas,

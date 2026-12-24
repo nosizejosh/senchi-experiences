@@ -61,7 +61,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, inStay: 0, testWalks: 0, scenes: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, retiredUnits: 0, inStay: 0, testWalks: 0, scenes: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -330,6 +330,7 @@ try {
 
   // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until hostUnitsUntil (#209: the flats stay test listings until 2028)
   if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
+    const addedUnits = []
     for (const p of testStays.hostUnits) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
       if (exists.rowCount) continue
@@ -337,10 +338,11 @@ try {
       await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis,
            booking_mode, net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded,
-           photos, stay_fit, rate_in_writing, terms_on_file, tested_on, status)
-         VALUES ($1, $2, $2, NULL, $3, 'stay_night', $4, $5, $6, $7, $8, $9, $10, true, $11, $12, $13, $14, $15, $16, true, true, current_date, 'published')`,
+           photos, stay_fit, part_of_product_id, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $2, NULL, $3, 'stay_night', $4, $5, $6, $7, $8, $9, $10, true, $11, $12, $13, $14, $15, $16,
+           (SELECT id FROM product WHERE organization_id = $2 AND slug = $17), true, true, current_date, 'published')`,
         [productId, host.id, p.slug, p.name, p.description, p.priceBasis, p.bookingMode, p.netRatePesewas, p.markupPercent,
-          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos), json(p.fit)]
+          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos), json(p.fit), p.partOf ?? null]
       )
       for (const r of p.rules) {
         await client.query(
@@ -349,15 +351,14 @@ try {
         )
       }
       count.testUnits += 1
+      addedUnits.push(p.slug)
     }
-    // The studio sleeps two (#214): one change to the first seeded version, only if nobody has edited it since
-    const studio = await client.query(
-      `UPDATE product SET name = 'Compact studio', max_guests = 2, stay_fit = stay_fit || '{"comfortableFor": 1}'::jsonb,
-         description = $3
-       WHERE organization_id = $1 AND slug = $2 AND name = 'Studio, for one' AND max_guests = 1`,
-      [host.id, 'senchi-f4-studio', testStays.hostUnits.find(u => u.slug === 'senchi-f4-studio')?.description]
-    )
-    count.stayFits += studio.rowCount
+    // The two units the F4 and F5 split replaced (#274, D314) come off sale in the run that adds the new ones, and only then:
+    // a host who puts one back on sale keeps it. Bookings already made on them stay
+    if (addedUnits.includes('senchi-f5')) {
+      const off = await client.query(`UPDATE product SET status = 'unpublished' WHERE organization_id = $1 AND slug = ANY($2) AND status = 'published'`, [host.id, testStays.retiredUnits])
+      count.retiredUnits += off.rowCount
+    }
     // Where each test stay is (#131), only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.place) continue
@@ -451,5 +452,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}; stay rates ${count.stayRates}; in-stay menu and cards ${count.inStay}; test walks ${count.testWalks}; look-around places on ${count.scenes}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}; stay rates ${count.stayRates}; test units off sale ${count.retiredUnits}; in-stay menu and cards ${count.inStay}; test walks ${count.testWalks}; look-around places on ${count.scenes}`)
 }

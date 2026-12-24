@@ -10,6 +10,8 @@ import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
+import { lockSlotsAndKin, readStaySpace } from './staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
@@ -268,7 +270,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             throw new BookingError(409, `You already have ${rules.holdsPerContact} ${rules.holdsPerContact === 1 ? 'booking' : 'bookings'} waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
-          const fit = allocate(needs, productIds, locked)
+          const fit = allocate(needs, productIds, locked.slots, locked.space)
           if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
           const lineId = new Map(lines.map(l => [l.sortOrder, l.id]))
           await tx.insert(hold).values(fit.holds.map(h => ({
@@ -370,9 +372,10 @@ async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, 
 /**
  * Makes sure each slot the needs touch exists (slots are made `slotDays`
  * ahead nightly; a later date or a missed run makes them here from the same rules),
- * then locks every candidate row in id order and reads its live held count.
+ * then locks every candidate row in id order, after the space each stay's
+ * night shares (#274), and reads its live held count and what's taken on its nights.
  */
-async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<LockedSlot[]> {
+async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<{ slots: LockedSlot[], space: StaySpace }> {
   for (const need of needs) {
     const stop = plan.stops.find(s => s.product === need.product)!
     const productId = productIds.get(need.product)!
@@ -390,14 +393,17 @@ async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof hold
   const candidates = await tx.select({ id: slot.id }).from(slot)
     .where(sql`${inArray(slot.productId, pids)} and ${inArray(slot.onDate, dates)}`)
     .orderBy(asc(slot.id))
-  if (!candidates.length) return []
+  if (!candidates.length) return { slots: [], space: emptySpace() }
   const ids = candidates.map(c => c.id)
-  // Lock in id order: every submit takes locks in the same order, so none waits on another in a circle
-  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  // Locked in id order: every submit takes locks in the same order, so none waits on another in a circle
+  await lockSlotsAndKin(tx, ids)
   const rows = (await tx.execute(sql`
     select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
     from slot s where s.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
   `)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
-  return rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  const sorted = [...dates].sort()
+  const space = await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!)
+  const slots = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  return { slots, space }
 }

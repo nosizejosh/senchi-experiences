@@ -5,6 +5,8 @@ import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type Quo
 import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
 import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { takenByNight } from '../../../booking/shared/utils/staySpace'
 
 const DAY_MS = 86_400_000
 
@@ -68,7 +70,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
         db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
       ])
     : [[], []]
+  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
+  // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
+  const space = await readStaySpace(db, ids, date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    taken: takenByNight(space, p.id, stayDates),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
@@ -82,10 +88,12 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
 
-  const stayDates = Array.from({ length: Math.max(1, nights) }, (_, n) => addDaysIso(date, n))
+  const slugById = new Map(chosen.map(p => [p.id, p.slug]))
   const candidates: StayCandidate[] = chosen.map(p => ({
     slug: p.slug,
     name: p.name,
+    // A part of another stay (#274): never put together with the whole it is part of
+    partOf: slugById.get(space.kin.get(p.id)?.whole ?? '') ?? null,
     sleeps: p.maxGuests!,
     roomsFree: roomsFree(stopOf(p), date, nights),
     // What a night costs on these dates, on average (#209): weekend and peak nights count at their own rates
@@ -142,5 +150,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
 
   // Stays left out only for being too short for these nights (#215): the planner keeps a guest's own pick and offers the nights
   const tooShort = candidates.filter(c => (c.minNights ?? 1) > nights).map(c => ({ slug: c.slug, minNights: c.minNights! }))
-  return { date, nights, guests, options: withRoomier, tooShort }
+  // Stays that would sleep everyone but for what's sold those nights (#274): the planner says a guest's pick is taken, not too small
+  const taken = chosen.filter((p) => {
+    const rooms = Math.ceil(guests / p.maxGuests!)
+    const stop = stopOf(p)
+    return rooms > roomsFree(stop, date, nights) && rooms <= roomsFree({ ...stop, taken: undefined }, date, nights)
+  }).map(p => p.slug)
+  return { date, nights, guests, options: withRoomier, tooShort, taken }
 }

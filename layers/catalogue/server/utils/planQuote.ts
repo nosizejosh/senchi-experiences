@@ -6,6 +6,8 @@ import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
 import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
+import { readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
+import { takeNights, takenByNight } from '../../../booking/shared/utils/staySpace'
 import { nightsNet, partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteLine, type QuoteStop } from '../../shared/utils/quote'
@@ -128,6 +130,7 @@ export interface PlannedDay {
   quoteAboveGuests: number
 }
 
+/** `ignore`: a booking or shared plan being priced again, whose own nights don't count against it (#274) */
 /**
  * Whose day it is, for the rules a host sets for its own bookings (#674): the
  * one host selling every published stop, or, when none is published yet, the
@@ -151,7 +154,7 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
 }
 
 /** `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
-export async function planDay(input: PlanRequest, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>> } = {}): Promise<PlannedDay> {
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>> } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -328,8 +331,22 @@ export async function planDay(input: PlanRequest, opts: { bookedCars?: Map<strin
     }
   }
 
-  // Stays shared out between units must give every guest a bed: the shares add up to the group (#207)
   const stays = stops.filter(s => s.priceBasis === 'night')
+  // Nights already sold or held, and those the rooms sharing a stay's space have taken (#274, D314). One after another,
+  // so a whole and its own part on one trip can't both be open: the second is full
+  if (stays.some(s => s.rules.length)) {
+    let space = await readStaySpace(db, stays.map(s => bySlug.get(s.product)!.id), input.date, lastDate, ignore)
+    for (const s of stays) {
+      const id = bySlug.get(s.product)!.id
+      const from = Math.min(Math.max(0, s.day ?? 0), lastDay)
+      const nights = Array.from({ length: Math.max(1, lastDay - from) }, (_, n) => addDaysIso(input.date, from + n))
+      s.taken = takenByNight(space, id, nights)
+      const rooms = s.maxGuests ? Math.ceil((s.guests ? Math.min(s.guests, input.guests) : input.guests) / s.maxGuests) : 1
+      space = takeNights(space, id, nights, rooms)
+    }
+  }
+
+  // Stays shared out between units must give every guest a bed: the shares add up to the group (#207)
   if (stays.some(s => s.guests) && (stays.some(s => !s.guests) || stays.reduce((n, s) => n + s.guests!, 0) !== input.guests)) {
     throw createError({ statusCode: 400, statusMessage: 'When the group is shared between stays, the shares must add up to everyone.' })
   }

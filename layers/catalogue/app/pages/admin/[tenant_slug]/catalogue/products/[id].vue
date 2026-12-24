@@ -42,6 +42,8 @@ const f = reactive({
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, deliversPhotos: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   weekendRate: null as number | null, peakRate: null as number | null, weekendNights: [...DEFAULT_WEEKEND_NIGHTS] as number[], peakDates: [] as PeakDates[], peakMinNights: null as number | null,
+  // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
+  partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
   airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
@@ -57,6 +59,7 @@ function load() {
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
     weekendRate: p.weekendRatePesewas == null ? null : p.weekendRatePesewas / 100, peakRate: p.peakRatePesewas == null ? null : p.peakRatePesewas / 100,
     weekendNights: [...(p.weekendNights ?? DEFAULT_WEEKEND_NIGHTS)], peakDates: (p.peakDates ?? []).map((d: PeakDates) => ({ ...d })), peakMinNights: p.peakMinNights ?? null,
+    partOf: p.partOfProductId ?? 'none',
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
@@ -152,6 +155,8 @@ const ratesError = computed(() => {
 const ratesBody = () => byNight.value
   ? { weekendRatePesewas: toPesewas(f.weekendRate), peakRatePesewas: toPesewas(f.peakRate), weekendNights: f.weekendNights, peakDates: f.peakDates, peakMinNights: f.peakMinNights || null }
   : {}
+// The space a stay shares (#274, D314)
+const wholeItems = computed(() => [{ label: 'Nothing: it is a stay of its own', value: 'none' }, ...(data.value?.wholes ?? []).map(w => ({ label: w.name, value: w.id }))])
 const newPeak = reactive({ name: '', from: '', to: '' })
 const peakError = ref('')
 function addPeak() {
@@ -259,6 +264,7 @@ async function save(extra: Record<string, unknown> = {}) {
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...ratesBody(),
+        ...(f.kind === 'stay_night' && f.priceBasis === 'night' ? { partOfProductId: f.partOf === 'none' ? null : f.partOf } : {}),
         ...(f.kind === 'stay_night' && data.value?.product.kind === 'stay_night' ? fitBody() : {}),
         ...extra
       }
@@ -581,6 +587,25 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   <UFormField v-if="f.airportPickup" label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
                 </div>
               </div>
+            </fieldset>
+          </UCard>
+
+          <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night' && f.priceBasis === 'night'">
+            <template #header>
+              <h2 class="font-semibold">Part of another stay</h2>
+              <p class="text-sm text-muted">For a suite you also sell as separate rooms (D314). On any night, booking the suite takes its rooms, and booking a room takes the suite. The rooms don't take each other.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-3">
+              <template v-if="data.parts.length">
+                <p class="text-sm">Sold whole here, or as its parts:</p>
+                <ul class="space-y-1 text-sm">
+                  <li v-for="p in data.parts" :key="p.id"><NuxtLink :to="`/admin/${slug}/catalogue/products/${p.id}`" class="text-primary underline">{{ p.name }}</NuxtLink></li>
+                </ul>
+              </template>
+              <UFormField v-else label="It is part of" description="The whole stay that uses the same space">
+                <USelect v-model="f.partOf" :items="wholeItems" class="w-full sm:w-80" />
+              </UFormField>
+              <p class="text-sm text-muted">Closing a room on its Schedule stops it being sold alone and leaves the suite on sale. Only a booking blocks the others.</p>
             </fieldset>
           </UCard>
 

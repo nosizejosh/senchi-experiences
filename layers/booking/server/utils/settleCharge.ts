@@ -1,5 +1,6 @@
 import { promoUses } from '../../../catalogue/server/utils/planQuote'
 import { and, eq, isNull, sql } from 'drizzle-orm'
+import { lockSlotsAndKin, placesFit, takeQuotedNights } from './staySpace'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -273,32 +274,26 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
 }
 
 /**
- * Turns a booking's holds into booked places, under row locks in slot id
- * order. A hold still live is already counted; a run-out one (a late
- * payment) needs the space to be free again, not counting this booking's
- * own holds. All or nothing: if any slot can't take it, nothing changes
- * except that the holds are let go, and the answer is false.
+ * Turns a booking's holds into booked places, under the locks on what they
+ * touch (`lockSlotsAndKin()`). A hold still live has its place, whatever was
+ * sold since (a quote paid for the same night, #274); a run-out one (a late
+ * payment) needs the space to be free again, not counting this booking's own
+ * holds. All or nothing: if any slot can't take it, nothing changes except
+ * that the holds are let go, and the answer is false.
  */
 export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
   const holds = (await tx.execute(sql`
     select id, slot_id, quantity, status, (status = 'active' and expires_at > now()) as live
     from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
   `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, live: boolean }>
-  if (!holds.length) return true
-  const slotIds = [...new Set(holds.map(h => h.slot_id))].sort()
-  await tx.execute(sql`select id from slot where id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
-  const slots = (await tx.execute(sql`
-    select s.id, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and h.booking_id <> ${bookingId}::uuid), 0)::int as others
-    from slot s where s.id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)})
-  `)).rows as Array<{ id: string, capacity: number, booked: number, closed: boolean, others: number }>
-  const fits = slots.every((s) => {
-    const mine = holds.filter(h => h.slot_id === s.id)
-    const need = mine.reduce((n, h) => n + h.quantity, 0)
-    // A live hold was counted before the slot closed; only a late one needs an open slot
-    const late = mine.some(h => !h.live)
-    return (!late || !s.closed) && s.capacity - s.booked - s.others >= need
-  })
+  if (!holds.length) {
+    // Its places were let go when an earlier late payment didn't fit: a second one doesn't bring it back without them
+    const [gone] = (await tx.execute(sql`select 1 from hold h join booking b on b.id = h.booking_id where b.id = ${bookingId}::uuid and b.status = 'expired' and h.status = 'released' limit 1`)).rows
+    // A quote held nothing: its stays take their nights now (#274)
+    return !gone && await takeQuotedNights(tx, bookingId)
+  }
+  await lockSlotsAndKin(tx, [...new Set(holds.map(h => h.slot_id))])
+  const fits = await placesFit(tx, holds.filter(h => !h.live).map(h => ({ slotId: h.slot_id, quantity: h.quantity })), { bookingId, heldOnly: true })
   for (const h of holds) {
     const wasActive = h.status === 'active'
     if (fits) {

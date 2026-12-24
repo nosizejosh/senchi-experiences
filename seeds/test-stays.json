@@ -125,7 +125,7 @@
     }
   ],
   "hostUnitsUntil": "2028-01-01",
-  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. They stay until hostUnitsUntil: Senchi's flats are test listings until 2028 (Josh, 24 December 2026), so everything is proven on them. F2 and F3 have the brief's rates (net GH₵600 Sunday to Thursday, GH₵750 Friday and Saturday, GH₵950 peak, #209); peak dates are the launch playbook's (15 December to 5 January, Easter), without this Christmas. The others have one rate, estimates where the brief has none (F1, F4); all are marked estimates. F4 follows Layout 3 of the split study: a two-bedroom family unit and a studio.",
+  "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. They stay until hostUnitsUntil: Senchi's flats are test listings until 2028 (Josh, 24 December 2026), so everything is proven on them. F2 and F3 have the brief's rates (net GH₵600 Sunday to Thursday, GH₵750 Friday and Saturday, GH₵950 peak, #209); peak dates are the launch playbook's (15 December to 5 January, Easter), without this Christmas. F4, F5a and F5b carry the same rates, the brief's for any flat that sleeps two; F5 whole is an estimate a little under the two studios together (GH₵1,050, 1,300 and 1,650), and F1 has one rate, until Finance sets theirs; all are marked estimates. F4 and F5 follow the unit descriptions and D63 (#274): F5 sells whole or as its parts F5a and F5b (partOf).",
   "hostUnits": [
     {
       "slug": "senchi-f1",
@@ -203,43 +203,116 @@
       ]
     },
     {
-      "slug": "senchi-f4-family",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
-      "name": "F4, the garden flat",
-      "description": "Two bedrooms, the big kitchen, the deck and the private water garden: a family of four. Test listing; opens 2028.",
-      "fit": { "suits": ["romantic-weekend", "honeymoon", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat" },
+      "slug": "senchi-f4",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F4, a quiet flat for two",
+      "description": "One open room for two at the quiet end of the garden, with its own door off the walkway and the bed in an alcove away from it. It has no porch. Test listing; opens 2028.",
+      "fit": {"suits": ["romantic-weekend", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat"},
       "priceBasis": "night", "bookingMode": "instant",
-      "netRatePesewas": 100000, "markupPercent": 15, "guestPricePesewas": 117300,
-      "minGuests": 1, "maxGuests": 4,
-      "included": ["Private water garden", "Deck", "Kitchen", "Wi-Fi", "Parking"],
-      "excluded": ["Breakfast (add it)", "Dinner"],
-      "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          {"from": "2027-03-26", "to": "2027-03-28", "name": "Easter"},
+          {"from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year"},
+          {"from": "2028-04-14", "to": "2028-04-16", "name": "Easter"}
+        ]
+      },
+      "minGuests": 1, "maxGuests": 2,
+      "included": ["A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Breakfast (add it)", "Dinner"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
       "photos": [
-        { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+        {"src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"}
       ]
     },
     {
-      "slug": "senchi-f4-studio",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
-      "name": "Compact studio",
-      "description": "A small studio with its own door, a double bed, a shower room and a tea counter: best for one, tight for two. Test listing; opens 2028.",
-      "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat", "comfortableFor": 1 },
+      "slug": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5, the garden suite",
+      "description": "Two bedrooms at opposite ends, each with its own washroom, and two living rooms between them: one opens onto a private porch and the water garden, the other onto the deck. Four sleep in beds; a sofa bed makes six, with meals from the house. Test listing; opens 2028.",
+      "fit": {"suits": ["honeymoon", "romantic-weekend", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat", "comfortableFor": 4},
       "priceBasis": "night", "bookingMode": "instant",
-      "netRatePesewas": 35000, "markupPercent": 15, "guestPricePesewas": 41100,
-      "minGuests": 1, "maxGuests": 2,
-      "included": ["Shower room", "Tea counter", "Wi-Fi", "Parking"],
-      "excluded": ["Breakfast (add it)", "A kitchen"],
-      "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
+      "netRatePesewas": 105000, "markupPercent": 15, "guestPricePesewas": 123200,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 130000, "weekendGuestPricePesewas": 152500,
+        "peakRatePesewas": 165000, "peakGuestPricePesewas": 193600,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 6,
+      "included": ["The porch and the deck to yourselves", "Two washrooms", "Two kitchenettes with two-burner hobs", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Meals (add them; for five or six they come from the house)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
       "photos": [
-        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
-        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" }
+        {"src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)"}
+      ]
+    },
+    {
+      "slug": "senchi-f5a",
+      "partOf": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5a, the garden studio",
+      "description": "One room for two behind an 8 ft wall of glass that slides away onto its own porch, with its own gate from the water garden. Guests in the other studio may use the water garden too. Test listing; opens 2028.",
+      "fit": {"suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat"},
+      "priceBasis": "night", "bookingMode": "instant",
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 2,
+      "included": ["A private porch", "A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "The water garden to yourself (it is shared)", "Breakfast (add it)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
+      "photos": [
+        {"src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)"}
+      ]
+    },
+    {
+      "slug": "senchi-f5b",
+      "partOf": "senchi-f5",
+      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "name": "F5b, the deck studio",
+      "description": "A bedroom with its own door and a living room that opens onto the 23 ft deck. Best for two; a sofa bed makes four. Test listing; opens 2028.",
+      "fit": {"suits": ["wellness-reset", "business-trip", "graduation", "stay-by-the-volta"], "feel": ["quiet", "work"], "band": "middle", "together": "senchi-retreat", "comfortableFor": 2},
+      "priceBasis": "night", "bookingMode": "instant",
+      "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
+      "rates": {
+        "weekendNights": [5, 6], "weekendRatePesewas": 75000, "weekendGuestPricePesewas": 88000,
+        "peakRatePesewas": 95000, "peakGuestPricePesewas": 111500,
+        "peakDates": [
+          { "from": "2027-03-26", "to": "2027-03-28", "name": "Easter" },
+          { "from": "2027-12-15", "to": "2028-01-05", "name": "Christmas and New Year" },
+          { "from": "2028-04-14", "to": "2028-04-16", "name": "Easter" }
+        ]
+      },
+      "minGuests": 1, "maxGuests": 4,
+      "included": ["The deck", "A two-burner hob, sink, microwave and small fridge", "A shower room", "Wi-Fi", "Parking"],
+      "excluded": ["An oven", "Breakfast (add it)"],
+      "rules": [{"daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1}],
+      "photos": [
+        {"src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)"},
+        {"src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)"}
       ]
     }
   ],
+  "retiredUnitsComment": "The two test units the F4 and F5 split replaced (#274, D63, D314): taken off sale once, in the run that adds the new ones; their bookings stay.",
+  "retiredUnits": ["senchi-f4-family", "senchi-f4-studio"],
   "pickupsComment": "A made-up driver with a published airport pick-up for testing Near you, next (#540, D262): Kotoka arrivals to Senchi, a car for up to 4 people and 4 big bags, with one children's seat, 10 cars a day; and the drive back for the flight home (#644, D298), Senchi to Kotoka departures, at the same rate. Its net rate is the brief's Accra transfer (GH₵1,200 a car); the guest price is the pricing engine's. Same date and fate as the rest of this file.",
   "pickups": [
     {

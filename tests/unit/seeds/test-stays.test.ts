@@ -55,10 +55,10 @@ describe('seeds/test-stays.json (#203)', () => {
     }
   })
 
-  it('the studio sleeps two and suits one; the weekend cabin takes 2 nights from Friday and Saturday (#214, #215)', () => {
-    const studio = file.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f4-studio')
-    expect(studio.maxGuests).toBe(2)
-    expect(studio.fit.comfortableFor).toBe(1)
+  it('the deck studio sleeps four and suits two; the weekend cabin takes 2 nights from Friday and Saturday (#214, #215)', () => {
+    const studio = file.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f5b')
+    expect(studio.maxGuests).toBe(4)
+    expect(studio.fit.comfortableFor).toBe(2)
     const cabin = file.lodges.find((l: { slug: string }) => l.slug === 'test-weekend-cabins').product
     expect(cabin.rules.find((r: { daysOfWeek: number[] }) => r.daysOfWeek.includes(6)).minNights).toBe(2)
     expect(cabin.rules.find((r: { daysOfWeek: number[] }) => r.daysOfWeek.includes(0)).minNights).toBeUndefined()

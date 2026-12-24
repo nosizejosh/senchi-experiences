@@ -708,6 +708,13 @@
       "when": 1798127046827,
       "tag": "0100_stay_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798127219878,
+      "tag": "0101_room_inventory",
+      "breakpoints": true
     }
   ]
 }
