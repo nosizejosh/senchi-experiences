@@ -222,6 +222,9 @@ try {
     )
   }
 
+  // Where each host is paid (#730, D328)
+  for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
+
   // In-stay ordering (#66, D309 to D311): a card, an order, its item and a tap each; host_push is the server's only
   for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
     const [unit, order, item] = [id(), id(), id()]
@@ -335,6 +338,8 @@ try {
     ['payout_item', 1, 1, 0, 0],
     ['payment_split', 1, 1, 0, 0],
     ['payout_credit', 1, 1, 0, 0],
+    // Where a host is paid holds Paystack's code: the server's only (#730)
+    ['host_payout_account', 0, 0, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],

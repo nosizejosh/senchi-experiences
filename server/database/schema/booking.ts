@@ -729,7 +729,7 @@ export const payout = pgTable('payout', {
   organizationId: uuid('organization_id')
     .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
-  /** The partner it pays; null when it pays an affiliate (#533, D228) */
+  /** The partner it pays; the host itself when it pays the host for its own stops (#730, D328); null when it pays an affiliate (#533, D228) */
   partnerOrganizationId: uuid('partner_organization_id')
     .references(() => organization.id, { onDelete: 'restrict' }),
   /** The affiliate it pays (#533, D228): its earnings on this host's bookings, monthly; a person or a partner organisation */
@@ -803,6 +803,12 @@ export const payoutItem = pgTable('payout_item', {
   amountPesewas: integer('amount_pesewas').notNull(),
   /** The line had no rate copied at submit (booked before #46): today's product rate was used */
   rateFromToday: boolean('rate_from_today').notNull().default(false),
+  /**
+   * A host's own stop only (#730, D328): the part of its price that counts, and the taxes in it, which
+   * 82Brands pays. Null on a partner's stop
+   */
+  grossPesewas: integer('gross_pesewas'),
+  taxesPesewas: integer('taxes_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('payout_item_line_unique').on(t.bookingLineId),
@@ -818,8 +824,33 @@ export const payoutItem = pgTable('payout_item', {
     foreignColumns: [bookingLine.id, bookingLine.organizationId]
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
-  check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+  check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`),
+  // A host is never due more than its price less the taxes in it (#730)
+  check('payout_item_host_check', sql`(${t.grossPesewas} is null) = (${t.taxesPesewas} is null) and (${t.grossPesewas} is null or (${t.taxesPesewas} >= 0 and ${t.amountPesewas} <= ${t.grossPesewas} - ${t.taxesPesewas}))`)
 ])
+
+/**
+ * Where a host is paid for its own stays and experiences (#730, D328): what a
+ * partner's profile keeps for a partner (#67, D290). Paystack's code, the
+ * network and the last three digits, never a number or a name. The server's
+ * alone: no policy, so no one reads the code.
+ */
+export const hostPayoutAccount = pgTable('host_payout_account', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The payout gateway's recipient code */
+  recipientRef: text('recipient_ref').notNull(),
+  /** "MTN ••• 567" */
+  hint: text('hint').notNull(),
+  /** When it was last set, and from when it can be paid: a change by the host itself waits (System → Payments, D290) */
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+  usableFrom: timestamp('usable_from', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+})
 
 /**
  * A partner's share of one guest payment, split to its Paystack subaccount
