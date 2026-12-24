@@ -176,6 +176,11 @@ export const booking = pgTable('booking', {
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
+  /**
+   * Cancelled on credit with the app invoicing the charge (#632, D282): what the terms keep, 0 for nothing; the day it is
+   * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
+   */
+  cancelChargePesewas: integer('cancel_charge_pesewas'),
   /** The company's reminders about it (#633, D281): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
@@ -200,6 +205,7 @@ export const booking = pgTable('booking', {
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
+  check('booking_cancel_charge_check', sql`${t.cancelChargePesewas} is null or (${t.cancelChargePesewas} >= 0 and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   foreignKey({
     name: 'booking_corporate_account_same_org_fk',
@@ -926,6 +932,8 @@ export interface InvoiceContent {
   note?: string | null
   /** The payer whose share this bills (1, the company, on a team trip split by its budget); absent: the whole booking */
   share?: { payer: number } | null
+  /** The cancellation charge of a booking on credit (#632, D282), not the trip */
+  cancellation?: true
 }
 
 /**
@@ -1107,7 +1115,9 @@ export const bankTransfer = pgTable('bank_transfer', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
-  /** The day it reached the account */
+  /** in: from the company; out: 82Brands paid it back after a cancellation (#632, D282) */
+  direction: text('direction').notNull().default('in'),
+  /** The day it reached the account, or left it when it was paid back */
   receivedOn: date('received_on').notNull(),
   /** The bank's reference for it */
   bankReference: text('bank_reference').notNull(),
@@ -1125,6 +1135,7 @@ export const bankTransfer = pgTable('bank_transfer', {
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('restrict'),
   index('bank_transfer_booking_idx').on(t.bookingId),
+  check('bank_transfer_direction_check', sql`${t.direction} in ('in', 'out')`),
   check('bank_transfer_amount_check', sql`${t.amountPesewas} > 0 and ${t.amountPesewas} <= 100000000`),
   check('bank_transfer_status_check', sql`${t.status} in ('received', 'reversed') and (${t.status} = 'reversed') = (${t.reversedAt} is not null)`),
   check('bank_transfer_text_check', sql`char_length(${t.bankReference}) between 3 and 40 and coalesce(char_length(${t.reverseReason}), 0) <= 300`)
