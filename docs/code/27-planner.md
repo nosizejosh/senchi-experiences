@@ -32,7 +32,7 @@ The planner is the first piece of "the experience before the experience" (D40). 
 ## Trips with nights (#173, #174)
 
 - An occasion with a stay is a **trip**: the pass says "Your trip", the occasion page says "Plan your trip", and the pass gains a **Nights** stepper (1 to 14). The occasion's own number comes from its seed (`"nights": 2` lands in `theme.content.nights`); the quote is asked for that many nights.
-- The first day ends at check-in (from 14:00) and "2 nights by the Volta" with the dates. Then a **day row** ("Mon 7 Dec, the day you leave"): check-out at 11:00 (an assumption until lodges give their own) and, with a return transfer, "Check out and drive back to Accra" and the time home.
+- The first day ends at check-in (from 14:00) and "2 nights" with the dates. Then a **day row** ("Mon 7 Dec, the day you leave"): check-out at 11:00 (an assumption until lodges give their own) and, with a return transfer, "Check out and drive back to Accra" and the time home.
 - The place names come from the transfer's own words ("from Accra") until booking asks for the guest's pick-up point.
 
 ## From the Stays door, and Stay the night (#196)

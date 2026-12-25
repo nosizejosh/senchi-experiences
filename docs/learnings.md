@@ -329,3 +329,10 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The planner went over 200 KB of JavaScript and nothing failed | The bar was a warning in `lighthouserc.cjs`, though CLAUDE.md calls it hard | It fails now | Reading the Lighthouse log by hand |
 | A new check for an early Enter passed with the fix taken out | The app's own worker handed over the scripts the check was holding back | A visitor of its own, with the worker blocked, and the check first asserts the page is asleep | Red first (D86) |
 | A hairline in the ticket's colour under the planner's day so far, at some phones' pixel densities only | The browser repeats a sticky block's top row at its bottom when its height isn't whole; the old filled box hid it | An edge in the page's own colour round the block | Screenshots at 1.5 and 2.625 pixels a point, not only 1 and 2 |
+
+## An occasion's address stopped being its id (25 Dec 2026, #880)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| With a new address for one occasion, an organisation could take it, a saved plan wouldn't open with no signal, and a host's own brand would leave its page | Three places away from the pages read or write the address as if it were the id: `orgSlug.ts`, `public/offline.js`, `storefront.ts` | They ask `occasionAt()` or keep a tested copy of the list | The fresh review; now `occasion-address.test.ts` and the smoke test |
+| "Let's plan your a stay at Senchi. Which day?" | The occasion's name starts with "A" and went into the sentence whole, as "A stay by the Volta" always had | `occasionNoun()` and `anOccasion()` | Reading the planner after the rename |

@@ -231,7 +231,7 @@ Invitations for the first weeks: 25% off the host's own rooms, one booking each 
 **Expected:** Three codes starting **FOUND** to copy. The list shows them as **not used**, and **Founding stays taken** is 0 of 2. They aren't on the Offer codes tab.
 
 ### J4. A quarter off the room, nothing else · 6 min · sysadmin
-**Steps:** Plan Stay by the Volta for 2 people from W, 2 nights, with F2 alone. On the Book sheet, type the first code in small letters.
+**Steps:** Plan A stay at Senchi for 2 people from W, 2 nights, with F2 alone. On the Book sheet, type the first code in small letters.
 
 **Expected:** GH₵1,408.00, less **GH₵352.00**, total **GH₵1,056.00**, and "In return:" with what we ask. Add a boat trip or a meal: the code still takes GH₵352.00 off.
 

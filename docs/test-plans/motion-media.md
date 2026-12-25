@@ -22,7 +22,7 @@ Every guest page now moves in its occasion's own way, an occasion's postcard gro
 
 ## A. Each occasion moves its own way
 
-Four moods: **Lively** (birthday or anniversary, graduation, homecoming), **Easy** (lake day-out, romantic weekend, stay by the Volta, wellness, honeymoon, and the home page), **Crisp** (team day-out, business trip) and **Still** (funeral weekend). Use the Android phone or the laptop.
+Four moods: **Lively** (birthday or anniversary, graduation, homecoming), **Easy** (lake day-out, romantic weekend, stay at Senchi, wellness, honeymoon, and the home page), **Crisp** (team day-out, business trip) and **Still** (funeral weekend). Use the Android phone or the laptop.
 
 ### A1. Anniversary or birthday: lively hero · 1 min · guest
 **Steps:** Open `/anniversary-or-birthday`.

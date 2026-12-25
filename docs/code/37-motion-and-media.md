@@ -9,7 +9,7 @@ How guest pages move, what an occasion's hero shows, and the guest's own Data an
 | Mood | Occasions | Arrives | Rises, tilt | One by one | Tap | Buzz | Booked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `lively` | birthday or anniversary, graduation, homecoming | 420 ms, overshoots a little | 24 px, 4° | 90 ms | 93% | 12 ms | confetti |
-| `easy` | lake day-out, romantic weekend, stay by the Volta, wellness, honeymoon; pages without an occasion | 600 ms, glides to a stop | 16 px, 1.5° | 120 ms | 97% | 8 ms | ripple |
+| `easy` | lake day-out, romantic weekend, stay at Senchi, wellness, honeymoon; pages without an occasion | 600 ms, glides to a stop | 16 px, 1.5° | 120 ms | 97% | 8 ms | ripple |
 | `crisp` | team day-out, business trip | 240 ms | 8 px, none | 50 ms | 97% | 10 ms | stamped check |
 | `still` | funeral weekend, and any quiet occasion (`isQuiet`) | 200 ms, fades only | none | none | colour only | none | words only |
 
