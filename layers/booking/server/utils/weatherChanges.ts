@@ -525,12 +525,14 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
  * The shares of a booking paid in shares once a change applies (#642, D288):
  * whoever paid what is more has that much more share, or every share shrinks
  * and each payer is owed what they paid above theirs, spread over their own
- * payments newest first (D179). The shares add up to the new total.
+ * payments newest first (D179). The shares add up to the trip's new total:
+ * in-stay orders are paid, kept and refunded by themselves (D310), so their
+ * money and their part of `newTotal` are no part of a share (#776).
  */
-async function moveShares(tx: Tx, b: BookingRow, c: ChangeRow, total: number): Promise<{ backs: WeatherChangeBack[], paidInFull: boolean }> {
+async function moveShares(tx: Tx, b: BookingRow, c: ChangeRow, newTotal: number): Promise<{ backs: WeatherChangeBack[], paidInFull: boolean }> {
   const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
-  const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
-  const refunds = [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)]
+  const total = newTotal - b.inStayPesewas
+  const { payments, refunds } = tripMoney(await tx.select().from(payment).where(eq(payment.bookingId, b.id)), [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)])
   const added = c.differencePesewas <= 0
     ? []
     : c.parts ? c.parts.map(p => ({ payerId: p.paidById ?? p.payerId, amountPesewas: p.payPesewas })) : [{ payerId: payers.find(p => p.number === 1)!.id, amountPesewas: c.payPesewas }]
