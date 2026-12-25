@@ -33,7 +33,9 @@ export function checker() {
  * split object, unless the charge says `split: null` (the record shows none).
  * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
  * Refunds: `refundLost` takes one and drops the connection before answering
- * (#66, #752); `refundRefused` answers a clear no (a 400). A reference of ours
+ * (#66, #752); `refundRefused` answers a clear no (a 400); `refundWait`, a
+ * promise, holds every answer until it settles, so a check can read what is
+ * on record while Paystack is being asked (#792). A reference of ours
  * is kept, and one used twice is a 409, as Paystack documents (#777); its
  * notices are sent with `refundNotice()`, in the shape Paystack documents.
  */
@@ -78,6 +80,7 @@ export async function fakePaystack(sk) {
         state.refunds.push({ id, transaction: b.transaction, amount: b.amount, reference: b.reference ?? null })
         // Taken, but the answer never arrives (#66)
         if (state.refundLost) return req.socket.destroy()
+        if (state.refundWait) return void state.refundWait.then(() => send(200, { status: true, message: 'Refund has been queued', data: { id, reference: b.reference ?? null, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } }))
         return send(200, { status: true, message: 'Refund has been queued', data: { id, reference: b.reference ?? null, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {
