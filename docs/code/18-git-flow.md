@@ -52,7 +52,28 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 - **The description** says "Closes #n" (D26) and lists what changed. Its **Proof** section shows that it works (D86): the commands run with their result lines, red-first evidence for any new check, screenshots for UI, and the test-plan sections run on the production build. The docs guard (`scripts/pr-guard.mjs`) fails a ready pull request whose Proof is empty or still the placeholder; docs-only pull requests are exempt. The same guard fails a pull request into `master` that isn't from `release/*` or `hotfix/*`, a ready one whose Test plan sections are empty, and decision numbers that repeat or go backwards (D87). Locally: `node scripts/pr-guard.mjs --body-file body.md --base-sha origin/develop --base develop --head <branch>`. A migration needs no manual step: it applies when the pull request merges (D29). It must only add; the migration guard fails anything that drops, renames, retypes or truncates unless Josh adds the label `destructive-migration-approved`.
 - **A second pair of eyes (D89).** A feature or one-way-door pull request gets a fresh review (`.claude/skills/fresh-review`) and a verify run on the production build (`.claude/skills/verify`) before it's marked ready; Proof's "Fresh review" line reports what was found and done. Both run in the Claude session and use no GitHub minutes.
 - **CI must be green:** build and unit tests, docs guard, migration guard, smoke test.
-- **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. The smoke test (about 10 minutes) runs only on ready pull requests that change more than `docs/` and Markdown, and on releases to `master`, not again on the merge into `develop`. A newer push cancels the run it replaces. Josh merges only once the smoke test on the ready pull request has passed.
+- **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. The smoke test (about 10 minutes) runs only on ready pull requests that change more than `docs/` and Markdown, and on releases to `master`, not again on the merge into `develop`. A newer push cancels the run it replaces. Josh merges only once **All checks passed** is green (below).
+
+## Merges wait for the checks (Josh, 25 Dec 2026, #881)
+
+Twice in two days a pull request was merged while its smoke test was still running, and broke `develop` for all the others (#771, #878). So a merge now waits for one status, **All checks passed**.
+
+- **Who says it:** `scripts/merge-gate.mjs`, from the first and last jobs of `smoke.yml`: yellow when a pull request is marked ready, then green or red once the smoke test, `build-and-test`, `docs-guard` and `migration-guard` have all answered. Red says which one. One name for everything, so a new check is added in that script, never in GitHub's settings.
+- **Only docs changed:** the guards answer for it in about a minute; the smoke test and CI don't run (D68).
+- **A draft** has no status, and GitHub reads none as "not yet".
+- **After a red check:** push a fix, or **Re-run failed jobs** on the smoke test; the last job then answers again. A check that failed for a known unsteady reason is re-run, never merged past.
+- **The release's back-merge** is pushed by `release.yml`, not merged in a pull request: it puts the status on its own commit first, since that commit holds what passed on `master`.
+
+**Turning it on (Josh, once, after the pull request for #881 is merged):**
+
+1. GitHub → the repository → **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
+2. Name `Merges wait`, **Enforcement status**: Active. **Bypass list**: leave it empty.
+3. **Target branches → Add target → Include by pattern**: `develop`, then again `master`.
+4. Untick everything except **Require status checks to pass**. Under it, **Add checks**, type `All checks passed` and choose it (if it isn't offered, press + to add it as typed). Leave **Require branches to be up to date** unticked: it would run the smoke test again on every open pull request after each merge.
+5. **Create**.
+6. **Settings → General → Pull Requests**: tick **Allow auto-merge**. On a pull request, **Enable auto-merge** then merges it by itself when the status turns green.
+
+To merge in an emergency, set the ruleset to **Disabled**, merge, and set it back.
 
 ## Releasing
 
