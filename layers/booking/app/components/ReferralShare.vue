@@ -9,7 +9,8 @@
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const props = defineProps<{ referral: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } }>()
 const site = String(useRuntimeConfig().public.baseURL || '').replace(/\/$/, '')
-const message = computed(() => `Use my code ${props.referral.code} for ${cedis(props.referral.friendOffPesewas)} off your first Senchi trip${props.referral.friendMinPesewas ? ` of ${cedis(props.referral.friendMinPesewas)} or more` : ''}: ${site}/`)
+const siteName = useSiteBrand().name
+const message = computed(() => `Use my code ${props.referral.code} for ${cedis(props.referral.friendOffPesewas)} off your first trip with ${siteName}${props.referral.friendMinPesewas ? ` of ${cedis(props.referral.friendMinPesewas)} or more` : ''}: ${site}/`)
 const share = computed(() => `https://wa.me/?text=${encodeURIComponent(message.value)}`)
 const copied = ref(false)
 async function copy() {

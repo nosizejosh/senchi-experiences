@@ -1,6 +1,6 @@
 # 25 Design system in code: tokens, modes and Nuxt UI
 
-The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) is where colours, type, spacing, radius, the voice and the components are designed. This page is how the code uses it (#139).
+The platform's design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) is where colours, type, spacing, radius, the voice and the components are designed. This page is how the code uses it (#139).
 
 ## Where the values live
 

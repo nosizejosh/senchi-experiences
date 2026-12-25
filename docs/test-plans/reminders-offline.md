@@ -218,7 +218,7 @@ On a phone with the app's worker running: open the site once with a signal, then
 ### E2. It lists your saved plan and the pages kept · 5 min · guest
 **Steps:** With a signal: open **Lake day out**'s planner (`/plan/lake-day-out`) and tap **One more person** once, so a plan is saved on the phone. Turn on airplane mode, then go to `/terms` as in E1.
 
-**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people" (if you changed the stops, also how many, for example "· 3 stops"). Under **Pages I kept** the pages you opened, each by its title (pages the phone has kept for more than 7 days are not listed), for example "Plan your lake day-out · Senchi Experiences". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
+**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people" (if you changed the stops, also how many, for example "· 3 stops"). Under **Pages I kept** the pages you opened, each by its title (pages the phone has kept for more than 7 days are not listed), for example "Plan your lake day-out · Show Up And Go". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
 
 ### E3. Try again · 3 min · guest
 **Steps:** On the offline page (E1) tap **Try again** with airplane mode still on. Then turn airplane mode off and tap **Try again** again.

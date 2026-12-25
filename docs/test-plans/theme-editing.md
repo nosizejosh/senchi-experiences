@@ -324,7 +324,7 @@ With #428 on staging. As the sys-admin, and as an owner of Senchi Retreat for H3
 ### H6. The attention addresses are emailed once, then once more · 10 min · sysadmin
 **Steps:** After H4, wait about two minutes and read the attention addresses' inbox (the Test Lab outbox when email is held). Leave P unpublished for three days if you can, then read it again. Publish P again (H5) and wait another few minutes.
 
-**Expected:** One email "Senchi: Lake day-out is bookable but \<P's label> is not on sale" naming the occasion, the item and why, with a link to System → Themes, and no guest or partner contact. Three days later, if P is still unpublished, one more email headed "Still not on sale 3 days after the last email"; never a third. Nothing is sent when P comes back, and unpublishing it again starts a new first email.
+**Expected:** One email "Show Up And Go: Lake day-out is bookable but \<P's label> is not on sale" naming the occasion, the item and why, with a link to System → Themes, and no guest or partner contact. Three days later, if P is still unpublished, one more email headed "Still not on sale 3 days after the last email"; never a third. Nothing is sent when P comes back, and unpublishing it again starts a new first email.
 
 ## I. Each occasion's own first day (#679, D294)
 

@@ -909,3 +909,24 @@ Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if the
 
 **Expected:** an error message; after the reload the logo from R1 is still there.
 
+## S. The platform's name (#870)
+
+### S1. Tabs, and sign-in · 3 min · backoffice
+**Steps:** Sign out, open the sign-in page, then sign in and open Bookings.
+
+**Expected:** Sign-in welcomes you to Show Up And Go. The tab in the back office ends "· Show Up And Go". Your business's own name is unchanged in the menu.
+
+### S2. Two-step sign-in's new entry · 5 min · backoffice
+**Steps:** On a test login without two-step sign-in, turn it on and scan the code. Sign out and in again.
+
+**Expected:** The authenticator app lists the account as **ShowUpGo**, and the sign-in page asks for "the 6-digit code for ShowUpGo". An entry made before this keeps its old label and still works.
+
+### S3. A rename · 10 min · sysadmin
+**Steps:** On staging's Railway set `NUXT_PUBLIC_BRAND_NAME` to `Harbour Days Out`, delete `NUXT_PUBLIC_BRAND_SHORT`, then redeploy the latest commit so the site is built again (the manifest is made at build time). Open the home page, `/manifest.webmanifest` and `/api/health`. Put both values back.
+
+**Expected:** The header and tabs say Harbour Days Out. In the manifest `name` is "Harbour Days Out" and `short_name` "Harbour Days" (12 characters at most). Health says `"brand":"set"`. Nothing else needed changing.
+
+### S4. The old setting · 5 min · sysadmin
+**Steps:** On staging delete `NUXT_PUBLIC_BRAND_NAME` and set `NUXT_APP_NAME` to `Old Name`. After the redeploy look at `/api/health` and Railway's log. Put the settings back and delete `NUXT_APP_NAME`.
+
+**Expected:** Health says `"brand":"retired"`, the header says Old Name, and the log has one line: "[brand] NUXT_PUBLIC_APP_NAME and NUXT_APP_NAME are retired: set NUXT_PUBLIC_BRAND_NAME instead."

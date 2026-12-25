@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cedis, ghanaDate, receiptMessage, receiptSettings, type ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
 const base: ReceiptInput = {
-  kind: 'payment', appName: 'Site Name', sellerName: 'Seller Ltd, Accra', link: 'https://site.test/booking/SNCH-7KQ2MD?token=t',
+  kind: 'payment', brand: { name: 'Site Name', short: 'Site Name', tagline: '' }, sellerName: 'Seller Ltd, Accra', link: 'https://site.test/booking/SNCH-7KQ2MD?token=t',
   code: 'SNCH-7KQ2MD', tripDate: '2027-03-10', amountPesewas: 34740, reference: 'SNCH-7KQ2MD-1', at: '2026-12-15T09:30:00Z',
   channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balanceDueDate: '2027-03-03'
 }
@@ -72,10 +72,14 @@ describe('receipts (#41, D101)', () => {
   })
 
   it('settings come only from the environment: nothing missing, or the names of what is', () => {
-    const env = { NUXT_APP_NOTIFY_EMAIL: 'receipts@site.test', NUXT_APP_NAME: 'Site Name', NUXT_PUBLIC_SELLER_NAME: 'Seller Ltd', NUXT_APP_URL: 'https://site.test/' }
-    expect(receiptSettings(env)).toEqual({ from: 'receipts@site.test', appName: 'Site Name', sellerName: 'Seller Ltd', base: 'https://site.test', missing: [] })
-    expect(receiptSettings({ NUXT_APP_NAME: 'Site Name' }).missing).toEqual(['NUXT_APP_NOTIFY_EMAIL', 'NUXT_PUBLIC_SELLER_NAME', 'NUXT_APP_URL'])
+    const env = { NUXT_APP_NOTIFY_EMAIL: 'receipts@site.test', NUXT_PUBLIC_BRAND_NAME: 'Site Name', NUXT_PUBLIC_SELLER_NAME: 'Seller Ltd', NUXT_APP_URL: 'https://site.test/' }
+    expect(receiptSettings(env)).toMatchObject({ from: 'receipts@site.test', brand: { name: 'Site Name', short: 'Site Name', tagline: '' }, sellerName: 'Seller Ltd', base: 'https://site.test', missing: [] })
+    expect(receiptSettings({ NUXT_PUBLIC_BRAND_NAME: 'Site Name' }).missing).toEqual(['NUXT_APP_NOTIFY_EMAIL', 'NUXT_PUBLIC_SELLER_NAME', 'NUXT_APP_URL'])
+    // The retired app-name settings still count for one release (D355); with none, the default name never signs a receipt
+    expect(receiptSettings({ NUXT_APP_NAME: 'Old Name' })).toMatchObject({ brand: { name: 'Old Name' } })
+    expect(receiptSettings({ NUXT_APP_NAME: 'Old Name' }).missing).not.toContain('NUXT_PUBLIC_BRAND_NAME')
     expect(receiptSettings({}).missing).toHaveLength(4)
+    expect(receiptSettings({}).missing).toContain('NUXT_PUBLIC_BRAND_NAME')
   })
 })
 

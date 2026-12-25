@@ -103,14 +103,14 @@ describe('sendSms', () => {
 })
 
 describe('the receipt as an SMS', () => {
-  const base: ReceiptInput = { kind: 'payment', appName: 'Site Name', sellerName: 'Seller Ltd', link: 'https://site.test/booking/SNCH-001?token=abc', code: 'SNCH-001', tripDate: '2027-03-10', amountPesewas: 34740, reference: 'SNCH-001-1', at: '2027-02-01T10:00:00Z', channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balanceDueDate: '2027-03-03' }
+  const base: ReceiptInput = { kind: 'payment', brand: { name: 'Site Name', short: 'Site Name', tagline: '' }, sellerName: 'Seller Ltd', link: 'https://site.test/booking/SNCH-001?token=abc', code: 'SNCH-001', tripDate: '2027-03-10', amountPesewas: 34740, reference: 'SNCH-001-1', at: '2027-02-01T10:00:00Z', channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balanceDueDate: '2027-03-03' }
   it('a deposit: amount, reference, what is left by when, seller and link, in plain characters', () => {
     const t = receiptSms(base)
     expect(t).toBe('Site Name: GHS 347.40 paid for SNCH-001, ref SNCH-001-1. Paid GHS 347.40 of GHS 1,158.00. GHS 810.60 due by 3 Mar 2027. Sold by Seller Ltd. https://site.test/booking/SNCH-001?token=abc')
   })
   it('names in other letters become the plain alphabet the networks count one unit a character', () => {
     expect(gsmText('Kɔfi’s Café — Ɛkuɔ, Ŋmɛ: GH₵5 `{x}` [y] ~|^\\')).toBe("Kofi's Cafe - Ekuo, Nme: GHS 5 x y ")
-    const t = gsmText(receiptSms({ ...base, appName: 'Sɛnchi Café' }))
+    const t = gsmText(receiptSms({ ...base, brand: { name: 'Sɛnchi Café', short: 'Sɛnchi Café', tagline: '' } }))
     expect(t.startsWith('Senchi Cafe: GHS 347.40 paid')).toBe(true)
   })
   it('a refund, and a payment going straight back', () => {
@@ -121,6 +121,6 @@ describe('the receipt as an SMS', () => {
   })
   it('fits in two SMS parts with a real-length link, even with long names from settings', () => {
     const link = `https://experiences.example.com/booking/SNCH-001?token=${'x'.repeat(50)}`
-    expect(receiptSms({ ...base, link, appName: 'A'.repeat(80), sellerName: 'B'.repeat(80) }).length).toBeLessThanOrEqual(306)
+    expect(receiptSms({ ...base, link, brand: { name: 'A'.repeat(80), short: 'A'.repeat(80), tagline: '' }, sellerName: 'B'.repeat(80) }).length).toBeLessThanOrEqual(306)
   })
 })

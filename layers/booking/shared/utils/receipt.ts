@@ -1,4 +1,6 @@
 import { percentOf } from '../../../catalogue/shared/utils/tax'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff, brandSource, brandValues, siteBrand } from '../../../themes/shared/utils/siteBrand'
 /**
  * The receipt a guest gets by email after each payment and each refund (#41,
  * D101). Pure and unit-tested: everything that names the brand (the site's
@@ -10,8 +12,8 @@ export interface ReceiptInput {
   /** A payment for an order in the flat (#66) */
   inStayOrder?: boolean
   kind: 'payment' | 'refund'
-  /** NUXT_APP_NAME */
-  appName: string
+  /** The platform's name, short form and tagline (NUXT_PUBLIC_BRAND_*, D355) */
+  brand: BrandNames
   /** NUXT_PUBLIC_SELLER_NAME (D6, D62) */
   sellerName: string
   /** The booking page, with its signed token */
@@ -66,11 +68,12 @@ export interface ReceiptInput {
  */
 export function receiptSettings(env: Record<string, string | undefined> = process.env) {
   const from = String(env.NUXT_APP_NOTIFY_EMAIL || '').trim()
-  const appName = String(env.NUXT_APP_NAME || '').trim()
+  // The name itself has a default, but a guest's receipt never goes out under one: it must be set (D101, D355)
+  const brand = siteBrand(brandValues(env))
   const sellerName = String(env.NUXT_PUBLIC_SELLER_NAME || '').trim()
   const base = String(env.NUXT_APP_URL || '').trim().replace(/\/$/, '')
-  const missing = [!from && 'NUXT_APP_NOTIFY_EMAIL', !appName && 'NUXT_APP_NAME', !sellerName && 'NUXT_PUBLIC_SELLER_NAME', !base && 'NUXT_APP_URL'].filter(Boolean) as string[]
-  return { from, appName, sellerName, base, missing }
+  const missing = [!from && 'NUXT_APP_NOTIFY_EMAIL', brandSource(brandValues(env)) === 'missing' && 'NUXT_PUBLIC_BRAND_NAME', !sellerName && 'NUXT_PUBLIC_SELLER_NAME', !base && 'NUXT_APP_URL'].filter(Boolean) as string[]
+  return { from, brand, sellerName, base, missing }
 }
 
 /** GH₵1,234.50 */
@@ -135,7 +138,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
     lines.push(...refundTaxText(r))
   }
-  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, r.appName)
+  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, brandSignOff(r.brand))
   const subject = r.kind === 'payment'
     ? `Receipt: ${cedis(r.amountPesewas)} paid for ${r.code}${r.team?.payer === 'company' ? ` by ${r.team.company}` : ''}`
     : `Refund: ${cedis(r.amountPesewas)} for ${r.code}`
@@ -203,5 +206,5 @@ export function receiptSms(r: ReceiptInput): string {
     }
   }
   // Names come from settings: capped, so a long one can't push the receipt past two parts
-  return `${r.appName.slice(0, 30)}: ${body} Sold by ${r.sellerName.slice(0, 40)}. ${r.link}`
+  return `${brandLead(r.brand)}: ${body} Sold by ${r.sellerName.slice(0, 40)}. ${r.link}`
 }

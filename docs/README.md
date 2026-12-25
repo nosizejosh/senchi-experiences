@@ -1,4 +1,4 @@
-# Senchi Experiences documentation
+# Documentation
 
 Start here. Each folder has one job; when a flow changes, the pull request that changes it updates the matching page (CLAUDE.md rule 10).
 

@@ -4,6 +4,8 @@
  * `sendBookingMessage()` sends it through the outbox (D88).
  */
 import { cedis, ghanaDate } from './receipt'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export type BookingMessageKind = 'quote' | 'booking'
 
@@ -15,7 +17,7 @@ export function messageKindFor(status: string, kind: BookingMessageKind): string
 
 export interface BookingMessageInput {
   kind: BookingMessageKind
-  appName: string
+  brand: BrandNames
   sellerName: string
   link: string
   code: string
@@ -57,7 +59,7 @@ export function bookingMessage(m: BookingMessageInput): { subject: string, text:
       : `Paid in full: ${cedis(m.totalPesewas ?? 0)}.`)
     lines.push('', `Your booking: ${m.link}`)
   }
-  lines.push('', `Sold by ${m.sellerName}.`, m.appName)
+  lines.push('', `Sold by ${m.sellerName}.`, brandSignOff(m.brand))
   const subject = m.kind === 'quote' ? `Your quote for ${ghanaDate(m.date)}: ${cedis(m.totalPesewas ?? 0)}` : `Your booking ${m.code} for ${ghanaDate(m.date)}`
   return { subject, text: lines.join('\n') }
 }
@@ -66,8 +68,8 @@ export function bookingMessage(m: BookingMessageInput): { subject: string, text:
 export function bookingSms(m: BookingMessageInput): string {
   if (m.kind === 'quote') {
     const inFull = m.depositPesewas != null && m.depositPesewas === m.totalPesewas
-    return `${m.appName}: your quote for ${ghanaDate(m.date)} is ${cedis(m.totalPesewas ?? 0)}. ${inFull ? 'Pay in full' : `Pay ${cedis(m.depositPesewas ?? 0)}`} by ${ghanaDate(m.quoteValidUntil ?? m.date)} to book: ${m.link}`
+    return `${brandLead(m.brand)}: your quote for ${ghanaDate(m.date)} is ${cedis(m.totalPesewas ?? 0)}. ${inFull ? 'Pay in full' : `Pay ${cedis(m.depositPesewas ?? 0)}`} by ${ghanaDate(m.quoteValidUntil ?? m.date)} to book: ${m.link}`
   }
   const left = Math.max(0, (m.totalPesewas ?? 0) - m.netPaidPesewas)
-  return `${m.appName}: booking ${m.code} for ${ghanaDate(m.date)}. ${left > 0 ? `${cedis(left)} to pay${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'} ${m.link}`
+  return `${brandLead(m.brand)}: booking ${m.code} for ${ghanaDate(m.date)}. ${left > 0 ? `${cedis(left)} to pay${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'} ${m.link}`
 }
