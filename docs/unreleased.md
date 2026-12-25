@@ -13,3 +13,4 @@ How to write it:
 
 **Weather changes with orders in the flat** <!-- for: tester, host -->
 - A booking with an in-stay order that still owes money stays booked with its balance when a weather change applies. It was being marked paid (#772).
+- A company's booking on credit, paid by bank transfer, stays paid when a weather change applies. It was going back to booked with everything left to pay (#772).
