@@ -37,7 +37,7 @@ After booking, the guest taps **Pay with a gift card** on their booking page and
 
 - A guest gets their own code after their first completed trip (or first paid booking, a setting). It shows on their booking page with **Share on WhatsApp** and **Copy code**. It starts with their first name: `AKO-7K2Q`.
 - A friend types it on the Book sheet and gets GH₵100 off a first booking of GH₵500 or more. It can't be used on the owner's own phone or email, or for a friend's second booking.
-- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing.
+- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing. While all of its money may be on its way back, the card waits.
 
 Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a person is GH₵500; with the code it's **GH₵400**.
 

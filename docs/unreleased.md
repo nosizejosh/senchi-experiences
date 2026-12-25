@@ -12,4 +12,4 @@ How to write it:
 ## Unreleased
 
 **Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
-- A trip whose refund is still on its way no longer earns an affiliate a share or a friend their reward; it earns once Paystack says how the refund ended. A company's credit left counts that money as owed again at once (#791, D342).
+- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits only while all of that trip's money may be going back, or a failed refund is still owed. A company's credit left counts that money as owed again at once (#791, D342).
