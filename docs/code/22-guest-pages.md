@@ -99,7 +99,7 @@ Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show 
 
 ## Photos (#193)
 
-`ProductPhoto` (catalogue layer) draws a product photo, or its slot when there is none or the photo fails to load. Unsplash links are fetched at the width the screen needs (`photoSrc`, `photoSrcset`: 320 to 1280 px); other hosts are used as they are. Lazy, except the experience page's cover. Where it shows:
+`ProductPhoto` (catalogue layer) draws a product photo, or its slot when there is none or the photo fails to load. Unsplash links are fetched at the width the screen needs (`photoSrc`, `photoSrcset`: 320 to 1280 px); other hosts are used as they are. Lazy, except the experience page's cover. A partner's uploaded photo (#744, D324) comes at 480, 750, 1080 or 1600 the same way; outside the site (the public API, a link's preview) `photoAbsolute()` puts the site in front of its address. Where it shows:
 
 - **Near you** cards on the home page: the cover, else the lake drawing;
 - **occasion pages**: a square on each ticket for published stops;

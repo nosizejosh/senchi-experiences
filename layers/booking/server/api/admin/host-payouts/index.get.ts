@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const [rows, on, { waiting }] = await Promise.all([
     db.execute(sql`
       select o.id, o.name, o.slug, exists (select 1 from host_payout_account a where a.organization_id = o.id) as "accountSet",
-        count(p.id)::int as payouts, coalesce(sum(p.amount_pesewas - p.withheld_pesewas - p.split_pesewas), 0)::int as "leftPesewas"
+        count(p.id)::int as payouts, coalesce(sum(p.amount_pesewas - p.withheld_pesewas - p.split_pesewas - p.charge_pesewas), 0)::int as "leftPesewas"
       from organization o left join payout p on p.organization_id = o.id and p.partner_organization_id = o.id and p.status <> 'paid' and p.amount_pesewas > 0
       where o.is_host and not o.is_platform group by o.id order by "leftPesewas" desc, o.name`),
     hostsSwitchedOn(db, null),

@@ -19,7 +19,7 @@ const says = (h: Host) => !h.on ? 'Paid another way' : [h.payouts ? staffCedis(h
     <div class="space-y-1">
       <h1 class="text-xl font-semibold text-highlighted">Hosts' payouts</h1>
       <p class="max-w-3xl text-sm text-muted">
-        What 82Brands owes each host for its own stays and experiences: its price for each stop, less the taxes in it, once the guest has paid in full and the day is over. Partners are paid on each host's own Payouts page.
+        What 82Brands owes each host for its own stays and experiences: its price for each stop, less the taxes in it and what 82Brands charges, once the guest has paid in full and the day is over. Partners are paid on each host's own Payouts page.
       </p>
     </div>
     <p v-if="error" class="text-sm text-error">Could not load the hosts. Reload the page to try again.</p>
@@ -38,6 +38,8 @@ const says = (h: Host) => !h.on ? 'Paid another way' : [h.payouts ? staffCedis(h
       </section>
       <!-- What every host has, until one has its own above -->
       <AdminRuleSettings group="host-pay" @saved="refresh" />
+      <!-- What 82Brands charges each (#731, D329): nothing until a value is set -->
+      <AdminRuleSettings group="host-charge" @saved="refresh" />
     </template>
   </div>
 </template>

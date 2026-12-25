@@ -45,10 +45,28 @@ How to write it:
 
 **Paying hosts for their own stays and experiences** <!-- for: tester, host -->
 - Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
-- Reports has two new columns, **Host owed** and **Host paid**, last in the CSV.
+- Payouts says what 82Brands charges you: nothing, unless we have told you otherwise. If that changes, each stop and statement shows it (#731, D329).
+- Reports has four new columns, last in the CSV: **Host owed**, **Host paid**, **Commission** and **Subscription**.
 
 **System → Hosts' payouts**
 - What 82Brands owes each host, whether it's paid from the list (off until you switch it on; only stops over from that day join), and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
+- What 82Brands charges a host: a commission on its own stops or a subscription a month, for every host or for one. Both are 0 until you set them. Plan: payouts, I new (#731, D329).
+
+**System → Organisations: an applicant asks to be removed**
+- **Remove their details** deletes a business that applied and wasn't taken on, with its application, files and accounts. Two-step sign-in, and you type its web address. Plan: host sign-up, E new (#729, D330).
+
+**Your own photos, days and closed dates** <!-- for: tester, host, partner -->
+- Partners add photos from their phone to what they write: up to six, with words for each and a cover they choose. Your host sees them with the rest, and guests only once it's on sale. Where a photo was taken is removed ([Writing a new one](manual/34-your-experiences.md#writing-a-new-one)) (#744).
+- Partners change their own days and start times, and close dates, under **Days and times**. Guests see it at once, the host is emailed, and anything already booked stays as booked ([Days and times](manual/34-your-experiences.md#days-and-times)) (#745).
+- Hosts that would rather set the days themselves: Settings → Booking rules → **Partners' days and times**.
+
+**Changing a price** <!-- for: tester, host -->
+- A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
+- Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
 
 **Retest** <!-- for: tester -->
-- [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9 new; needs payouts on)
+- [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
+- [Senchi test plan: the planner](test-plans/planner.md): F (F10), AL (AL11), AN changed: a new price asks why

@@ -10,15 +10,16 @@
  */
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../shared/utils/payouts'
+import { hostChargeWords, type HostChargeRules } from '../../shared/utils/hostPayRules'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate' | 'host', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
-interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean, grossPesewas?: number | null, taxesPesewas?: number | null }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, splitPesewas: number, /** A host's subscription (#731) */ chargePesewas: number, blocked: boolean, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate' | 'host', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
+interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean, grossPesewas?: number | null, taxesPesewas?: number | null, chargePercent?: number | null, chargePesewas?: number | null }
 /** Nights at different rates (#209): the rate shown is their average, the amount is exact */
 const averaged = (i: Item) => Math.round(i.units * i.unitNetPesewas * i.keepsPercent / 100) !== i.amountPesewas
 /** A partner's share sent when a guest paid, on no payout yet (#67, D290) */
 interface Share { id: string, partner: string, bookingCode: string, label: string, onDate: string, amountPesewas: number, leftPesewas: number, reference: string, state: 'unclear' | 'ahead' | 'kept' | 'unearned', note: string | null }
 /** The host's own stops (#730): whether the list pays them, where to, and the ones whose money isn't settled */
-interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
+interface Own { id: string, on: boolean, account: { set: boolean, hint: string | null, usableFrom: string | null }, /** What 82Brands charges it, and months no payout has covered yet (#731) */ charge: HostChargeRules, chargeChanged: boolean, owingPesewas: number, waiting: { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }[] }
 interface List { own: Own, payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[], shares: Share[], splitOn: boolean, affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean, /** System → Payments (#659); the server always sends it */ transferCapPesewas: number }
 
 /** `own`: only what 82Brands owes the host for its own stops, for System → Hosts' payouts, where a sys-admin pays a host whose pages it doesn't have (#730) */
@@ -34,8 +35,8 @@ const payouts = computed(() => (data.value?.payouts ?? []).filter(p => !props.ow
 
 const open = computed(() => payouts.value.filter(p => p.status !== 'paid'))
 const paid = computed(() => payouts.value.filter(p => p.status === 'paid'))
-/** What's left to send: what's due less withholding tax (#549, D216), less what they had when the guests paid (#67) */
-const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas - p.splitPesewas
+/** What's left to send: what's due less withholding tax (#549, D216), less what they had when the guests paid (#67) and a host's subscription (#731) */
+const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas - p.splitPesewas - p.chargePesewas
 const owedTotal = computed(() => open.value.reduce((n, p) => n + toPay(p), 0))
 const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
@@ -44,8 +45,10 @@ const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:0
 /** Only 82Brands marks an affiliate's payout, or a host's own, paid */
 const mayMark = (p: Payout) => p.payeeKind === 'partner' ? !!data.value?.canMarkPaid : !!data.value?.canTransfer
 const WAITS = { not_paid_up: 'the guest hasn\'t paid all of it yet', refund_open: 'a refund hasn\'t reached the guest yet', on_credit: 'the company hasn\'t paid the cancellation charge', not_done: 'it isn\'t marked done on Today' }
-// Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself
-const late = computed(() => open.value.filter(p => p.payeeKind !== 'affiliate' && waited(p) > 7).length)
+// Affiliates are paid monthly for the month before (D228): the 7 days are for partners and the host itself. One with nothing to send waits for its next stops (#731)
+const isLate = (p: Payout) => p.payeeKind !== 'affiliate' && waited(p) > 7 && toPay(p) > 0
+const late = computed(() => open.value.filter(p => isLate(p)).length)
+const toSend = computed(() => open.value.filter(p => toPay(p) > 0).length)
 const busy = ref('')
 
 async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
@@ -85,15 +88,21 @@ async function build() {
 // One payout's stops, opened on request
 const shown = ref<string | null>(null)
 const items = ref<Item[]>([])
+/** The months of subscription the payout shown took (#731) */
+const charges = ref<{ month: string, amountPesewas: number }[]>([])
+const monthWord = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 async function toggle(p: Payout) {
   if (shown.value === p.id) {
     shown.value = null
     return
   }
   items.value = []
+  charges.value = []
   shown.value = p.id
   try {
-    items.value = (await $fetch<{ items: Item[] }>(`/api/host/${props.slug}/payouts/${p.id}`)).items
+    const r = await $fetch<{ items: Item[], charges: { month: string, amountPesewas: number }[] }>(`/api/host/${props.slug}/payouts/${p.id}`)
+    items.value = r.items
+    charges.value = r.charges
   }
   catch (e) {
     toast.add({ title: 'Could not load the stops', description: fetchProblem(e).message, color: 'error' })
@@ -198,6 +207,10 @@ async function register() {
   <template v-else-if="data">
     <!-- Where 82Brands pays this host, for its own owners and admins (#730) -->
     <PartnerPayoutAccount v-if="data.own.on && !data.canTransfer" :slug="slug" host class="mb-4 max-w-xl" @saved="refresh" />
+    <!-- What 82Brands charges it, in its own words (#731, D329) -->
+    <p v-if="data.own.on" class="mb-4 text-sm text-muted" data-own-charge>
+      {{ own ? hostChargeWords(data.own.charge).replace("your own", "its own") : hostChargeWords(data.own.charge) }}<template v-if="data.own.chargeChanged"> Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month.</template><template v-if="data.own.owingPesewas"> {{ staffCedis(data.own.owingPesewas) }} of subscription is still to come off the next payouts.</template>
+    </p>
     <div v-if="data.canMarkPaid" class="mb-4">
       <UButton label="Build the list now" icon="i-lucide-list-restart" color="neutral" variant="outline" :loading="building" @click="build" />
     </div>
@@ -206,7 +219,7 @@ async function register() {
         {{ staffCedis(owedTotal) }}
       </p>
       <p class="text-sm text-muted">
-        owed on {{ open.length }} {{ open.length === 1 ? 'payout' : 'payouts' }}. The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>. The list builds itself every Monday morning.
+        owed on {{ toSend }} {{ toSend === 1 ? 'payout' : 'payouts' }}. The aim is to pay within 7 days of the service<template v-if="!own">; affiliates are paid once a month for the month before</template>. The list builds itself every Monday morning.
       </p>
       <p v-if="late" class="text-sm font-medium text-error">
         {{ late }} {{ late === 1 ? 'payout has' : 'payouts have' }} a stop waiting more than 7 days.
@@ -269,7 +282,7 @@ async function register() {
             </p>
             <p class="text-xs text-muted">
               {{ p.code }} · {{ p.stops }} {{ p.payeeKind === 'affiliate' ? (p.stops === 1 ? 'booking' : 'bookings') : (p.stops === 1 ? 'stop' : 'stops') }}<template v-if="p.oldestOn">
-                · <span :class="waited(p) > 7 && p.payeeKind !== 'affiliate' ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
+                · <span :class="isLate(p) ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
               </template>
             </p>
           </div>
@@ -281,8 +294,9 @@ async function register() {
           </div>
         </div>
         <!-- What's due, what's withheld for GRA and what the partner gets (#549, D216) -->
-        <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · {{ p.splitPesewas ? 'after tax' : 'to pay' }} {{ staffCedis(p.amountPesewas - p.withheldPesewas) }}</p>
+        <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · {{ p.splitPesewas || p.chargePesewas ? 'after tax' : 'to pay' }} {{ staffCedis(p.amountPesewas - p.withheldPesewas) }}</p>
         <p v-if="p.splitPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">{{ staffCedis(p.splitPesewas) }} went to them when the guests paid · left to pay {{ staffCedis(toPay(p)) }}</p>
+        <p v-if="p.chargePesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Subscription to 82Brands −{{ staffCedis(p.chargePesewas) }} · {{ toPay(p) > 0 ? `to pay ${staffCedis(toPay(p))}` : 'nothing to send yet: it waits for the next stops' }}</p>
         <p v-if="p.blocked" class="mt-2 text-sm text-warning">
           A share may have gone to them when a guest paid. Check it under Paid at checkout before you pay this.
         </p>
@@ -312,12 +326,13 @@ async function register() {
               <tr v-for="i in items" :key="i.bookingCode + i.label" class="border-t border-default">
                 <td class="py-1 pr-3 whitespace-nowrap">{{ i.onDate }}</td>
                 <td class="py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink></td>
-                <td class="py-1 pr-3">{{ i.label }}<span v-if="i.kind === 'late_cancel'" class="text-muted"> · cancelled late, keeps {{ i.keepsPercent }}%</span><span v-if="i.rateFromToday" class="text-warning"> · today's rate</span><span v-if="i.taxesPesewas" class="block text-xs text-muted">Price {{ staffCedis(i.grossPesewas ?? 0) }} less taxes {{ staffCedis(i.taxesPesewas) }}</span></td>
+                <td class="py-1 pr-3">{{ i.label }}<span v-if="i.kind === 'late_cancel'" class="text-muted"> · cancelled late, keeps {{ i.keepsPercent }}%</span><span v-if="i.rateFromToday" class="text-warning"> · today's rate</span><span v-if="i.taxesPesewas" class="block text-xs text-muted">Price {{ staffCedis(i.grossPesewas ?? 0) }} less taxes {{ staffCedis(i.taxesPesewas) }}</span><span v-if="i.chargePesewas" class="block text-xs text-muted">Less 82Brands' {{ i.chargePercent }}% commission {{ staffCedis(i.chargePesewas) }}</span></td>
                 <td class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ averaged(i) ? 'about ' : '' }}{{ staffCedis(i.unitNetPesewas) }}</td>
                 <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ staffCedis(i.amountPesewas) }}</td>
               </tr>
             </tbody>
           </table>
+          <p v-for="c in charges" :key="c.month" class="border-t border-default py-1 text-xs text-muted tabular-nums">Subscription for {{ monthWord(c.month) }}: −{{ staffCedis(c.amountPesewas) }}</p>
         </div>
       </li>
     </ul>
@@ -419,6 +434,8 @@ async function register() {
 
     <!-- What 82Brands set for this host (#730, D328) -->
     <AdminRuleSettings v-if="data.canTransfer" group="host-pay" :host="slug" class="mb-6" @saved="refresh" />
+    <!-- What 82Brands charges it (#731, D329): only a sys-admin sets it -->
+    <AdminRuleSettings v-if="data.canTransfer" group="host-charge" :host="slug" class="mb-6" @saved="refresh" />
 
     <h2 class="mb-2 text-sm font-semibold text-highlighted">
       Paid
@@ -430,7 +447,7 @@ async function register() {
       <li v-for="p in paid" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
         <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}</span></span>
         <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? `Paystack ${p.reference}` : p.method ? `mobile money ${p.reference}` : 'by Paystack at checkout' }}</span>
-        <span class="tabular-nums">{{ staffCedis(p.amountPesewas - p.withheldPesewas) }}<span v-if="p.splitPesewas && p.method" class="block text-xs text-muted">{{ staffCedis(p.splitPesewas) }} of it at checkout</span><span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
+        <span class="tabular-nums">{{ staffCedis(p.amountPesewas - p.withheldPesewas - p.chargePesewas) }}<span v-if="p.splitPesewas && p.method" class="block text-xs text-muted">{{ staffCedis(p.splitPesewas) }} of it at checkout</span><span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
       </li>
     </ul>
   </template>

@@ -102,7 +102,7 @@ The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholdin
 ### C4. The monthly totals · 4 min · backoffice
 **Steps:** Open Reports for this month and download the CSV.
 
-**Expected:** A **Taxes in it** column. B2's GH₵150.00 deposit adds **GH₵26.03** to it (its share of the booking's taxes). **Kept** is takings less refunds, fees, partners and taxes. The CSV has **taxes_ghs** after partners_paid_ghs.
+**Expected:** A **Taxes in it** column. B2's GH₵150.00 deposit adds **GH₵26.03** to it (its share of the booking's taxes). **Kept** is takings less refunds, fees, partners and taxes. The CSV has a **taxes_ghs** column.
 
 ### C5. The margin on the pricing page · 3 min · backoffice
 **Steps:** Open Test lake cruise in Catalogue and read the price preview.

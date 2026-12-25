@@ -147,6 +147,12 @@ export const COVERED = [
   'partner/[slug]/listings/[id].delete.ts',
   'partner/[slug]/listings/[id]/submit.post.ts',
   'partner/[slug]/listings/[id]/withdraw.post.ts',
+  'partner/[slug]/listings/[id]/photos/index.post.ts',
+  // A partner's own days and closed dates (#745)
+  'partner/[slug]/products/[id]/schedule.get.ts',
+  'partner/[slug]/products/[id]/schedule.put.ts',
+  'partner/[slug]/products/[id]/closed/index.post.ts',
+  'partner/[slug]/products/[id]/closed/[exId].delete.ts',
   'host/[slug]/listings/index.get.ts',
   'host/[slug]/listings/[id].post.ts'
 ]

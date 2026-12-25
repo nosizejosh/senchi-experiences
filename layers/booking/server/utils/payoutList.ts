@@ -1,7 +1,7 @@
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { withholdingOn, type TaxSettings } from '../../../catalogue/shared/utils/tax'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, hostCharge, hostChargeTake, hostPayoutAccount, organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { safeSubject } from '~~/server/utils/outbox'
@@ -10,6 +10,7 @@ import { raiseAttention } from './attention'
 import { payeeYear } from './payeeYear'
 import { blockedOn, creditPayout } from './splitCheckout'
 import { getCodeSettings } from './codeSettings'
+import { chargesOn, chargeSubscriptions, takeSubscription } from './hostCharges'
 import { hostBlockedOn, ownStops } from './hostStops'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
@@ -170,6 +171,8 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
     // Hosts, for their own stays and experiences (#730, D328)
     const own = await addHostStops(tx, { orgId: opts.orgId ?? null, upTo, weekOf })
     touched.push(...own.payouts)
+    // A month's subscription, once it is over (#731, D329); taken off below, after tax
+    const subscriptions = await chargeSubscriptions(tx, opts.orgId ?? null, opts.today ?? accraDate())
     // Affiliates (#533, D228): earnings of completed months, monthly, once they reach the smallest payout
     const aff = await addAffiliateEarnings(tx, { orgId: opts.orgId ?? null, today: opts.today ?? accraDate(), weekOf })
     touched.push(...aff.payouts)
@@ -183,14 +186,15 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
       // What the partner already has from checkout (#67, D290); a payout it covers whole is paid
       const covered = await creditPayout(tx, o.id)
       if (covered) atCheckout.push(covered)
+      await takeSubscription(tx, o.id)
     }
     // Earnings follow their payout (paid, or owed again), in case a status change ever missed them
     await syncAffiliateEarnings(tx, null)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0) + own.added
-    if (added || own.removed || aff.earnings || atCheckout.length) {
-      await logAuditEvent({ userId: opts.by ?? undefined, category: 'payment', action: 'payout.list_built', targetType: 'payout', targetId: weekOf, details: JSON.stringify({ weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout }) })
+    if (added || own.removed || subscriptions || aff.earnings || atCheckout.length) {
+      await logAuditEvent({ userId: opts.by ?? undefined, category: 'payment', action: 'payout.list_built', targetType: 'payout', targetId: weekOf, details: JSON.stringify({ weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout }) })
     }
-    return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout.length }
+    return { weekOf, upTo, payouts: touched, stops: added, noRate, hostStops: own.added, hostStopsTakenOff: own.removed, subscriptions, affiliateEarnings: aff.earnings, affiliatesCarried: aff.carried, paidAtCheckout: atCheckout.length }
   })
 }
 
@@ -230,8 +234,10 @@ async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, wee
     if (!off.length) continue
     removed += off.length
     await tx.delete(payoutItem).where(inArray(payoutItem.id, off.map(i => i.id)))
+    // The months it took are owed again: worked out below, or by the next payout when this one failed (#731)
+    await tx.delete(hostChargeTake).where(eq(hostChargeTake.payoutId, p.id))
     // What was withheld from a failed one follows its new amount; an owed one is worked out again below
-    await tx.execute(sql`update payout set split_pesewas = 0, amount_pesewas = t.n, withheld_pesewas = floor(t.n::numeric * wht_rate_bp / 10000)::int
+    await tx.execute(sql`update payout set split_pesewas = 0, charge_pesewas = 0, amount_pesewas = t.n, withheld_pesewas = floor(t.n::numeric * wht_rate_bp / 10000)::int
       from (select coalesce(sum(amount_pesewas), 0)::int as n from payout_item where payout_id = ${p.id}::uuid) t where payout.id = ${p.id}::uuid`)
   }
   const byHost = new Map<string, typeof owed>()
@@ -252,7 +258,9 @@ async function addHostStops(tx: Tx, o: { orgId: string | null, upTo: string, wee
       keepsPercent: s.keepsPercent,
       amountPesewas: s.amountPesewas,
       grossPesewas: s.grossPesewas,
-      taxesPesewas: s.taxesPesewas
+      taxesPesewas: s.taxesPesewas,
+      chargePercent: s.chargePercent,
+      chargePesewas: s.chargePesewas
     }))).onConflictDoNothing({ target: payoutItem.bookingLineId })
     await tx.update(payout).set({ amountPesewas: sql`(select coalesce(sum(amount_pesewas), 0) from payout_item where payout_id = ${to.id})` }).where(eq(payout.id, to.id))
     payouts.push(to.code)
@@ -361,8 +369,9 @@ async function withholdOn(tx: Tx, payoutId: string, w: TaxSettings['withholding'
   const year = await payeeYear(tx, payee, payoutId)
   const r = withholdingOn(row.amount, payee.partnerId ? { partnerId: payee.partnerId } : { individual: true }, year, w)
   // A person is filed as an individual (D216's individuals' rate), not as services. What was counted from checkout
-  // is worked out again against the new amount (`creditPayout()`), so it never tops what's left (#67)
-  await tx.update(payout).set({ whtKind: r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas, splitPesewas: 0 }).where(eq(payout.id, payoutId))
+  // is worked out again against the new amount (`creditPayout()`), so it never tops what's left (#67); a host's
+  // subscription too (`takeSubscription()`, #731): every caller runs both next
+  await tx.update(payout).set({ whtKind: r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas, splitPesewas: 0, chargePesewas: 0 }).where(eq(payout.id, payoutId))
 }
 
 /**
@@ -380,6 +389,7 @@ export async function rewithholdPartner(tx: Tx, partnerId: string) {
     await withholdOn(tx, o.id, wht)
     const covered = await creditPayout(tx, o.id)
     if (covered) await logAuditEvent({ category: 'payment', action: 'payout.paid_at_checkout', targetType: 'payout', targetId: covered })
+    await takeSubscription(tx, o.id)
   }
 }
 
@@ -410,6 +420,8 @@ export async function listPayouts(orgId: string) {
     withheldPesewas: payout.withheldPesewas,
     /** Already with the partner from checkout (#67) */
     splitPesewas: payout.splitPesewas,
+    /** 82Brands' subscription taken off a host's own (#731) */
+    chargePesewas: payout.chargePesewas,
     /** A share on one of its stops needs a look first (#67) */
     blocked: sql<boolean>`exists (select 1 from payment_split s join payout_item i on i.booking_line_id = s.booking_line_id where i.payout_id = ${payout.id} and s.status = 'unclear')`,
     method: payout.method,
@@ -455,16 +467,19 @@ export async function payoutItems(orgId: string, payoutId: string) {
     rateFromToday: payoutItem.rateFromToday,
     /** A host's own stop (#730): its price and the taxes 82Brands pays out of it */
     grossPesewas: payoutItem.grossPesewas,
-    taxesPesewas: payoutItem.taxesPesewas
+    taxesPesewas: payoutItem.taxesPesewas,
+    /** 82Brands' commission on it (#731) */
+    chargePercent: payoutItem.chargePercent,
+    chargePesewas: payoutItem.chargePesewas
   }).from(payoutItem).where(and(eq(payoutItem.organizationId, orgId), eq(payoutItem.payoutId, payoutId))).orderBy(payoutItem.onDate, payoutItem.bookingCode)
 }
 
 /** GH₵ as the settings card says it */
 const cedisWords = (p: number) => ruleValueWords({ key: 'cap', label: '', kind: 'number', unit: 'pesewas', min: 0, max: p }, p)
 
-/** What's left to send: what's due, less withholding tax (D216), less what the partner has from checkout (#67) */
-const leftToPay = (p: { amountPesewas: number, withheldPesewas: number, splitPesewas: number }) => p.amountPesewas - p.withheldPesewas - p.splitPesewas
-const leftSql = sql`${payout.amountPesewas} - ${payout.withheldPesewas} - ${payout.splitPesewas}`
+/** What's left to send: what's due, less withholding tax (D216), less what the partner has from checkout (#67) and a host's subscription (#731) */
+const leftToPay = (p: { amountPesewas: number, withheldPesewas: number, splitPesewas: number, chargePesewas: number }) => p.amountPesewas - p.withheldPesewas - p.splitPesewas - p.chargePesewas
+const leftSql = sql`${payout.amountPesewas} - ${payout.withheldPesewas} - ${payout.splitPesewas} - ${payout.chargePesewas}`
 
 /**
  * Locks the payout, then refuses while a share its stops had at checkout is
@@ -508,7 +523,7 @@ export async function markPaid(orgId: string, id: string, o: { reference: string
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, sentPesewas: leftToPay(p), reference: o.reference }) })
+  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, splitPesewas: p.splitPesewas, chargePesewas: p.chargePesewas, sentPesewas: leftToPay(p), reference: o.reference }) })
   return { code: p.code, status: 'paid' as const }
 }
 
@@ -674,7 +689,9 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
     method: payout.method,
     reference: payout.reference,
     grossPesewas: payoutItem.grossPesewas,
-    taxesPesewas: payoutItem.taxesPesewas
+    taxesPesewas: payoutItem.taxesPesewas,
+    chargePercent: payoutItem.chargePercent,
+    chargePesewas: payoutItem.chargePesewas
   }).from(payoutItem).innerJoin(payout, eq(payout.id, payoutItem.payoutId))
     .where(and(eq(payoutItem.organizationId, orgId), eq(payout.partnerOrganizationId, partnerId), sql`${payoutItem.onDate} between ${range.from}::date and ${range.to}::date`))
     .orderBy(payoutItem.onDate, payoutItem.bookingCode)
@@ -694,8 +711,10 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
 /** The payouts a statement's stops are on, with their withholding (#549, D216) */
 async function statementPayouts(codes: string[]) {
   if (!codes.length) return []
-  const rows = await getAdminDB().select({ code: payout.code, due: payout.amountPesewas, rate: payout.whtRateBp, withheld: payout.withheldPesewas, split: payout.splitPesewas, status: payout.status }).from(payout).where(inArray(payout.code, codes)).orderBy(payout.code)
-  return rows.map(r => ({ code: r.code, duePesewas: r.due, whtRateBp: r.rate, withheldPesewas: r.withheld, splitPesewas: r.split, sentPesewas: r.due - r.withheld - r.split, status: r.status }))
+  const rows = await getAdminDB().select({ code: payout.code, due: payout.amountPesewas, rate: payout.whtRateBp, withheld: payout.withheldPesewas, split: payout.splitPesewas, charge: payout.chargePesewas, status: payout.status }).from(payout).where(inArray(payout.code, codes)).orderBy(payout.code)
+  const months = await getAdminDB().select({ code: payout.code, month: hostCharge.month, amountPesewas: hostChargeTake.amountPesewas }).from(hostChargeTake)
+    .innerJoin(payout, eq(payout.id, hostChargeTake.payoutId)).innerJoin(hostCharge, eq(hostCharge.id, hostChargeTake.hostChargeId)).where(inArray(payout.code, codes)).orderBy(hostCharge.month)
+  return rows.map(r => ({ code: r.code, charges: months.filter(m => m.code === r.code).map(m => ({ month: String(m.month).slice(0, 7), amountPesewas: m.amountPesewas })), duePesewas: r.due, whtRateBp: r.rate, withheldPesewas: r.withheld, splitPesewas: r.split, chargePesewas: r.charge, sentPesewas: r.due - r.withheld - r.split - r.charge, status: r.status }))
 }
 
 /**
@@ -758,4 +777,10 @@ export async function sweepStuckPayouts() {
     await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts; don't pay it again by hand until Paystack says it failed.` })
   }
   return stuck.length
+}
+
+/** The months of subscription a host's payout has taken (#731), for the page; another host's payout is not found */
+export async function payoutCharges(orgId: string, payoutId: string) {
+  await oneOf(orgId, payoutId)
+  return await chargesOn(getAdminDB(), payoutId)
 }

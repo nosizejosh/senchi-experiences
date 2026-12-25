@@ -199,7 +199,13 @@ try {
   await patch({ description: 'The host tidied these words while the change waited, and they stay.' })
   l = await mine()
   check(l.kind === 'change' && l.changes.map(x => x.key).sort().join() === 'name,pricePesewas' && l.guestPriceNow === before.guest_price_pesewas && l.guestPricePesewas > l.guestPriceNow, `the host sees what the partner changed beside what it is now, and not its own edit (${l.changes.map(x => x.key).join()})`)
-  const takeOn = () => admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt })
+  let seenPrice = l.guestPricePesewas
+  const takeOn = (reason = 'Breakfast costs more now') => admin('POST', `${host}/${change}`, { action: 'accept', readAt: l.submittedAt, guestPriceSeen: seenPrice, ...(reason ? { reason } : {}) })
+  const refusals = [(await takeOn('')).status]
+  await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  refusals.push((await takeOn()).status)
+  await q(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+  check(refusals.join() === '400,403' && (await live()).net_rate_pesewas === 20_000, `taking on a new price needs a reason (400) and two-step sign-in (403), and changes nothing without (${refusals.join(' ')})`)
   await q(`UPDATE product SET price_basis = 'group' WHERE id = $1`, [productId])
   check((await takeOn()).status === 409 && (await live()).net_rate_pesewas === 20_000, 'a price a person is never written as a price a group (409)')
   await q(`UPDATE product SET price_basis = 'per_person' WHERE id = $1`, [productId])
@@ -207,9 +213,14 @@ try {
   r = await takeOn()
   check(r.status === 422 && r.json?.data?.blockers?.some(b => /insurance/i.test(b)) && (await live()).net_rate_pesewas === 20_000, `with its insurance gone, no new price goes on sale (${r.status})`)
   await q(`UPDATE partner_check SET archived_at = NULL WHERE partner_organization_id = $1`, [org.id])
+  seenPrice -= 100
+  check((await takeOn()).status === 409 && (await live()).net_rate_pesewas === 20_000, 'nor a guest price the host didn\'t read (409)')
+  seenPrice += 100
   r = await takeOn()
   const after = await live()
   check(r.status === 200 && after.net_rate_pesewas === 25_000 && after.guest_price_pesewas > before.guest_price_pesewas && after.name.endsWith('and breakfast') && after.kind === 'experience' && after.status === 'published' && after.description.startsWith('The host tidied'), `taken on: the new price and name, the host's own words kept, still on sale (${r.status})`)
+  const kept = (await admin('GET', `/api/host/senchi/products/${productId}`)).json.priceHistory
+  check(kept.length === 1 && kept[0].reason === 'Breakfast costs more now' && kept[0].changes.some(c => c.field === 'netRatePesewas' && c.before === 'GH₵200' && c.after === 'GH₵250'), `the price history says what it was, what it is and why (${JSON.stringify(kept[0]?.changes)})`)
   check((await patch({ seenAt: opened, netRatePesewas: 20_000 })).status === 409 && (await live()).net_rate_pesewas === 25_000, 'a page the host opened before can\'t put the old price back (409)')
   check((await one(`SELECT unit_net_pesewas AS n FROM booking_line WHERE id = $1`, [line.id])).n === 20_000, 'the booking already made keeps its rate')
 
@@ -249,7 +260,7 @@ try {
   await page.getByText('Saturday', { exact: true }).click()
   const ticks = await page.getByRole('checkbox', { name: /day$/ }).evaluateAll(boxes => boxes.map(x => x.getAttribute('aria-checked')))
   check(ticks.length === 7 && ticks.join() === 'true,true,true,true,true,false,true', `tapping Saturday's words changes Saturday only (${ticks.join(' ')})`)
-  await page.getByText('This is right, and the price is mine').click()
+  await page.getByText('This is right, the price is mine, and I may use these photos').click()
   await page.getByRole('button', { name: 'Send to your host' }).click()
   check(await page.getByText('With your host', { exact: true }).waitFor({ timeout: 10_000 }).then(() => true, () => false) && !(await page.getByText('Not sent yet').count()), 'sent from the page, which then says it\'s with the host')
   await browser.close()
@@ -276,6 +287,7 @@ finally {
   await clean(`DELETE FROM booking WHERE code = ANY($1)`, [made.codes])
   await clean(`DELETE FROM partner_listing WHERE partner_organization_id IN ${orgs}`, [slugs])
   await clean(`DELETE FROM partner_check WHERE partner_organization_id IN ${orgs}`, [slugs])
+  await clean(`DELETE FROM setting_change WHERE key IN (SELECT 'product.price@' || id FROM product WHERE supplier_organization_id IN ${orgs})`, [slugs])
   await clean(`DELETE FROM product WHERE supplier_organization_id IN ${orgs}`, [slugs])
   await clean(`UPDATE session SET active_organization_id = NULL WHERE active_organization_id IN ${orgs}`, [slugs])
   await clean(`DELETE FROM organization WHERE slug = ANY($1)`, [slugs])

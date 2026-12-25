@@ -22,11 +22,13 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 | Taxes in it | Each payment's or transfer's share of its booking's taxes (VAT, NHIL, GETFund, tourism levy), less refunds' share. 0 while the taxes are off ([30 Taxes](30-taxes.md)). In the CSV, `taxes_ghs` comes after `partners_paid_ghs` |
 | Partners owed (on payouts) | What partners are owed for that month's trips and late cancellations once they are on a payout ([18 Payouts](18-payouts.md)). A month's last days join on the Monday after it, so copy a month into Money OS after that Monday |
 | Affiliates owed | What affiliates earned on trips that fell that month, whether or not it is on a payout yet ([25 Gift cards and codes](25-gift-cards-and-codes.md)). Their earnings exist once the trip is completed. In the CSV, `affiliates_owed_ghs` comes after `taxes_ghs` |
-| Host owed | What 82Brands owes the host for its own stops on a payout, by the stop's day ([18 Paying a host](18-payouts.md#paying-a-host)). 0 while payouts are switched off. In the CSV, `host_owed_ghs` comes after `taxes_ghs` |
-| Kept | Takings less refunds, the fee estimate, partners owed, affiliates owed, host owed and taxes (red when below zero) |
+| Host owed | What 82Brands owes the host for its own stops on a payout, by the stop's day ([18 Paying a host](18-payouts.md#paying-a-host)). 0 while payouts are switched off. In the CSV, `host_owed_ghs` comes after `affiliates_paid_ger `taxes_ghs` |
+| Kept | Takings less refunds, the fee estimate, partners owed, affiliates owed, host owed and taxes, plus the subscription (red when below zero) |
 | Partners paid | Payouts paid that month |
 | Affiliates paid | Affiliates' earnings paid that month, by the day their payout was paid (or the day they were marked paid by hand). In the CSV, `affiliates_paid_ghs` comes after `affiliates_owed_ghs` |
-| Host paid | The host's own stops on payouts paid that month. In the CSV, `host_paid_ghs` comes after `affiliates_owed_ghs` |
+| Host paid | The host's own stops on payouts paid that month. In the CSV, `host_paid_ghs` comes after `host_owed_ghs` |
+| Commission | 82Brands' share of the host's own stops that month, already off Host owed. 0 unless 82Brands charges one. In the CSV, `commission_ghs` is the last-but-one column |
+| Subscription | What 82Brands charged the host for that month, on the All occasions row only. In the CSV, `subscription_ghs` comes after `affiliates_owed_ghs` |
 
 Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner and affiliate cost in April. Kept is that cash view, not a margin per trip. A bank transfer counts on the bank's day, not the day someone recorded it, so record a month's transfers, and reverse any that were wrong, before copying that month into Money OS. When Finance settles a cancelled booking on credit by hand (the setting's default, [31 Companies](31-companies-and-invoices.md)), the site can't record the money paid back or a charge paid by bank, so neither is in these totals: adjust that month by hand (#801).
 

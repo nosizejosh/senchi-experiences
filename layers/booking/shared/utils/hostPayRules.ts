@@ -29,3 +29,39 @@ export const HOST_PAY_RULES: RuleGroup<HostPayRules> = {
   ],
   defaults: HOST_PAY_DEFAULTS
 }
+
+/** What 82Brands charges a host (#731, D329): nothing until a value is set */
+export interface HostChargeRules {
+  [k: string]: number | string
+  /** commission | subscription */
+  chargeBy: string
+  /** Of the host's price for each of its own stops, before taxes */
+  commissionPercent: number
+  /** A month, taken off what the host is paid */
+  monthlyCedis: number
+}
+
+export const HOST_CHARGE_DEFAULTS: HostChargeRules = { chargeBy: 'commission', commissionPercent: 0, monthlyCedis: 0 }
+
+export const HOST_CHARGE_RULES: RuleGroup<HostChargeRules> = {
+  key: 'host-charge',
+  title: 'What 82Brands charges a host',
+  inSentence: 'what 82Brands charges a host',
+  intro: 'A share of the host\'s own stops, or a subscription a month. Both come off what 82Brands pays the host, and the host sees them on its Payouts. At 0, nothing is charged.',
+  applies: 'Bookings made from now on carry a new commission percent. Changing between the two, or the subscription\'s amount, starts with the next month.',
+  appliesTo: 'Bookings made from now on carry a new commission percent; earlier ones keep theirs. Changing between the two, or the subscription\'s amount, starts with the next month.',
+  hostOwned: true,
+  platformOnly: true,
+  fields: [
+    { key: 'chargeBy', kind: 'choice', label: 'Charge by', options: [{ value: 'commission', label: 'Commission: a share of each of its own stops' }, { value: 'subscription', label: 'Subscription: so much a month' }] },
+    { key: 'commissionPercent', kind: 'number', label: 'Commission', help: 'Of the host\'s price before taxes. A partner\'s stop carries none: 82Brands has its markup there.', unit: 'percent', min: 0, max: 30, showIf: { key: 'chargeBy', equals: 'commission' } },
+    { key: 'monthlyCedis', kind: 'number', label: 'Subscription a month', help: 'Taken off the host\'s payouts once the month is over; what they can\'t cover waits for the next.', unit: 'cedis', min: 0, max: 10_000, showIf: { key: 'chargeBy', equals: 'subscription' } }
+  ],
+  defaults: HOST_CHARGE_DEFAULTS
+}
+
+/** What it is charged, in the host's words */
+export function hostChargeWords(r: Pick<HostChargeRules, 'chargeBy' | 'commissionPercent' | 'monthlyCedis'>): string {
+  if (r.chargeBy === 'subscription') return r.monthlyCedis > 0 ? `82Brands charges GH₵${r.monthlyCedis.toLocaleString('en-GB')} a month, taken off these payouts once each month is over.` : '82Brands charges nothing on your own stops.'
+  return r.commissionPercent > 0 ? `82Brands keeps ${r.commissionPercent}% of your own stops, before taxes.` : '82Brands charges nothing on your own stops.'
+}

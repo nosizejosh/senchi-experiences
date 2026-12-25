@@ -69,6 +69,14 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 
 **Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Open it again** on a declined one lets the business change it and send it again. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
 
+**When a business asks us to remove its details** (the privacy notice says we do):
+
+1. If its application is waiting for you, decline it first and say why in the note.
+2. **Show … not waiting for you** → **Remove their details**, type its web address and tap **Remove for good**. You need two-step sign-in.
+3. Delete the emails about it from our mailbox by hand.
+
+This deletes its application, its files, the business and each account that belongs to nothing else. It can't be undone. An account that stays is counted, with the reason: it is in another business, or named on another record. The audit log keeps that it was done, without their name. A host, a partner or a business with any record of its own (a product, a booking) is refused.
+
 **To close sign-up again,** set the switch to `false`. Businesses already here keep their applications, and you can still decide them.
 
 ## Organisation settings

@@ -86,14 +86,17 @@ const hostItems = computed(() => (data.value?.hosts ?? []).map(h => ({ label: h.
             <h2 id="on-list" class="text-xs font-bold uppercase tracking-wide text-muted">
               With your host
             </h2>
-            <div v-for="p in data.products" :key="p.id" class="flex items-center justify-between gap-3 rounded-xl border border-default p-4">
+            <div v-for="p in data.products" :key="p.id" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default p-4">
               <span class="min-w-0">
                 <b class="block break-words">{{ p.name }}</b>
                 <UBadge :color="PRODUCT_WORDS[p.status].color" variant="subtle" size="sm" :label="PRODUCT_WORDS[p.status].label" />
                 <span v-if="severalHosts" class="ml-2 text-sm text-muted">{{ p.host }}</span>
               </span>
-              <UButton v-if="p.openChange" :to="`/admin/${slug}/partner/experiences/${p.openChange}`" label="Open your change" color="neutral" variant="ghost" :aria-label="`Open your change: ${p.name}`" />
-              <UButton v-else-if="p.canChange && data.canEdit" label="Change it" color="neutral" variant="outline" :aria-label="`Change it: ${p.name}`" :loading="busy === p.id" @click="start({ productId: p.id })" />
+              <span class="flex flex-wrap gap-2">
+                <UButton v-if="p.canChange" :to="`/admin/${slug}/partner/experiences/days/${p.id}`" label="Days and times" color="neutral" variant="outline" :aria-label="`Days and times: ${p.name}`" />
+                <UButton v-if="p.openChange" :to="`/admin/${slug}/partner/experiences/${p.openChange}`" label="Open your change" color="neutral" variant="ghost" :aria-label="`Open your change: ${p.name}`" />
+                <UButton v-else-if="p.canChange && data.canEdit" label="Change it" color="neutral" variant="outline" :aria-label="`Change it: ${p.name}`" :loading="busy === p.id" @click="start({ productId: p.id })" />
+              </span>
             </div>
           </section>
         </template>

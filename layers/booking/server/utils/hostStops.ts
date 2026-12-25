@@ -4,9 +4,9 @@ import { hostRulesOverTime } from '../../../../server/utils/ruleSettings'
 import { daysBefore as wholeDaysBefore, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 import { rulesSince } from '../../../shared/shared/utils/ruleSettings'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
-import { HOST_PAY_RULES } from '../../shared/utils/hostPayRules'
+import { HOST_CHARGE_RULES, HOST_PAY_RULES, type HostChargeRules } from '../../shared/utils/hostPayRules'
 import { accraDate, daysBetween } from '../../shared/utils/payouts'
-import { hostStops, termsKept, type HostPayBooking, type HostPayLine, type HostStopPay } from '../../shared/utils/hostPay'
+import { commissionAt, hostStops, termsKept, type HostPayBooking, type HostPayLine, type HostStopPay } from '../../shared/utils/hostPay'
 
 /**
  * A host's own stops for the payout list (#730, D328): what is owed now, and
@@ -34,6 +34,8 @@ export interface OwnStop extends HostStopPay {
   label: string
   onDate: string
   units: number
+  /** 82Brands' commission, as set when it was booked (#731) */
+  chargePercent: number
 }
 export interface WaitingStop { bookingCode: string, label: string, onDate: string, why: 'not_paid_up' | 'refund_open' | 'on_credit' | 'not_done' }
 
@@ -78,6 +80,7 @@ interface Row {
   /** On credit: what cancelling still charges the company; null when Finance settles it by hand (D287) */
   cancel_charge_pesewas: number | null
   refund_pending: boolean
+  created_at: Date | string
   held: number
   lines: Array<{ done: boolean, swapped_on: string | null, id: string, own: boolean, kind: string | null, night: boolean, amount: number, in_stay: boolean, terms: RefundTier[] | null, label: string, on_date: string, units: number | null, standing: boolean, swapped: boolean, swap_refund: number | null, open: boolean }>
 }
@@ -93,7 +96,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
   const rows = (await tx.execute(sql`
     select b.id, b.organization_id, b.code, b.status, b.on_date::text as on_date, b.nights, b.total_pesewas, b.in_stay_pesewas, b.discount_pesewas,
       coalesce(b.code_terms->>'kind' = 'founding', false) as founding, b.tax_terms, b.policy, b.launch_terms,
-      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit, b.cancel_charge_pesewas,
+      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on, b.on_credit_at is not null as on_credit, b.cancel_charge_pesewas, b.created_at,
       exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending') as refund_pending,
       -- What is in and staying: a payment held for a refund (D268) counts as nothing, a refund from the moment it is asked for
       ((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null)
@@ -120,7 +123,11 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
     order by b.on_date, b.code`)).rows as unknown as Row[]
   const owed: OwnStop[] = []
   const waiting: Array<WaitingStop & { organizationId: string }> = []
+  // A booking keeps the commission it was made under (D267), read from the setting's history (#731)
+  const charges = new Map<string, (at: Date) => HostChargeRules>()
+  for (const id of new Set(rows.map(r => r.organization_id))) charges.set(id, (await hostRulesOverTime(HOST_CHARGE_RULES, id, tx)).at)
   for (const b of rows) {
+    const chargePercent = commissionAt(charges.get(b.organization_id)!, new Date(b.created_at))
     const cancelled = b.status === 'cancelled'
     // Settled with the company by hand (D287): the host's share is paid by hand too
     if (cancelled && b.on_credit && b.cancel_charge_pesewas == null) continue
@@ -135,6 +142,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
       policy: b.policy?.refundTiers?.length ? b.policy.refundTiers : b.launch_terms?.length ? b.launch_terms : LAUNCH_TERMS,
       daysBefore: cancelled && b.cancelled_on ? wholeDaysBefore(b.on_date, b.cancelled_on) : 0,
       heldPesewas: Number(b.held),
+      commissionPercent: chargePercent,
       lines: lines.map((l): HostPayLine => ({ id: l.id, own: l.own, kind: l.kind, night: l.night, amountPesewas: Number(l.amount), inStay: l.in_stay, terms: l.terms, swapKeptPesewas: l.swapped ? Math.max(0, Number(l.amount) - Number(l.swap_refund ?? l.amount)) : null }))
     }
     // Paid in full once: what went back since is taken off in `hostStops()`
@@ -162,7 +170,7 @@ export async function ownStops(tx: Tx | Db, orgId: string | null, upTo: string):
       if (why) waiting.push({ ...at, why })
       else {
         const x = sums.get(whole.lineId)
-        if (x && x.amountPesewas > 0) owed.push({ ...x, ...at, kind: cancelled || l.swapped ? 'late_cancel' : 'delivered', units: Number(l.units ?? 0) })
+        if (x && x.amountPesewas > 0) owed.push({ ...x, ...at, kind: cancelled || l.swapped ? 'late_cancel' : 'delivered', units: Number(l.units ?? 0), chargePercent })
       }
     }
   }

@@ -25,6 +25,7 @@
     <AdminRuleSettings group="booking" />
     <AdminRuleSettings group="host-bookings" />
     <AdminRuleSettings group="partner-answers" />
+    <AdminRuleSettings group="partner-schedule" />
     <AdminRuleSettings group="channels" />
     <AdminRuleSettings group="in-stay" />
     <AdminRuleSettings group="companies" />

@@ -8,8 +8,10 @@ import { hostPayoutDetails } from '../../../../utils/payoutDetails'
 import { ownStops, paysOwnStops } from '../../../../utils/hostStops'
 import { accraDate, listWeek } from '../../../../../shared/utils/payouts'
 import { openShares } from '../../../../utils/splitCheckout'
-import { rulesNow } from '~~/server/utils/ruleSettings'
+import { hostRulesOverTime, rulesNow } from '~~/server/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
+import { HOST_CHARGE_RULES } from '../../../../../shared/utils/hostPayRules'
+import { subscriptionOwing } from '../../../../utils/hostCharges'
 import { PARTNER_PAYOUT_RULES } from '../../../../../shared/utils/partnerPayoutRules'
 
 /**
@@ -53,6 +55,11 @@ export default defineEventHandler(async (event) => {
       id: access.org.id,
       on: ownOn,
       account: await hostPayoutDetails(access.org.id),
+      /** What 82Brands charges this host now, and months of subscription no payout has covered yet (#731, D329) */
+      charge: await rulesNow(HOST_CHARGE_RULES, access.org.id),
+      /** Whether it was ever set: then bookings and months may carry something else than now */
+      chargeChanged: (await hostRulesOverTime(HOST_CHARGE_RULES, access.org.id)).changes.length > 0,
+      owingPesewas: await subscriptionOwing(getAdminDB(), access.org.id),
       waiting: ownOn ? (await ownStops(getAdminDB(), access.org.id, listWeek(accraDate()).upTo)).waiting.map(({ bookingCode, label, onDate, why }) => ({ bookingCode, label, onDate, why })) : []
     },
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],

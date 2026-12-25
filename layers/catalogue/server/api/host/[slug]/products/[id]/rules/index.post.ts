@@ -23,25 +23,29 @@ export default defineEventHandler(async (event) => {
   const r = parsed.data
   if (r.validTo && r.validTo < r.validFrom) throw createError({ statusCode: 400, statusMessage: 'The end date is before the start date' })
   const db = getAdminDB()
-  const [p] = await db.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
-  if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
   // One rule per weekday for any dates: no duplicates, no two answers for a Saturday (#178)
   const days = [...new Set(r.daysOfWeek)].sort()
   const times = [...new Set(r.startTimes)].sort()
-  const existing = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo })
-    .from(scheduleRule).where(and(eq(scheduleRule.productId, p.id), eq(scheduleRule.organizationId, org.id)))
-  const clash = ruleClashMessage(existing, { daysOfWeek: days, startTimes: times, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })
-  if (clash) throw createError({ statusCode: 409, statusMessage: clash })
-  const [row] = await db.insert(scheduleRule).values({
-    organizationId: org.id,
-    productId: p.id,
-    daysOfWeek: days,
-    startTimes: times,
-    capacityPerSlot: r.capacityPerSlot,
-    minNights: r.minNights ?? null,
-    validFrom: r.validFrom,
-    validTo: r.validTo
-  }).returning({ id: scheduleRule.id })
+  const { p, row } = await db.transaction(async (tx) => {
+    // Locked, so a partner changing its days in the same moment (#745) can't leave a weekday with two answers
+    const [p] = await tx.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).for('update').limit(1)
+    if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+    const existing = await tx.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo })
+      .from(scheduleRule).where(and(eq(scheduleRule.productId, p.id), eq(scheduleRule.organizationId, org.id)))
+    const clash = ruleClashMessage(existing, { daysOfWeek: days, startTimes: times, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })
+    if (clash) throw createError({ statusCode: 409, statusMessage: clash })
+    const [made] = await tx.insert(scheduleRule).values({
+      organizationId: org.id,
+      productId: p.id,
+      daysOfWeek: days,
+      startTimes: times,
+      capacityPerSlot: r.capacityPerSlot,
+      minNights: r.minNights ?? null,
+      validFrom: r.validFrom,
+      validTo: r.validTo
+    }).returning({ id: scheduleRule.id })
+    return { p, row: made }
+  })
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.rule.add', targetType: 'product', targetId: p.id, status: 'success' })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
