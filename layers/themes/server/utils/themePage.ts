@@ -88,6 +88,8 @@ export async function buildThemePage(row: ThemePageRow) {
         kind: p?.kind ?? kindOf.get(item.product) ?? null,
         partnerName: p?.partnerName ?? null,
         partnerSlug: p?.partnerSlug ?? null,
+        // The host's own stop names the host without a link (#750)
+        ownProduct: !!p && p.hostId === p.supplierId,
         guestPricePesewas: p?.guestPricePesewas ?? null,
         priceBasis: p?.priceBasis ?? null,
         // A stay whose weekend or peak nights cost more: "from" (#209)

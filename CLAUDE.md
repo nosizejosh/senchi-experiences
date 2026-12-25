@@ -36,6 +36,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Working efficiently (Josh, 6 Dec 2026)
 
 - One small batch of issues per chat; start a new chat when a batch is done or replies slow down. Status lives in GitHub issues and pull requests, so a new chat needs no hand-over beyond the next issue numbers.
+- **A chat's start prompt reserves its numbers (#763):** the decision (D<n>) and migration numbers it may use. The chat uses only those and lists the ones it used in its pull request's **Decisions** line; if it has none, or needs more, it asks Josh before writing one. Drizzle applies only migrations whose journal `when` is later than the last one a database ran, so one that merges after a later-made migration needs a new `when`, or it is silently skipped.
 - CI is the full check. Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
 - Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
 - **Retro at the end of each batch (D87):** `.claude/skills/retro`. Each correction Josh made becomes a check, or the chat says why it can't.
