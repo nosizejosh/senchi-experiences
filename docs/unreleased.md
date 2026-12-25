@@ -16,3 +16,6 @@ How to write it:
 
 **System → Concierge**
 - **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
+**Guest pages' spacing** <!-- for: tester, host -->
+- The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
