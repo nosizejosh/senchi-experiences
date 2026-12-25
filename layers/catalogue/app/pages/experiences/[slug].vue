@@ -37,6 +37,8 @@ interface Experience {
   bookingMode: string
   partnerName: string
   partnerSlug: string
+  /** The host's own: its name isn't a link (#750) */
+  ownProduct: boolean
   partnerType: string | null
   trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string, issuer: string | null }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null }
   draft: boolean
@@ -114,7 +116,7 @@ useHead(() => ({
     <div :class="isStay ? 'stay-cols' : ''">
     <div class="min-w-0">
     <p class="text-sm text-theme-muted">
-      Run by <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
+      Run by <template v-if="e.ownProduct">{{ e.partnerName }}</template><NuxtLink v-else :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
     </p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">
       {{ e.name }}

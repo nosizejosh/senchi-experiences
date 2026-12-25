@@ -19,6 +19,14 @@
 @source not "../../../layers/booking/app/pages/admin";
 @source not "../../../layers/booking/app/components/{Admin,Attention,BookingTest,HostToday,Partner,Reconcile}*.vue";
 @source not "../../../layers/booking/{server,shared}";
+/* The album (#133), guest help (#334, its pages only: the rest of the manual is
+   back office) and the treasure trail (#128). Every layer with a guest page is
+   named here, or its classes are never written (#722; guest-styles.test.ts). */
+@source "../../../layers/memories/app/";
+@source not "../../../layers/memories/app/pages/admin";
+@source "../../../layers/manual/app/pages/help";
+@source "../../../layers/trails/app/";
+@source not "../../../layers/trails/app/{components,pages}/admin";
 @source "../../../app/";
 
 /* Theme skins (#25, docs/code/21-theme-skins.md): a theme's variables are set
