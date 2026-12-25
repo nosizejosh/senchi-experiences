@@ -146,7 +146,7 @@ A row that scrolls sideways with `snap-start` cards needs scroll padding equal t
 
 ## The laptop calendar (#297, D186)
 
-`openDatePicker(el, event)` in `layers/catalogue/app/utils/datePicker.ts` is called from each date field's `@click` (Stays' "Arriving on", the stay booking box, the planner's When) and, after two frames, for **Pick a date**. On a mouse-and-hover device it stops the browser's own calendar (`event.preventDefault()`) and dynamically imports `calendar/laptopCalendar.ts`; elsewhere it calls `showPicker()` as before (a phone's picker).
+`openDatePicker(el, event)` in `layers/catalogue/app/utils/datePicker.ts` is called from the planner's When, on its `@click` and, after two frames, for the chat's **Pick a date** (the Stays door and a stay's page use the sheet's calendar, #827). On a mouse-and-hover device it stops the browser's own calendar (`event.preventDefault()`) and dynamically imports `calendar/laptopCalendar.ts`; elsewhere it calls `showPicker()` as before (a phone's picker).
 
 - **`LaptopCalendar.vue`** is reka-ui's unstyled `Calendar*` parts with plain CSS from the design tokens (`.lc-*`, no Nuxt UI), Monday first, `en-GH`, six rows always. The field's `min` and `max` grey out the days outside them. It is a `role="dialog"` named "Choose the date: <the field's label>"; keyboard users land on the chosen day and move with the arrow keys, Page Up and Page Down; Escape closes it.
 - **`laptopCalendar.ts`** mounts it in its own Vue app on `<body>` at the field's place (under it, or above when there are fewer than 380 px below), sets the field's value, fires `input` and `change`, and returns focus to the field. A second tap on the same field closes it.

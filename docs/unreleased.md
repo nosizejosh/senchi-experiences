@@ -128,4 +128,3 @@ How to write it:
 
 **Stays door and stay pages** <!-- for: tester, sys-admin -->
 - Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
-- On the Stays door, choosing the very day the door already showed (the weekend's Saturday) now registers: the chip turns into Arriving on (#858).

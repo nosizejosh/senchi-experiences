@@ -1065,8 +1065,8 @@ The date chip went with the sheet (#827): AS10.
 
 After #202 (two doors) and #204 (test lodges) are merged and live. The deploy adds three made-up lodges, each with a published stay: Test lodge: Riverside Rooms, Hilltop Chalets and Lakeside Guesthouse. Prices below come from running the quote engine; GH₵939 is the stay you published in O0.
 
-### P1. Stays door, Pick a date Fri 11 Dec 2026, Nights 2, Who 2 · 3 min · guest
-**Steps:** Stays door, Pick a date **Fri 11 Dec 2026**, Nights **2**, Who **2**.
+### P1. Stays door, Fri 11 Dec 2026, 2 nights, 2 people · 3 min · guest
+**Steps:** Stays door, in the sheet choose **Fri 11 Dec 2026** (any Friday once that has passed), 2 nights, 2 people.
 
 **Expected:** Four stays, all free: Night with breakfast **GH₵1,878**, Riverside room with breakfast **GH₵1,526**, Hilltop chalet for four **GH₵3,286**, Family room for three **GH₵2,112**, each "for 2 nights, 2 of you".
 
@@ -1111,8 +1111,8 @@ After #204 (test lodges) and the day-by-day pull request are merged and live. Th
 
 **The Stays door, by day**
 
-### Q1. Stays door, Pick a date Fri 11 Dec 2026, Nights 2, Who 2 · 3 min · guest
-**Steps:** Stays door, Pick a date **Fri 11 Dec 2026**, Nights **2**, Who **2**.
+### Q1. Stays door, Fri 11 Dec 2026, 2 nights, 2 people · 3 min · guest
+**Steps:** Stays door, in the sheet choose **Fri 11 Dec 2026** (any Friday once that has passed), 2 nights, 2 people.
 
 **Expected:** On the Hilltop chalet card expect three groups: "Open on Friday", "Open on Saturday", "Open on Sunday, the day you leave". **Island cruise on the Volta, 10:00** shows under Saturday and Sunday only (it runs at weekends); the meals show under all three.
 
@@ -2432,9 +2432,9 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Expected:** On F2: "too small for all of you", and **Use these nights** is grey and does nothing. On the door, the lowest price for ten is several rooms of one stay, and the line under it says so: "Sleeps 10 · 5 rooms". Nobody can add an eleventh.
 
 ### AS23. Say when and who · 4 min · guest
-**Steps:** In the sheet type each and send: `two nights from friday for four of us`; `next weekend, 2 adults and a baby`; `midweek`; `hello`.
+**Steps:** In the sheet type each and send: `two nights from friday for four of us`; `next weekend, 2 adults and a baby`; `midweek`; `26 to 28 march`; `a weekend in march`; `no cot`; `10 adults and 3 kids`; `hello`.
 
-**Expected:** "Got it: …" with the days, the nights and the people each time: 2 nights and 4 guests; next weekend, 2 adults and a cot; Tuesday to Thursday. `hello`: "I didn't catch a day or how many of you. Try "two nights from Friday for four of us"."
+**Expected:** "Got it: …" with the days, the nights and the people each time: 2 nights and 4 guests; next weekend, 2 adults and a cot; Tuesday to Thursday; Fri 26 to Sun 28 March; the first whole weekend of March; no cot. `10 adults and 3 kids`: "I can take up to 10 of you here…" and nothing changes. `hello`: "I didn't catch a day or how many of you. Try "two nights from Friday for four of us"."
 
 ### AS24. The keyboard alone · 5 min · guest
 **Steps:** On a laptop, Tab to the line and press Enter. Tab through the sheet. In the calendar use the arrow keys and Enter. Press Escape.
@@ -2458,3 +2458,8 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** Turn on **Less motion** at the foot of the page (or the phone's reduce motion) and open both sheets.
 
 **Expected:** They appear and go without sliding.
+
+### AS28. A day already started · 4 min · guest
+**Steps:** On the Lake day-out planner swap a stop, so the pass says "Your version of". Go home, tell me `a boat day for eight`, and tap **Lake day-out**.
+
+**Expected:** Your own day opens, not a new one, now for 8, and it says "You told me "a boat day for eight". This is the day you already started, now for … and 8 of you. Shape it, or tap Start over for a fresh one." If you had only looked at that planner and changed nothing, the chat starts as in AS2.
