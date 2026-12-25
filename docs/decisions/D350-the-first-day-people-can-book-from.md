@@ -1,4 +1,4 @@
-# D350 — The first day people can book from is a setting, today by default (25 Dec 2026)
+## 25 Dec 2026 — D350: The first day people can book from is a setting, today by default
 
 **Decision.** How soon a stay or a day out can start is a setting in System → Bookings, "The first day people can book from": 0 is today, up to 14 days. Its default is today (0). Before this the guest pages had tomorrow written into them ("the earliest arrival is tomorrow, partners need notice") while the server accepted today; Josh could not pick 25 December on 25 December (#858).
 
