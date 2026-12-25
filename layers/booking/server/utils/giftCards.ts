@@ -379,7 +379,7 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
       throw err
     }
     // No clear answer (a timeout, Paystack down): the refund may have gone, so the card stays on hold, refunding, for a person to check
-    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.id}`, reference: card.purchaseReference, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.refundReference}`, reference: card.purchaseReference, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
     throw err
   }
   // Paystack took it: from here the card never becomes spendable again by this path
@@ -409,7 +409,7 @@ export async function settleBuyerRefund(notice: { paystackRefundId: number | nul
     // Failed, by the purchase alone: it could be an earlier try's news, or about one Paystack never answered (D318). The card stays on hold
     if (byPurchase && status === 'failed') {
       const tries = await tx.$count(giftCardEntry, and(eq(giftCardEntry.giftCardId, c.id), eq(giftCardEntry.kind, 'buyer_refund')))
-      if (c.buyerRefundPaystackId == null || tries > 1) return { note: 'a buyer refund may have failed; raised', last4: c.codeLast4, unsure: c.id }
+      if (c.buyerRefundPaystackId == null || tries > 1) return { note: 'a buyer refund may have failed; raised', last4: c.codeLast4, unsure: (await lastBuyerRefund(tx, c.id))!.id }
     }
     if (status === 'processed') {
       await tx.update(giftCard).set({ status: 'refunded' }).where(eq(giftCard.id, c.id))
@@ -419,7 +419,7 @@ export async function settleBuyerRefund(notice: { paystackRefundId: number | nul
     return { note: 'buyer refund failed; the card is active again', last4: c.codeLast4, failed: true }
   })
   if ('unsure' in out) {
-    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}:failed`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
     return out.note
   }
   await logAuditEvent({ category: 'payment', action: `gift_card.buyer_refund_${status}`, targetType: 'gift_card', targetId: `****${out.last4}`, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: notice.paystackRefundId }) })

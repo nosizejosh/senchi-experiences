@@ -83,7 +83,7 @@ async function processOnce(eventId: string): Promise<string> {
     }
   }
   else if (e.eventType === 'refund.processed' || e.eventType === 'refund.failed') {
-    note = await settleRefund({ data: e.data, reference: e.reference, amountPesewas: e.amountPesewas }, e.eventType === 'refund.processed' ? 'processed' : 'failed')
+    note = await settleRefund({ id: e.id, data: e.data, reference: e.reference, amountPesewas: e.amountPesewas }, e.eventType === 'refund.processed' ? 'processed' : 'failed')
     if (note === 'not ours') state = 'ignored'
   }
   else {
@@ -391,7 +391,7 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
  * raised for a person and changes nothing. A gift card sent back to its
  * buyer is found the same ways (`settleBuyerRefund()`).
  */
-export async function settleRefund(notice: { data: PaymentEventData, reference: string | null, amountPesewas: number | null }, status: 'processed' | 'failed'): Promise<string> {
+export async function settleRefund(notice: { id: string, data: PaymentEventData, reference: string | null, amountPesewas: number | null }, status: 'processed' | 'failed'): Promise<string> {
   const db = getAdminDB()
   const paystackRefundId = Number(notice.data.id) || null
   // Said in the note, so System → Payments, card 5, shows what Paystack really sends
@@ -400,6 +400,8 @@ export async function settleRefund(notice: { data: PaymentEventData, reference: 
     const [r] = await db.select({ id: paymentRefund.id }).from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
     if (r) return `${await settleRefundRow(r.id, status, { paystackRefundId })} (by Paystack's id)`
   }
+  // Tried again after a stop: the refund it settled before, whatever else has come in since
+  if (notice.data.refundId) return settleRefundRow(notice.data.refundId, status)
   const ours = [notice.data.refundReference, notice.data.reference].find(isOwnRefundReference) ?? null
   if (ours) {
     const [r] = await db.select({ id: paymentRefund.id, paystackRefundId: paymentRefund.paystackRefundId }).from(paymentRefund).where(eq(paymentRefund.id, ours)).limit(1)
@@ -418,7 +420,7 @@ export async function settleRefund(notice: { data: PaymentEventData, reference: 
     if (m.kind === 'done') return 'already settled'
     const row = rows.find(r => r.id === m.refundId)!
     if (m.kind === 'settle') {
-      const note = await settleRefundRow(row.id, status, { paystackRefundId: row.paystackRefundId ?? undefined, onlyPending: true })
+      const note = await settleRefundRow(row.id, status, { paystackRefundId: row.paystackRefundId ?? undefined, onlyPending: true, noticeId: notice.id })
       if (note !== 'already settled') return `${note} (by its payment and amount${noId})`
       continue
     }
@@ -428,7 +430,7 @@ export async function settleRefund(notice: { data: PaymentEventData, reference: 
       await raiseAttention({ kind: 'refund_failed', key: `refund_failed_unclear:${paystackRefundId ?? row.id}`, ...about, detail: `${said}, and an earlier one got no clear answer, so it is probably that one: the guest may not have this money. The booking still counts it as on its way.` })
       return 'a refund with no clear answer may have failed; raised'
     }
-    await raiseAttention({ kind: 'notice_mismatch', key: `refund_unmatched:${row.id}:${status}`, ...about, detail: m.why === 'repeat'
+    await raiseAttention({ kind: 'notice_mismatch', key: `refund_unmatched:${row.id}:${status}:${m.why}`, ...about, detail: m.why === 'repeat'
       ? `${said}, but not which one: one of the same amount already is, so this is either that news again or the one still on its way. Look for both in Paystack. The booking still counts this one as on its way.`
       : `${said}, for ${notice.amountPesewas == null ? 'an amount that can\'t be read' : `${(notice.amountPesewas / 100).toFixed(2)} cedis`}, but the one on its way is for ${(row.amountPesewas / 100).toFixed(2)}. Look for it in Paystack. The booking still counts it as on its way.` })
     return `a refund on this payment can't be told apart (${m.why}); raised`

@@ -54,6 +54,8 @@ describe('which refund it is about', () => {
     expect(matchRefund(paid, [row('a', 'pending', 1000, null)])).toEqual({ kind: 'settle', refundId: 'a' })
     expect(matchRefund(paid, [row('a', 'pending', 1000, null), row('b', 'pending')])).toEqual({ kind: 'settle', refundId: 'b' })
     expect(matchRefund(failed, [row('a', 'pending', 1000, null)])).toEqual({ kind: 'unsure', refundId: 'a', why: 'unanswered' })
+    // …even beside one it took: which of the two failed can't be told
+    expect(matchRefund(failed, [row('a', 'pending', 1000, null), row('b', 'pending')])).toEqual({ kind: 'unsure', refundId: 'a', why: 'unanswered' })
   })
   it('an id we don\'t know is never a refund with another id', () => {
     expect(matchRefund({ ...paid, paystackRefundId: 9 }, [row('a', 'pending')])).toEqual({ kind: 'none' })

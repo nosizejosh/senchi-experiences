@@ -325,6 +325,30 @@ try {
   }
   card = await cardRow(c3.card.id)
   check(card.status === 'refunded' && card.balance_pesewas === 0, `Paystack confirms: refunded (${card.status})`)
+  // Its answer lost, then news that it failed (#777, D341): freed only when the news says which try
+  const cLost = await buyCard(20000)
+  const back2 = () => admin('POST', `/api/admin/gift-cards/${cLost.card.id}/action`, { action: 'refund', reason: 'buyer asked', confirm: true })
+  const news = async (status, refundReference) => eventKeys.push((await refundNotice(H, sk, db, `refund.${status}`, { reference: cLost.card.purchase_reference, amount: 20000, refundReference }, 60)).key)
+  const raisedOn = async () => (await db.query('SELECT dedupe_key AS key FROM money_attention WHERE reference = $1', [cLost.card.purchase_reference])).rows.length
+  const tryIds = async () => (await db.query(`SELECT id FROM gift_card_entry WHERE gift_card_id = $1 AND kind = 'buyer_refund' ORDER BY created_at`, [cLost.card.id])).rows.map(x => x.id)
+  paystack.state.refundLost = true
+  await back2()
+  paystack.state.refundLost = false
+  const raised1 = await raisedOn()
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE reference = $1`, [cLost.card.purchase_reference])
+  await news('failed')
+  card = await cardRow(cLost.card.id)
+  check(raised1 === 1 && card.status === 'refunding' && card.balance_pesewas === 0 && await raisedOn() === 2, `failed, but not which try: the card stays on hold and it is raised again, though the lost answer was marked resolved (${card.status}, ${await raisedOn()} raised)`)
+  const [first] = await tryIds()
+  await news('failed', first)
+  card = await cardRow(cLost.card.id)
+  check(card.status === 'active' && card.balance_pesewas === 20000, `failed, with our own reference: the card is usable again with its balance (${card.status}, ${card.balance_pesewas})`)
+  await back2()
+  const [, second] = await tryIds()
+  await news('processed', first)
+  check((await cardRow(cLost.card.id)).status === 'refunding', 'news of the first try says nothing about the second')
+  await news('processed', second)
+  check((await cardRow(cLost.card.id)).status === 'refunded', 'news of the second closes it')
   r = await admin('GET', '/api/admin/gift-cards')
   check(r.status === 200 && !r.text.includes(c1.card.code) && !r.text.includes(BUYER) && r.json.cards.some(c => c.last4 === c1.card.code_last4), 'the back office lists cards by their last four, never the code or the buyer')
 

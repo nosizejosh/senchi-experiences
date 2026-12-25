@@ -30,7 +30,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 
 With no clear answer from Paystack (`RefundUnclear`, #752, D318) it answers 502 "may have gone" and raises it (`refund_unsent:<refund id>`, or `console_refund_unclear:<reference>:<time>` for a payment with no booking). Another refund of the same reference is refused (409) until a person marks it resolved: for a booking's payment, `prepareRefund({ byHand })` looks under the payment's lock for a pending refund with no Paystack id and no resolved item, so one still being sent counts too; for the rest, an open item.
 
-Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own. Paystack's documented refund notice has **no `id`**, `amount` as text and `refund_reference` null, so each refund is sent with our own `reference` and a notice is matched without an id (`settleRefund()`, `34-bookings.md`). In checks, send refund notices with `refundNotice()` (`scripts/lib/money-test.mjs`): it has the documented shape.
+Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own. Paystack's documented refund notice has **no `id`**, `amount` as text and `refund_reference` null, so each refund of a booking's payment, and of a gift card to its buyer, is sent with our own `reference` (a console test charge's isn't: it has no row) and a notice is matched without an id (`settleRefund()`, `34-bookings.md`). In checks, send refund notices with `refundNotice()` (`scripts/lib/money-test.mjs`): it has the documented shape.
 
 ## Payouts
 

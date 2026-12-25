@@ -31,6 +31,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -50,6 +51,9 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+await boss.start()
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const SLUG = `test-lost-${suffix}`
@@ -89,6 +93,16 @@ async function lost(send) {
   paystack.state.refundLost = true
   try { return await send() }
   finally { paystack.state.refundLost = false }
+}
+/** Runs the five-minute payment sweep now and waits for it */
+async function sweep() {
+  const id = await boss.send('payments.event-sweep', {})
+  for (let i = 0; i < 60; i++) {
+    const j = (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]
+    if (j && ['completed', 'failed'].includes(j.state)) return j.state
+    await sleep(500)
+  }
+  return 'timeout'
 }
 /** What must hold after any lost answer, then a person tries to send it again from System → Payments */
 async function heldFor(what, reference, id, amount) {
@@ -226,8 +240,18 @@ try {
   check(n.status === 200 && n.row?.state === 'processed' && await states(gc.reference) === 'processed,pending', `taken with no id: the first of two GH₵10 refunds is paid back (${n.status}, ${n.row?.note}; ${await states(gc.reference)})`)
   const stored = (await db.query('SELECT data::text AS d, amount_pesewas AS amount FROM payment_event WHERE event_key = $1', [n.key])).rows[0]
   check(stored?.amount === 1000 && !/refunded\.payer|Refunded|Payer/.test(stored.d), `the text amount is read as GH₵10.00, and the customer isn't kept (${stored?.amount})`)
+  // The job stopped after settling it and before the receipt: tried again, it finds the same one, never the other
+  const receiptsOf = async () => (await db.query(`SELECT DISTINCT subject_id AS id FROM receipt WHERE kind = 'refund' AND subject_id = ANY($1)`, [part.map(x => x.id)])).rows
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  await db.query(`DELETE FROM receipt WHERE kind = 'refund' AND subject_id = $1`, [part[0].id])
+  await db.query(`UPDATE payment_event SET state = 'received', processed_at = NULL, received_at = now() - interval '5 minutes' WHERE event_key = $1`, [n.key])
+  await sweep()
+  const again = await handled(db, n.key, 80)
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  const receipts = await receiptsOf()
+  check(again?.state === 'processed' && await states(gc.reference) === 'processed,pending' && receipts.length === 1 && receipts[0].id === part[0].id, `a job that stopped halfway finishes the same refund, its receipt included (${again?.note}; ${receipts.length} receipt)`)
   n = await news('refund.processed', { reference: gc.reference, amount: 1000 })
-  const unsure = (await items(gc.reference)).filter(x => x.key === `refund_unmatched:${part[1].id}:processed`)
+  const unsure = (await items(gc.reference)).filter(x => x.key === `refund_unmatched:${part[1].id}:processed:repeat`)
   check(await states(gc.reference) === 'processed,pending' && unsure.length === 1, `the same words again could be a repeat: raised, and the second isn't marked paid back on a guess (${await states(gc.reference)}; ${unsure.length} raised)`)
   n = await news('refund.processed', { reference: gc.reference, amount: 1000, refundReference: part[1].id })
   check(await states(gc.reference) === 'processed,processed', `with our own reference on it, it is (${n.row?.note}; ${await states(gc.reference)})`)
@@ -270,6 +294,7 @@ finally {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
     await db.query(`DELETE FROM product WHERE id = $1`, [id])
   }
+  await boss.stop({ graceful: false })
   await db.end()
   paystack.close()
 }

@@ -64,6 +64,8 @@ export interface PaymentEventData {
   transactionId?: number | null
   /** …and the refund's own reference: ours when Paystack gives back the one we sent (#777, D341) */
   refundReference?: string | null
+  /** …and which of ours it settled, when it was picked by payment and amount: a retry settles the same one */
+  refundId?: string
   /** Transfer events */
   transferCode?: string | null
 }

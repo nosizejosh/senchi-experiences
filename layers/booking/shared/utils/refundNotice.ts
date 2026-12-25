@@ -38,12 +38,11 @@ export function matchRefund(notice: { status: 'processed' | 'failed', paystackRe
     return open.length && notice.paystackRefundId == null ? { kind: 'unsure', refundId: open[0]!.id, why: 'amount' } : { kind: 'none' }
   }
   if (settled && notice.paystackRefundId == null) return { kind: 'unsure', refundId: waiting[0]!.id, why: 'repeat' }
-  // One Paystack is known to have taken comes before one it never answered (D318)
-  const taken = waiting.find(r => r.paystackRefundId != null)
-  if (taken) return { kind: 'settle', refundId: taken.id }
-  // "Failed" may be about another try: making this one owed again could send the money twice (D318)
-  if (notice.status === 'failed') return { kind: 'unsure', refundId: waiting[0]!.id, why: 'unanswered' }
-  return { kind: 'settle', refundId: waiting[0]!.id }
+  // "Failed" may be about one Paystack never answered: making any of them owed again could send the money twice (D318)
+  const unanswered = waiting.find(r => r.paystackRefundId == null)
+  if (notice.status === 'failed' && unanswered) return { kind: 'unsure', refundId: unanswered.id, why: 'unanswered' }
+  // Paid back: one Paystack is known to have taken comes first
+  return { kind: 'settle', refundId: (waiting.find(r => r.paystackRefundId != null) ?? waiting[0]!).id }
 }
 
 /** Our own reference on a refund is its row's id (or, for a gift card's buyer, its ledger entry's), so anything else isn't ours */

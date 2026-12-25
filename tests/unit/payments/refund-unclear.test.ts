@@ -63,8 +63,6 @@ describe('what Paystack said to a refund (#752, D318)', () => {
 
 describe('every path that sends a refund knows about no clear answer (#752)', () => {
   const root = join(__dirname, '../../..')
-  // The in-stay order's own handling (#66) goes by "not a 4xx", which RefundUnclear is; gift card payments never reach Paystack
-  const OWN_WAY = ['layers/booking/server/utils/inStayHost.ts']
   const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
     if (n === 'node_modules' || n.startsWith('.')) return []
     const p = join(dir, n)
@@ -76,7 +74,7 @@ describe('every path that sends a refund knows about no clear answer (#752)', ()
       .map(p => ({ name: relative(root, p).replace(/\\/g, '/'), text: readFileSync(p, 'utf8') }))
       .filter(f => /\b(await|return) (sendRefund|refundPayment|createRefund)\(/.test(f.text))
     expect(asking.length).toBeGreaterThan(7)
-    expect(asking.filter(f => !/instanceof RefundUnclear/.test(f.text)).map(f => f.name)).toEqual(OWN_WAY)
+    expect(asking.filter(f => !/instanceof RefundUnclear/.test(f.text)).map(f => f.name)).toEqual([])
   })
 })
 
