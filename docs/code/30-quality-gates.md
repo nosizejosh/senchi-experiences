@@ -25,6 +25,8 @@ CHROME_PATH=/usr/bin/google-chrome node scripts/axe-check.mjs
 CHROME_PATH=/usr/bin/google-chrome npx lhci autorun --config=./lighthouserc.cjs
 ```
 
+Run nothing else while Lighthouse runs. A type check beside it took both cores and four planner pages scored 73 to 78 that score 95 alone (retro on #826).
+
 `LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience, and the signed pages its checks leave: `.group-page`, `.live-page`, `.booking-page`). For a booking page locally: `KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs`, then `LHCI_EXTRA="$(cat .booking-page)"` (and `AXE_EXTRA` the same). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
 
 ## Compression

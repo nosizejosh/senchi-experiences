@@ -301,6 +301,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
+| `docs/test-plans/numbers.json` named one plan six times and the unit test passed (retro on #826) | Merges kept each branch's copy of the entry, and `JSON.parse` keeps only the last of repeated keys | `node scripts/test-plan-numbers.mjs` writes each once | `test-plans.test.ts` reads the file's own lines and fails a plan named twice |
 | The booking page jumped when How was it? arrived: layout shift 0.105, over the 0.1 bar (#742, found before opening the pull request) | The card fetched its stops once the page was up, then pushed the day down; CI measures an upcoming trip's page, which has no such card | The card's stops come with the page (`useFetch`, not `onMounted`) | The Lighthouse gate measures a past trip and a rated product (`.rating-pages`) |
 | Moving a booking to a full day said "Not open on the new day", and a stop staff added to a quote would have waited for an answer nobody was asked for (#734) | The quote engine learned a departure's sold places, and two callers read `full` as they had for a stay's nights | Each caller says what a full departure means to it | `scripts/move-check.mjs`; the quote path by the fresh review |
 | The check that a moved booking keeps its shared cars passed with the fix taken out (#737) | It changed a setting nothing reads on that path | It stores flights 85 minutes apart, which today's 60 would split | Taking the fix out and watching for the red line (D86) |
