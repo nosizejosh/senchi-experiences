@@ -55,7 +55,7 @@ export async function homeForPlatform(q: { from: string, to: string, period: Hom
     made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
     margins(q.from, q.to), margins(before.from, before.to),
     db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${payout.amountPesewas} - ${payout.withheldPesewas} - ${payout.splitPesewas}), 0)::int` })
-      .from(payout).where(inArray(payout.status, OWED)),
+      .from(payout).where(and(inArray(payout.status, OWED), sql`${payout.amountPesewas} > 0`)),
     db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${moneyAttention.amountPesewas}), 0)::int` })
       .from(moneyAttention).where(eq(moneyAttention.status, 'open')),
     db.select({

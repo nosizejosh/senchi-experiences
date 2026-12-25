@@ -15,17 +15,20 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 | Column | What it counts |
 | --- | --- |
 | Bookings, Guests | Bookings made that month that took a payment, and their guests |
-| Takings | Payments Paystack confirmed that month |
-| Refunds | Refunds Paystack paid out that month |
-| Paystack fees (est.) | Paystack's fee (1.95%, System → Payments) of takings: an estimate until Paystack's settlement statement |
-| Taxes in it | Each payment's share of its booking's taxes (VAT, NHIL, GETFund, tourism levy), less refunds' share. 0 while the taxes are off ([30 Taxes](30-taxes.md)). In the CSV, `taxes_ghs` comes after `partners_paid_ghs` |
+| Takings | Payments Paystack confirmed that month, and companies' bank transfers by the day they reached the account |
+| Of it, by bank transfer | The part of takings that came by bank ([a company on credit](31-companies-and-invoices.md)). In the CSV, `by_bank_transfer_ghs` is the last column |
+| Refunds | Refunds Paystack paid out that month, and bank transfers paid back by the day they were sent |
+| Paystack fees (est.) | Paystack's fee (1.95%, System → Payments) on takings less bank transfers: an estimate until Paystack's settlement statement |
+| Taxes in it | Each payment's or transfer's share of its booking's taxes (VAT, NHIL, GETFund, tourism levy), less refunds' share. 0 while the taxes are off ([30 Taxes](30-taxes.md)). In the CSV, `taxes_ghs` comes after `partners_paid_ghs` |
 | Partners owed (on payouts) | What partners are owed for that month's trips and late cancellations once they are on a payout ([18 Payouts](18-payouts.md)). A month's last days join on the Monday after it, so copy a month into Money OS after that Monday |
-| Affiliates owed | What affiliates earned on trips that fell that month, whether or not it is on a payout yet ([25 Gift cards and codes](25-gift-cards-and-codes.md)). Their earnings exist once the trip is completed. In the CSV, `affiliates_owed_ghs` is the last-but-one column |
-| Kept | Takings less refunds, the fee estimate, partners owed, affiliates owed and taxes (red when below zero) |
+| Affiliates owed | What affiliates earned on trips that fell that month, whether or not it is on a payout yet ([25 Gift cards and codes](25-gift-cards-and-codes.md)). Their earnings exist once the trip is completed. In the CSV, `affiliates_owed_ghs` comes after `taxes_ghs` |
+| Host owed | What 82Brands owes the host for its own stops on a payout, by the stop's day ([18 Paying a host](18-payouts.md#paying-a-host)). 0 while payouts are switched off. In the CSV, `host_owed_ghs` comes after `taxes_ghs` |
+| Kept | Takings less refunds, the fee estimate, partners owed, affiliates owed, host owed and taxes (red when below zero) |
 | Partners paid | Payouts paid that month |
-| Affiliates paid | Affiliates' earnings paid that month, by the day their payout was paid (or the day they were marked paid by hand). In the CSV, `affiliates_paid_ghs` is the last column |
+| Affiliates paid | Affiliates' earnings paid that month, by the day their payout was paid (or the day they were marked paid by hand). In the CSV, `affiliates_paid_ghs` comes after `affiliates_owed_ghs` |
+| Host paid | The host's own stops on payouts paid that month. In the CSV, `host_paid_ghs` comes after `affiliates_owed_ghs` |
 
-Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner and affiliate cost in April. Kept is that cash view, not a margin per trip.
+Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner and affiliate cost in April. Kept is that cash view, not a margin per trip. A bank transfer counts on the bank's day, not the day someone recorded it, so record a month's transfers, and reverse any that were wrong, before copying that month into Money OS. When Finance settles a cancelled booking on credit by hand (the setting's default, [31 Companies](31-companies-and-invoices.md)), the site can't record the money paid back or a charge paid by bank, so neither is in these totals: adjust that month by hand (#801).
 
 ### Plan it with your group
 

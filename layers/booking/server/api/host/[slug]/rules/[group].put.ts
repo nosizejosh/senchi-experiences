@@ -1,6 +1,7 @@
 import { z } from '../../../../../../shared/app/utils/zod'
 import { saveRules } from '~~/server/utils/ruleSettings'
 import { clearPublicCaches } from '../../../../../../catalogue/server/utils/publicCache'
+import { hostPayProblem } from '../../../../utils/hostStops'
 import { hostRulesAccess } from '../../../../utils/hostRules'
 
 const body = z.object({ settings: z.record(z.string(), z.unknown()), reason: z.string().max(300), basedOn: z.string().max(40).nullable() })
@@ -16,6 +17,8 @@ export default defineEventHandler(async (event) => {
   const { g, org, user } = await hostRulesAccess(event, { write: true })
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Send the settings, a reason and the version you read' })
+  const refused = hostPayProblem(g, b.data.settings)
+  if (refused) throw createError({ statusCode: 409, statusMessage: refused })
   const saved = await saveRules(g, b.data.settings, { userId: user.id, reason: b.data.reason, basedOn: b.data.basedOn, host: org.id })
   // The occasion pages say the host's own group size (#674)
   await clearPublicCaches()

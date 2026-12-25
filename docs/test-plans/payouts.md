@@ -288,3 +288,57 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and with
 **Steps:** System → Payments → Partner payouts → Off, save. Book and pay a day 3 days ahead.
 
 **Expected:** Nothing new under **Paid at checkout**. Shares already listed stay.
+
+## H. Paying a host for its own stops
+
+On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host other than Senchi in System → Organisations (**Make host**, or approve an application) with one published experience of its own at GH₵250.00 a person that books at once, and its owner with two-step sign-in. Taxes off.
+
+### H1. Before anything is owed · 4 min · sysadmin
+**Steps:** System → **Hosts' payouts**. Look at the list and the **Paying hosts** card. Then **Open** the new host, set its own **Paying hosts** card to **On**, give a reason and save.
+
+**Expected:** Every host but 82Brands is listed. **Paying hosts** at the bottom is "Off: paid another way", and the host's row says "Paid another way". After saving, its row says "Nothing owed · no payout account yet".
+
+### H2. The host says where it is paid · 4 min · backoffice
+**Steps:** As the host's owner, open Payouts. Under **Where we pay you** tap **Set it up**, type a name and one of Paystack's test mobile-money numbers, and save.
+
+**Expected:** It shows the network and the last three digits only, ready at once.
+
+### H3. A stop paid in full joins after its day · 8 min · sysadmin
+**Steps:** Book the host's experience for tomorrow for 2 guests and pay in full. The day after the trip, open System → Hosts' payouts → the host → **Build the list now** → **See the stops**.
+
+**Expected:** One payout marked **Own stops, paid by 82Brands** for GH₵500.00: the booking's code, 2 × GH₵250.00.
+
+### H4. A booking with a balance waits · 6 min · sysadmin
+**Steps:** Book it 30 days ahead for 2 guests and pay only the deposit. Ask Site to move the trip to yesterday, then build. The host must have been switched on (H1) yesterday or earlier.
+
+**Expected:** The payout is unchanged. "1 of the host's own stops waits" names the booking: "the guest hasn't paid all of it yet".
+
+### H5. The owner can't mark it paid · 1 min · backoffice
+**Steps:** As the host's owner, open Payouts.
+
+**Expected:** The payout shows, with **See the stops** but no **Mark paid** and no **Pay now**.
+
+### H6. A refund since the list was built stops the payment · 5 min · sysadmin
+**Steps:** After H3, refund GH₵1.00 of that booking in System → Payments. In Hosts' payouts, without building, tap **Mark paid**, type `TEST-H6` and confirm. Then **Build the list now**.
+
+**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is GH₵499.00 (while the refund is still on its way, it waits instead: build again once Paystack has sent it).
+
+### H7. Pay it by transfer · 6 min · sysadmin
+**Steps:** Make another fully paid stop as in H3, build, tap **Pay now**, confirm, and type Paystack's code.
+
+**Expected:** The amount shown is sent to the host's mobile money and the payout turns **Paid**. Paystack's test key may not ask for a code: then it is paid at once. Building again adds nothing for it.
+
+### H8. Paid another way · 4 min · sysadmin
+**Steps:** With a payout owed, open the host and set its **Paying hosts** card to **Off: paid another way**, with a reason. Build. Then set it back to On and build.
+
+**Expected:** Off: the payout goes, and the host's row says "Paid another way". On: it doesn't come back, because its stops were over before today and count as paid another way. Other hosts don't change.
+
+### H9. The host's statement · 2 min · backoffice
+**Steps:** As the owner, Payouts → **Monthly statement** → **This host, for its own stops**, the month of H7, PDF and CSV.
+
+**Expected:** From 82Brands, each stop with the booking code, the amount and when it was paid. No guest's name or number.
+
+### H10. The page on a phone · 2 min · sysadmin
+**Steps:** Open System → Hosts' payouts at phone width and open a host.
+
+**Expected:** Everything can be read and tapped; only the stops' table scrolls sideways.

@@ -122,7 +122,7 @@ async function decide() {
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
             <p class="text-sm">
-              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money, and the payout list doesn\'t pay a host for its own stays and experiences yet: agree how you\'ll pay them before you approve.' }}
+              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
             </p>
             <template v-if="isCreator">
               <UFormField label="The host they'll work with" name="host">

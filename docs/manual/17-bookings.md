@@ -30,7 +30,7 @@ In the 82Brands organisation, Home has the same dates, period, cards, chart and 
 
 - **Bookings** and **Money collected:** as on a host's Home, across all hosts.
 - **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
-- **Payouts due:** what partners are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
+- **Payouts due:** what partners and hosts are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
 - **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
 - **The chart:** money collected and our margin per day, week or month.
 - **Latest bookings, all hosts:** the newest ten made in those dates: code, host, day, status and amount. No guest names or contact details. Tap a code to open the booking in its host, or the host's name to open its Home.
@@ -158,7 +158,7 @@ When the forecast for an outdoor stop crosses the partner's lines, the guest may
 
 ### Weather changes
 
-The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits.
+The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits. **It may have gone** means Paystack didn't answer clearly: don't send it again, 82Brands is checking.
 
 ## The calendar
 
@@ -211,7 +211,7 @@ The same page has the rules for calendars shared with Airbnb, Booking.com and ot
 - **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm.
 - **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
 
-The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. Cancelling needs two-step sign-in. It can't be undone.
+The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. If you're told **it may have gone**, Paystack didn't answer clearly: don't send it again, 82Brands looks in Paystack first. Cancelling needs two-step sign-in. It can't be undone.
 
 ## Not here yet
 

@@ -1223,6 +1223,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
+      - name: A refund whose answer from Paystack is lost stays pending, once (#752)
+        if: matrix.group == 'company'  # the money group is close to its time limit (#796)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/refund-lost-check.mjs http://localhost:3000
+
       - name: Agent booking path through the public API (#119)
         if: matrix.group == 'guest'
         run: |
@@ -1275,6 +1281,13 @@ jobs:
           echo "== the payout list, paying partners and their statements"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
+
+      - name: Paying hosts for their own stays and experiences (#730)
+        if: matrix.group == 'company'  # the money group is at its limit (#796)
+        run: |
+          echo "== paying hosts for their own stays and experiences"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/host-payout-check.mjs http://localhost:3000
 
       - name: Partners paid at checkout, and their own payout accounts (#67)
         if: matrix.group == 'money'

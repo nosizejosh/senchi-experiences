@@ -139,11 +139,11 @@ export interface Statement {
   host: string
   /** The payee's name: a partner, or an affiliate (#533, D228) */
   partner: string
-  /** Whose statement it is; a partner's unless said */
-  payee?: 'partner' | 'affiliate'
+  /** Whose statement it is; a partner's unless said. `host`: what 82Brands pays the host for its own stops (#730, D328) */
+  payee?: 'partner' | 'affiliate' | 'host'
   from: string
   to: string
-  rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null }[]
+  rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null, /** A host's own stop (#730): its price, and the taxes in it */ grossPesewas?: number | null, taxesPesewas?: number | null }[]
   totals: { owedPesewas: number, paidPesewas: number, stillOwedPesewas: number }
   /** The payouts these stops are on, with withholding tax (#549, D216): due, withheld, sent */
   payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, sentPesewas: number, status: string }[]
@@ -154,9 +154,11 @@ const HOW = { manual: 'mobile money', paystack: 'Paystack transfer', split: 'Pay
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
 export function statementCsv(st: Statement): string {
+  const host = st.payee === 'host'
   const lines = [
-    csvRow(['date', 'booking', 'stop', 'what', 'units', 'unit_rate_ghs', 'partner_keeps_percent', 'amount_ghs', 'payout', 'status', 'paid_on', 'paid_by', 'reference']),
-    ...st.rows.map(r => csvRow([r.onDate, r.bookingCode, r.label, KIND[r.kind] ?? r.kind, r.units, plainCedis(r.unitNetPesewas), r.keepsPercent, plainCedis(r.amountPesewas), r.payout, r.status, r.paidOn ?? '', r.paidOn ? HOW[r.method ?? ''] ?? '' : '', r.reference ?? ''])),
+    // A host's own (#730) has the same columns in the same places, its price and the taxes in it added at the end
+    csvRow(['date', 'booking', 'stop', 'what', 'units', 'unit_rate_ghs', host ? 'kept_percent' : 'partner_keeps_percent', 'amount_ghs', 'payout', 'status', 'paid_on', 'paid_by', 'reference', ...(host ? ['your_price_ghs', 'taxes_ghs'] : [])]),
+    ...st.rows.map(r => csvRow([r.onDate, r.bookingCode, r.label, KIND[r.kind] ?? r.kind, r.units, plainCedis(r.unitNetPesewas), r.keepsPercent, plainCedis(r.amountPesewas), r.payout, r.status, r.paidOn ?? '', r.paidOn ? HOW[r.method ?? ''] ?? '' : '', r.reference ?? '', ...(host ? [plainCedis(r.grossPesewas ?? r.amountPesewas), plainCedis(r.taxesPesewas ?? 0)] : [])])),
     csvRow(['total owed', '', '', '', '', '', '', plainCedis(st.totals.owedPesewas)]),
     csvRow(['total paid', '', '', '', '', '', '', plainCedis(st.totals.paidPesewas)]),
     csvRow(['still owed', '', '', '', '', '', '', plainCedis(st.totals.stillOwedPesewas)]),
@@ -178,14 +180,15 @@ export function statementLines(st: Statement): string[] {
   const head = `${'Date'.padEnd(11)}${'Booking'.padEnd(13)}${'Stop'.padEnd(30)}${'Units'.padStart(6)}${'Rate'.padStart(11)}${'Keeps'.padStart(7)}${'Amount GHS'.padStart(13)}`
   const rows = st.rows.flatMap(r => [
     `${r.onDate.padEnd(11)}${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)} ${String(r.units).padStart(6)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}`,
+    ...(r.taxesPesewas ? [`${' '.repeat(11)}your price ${grouped(r.grossPesewas ?? 0)} less taxes ${grouped(r.taxesPesewas)}, which 82Brands pays`] : []),
     `${' '.repeat(11)}${r.payout}: ${r.paidOn ? `paid ${r.paidOn} by ${HOW[r.method ?? ''] ?? 'hand'}` : 'not paid yet'}`,
     ...(r.paidOn && r.reference ? [`${' '.repeat(11)}ref ${r.reference}`.slice(0, PDF_LINE)] : [])
   ])
   const rule = '-'.repeat(head.length)
   const total = (label: string, p: number) => `${label.padEnd(head.length - 13)}${grouped(p).padStart(13)}`
   return [
-    `${st.payee === 'affiliate' ? 'Affiliate' : 'Partner'}: ${st.partner}`,
-    `From: ${st.host}`,
+    `${st.payee === 'affiliate' ? 'Affiliate' : st.payee === 'host' ? 'Host' : 'Partner'}: ${st.partner}`,
+    `From: ${st.payee === 'host' ? '82Brands' : st.host}`,
     `Period: ${st.from} to ${st.to}`,
     '',
     head,
@@ -213,6 +216,10 @@ export function statementLines(st: Statement): string[] {
       ? ['Each earning is your share of one booking that came by your link, dated by its trip day, once the',
           'trip was completed. Earnings join a payout after their month ends, once they reach the smallest',
           'monthly payout; less carries to the next month.']
+      : st.payee === 'host'
+      ? ['Your own stays and experiences, dated by their day. Each counts once the guest has paid in full and',
+          'the day is over (a stay, once its guests leave), and the list is built every Monday, so the month\'s',
+          'last days may join after it ends. Late cancellation: the share of the stop your terms kept.']
       : ['Each stop is dated by its trip day, a late cancellation too. It counts once it is on a payout:',
           'the list is built every Monday, so the month\'s last days may join after it ends.',
           'Late cancellation: the share of the stop the partner keeps under the agreement.']),

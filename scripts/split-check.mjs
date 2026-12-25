@@ -444,8 +444,22 @@ try {
   await db.query("UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)", [codeB])
   await boss.send('bookings.holds', {})
   await sleep(4000)
-  await boss.stop({ graceful: false })
   check(fake.state.refunds.length === asked, `a refused refund isn't sent again by the minute's sweep (${fake.state.refunds.length - asked} sent)`)
+  // The same refunds as if new, with Paystack's answers lost (#752): each asked once over two sweeps, pending and raised
+  const paidB = (await db.query("SELECT count(*)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n
+  await db.query('DELETE FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])
+  await db.query("UPDATE booking SET status = 'expired' WHERE code = $1", [codeB])
+  fake.state.refundLost = true
+  await boss.send('bookings.holds', {})
+  await sleep(4000)
+  fake.state.refundLost = false
+  await boss.send('bookings.holds', {})
+  await sleep(4000)
+  await boss.stop({ graceful: false })
+  const lost = (await db.query('SELECT id, status FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])).rows
+  const raisedB = (await db.query('SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1', [codeB])).rows
+  check(lost.length === paidB && lost.every(x => x.status === 'pending') && fake.state.refunds.length - asked === paidB, `no clear answer at the deadline: each share's refund stays pending, asked once (${lost.map(x => x.status)}; ${fake.state.refunds.length - asked} asked for ${paidB} payments)`)
+  check(lost.every(x => raisedB.some(a => a.key === `refund_unsent:${x.id}`)) && !raisedB.some(a => /refused/.test(a.detail)), `each raised for a person, none as refused (${raisedB.map(x => x.key.split(':')[0])})`)
 
   console.log('== cancelling a split booking: each payer gets their own part (D179)')
   const C = await group(['Abla', 'Kweku', 'Akos'], 0)
