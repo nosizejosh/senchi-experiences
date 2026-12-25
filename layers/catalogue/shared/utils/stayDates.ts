@@ -23,7 +23,7 @@ export const defaultStartDate = (startDay: number | null | undefined, today: str
 export type WhenChoice = 'this-weekend' | 'next-weekend' | 'midweek'
 
 /** Arrival dates for the tap answers, from today: this weekend's Saturday, the one after, the next Tuesday */
-export function arrivalFor(choice: WhenChoice, today: string, earliest = addDays(today, 1)): string {
+export function arrivalFor(choice: WhenChoice, today: string, earliest = today): string {
   // The first day that can be booked comes from System → Bookings (#858): today by default, so a Saturday is "this weekend" on the Saturday itself
   const saturday = nextWeekday(earliest, 6)
   if (choice === 'this-weekend') return saturday

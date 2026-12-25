@@ -16,7 +16,7 @@
 import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
-import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestWords } from '../../../booking/shared/utils/bookingRules'
 
 export const API_V1_VERSION = '1.5.0'
 
@@ -378,7 +378,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
           description: 'Day by day for up to 14 days from `date`: whether the product is open, the start times, and the price for the group (and nights, for a stay) from the quote engine. Not a hold: places are only held at checkout.',
           parameters: [
             { name: 'product', in: 'query', required: true, description: 'The experience or stay slug', schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } },
-            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from today up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
+            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from ${earliestWords(w)} up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
             { name: 'days', in: 'query', required: false, description: 'How many days, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } },
             { name: 'guests', in: 'query', required: false, description: 'Group size, 1 to 200', schema: { type: 'integer', minimum: 1, maximum: 200, default: 2 } },
             { name: 'nights', in: 'query', required: false, description: 'Stays only: nights from each day, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } }

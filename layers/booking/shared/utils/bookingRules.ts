@@ -50,6 +50,13 @@ export const BOOKING_RULES: RuleGroup<BookingRules> = {
     : s.listDays > s.horizonDays ? 'An experience page can\'t list closed dates further ahead than people can book.' : null
 }
 
+/** The first day that can be booked or planned, YYYY-MM-DD: today plus the setting's days (#858, D350) */
+export const earliestBookable = (r: Pick<BookingRules, 'earliestDays'>, now = new Date()) => new Date(now.getTime() + (r.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
+/** "today", "tomorrow" or "Sat 3 Jan": the first day, in words a guest or an agent reads */
+export function earliestWords(r: Pick<BookingRules, 'earliestDays'>): string {
+  const d = r.earliestDays ?? 0
+  return d === 0 ? 'today' : d === 1 ? 'tomorrow' : `${d} days from today`
+}
 /** The last day that can be booked or planned, YYYY-MM-DD (Ghana is UTC all year) */
 export const latestBookable = (r: Pick<BookingRules, 'horizonDays'>, now = new Date()) => new Date(now.getTime() + r.horizonDays * 86_400_000).toISOString().slice(0, 10)
 

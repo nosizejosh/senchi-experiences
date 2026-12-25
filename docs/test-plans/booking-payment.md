@@ -980,18 +980,18 @@ The group size and Today's two numbers are a card of their own since #674: back 
 
 **Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
 
-### T9. The first day people can book from · 4 min · sysadmin
-**Steps:**
-1. Open the Stays door on a phone: tap **Pick a date** and look at the first day the calendar allows. Then on a stay's page, open its date field.
-2. In **System → Bookings**, set **The first day people can book from** to 1, save with a reason, and open both again.
-3. Put it back to 0.
-
-**Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday **This weekend** is that Saturday. With 1 the first day is tomorrow, both calendars grey today out, and the line under a typed-in day says "Pick a day from tomorrow, up to 18 months ahead" (#858, D350).
-
 ### T8. Put the defaults back · 2 min · sysadmin
 **Steps:** In System → Bookings, in both cards, set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
 
 **Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
+
+### T9. The first day people can book from · 4 min · sysadmin
+**Steps:**
+1. Open the Stays door on a phone: tap **Pick a date** and look at the first day the calendar allows. Then on a stay's page, open its date field.
+2. In **System → Bookings**, set **The first day people can book from** to 1, save with a reason, and open both again.
+3. On a laptop, open a stay's page, type today into its date field. Put the setting back to 0.
+
+**Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday **This weekend** is that Saturday. With 1 the first day is tomorrow, both calendars grey today out, and the line under the stay page's typed-in day says "Pick a day from tomorrow, up to 18 months ahead"; the planner's When tiles start with next Saturday and an AI agent asking /api/v1 for today is told "Bookings start from tomorrow." (#858, D350). T9 comes after T8 because T8 is the reset the other tests rely on.
 
 ## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
 

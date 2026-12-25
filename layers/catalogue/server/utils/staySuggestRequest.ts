@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isIsoDate } from '../../shared/utils/quote'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink } from '../../../booking/server/utils/companyLinks'
 
@@ -33,6 +33,7 @@ export async function suggestFor(event: H3Event, input: unknown, withCompany: bo
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(ahead)}.` }) // #858, D350
   if (date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   setHeader(event, 'cache-control', 'no-store')

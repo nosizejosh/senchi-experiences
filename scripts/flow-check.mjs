@@ -86,7 +86,14 @@ try {
     const d = await dialog().boundingBox()
     expect(!!f && !!d && d.y >= f.y + f.height && Math.abs(d.x - f.x) < 40, `Stays door, laptop: the calendar sits under the "Arriving on" field (field bottom ${f?.y + f?.height}, calendar top ${d?.y}, lefts ${f?.x} and ${d?.x})`)
   }
-  expect(await dialog().locator('[role="button"][data-disabled], [role="button"][data-unavailable]').count() > 0, 'Stays door, laptop: days before tomorrow are greyed out')
+  expect(await dialog().locator('[role="button"][data-disabled], [role="button"][data-unavailable]').count() > 0, 'Stays door, laptop: days that have passed are greyed out')
+  // The first day people can book from is a setting, today by default (#858, D350): the field and the calendar both allow today
+  {
+    const todayIso = new Date().toISOString().slice(0, 10)
+    const min = await page.locator('#stay-date').getAttribute('min')
+    const todayCell = await dialog().locator('[data-today]:not([data-disabled]):not([data-unavailable])').count()
+    expect(min === todayIso && todayCell === 1, `Stays door, laptop: today can be picked (min ${min}, today's cell free: ${todayCell})`)
+  }
   const free = dialog().locator('[data-reka-calendar-cell-trigger]:not([data-disabled]):not([data-unavailable]):not([data-outside-view])')
   const target = free.nth(4)
   const wanted = await target.getAttribute('data-value')

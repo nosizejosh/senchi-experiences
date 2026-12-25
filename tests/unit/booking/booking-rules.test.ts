@@ -89,7 +89,7 @@ describe('the terms version follows the hold time (#439, D133, #657)', () => {
 })
 
 describe('what agents read says the settings (#657)', () => {
-  const w = { holdMinutes: 25, holdsPerContact: 2, quoteAboveGuests: 16, horizonDays: 365, listDays: 60 }
+  const w = { holdMinutes: 25, holdsPerContact: 2, quoteAboveGuests: 16, horizonDays: 365, listDays: 60, earliestDays: 0 }
   it('the API description', () => {
     const text = JSON.stringify(openApiSpec('https://x.test', w))
     expect(text).toContain('holds its places for 25 minutes')

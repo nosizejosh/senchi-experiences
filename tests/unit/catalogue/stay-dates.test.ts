@@ -35,13 +35,14 @@ describe('stay dates (#196)', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   })
 
-  it('answers When are you coming? from today, never today itself', () => {
+  it('answers When are you coming? from today, today included unless System → Bookings says later (#858)', () => {
     // Wednesday 2 December 2026
     expect(arrivalFor('this-weekend', '2026-12-02')).toBe('2026-12-05')
     expect(arrivalFor('next-weekend', '2026-12-02')).toBe('2026-12-12')
     expect(arrivalFor('midweek', '2026-12-02')).toBe('2026-12-08')
-    // On a Saturday, this weekend is next Saturday (tomorrow at the earliest)
-    expect(arrivalFor('this-weekend', '2026-12-05')).toBe('2026-12-12')
+    // On a Saturday, this weekend is that Saturday; with a day's notice set, the next one
+    expect(arrivalFor('this-weekend', '2026-12-05')).toBe('2026-12-05')
+    expect(arrivalFor('this-weekend', '2026-12-05', '2026-12-06')).toBe('2026-12-12')
     // On a Monday, midweek is tomorrow
     expect(arrivalFor('midweek', '2026-12-07')).toBe('2026-12-08')
   })
@@ -58,8 +59,8 @@ describe('the first day people can book from (#858)', () => {
     expect(arrivalFor('this-weekend', '2026-12-26', '2026-12-26')).toBe('2026-12-26')
     expect(arrivalFor('next-weekend', '2026-12-26', '2026-12-26')).toBe('2027-01-02')
   })
-  it('keeps tomorrow as the floor where no earliest day is given, as before', () => {
-    expect(arrivalFor('this-weekend', '2026-12-26')).toBe('2027-01-02')
+  it('starts from today where no earliest day is given, the business default', () => {
+    expect(arrivalFor('this-weekend', '2026-12-26')).toBe('2026-12-26')
     expect(arrivalFor('midweek', '2026-12-25', '2026-12-25')).toBe('2026-12-29')
   })
 })

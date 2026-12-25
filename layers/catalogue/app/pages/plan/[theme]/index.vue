@@ -108,6 +108,8 @@ const todayIso = () => new Date().toISOString().slice(0, 10)
 /** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
 const bookingWords = useBookingWords()
 const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
+/** The first day people can book from (#858, D350): today by default; the tiles, the calendar and a day from the address or a shared plan all keep to it */
+const earliestIso = () => new Date(Date.now() + (bookingWords.value.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
@@ -199,7 +201,7 @@ async function fromStaysDoor(): Promise<boolean> {
   const next = unique.map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
   if (stay ? !next.some(x => x.product === stay) : !next.length) return false
   stops.value = next
-  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
+  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date >= earliestIso() && q.date <= latestIso()) date.value = q.date
   if (typeof q.guests === 'string' && /^\d{1,3}$/.test(q.guests)) setGuests(Number(q.guests))
   if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
   const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
@@ -934,7 +936,7 @@ async function askConcierge(text: string, say: (reply: string) => void) {
     const before = new Set(stops.value.map(s => s.product))
     const keep = new Map(stops.value.map(s => [s.product, s]))
     const next = a.plan.stops.filter(s => a.plan!.labels[s.product]).map(s => ({ ...(keep.get(s.product) ?? {}), product: s.product, label: a.plan!.labels[s.product]!, ...(s.day ? { day: s.day } : { day: undefined }) }))
-    if (a.plan.date !== date.value && a.plan.date > todayIso() && a.plan.date <= latestIso()) date.value = a.plan.date
+    if (a.plan.date !== date.value && a.plan.date >= earliestIso() && a.plan.date <= latestIso()) date.value = a.plan.date
     if (a.plan.guests !== guests.value) setGuests(a.plan.guests)
     if (a.plan.nights && a.plan.nights !== nights.value) setNights(a.plan.nights)
     if (next.length) shape(next, a.reply)
@@ -1073,7 +1075,7 @@ function chatText(text: string) {
   exact.value = null
   const change = parsePlanChange(text, todayIso())
   const got: ChatStep[] = []
-  if (change.date && change.date > todayIso()) {
+  if (change.date && change.date >= earliestIso()) {
     date.value = change.date
     got.push('when')
   }
@@ -1386,7 +1388,7 @@ useHead({ titleTemplate: null })
           <label class="stub-field">
             <span class="stub-label">When</span>
             <span class="stub-value">{{ niceDate }}</span>
-            <input ref="dateInput" v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
+            <input ref="dateInput" v-model="date" type="date" :min="earliestIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
           </label>
           <div class="stub-field">
             <span class="stub-label">Who</span>

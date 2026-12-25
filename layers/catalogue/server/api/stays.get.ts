@@ -9,7 +9,7 @@ import { stayRateColumns } from '../utils/stayRateColumns'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * GET /api/stays?date=&nights=&guests= — public (#196, the Stays door).
@@ -40,6 +40,8 @@ export default defineEventHandler(async (event) => {
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  // The first day people can book from is a setting (#858, D350): the pages offer no earlier day, and the server refuses one
+  if (date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(ahead)}.` })
   if (date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   // From the arrival day to the day you leave: stays are checked on every night, the rest on every day (#201)
