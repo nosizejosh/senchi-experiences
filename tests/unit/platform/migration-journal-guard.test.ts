@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error a plain script
 import { JOURNAL, lateEntries } from '../../../scripts/migration-journal-guard.mjs'
 
 /**
