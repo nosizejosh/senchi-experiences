@@ -290,12 +290,10 @@ try {
   await paid(r.json.reference, CLASS)
   // The server's own minute job may have told him in the seconds before he paid: what counts is that he isn't told after
   const kofiBefore = !!(await change(e.code)).told['part:2']
-  // The server's own minute job may have asked Kofi before he paid; it must not ask him after
-  const askedKofi = !!(await change(e.code)).told['part:2']
   const late = await payPart(e, 2, c)
   await minuteJob()
   c = await change(e.code)
-  check(!!c.told['part:3'] && !!c.told['part:2'] === kofiBefore === askedKofi && !c.told['part:1'] && !!c.told.held, `Esi was told her part; Kofi had paid already, and the organiser has the change's own message (${Object.keys(c.told)})`)
+  check(!!c.told['part:3'] && !!c.told['part:2'] === kofiBefore && !c.told['part:1'] && !!c.told.held, `Esi was told her part; Kofi had paid already, and the organiser has the change's own message (${Object.keys(c.told)})`)
   await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [c.id])
   await minuteJob()
   await minuteJob()
