@@ -109,6 +109,7 @@ How to write it:
 **Tell me, and when and who** <!-- for: tester, sys-admin -->
 - **Tell me** answers in a sheet that slides up over the page: your words, my reply and every way on in one list. Pull it down, Close or Escape and the page is as you left it. An occasion there opens its planner with your words (#827).
 - On the **Stays door** and a stay's page, one line says when and who. Tapping it opens the same kind of sheet: this weekend, next weekend or midweek with prices, **Cheapest weekend** when they differ, **Pick dates** for a calendar with a price on every night, or say it in words. Who is adults, children and a cot (#827).
+- In the planner's chat the ticket stands alone, and your day so far is in an outlined box under it (#827).
 - What a guest would like, a cot included, now reaches the host: it's a note in the booking's history (#865).
 - **System → Bookings** has the nights a weekend is, the nights a midweek escape is, and how many weekends Cheapest weekend compares.
 

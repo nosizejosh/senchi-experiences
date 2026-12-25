@@ -2463,3 +2463,8 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** On the Lake day-out planner swap a stop, so the pass says "Your version of". Go home, tell me `a boat day for eight`, and tap **Lake day-out**.
 
 **Expected:** Your own day opens, not a new one, now for 8, and it says "You told me "a boat day for eight". This is the day you already started, now for … and 8 of you. Shape it, or tap Start over for a fresh one." If you had only looked at that planner and changed nothing, the chat starts as in AS2.
+
+### AS29. The ticket stands alone · 2 min · guest
+**Steps:** From AS2, look at the top of the planner. Then the same from **Make it yours**.
+
+**Expected:** The coloured ticket has all four round corners and both notches, with a gap under it. The day so far is in its own box below: an outline and no fill, one stop to a line. On an empty day it says "Nothing yet: your answers fill it".
