@@ -11,6 +11,12 @@ How to write it:
 
 ## Unreleased
 
+**Changing a booking's date** <!-- for: tester, host -->
+- When a car, a group or a room now takes fewer people than when it was booked, moving the booking books the new number as well as pricing it, and tells you before you move it. If the new day hasn't room for that many, it says so and nothing changes (#809, D348).
+
+**Weather messages on WhatsApp**
+- With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
@@ -111,6 +117,7 @@ How to write it:
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
 
 **Retest** <!-- for: tester -->
+- [Senchi test plan: back office](test-plans/back-office.md): I (I12 new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
