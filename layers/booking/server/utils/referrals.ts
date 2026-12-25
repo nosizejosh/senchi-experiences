@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, booking, giftCard, organization, promoCode, settingChange } from '~~/server/database/schema'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { affiliate, affiliateEarning, booking, giftCard, organization, payout, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { affiliateShare, marginOfBooking, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
@@ -271,6 +271,7 @@ export async function listAffiliates() {
       coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
     from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, this_month: number, on_list: number, paid: number }>
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
+  const fixed = new Set(((await db.execute(sql`select affiliate_id from affiliate_earning where status = 'paid' union select affiliate_id from payout where affiliate_id is not null and status in ('paid', 'sending', 'awaiting_otp')`)).rows as Array<{ affiliate_id: string }>).map(x => x.affiliate_id))
   const wht = (await getTaxSettings()).settings.withholding
   // The year so far for each, on both paths (#568, D225), as Mark paid will count it
   const years = new Map<string, number>()
@@ -283,6 +284,8 @@ export async function listAffiliates() {
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
+      /** Paid, or being paid: who they are is fixed (#747) */
+      fixed: fixed.has(a.id),
       bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, byHandPesewas: s?.this_month ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
       whtRateBp: w.rateBp, toSendPesewas: (s?.this_month ?? 0) - w.withheldPesewas
     }
@@ -300,20 +303,40 @@ function affiliateProblem(a: AffiliateInput): string | null {
   return null
 }
 
+/**
+ * Whether an affiliate has been paid anything, or a transfer to it is on its
+ * way (#747, D320). From then on who it is stays fixed: its payouts, its
+ * statements and its withholding tax are read through that link, so a new
+ * partner would see them as its own, and GRA's figures would move with them.
+ */
+async function everPaid(tx: Tx, id: string): Promise<boolean> {
+  // Its payouts are locked first: one being marked paid or sent now finishes, and is seen here as paid
+  await tx.execute(sql`select id from payout where affiliate_id = ${id}::uuid order by id for update`)
+  return await tx.$count(affiliateEarning, and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'paid'))) > 0
+    || await tx.$count(payout, and(eq(payout.affiliateId, id), inArray(payout.status, ['paid', 'sending', 'awaiting_otp']))) > 0
+}
+
 /** Adds or changes an affiliate: a reason, the history and the audit log; affects bookings made after it */
 export async function saveAffiliate(id: string | null, input: AffiliateInput, opts: { userId: string, reason: string }) {
   const problem = affiliateProblem(input)
   if (problem) throw new BookingError(422, problem)
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
-    const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).limit(1) : [null]
+    // The payout list's lock, as Mark paid takes it, so nobody pays it while its organisation changes (#747)
+    if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+    const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
-    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient
-    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (before?.payoutRecipientRef ?? null), partnerOrganizationId: input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId }
-    if (values.partnerOrganizationId) {
-      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, values.partnerOrganizationId)).limit(1)
+    const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId
+    const moved = !!before && partnerOrganizationId !== before.partnerOrganizationId
+    if (moved && await everPaid(tx, before.id)) throw new BookingError(409, 'This affiliate has been paid, or a payment is on its way, so who they are can\'t change: their payments and tax would move too. Turn this one off and add a new affiliate with its own link.')
+    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient.
+    // Someone else never keeps the old one's account or TIN: Pay now would send the old one their money (#747)
+    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (moved ? null : before?.payoutRecipientRef ?? null), partnerOrganizationId, ...(moved ? { taxId: null } : {}) }
+    // Only when it is chosen: an affiliate whose organisation stopped being a partner can still be turned off
+    if (partnerOrganizationId && (!before || moved)) {
+      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, partnerOrganizationId)).limit(1)
       if (!org?.isPartner) throw new BookingError(422, 'That organisation isn\'t a partner.')
     }
     const [row] = id
@@ -321,6 +344,8 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
       : await tx.insert(affiliate).values(values).returning()
     // The payee's TIN (D257) never goes into the history
     const noTin = ({ taxId: _tin, ...rest }: typeof row & object) => rest
+    // What it is owed goes to whoever it is now, so the tax held back on a payout still owed, or whose transfer failed, is theirs too
+    if (moved) await rewithholdAffiliate(tx, row!.id, true)
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })

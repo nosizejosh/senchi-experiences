@@ -6,6 +6,7 @@ import { neverOwned, paymentNet, tripTotal } from '../../shared/utils/payments'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
+import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
 import { changesOwedBack } from './changesOwedBack'
@@ -369,6 +370,8 @@ export async function refundEndedSplits(): Promise<number> {
         await raiseAttention({ kind: 'payment_refunded', key: `split_refund:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: 'The group didn\'t pay every share by the deadline, so the booking ended and this share was refunded in full.' })
       }
       catch (err) {
+        // No clear answer (#752): it stays pending, so it isn't sent again, and `sendRefund()` has raised it
+        if (err instanceof RefundUnclear) continue
         await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: `The group didn't pay every share by the deadline. Paystack refused the refund of this share: ${String((err as Error).message).slice(0, 150)}` })
       }
     }

@@ -1,8 +1,8 @@
-import { asc, desc, eq, sql } from 'drizzle-orm'
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { checkRules, rulesAsMade, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
+import { checkRules, rulesAsMade, rulesAtFrom, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
  * Business rules as settings (D267, #650): each group is the platform
@@ -57,6 +57,18 @@ export async function rulesEras<T extends RuleValues>(g: RuleGroup<T>): Promise<
   ]
 }
 
+/** What a host was under at any moment (#730): its own, the platform's or the defaults, from both histories, with the moments either changed. Always read fresh; `db`: the transaction that asks, so it needs no second connection */
+export async function hostRulesOverTime<T extends RuleValues>(g: RuleGroup<T>, host: string, db: Pick<ReturnType<typeof getAdminDB>, 'select'> = getAdminDB()): Promise<{ at: (d: Date) => T, changes: Date[] }> {
+  const keys = [rulesKey(g), rulesKey(g, host)]
+  const [changes, now] = await Promise.all([
+    db.select({ key: settingChange.key, before: settingChange.before, after: settingChange.after, at: settingChange.createdAt }).from(settingChange).where(inArray(settingChange.key, keys)).orderBy(asc(settingChange.createdAt), asc(settingChange.id)),
+    db.select({ key: platformSetting.key, value: platformSetting.value }).from(platformSetting).where(inArray(platformSetting.key, keys))
+  ])
+  const of = (key: string) => ({ changes: changes.filter(c => c.key === key), now: now.find(r => r.key === key)?.value ?? null })
+  const [platform, own] = [of(keys[0]!), of(keys[1]!)]
+  return { at: rulesAtFrom(g, { platform: platform.changes, host: own.changes, platformNow: platform.now, hostNow: own.now }), changes: changes.map(c => c.at) }
+}
+
 export function clearRules() {
   cache.clear()
 }
@@ -105,7 +117,7 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
     const before = rulesFrom(g, row.value)
     const after = rulesFrom(g, platform?.value)
     await tx.delete(platformSetting).where(eq(platformSetting.key, key))
-    await tx.insert(settingChange).values({ key, before, after, reason, changedBy: opts.userId })
+    await tx.insert(settingChange).values({ key, before, after: { ...after, cleared: true }, reason, changedBy: opts.userId })
     return { changes: rulesDiff(g, before, after), settings: after }
   })
   clearKey(key)

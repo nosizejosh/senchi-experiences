@@ -108,7 +108,7 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 ### C3. Every check first · 2 min · sysadmin
 **Steps:** **Approve**, and tick two of the three checks.
 
-**Expected:** The **Approve** button in the box stays grey until all three are ticked. The box says the payout list doesn't pay hosts for their own stays and experiences yet.
+**Expected:** The **Approve** button in the box stays grey until all three are ticked. The box says 82Brands pays them from the payout list once it is on for them, by hand until then.
 
 ### C4. Make host can't go round it · 2 min · sysadmin
 **Steps:** In the list of organisations, **⋯** → **Make host** on Test Hill Walks.

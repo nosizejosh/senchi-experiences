@@ -113,6 +113,8 @@ const ask = (b, day, body, token = b.token) => admin('POST', `/api/bookings/${b.
 const change = async code => (await db.query(`SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1 ORDER BY c.asked_at DESC LIMIT 1`, [code])).rows[0]
 const record = (b, c, supplier, answer, who = admin) => who('POST', `/api/host/senchi/bookings/${b.code}/weather-changes/${c.id}/answer`, { answer, supplier })
 const slotUse = async (productId, date, time) => (await db.query(`SELECT coalesce(sum(booked), 0)::int AS booked, coalesce(sum(held), 0)::int AS held FROM slot WHERE product_id = $1 AND on_date = $2 AND start_time = $3`, [productId, date, time])).rows[0]
+const refundRows = async code => (await db.query(`SELECT id, status, amount_pesewas FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY created_at`, [code])).rows
+const raisedFor = async code => (await db.query(`SELECT dedupe_key, detail FROM money_attention WHERE booking_code = $1 AND status = 'open' ORDER BY created_at`, [code])).rows
 async function minuteJob() {
   const boss = new PgBoss({ connectionString: url })
   boss.on('error', () => {})
@@ -294,6 +296,19 @@ try {
   check(r.status === 200 && r.json?.amountPesewas === 32600 && refunds.length === 1 && refunds[0].amount_pesewas === 32600 && paystack.state.refunds.at(-1)?.amount === 32600, `sent: GH₵326, once, to Paystack (${r.status} ${JSON.stringify(refunds)})`)
   r = await admin('POST', refundPath, { confirm: true })
   check(r.status === 409, `sending again → 409 (${r.status})`)
+  // The same refund again, as if new, with Paystack's answer lost (#752): pending, raised, never sent twice
+  await db.query(`DELETE FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [c.code])
+  await db.query(`UPDATE weather_change SET refund_sent_at = null WHERE id = $1`, [cc.id])
+  let askedLost = paystack.state.refunds.length
+  paystack.state.refundLost = true
+  r = await admin('POST', refundPath, { confirm: true })
+  paystack.state.refundLost = false
+  let lostRows = await refundRows(c.code)
+  check(r.status === 200 && r.json?.refundsUnclear?.length === 1 && !r.json.refundsNotStarted.length && lostRows.length === 1 && lostRows[0].status === 'pending', `no clear answer: reported so, and it stays pending (${r.status} ${JSON.stringify(lostRows)})`)
+  let raised = await raisedFor(c.code)
+  check(raised.length === 1 && raised[0].dedupe_key === `refund_unsent:${lostRows[0].id}` && !/refused/.test(raised[0].detail), `raised once for a person, not as refused (${raised.map(x => x.dedupe_key.split(':')[0])})`)
+  r = await admin('POST', refundPath, { confirm: true })
+  check(r.status === 409 && paystack.state.refunds.length - askedLost === 1, `it can't be sent again (${r.status}, Paystack asked ${paystack.state.refunds.length - askedLost} time(s))`)
   // The payout list reads a swapped stop as a late cancellation from the day of the swap, at the rate it was booked at (D84)
   const gone = (await db.query(`SELECT l.swapped_at::date::text AS d, l.unit_net_pesewas AS net, l.supplier_organization_id AS partner FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [c.code, WX])).rows[0]
   check(gone.d === inDays(0) && gone.net === 20000 && gone.partner === dodi, `the swapped cruise keeps Dodi World's rate and the day of the swap for the payout list (${JSON.stringify(gone)})`)
@@ -504,6 +519,20 @@ try {
   check(r.status === 200 && backH.length === 1 && backH[0].amount_pesewas === 60000 && backH[0].reason === 'late_payment' && attDone === 'resolved', `refunded in full by staff, Josh's notice resolved (${r.status} ${JSON.stringify(backH)} ${attDone})`)
   r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
   check(r.status === 409, `refunding again → 409 (${r.status})`)
+
+  // Held again, as if new, with Paystack's answer lost (#752): not held for another try, pending, raised, never sent twice
+  await db.query(`DELETE FROM payment_refund WHERE payment_id = $1`, [payH.id])
+  await db.query(`UPDATE payment SET refund_held_at = now() WHERE id = $1`, [payH.id])
+  askedLost = paystack.state.refunds.length
+  paystack.state.refundLost = true
+  r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
+  paystack.state.refundLost = false
+  lostRows = await refundRows(h2.code)
+  raised = await raisedFor(h2.code)
+  check(r.status === 200 && r.json?.refundsUnclear?.length === 1 && lostRows.length === 1 && lostRows[0].status === 'pending', `a late payment's refund with no clear answer stays pending (${r.status} ${JSON.stringify(lostRows)})`)
+  check(raised.some(x => x.dedupe_key === `refund_unsent:${lostRows[0].id}`) && !raised.some(x => /refused/.test(x.detail)), `raised for a person, not as refused (${raised.map(x => x.dedupe_key.split(':')[0])})`)
+  r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
+  check(r.status === 409 && paystack.state.refunds.length - askedLost === 1, `it can't be sent again (${r.status}, Paystack asked ${paystack.state.refunds.length - askedLost} time(s))`)
 
   // Asked under "refund by itself": a late payment for it is still refunded by itself after the save
   const late1 = (await payStart(`/api/bookings/${h1.code}/weather-change/pay`, { token: h1.token, change: ch1.id })).json
