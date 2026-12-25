@@ -427,6 +427,27 @@ export async function settleBuyerRefund(notice: { paystackRefundId: number | nul
   return out.note
 }
 
+/**
+ * Cards on hold for a refund to their buyer that has no answer on record
+ * after 10 minutes (#792, D343): the server stopped between putting the card
+ * on hold and asking Paystack, or before its answer was saved. Raised once
+ * for each try, never sent again: Paystack may have taken it. Called by the
+ * payment sweep.
+ */
+export async function raiseUnsentBuyerRefunds(): Promise<number> {
+  const rows = (await getAdminDB().execute(sql`
+    select e.id, c.code_last4, c.purchase_reference, c.amount_pesewas from gift_card c
+    join lateral (select id, created_at from gift_card_entry where gift_card_id = c.id and kind = 'buyer_refund' order by created_at desc, id desc limit 1) e on true
+    where c.status = 'refunding' and c.buyer_refund_paystack_id is null and e.created_at < now() - interval '10 minutes'
+      and not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id)
+    order by e.created_at limit 50
+  `)).rows as Array<{ id: string, code_last4: string, purchase_reference: string | null, amount_pesewas: number }>
+  for (const c of rows) {
+    await raiseAttention({ kind: 'refund_not_started', key: `gift_refund_unclear:${c.id}`, reference: c.purchase_reference, amountPesewas: c.amount_pesewas, detail: `Gift card ****${c.code_last4} is on hold for a refund to its buyer, and Paystack's answer was never kept (the server may have restarted), so it may or may not have gone. The card stays on hold until Paystack says the money is back with the buyer.` })
+  }
+  return rows.length
+}
+
 /** Freeze or unfreeze a card: a reason, audited, an entry (D170) */
 export async function setCardFrozen(id: string, frozen: boolean, opts: { userId: string, reason: string }) {
   const db = getAdminDB()

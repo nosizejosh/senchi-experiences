@@ -117,6 +117,23 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
 }
 
 /**
+ * A gift card payment's refund that was reserved and never finished: the
+ * server stopped before the card had its money, or before the refund was
+ * marked processed (#792, D343). Safe to repeat: the card is credited once
+ * per refund (`creditCardForRefund()`). A failure is raised, and the next
+ * sweep tries again.
+ */
+export async function finishCardRefund(r: { refundId: string, reference: string, amount: number, giftCardId: string, reason: RefundReason, code: string }) {
+  try {
+    await sendRefund({ refundId: r.refundId, transactionId: null, reference: r.reference, amount: r.amount, full: false, giftCardId: r.giftCardId }, { reason: r.reason })
+  }
+  catch (err) {
+    console.error(`[gift cards] Could not finish a refund onto a card: ${String((err as Error).message).slice(0, 120)}`)
+    await raiseAttention({ kind: 'refund_not_started', key: `gift_return:${r.refundId}`, bookingCode: r.code, reference: r.reference, amountPesewas: r.amount, detail: 'A gift card paid this, and putting its refund back onto the card failed. The next sweep tries again.' })
+  }
+}
+
+/**
  * Refunds one payment (#104): the whole of what's left of it, or part. The
  * amount is checked against that payment's own refunds under a row lock, so
  * two refunds at once can never return more than was paid. The refund row
