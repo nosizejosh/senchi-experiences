@@ -587,6 +587,10 @@ jobs:
           check "$H/api/stays?date=2020-01-01"; [ "$code" = 400 ]
           check "$H/api/stays?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays?date=$d&nights=99"; [ "$code" = 400 ]
+          # The nights in When and who (#827): prices only, one question's size at most
+          check "$H/api/stays/nights?guests=2&from=$d&to=$d&ranges=$d:2"; [ "$code" = 200 ]; grep -q '"pricePesewas"' /tmp/body; grep -q '"ranges":\[{' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup\|whatsappContact\|partnerName' /tmp/body
+          check "$H/api/stays/nights?from=2027-01-01&to=2027-12-31"; [ "$code" = 400 ]
+          check "$H/api/stays/nights?ranges=$d:99"; [ "$code" = 400 ]
           check $H/plan/stay-by-the-volta; [ "$code" = 200 ]
           sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
           echo "== day by day: a stop on day 1 of a trip is quoted on its own date; a negative day is refused (#201)"
