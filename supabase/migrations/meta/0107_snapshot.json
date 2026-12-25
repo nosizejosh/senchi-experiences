@@ -1,6 +1,6 @@
 {
-  "id": "2597e076-7df9-41e2-b19f-78fb40d568b5",
-  "prevId": "33757071-57e7-4cfe-a2b7-5f1efc9beb74",
+  "id": "9712c5cc-823e-4f25-8d50-0a208b176d39",
+  "prevId": "cf3f448e-6e67-4658-97fc-f20c01293b08",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2040,140 +2040,6 @@
           "value": "\"product\".\"status\" <> 'published' or (\"product\".\"rate_in_writing\" and \"product\".\"terms_on_file\" and \"product\".\"tested_on\" is not null and \"product\".\"guest_price_pesewas\" is not null and (not \"product\".\"needs_licence\" or \"product\".\"licence_on_file\"))"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.product_photo": {
-      "name": "product_photo",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "listing_id": {
-          "name": "listing_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "product_photo_listing_idx": {
-          "name": "product_photo_listing_idx",
-          "columns": [
-            {
-              "expression": "listing_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "product_photo_created_idx": {
-          "name": "product_photo_created_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "product_photo_organization_id_organization_id_fk": {
-          "name": "product_photo_organization_id_organization_id_fk",
-          "tableFrom": "product_photo",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "product_photo_partner_organization_id_organization_id_fk": {
-          "name": "product_photo_partner_organization_id_organization_id_fk",
-          "tableFrom": "product_photo",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "product_photo_listing_id_partner_listing_id_fk": {
-          "name": "product_photo_listing_id_partner_listing_id_fk",
-          "tableFrom": "product_photo",
-          "tableTo": "partner_listing",
-          "columnsFrom": [
-            "listing_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "product_photo_uploaded_by_user_id_fk": {
-          "name": "product_photo_uploaded_by_user_id_fk",
-          "tableFrom": "product_photo",
-          "tableTo": "user",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.product_save_day": {
@@ -7995,6 +7861,91 @@
       },
       "isRLSEnabled": false
     },
+    "public.host_payout_account": {
+      "name": "host_payout_account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_ref": {
+          "name": "recipient_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usable_from": {
+          "name": "usable_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "host_payout_account_organization_id_organization_id_fk": {
+          "name": "host_payout_account_organization_id_organization_id_fk",
+          "tableFrom": "host_payout_account",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "host_payout_account_organization_id_unique": {
+          "name": "host_payout_account_organization_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.invoice": {
       "name": "invoice",
       "schema": "",
@@ -9642,6 +9593,18 @@
           "notNull": true,
           "default": false
         },
+        "gross_pesewas": {
+          "name": "gross_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxes_pesewas": {
+          "name": "taxes_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9731,6 +9694,10 @@
         "payout_item_money_check": {
           "name": "payout_item_money_check",
           "value": "\"payout_item\".\"units\" >= 0 and \"payout_item\".\"unit_net_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" >= 0 and \"payout_item\".\"keeps_percent\" between 0 and 100"
+        },
+        "payout_item_host_check": {
+          "name": "payout_item_host_check",
+          "value": "(\"payout_item\".\"gross_pesewas\" is null) = (\"payout_item\".\"taxes_pesewas\" is null) and (\"payout_item\".\"gross_pesewas\" is null or (\"payout_item\".\"taxes_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" <= \"payout_item\".\"gross_pesewas\" - \"payout_item\".\"taxes_pesewas\"))"
         }
       },
       "isRLSEnabled": false
@@ -14528,9 +14495,9 @@
           "name": "concierge_conversation_outcome_check",
           "value": "\"concierge_conversation\".\"outcome\" in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')"
         },
-        "concierge_conversation_turns_check": {
-          "name": "concierge_conversation_turns_check",
-          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 40"
+        "concierge_conversation_turns_max_check": {
+          "name": "concierge_conversation_turns_max_check",
+          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 50"
         }
       },
       "isRLSEnabled": false

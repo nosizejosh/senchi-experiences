@@ -884,3 +884,28 @@ As the owner of the test host, on a laptop unless a test says otherwise.
 ### Q4. Occasions promise no add-on that isn't sold yet · 3 min · guest
 **Steps:** Open Romantic weekend and read **Can we add something special?**. Open Team day out and read **Can we add our logo?**.
 **Expected:** the first offers a cake or a simple room set-up, the second your company logo on the quote page. Neither mentions a photographer or a banner.
+
+## R. Your business's logo (#751)
+
+Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if there was one.
+
+### R1. Choose a logo · 3 min · backoffice
+**Steps:** As the owner, open **Settings → Organizations**, tap **Choose** under **Logo** and pick the picture. Don't tap **Save changes**. Then reload the page.
+
+**Expected:** "Logo saved". The new logo shows in the Logo row and the side menu (on a phone, open the menu) at once, and is still there after the reload.
+
+### R2. A file that won't do · 3 min · backoffice
+**Steps:** 1. Choose a picture over 1 MB. 2. Rename a text file to end in .png and choose it.
+
+**Expected:** 1: "That logo is over 1 MB. Choose a smaller one." 2: "Choose a JPG, PNG, GIF or WebP picture". The logo from R1 stays both times.
+
+### R3. The invitation shows it · 4 min · backoffice
+**Steps:** As the owner, **Settings → Members**, invite an address you can read. Open the invitation's link in a private window, without signing in.
+
+**Expected:** the logo from R1 shows on the invitation, above the business's name.
+
+### R4. A member can't change it · 3 min · backoffice
+**Steps:** Signed in as the Member (set-up step 1), open **Settings → Organizations**, choose a picture, then reload.
+
+**Expected:** an error message; after the reload the logo from R1 is still there.
+

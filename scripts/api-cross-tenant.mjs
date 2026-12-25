@@ -300,6 +300,12 @@ try {
   r = await b.call('GET', `${base}/payouts/statement?partner=${sPartner}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's partner's statement under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
+  // Where Senchi is paid for its own stops, and what it is paid (#730, D328)
+  r = await b.call('GET', '/api/host/senchi/payouts/account'); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi is paid → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/payouts/account', { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi is paid → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/recipients`, { partnerId: senchi.id, name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(refused(r), `register Senchi's account under host B's address → refused (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts/statement?partner=${senchi.id}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's own statement under host B's address → 404 (got ${r.status})`)
+  check(!(await one(`SELECT 1 AS x FROM host_payout_account WHERE organization_id = $1 AND hint LIKE '%000'`, [senchi.id])), `Senchi's account not taken over`)
   // An affiliate with an earning on Senchi's booking, on an affiliate payout of Senchi's (#533, D228)
   made.affiliateId = (await one(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'XT affiliate') RETURNING id`, [`xt-aff-${suffix}`])).id
   made.affPayoutId = randomUUID()

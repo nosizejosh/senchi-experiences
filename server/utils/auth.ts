@@ -12,7 +12,7 @@ import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
-import { sendStatus } from './outbox'
+import { recipientTag, sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem, escapeText } from './plainText'
@@ -288,7 +288,8 @@ export const createBetterAuth = () => betterAuth({
         targetId = ctx.context.session?.user.id || ctx.context.newSession?.user.id
       } else if (['/sign-in/email', '/sign-up/email', 'forget-password'].includes(ctx.path)) {
         targetType = 'email'
-        targetId = ctx.body.email || ''
+        // A keyed tag, never the address (baseline rule 7): repeats still match, and nobody can be found by it (#729)
+        targetId = ctx.body.email ? recipientTag(String(ctx.body.email)) : ''
       }
       const returned = ctx.context.returned
       if (returned && returned instanceof APIError) {
