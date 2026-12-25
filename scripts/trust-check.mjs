@@ -59,7 +59,7 @@ try {
   dealId = p.partnership_id
   const base = `/api/host/senchi/products/${p.id}`
   // Everything else ready to publish, as Build and Operations would set it
-  await q(`UPDATE product SET rate_in_writing = true, terms_on_file = true, tested_on = $2, net_rate_pesewas = 30000, guest_price_pesewas = 35000, rate_is_estimate = false WHERE id = $1`, [p.id, day(-3)])
+  await q(`UPDATE product SET rate_in_writing = true, terms_on_file = true, tested_on = $2, net_rate_pesewas = 30000, guest_price_pesewas = 35200, rate_is_estimate = false WHERE id = $1`, [p.id, day(-3)])
   // Documents in Senchi's own store, and one in another organisation's
   const [platform] = await q(`SELECT id FROM organization WHERE slug = '82brands'`)
   for (const org of [host.id, host.id, platform.id]) {

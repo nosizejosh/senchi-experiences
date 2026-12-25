@@ -7,7 +7,8 @@
  * /api/admin/rules/:group`. With `host` (a host's slug, #658): that host's
  * own values for a host rule, `/api/host/:slug/rules/:group`, beside the
  * platform's, which it follows until its owner saves its own; **Use the
- * platform's** goes back. Back office only (Nuxt UI).
+ * platform's** goes back. A group 82Brands sets for each host (`platformOnly`,
+ * #730) is read-only to the host. Back office only (Nuxt UI).
  */
 import { ruleClockWords, ruleValueWords, type NumberField, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
 
@@ -15,11 +16,11 @@ const props = defineProps<{ group: string, host?: string }>()
 /** After a save, for a page that shows figures the rules change (Ask Help's cap) */
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-interface Answer { key: string, title: string, inSentence?: string, intro: string, noun: string, applies: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, inSentence?: string, intro: string, noun: string, applies: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, platformOnly?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const url = computed(() => props.host ? `/api/host/${props.host}/rules/${props.group}` : `/api/admin/rules/${props.group}`)
 const { data: current, refresh, error } = await useFetch<Answer>(url, { key: `admin-rules-${props.host ?? 'platform'}-${props.group}` })
 /** A host's page: the platform's values are the "default"; only the owner changes them */
-const defaultWord = computed(() => props.host ? 'Platform\'s' : 'Default')
+const defaultWord = computed(() => props.host ? (current.value?.platformOnly ? 'Every host' : 'Platform\'s') : 'Default')
 const canEdit = computed(() => !props.host || !!current.value?.canEdit)
 const draft = ref<RuleValues>({ ...(current.value?.settings ?? {}) })
 watch(current, (c) => { if (c) draft.value = { ...c.settings } })
@@ -82,8 +83,12 @@ async function usePlatform() {
   <section v-if="current" class="space-y-4 rounded-lg border border-default p-4" :aria-label="current.title" :data-rules="current.key">
     <div class="space-y-1">
       <h2 class="text-base font-semibold text-highlighted">{{ current.title }}</h2>
-      <p class="max-w-3xl text-sm text-muted">{{ current.intro }} Changes need two-step sign-in and a reason.</p>
-      <p v-if="host" class="text-sm" data-rules-own>
+      <p class="max-w-3xl text-sm text-muted">{{ current.intro }}<template v-if="canEdit || !current.platformOnly"> Changes need two-step sign-in and a reason.</template></p>
+      <p v-if="host && current.platformOnly" class="text-sm" data-rules-own>
+        <UBadge :label="current.own ? 'For this host' : 'As for every host'" :color="current.own ? 'primary' : 'neutral'" variant="subtle" />
+        <span class="ml-2 text-muted">{{ canEdit ? (current.own ? 'Set for this host; what every other host has is under each.' : 'This host follows what every host has until you save its own.') : 'Set by 82Brands. Ask us if something looks wrong.' }}</span>
+      </p>
+      <p v-else-if="host" class="text-sm" data-rules-own>
         <UBadge :label="current.own ? 'Your own' : 'The platform\'s'" :color="current.own ? 'primary' : 'neutral'" variant="subtle" />
         <span class="ml-2 text-muted">{{ current.own ? 'These are yours: the platform\'s are shown under each.' : 'You follow the platform\'s until your owner saves your own.' }}<template v-if="!canEdit"> Only the owner can change them.</template></span>
       </p>
@@ -108,7 +113,7 @@ async function usePlatform() {
       <UButton v-if="changes.length" label="Undo changes" color="neutral" variant="ghost" @click="draft = { ...current!.settings }" />
       <span class="text-xs text-muted">{{ changes.length ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} not saved` : 'Nothing changed' }}</span>
     </div>
-    <div class="text-sm">
+    <div v-if="canEdit || !current.platformOnly" class="text-sm">
       <UButton :label="showHistory ? 'Hide history' : `History (${current.history.length})`" color="neutral" variant="link" class="px-0" :aria-expanded="showHistory" @click="showHistory = !showHistory" />
       <template v-if="showHistory">
         <p v-if="!current.history.length" class="mt-2 text-muted">{{ host ? 'No changes yet: these are the platform\'s.' : 'No changes yet: these are the defaults.' }}</p>

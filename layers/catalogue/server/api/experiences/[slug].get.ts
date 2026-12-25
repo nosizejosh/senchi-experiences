@@ -91,6 +91,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    // The host's own product has no partner page to link (#750)
+    ownProduct: hostId === supplierId,
     // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each
     priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
     rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),

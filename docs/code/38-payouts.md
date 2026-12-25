@@ -1,6 +1,6 @@
 # 38 Payouts
 
-Decision D124 (#46). What a host owes each partner, how it is paid, and the partner's monthly statement. The page is Back office → Payouts (`layers/booking/app/pages/admin/[tenant_slug]/payouts.vue`); the manual is `docs/manual/18-payouts.md`.
+Decision D124 (#46). What a host owes each partner, how it is paid, and the partner's monthly statement. The page is Back office → Payouts (`layers/booking/app/components/PayoutsBoard.vue`); the manual is `docs/manual/18-payouts.md`.
 
 ## Data
 
@@ -13,10 +13,37 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | `affiliate_earning.payout_id` | The payout an earning is on; null until a build takes it, or for earnings marked paid by hand. |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
-| `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0088): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split, everywhere. |
+| `payout.split_pesewas` | What the partner already has from checkout for this payout (#67, D290, migration 0088): the sum of its `payout_credit` rows. Left to pay is amount − withheld − split − charge, everywhere. |
 | `payment_split` | A partner's share of one guest payment, one row per payment and stop: `subaccount_ref`, `amount_pesewas` (after withholding), `status` pending, settled, unclear, not_made or returned. RLS: the host's members read. |
 | `payout_credit` | How much of a settled share a payout counted. Worked out again on every build while the payout is owed. |
 | `partner_profile.payout_subaccount_ref`, `payout_hint`, `payout_changed_at`, `payout_usable_from` | Paystack's subaccount, "MTN ••• 567", and when the account was set and can be paid. |
+
+## Hosts' own stops (#730, D328)
+
+What 82Brands pays a host for its own stays and experiences: a `payout` whose `partner_organization_id` is the host itself (`payeeKind: 'host'`).
+
+| Table / column | What |
+| --- | --- |
+| `payout_item.gross_pesewas`, `taxes_pesewas` | Set only on a host's own stop: its price that counts, and the taxes in it, which 82Brands pays. `amount_pesewas` is what is left, less any commission (migrations 0107, 0110). |
+| `host_payout_account` | Where the host is paid: Paystack's recipient code, "MTN ••• 567", when it changed and from when it can be paid. RLS on with no policy: the server's only. |
+
+- **Sums:** `hostStops()` in `layers/booking/shared/utils/hostPay.ts`, pure. **Reading:** `ownStops()` in `layers/booking/server/utils/hostStops.ts` gives what is `owed` and what is `waiting`: `not_paid_up` (the guest hasn't paid it all), `refund_open` (a refund hasn't gone), `on_credit` (the company hasn't paid the cancellation charge) or `not_done` (ordered in the flat, not marked Done).
+- **From when:** `paidHosts()` gives each host the day **Paying hosts** went on without a break, from the settings' history (`hostRulesOverTime()`, `rulesSince()`). A stop over before that day never joins, and cancelling its trip later doesn't change its day: it was paid by hand. A cancelled booking on credit that Finance settled by hand (`cancel_charge_pesewas` null) never joins either.
+- **Money back** after a paid trip cuts every stop in proportion to what is still held of the booking's total.
+- **On a build,** `addHostStops()` locks the host's open payouts, then works out every stop on a host's payout that is owed or failed again. One owed a different amount, or nothing, comes off and joins as it now stands. An emptied payout is hidden and used again.
+- **Before paying,** `lockToPay()` calls `hostBlockedOn()`, which runs `ownStops()` again and refuses on any difference.
+- **Off** unless `NUXT_PAYOUTS_ENABLED` is true and **Paying hosts** (`rules.host-pay`, or `rules.host-pay@<host>`) is on; it is off by default, and `hostPayProblem()` refuses On (409) while payouts are off. The platform organisation is never paid.
+- **Pages:** `<PayoutsBoard>` draws the list on a host's Payouts and, with `own`, in System → Hosts' payouts, where a sys-admin pays a host it is no member of (`GET /api/admin/host-payouts`).
+
+### What 82Brands charges the host (#731, D329)
+
+Nothing until a value is set (`HOST_CHARGE_RULES`, `rules.host-charge`).
+
+- **Commission:** `ownStops()` reads the percent in force when each booking was made (`hostRulesOverTime()`, `commissionAt()`; none in a month that began on a subscription), and `hostStops()` takes it off the price before taxes. Kept on the item: `charge_percent`, `charge_pesewas`; `amount_pesewas` is what is left.
+- **Subscription** (`layers/booking/server/utils/hostCharges.ts`): `chargeSubscriptions()` adds one `host_charge` for the month just over, at what was set as it began (`subscriptionFor()`), unique on host and month. `takeSubscription()` runs after withholding on every build and works out again what an owed payout takes (`host_charge_take`, `payout.charge_pesewas`), the oldest month first, never more than it has.
+- A payout a subscription takes whole has nothing to send: it stays open, can't be marked paid, and the next stops join it.
+- A failed payout keeps what it took when it was sent: taking more could leave it with nothing to send, and new stops never join it.
+- What is sent is always `amount − withheld − split − charge` (`leftToPay()`).
 
 ## Building the list
 
@@ -25,7 +52,7 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 - the `payouts.build` job every Monday at 06:07 Africa/Accra (`layers/booking/server/plugins/payouts.ts`, `missed: 'once'`);
 - `POST /api/host/:slug/payouts/build` (owners, admins, sys-admins).
 
-It takes every partner line (supplier ≠ host) not on a payout yet that is owed:
+It takes every partner line (supplier ≠ host) not on a payout yet that is owed (hosts' own: above):
 
 - **delivered:** the booking is confirmed, balance_due, paid or completed, the line held, accepted or quoted, and its day is yesterday or before;
 - **late cancellation:** the booking was cancelled with `cancel_reason = 'guest'` and had a successful payment, and the line was committed (not asked, or answered with no decline reason) and priced (an unpriced quote stop committed nothing, as D84). The share is `partnerKeeps(partner_terms, days from cancelled_at to the trip day)`; a share of 0 is never listed.
@@ -58,7 +85,8 @@ Off unless payouts are on and System → Payments' `splitAtCheckout` is `on` (`r
 | --- | --- | --- |
 | `GET /api/host/:slug/payouts` | members | the list, stops with no rate, partners, `transfersOn`, `canMarkPaid`, `canTransfer` |
 | `GET /api/host/:slug/payouts/:id` | members | a payout's items |
-| `POST …/payouts/:id/paid` | owners, admins, sys-admins, two-step sign-in | `{ reference, expectPesewas }`: owed or failed → paid, `method` manual |
+| `GET`, `PUT …/payouts/account` | members read; the host's own owners and admins set it, two-step sign-in, payouts on | where the host is paid for its own stops (#730) |
+| `POST …/payouts/:id/paid` | owners, admins, sys-admins, two-step sign-in; a host's own or an affiliate's only a sys-admin | `{ reference, expectPesewas }`: owed or failed → paid, `method` manual |
 | `POST …/payouts/recipients` | sys-admin, two-step sign-in, payouts on | registers mobile money with Paystack; stores only its codes and the last three digits on `partner_profile` |
 | `POST …/payouts/shares/:id` | sys-admin, two-step sign-in | what happened to a share paid at checkout (#67) |
 | `POST …/payouts/:id/send` | sys-admin, two-step sign-in, payouts on | `{ expectPesewas }`: claims owed or failed → sending, then `disburse()` |
@@ -77,5 +105,7 @@ The payout adapter reaches Paystack through `paystackBase()`, like collections: 
 `affiliateStatement()` (D228) lists an affiliate's earnings on the host's bookings with `on_date` in the month, each as one `affiliate` row, with its payout (or none yet) and how it was paid (a pre-#533 hand-marked earning as `manual`); 404 for an affiliate with no earnings at the host. `Statement.payee = 'affiliate'` changes the PDF's heading and notes. `partnerStatement()` lists the items of the host's payouts to that partner whose day falls in the month (404 for a partner the host has no partnership with). `statementCsv()` gives one row per stop in cedis, a formula-looking cell made inert, then totals. `statementLines()` and `textPdf()` (`server/utils/simplePdf.ts`) give an A4 PDF in Courier, written by hand with no library; text is kept to the standard fonts' characters (`pdfText()`).
 
 ## Checks
+
+Hosts' own stops: `tests/unit/booking/host-pay.test.ts`, `host-stops-off.test.ts` (payouts off) and `scripts/host-payout-check.mjs` (smoke step "Paying hosts for their own stays and experiences, and what they are charged"). Run the script with payouts on and with `NUXT_PAYOUTS_ENABLED=false` on the server and the script: CI has only the first.
 
 `tests/unit/booking/split-checkout.test.ts` and `scripts/split-payout-check.mjs` (smoke step "partners paid at checkout") cover shares and payout accounts (#67). `tests/unit/booking/payouts.test.ts` (sums, list week, CSV, PDF structure); `scripts/payout-check.mjs` (smoke step "The payout list, paying partners and their statements", affiliates included); `scripts/tax-check.mjs` (a person's withholding on its payout, counted once); `scripts/api-cross-tenant.mjs` (another host's payouts are 404 or refused); `scripts/rls-cross-tenant.mjs` (`payout`, `payout_item`).

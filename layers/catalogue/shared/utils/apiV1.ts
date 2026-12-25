@@ -13,6 +13,7 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
@@ -80,6 +81,7 @@ interface ExperienceIn {
   description?: string | null
   partnerName: string
   partnerSlug: string
+  ownProduct?: boolean
   guestPricePesewas: number | null
   /** Weekend and peak nights cost more (#209): the price is the lowest */
   priceFrom?: boolean
@@ -121,7 +123,8 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     name: e.name,
     kind: e.kind ?? 'experience',
     description: e.description ?? null,
-    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, `/partners/${e.partnerSlug}`) },
+    // A host's own product has no partner page: its address is the site's (#750)
+    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, e.ownProduct ? '/' : `/partners/${e.partnerSlug}`) },
     guestPricePesewas: e.guestPricePesewas,
     // A stay whose weekend or peak nights cost more (#209, 1.4.0): the price is then the lowest, and nightRates says what each night costs
     priceFrom: !!e.priceFrom,
@@ -138,7 +141,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
-    photos: (e.photos ?? []).map(p => ({ src: p.src, alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
   }
@@ -174,8 +177,8 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
   }
 }
 
-export function v1Partner(p: { slug: string, name: string, partnerType: string | null }, origin: string) {
-  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, `/partners/${p.slug}`) }
+export function v1Partner(p: { slug: string, name: string, partnerType: string | null, noPage?: boolean }, origin: string) {
+  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
 }
 
 /** One day's availability for a product and a group, from the quote engine */

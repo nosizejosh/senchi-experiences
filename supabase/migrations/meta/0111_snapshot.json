@@ -1,6 +1,6 @@
 {
-  "id": "4ed600d7-f24b-4e55-8380-505b3ae366a4",
-  "prevId": "33757071-57e7-4cfe-a2b7-5f1efc9beb74",
+  "id": "0acc86f9-f8f2-4e20-bde0-0b0d9fc87e3c",
+  "prevId": "0ce174bf-1d75-432b-a862-f0202d0febb0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2042,6 +2042,140 @@
       },
       "isRLSEnabled": false
     },
+    "public.product_photo": {
+      "name": "product_photo",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_organization_id": {
+          "name": "partner_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uploaded_by": {
+          "name": "uploaded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "product_photo_listing_idx": {
+          "name": "product_photo_listing_idx",
+          "columns": [
+            {
+              "expression": "listing_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "product_photo_created_idx": {
+          "name": "product_photo_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "product_photo_organization_id_organization_id_fk": {
+          "name": "product_photo_organization_id_organization_id_fk",
+          "tableFrom": "product_photo",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "product_photo_partner_organization_id_organization_id_fk": {
+          "name": "product_photo_partner_organization_id_organization_id_fk",
+          "tableFrom": "product_photo",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "partner_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_photo_listing_id_partner_listing_id_fk": {
+          "name": "product_photo_listing_id_partner_listing_id_fk",
+          "tableFrom": "product_photo",
+          "tableTo": "partner_listing",
+          "columnsFrom": [
+            "listing_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_photo_uploaded_by_user_id_fk": {
+          "name": "product_photo_uploaded_by_user_id_fk",
+          "tableFrom": "product_photo",
+          "tableTo": "user",
+          "columnsFrom": [
+            "uploaded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.product_save_day": {
       "name": "product_save_day",
       "schema": "",
@@ -2196,6 +2330,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "closed_by_organization_id": {
+          "name": "closed_by_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -2241,6 +2381,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "schedule_exception_closed_by_organization_id_organization_id_fk": {
+          "name": "schedule_exception_closed_by_organization_id_organization_id_fk",
+          "tableFrom": "schedule_exception",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "closed_by_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "schedule_exception_product_same_org_fk": {
           "name": "schedule_exception_product_same_org_fk",
           "tableFrom": "schedule_exception",
@@ -2261,6 +2414,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "schedule_exception_closed_by_check": {
+          "name": "schedule_exception_closed_by_check",
+          "value": "\"schedule_exception\".\"closed_by_organization_id\" is null or \"schedule_exception\".\"closed\""
+        },
         "schedule_exception_capacity_check": {
           "name": "schedule_exception_capacity_check",
           "value": "\"schedule_exception\".\"closed\" or (\"schedule_exception\".\"capacity\" is not null and \"schedule_exception\".\"capacity\" >= 0)"
@@ -7861,6 +8018,295 @@
       },
       "isRLSEnabled": false
     },
+    "public.host_charge": {
+      "name": "host_charge",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "host_charge_organization_id_organization_id_fk": {
+          "name": "host_charge_organization_id_organization_id_fk",
+          "tableFrom": "host_charge",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "host_charge_id_org_unique": {
+          "name": "host_charge_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        },
+        "host_charge_month_unique": {
+          "name": "host_charge_month_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "month"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "host_charge_check": {
+          "name": "host_charge_check",
+          "value": "\"host_charge\".\"amount_pesewas\" > 0 and extract(day from \"host_charge\".\"month\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.host_charge_take": {
+      "name": "host_charge_take",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payout_id": {
+          "name": "payout_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host_charge_id": {
+          "name": "host_charge_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "host_charge_take_charge_idx": {
+          "name": "host_charge_take_charge_idx",
+          "columns": [
+            {
+              "expression": "host_charge_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "host_charge_take_organization_id_organization_id_fk": {
+          "name": "host_charge_take_organization_id_organization_id_fk",
+          "tableFrom": "host_charge_take",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "host_charge_take_payout_same_org_fk": {
+          "name": "host_charge_take_payout_same_org_fk",
+          "tableFrom": "host_charge_take",
+          "tableTo": "payout",
+          "columnsFrom": [
+            "payout_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "host_charge_take_charge_same_org_fk": {
+          "name": "host_charge_take_charge_same_org_fk",
+          "tableFrom": "host_charge_take",
+          "tableTo": "host_charge",
+          "columnsFrom": [
+            "host_charge_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "host_charge_take_once_unique": {
+          "name": "host_charge_take_once_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "payout_id",
+            "host_charge_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "host_charge_take_amount_check": {
+          "name": "host_charge_take_amount_check",
+          "value": "\"host_charge_take\".\"amount_pesewas\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.host_payout_account": {
+      "name": "host_payout_account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_ref": {
+          "name": "recipient_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usable_from": {
+          "name": "usable_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "host_payout_account_organization_id_organization_id_fk": {
+          "name": "host_payout_account_organization_id_organization_id_fk",
+          "tableFrom": "host_payout_account",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "host_payout_account_organization_id_unique": {
+          "name": "host_payout_account_organization_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.invoice": {
       "name": "invoice",
       "schema": "",
@@ -9055,6 +9501,13 @@
           "notNull": true,
           "default": 0
         },
+        "charge_pesewas": {
+          "name": "charge_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "method": {
           "name": "method",
           "type": "text",
@@ -9293,6 +9746,10 @@
           "name": "payout_split_check",
           "value": "\"payout\".\"split_pesewas\" >= 0 and \"payout\".\"split_pesewas\" <= \"payout\".\"amount_pesewas\" - \"payout\".\"withheld_pesewas\""
         },
+        "payout_charge_check": {
+          "name": "payout_charge_check",
+          "value": "\"payout\".\"charge_pesewas\" >= 0 and \"payout\".\"charge_pesewas\" <= \"payout\".\"amount_pesewas\" - \"payout\".\"withheld_pesewas\" - \"payout\".\"split_pesewas\""
+        },
         "payout_paid_check": {
           "name": "payout_paid_check",
           "value": "\"payout\".\"status\" <> 'paid' or (\"payout\".\"paid_at\" is not null and \"payout\".\"reference\" is not null)"
@@ -9508,6 +9965,30 @@
           "notNull": true,
           "default": false
         },
+        "gross_pesewas": {
+          "name": "gross_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxes_pesewas": {
+          "name": "taxes_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_percent": {
+          "name": "charge_percent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_pesewas": {
+          "name": "charge_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9597,6 +10078,14 @@
         "payout_item_money_check": {
           "name": "payout_item_money_check",
           "value": "\"payout_item\".\"units\" >= 0 and \"payout_item\".\"unit_net_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" >= 0 and \"payout_item\".\"keeps_percent\" between 0 and 100"
+        },
+        "payout_item_charge_check": {
+          "name": "payout_item_charge_check",
+          "value": "(\"payout_item\".\"charge_percent\" is null) = (\"payout_item\".\"charge_pesewas\" is null) and (\"payout_item\".\"charge_pesewas\" is null or (\"payout_item\".\"gross_pesewas\" is not null and \"payout_item\".\"charge_percent\" between 0 and 100 and \"payout_item\".\"charge_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" = \"payout_item\".\"gross_pesewas\" - \"payout_item\".\"taxes_pesewas\" - \"payout_item\".\"charge_pesewas\"))"
+        },
+        "payout_item_host_check": {
+          "name": "payout_item_host_check",
+          "value": "(\"payout_item\".\"gross_pesewas\" is null) = (\"payout_item\".\"taxes_pesewas\" is null) and (\"payout_item\".\"gross_pesewas\" is null or (\"payout_item\".\"taxes_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" <= \"payout_item\".\"gross_pesewas\" - \"payout_item\".\"taxes_pesewas\"))"
         }
       },
       "isRLSEnabled": false
@@ -14394,9 +14883,9 @@
           "name": "concierge_conversation_outcome_check",
           "value": "\"concierge_conversation\".\"outcome\" in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')"
         },
-        "concierge_conversation_turns_check": {
-          "name": "concierge_conversation_turns_check",
-          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 40"
+        "concierge_conversation_turns_max_check": {
+          "name": "concierge_conversation_turns_max_check",
+          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 50"
         }
       },
       "isRLSEnabled": false

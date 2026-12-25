@@ -464,6 +464,8 @@ export interface ListingDetails {
   days: number[]
   times: string[]
   places: number | null
+  /** Photos in order, the cover first (#744): the partner's own uploads, and on a change those the product already has. Not there on one written before photos: read it as the product's own */
+  photos?: { src: string, alt: string, credit?: string }[]
 }
 
 /**
@@ -517,6 +519,29 @@ export const partnerListing = pgTable('partner_listing', {
   check('partner_listing_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'accepted', 'declined')`)
 ])
 
+/**
+ * A photo a partner uploaded for one of its listings (#744, D324). The
+ * picture is drawn again by the server at four widths and kept in the
+ * private store under this id; `/api/photos/<id>/<width>.webp` serves it, to
+ * guests only while a product on sale shows it. What it shows, its order and
+ * whether it is used are the listing's and the product's, never here: a row
+ * nothing names is destroyed by the nightly job. The partner's members read;
+ * the host's once the listing is sent. Only the server writes.
+ */
+export const productPhoto = pgTable('product_photo', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the listing is for. Restrict: its stored copies must go first */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'set null' }),
+  /** The listing it was added to; null once that is deleted, and then only the nightly job sees it */
+  listingId: uuid('listing_id').references(() => partnerListing.id, { onDelete: 'set null' }),
+  uploadedBy: uuid('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('product_photo_listing_idx').on(t.listingId),
+  index('product_photo_created_idx').on(t.createdAt)
+])
+
 /** Schedule exception: a closed date or changed capacity for one product */
 export const scheduleException = pgTable('schedule_exception', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -529,6 +554,11 @@ export const scheduleException = pgTable('schedule_exception', {
   /** Capacity per slot that day, when not closed */
   capacity: integer('capacity'),
   note: text('note'),
+  /**
+   * The partner that closed the date itself (#745, D325); null when the host set it. The partner opens only
+   * its own again. A day the host had given other places keeps them in `capacity` while closed, and gets them back
+   */
+  closedByOrganizationId: uuid('closed_by_organization_id').references(() => organization.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, t => [
   foreignKey({
@@ -537,6 +567,7 @@ export const scheduleException = pgTable('schedule_exception', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('cascade'),
   uniqueIndex('schedule_exception_product_date_idx').on(t.productId, t.onDate),
+  check('schedule_exception_closed_by_check', sql`${t.closedByOrganizationId} is null or ${t.closed}`),
   check('schedule_exception_capacity_check', sql`${t.closed} or (${t.capacity} is not null and ${t.capacity} >= 0)`)
 ])
 

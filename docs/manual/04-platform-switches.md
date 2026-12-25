@@ -75,6 +75,8 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)), and a host may give one partner its own hours on the partner's page (#677, D280). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+**Partners' days and times** (#745, D325), on the same page: whether partners change the days and start times of what they supply themselves, with the host told (the default), or only the host does. Each host follows it until its owner sets its own. Partners can close a date either way.
+
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
 **Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders.
@@ -102,7 +104,7 @@ A change applies to new amounts and dates: a new company or allowance, a rate ca
 Two more groups of numbers (#659, D272), each defaulting to how it was built, saved with two-step sign-in, a reason and a history like the others:
 
 - **System → Themes → Launch cancellation terms:** what a guest gets back when neither the stop nor the occasion has terms of its own. By default a full refund 14 days or more before, half from 7 to 13 days, nothing closer (D9). Each step's days (1 to 90; 0 to 89) and share (0 to 100%) can change, but never so that a guest gets back more than partners' default terms let us recover, nor more for cancelling later; closer than the second step, nothing comes back. The booking terms, every experience page, its questions and Help say them, so a change is a new version of the terms. A booking keeps the launch terms it was made under.
-- **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when the product is next saved (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
+- **System → Payments → Paystack fees and transfers:** Paystack's fee in Ghana (1.95%, Paystack's published price; 0 to 5%) and the largest payout **Pay now** sends as one transfer (GH₵20,000; GH₵100 to GH₵50,000, Paystack's own limit). **The fee changes guest prices:** it is grossed into each net-rate product's price when that price is next changed, or when you tick **Work the guest price out again** on the product (a commission product's price is the partner's and doesn't move). Margins, rate-card floors and affiliate shares count the fee from the moment it changes, so set it on the day Paystack's own price changes; the monthly totals use each month's own fee.
 
 - **System → Payments → Partner payouts** (#67, D290): whether partners are paid **their share at checkout** (off by default; [18 Partners paid at checkout](18-payouts.md#partners-paid-at-checkout)), and how long an account a partner changed itself waits before it is paid (24 hours; 0 to 168). Both do nothing while `NUXT_PAYOUTS_ENABLED` is `false`. A change applies to checkouts started and accounts changed after it.
 
@@ -112,7 +114,8 @@ Below the split payment's settings, **System → Groups and split payment** has 
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
-| Shared plans | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
+| Shared plans | People who may join one plan | 200 | 10 to 200; people already in stay |
+| | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
 | | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
 | Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
 | | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |

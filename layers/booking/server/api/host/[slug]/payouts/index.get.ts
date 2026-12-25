@@ -4,16 +4,22 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess } from '../../../../../../catalogue/server/utils/hostCatalogue'
 import { usePayoutService } from '../../../../../../payments/server/utils/payouts'
 import { listPayouts, stopsWithoutRate } from '../../../../utils/payoutList'
+import { hostPayoutDetails } from '../../../../utils/payoutDetails'
+import { ownStops, paysOwnStops } from '../../../../utils/hostStops'
+import { accraDate, listWeek } from '../../../../../shared/utils/payouts'
 import { openShares } from '../../../../utils/splitCheckout'
-import { rulesNow } from '~~/server/utils/ruleSettings'
+import { hostRulesOverTime, rulesNow } from '~~/server/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../../../../shared/utils/termsFeesRules'
+import { HOST_CHARGE_RULES } from '../../../../../shared/utils/hostPayRules'
+import { subscriptionOwing } from '../../../../utils/hostCharges'
 import { PARTNER_PAYOUT_RULES } from '../../../../../shared/utils/partnerPayoutRules'
 
 /**
  * GET /api/host/:slug/payouts — the payout list (#46, D124): open and failed
  * payouts first, then the latest paid (partners' and affiliates', D228);
  * stops owed that have no rate; the host's partners and affiliates for
- * statements; and what this person may do. The host's
+ * statements; the host's own stays and experiences, whose payee is the host
+ * (#730, D328); and what this person may do. The host's
  * members, or a sys-admin. Net amounts, no guest details.
  */
 export default defineEventHandler(async (event) => {
@@ -37,12 +43,25 @@ export default defineEventHandler(async (event) => {
     openShares({ hostId: access.org.id })
   ])
   const sysAdmin = isSystemAdmin(access.user.role)
+  const ownOn = await paysOwnStops(getAdminDB(), access.org.id)
   return {
     payouts,
     noRate,
     partners: partners.rows as { id: string, name: string, canTransfer: boolean, hint: string | null, canSplit: boolean, usableFrom: string | null }[],
     /** Paid to partners at checkout and on no payout yet (#67, D290) */
     shares,
+    /** The host's own stops (#730): whether the list pays them, where to, and the ones whose day is over but whose money isn't settled */
+    own: {
+      id: access.org.id,
+      on: ownOn,
+      account: await hostPayoutDetails(access.org.id),
+      /** What 82Brands charges this host now, and months of subscription no payout has covered yet (#731, D329) */
+      charge: await rulesNow(HOST_CHARGE_RULES, access.org.id),
+      /** Whether it was ever set: then bookings and months may carry something else than now */
+      chargeChanged: (await hostRulesOverTime(HOST_CHARGE_RULES, access.org.id)).changes.length > 0,
+      owingPesewas: await subscriptionOwing(getAdminDB(), access.org.id),
+      waiting: ownOn ? (await ownStops(getAdminDB(), access.org.id, listWeek(accraDate()).upTo)).waiting.map(({ bookingCode, label, onDate, why }) => ({ bookingCode, label, onDate, why })) : []
+    },
     affiliates: affiliates.rows as { id: string, name: string, canTransfer: boolean }[],
     transfersOn: usePayoutService().enabled,
     /** Pay now's largest single transfer, System → Payments (#659, D12) */

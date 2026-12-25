@@ -1,36 +1,21 @@
-import { Buffer } from 'node:buffer'
+import type { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
-import sharp from 'sharp'
 import { v7 as uuidv7 } from 'uuid'
 import { user as userTable } from '~~/server/database/schema'
 import { useServerAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { orgFileStorage } from './orgFiles'
-import { sniffFileType } from '../../shared/utils/orgFiles'
+import { redrawPhoto } from './photoUpload'
 import { STAFF_PHOTO_EDGE, STAFF_PHOTO_WORDS, staffPhotoAddress, staffPhotoKey } from '../../shared/utils/staffPhoto'
 
 /**
  * Staff profile photos (#501, D296): only a picture we drew ourselves is ever
- * kept or served. The bytes say what was sent (never its name or the
- * browser's type; SVG isn't taken), then it is decoded, turned upright,
- * cropped to a small square and written again as WebP, which leaves behind
- * anything hidden in the file, the place it was taken included.
+ * kept or served, a small square of what was sent (`redrawPhoto()`).
  */
-export async function drawStaffPhoto(bytes: Uint8Array): Promise<Buffer> {
-  const type = sniffFileType(bytes)
-  if (!type || !type.startsWith('image/')) throw createError({ statusCode: 415, statusMessage: STAFF_PHOTO_WORDS.type })
-  try {
-    // A small file can unpack to a huge picture: past 50 megapixels it is refused before it is decoded
-    return await sharp(Buffer.from(bytes), { limitInputPixels: 50_000_000, failOn: 'error' })
-      .rotate()
-      .resize(STAFF_PHOTO_EDGE, STAFF_PHOTO_EDGE, { fit: 'cover' })
-      .webp({ quality: 82 })
-      .toBuffer()
-  }
-  catch {
-    throw createError({ statusCode: 422, statusMessage: STAFF_PHOTO_WORDS.broken })
-  }
-}
+export const drawStaffPhoto = (bytes: Uint8Array): Promise<Buffer> => redrawPhoto(bytes, STAFF_PHOTO_WORDS, p => p
+  .resize(STAFF_PHOTO_EDGE, STAFF_PHOTO_EDGE, { fit: 'cover' })
+  .webp({ quality: 82 })
+  .toBuffer())
 
 /**
  * Puts a new photo in place of the old one (or none), then deletes the old

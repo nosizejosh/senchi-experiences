@@ -45,7 +45,7 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 ## Your experiences
 
-Write an experience of your own, or change one you supply, under **Your experiences** in the menu: see [34 Writing and changing your experiences](34-your-experiences.md).
+Write an experience of your own, or change one you supply, under **Your experiences** in the menu. Change its days and times or close dates there too: see [34 Writing and changing your experiences](34-your-experiences.md).
 
 ## Your trips
 

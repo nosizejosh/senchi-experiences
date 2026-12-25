@@ -13,6 +13,7 @@ const props = defineProps<{
     excluded: string[]
     partnerName: string
     partnerSlug: string
+    ownProduct: boolean
     partnerType: string | null
     trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null } | null
     /** From guests who went (#742); null until enough have rated it */
@@ -82,7 +83,7 @@ const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.saf
     <section class="mt-8 rounded-ds-xl bg-ds-surface-muted p-4 sm:p-5" aria-labelledby="who-h">
       <h2 id="who-h" class="font-heading text-lg">Who runs this</h2>
       <p class="mt-1">
-        <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="font-semibold underline underline-offset-2">{{ e.partnerName }}</NuxtLink><template v-if="e.partnerType && e.partnerType !== 'other'">, {{ PARTNER_TYPE_LABEL[e.partnerType]?.toLowerCase() }}</template>
+        <span v-if="e.ownProduct" class="font-semibold">{{ e.partnerName }}</span><NuxtLink v-else :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="font-semibold underline underline-offset-2">{{ e.partnerName }}</NuxtLink><template v-if="e.partnerType && e.partnerType !== 'other'">, {{ PARTNER_TYPE_LABEL[e.partnerType]?.toLowerCase() }}</template>
       </p>
       <ul v-if="trustLines.length" class="mt-3 space-y-2 text-sm">
         <li v-for="l in trustLines" :key="l.text" class="flex items-start gap-2" :class="l.warn ? 'font-semibold text-ds-danger' : ''">

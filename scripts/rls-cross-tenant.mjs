@@ -225,6 +225,9 @@ try {
   // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
   for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
 
+  // Where each host is paid (#730, D328)
+  for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
+
   // In-stay ordering (#66, D309 to D311): a card, an order, its item and a tap each; host_push is the server's only
   for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
     const [unit, order, item] = [id(), id(), id()]
@@ -248,6 +251,14 @@ try {
     const share = id()
     await client.query(`INSERT INTO payment_split (id, organization_id, payment_id, booking_line_id, partner_organization_id, subaccount_ref, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, 'ACCT_RLS', 100, 'settled')`, [share, org, pay, lineOf[pid], P])
     await client.query(`INSERT INTO payout_credit (id, organization_id, payout_id, payment_split_id, amount_pesewas) VALUES ($1, $2, $3, $4, 100)`, [id(), org, po, share])
+  }
+
+  // A month's subscription each host owes, taken off a payout (#731, D329)
+  for (const org of [A, B]) {
+    const charge = id()
+    await client.query(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES ($1, $2, '2027-01-01', 1000)`, [charge, org])
+    const { rows: [po] } = await client.query(`SELECT id FROM payout WHERE organization_id = $1 LIMIT 1`, [org])
+    await client.query(`INSERT INTO host_charge_take (id, organization_id, payout_id, host_charge_id, amount_pesewas) VALUES ($1, $2, $3, $4, 1000)`, [id(), org, po.id, charge])
   }
 
   // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
@@ -282,7 +293,12 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
-  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [id(), A, P, partnershipAP, status])
+  // …and the photos uploaded to each (#744, D324): the same
+  for (const status of ['draft', 'submitted']) {
+    const listing = id()
+    await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [listing, A, P, partnershipAP, status])
+    await client.query(`INSERT INTO product_photo (id, organization_id, partner_organization_id, listing_id) VALUES ($1, $2, $3, $4)`, [id(), A, P, listing])
+  }
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -295,6 +311,7 @@ try {
   const expected = [
     ['org_application', 1, 1, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
+    ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],
@@ -339,6 +356,10 @@ try {
     ['payout_item', 1, 1, 0, 0],
     ['payment_split', 1, 1, 0, 0],
     ['payout_credit', 1, 1, 0, 0],
+    // Where a host is paid holds Paystack's code: the server's only (#730)
+    ['host_payout_account', 0, 0, 0, 0],
+    ['host_charge', 1, 1, 0, 0],
+    ['host_charge_take', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
