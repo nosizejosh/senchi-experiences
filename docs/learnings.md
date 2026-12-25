@@ -314,3 +314,9 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 |---|---|---|---|
 | On 25 Dec the Stays door's calendar would not let Josh pick 25 Dec, while the server accepted it | "Tomorrow, partners need notice" was written into `stayDates.ts`, `StaysHome.vue`, `StayBooking.vue` and `whenTiles()`, and nowhere on the server; partners' notice is each product's own notice hours, so the day's floor protected no one | The first day people can book from is a setting (D350), read by the pages and enforced by the five server floors; `flow-check` asserts the field's `min` and today's cell | Josh on his phone. `flow-check`'s old line only checked that some day was greyed out, which passes with any floor: a check must name the day |
 | Picking the 26th, the day the door already showed, left the chip at "Pick a date" | The date field held the weekend's Saturday, so choosing it fired no change event | The field is empty until a day is picked | Josh; `flow-check` now asserts the field is empty before a pick |
+
+## A promise in the guest's words that no code kept (25 Dec 2026, #865)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The planner said "I'll pass it to your host when you book" about what a guest would like, and the host never saw it | The wishes were kept on the phone and never put in the booking request; each half was tested, the promise wasn't | They go with the booking and are kept as a note for the host's staff (D354) | Building the cot, which needed the same way through; `back-office-check` books with wishes and reads the note back |
