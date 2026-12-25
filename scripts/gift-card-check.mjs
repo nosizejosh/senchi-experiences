@@ -126,6 +126,8 @@ async function happened(b) {
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
 }
+/** Every payment of a booking refunded in full, with Paystack still working on it; the refunds' ids */
+const onItsWay = async code => (await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.id, p.amount_pesewas, 'admin', 'pending' FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success' RETURNING id`, [code])).rows.map(x => x.id)
 /** Runs the hourly code job now and waits for it */
 async function runCodeJobs() {
   const id = await boss.send('codes.hourly', {})
@@ -386,6 +388,11 @@ try {
   await runCodeJobs()
   check(!(await bookingRow(friend.code)).referral_settled_at, 'no reward before the friend\'s trip')
   await happened(friend)
+  // All of it on its way back (#791, D342): nothing yet, and not settled either, since that refund may fail
+  const friendBack = await onItsWay(friend.code)
+  await runCodeJobs()
+  check(!(await bookingRow(friend.code)).referral_settled_at && (await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 0, 'the trip done but its money on its way back: no reward, and it waits')
+  await db.query(`UPDATE payment_refund SET status = 'failed' WHERE id = ANY($1)`, [friendBack])
   await runCodeJobs()
   const reward = (await db.query(`SELECT * FROM gift_card WHERE referral_code = $1 AND source = 'referral'`, [ref])).rows
   for (const c of reward) cardIds.add(c.id)
@@ -427,6 +434,13 @@ try {
   check(r.status === 201 && row.affiliate_id === affiliateId && row.medium === 'affiliate' && row.code_terms?.shareValue === 1000 && row.total_pesewas === 45000, `the booking is theirs, with the terms copied (${row.medium} ${JSON.stringify(row.code_terms)})`)
   await payInFull(linked)
   await happened(linked)
+  // Its money on its way back (#791, D342): nothing earned until Paystack says how that ends. This one fails, so it earns below
+  const linkedBack = await onItsWay(linked.code)
+  await runCodeJobs()
+  check((await db.query(`SELECT count(*)::int AS n FROM affiliate_earning WHERE booking_id = $1`, [row.id])).rows[0].n === 0, 'the trip done but its money on its way back: nothing earned yet')
+  await db.query(`UPDATE payment_refund SET status = 'failed' WHERE id = ANY($1)`, [linkedBack])
+  // A second payment held to be sent back isn't kept money either (D268): Paystack's fee below is on GH₵450, not GH₵550
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id, paid_at, refund_held_at) SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'balance', 9, $2, 10000, 'success', $3, now(), now() FROM payment WHERE booking_id = $1 LIMIT 1`, [row.id, `${linked.code}-9`, paystack.state.nextId++])
   await runCodeJobs()
   const earned = (await db.query(`SELECT * FROM affiliate_earning WHERE booking_id = $1`, [row.id])).rows[0]
   // Kept: 2 × 50.00 = 100.00, less 50.00 off, less 1.95% of 450.00 (8.78) = 41.22; 10% = 4.12
