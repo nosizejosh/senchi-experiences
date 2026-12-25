@@ -10,9 +10,9 @@ import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQu
 import type { Ride } from '../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
-import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
+import { addDaysIso, isIsoDate, minNightsOn } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
-import { allocate, type HoldNeed } from '../../shared/utils/holds'
+import { allocate, holdNeeds, type HoldNeed } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
@@ -78,7 +78,17 @@ export async function planMove(organizationId: string, code: string, input: { da
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
     plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
     // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
-    const shut = plan.quote.lines.filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night')).map(l => l.label)
+    // So too for a stay whose price is kept: the quote counts the rooms needed now, but it moves with those it was sold with (#809, D348)
+    const counts = new Map(countChanges(lines, plan).map(c => [c.key, c]))
+    const { quote, stops } = plan
+    // The quote says `full` before it looks at the fewest nights, which hold whatever the price
+    const longEnough = (l: { product: string, date: string, day: number }) => {
+      const stop = stops.find(s => s.product === l.product)
+      return !stop || quote.nights - l.day >= minNightsOn(stop, l.date).nights
+    }
+    const shut = quote.lines
+      .filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night' && !(keepPrice && counts.has(lineKey(l.product, l.arrival)) && longEnough(l))))
+      .map(l => l.availability === 'full' ? needsNow(l.label, counts.get(lineKey(l.product, l.arrival))) : l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
   const [payments, refunds] = await Promise.all([
@@ -118,6 +128,8 @@ export async function planMove(organizationId: string, code: string, input: { da
       /** Staff must confirm the partners agreed the new day */
       needsPartners: booked && partners,
       stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) })),
+      /** Stops that now need another number of cars, groups or rooms (#809, D348): booked and priced with the new day's, or left as sold when the price is kept */
+      counts: plan ? countChanges(lines, plan).map(({ label, from, to }) => ({ label, from, to })) : [],
       /** Flights on it (#540, #644): they keep their number and time, so staff check each is right for the new day */
       flights: lines.filter(l => l.arrival).map(l => arrivalWords(l.arrival!))
     }
@@ -127,9 +139,9 @@ export async function planMove(organizationId: string, code: string, input: { da
 /**
  * Moves a booking to another day (#377, D145), under a lock on the booking:
  * every stop keeps its day of the trip; prices follow `planMove()`; a booked
- * day's places move from the old slots to the new ones in one go (or the
- * move is refused and nothing changes); the booking keeps its terms
- * snapshot, and its balance date follows the new day. Money already paid
+ * day's places move from the old slots to the new ones in one go, as many as
+ * the new day is priced for (#809, D348), or the move is refused and nothing
+ * changes; the booking keeps its terms snapshot, and its balance date follows the new day. Money already paid
  * stays; nothing is charged or refunded here. Audited as
  * `booking.date_changed` with the reason.
  */
@@ -154,16 +166,17 @@ export async function moveBooking(organizationId: string, code: string, input: M
     const m = bookingMoney(pays, refs)
     if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
-    if (plan) await movePlaces(tx, b!.id, lines, plan, delta)
+    if (plan) await movePlaces(tx, b!.id, lines, plan, delta, preview.priceKept)
     const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [lineKey(l.product, l.arrival), l])) : null
     const arrivalNo = arrivalIndexes(lines)
+    const twice = onTwoLines(lines)
     for (const l of lines) {
       const p = priced?.get(lineKey(l.productSlug, arrivalNo.get(l.id)))
       await tx.update(bookingLine).set({
         onDate: addDaysIso(input.date, l.day),
         // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
         moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, weather: null, weatherTold: null, weatherKeptAt: null,
-        ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null } : {})
+        ...(p ? { units: p.units, ...(twice.has(l.productSlug) ? {} : { unitLabel: p.unitLabel || null }), unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null } : {})
       }).where(eq(bookingLine.id, l.id))
     }
     await tx.update(booking).set({
@@ -193,12 +206,15 @@ export async function moveBooking(organizationId: string, code: string, input: M
 
 /**
  * Moves a booked day's places (#377, D145): each line's converted holds are
- * released from the old slots and the same quantity is booked on the slots
- * `delta` days later, at the same departure where the new day has it, else
- * the first with room. Slots are made from the stops' schedules if missing
- * and locked in id order, like submit. If any stop doesn't fit, nothing moves.
+ * released from the old slots and booked on the slots `delta` days later, at
+ * the same departure (refused where the new day doesn't run it). As many as
+ * the new day's quote counts, since that is what is priced (a car may take
+ * fewer people than when it was booked, #809, D348); a kept price keeps the
+ * number it was sold with. Slots are made from the stops' schedules if
+ * missing and locked in id order, like submit. If any stop doesn't fit,
+ * nothing moves.
  */
-async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof bookingLine.$inferSelect>, plan: PlannedDay, delta: number) {
+async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof bookingLine.$inferSelect>, plan: PlannedDay, delta: number, priceKept: boolean) {
   const old = (await tx.execute(sql`
     select h.id, h.booking_line_id, h.slot_id, h.quantity, s.product_id, s.on_date::text as on_date, s.start_time, h.organization_id
     from hold h join slot s on s.id = h.slot_id
@@ -206,6 +222,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
     order by s.on_date, s.start_time`)).rows as Array<{ id: string, booking_line_id: string, slot_id: string, quantity: number, product_id: string, on_date: string, start_time: string, organization_id: string }>
   if (!old.length) return
   const lineIndex = new Map(lines.map((l, i) => [l.id, i]))
+  const count = priceKept ? null : placesPlanned(plan)
+  const arrivalNo = arrivalIndexes(lines)
   const needs: HoldNeed[] = []
   const productIds = new Map<string, string>()
   for (const l of lines) {
@@ -213,7 +231,7 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
     if (!mine.length) continue
     productIds.set(l.productSlug, mine[0]!.product_id)
     const sameTime = mine.every(h => h.start_time === mine[0]!.start_time)
-    needs.push({ line: lineIndex.get(l.id)!, product: l.productSlug, dates: mine.map(h => addDaysIso(h.on_date, delta)), startTime: sameTime ? mine[0]!.start_time : null, quantity: mine[0]!.quantity })
+    needs.push({ line: lineIndex.get(l.id)!, product: l.productSlug, dates: mine.map(h => addDaysIso(h.on_date, delta)), startTime: sameTime ? mine[0]!.start_time : null, quantity: count?.get(lineKey(l.productSlug, arrivalNo.get(l.id))) ?? mine[0]!.quantity })
   }
   // The new days' slots, made from each stop's schedule where the nightly job hasn't yet
   for (const need of needs) {
@@ -237,7 +255,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const sorted = [...dates].sort()
   const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
-    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => l.label)
+    const counts = new Map(priceKept ? [] : countChanges(lines, plan).map(c => [c.key, c]))
+    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.get(lineKey(l.productSlug, arrivalNo.get(l.id)))))
     throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })
   }
   for (const h of old) {
@@ -267,6 +286,35 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
     seen.set(l.productSlug, n + 1)
   }
   return out
+}
+
+/** How many places each stop of the new day takes, counted as a new booking's are (`holdNeeds()`), by `lineKey()` */
+function placesPlanned(plan: PlannedDay): Map<string, number> {
+  const scheduled = new Set(plan.stops.filter(s => s.rules.length).map(s => s.product))
+  return new Map(holdNeeds(plan.quote, plan.stops, scheduled).map((n) => {
+    const l = plan.quote.lines[n.line]!
+    return [lineKey(l.product, l.arrival), n.quantity]
+  }))
+}
+
+/** Products on two lines that aren't flights: a stay with one more night after a weather change (D261), which the plan has as one stop */
+function onTwoLines(lines: LineRow[]): Set<string> {
+  const flat = lines.filter(l => !l.arrival).map(l => l.productSlug)
+  return new Set(flat.filter((p, i) => flat.indexOf(p) !== i))
+}
+
+const needsNow = (label: string, c?: { from: string, to: string }) => c ? `${label}, which now needs ${c.to} (${c.from} booked)` : label
+
+/** The stops whose number of cars, groups, rooms or people isn't what was booked, in words: "1 car" → "2 cars" */
+function countChanges(lines: LineRow[], plan: PlannedDay) {
+  const twice = onTwoLines(lines)
+  const planned = new Map(plan.quote.lines.map(l => [lineKey(l.product, l.arrival), l]))
+  const arrivalNo = arrivalIndexes(lines)
+  return lines.flatMap((l) => {
+    const key = lineKey(l.productSlug, arrivalNo.get(l.id))
+    const p = twice.has(l.productSlug) ? undefined : planned.get(key)
+    return l.units != null && p?.units != null && p.units !== l.units ? [{ key, label: l.label, from: l.unitLabel || String(l.units), to: p.unitLabel || String(p.units) }] : []
+  })
 }
 
 /** The cars its flights home were booked with (#644), in the order of `stopsOfLines()` */
