@@ -4,7 +4,8 @@ name: Migration guard
 # request may only add: new tables, new columns, new constraints and
 # policies. Dropping (a constraint too, D173), renaming or retyping breaks the code still running
 # (CLAUDE.md rule 6). For a deliberate exception, Josh adds the label
-# `destructive-migration-approved` after a plan for the data is agreed.
+# `destructive-migration-approved` after a plan for the data is agreed. It also
+# fails a new journal entry whose `when` isn't later than the base branch's (#770, D345).
 
 on:
   pull_request:
@@ -24,6 +25,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: A new journal entry must be later than every entry on the base branch (#770, D345)
+        # drizzle runs only migrations whose `when` is later than the last one a database ran, so one
+        # merged after a later-made one is skipped on staging and production with no error. CI migrates
+        # an empty database, where every one runs. Compared with the base branch as it is now
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA"
 
       - name: Refuse destructive statements in new or changed migrations
         env:
