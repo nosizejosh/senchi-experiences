@@ -13,6 +13,7 @@ const LABELS: Record<string, string> = {
   'planner': 'Planner',
   'bookings': 'Bookings',
   'ai-traffic': 'AI and agents',
+  'host-payouts': 'Hosts\' payouts',
   'gift-cards': 'Gift cards and codes',
   'taxes': 'Taxes',
   'users': 'Users',

@@ -48,6 +48,10 @@ The text is `askNotice()`: stop, day, time, units, what they're paid, the deadli
 
 `layers/booking/app/components/PartnerHome.vue` (Home and To answer), `layers/booking/app/pages/admin/[tenant_slug]/partner/{index,trips,money}.vue`. The dashboard's Home shows `PartnerHome` for a partner-only organisation. The menu (`layers/shell/app/layouts/admin.vue`) shows Trips and Your money for a partner, plus To answer when the organisation is a host too; pages under `/admin/<org>/partner` are in partner mode either way. Home refetches every minute and the countdown moves every 30 seconds; once an ask's time is up its buttons go.
 
+## Its listings, photos, days and closed dates
+
+In the catalogue layer: listings (#138, D292), photos ([10 Files](10-file-management.md), D324), days and closed dates ([23 Catalogue admin](23-catalogue-admin.md), D325).
+
 ## Checks
 
 `tests/unit/booking/partner-portal.test.ts` (states, amounts, the deadline in words, the reasons against the migration, the notice and its SMS length); `scripts/partner-portal-check.mjs` (smoke step "partner logins": signed out, a member, the ask and what it hides, the notice once and held, yes, no with its reason and confirm, before payment and cancelled unpaid, after the deadline, the same stop on two days, Trips, Your money, statements, a partner that is also an affiliate (#610), the pages); `scripts/api-cross-tenant.mjs` (another organisation's partner pages are 403; a partner answering another partner's stop is 404).

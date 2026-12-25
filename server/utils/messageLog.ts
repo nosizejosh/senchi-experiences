@@ -5,6 +5,7 @@ import { getAdminDB } from './db-admin'
 import { logAuditEvent } from './auditLogger'
 import { safeSubject } from './outbox'
 import { gsmText, sendSms } from './sms'
+import { attentionPhones } from './attentionPhones'
 import { contactHash, sendWhatsApp, whatsappAddress, whatsappOn, type WhatsAppTemplate } from './whatsapp'
 
 /**
@@ -14,9 +15,10 @@ import { contactHash, sendWhatsApp, whatsappAddress, whatsappOn, type WhatsAppTe
  * covers it, once. docs/code/58-whatsapp.md
  */
 export interface LogTarget {
-  bookingId: string
+  /** Null, with `audience` null and an empty `code`, for a message about no booking (#715) */
+  bookingId: string | null
   code: string
-  audience: 'guest' | 'partner'
+  audience: 'guest' | 'partner' | null
   kind: string
   /** Unique for the kind: what the message is about */
   subject: string
@@ -24,6 +26,9 @@ export interface LogTarget {
 }
 
 export type WhatsAppOutcome = 'sent' | 'unclear' | 'held' | 'sending' | 'no_address' | 'not_configured' | 'failed' | 'skipped'
+
+/** Meta's code for someone who turned off our marketing in WhatsApp itself: as a STOP, so nothing goes in its place (#715) */
+const OPTED_OUT = 131050
 
 /** Left `sending` this long, a send crashed; an unclear one with no word from Meta gets its text */
 const STUCK_MS = 10 * 60_000
@@ -39,8 +44,9 @@ export async function claimLog (t: LogTarget, channel: 'whatsapp' | 'sms' | 'ema
   const db = getAdminDB()
   const id = (await db.execute(sql`
     insert into message_log (id, organization_id, booking_id, line_id, audience, kind, subject, channel, template, to_hash, cover_text)
-    select gen_random_uuid(), b.organization_id, b.id, ${t.lineId ?? null}::uuid, ${t.audience}, ${t.kind}, ${t.subject}, ${channel}, ${extra.template ?? null}, ${extra.toHash ?? null}, ${extra.coverText ?? null}
-    from booking b where b.id = ${t.bookingId}::uuid
+    select gen_random_uuid(), coalesce(b.organization_id, p.id), b.id, ${t.lineId ?? null}::uuid, ${t.audience}, ${t.kind}, ${t.subject}, ${channel}, ${extra.template ?? null}, ${extra.toHash ?? null}, ${extra.coverText ?? null}
+    from (select id from organization where is_platform order by created_at limit 1) p left join booking b on b.id = ${t.bookingId}::uuid
+    where b.id is not null or ${t.bookingId}::uuid is null
     on conflict (kind, subject, channel) do nothing returning id`)).rows[0]?.id as string | undefined
   if (id) return { claimed: id }
   // Email and SMS rows are taken again as the receipts' are (D148); WhatsApp's only while nothing covered it
@@ -63,12 +69,15 @@ export async function auditMessage (t: LogTarget, channel: string, outcome: stri
   await logAuditEvent({
     category: 'messages',
     action: t.kind,
-    targetType: 'booking',
-    targetId: t.bookingId,
+    targetType: t.bookingId ? 'booking' : 'message',
+    targetId: t.bookingId ?? t.subject,
     status: outcome === 'sent' || outcome === 'unclear' ? 'success' : outcome === 'held' ? 'held' : outcome === 'sending' ? 'pending' : 'failure',
-    details: JSON.stringify({ code: t.code, channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) })
+    details: JSON.stringify({ ...(t.code ? { code: t.code } : {}), channel, outcome, ...(t.audience === 'partner' ? { to: 'partner' } : {}), ...(error ? { error: safeSubject(error) } : {}) })
   })
 }
+
+/** A message's name in the outbox log and the job log: never who it is for */
+const nameOf = (t: { kind: string, code: string | null }) => t.code ? `${t.kind} for ${t.code}` : t.kind
 
 /**
  * One message by WhatsApp: off, no template or a STOP is `skipped`, so the
@@ -81,7 +90,7 @@ export async function sendTemplate (t: LogTarget, phone: string, template: Whats
   const claim = await claimLog(t, 'whatsapp', { template: template.name, toHash: contactHash(phone), coverText })
   // Already covered by a text (at once, or when Meta said it wasn't delivered): they have it, so a job run again adds nothing
   if (claim.claimed === null) return claim.covered ? { outcome: 'sent', retry: false } : { outcome: outcomeOf(claim.status), retry: claim.retry }
-  const r = await sendWhatsApp(phone, template, `${t.kind} for ${t.code}`, { ref: claim.claimed })
+  const r = await sendWhatsApp(phone, template, nameOf(t), { ref: claim.claimed })
   const went = r.status === 'sent' || r.status === 'unclear'
   // A notice can arrive before this line runs: its word (delivered, failed) is never put back to sent
   await getAdminDB().execute(sql`
@@ -91,6 +100,7 @@ export async function sendTemplate (t: LogTarget, phone: string, template: Whats
       retry = ${!!r.retry}, cover_text = ${went ? sql`cover_text` : sql`null`}, sent_at = ${went ? sql`now()` : sql`null`}, updated_at = now()
     where id = ${claim.claimed}::uuid`)
   await auditMessage(t, 'whatsapp', r.status, r.error)
+  if (r.code === OPTED_OUT) return { outcome: 'held', retry: false, error: r.error }
   return { outcome: r.status, retry: !!r.retry, error: r.error }
 }
 
@@ -99,14 +109,51 @@ export async function markCovered (t: LogTarget, cover: string | null) {
   await getAdminDB().update(messageLog).set({ cover, ...(cover && cover !== 'sending' ? { coverText: null } : {}) }).where(and(eq(messageLog.kind, t.kind), eq(messageLog.subject, t.subject), eq(messageLog.channel, 'whatsapp')))
 }
 
-/** Where a message that wasn't delivered goes now: the guest's number on the booking or their own share, or the partner's business number */
-async function numberFor (row: { bookingId: string, lineId: string | null, audience: string, toHash: string | null }): Promise<string | null> {
+/**
+ * One message to a phone: WhatsApp when it is on, else (or refused) a text,
+ * each once however often a job runs, both in this ledger. `channel` is the
+ * one it went by, or last tried.
+ */
+export async function sendToPhone (t: LogTarget, phone: string | null, template: WhatsAppTemplate, text: string): Promise<{ channel: 'whatsapp' | 'sms', outcome: WhatsAppOutcome }> {
+  const words = gsmText(text)
+  let refused = false
+  if (phone) {
+    const w = await sendTemplate(t, phone, template, words)
+    if (['sent', 'unclear', 'held', 'sending'].includes(w.outcome)) return { channel: 'whatsapp', outcome: w.outcome }
+    refused = w.outcome === 'failed'
+  }
+  const c = await claimLog(t, 'sms')
+  if (c.claimed === null) return { channel: 'sms', outcome: outcomeOf(c.status) }
+  // Marked before the text goes, as notifyGuest() does: WhatsApp isn't tried again once a text covers it
+  if (refused) await markCovered(t, 'sending')
+  const sms = phone ? await sendSms(phone, words, nameOf(t)) : { status: 'no_address' as const, error: 'No number' }
+  const went = sms.status === 'sent' || sms.status === 'unclear'
+  await getAdminDB().update(messageLog).set({ status: sms.status, error: sms.error ?? null, sentAt: went ? new Date() : null }).where(eq(messageLog.id, c.claimed))
+  if (refused) await markCovered(t, sms.status === 'failed' || sms.status === 'not_configured' ? null : sms.status)
+  await auditMessage(t, 'sms', sms.status, sms.error)
+  return { channel: 'sms', outcome: sms.status }
+}
+
+/**
+ * Where a message that wasn't delivered goes now: the guest's number on the
+ * booking or their own share; a partner's business number, for its stop or a
+ * change it was asked for; for one about no booking, the sign-up's number
+ * unless forgotten since, or the team's.
+ */
+async function numberFor (row: { bookingId: string | null, lineId: string | null, audience: string | null, toHash: string | null, kind: string, subject: string }): Promise<string | null> {
   const db = getAdminDB()
-  const found = row.audience === 'partner'
-    ? (await db.execute(sql`select p.whatsapp_contact as phone from booking_line l join partner_profile p on p.organization_id = l.supplier_organization_id where l.id = ${row.lineId}::uuid`)).rows
-    : (await db.execute(sql`select contact_phone as phone from booking where id = ${row.bookingId}::uuid union select phone from booking_payer where booking_id = ${row.bookingId}::uuid`)).rows
+  const id = /^[0-9a-f-]{36}/.exec(row.subject)?.[0] ?? null
+  const found: Array<string | null> = row.kind === 'team_alert'
+    ? attentionPhones()
+    : ((row.kind === 'occasion_open'
+        ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
+        : row.audience === 'partner'
+          ? await db.execute(sql`select p.whatsapp_contact as phone from partner_profile p where p.organization_id in (
+              select supplier_organization_id from booking_line where id = ${row.lineId}::uuid
+              union select (s->>'organizationId')::uuid from weather_change c, jsonb_array_elements(c.suppliers) s where c.booking_id = ${row.bookingId}::uuid)`)
+          : await db.execute(sql`select contact_phone as phone from booking where id = ${row.bookingId}::uuid union select phone from booking_payer where booking_id = ${row.bookingId}::uuid`)).rows as Array<{ phone: string | null }>).map(r => r.phone)
   // Only the number it was sent to: a contact changed or forgotten since gets nothing
-  return (found as Array<{ phone: string | null }>).map(r => r.phone).find(p => p && contactHash(p) === row.toHash) ?? null
+  return found.find(p => p && contactHash(p) === row.toHash) ?? null
 }
 
 /**
@@ -120,21 +167,23 @@ export async function coverBySms (logId: string): Promise<string> {
     update message_log m set cover = 'sending', updated_at = now()
     where m.id = ${logId}::uuid and m.cover_text is not null and (m.cover is null or m.cover = 'failed')
     returning m.booking_id, m.line_id, m.audience, m.to_hash, m.kind, m.subject, m.cover_text as text,
-      (select code from booking b where b.id = m.booking_id) as code`)).rows[0] as { booking_id: string, line_id: string | null, audience: 'guest' | 'partner', to_hash: string | null, kind: string, subject: string, text: string, code: string } | undefined
+      (select code from booking b where b.id = m.booking_id) as code`)).rows[0] as { booking_id: string | null, line_id: string | null, audience: 'guest' | 'partner' | null, to_hash: string | null, kind: string, subject: string, text: string, code: string | null } | undefined
   if (!row) return 'nothing to cover'
   let phone: string | null
   try {
-    phone = await numberFor({ bookingId: row.booking_id, lineId: row.line_id, audience: row.audience, toHash: row.to_hash })
+    phone = await numberFor({ bookingId: row.booking_id, lineId: row.line_id, audience: row.audience, toHash: row.to_hash, kind: row.kind, subject: row.subject })
   }
   catch (err) {
     // Nothing has gone: the sweep takes it again
     await db.update(messageLog).set({ cover: 'failed' }).where(eq(messageLog.id, logId))
     throw err
   }
-  const r = phone ? await sendSms(phone, gsmText(row.text), `${row.kind} for ${row.code}`) : { status: 'no_address' as const, error: 'The number changed or was removed' }
+  // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
+  if (phone && row.kind === 'occasion_open' && await hasStopped(phone)) phone = null
+  const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
-  await auditMessage({ bookingId: row.booking_id, code: row.code, audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)
-  return `${row.kind} for ${row.code}: covered by SMS, ${r.status}`
+  await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)
+  return `${nameOf(row)}: covered by SMS, ${r.status}`
 }
 
 /**
@@ -153,7 +202,12 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
     await db.update(messageLog).set({ status: 'failed', retry: false, providerId: e.id, errorCode: e.code, error: safeSubject(e.title ?? 'Not delivered') }).where(eq(messageLog.id, row.id))
     const [b] = (await db.execute(sql`select code from booking where id = ${row.bookingId}::uuid`)).rows as Array<{ code: string }>
     await auditMessage({ bookingId: row.bookingId, code: b?.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'whatsapp', 'failed', `Not delivered (${e.code ?? 'no code'})`)
-    return coverBySms(row.id)
+    if (e.code === OPTED_OUT) {
+      await db.update(messageLog).set({ coverText: null }).where(eq(messageLog.id, row.id))
+      return `${row.kind}: they turned these off`
+    }
+    // An occasion that opened can wait for the sweep, which checks that it still may go (#715)
+    return row.kind === 'occasion_open' ? `${row.kind}: not delivered` : coverBySms(row.id)
   }
   const rank: Record<string, number> = { sending: 0, unclear: 0, failed: 1, sent: 1, delivered: 2, read: 3 }
   if (!(e.status in rank) || e.status === 'failed' || rank[e.status]! <= (rank[row.status] ?? 9)) {
@@ -170,7 +224,7 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
 }
 
 /** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
-export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change'] as const
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert'] as const
 
 export interface CoverTimes {
   /** Minutes an urgent message may wait to be delivered before its text goes */
@@ -185,7 +239,8 @@ export interface CoverTimes {
  * Texts for messages that haven't arrived: no clear answer and no word from
  * Meta; accepted but never delivered (a phone with no data: Meta keeps
  * trying and tells us nothing); and a text the provider refused, tried again
- * less and less often. An ask already answered or out of time gets none.
+ * less and less often. An ask, a move or a change already answered or out of
+ * time gets none, nor does an occasion that closed again.
  * Words kept for cover go after two days.
  */
 export async function sweepCovers (t: CoverTimes): Promise<string[]> {
@@ -196,8 +251,13 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       (m.cover is null and m.status = 'unclear' and m.updated_at < now() - make_interval(secs => ${STUCK_MS / 1000}))
       or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
       or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
+      or (m.cover is null and m.status = 'failed' and m.kind = 'occasion_open')
       or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
       and (m.kind <> 'partner_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
+      and (m.kind <> 'partner_move' or exists (select 1 from booking_line l join booking b on b.id = l.booking_id where l.id = m.line_id and l.move_answer is null and l.on_date > current_date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
+        and floor(extract(epoch from l.move_asked_at))::bigint::text = split_part(m.subject, ':', 2)))
+      and (m.kind <> 'partner_change' or exists (select 1 from weather_change c, jsonb_array_elements(c.suppliers) s where c.id::text = split_part(m.subject, ':', 1) and c.status = 'asked' and s->>'organizationId' = split_part(m.subject, ':', 2) and s->>'answer' is null))
+      and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []
   for (const r of rows) out.push(await coverBySms(r.id))

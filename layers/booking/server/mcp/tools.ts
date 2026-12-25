@@ -92,7 +92,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
     {
       name: 'check_availability',
       title: 'Check availability',
-      description: 'For one product, day by day for 1 to 14 days from date: open, on_request (the partner confirms), closed, full or too_short (a stay needing more nights), its start times and the group\'s price. Holds nothing.',
+      description: 'For one product, day by day for 1 to 14 days from date: open, on_request (the partner confirms), closed, full or too_short (a stay needing more nights), its start times with room for the group (fullTimes: those without; soldOut: nothing left for anyone) and the group\'s price. Holds nothing.',
       inputSchema: {
         type: 'object',
         properties: {

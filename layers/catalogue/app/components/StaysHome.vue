@@ -47,20 +47,30 @@ const tomorrow = addDays(today, 1)
 const horizonDays = useBookingWords().value.horizonDays
 const latest = addDays(today, horizonDays)
 
-const when = ref<WhenChoice | 'pick'>('this-weekend')
-const picked = ref(arrivalFor('this-weekend', today))
-const arrival = computed(() => when.value === 'pick' ? picked.value : arrivalFor(when.value, today))
+const when = ref<WhenChoice>('this-weekend')
+/** A date the guest picked in the calendar; null while a preset is the answer (#824) */
+const picked = ref<string | null>(null)
+const arrival = computed(() => picked.value ?? arrivalFor(when.value, today))
 const nights = ref(1)
 const guests = ref(2)
 const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
-/* Pick a date opens the calendar on the same tap, not a field to tap again (#257), under the field (#292) */
+/*
+ * Pick a date is the fourth chip itself: the date field sits over it, so one tap opens the calendar (#257, under the
+ * chip, #292) and nothing else appears. Cancelling leaves the chip as it was; a chosen day turns it into "Arriving on
+ * Sat 14 Mar", pressed, which opens the calendar again on that day. A preset tapped again puts "Pick a date" back (#824)
+ */
 const dateInput = ref<HTMLInputElement | null>(null)
-function choose(c: WhenChoice | 'pick') {
-  if (c === 'pick') picked.value = arrival.value
+function choose(c: WhenChoice) {
   when.value = c
-  if (c === 'pick') nextTick(() => openDatePickerWhenShown(() => dateInput.value))
+  picked.value = null
 }
+function pickedDay(e: Event) {
+  const v = (e.target as HTMLInputElement).value
+  picked.value = v || null
+}
+/** The chip's words once a day is picked: "Arriving on" over "Sat 14 Mar" on a phone, on one line from sm up */
+const pickedWords = computed(() => picked.value ? formatDate(new Date(`${picked.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
 const validArrival = computed(() => arrival.value >= tomorrow && arrival.value <= latest)
 
 /* Asked in the browser, after the page loads, and again 250 ms after a change */
@@ -136,19 +146,21 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         When are you coming?
       </h1>
       <p class="mt-3 max-w-xl text-base text-ds-ink-muted">
-        Tap one and I'll show what's free by the lake.
+        Tap one and I'll show what's free.
       </p>
 
-      <div class="mt-5 flex flex-wrap gap-2" role="group" aria-label="When">
-        <button v-for="c in ([['this-weekend', 'This weekend'], ['next-weekend', 'Next weekend'], ['midweek', 'Midweek'], ['pick', 'Pick a date']] as const)" :key="c[0]" type="button" class="chip" :aria-pressed="when === c[0]" @click="choose(c[0])">
+      <!-- Three chips on a phone (Midweek from sm up), so they stay on one row; the last is Pick a date or the day picked (#824) -->
+      <div class="when-row mt-5" role="group" aria-label="When">
+        <button v-for="c in ([['this-weekend', 'This weekend'], ['next-weekend', 'Next weekend'], ['midweek', 'Midweek']] as const)" :key="c[0]" type="button" class="chip" :class="{ 'hidden sm:inline-flex': c[0] === 'midweek' }" :aria-pressed="!picked && when === c[0]" @click="choose(c[0])">
           {{ c[1] }}
         </button>
+        <label class="chip chip-date" :class="{ 'chip-date-on': picked }">
+          <span v-if="picked" class="chip-words"><span class="chip-on">Arriving on</span><span>{{ pickedWords }}</span></span>
+          <span v-else>Pick a date</span>
+          <input id="stay-date" ref="dateInput" :value="picked ?? arrival" type="date" :min="tomorrow" :max="latest" class="chip-input" aria-label="Arriving on" @click="openDatePicker($event.target, $event)" @input="pickedDay" @change="pickedDay">
+        </label>
       </div>
-      <div v-if="when === 'pick'" class="mt-3">
-        <label for="stay-date" class="text-sm font-bold">Arriving on</label>
-        <input id="stay-date" ref="dateInput" v-model="picked" type="date" :min="tomorrow" :max="latest" class="mt-1 block h-12 rounded-ds-m border border-ds-line bg-white px-3 text-base" @click="openDatePicker($event.target, $event)">
-        <p v-if="!validArrival" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
-      </div>
+      <p v-if="!validArrival" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
 
       <div class="mt-4 grid max-w-xl grid-cols-2 gap-3">
         <div class="stepper">
@@ -185,7 +197,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
       <template v-else-if="data">
         <div v-if="!data.stays.length" class="mt-3 max-w-xl rounded-ds-xl bg-ds-surface-muted p-5">
           <p class="font-bold">I'm still signing lodges up.</p>
-          <p class="mt-1 text-sm text-ds-ink-muted">Tell me your dates and I'll find you somewhere by the lake. Coming for the day? <NuxtLink to="/" class="font-semibold text-ds-ink underline underline-offset-2">See experiences</NuxtLink>.</p>
+          <p class="mt-1 text-sm text-ds-ink-muted">Tell me your dates and I'll find you somewhere to stay. Coming for the day? <NuxtLink to="/" class="font-semibold text-ds-ink underline underline-offset-2">See experiences</NuxtLink>.</p>
           <AskWhatsApp class="mt-4" />
         </div>
         <template v-else>
@@ -225,6 +237,17 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
 @media (min-width: 1024px) { .stay-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .chip { min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised, #fff); font-size: 0.9375rem; font-weight: 700; color: var(--ds-ink); }
 .chip[aria-pressed="true"] { border-color: transparent; background: var(--ds-ink); color: #fff; }
+/* The date chip: the field covers it, so the tap lands on the field and the calendar opens under the chip (#824) */
+.when-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.when-row .chip { padding: 0 0.5rem; font-size: 0.875rem; white-space: nowrap; }
+@media (min-width: 640px) { .when-row { display: flex; flex-wrap: wrap; } .when-row .chip { padding: 0 1rem; font-size: 0.9375rem; } }
+.chip-date { position: relative; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.chip-date-on { border-color: transparent; background: var(--ds-ink); color: #fff; }
+.chip-date:focus-within { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
+.chip-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; background: transparent; color: transparent; }
+.chip-words { display: flex; flex-direction: column; align-items: center; line-height: 1.15; padding: 0.35rem 0; }
+.chip-on { font-size: 0.8125rem; font-weight: 500; opacity: 0.85; }
+@media (min-width: 640px) { .chip-words { flex-direction: row; gap: 0.3em; } }
 .stepper { padding: 0.75rem 0.875rem; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
 .step { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--ds-line); border-radius: 999px; background: #fff; font-size: 1.25rem; font-weight: 700; line-height: 1; }
 .step:disabled { opacity: 0.4; }

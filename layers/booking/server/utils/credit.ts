@@ -9,7 +9,7 @@ import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
 import { creditDueOn, creditLeft, creditProblems, creditRefusal, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack, type CreditTerms } from '../../shared/utils/credit'
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
-import { clearTransferBack, raiseTransferBack } from './transferBack'
+import { clearTransferBack, raiseTransferBack, settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
@@ -174,12 +174,14 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
   return out
 }
 
-/** What bank transfers a cancelled booking still has to pay back: those above its charge, less what went back already (#632, D287) */
-const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, transfers: number }) => transfersToPayBack({ chargePesewas: b.cancelChargePesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers })
+/** The booking stands: what the company paid above its total goes back too, once an in-stay order it had paid for came off (#723, D336) */
+const stands = (b: typeof booking.$inferSelect) => !!b.onCreditAt && !ENDED.includes(b.status)
+/** What bank transfers still has to pay back: those above a cancelled booking's charge, or above the total of one that stands, less what went back already (#632, D287) */
+const backOwed = (b: typeof booking.$inferSelect, got: { paystack: number, transfers: number }) => transfersToPayBack({ chargePesewas: b.cancelChargePesewas ?? (stands(b) ? b.totalPesewas : null), paystackPesewas: got.paystack, transfersPesewas: got.transfers })
 
 /**
  * Records that a bank transfer was paid back after a cancellation (#632,
- * D287), by a sys-admin with two-step sign-in who has sent it from the
+ * D287), or because an in-stay order the company had paid for came off (#723), by a sys-admin with two-step sign-in who has sent it from the
  * account (the route checks). The app moves no money here: it keeps what
  * left, when and the bank's reference, never more than is to go back,
  * worked out under the booking's lock. With nothing kept and everything
@@ -192,7 +194,7 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     const got = await gotFor(tx, b!.id)
     const back = backOwed(b!, got)
-    const why = paybackRefusal(t, { settled: b!.cancelChargePesewas != null, backPesewas: back }, today())
+    const why = paybackRefusal(t, { settled: b!.cancelChargePesewas != null || stands(b!), backPesewas: back }, today())
     if (why) throw new CorporateError(409, why)
     await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, direction: 'out', amountPesewas: t.amountPesewas, receivedOn: t.sentOn, bankReference: t.reference.trim(), recordedBy: by })
     const refunded = b!.status === 'cancelled' && !b!.cancelChargePesewas && t.amountPesewas >= back && got.paystack <= 0
@@ -201,6 +203,7 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
   })
   await logAuditEvent({ userId: by, category: 'payment', action: 'booking.transfer_paid_back', targetType: 'booking', targetId: code, details: JSON.stringify({ amountPesewas: t.amountPesewas, sentOn: t.sentOn, reference: t.reference.trim() }) })
   if (!out.leftPesewas) await clearTransferBack(code)
+  await settleStayOver(code)
   if (out.refunded) await logAuditEvent({ userId: by, category: 'booking', action: 'booking.refunded', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'cancelled', by: 'bank transfer paid back' }) })
   return out
 }
