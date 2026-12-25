@@ -1,5 +1,5 @@
 {
-  "id": "32a69afa-87b4-44ec-b81a-9e6f498d098b",
+  "id": "70f4679f-c2a2-41cd-a9a9-f30eca0ffe60",
   "prevId": "2b204ba0-f106-4304-a4fb-7327075d760f",
   "version": "7",
   "dialect": "postgresql",
@@ -2330,12 +2330,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "closed_by_organization_id": {
-          "name": "closed_by_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -2381,19 +2375,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "schedule_exception_closed_by_organization_id_organization_id_fk": {
-          "name": "schedule_exception_closed_by_organization_id_organization_id_fk",
-          "tableFrom": "schedule_exception",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "closed_by_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "schedule_exception_product_same_org_fk": {
           "name": "schedule_exception_product_same_org_fk",
           "tableFrom": "schedule_exception",
@@ -2414,10 +2395,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "schedule_exception_closed_by_check": {
-          "name": "schedule_exception_closed_by_check",
-          "value": "\"schedule_exception\".\"closed_by_organization_id\" is null or \"schedule_exception\".\"closed\""
-        },
         "schedule_exception_capacity_check": {
           "name": "schedule_exception_capacity_check",
           "value": "\"schedule_exception\".\"closed\" or (\"schedule_exception\".\"capacity\" is not null and \"schedule_exception\".\"capacity\" >= 0)"
