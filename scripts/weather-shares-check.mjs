@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, sleep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -290,14 +290,10 @@ try {
   v = await groupView(f, 0)
   check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.paidPesewas === 3 * CLASS, `and the plan still says GH₵300 of GH₵300 paid (${v.booking.paidPesewas})`)
   console.log('== in-stay orders beside the shares: paid, kept and refunded by themselves (#776, D310)')
-  /** Kofi has an order of GH₵50 from the flat on top of his share, as `settleOrderPayment()` leaves it */
+  /** The organiser has paid for an order of GH₵50 from the flat on top of their share: orders are always payer 1's */
   const withOrder = async () => {
     const t = await trip()
-    const order = (await one(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
-      SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'weather-shares', 'ended', 'unpaid', 5000, now() FROM booking b WHERE b.code = $1 RETURNING id`, [t.code])).id
-    await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id, paystack_transaction_id)
-      SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.payer_id, 'full', 99, p.reference || '-order', 5000, 'success', now(), $2, $3 FROM payment p JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND y.number = 2`, [t.code, order, fake.state.nextId++])
-    await db.query('UPDATE booking SET total_pesewas = total_pesewas + 5000, in_stay_pesewas = 5000 WHERE code = $1', [t.code])
+    await paidOrder(db, t.code, 5000, fake.state.nextId++)
     return t
   }
   // Cheaper: the same trip as above, GH₵163 back to each, and the order's GH₵50 to nobody
@@ -308,7 +304,7 @@ try {
   check(c.status === 'applied' && b.total === 3 * CLASS + 5000 && b.status === 'paid' && s.join() === [CLASS, CLASS, CLASS].join(), `cheaper: GH₵100 each, and the GH₵50 order beside them (${s}, ${b.total}, ${b.status})`)
   r = await call('POST', `/api/host/senchi/bookings/${k.code}/weather-changes/${c.id}/refund`, { confirm: true })
   back = await refunds(k.code)
-  check(r.status === 200 && c.back_pesewas === less && back.map(x => `${x.number}:${x.amount}`).join() === [1, 2, 3].map(n => `${n}:${PRICE - CLASS}`).join() && !back.some(x => /-order$/.test(x.reference)), `GH₵163 back to each, on their share's payment, never the order's (${c.back_pesewas}, ${JSON.stringify(back.map(x => [x.number, x.amount]))})`)
+  check(r.status === 200 && c.back_pesewas === less && back.map(x => `${x.number}:${x.amount}`).join() === [1, 2, 3].map(n => `${n}:${PRICE - CLASS}`).join() && !back.some(x => /-99$/.test(x.reference)), `GH₵163 back to each, on their share's payment, never the order's (${c.back_pesewas}, ${JSON.stringify(back.map(x => [x.number, x.amount]))})`)
   // Dearer, the organiser paying: only their share grows, by what the change costs
   await rules({ shares: 'organiser', swapRefund: 'terms' })
   const m = await withOrder()
