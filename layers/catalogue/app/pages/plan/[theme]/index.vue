@@ -1440,7 +1440,7 @@ useHead({ titleTemplate: null })
         </div>
       </section>
 
-      <!-- The chat start (#111): the day so far on the pass's tail (the last three), then the conversation -->
+      <!-- The chat start (#111): the ticket stands alone; the day so far (the last three) in an outlined box under it, then the conversation -->
       <ol v-if="chatting" class="pass-tail" aria-label="Your day so far">
         <li v-for="item in tailStops.shown" :key="item.product" class="slot"><b class="w-12 shrink-0 tabular-nums">{{ item.start }}</b>{{ item.label }}</li>
         <li v-if="tailStops.more" class="slot is-more">and {{ tailStops.more }} more</li>
@@ -1974,10 +1974,13 @@ useHead({ titleTemplate: null })
 .way.is-stack { flex-direction: column; align-items: flex-start; }
 .chat-top { position: sticky; top: 3.5rem; z-index: 5; padding-bottom: 0.5rem; background: var(--theme-bg); }
 @media (min-width: 768px) { .chat-top { top: 4.5rem; } }
-.slot.is-more { background: transparent; }
-.pass-tail { display: flex; flex-direction: column; gap: 0.375rem; margin: -0.75rem 0 0; padding: 1.25rem 0.75rem 0.75rem; border-radius: 0 0 var(--ds-radius-xl) var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
-.slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0 0.625rem; border-radius: 0.75rem; background: rgb(0 0 0 / 0.16); font-size: 0.8125rem; }
-.slot.is-empty { border: 1px dashed rgb(255 255 255 / 0.55); background: transparent; }
+/* At some phones' pixel densities the browser repeats this block's top edge, the ticket's colour, as a hairline under it: an edge of the page's own colour */
+.chat-top { outline: 2px solid var(--theme-bg); }
+/* An outline, never the ticket's own colour: two filled boxes against each other hid the ticket's corners and notch */
+.pass-tail { margin-top: 0.625rem; padding: 0.25rem 1.125rem; border: 1.5px solid var(--theme-accent); border-radius: var(--ds-radius-xl); color: var(--theme-ink); }
+.slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; font-size: 0.8125rem; }
+.slot + .slot { border-top: 1px solid var(--theme-border); }
+.slot.is-empty, .slot.is-more { color: var(--theme-muted); }
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 

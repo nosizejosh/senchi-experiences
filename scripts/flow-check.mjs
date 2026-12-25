@@ -144,6 +144,15 @@ try {
     await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
     await ph.getByText('Which day?').first().waitFor({ timeout: 8000 }).catch(() => {})
     expect(await ph.getByText('A quiet weekend for two in March').count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    {
+      // The ticket stands alone: the day so far sits clear of it, in an outline and not the ticket's own colour
+      const look = await ph.evaluate(() => {
+        const [t, d] = [document.querySelector('.pass'), document.querySelector('.pass-tail')]
+        return t && d && { gap: Math.round(d.getBoundingClientRect().top - t.getBoundingClientRect().bottom), fill: getComputedStyle(d).backgroundColor, line: getComputedStyle(d).borderTopStyle, rows: [...d.children].map(e => getComputedStyle(e).backgroundColor) }
+      })
+      const clear = c => c === 'rgba(0, 0, 0, 0)'
+      expect(look && look.gap >= 6 && clear(look.fill) && look.line === 'solid' && look.rows.every(clear), `Planner: the ticket stands clear of the day under it (${JSON.stringify(look)})`)
+    }
     // The same sheet on an occasion's page, without that occasion among the answers
     await ph.goto(`${base}/romantic-weekend`, { waitUntil: 'networkidle' })
     await ph.getByRole('button', { name: 'Tell me in your own words' }).tap()
