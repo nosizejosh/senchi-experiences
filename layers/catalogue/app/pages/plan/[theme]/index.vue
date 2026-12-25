@@ -1542,7 +1542,7 @@ useHead({ titleTemplate: null })
             </template>
             <button v-else-if="item.type === 'gap'" type="button" class="gap" @click="openGap(item)">
               <span class="block font-bold">{{ freeTime(item.minutes) }} free</span>
-              <span class="mt-0.5 block text-[0.8125rem] text-theme-muted">Time to sit by the water, or tap to add something.</span>
+              <span class="mt-0.5 block text-[0.8125rem] text-theme-muted">Time to slow down, or tap to add something.</span>
             </button>
             <template v-else-if="item.type === 'end'">
               <span class="node is-end" aria-hidden="true" />
@@ -1602,7 +1602,7 @@ useHead({ titleTemplate: null })
             <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M19 4a10 10 0 1 0 5 17A9 9 0 0 1 19 4z" fill="var(--ds-sun)" /></svg>
             <h2 id="night-h" class="text-lg font-bold">{{ lateHome ? 'Or stay the night?' : 'Make it a night?' }}</h2>
           </div>
-          <p class="mt-1 text-sm text-white">{{ lateHome ? 'Sleep by the lake instead of driving home in the dark, and go back after breakfast.' : 'Stay over by the lake and go back after breakfast.' }}</p>
+          <p class="mt-1 text-sm text-white">{{ lateHome ? 'Sleep nearby instead of driving home in the dark, and go back after breakfast.' : 'Stay over and go back after breakfast.' }}</p>
           <div v-for="p in nightOffer.picks" :key="p.slug" class="mt-3 flex items-center gap-3 rounded-ds-l bg-white p-2.5 text-ds-ink">
             <div class="thumb"><ProductPhoto :photo="p.photo" sizes="3.5rem" decorative /></div>
             <div class="min-w-0 text-sm">
@@ -1764,7 +1764,7 @@ useHead({ titleTemplate: null })
             <button type="button" class="chip" @click="fill(pickedGap, o)">Add</button>
           </li>
         </ul>
-        <p v-else class="mt-3 text-sm">Nothing I can book fits {{ freeTime(pickedGap.minutes).toLowerCase() }} yet. Keep it for doing nothing by the water, or tell me what you'd like and I'll pass it to your host when you book.</p>
+        <p v-else class="mt-3 text-sm">Nothing I can book fits {{ freeTime(pickedGap.minutes).toLowerCase() }} yet. Keep it for doing nothing, or tell me what you'd like and I'll pass it to your host when you book.</p>
         <form class="talk mt-4" @submit.prevent="addWish(pickedGap)">
           <label for="gap-wish" class="sr-only">What would you like at {{ pickedGap.start }}?</label>
           <input id="gap-wish" v-model="wish" type="text" maxlength="200" autocomplete="off" enterkeyhint="done" :placeholder="fillers.length ? 'Or tell me something else' : 'A massage, kayaking, a nap…'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
