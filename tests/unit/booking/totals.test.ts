@@ -27,11 +27,11 @@ describe('monthly totals (#47, D125)', () => {
 
   it('the CSV has one row per month and occasion, in cedis', () => {
     expect(totalsCsv(rows).split('\r\n')).toEqual([
-      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs',
-      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
-      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00,0.00,0.00,0.00',
-      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00,0.00,0.00,0.00',
-      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00,0.00,0.00,0.00',
+      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs,by_bank_transfer_ghs,host_owed_ghs,host_paid_ghs,commission_ghs,subscription_ghs',
+      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
       ''
     ])
   })
@@ -43,18 +43,47 @@ describe('monthly totals (#47, D125)', () => {
     ])
     expect(taxed.find(r => r.theme === 'lake-day-out')).toMatchObject({ taxesPesewas: 10_000, keptPesewas: 60_000 - 1170 - 10_000 - 20_000 })
     expect(taxed.find(r => r.theme === 'all')).toMatchObject({ taxesPesewas: 12_000 })
-    expect(totalsCsv(taxed).split('\r\n')[1]).toMatch(/,120\.00,0\.00,0\.00$/)
+    expect(totalsCsv(taxed).split('\r\n')[1]).toMatch(/,120\.00,0\.00,0\.00,0\.00,0\.00,0\.00,0\.00,0\.00$/)
   })
 
-  it('affiliates owed come off kept and are added up; the CSV has them last (#609, D228)', () => {
+  it('affiliates owed come off kept and are added up; the CSV has them after taxes (#609, D228)', () => {
     const aff = totalsRows(['2027-03'], [
       cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, partnersOwedPesewas: 20_000, affiliatesOwedPesewas: 3_000, affiliatesPaidPesewas: 1_000 }),
       cell({ month: '2027-03', theme: 'anniversary-or-birthday', takingsPesewas: 12_000, affiliatesOwedPesewas: 500 })
     ])
     expect(aff.find(r => r.theme === 'lake-day-out')).toMatchObject({ affiliatesOwedPesewas: 3_000, keptPesewas: 60_000 - 1170 - 20_000 - 3_000 })
     expect(aff.find(r => r.theme === 'all')).toMatchObject({ affiliatesOwedPesewas: 3_500, affiliatesPaidPesewas: 1_000 })
-    expect(totalsCsv(aff).split('\r\n')[0]).toMatch(/,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs$/)
-    expect(totalsCsv(aff).split('\r\n')[1]).toMatch(/,0\.00,35\.00,10\.00$/)
+    expect(totalsCsv(aff).split('\r\n')[0]).toMatch(/,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs,by_bank_transfer_ghs,host_owed_ghs,host_paid_ghs,commission_ghs,subscription_ghs$/)
+    expect(totalsCsv(aff).split('\r\n')[1]).toMatch(/,0\.00,35\.00,10\.00,0\.00,0\.00,0\.00,0\.00,0\.00$/)
+  })
+
+  it('what the host is owed for its own stops comes off kept, apart from partners (#730, D328)', () => {
+    const own = totalsRows(['2027-03'], [
+      cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, partnersOwedPesewas: 20_000, hostOwedPesewas: 25_000, hostPaidPesewas: 25_000 }),
+      cell({ month: '2027-03', theme: 'anniversary-or-birthday', takingsPesewas: 12_000, hostOwedPesewas: 12_000 })
+    ])
+    expect(own.find(r => r.theme === 'lake-day-out')).toMatchObject({ partnersOwedPesewas: 20_000, hostOwedPesewas: 25_000, keptPesewas: 60_000 - 1170 - 20_000 - 25_000 })
+    expect(own.find(r => r.theme === 'all')).toMatchObject({ hostOwedPesewas: 37_000, hostPaidPesewas: 25_000 })
+    expect(totalsCsv(own).split('\r\n')[1]).toMatch(/,370\.00,250\.00,0\.00,0\.00$/)
+  })
+
+  it('a commission is shown, already off what the host is owed; a subscription is on the month\'s total only, and kept (#731, D329)', () => {
+    const charged = totalsRows(['2027-03'], [cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, hostOwedPesewas: 57_000, commissionPesewas: 3_000 })], 0, m => m === '2027-03' ? 20_000 : 0)
+    expect(charged.find(r => r.theme === 'lake-day-out')).toMatchObject({ commissionPesewas: 3_000, subscriptionPesewas: 0, keptPesewas: 3_000 })
+    expect(charged.find(r => r.theme === 'all')).toMatchObject({ commissionPesewas: 3_000, subscriptionPesewas: 20_000, keptPesewas: 23_000 })
+    expect(totalsCsv(charged).split('\r\n')[1]).toMatch(/,570\.00,0\.00,30\.00,200\.00$/)
+  })
+
+  it('money by bank transfer is in takings, with no Paystack fee on it, and in the CSV\'s by_bank_transfer_ghs column (#726, D319)', () => {
+    const bank = totalsRows(['2027-03'], [
+      cell({ month: '2027-03', theme: 'team-day-out', takingsPesewas: 1_584_000, transfersPesewas: 1_000_000, refundsPesewas: 208_000 }),
+      cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000 })
+    ])
+    // 1.95% of the GH₵5,840 by card, not of the GH₵15,840
+    expect(bank.find(r => r.theme === 'team-day-out')).toMatchObject({ feesPesewas: 11_388, keptPesewas: 1_584_000 - 208_000 - 11_388 })
+    expect(bank.find(r => r.theme === 'lake-day-out')).toMatchObject({ transfersPesewas: 0, feesPesewas: 1_170 })
+    expect(bank.find(r => r.theme === 'all')).toMatchObject({ takingsPesewas: 1_644_000, transfersPesewas: 1_000_000, feesPesewas: 12_558 })
+    expect(totalsCsv(bank).split('\r\n')[1]).toMatch(/,10000\.00,0\.00,0\.00,0\.00,0\.00$/)
   })
 
   it('a span is YYYY-MM to YYYY-MM, in order, at most 24 months', () => {

@@ -84,9 +84,11 @@ async function startAsking() {
   const mine = list.find(o => o.slug === props.stop.product)
   others.value = list.filter(o => o.slug !== props.stop.product && (!mine?.kind || o.kind === mine.kind) && !props.view.plan.stops.some(s => s.product === o.slug)).slice(0, 12)
 }
+/** The partner runs set times: only those with room can be voted on (#734) */
+const setTimes = computed(() => props.stop.startTimes.length + props.stop.fullTimes.length >= 2)
 async function ask() {
   const body: Record<string, unknown> = { do: 'ask', stop: props.stop.product, kind: kind.value }
-  if (kind.value === 'time') body.times = props.stop.startTimes.length >= 2 ? times.value : freeTimes.value.filter(Boolean)
+  if (kind.value === 'time') body.times = setTimes.value ? times.value : freeTimes.value.filter(Boolean)
   if (kind.value === 'swap') body.products = picks.value
   if (closes.value) body.closesAt = new Date(closes.value).toISOString()
   if (await run(body)) asking.value = false
@@ -143,8 +145,9 @@ async function ask() {
           </fieldset>
           <fieldset v-if="kind === 'time'" class="space-y-2">
             <legend class="text-sm font-bold">Times to choose from (2 to 4)</legend>
-            <template v-if="stop.startTimes.length >= 2">
+            <template v-if="setTimes">
               <label v-for="t in stop.startTimes.slice(0, 6)" :key="t" class="g-opt"><input v-model="times" type="checkbox" :value="t"><span>{{ t }}</span></label>
+              <p v-if="stop.fullTimes.length" class="text-sm text-ds-ink-muted">No room for all of you at {{ stop.fullTimes.join(' or ') }}.{{ stop.startTimes.length === 1 ? ' That leaves one time, so there is nothing to vote on.' : '' }}</p>
             </template>
             <template v-else>
               <label v-for="(_, i) in freeTimes" :key="i" class="g-field">Time {{ i + 1 }}<input v-model="freeTimes[i]" type="time" step="900"></label>
@@ -157,7 +160,7 @@ async function ask() {
             <label v-for="o in others" :key="o.slug" class="g-opt"><input v-model="picks" type="checkbox" :value="o.slug" :disabled="picks.length >= 3 && !picks.includes(o.slug)"><span class="flex-1">{{ o.name }}<span class="block text-[0.8125rem] text-ds-ink-muted">{{ o.partnerName }}<template v-if="o.guestPricePesewas">, {{ o.priceFrom ? 'from ' : '' }}{{ formatCedis(o.guestPricePesewas) }}</template></span></span></label>
           </fieldset>
           <label class="g-field">Close the vote (optional)<input v-model="closes" type="datetime-local"></label>
-          <button type="submit" class="g-btn w-full" :disabled="busy">Ask the group</button>
+          <button type="submit" class="g-btn w-full" :disabled="busy || (kind === 'time' && setTimes && stop.startTimes.length < 2)">Ask the group</button>
           <button type="button" class="w-full text-sm font-semibold underline" @click="asking = false">Cancel</button>
         </form>
       </section>

@@ -6,7 +6,7 @@ audience: [host]
 
 # 18 Payouts: paying partners and affiliates, and their statements
 
-**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer. Partners don't see this page; they set where they're paid and see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
+**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer. What 82Brands owes the host for its own stays and experiences is on it too ([Paying a host](#paying-a-host)). Partners don't see this page; they set where they're paid and see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
 
 Back office → **Payouts** (#46, D124).
 
@@ -19,7 +19,7 @@ A partner is owed for:
 - **A stop delivered:** a stop on a booked trip (paid, or deposit in) once its day has come. They get units × their rate: the net rate, or on a commission deal the guest price less our commission. The rate is the one on the day the guest booked, so a new rate card never changes what was sold.
 - **A late cancellation:** when a guest cancels a stop the partner had committed to (instant, or they said yes), the partner keeps their share for the notice given: nothing at 14 days or more, half at 7 to 13 days, all under 7 (the agreement's scale, or the product's own Schedule A row). Nothing is owed when you gave a full refund because the partner or the weather stopped the day, or when the partner said no.
 
-Your own stops (Senchi's own) never appear. Affiliates are on the list too: see [Affiliates](#affiliates). A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
+Your own stays and experiences are on a payout of their own, which 82Brands pays: see [Paying a host](#paying-a-host). Affiliates are on the list too: see [Affiliates](#affiliates). A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
 
 Each payout says how long its oldest stop has waited; the aim is to pay within 7 days of the service, and anything older turns red. Tap **See the stops** on a payout for each booking, stop, units, rate and amount. "Today's rate" means the stop was booked before rates were copied onto bookings, so today's product rate was used.
 
@@ -61,6 +61,41 @@ A booking whose share has gone to a partner can't be moved to another day: cance
 ## Monthly statement
 
 Pick the partner and the month, then **PDF** or **CSV**. It lists each stop on a payout whose trip day was in that month (a late cancellation too): booking code, stop, units, rate, the share kept for a late cancellation, the amount, which payout it's on, and when and how it was paid. Stops join a payout when the list is built, so take a month's statement after the Monday that follows it. Then it gives the totals: owed, paid and still owed. It has no guest names or numbers, so you can send it to the partner as it is.
+
+## Paying a host
+
+Guests pay 82Brands for a host's own stays and experiences, so 82Brands pays the host (#730). Once 82Brands has switched the host on, its own stops join a payout marked **Own stops, paid by 82Brands**.
+
+- **How much:** your price for each stop, less any taxes in it, which 82Brands pays. An offer code or a friend's code never lowers it. Your own founding-guest offer does.
+- **When:** once the guest has paid the whole booking and the day is over; a stay, once your guests have left. If a guest cancels late, you get the share your terms kept, or your part of what was paid when that is less. Something ordered during a stay counts once you tap **Done** on Today.
+- **From when:** stops over from the day 82Brands switched you on. Anything before that is paid the way you agreed.
+- **If money goes back to a guest** before we pay you, your part goes down by the same share.
+- **Waiting stops:** the page names each one and why: the guest or company still owes some, a refund hasn't gone yet, or it isn't marked done. They join by themselves once that is settled.
+- **Where we pay you:** an owner or admin sets your mobile money at the top of Payouts, with two-step sign-in (Settings → Security). We keep only its last three digits. A change waits before it is paid (24 hours unless 82Brands set another time), and your owners and admins are emailed.
+- **What 82Brands charges:** the page says it at the top; nothing unless 82Brands has told you otherwise. A commission is a share of your price before taxes, shown on each stop; a booking keeps the one it was made under. A subscription comes off your payouts once each month is over; what a payout can't cover waits for the next.
+- **Statement:** under Monthly statement, pick **This host, for its own stops**.
+
+Only 82Brands marks these paid.
+
+### Hosts' payouts (82Brands) <!-- for: sys-admin -->
+
+System → **Hosts' payouts** lists every host with what it is owed, how many stops wait, and whether it has a payout account. **Open** one to build its list, register its mobile money, **Mark paid** or **Pay now**, exactly as for a partner.
+
+**Paying hosts** at the bottom is what every host has; the same card inside a host is that host's own. It is **Off** until you change it, and payouts must be switched on first. The host can't change it.
+
+- **On:** stops that are over from today join. Pay anything older by hand: it never joins, so nothing is paid twice.
+- **Off:** its stops come off the list and nothing can be paid from it. For 82Brands' own hosts, or one you pay another way.
+- Off and on again starts from that day. Pay by hand what was owed before.
+- If payouts are ever switched off for everyone, set a host to **Off** before you pay it by hand. The page names any still on. Otherwise its stops join again, and its subscription is charged for that time, when payouts are back.
+- A company's cancelled booking that you settled with it by hand never joins: pay the host's share by hand too.
+
+**What 82Brands charges a host** is the other card, for every host or for one: a commission (0 to 30%) or a subscription a month. Both are 0 until you set them.
+
+- A new commission percent applies to bookings made from then on.
+- Changing between the two, or a subscription's amount, starts with the next month. A subscription only comes off what you pay the host. A month charged by mistake can't be taken back in the app yet (#806).
+- A payout the subscription takes whole says **nothing to send yet**. It stays open for the next stops.
+
+"Changed since the list was built" means money went back to a guest, or the booking changed. Tap **Build the list now**, check the new amount, and pay that. A refund you make after a host was paid isn't taken back by itself.
 
 ## Affiliates
 

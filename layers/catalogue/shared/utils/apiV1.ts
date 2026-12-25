@@ -13,11 +13,12 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.4.0'
+export const API_V1_VERSION = '1.5.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -80,6 +81,7 @@ interface ExperienceIn {
   description?: string | null
   partnerName: string
   partnerSlug: string
+  ownProduct?: boolean
   guestPricePesewas: number | null
   /** Weekend and peak nights cost more (#209): the price is the lowest */
   priceFrom?: boolean
@@ -121,7 +123,8 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     name: e.name,
     kind: e.kind ?? 'experience',
     description: e.description ?? null,
-    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, `/partners/${e.partnerSlug}`) },
+    // A host's own product has no partner page: its address is the site's (#750)
+    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, e.ownProduct ? '/' : `/partners/${e.partnerSlug}`) },
     guestPricePesewas: e.guestPricePesewas,
     // A stay whose weekend or peak nights cost more (#209, 1.4.0): the price is then the lowest, and nightRates says what each night costs
     priceFrom: !!e.priceFrom,
@@ -138,7 +141,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
-    photos: (e.photos ?? []).map(p => ({ src: p.src, alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
   }
@@ -174,16 +177,18 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
   }
 }
 
-export function v1Partner(p: { slug: string, name: string, partnerType: string | null }, origin: string) {
-  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, `/partners/${p.slug}`) }
+export function v1Partner(p: { slug: string, name: string, partnerType: string | null, noPage?: boolean }, origin: string) {
+  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
 }
 
 /** One day's availability for a product and a group, from the quote engine */
-export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }) {
+export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }) {
   return {
     date: line.date,
     availability: line.availability,
     startTimes: line.startTimes,
+    ...(line.fullTimes ? { fullTimes: line.fullTimes } : {}),
+    ...(line.soldOut ? { soldOut: true } : {}),
     amountPesewas: line.amountPesewas,
     units: line.units,
     unitLabel: line.unitLabel,
@@ -194,7 +199,7 @@ export function v1AvailabilityDay(line: { date: string, availability: string, st
 }
 
 interface RefundTierIn { minDaysBefore: number, refundPercent: number }
-interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }
+interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }
 
 /** A priced day (#119): the quote engine's lines and totals, the terms, and each stop's own terms */
 export function v1Quote(q: {
@@ -224,6 +229,8 @@ export function v1Quote(q: {
       date: l.date,
       availability: l.availability,
       startTimes: l.startTimes,
+      ...(l.fullTimes ? { fullTimes: l.fullTimes } : {}),
+      ...(l.soldOut ? { soldOut: true } : {}),
       units: l.units,
       unitLabel: l.unitLabel,
       unitPricePesewas: l.unitPricePesewas,
@@ -503,7 +510,9 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
           properties: {
             date: str,
             availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'], description: 'on_request: the partner confirms; too_short: a stay needs more nights from this day (see minNights)' },
-            startTimes: { type: 'array', items: str },
+            startTimes: { type: 'array', items: str, description: 'The departures with room for the group; every departure when the day is full' },
+            fullTimes: { type: 'array', items: str, description: 'Departures that day without room for the group, counting what is sold and held. Added in 1.5.0' },
+            soldOut: { type: 'boolean', description: 'True when nothing is left that day for any group. Added in 1.5.0' },
             amountPesewas: ref('Money'),
             units: intN,
             unitLabel: str,
@@ -534,7 +543,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             bookable: { type: 'boolean', description: 'No stop is closed or full on the date' },
             needsQuote: { type: 'boolean', description: 'The host prices it: booking sends the request' },
             quoteAboveGuests: { type: 'integer', description: 'The largest group this day\'s host takes without pricing it first; a larger one needs a quote. Added in 1.4.0' },
-            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
+            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str, description: 'With room for the group' }, fullTimes: { type: 'array', items: str, description: 'Without room for the group. Added in 1.5.0' }, soldOut: { type: 'boolean', description: 'Nothing left that day for any group. Added in 1.5.0' }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
             taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },

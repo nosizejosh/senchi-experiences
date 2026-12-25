@@ -32,7 +32,7 @@ export interface LineForLayout {
   waitMinutes?: number | null
   /** An airport drop-off (#644): with no flight yet (an assistant's, or a staff quote's) it follows the day's last stop */
   out?: boolean
-  arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean } | null
+  arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean, /** shares cars (#737) */ ride?: { n: number } } | null
 }
 
 /**
@@ -45,7 +45,7 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
   const pickups = new Map<string, LayoutStop>()
   for (const l of lines) {
     if (l.arrival) {
-      const flight = { at: l.arrival.at, day: l.day, ...(l.arrival.out && l.startTime ? { carAt: l.startTime.slice(0, 5), nextDay: !!l.arrival.nextDay } : {}) }
+      const flight = { at: l.arrival.at, day: l.day, ...(l.arrival.out && l.startTime ? { carAt: l.startTime.slice(0, 5), nextDay: !!l.arrival.nextDay } : {}), ...(l.arrival.ride ? { ride: l.arrival.ride.n } : {}) }
       const had = pickups.get(l.slug)
       if (had) {
         had.arrivals!.push(flight)

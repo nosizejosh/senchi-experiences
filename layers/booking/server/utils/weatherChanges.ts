@@ -31,7 +31,7 @@ import { safeSubject } from '~~/server/utils/outbox'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import { addDaysIso, splitPayment } from '../../../catalogue/shared/utils/quote'
-import { initializeCheckout } from '../../../payments/server/utils/paystack'
+import { initializeCheckout, RefundUnclear } from '../../../payments/server/utils/paystack'
 import { bookingMoney, nextAttempt, paymentNet, paymentReference, receiptEmail, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { splitRefund } from '../../shared/utils/cancel'
 import { changeParts, sharesAfterChange, splitPaidInFull, withChanges } from '../../shared/utils/split'
@@ -697,18 +697,24 @@ export async function refundChangePayment(code: string, changeId: string, paymen
     return prepareRefund(tx, pay.id, { reason: 'late_payment', userId: by.userId })
   })
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: prepared.amount }) })
+  // Josh's notice that it waits to be refunded is done with
+  const settleLateNotice = () => db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
   try {
     await sendRefund(prepared, { reason: 'late_payment', userId: by.userId })
   }
   catch (err) {
+    if (err instanceof RefundUnclear) {
+      // It may have gone (#752): the payment isn't held again, so nobody can send it twice. `sendRefund()` has raised it
+      await settleLateNotice()
+      return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [pay.reference] }
+    }
     // Paystack refused: its refund row is failed, so the payment is held again for another try
     await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, pay.id))
     await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: code, reference: pay.reference, amountPesewas: prepared.amount, detail: `A payment for a weather change that bought nothing was to be refunded, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
     throw new BookingError(502, 'Paystack refused the refund. It\'s still waiting here to try again.')
   }
-  // Josh's notice of it is done with
-  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
-  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
+  await settleLateNotice()
+  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [] as string[] }
 }
 
 /** A part the app itself still keeps or sends back (#642, D288): not for a person to refund, unless Paystack refused it once */
@@ -751,6 +757,11 @@ export async function refundEndedParts(): Promise<string[]> {
       out.push(`${r.code}: part ${prepared.reference} refunded`)
     }
     catch (err) {
+      // No clear answer (#752): not held again, and `sendRefund()` has raised it
+      if (err instanceof RefundUnclear) {
+        out.push(`${r.code}: part ${prepared.reference}, no clear answer`)
+        continue
+      }
       await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, r.id))
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: r.code, reference: prepared.reference, amountPesewas: prepared.amount, detail: `One person's part of a weather change that didn't happen was to go back, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}. Refund it from the booking's page.` })
     }
@@ -835,17 +846,23 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, amountPesewas: done.amount }) })
   const started: string[] = []
   const notStarted: string[] = []
+  const unclear: string[] = []
   for (const x of done.prepared) {
     try {
       await sendRefund(x.p, { reason: 'admin', userId: by.userId })
       started.push(x.reference)
     }
     catch (err) {
+      // No clear answer (#752): it counts as on its way, and `sendRefund()` has raised it
+      if (err instanceof RefundUnclear) {
+        unclear.push(x.reference)
+        continue
+      }
       notStarted.push(x.reference)
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${x.p.refundId}`, bookingCode: code, reference: x.reference, amountPesewas: x.amount, detail: `A weather change owed ${(x.amount / 100).toFixed(2)} ghCedis back on ${x.reference}, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  return { sent: true, amountPesewas: done.amount, refundsStarted: started, refundsNotStarted: notStarted }
+  return { sent: true, amountPesewas: done.amount, refundsStarted: started, refundsNotStarted: notStarted, refundsUnclear: unclear }
 }
 
 /* ---------------------------------------------------------------- messages */
