@@ -15,12 +15,13 @@ How to write it:
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
 - A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
 - Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
+- A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
 - Two-step sign-in: a new entry in your authenticator app is called ShowUpGo; the one you have keeps working (#870).
 - **Retest:**
   - [Senchi test plan: guest booking](test-plans/guest-booking.md): M (new)
   - [Senchi test plan: planner](test-plans/planner.md): X (X1 changed)
   - [Senchi test plan: back office](test-plans/back-office.md): S (S1, S2 new)
-  - [Senchi test plan: memories](test-plans/memories.md): A (A1), G (G1)
+  - [Senchi test plan: memories](test-plans/memories.md): A (A1), G (G1), H (H2)
 
 **The platform's name is a setting**
 - Railway: set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT`, and delete `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME`, which work for one more release. Receipts and booking messages wait if no name is set; `/api/health` says `brand` (#870, D355). Plan: back office, S3, S4 (new, sys-admin).
