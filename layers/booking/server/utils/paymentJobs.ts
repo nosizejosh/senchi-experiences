@@ -51,7 +51,8 @@ export async function sweepPaymentEvents() {
     join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'pending' and r.paystack_refund_id is null and r.created_at < now() - interval '10 minutes'
       -- One already raised (its answer was unclear, #752) stays pending: it must not crowd out a new one
-      and not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id)
+      -- One onto a gift card is finished below, whatever was raised
+      and (p.method = 'gift_card' or not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id))
     order by r.created_at limit 50
   `)).rows as Array<{ id: string, amount_pesewas: number, reason: RefundReason, reference: string, gift_card_id: string | null, code: string }>
   for (const u of unsent) {

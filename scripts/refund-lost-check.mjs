@@ -194,7 +194,22 @@ try {
   }
   r = await declining
   const both = [...await rows(h1.reference), ...await rows(h2.reference)]
-  check(r.status === 200 && both.length === 2 && both.every(x => x.paystack !== null) && both.reduce((n, x) => n + x.amount, 0) === h1.amountPesewas + h2.amountPesewas, `then both are sent, each once (${r.status}, ${JSON.stringify(both.map(x => x.amount))})`)
+  check(r.status === 200 && both.length === 2 && both.every(x => x.paystack !== null && x.status === 'pending') && paystack.state.refunds.length === before + 2 && both.reduce((n, x) => n + x.amount, 0) === h1.amountPesewas + h2.amountPesewas, `then both are sent, each once (${r.status}, ${JSON.stringify(both.map(x => x.amount))})`)
+  // A refund by hand waits for the booking before it takes the payment, as the no does: the other way round, the two would deadlock
+  const z = await book([SLUG], 2, inDays(38))
+  const zc = await checkout(z)
+  await paid(zc)
+  const rival = new pg.Client({ connectionString: url })
+  await rival.connect()
+  await rival.query('BEGIN')
+  await rival.query('SELECT id FROM booking WHERE code = $1 FOR UPDATE', [z.code])
+  const byHand = refund(zc.reference, 100)
+  for (let i = 0; i < 40 && !(await db.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active' LIMIT 1`)).rows.length; i++) await sleep(100)
+  const free = await rival.query('SELECT id FROM payment WHERE reference = $1 FOR UPDATE NOWAIT', [zc.reference]).then(() => true, () => false)
+  await rival.query('ROLLBACK')
+  await rival.end()
+  const sentByHand = await byHand
+  check(free && sentByHand.status === 200, 'a refund by hand at the same moment waits its turn, holding nothing the partner\'s no needs')
   // The second as a stop before it was sent leaves it: the payment sweep raises it once and sends nothing
   await db.query(`UPDATE payment_refund SET paystack_refund_id = NULL, created_at = now() - interval '11 minutes' WHERE id = $1`, [both[1].id])
   const askedSoFar = paystack.state.refunds.length

@@ -1,5 +1,5 @@
-import { eq, sql } from 'drizzle-orm'
-import { booking, payment, paymentRefund } from '~~/server/database/schema'
+import { and, eq, sql } from 'drizzle-orm'
+import { booking, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { createRefund, RefundUnclear, type CreateRefundResult } from '../../../payments/server/utils/paystack'
@@ -121,11 +121,12 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
  * server stopped before the card had its money, or before the refund was
  * marked processed (#792, D343). Safe to repeat: the card is credited once
  * per refund (`creditCardForRefund()`). A failure is raised, and the next
- * sweep tries again.
+ * sweep tries again; once one works, its item is closed.
  */
 export async function finishCardRefund(r: { refundId: string, reference: string, amount: number, giftCardId: string, reason: RefundReason, code: string }) {
   try {
     await sendRefund({ refundId: r.refundId, transactionId: null, reference: r.reference, amount: r.amount, full: false, giftCardId: r.giftCardId }, { reason: r.reason })
+    await getAdminDB().update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, `gift_return:${r.refundId}`), eq(moneyAttention.status, 'open')))
   }
   catch (err) {
     console.error(`[gift cards] Could not finish a refund onto a card: ${String((err as Error).message).slice(0, 120)}`)
@@ -141,7 +142,11 @@ export async function finishCardRefund(r: { refundId: string, reference: string,
  * Paystack's refund.processed or refund.failed (#37).
  */
 export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }) {
-  const prepared = await getAdminDB().transaction(tx => prepareRefund(tx, paymentId, opts))
+  const prepared = await getAdminDB().transaction(async (tx) => {
+    // The booking first, then the payment, as everywhere: a partner's no holds the booking while it reserves its refunds, and the other order would deadlock with it (#792)
+    await tx.execute(sql`select id from booking where id = (select booking_id from payment where id = ${paymentId}::uuid) for update`)
+    return prepareRefund(tx, paymentId, opts)
+  })
   if (!prepared.giftCardId && !useRuntimeConfig().paystackSecretKey) {
     await getAdminDB().update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))
     throw new BookingError(500, 'Paystack is not configured')
