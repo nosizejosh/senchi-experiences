@@ -729,6 +729,13 @@
       "when": 1798127320367,
       "tag": "0103_channel_calendars",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798138611551,
+      "tag": "0106_concierge_turns_max",
+      "breakpoints": true
     }
   ]
 }
