@@ -172,7 +172,7 @@ function undo() {
   reply.value = 'Put back as it was.'
 }
 function startOver() {
-  shape(ownDay(), own ? 'Cleared. Your day is empty again.' : `Back to the ${lc(t.value.name)} as I first laid it out.`)
+  shape(ownDay(), own ? 'Cleared. Your day is empty again.' : `Back to the ${occasionNoun(t.value.name)} as I first laid it out.`)
 }
 
 /* Saved on the phone */
@@ -977,7 +977,7 @@ const thread = ref<Array<{ from: 'me' | 'buddy', text: string }>>([])
 const typing = ref(false)
 const exact = ref<{ value: number, min: number, max: number } | null>(null)
 const addedInChat = ref(false)
-const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
+const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: occasionNoun(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
   if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
@@ -1136,7 +1136,7 @@ if (chatting.value) {
       answered.value = [...answered.value, 'who']
     }
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
-    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
+    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: occasionNoun(t.value.name), first: true }) : ask(step.value))
   }
 }
 // Each new line comes into view above the talk bar
@@ -1344,7 +1344,7 @@ const talk = (text: string) => chatting.value ? chatText(text) : applyChange(tex
 const speech = useSpeech(text => talk(text))
 
 /* Take the plan with you (#96): a link that opens the same plan, and the day in the calendar */
-const shareText = computed(() => `My plan for a ${lc(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
+const shareText = computed(() => `My plan for ${anOccasion(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
 const shareUrl = () => planShareUrl(location.origin, slug.value, layoutStops.value.map(s => ({ product: s.product, day: hasStay.value ? s.day : undefined, kind: kindOf(s) })), { date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined })
 function onShared(how: 'sheet' | 'copied' | 'whatsapp') {
   if (how === 'sheet') reply.value = 'Sent. Whoever opens it gets this plan to shape for themselves, with prices fresh from me.'
@@ -1369,7 +1369,7 @@ function addToCalendar() {
   reply.value = `Your ${hasStay.value ? 'trip' : 'day'} is in a calendar file: open it to add ${events.length === 1 ? 'it' : `all ${events.length} parts`} to your calendar. If the plan changes, add it again.`
 }
 
-useSeoMeta({ title: () => own ? `${ownTitle(own)}, your way · ${appName}` : `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
+useSeoMeta({ title: () => own ? `${ownTitle(own)}, your way · ${appName}` : `Plan your ${occasionNoun(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan ${anOccasion(t.value.name)}, priced in cedis as you shape it.` })
 useHead({ titleTemplate: null })
 </script>
 

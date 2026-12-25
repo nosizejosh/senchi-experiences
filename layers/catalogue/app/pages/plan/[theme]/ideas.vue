@@ -230,7 +230,7 @@ const toPlan = computed(() => {
   return ownMood ? `${link}&own=${ownMood}` : link
 })
 
-useSeoMeta({ title: () => `Build your own ${midSentence(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for a ${midSentence(t.value.name)} at Senchi and the Volta, then see your day.` })
+useSeoMeta({ title: () => `Build your own ${occasionNoun(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for ${anOccasion(t.value.name)}, then see your day.` })
 useHead({ titleTemplate: null })
 </script>
 
@@ -289,7 +289,7 @@ useHead({ titleTemplate: null })
               <div class="face front" :aria-hidden="flipped">
                 <div class="photo">
                   <ProductPhoto :photo="top.photo" sizes="(min-width: 640px) 34rem, 100vw" decorative eager><div class="photo-fallback" /></ProductPhoto>
-                  <span v-if="top.fromOccasion" class="tag">In my {{ midSentence(t.name) }} plan</span>
+                  <span v-if="top.fromOccasion" class="tag">In my {{ occasionNoun(t.name) }} plan</span>
                   <span class="stamp is-keep" :style="{ opacity: Math.max(0, lean) }" aria-hidden="true">Keep</span>
                   <span class="stamp is-skip" :style="{ opacity: Math.max(0, -lean) }" aria-hidden="true">Skip</span>
                 </div>
