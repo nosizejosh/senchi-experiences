@@ -256,7 +256,9 @@ try {
 
     // An Enter before the page woke up is answered once it has; words still being typed are left alone
     for (const [sent, words] of [[true, 'a birthday for my wife'], [false, 'a birth']]) {
-      const early = await touch.newPage()
+      // A visitor of its own, with no app worker to hand over scripts the gate holds back
+      const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+      const early = await fresh.newPage()
       let go
       const gate = new Promise((r) => { go = r })
       await early.route(/_nuxt\/.*\.js/, async (r) => {
@@ -266,12 +268,13 @@ try {
       await early.goto(`${base}/`, { waitUntil: 'commit' })
       await early.locator('#tell-me').click()
       await early.keyboard.type(words)
+      const asleep = await early.evaluate(() => !document.querySelector('#__nuxt')?.__vue_app__)
       if (sent) await early.keyboard.press('Enter')
       go()
       if (sent) await early.locator('#tell-reply').waitFor({ timeout: 8000 }).catch(() => {})
       else await early.waitForTimeout(2500)
-      expect(await early.locator('#tell-reply').count() === (sent ? 1 : 0) && await early.locator('#tell-me').inputValue() === words, sent ? 'Tell me: an Enter before the page woke up isn\'t lost' : 'Tell me: words still being typed then stay, and nothing opens')
-      await early.close()
+      expect(await early.locator('#tell-reply').count() === (sent ? 1 : 0) && await asleep && await early.locator('#tell-me').inputValue() === words, sent ? 'Tell me: an Enter before the page woke up isn\'t lost' : 'Tell me: words still being typed then stay, and nothing opens')
+      await fresh.close()
     }
     await touch.close()
   }
