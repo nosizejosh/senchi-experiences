@@ -8,8 +8,8 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# Runs on pull requests that are ready for review (not drafts) and change
-# more than docs, and on releases to master; not again when a pull request
+# Runs on pull requests that are ready for review (not drafts), and on releases to master; one that
+# changes only docs gets its status and nothing else (#881); not again when a pull request
 # merges into develop (D68). A newer push cancels the run it replaces.
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
@@ -24,7 +24,6 @@ on:
   pull_request:
     branches: [master, develop]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['docs/**', '**/*.md']
   push:
     branches: [master]
 
@@ -39,9 +38,36 @@ env:
   NUXT_PUBLIC_BRAND_SHORT: SmokeDays
 
 jobs:
+  # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from
+  # here, answered by the last job. A pull request that changes only docs skips everything between (D68).
+  # A draft gets no status, and the rule reads none as "not yet"
+  gate:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      docs: ${{ steps.start.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: start
+        name: Say the checks have started, and whether only docs changed
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/merge-gate.mjs start
+
   # One production build for every group, packed so its files arrive as they were made
   build:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: gate
+    if: needs.gate.outputs.docs != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The build reads this and the name above; the rest is read when the server starts
@@ -82,9 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # admin: smoke lines, security, back office, partners and the restart
+        # admin: smoke lines, security, back office, partners and the restart (partner logins are in company)
         # money: bookings, payments, quotes, receipts, payouts, gift cards, splits
-        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633)
+        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
         # guest: public API and agents, axe, and every real-browser check
         # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
         group: [admin, money, company, guest, lighthouse]
@@ -1108,8 +1134,9 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
+      # In company since 25 Dec 2026: at 6 minutes it took admin past its 25 (#854)
       - name: Partner logins, tap to confirm, the partner's notice, trips and money (#64)
-        if: matrix.group == 'admin'
+        if: matrix.group == 'company'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== partner logins: answer your own stops"
@@ -1708,3 +1735,27 @@ jobs:
       - name: Server log
         if: always()
         run: tail -100 server.log || echo 'no server log (server never started)'
+
+  # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
+  verdict:
+    name: All checks passed?
+    needs: [gate, build, smoke]
+    if: always() && github.event_name == 'pull_request' && needs.gate.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke test, CI and the guards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SMOKE: '{"build":"${{ needs.build.result }}","smoke":"${{ needs.smoke.result }}"}'
+        run: node scripts/merge-gate.mjs finish

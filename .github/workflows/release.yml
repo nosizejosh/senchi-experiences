@@ -19,6 +19,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  statuses: write
 
 jobs:
   release:
@@ -66,7 +67,13 @@ jobs:
             exit 0
           fi
           if git merge --no-ff origin/master -m "Merge master into develop after release (D29)"; then
+            # develop takes only commits whose checks passed (#881). This one holds master's, which passed on the
+            # release's pull request, so it's said on the commit, which must be on GitHub before it can carry a status
+            sha="$(git rev-parse HEAD)"
+            git push origin "HEAD:refs/heads/back-merge/$sha"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context="All checks passed" -f description="Back-merge of a release whose checks passed" --silent
             git push origin develop
+            git push origin --delete "back-merge/$sha"
           else
             git merge --abort
             gh pr create --base develop --head master \
