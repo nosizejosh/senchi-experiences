@@ -1,6 +1,6 @@
 # 62 In-stay ordering and the host app (#66)
 
-A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it). For hosts: `docs/manual/37-in-stay-ordering.md`.
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel). For hosts: `docs/manual/37-in-stay-ordering.md`.
 
 ## Files
 
@@ -11,7 +11,8 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 | `layers/booking/shared/utils/inStayRules.ts` | The settings group `in-stay` |
 | `layers/booking/server/utils/inStayPass.ts` | The card's code and the phone's signed pass |
 | `layers/booking/server/utils/inStayOrders.ts` | The menu, placing and paying an order, settling it, telling the host and partners |
-| `layers/booking/server/utils/inStayHost.ts` | Today for the phone, taps, can't do it, refunds, set-up |
+| `layers/booking/server/utils/inStayHost.ts` | Today for the phone, taps, can't do it, refunds, a guest's own move and cancel, set-up |
+| `layers/booking/app/components/StayItemChange.vue` | Move or cancel, under each thing ordered |
 | `layers/booking/app/pages/in/[code].vue` | The guest's menu, order and progress |
 | `layers/booking/app/pages/host/[slug].vue`, `app/layouts/host.vue`, `app/utils/hostStore.ts`, `public/host/sw.js` | The host app, what it keeps, its worker |
 | `layers/booking/app/pages/admin/[tenant_slug]/in-stay.vue` | Cards and the menu |
@@ -26,11 +27,17 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 
 `settleCharge()` marks the payment paid on Paystack's record, then calls `settleOrderPayment()`, which books the places, writes the lines and raises `total_pesewas` and `in_stay_pesewas` together. When it can't keep the order it changes nothing, and `orderPaymentRefund()` gives the payment back in full. The trip's balance, checkout, reminders, weather changes, company invoices and the group's split use `tripMoney()` and `tripTotal()` (`shared/utils/payments.ts`), which leave orders out. **Anything new that adds up a booking's money or lists its lines must decide whether orders belong in it.**
 
-Minute jobs (in `partnerTimeouts.ts`): let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
+**Paid by gift card (D337):** `POST …/orders` with `hold: true` places it with no checkout, then `POST …/orders/:id/gift-card` pays all of it (`payOrderWithGiftCard()`) and settles it in the same transaction.
+
+**On a company's credit (D336):** `placeOrder()` calls `joinBooking()` at once, with `on_credit` set. It raises `total_pesewas` only, never `in_stay_pesewas`, so `tripTotal()` and everything on credit count it. **`ordersOpen()` says whether a booking's orders can still be made and done; never test `status === 'paid'` for that.** `mustFitCredit()` checks both limits. `invoiceStayOrders()` (`corporate.ts`, every minute) replaces the invoice once the stay is over.
+
+Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
 
 ## Items and taps
 
 `waiting` (not paid) → `new` → `seen` → `on_way` → `done`, or `cant`. A tap carries the phone's own id and time. `applyTaps()` takes them in time order under a lock on each: a known id answers as it did the first time, `tapItem()` never moves an item back, `clampTap()` keeps the time between paid and now.
+
+**A guest's own changes (D338):** `guestChange()` (pure) says until when, or why not, from the order's own `change_hours`. `guestCancel()` and the host's `cantDo()` share `takeOff()`; both refund through `refundItem()`. `guestMove()` takes the new slot and frees the old one under both locks, sets `moved_at` and puts the item back to `new`. A tap with a time before `moved_at` is `too_late`, on the server and in `withTaps()`.
 
 ## The host app offline
 

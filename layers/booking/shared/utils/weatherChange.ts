@@ -232,7 +232,7 @@ export function changeWords(c: ChangeSummary): string {
  * `staffFor` names the partner staff must call (a partner with no login), or
  * null when the host runs the stop itself.
  */
-export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string } {
+export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string, /** The same in a few words, for a text */ short: string, what: string } {
   const c = a.change
   const what = a.role === 'stay'
     ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}`
@@ -241,7 +241,10 @@ export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: Cha
       : `${c.label} on ${whenWords(c.toDate, c.toTime)} instead of ${whenWords(c.fromDate, c.fromTime)}`
   const subject = `${a.surprise ? 'Surprise · ' : ''}Weather change: ${a.role === 'stay' ? 'one more night' : a.role === 'swap' ? `${c.swapLabel} instead` : `move ${c.label} to the next day`}? (${a.code})`
   const staff = a.staffFor !== undefined
+  const short = a.role === 'stay' ? 'One more night' : a.role === 'swap' ? `${c.swapLabel} ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}`
   return {
+    what,
+    short,
     subject,
     text: [
       ...(a.surprise ? [staff ? 'It\'s a SURPRISE: tell the partner when you call, and don\'t contact the person it\'s for.' : 'It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.', ''] : []),
@@ -254,7 +257,7 @@ export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: Cha
       `Booking ${a.code}.`,
       a.appName
     ].join('\n'),
-    sms: `${a.appName}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${a.role === 'stay' ? 'One more night' : a.role === 'swap' ? `${c.swapLabel} ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}`}? ${a.code}. ${a.link}`
+    sms: `${a.appName}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${short}? ${a.code}. ${a.link}`
   }
 }
 

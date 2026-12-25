@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { checkReminder, member, organization, partnerCheck, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
+import { alertTeam } from '~~/server/utils/teamAlert'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
@@ -105,12 +106,13 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
   const config = useRuntimeConfig()
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
+  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today, t.checkWarnDays)
+  const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
+  await alertTeam({ key: `check:${key}`, title: msg.subject.replace(/^Senchi: /, ''), what: '', path: h.slug, base })
   if (!to.length || !from) {
     await mark(ids, { notifiedVia: 'none', notifiedAt: now, notifyError: 'No address to send from or to' })
     return { told: 0, notSent: stale.length + ids.length }
   }
-  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today, t.checkWarnDays)
-  const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
   const res = await resendInstance.emails.send(
     { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
     { idempotencyKey: `check-${key}` }

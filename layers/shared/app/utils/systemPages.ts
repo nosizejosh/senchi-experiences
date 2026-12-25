@@ -29,6 +29,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
     pages: [
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
+      { label: 'Hosts\' payouts', icon: 'i-lucide-hand-coins', path: 'host-payouts' },
       { label: 'Bookings', icon: 'i-lucide-calendar-clock', path: 'bookings' },
       { label: 'Groups and split payment', icon: 'i-lucide-users-round', path: 'split-payment' },
       { label: 'Gift cards and codes', icon: 'i-lucide-gift', path: 'gift-cards' },

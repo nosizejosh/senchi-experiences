@@ -1,4 +1,4 @@
-import { and, asc, eq, like, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, like, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -11,6 +11,7 @@ import { auditCreditCancel, CorporateError, settleCreditCancel } from './corpora
 import { changesOwedBack } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
+import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { releasePlaces } from './partnerAnswers'
@@ -50,6 +51,8 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     launchTerms: b!.launchTerms,
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
     totalPesewas: tripTotal(b!),
+    // On a company's credit, orders are in that total (#723); the booking's money off was never on them
+    ordersPesewas: lines.filter(l => l.stayOrderId && l.status === 'accepted').reduce((n, l) => n + (l.amountPesewas ?? 0), 0) - b!.inStayPesewas,
     discountPesewas: b!.discountPesewas,
     keptAlreadyPesewas,
     lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null, inStay: !!l.stayOrderId })),
@@ -139,7 +142,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
     // Refused in-stay items' money is in this refund (#66, D312): nobody is asked to send it again
-    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), like(moneyAttention.dedupeKey, 'in_stay_cant:%')))
+    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%'))))
     // What weather changes still owed back goes with these refunds (#642)
     if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []
@@ -162,17 +165,23 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
   if (done.settled && done.credit!.backPesewas > 0) await raiseTransferBack(done.code, done.credit!.backPesewas)
   const started: string[] = []
   const notStarted: string[] = []
+  // No clear answer (#752): it may have gone, so it counts as on its way and `sendRefund()` has raised it
+  const unclear: string[] = []
   for (const { share, prepared } of done.shares) {
     try {
       await sendRefund(prepared, { reason: 'cancelled', userId: opts.userId })
       started.push(share.reference)
     }
     catch (err) {
+      if (err instanceof RefundUnclear) {
+        unclear.push(share.reference)
+        continue
+      }
       notStarted.push(share.reference)
       console.error(`[bookings] Refund after cancelling ${done.code} did not start: ${(err as Error).message}`)
       await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: done.code, status: 'failure', details: JSON.stringify({ reason: opts.why, reference: share.reference }) })
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but Paystack refused the refund of ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted }
+  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted, refundsUnclear: unclear }
 }

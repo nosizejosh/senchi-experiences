@@ -166,4 +166,11 @@ describe('an in-stay order when the booking is cancelled (#66, D310)', () => {
       payments: [{ id: '1', reference: 'r1', paidAt: '2027-03-01', refundable: 90_000 }, { id: '2', reference: 'r2', paidAt: '2027-03-15', refundable: 30_000 }] })
     expect([p.keptPesewas, p.refundPesewas]).toEqual([90_000, 30_000])
   })
+  it('on a company\'s credit is in the total, but the money off still never touched it (#723)', () => {
+    const keepAll = [{ minDaysBefore: 0, refundPercent: 0 }]
+    // The same stay on credit: GH₵900 after the money off, and a GH₵300 dinner on the bill
+    const p = planCancel({ why: 'guest', status: 'confirmed', tripDate: '2027-03-15', today: '2027-03-15', policy: keepAll, totalPesewas: 120_000, ordersPesewas: 30_000, discountPesewas: 10_000,
+      lines: [{ amountPesewas: 100_000, status: 'accepted', refundTiers: null }, { amountPesewas: 30_000, status: 'accepted', refundTiers: [{ minDaysBefore: 0, refundPercent: 100 }], inStay: true }], payments: [] })
+    expect(p.termsKeepPesewas).toBe(90_000)
+  })
 })

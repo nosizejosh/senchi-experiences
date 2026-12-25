@@ -25,13 +25,14 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { resendInstance } from '~~/server/utils/drivers'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { gsmText } from '~~/server/utils/sms'
+import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import { addDaysIso, splitPayment } from '../../../catalogue/shared/utils/quote'
-import { initializeCheckout } from '../../../payments/server/utils/paystack'
+import { initializeCheckout, RefundUnclear } from '../../../payments/server/utils/paystack'
 import { bookingMoney, nextAttempt, paymentNet, paymentReference, receiptEmail, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { splitRefund } from '../../shared/utils/cancel'
 import { changeParts, sharesAfterChange, splitPaidInFull, withChanges } from '../../shared/utils/split'
@@ -50,9 +51,10 @@ import { refreshBookingTaxes } from './bookingTaxes'
 import { changesOwedBack } from './changesOwedBack'
 import { getSplitSettings } from './splitSettings'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
+import { changeTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
-import { departuresWithRoom, ensureSlots, forecastHours } from './weatherPlans'
+import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { transfersPesewas } from './transfers'
 
@@ -334,7 +336,7 @@ export async function askChange(bookingId: string, stop: { product: string, day:
  * change's. One no ends it; the last yes holds the places and, with nothing
  * to pay, applies the change.
  */
-export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string, bookingId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
+export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string, bookingId: string }, answer: 'yes' | 'no', by: { userId?: string, /** The partner's tap in WhatsApp (#715) */ via?: 'whatsapp' }, now = new Date()) {
   const db = getAdminDB()
   const [found] = await db.select({ bookingId: weatherChange.bookingId, organizationId: weatherChange.organizationId, suppliers: weatherChange.suppliers }).from(weatherChange).where(eq(weatherChange.id, changeId)).limit(1)
   const supplierId = 'partnerId' in who ? who.partnerId : who.supplierId
@@ -363,7 +365,7 @@ export async function answerChange(changeId: string, who: { partnerId: string } 
     }
     return { code: b.code, status: await holdChange(tx, b, { ...c, suppliers }, now) }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status }) })
+  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.weather_change_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ change: changeId, by: 'partnerId' in who ? 'partner' : 'staff', status: result.status, ...(by.via ? { through: by.via } : {}) }) })
   return result
 }
 
@@ -518,6 +520,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
+  await groupLooksAgain(tx, b.id)
   return true
 }
 
@@ -700,18 +703,24 @@ export async function refundChangePayment(code: string, changeId: string, paymen
     return prepareRefund(tx, pay.id, { reason: 'late_payment', userId: by.userId })
   })
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: prepared.amount }) })
+  // Josh's notice that it waits to be refunded is done with
+  const settleLateNotice = () => db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
   try {
     await sendRefund(prepared, { reason: 'late_payment', userId: by.userId })
   }
   catch (err) {
+    if (err instanceof RefundUnclear) {
+      // It may have gone (#752): the payment isn't held again, so nobody can send it twice. `sendRefund()` has raised it
+      await settleLateNotice()
+      return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [pay.reference] }
+    }
     // Paystack refused: its refund row is failed, so the payment is held again for another try
     await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, pay.id))
     await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: code, reference: pay.reference, amountPesewas: prepared.amount, detail: `A payment for a weather change that bought nothing was to be refunded, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
     throw new BookingError(502, 'Paystack refused the refund. It\'s still waiting here to try again.')
   }
-  // Josh's notice of it is done with
-  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
-  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
+  await settleLateNotice()
+  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount, refundsUnclear: [] as string[] }
 }
 
 /** A part the app itself still keeps or sends back (#642, D288): not for a person to refund, unless Paystack refused it once */
@@ -754,6 +763,11 @@ export async function refundEndedParts(): Promise<string[]> {
       out.push(`${r.code}: part ${prepared.reference} refunded`)
     }
     catch (err) {
+      // No clear answer (#752): not held again, and `sendRefund()` has raised it
+      if (err instanceof RefundUnclear) {
+        out.push(`${r.code}: part ${prepared.reference}, no clear answer`)
+        continue
+      }
       await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, r.id))
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: r.code, reference: prepared.reference, amountPesewas: prepared.amount, detail: `One person's part of a weather change that didn't happen was to go back, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}. Refund it from the booking's page.` })
     }
@@ -838,17 +852,23 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, amountPesewas: done.amount }) })
   const started: string[] = []
   const notStarted: string[] = []
+  const unclear: string[] = []
   for (const x of done.prepared) {
     try {
       await sendRefund(x.p, { reason: 'admin', userId: by.userId })
       started.push(x.reference)
     }
     catch (err) {
+      // No clear answer (#752): it counts as on its way, and `sendRefund()` has raised it
+      if (err instanceof RefundUnclear) {
+        unclear.push(x.reference)
+        continue
+      }
       notStarted.push(x.reference)
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${x.p.refundId}`, bookingCode: code, reference: x.reference, amountPesewas: x.amount, detail: `A weather change owed ${(x.amount / 100).toFixed(2)} ghCedis back on ${x.reference}, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  return { sent: true, amountPesewas: done.amount, refundsStarted: started, refundsNotStarted: notStarted }
+  return { sent: true, amountPesewas: done.amount, refundsStarted: started, refundsNotStarted: notStarted, refundsUnclear: unclear }
 }
 
 /* ---------------------------------------------------------------- messages */
@@ -890,9 +910,31 @@ async function emailOwners(orgId: string, msg: { subject: string, text: string }
 }
 
 /**
+ * A change ask to a partner's business number (#715, D339): WhatsApp with Yes
+ * and No while it is on; a text when it is off or refused, to a partner with
+ * a login, since the text's link needs one. Never throws: the email has gone.
+ */
+async function askByPhone(c: ChangeRow, r: { code: string, surprise: boolean }, orgId: string, p: { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }): Promise<string> {
+  const [profile] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, orgId)).limit(1)
+  if (!profile?.phone) return `${p.slug} sms no_address`
+  const target = { bookingId: c.bookingId, code: r.code, audience: 'partner' as const, kind: 'partner_change', subject: `${c.id}:${orgId}`, lineId: c.lineId }
+  const words = changeTemplate({ changeId: c.id, partnerId: orgId, what: p.asks.map(a => a.what).join(', and '), code: r.code, surprise: r.surprise, slug: p.slug })
+  try {
+    const got = p.login
+      ? await sendToPhone(target, profile.phone, words, p.asks[0]!.sms.replace(p.asks[0]!.short, p.asks.map(a => a.short).join(' and ')))
+      : { channel: 'whatsapp', ...await sendTemplate(target, profile.phone, words, null) }
+    return `${p.slug} ${got.channel} ${got.outcome === 'unclear' ? 'sent' : got.outcome}`
+  }
+  catch (err) {
+    return `${p.slug} failed: ${safeSubject((err as Error).message).slice(0, 80)}`
+  }
+}
+
+/**
  * Every minute: each supplier of a new ask is told once (D261), as a move is
- * (D181, D229). A partner with a login, by email to its owners and admins and
- * SMS to its business number, with the link to its Home; otherwise the
+ * (D181, D229). A partner with a login, by email to its owners and admins,
+ * with the link to its Home; any partner on its business number
+ * (`askByPhone()`); without a login the
  * host's owners and admins by email (else the attention addresses), to call
  * the partner or answer for their own stop on the booking's page. No guest details.
  */
@@ -912,22 +954,28 @@ export async function notifyChangeAsks(): Promise<string[]> {
     const [c] = await db.select().from(weatherChange).where(eq(weatherChange.id, r.id)).limit(1)
     const change = summaryOf(c!, r.label)
     const results: string[] = []
+    // One answer is for everything a partner supplies, so its phone gets one message that names it all
+    const phones = new Map<string, { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }>()
     for (const sup of c!.suppliers) {
       const [org] = (await db.execute(sql`
-        select o.slug, o.is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
+        select o.slug, (o.is_partner and o.id <> ${c!.organizationId}::uuid) as is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
         from organization o where o.id = ${sup.organizationId}::uuid`)).rows as Array<{ slug: string, is_partner: boolean, has_login: boolean }>
+      if (org?.is_partner) {
+        const p = phones.get(sup.organizationId) ?? { slug: org.slug, login: org.has_login, asks: [] }
+        p.asks.push(changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise }))
+        phones.set(sup.organizationId, p)
+      }
       if (org?.has_login) {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise })
         const email = await emailOwners(sup.organizationId, msg, `change-ask-${c!.id}-${sup.role}`, false)
-        const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, sup.organizationId)).limit(1)
-        const sms = profile?.phone ? (await sendSms(profile.phone, gsmText(msg.sms), `Change for ${r.code}`)).status : 'no_address'
-        results.push(`${sup.role} email ${email}, sms ${sms === 'unclear' ? 'sent' : sms}`)
+        results.push(`${sup.role} email ${email}`)
       }
       else {
         const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })
         results.push(`${sup.role} staff email ${await emailOwners(c!.organizationId, msg, `change-ask-staff-${c!.id}-${sup.role}`, true)}`)
       }
     }
+    for (const [orgId, p] of phones) results.push(await askByPhone(c!, r, orgId, p))
     await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, details: JSON.stringify({ change: r.id, told: results }) })
     out.push(`${r.code}: ${results.join('; ')}`)
   }

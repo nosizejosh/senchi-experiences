@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { member, organization, partnerProfile, user as userTable } from '~~/server/database/schema'
+import { hostPayoutAccount, member, organization, partnerProfile, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
@@ -17,6 +17,8 @@ import { PayoutError } from './payoutList'
  * sign-in (the routes). The number goes to Paystack only: we keep its codes
  * (a transfer recipient for the Monday list, a subaccount for shares at
  * checkout) and the last three digits, so a person can recognise it.
+ * A host has its own account the same way for its own stays and experiences
+ * (#730, D328), apart from the one it has as a partner of another host.
  */
 export interface PayoutAccount { name: string, phone: string, network: 'MTN' | 'Telecel' | 'AT' }
 
@@ -82,7 +84,47 @@ export async function savePayoutAccount(o: { partnerId: string, account: PayoutA
   return { registered: true, splitReady: !!subaccount, ...await payoutDetails(o.partnerId) }
 }
 
-/** The email to every owner and admin of the partner: an account set or changed, through the outbox (D88) */
+export async function hostPayoutDetails(hostId: string) {
+  const [a] = await getAdminDB().select({ hint: hostPayoutAccount.hint, changedAt: hostPayoutAccount.changedAt, usableFrom: hostPayoutAccount.usableFrom }).from(hostPayoutAccount).where(eq(hostPayoutAccount.organizationId, hostId)).limit(1)
+  return { set: !!a, hint: a?.hint ?? null, changedAt: a?.changedAt.toISOString() ?? null, usableFrom: a && a.usableFrom.getTime() > Date.now() ? a.usableFrom.toISOString() : null }
+}
+
+/**
+ * The same for a host's own stays and experiences (#730, D328): a transfer
+ * recipient only, because a host's own stops are never split at checkout. A
+ * change the host makes itself waits as a partner's does, and its owners and
+ * admins are emailed.
+ */
+export async function saveHostPayoutAccount(o: { hostId: string, account: PayoutAccount, by: string, self: boolean }) {
+  const service = usePayoutService()
+  if (!service.enabled) throw new PayoutError(409, 'Payouts through Paystack are switched off (NUXT_PAYOUTS_ENABLED).')
+  const phone = momoNumber(o.account.phone)
+  if (!phone) throw new PayoutError(400, 'Give a Ghana mobile-money number, like 024 123 4567.')
+  let recipient: string
+  try {
+    recipient = (await service.createRecipient({ name: o.account.name, phone, network: o.account.network, country: 'GH' })).recipientCode
+  }
+  catch (err) {
+    throw new PayoutError(502, `Paystack refused the account: ${safeSubject((err as Error).message)}`)
+  }
+  const hint = payoutHint(o.account.network, phone)
+  const holdHours = o.self ? (await rulesNow(PARTNER_PAYOUT_RULES)).changeHoldHours : 0
+  const saved = await getAdminDB().transaction(async (tx) => {
+    // The organisation's row is the lock: two first saves can't both think they are the first
+    await tx.execute(sql`select id from organization where id = ${o.hostId}::uuid for update`)
+    const [was] = await tx.select({ id: hostPayoutAccount.id }).from(hostPayoutAccount).where(eq(hostPayoutAccount.organizationId, o.hostId)).limit(1)
+    const now = new Date()
+    const usableFrom = was && holdHours > 0 ? new Date(now.getTime() + holdHours * 3_600_000) : now
+    const set = { recipientRef: recipient, hint, changedAt: now, usableFrom }
+    await tx.insert(hostPayoutAccount).values({ organizationId: o.hostId, ...set }).onConflictDoUpdate({ target: hostPayoutAccount.organizationId, set })
+    return { replaced: !!was, usableFrom }
+  })
+  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.recipient_registered', targetType: 'organization', targetId: o.hostId, details: JSON.stringify({ network: o.account.network, as: 'host', by: o.self ? 'host' : 'sys-admin', replaced: saved.replaced, usableFrom: saved.usableFrom.toISOString() }) })
+  await tellPartner(o.hostId, { hint, replaced: saved.replaced, usableFrom: saved.usableFrom }).catch(err => console.error(`[payouts] Could not tell the host about its account: ${safeSubject((err as Error).message)}`))
+  return { registered: true, ...await hostPayoutDetails(o.hostId) }
+}
+
+/** The email to every owner and admin of the partner or host: an account set or changed, through the outbox (D88) */
 async function tellPartner(partnerId: string, a: { hint: string, replaced: boolean, usableFrom: Date }) {
   const db = getAdminDB()
   const s = receiptSettings()

@@ -22,7 +22,8 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [p] = await db.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
-  const values = { closed: x.closed, capacity: x.closed ? null : x.capacity, note: x.note }
+  // The host's now, whoever closed it before (#745)
+  const values = { closed: x.closed, capacity: x.closed ? null : x.capacity, note: x.note, closedByOrganizationId: null }
   const [row] = await db.insert(scheduleException)
     .values({ organizationId: org.id, productId: p.id, onDate: x.onDate, ...values })
     .onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: values })

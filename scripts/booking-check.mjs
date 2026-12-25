@@ -105,6 +105,18 @@ try {
   check(full.every(x => /filled up/.test(x.text) && x.json?.data?.full?.includes(SLUG)), 'each refusal says the stop filled up')
   const s = (await db.query(`SELECT s.capacity, s.held, (SELECT coalesce(sum(quantity), 0) FROM hold h WHERE h.slot_id = s.id AND h.status = 'active')::int AS active FROM slot s WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows
   check(s.length === 1 && s[0].held === 10 && s[0].active === 10 && s[0].capacity === 10, `one departure, 10 held, never more (got ${JSON.stringify(s)})`)
+  // What a guest sees before trying (#734, D332): the same departure, from the slots booking reads
+  const looks = async (from) => {
+    const q = (await guest.call('POST', '/api/plan/quote', { theme: 'lake-day-out', date: DATE, guests: 1, stops: [SLUG] }, `10.9.9.${from}`)).json
+    const v1 = (await guest.call('GET', `/api/v1/availability?product=${SLUG}&date=${DATE}&guests=1`, undefined, `10.9.9.${from}`)).json?.days?.[0]
+    const page = (await guest.call('GET', `/api/experiences/${SLUG}`, undefined, `10.9.9.${from}`)).json?.schedule?.soldOut
+    const html = (await guest.call('GET', `/experiences/${SLUG}`, undefined, `10.9.9.${from}`)).text
+    return { line: q?.lines?.[0], bookable: q?.bookable, v1, page, html }
+  }
+  let seen = await looks(1)
+  check(seen.line?.availability === 'full' && seen.line.soldOut === true && seen.bookable === false, `sold out in the planner before anyone tries (got ${JSON.stringify({ a: seen.line?.availability, s: seen.line?.soldOut, b: seen.bookable })})`)
+  check(seen.v1?.availability === 'full' && seen.v1.soldOut === true && seen.v1.fullTimes?.join() === '10:00', `and in the public API (got ${JSON.stringify(seen.v1)?.slice(0, 160)})`)
+  check(JSON.stringify(seen.page) === JSON.stringify([{ date: DATE, times: null }]) && /Sold out:/.test(seen.html), `and on its own page (got ${JSON.stringify(seen.page)})`)
   const first = won[0]?.json
   check(first?.status === 'awaiting_payment' && first.totalPesewas === 41100 && first.lines?.[0]?.startTime === '10:00' && !!first.holdExpiresAt && !!first.token, 'a won booking awaits payment, priced by the server, with its departure, deadline and token')
   const mins = (Date.parse(first.holdExpiresAt) - Date.now()) / 60_000
@@ -120,6 +132,8 @@ try {
   // Free a place first so the double submit can win one
   await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [first.code])
   await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [first.code])
+  seen = await looks(2)
+  check(seen.line?.availability !== 'full' && !seen.line?.soldOut && seen.v1?.availability !== 'full' && seen.page?.length === 0, `a hold that ran out shows its place again at once (got ${JSON.stringify({ a: seen.line?.availability, v1: seen.v1?.availability, page: seen.page })})`)
   const [d1, d2] = await Promise.all([admin.call('POST', '/api/bookings', again, '10.8.0.1'), admin.call('POST', '/api/bookings', again, '10.8.0.2')])
   const d3 = await admin.call('POST', '/api/bookings', again, '10.8.0.3')
   check([d1.status, d2.status].sort().join() === '200,201' && d3.status === 200, `the same key twice at once: one 201, one 200; later 200 (got ${d1.status}, ${d2.status}, ${d3.status})`)

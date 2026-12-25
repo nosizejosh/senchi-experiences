@@ -39,6 +39,14 @@ The flight is guest data: the guest's booking page, the staff booking page and t
 - **`carHome()`** (`dayLayout.ts`) works out the car's day, time and drive, for the layout, the planner's prices (`carDay`) and `planDay()`; `departureProblem()` says when it doesn't fit the trip. `layoutDay()` puts the cars after the day's stops and ends the trip at the airport; a booked one keeps its `carAt`.
 - **Shared plans:** `act` with `do: 'flight'` writes the member's own `group_member.flights` (`{ in?, out? }`, each with its own **date**). `groupView().flights` has `mine`, `added` (a count) and `all`, which is null for anyone but an organiser. `flightsTogether()` puts the same flight's people together for the organiser's planner (`startingFlights()`).
 
+## Sharing cars between flights (#737, D333)
+
+- `Arrival.share` is the guest's yes, on each landing; the planner's **Share the cars** (`PickupShare.vue`, lazy, from the second arrival) sets it on all of them. It only offers: `shareRides()` decides, in the quote engine.
+- `withoutFlights()` keeps the landing time of flights that may share, and still drops every flight number.
+- The booking line's `arrival.ride` is `{ n, first, last }`; `linesToLayout()` and `layoutDay()` put one drive after the ride's last landing; `arrivalWords()` says it to the guest, the host and the driver.
+- `planMove()` passes the booking's own rides (`arrival.ride`, `opts.rides`) and big bags a car, so a move never regroups flights. Their `unitLabel` says who has the cars and who rides, for the partner's messages.
+- **Tests:** `tests/unit/catalogue/share-cars.test.ts` (against every way to split 300 random days), `scripts/pickup-check.mjs`.
+
 ## Privacy
 
 The phone's place never leaves the phone: it is rounded and kept in `localStorage` with the chosen name, and the sorting happens in the browser. No maps or geocoding service is called.
