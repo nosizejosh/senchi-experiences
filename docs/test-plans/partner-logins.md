@@ -222,3 +222,82 @@ Payouts must be on (`NUXT_PAYOUTS_ENABLED=true` on staging, with Paystack's test
 **Steps:** Open **Your money** as a member of the partner.
 
 **Expected:** The last three digits show, with "Your owners and admins can change this" and no button.
+
+## I. Your own days, times and closed dates
+
+Sign in as Test Partner Kitchen's owner, with **Test riverside lunch** from section 0 (12:30 daily, 20 places). Before you start, book it for 2 people on a Sunday about three weeks ahead, and pay. Use the Saturday before that Sunday too.
+
+### I1. Open Days and times · 2 min · backoffice
+**Steps:** On a phone, **Your experiences** → **Days and times** beside Test riverside lunch.
+
+**Expected:** Every day is ticked, start times say 12:30, and "20 guests each time; your host sets this." Under **Already booked**, the Sunday at 12:30 with 2 guests, and no guest's name. **Save days and times** is grey.
+
+### I2. Change them · 5 min · backoffice
+**Steps:** Untick Sunday, change the times to `12:30, 14:30`, and save.
+
+**Expected:** "Saved. Guests see it now", and "1 departure already booked stays as booked. Senchi Retreat has been told."
+
+### I3. Guests see it at once · 4 min · guest
+**Steps:** Signed out, plan a day with the lunch for that Saturday, then for a Sunday with nobody booked.
+
+**Expected:** Saturday offers 12:30 and 14:30. Sunday says it's closed.
+
+### I4. The booking hasn't moved · 3 min · guest
+**Steps:** Open the Sunday booking's page.
+
+**Expected:** The same day, 12:30, the same price and the same status.
+
+### I5. The host is told · 3 min · backoffice
+**Steps:** Open the inbox of Senchi Retreat's owner (on the staging allowlist).
+
+**Expected:** One email from the partner's name: "new days or times for Test riverside lunch", what it was before and is now, the Sunday still booked with 2, and a link to the product. No guest details.
+
+### I6. A second set of days · 4 min · backoffice
+**Steps:** **Other days at other times**. In set 2 tick Saturday and type `18:00`. Save. Untick Saturday there, tick Sunday instead, and save.
+
+**Expected:** The first save is refused: "Saturday is in two sets of days. Keep it in one." The second saves, and set 2 says 20 guests each time.
+
+### I7. What isn't taken · 4 min · backoffice
+**Steps:** Try each and save: a time of `6 o'clock`; no start times; no days in a set.
+
+**Expected:** "…isn't a time. Write it like 09:30."; "Give at least one start time, like 09:00."; "Choose at least one day in each set, or take the set off." With one set left there's no **Take this set off**. **Undo** puts back what was saved.
+
+### I8. Close a day and a run of days · 5 min · backoffice
+**Steps:** Close one day next month. Then close three days in a row. Then the first day again.
+
+**Expected:** Four dates listed, each with **Open again**. The last says "Already closed." The host gets one email for each close, not one a day. Guests can't plan those days.
+
+### I9. Close a day somebody booked · 4 min · backoffice
+**Steps:** Close the booked Sunday.
+
+**Expected:** It closes, and says 1 departure already booked stays as booked. The booking's page hasn't changed, and the Sunday is still under **Already booked**.
+
+### I10. Open one again · 3 min · backoffice
+**Steps:** **Open again** on the first day.
+
+**Expected:** It leaves the list, guests can plan it, and the host is emailed.
+
+### I11. The host's side · 5 min · backoffice
+**Steps:** As Senchi Retreat's owner, open the product → **Schedule**. Close a date yourself with the note "Repairs". Then look at the partner's page again.
+
+**Expected:** The partner's dates say **Closed by Test Partner Kitchen**. On the partner's page yours says "closed by your host", with no **Open again** and no note.
+
+### I12. The host changes the days meanwhile · 4 min · backoffice
+**Steps:** Leave the partner's page open. As the host, remove one of the schedule's rules. On the partner's page, change a time and save.
+
+**Expected:** "Your host changed these days since you opened them. Open this page again." Nothing is saved.
+
+### I13. A host that sets the days itself · 6 min · sysadmin
+**Steps:** As Senchi Retreat's owner, Settings → **Booking rules** → **Partners' days and times** → **The host; partners ask**, with a reason. Wait 15 seconds and open the partner's page. Close a date. Then go back to the platform's rule.
+
+**Expected:** The days show in words, with "Senchi Retreat sets the days and times. Message them to change yours." Closing a date still works.
+
+### I14. A member, and another partner · 3 min · sysadmin
+**Steps:** Open Days and times as the partner's member. Then, as a member of another partner, open the same page's address under your own organisation.
+
+**Expected:** The member reads it with nothing to change. The other partner sees "You can't change the days of this one".
+
+### I15. On a laptop · 2 min · backoffice
+**Steps:** Open the page on a laptop.
+
+**Expected:** Nothing cut off or overlapping. Tapping a day's word ticks that day in its own set only.

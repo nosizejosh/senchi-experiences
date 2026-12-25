@@ -329,6 +329,10 @@ export async function notifyPartnerMoves(): Promise<string[]> {
   return told
 }
 
+/** A booked group's plan is drawn from its booking (#753): when a stop moves, its pages that are open look again */
+export const groupLooksAgain = (tx: Pick<ReturnType<typeof getAdminDB>, 'execute'>, bookingId: string) =>
+  tx.execute(sql`update group_plan g set version = g.version + 1 from booking b where b.id = ${bookingId}::uuid and g.id = b.group_plan_id`)
+
 /**
  * The answer to a move (D181), before the day: the partner's own on their
  * Home, or the one staff record for it on the booking (#536, D229; any
@@ -378,6 +382,8 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
       moveAnswerTold: null,
       ...(answer === 'yes' ? { startTime: l.moveTo, weather: null, weatherTold: null, weatherKeptAt: null } : {})
     }).where(eq(bookingLine.id, l.id))
+    // The group's open pages look again: their plan lists the stop at its new time (#753)
+    if (answer === 'yes') await groupLooksAgain(tx, found.bookingId)
     return { code: b.code, product: l.productSlug, from: (l.startTime ?? '').slice(0, 5), to: l.moveTo }
   })
   await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff', ...(by.via ? { through: by.via } : {}) }) })

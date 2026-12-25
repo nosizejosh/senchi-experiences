@@ -1,6 +1,6 @@
 {
-  "id": "884bbd63-116d-44c7-9656-4cf21f2be09d",
-  "prevId": "33757071-57e7-4cfe-a2b7-5f1efc9beb74",
+  "id": "9712c5cc-823e-4f25-8d50-0a208b176d39",
+  "prevId": "cf3f448e-6e67-4658-97fc-f20c01293b08",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7861,6 +7861,91 @@
       },
       "isRLSEnabled": false
     },
+    "public.host_payout_account": {
+      "name": "host_payout_account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_ref": {
+          "name": "recipient_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usable_from": {
+          "name": "usable_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "host_payout_account_organization_id_organization_id_fk": {
+          "name": "host_payout_account_organization_id_organization_id_fk",
+          "tableFrom": "host_payout_account",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "host_payout_account_organization_id_unique": {
+          "name": "host_payout_account_organization_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.invoice": {
       "name": "invoice",
       "schema": "",
@@ -9508,6 +9593,18 @@
           "notNull": true,
           "default": false
         },
+        "gross_pesewas": {
+          "name": "gross_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxes_pesewas": {
+          "name": "taxes_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9597,6 +9694,10 @@
         "payout_item_money_check": {
           "name": "payout_item_money_check",
           "value": "\"payout_item\".\"units\" >= 0 and \"payout_item\".\"unit_net_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" >= 0 and \"payout_item\".\"keeps_percent\" between 0 and 100"
+        },
+        "payout_item_host_check": {
+          "name": "payout_item_host_check",
+          "value": "(\"payout_item\".\"gross_pesewas\" is null) = (\"payout_item\".\"taxes_pesewas\" is null) and (\"payout_item\".\"gross_pesewas\" is null or (\"payout_item\".\"taxes_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" <= \"payout_item\".\"gross_pesewas\" - \"payout_item\".\"taxes_pesewas\"))"
         }
       },
       "isRLSEnabled": false
@@ -14394,9 +14495,9 @@
           "name": "concierge_conversation_outcome_check",
           "value": "\"concierge_conversation\".\"outcome\" in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')"
         },
-        "concierge_conversation_turns_check": {
-          "name": "concierge_conversation_turns_check",
-          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 40"
+        "concierge_conversation_turns_max_check": {
+          "name": "concierge_conversation_turns_max_check",
+          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 50"
         }
       },
       "isRLSEnabled": false
@@ -15475,19 +15576,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "on_credit": {
-          "name": "on_credit",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "change_hours": {
-          "name": "change_hours",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "notified_at": {
           "name": "notified_at",
           "type": "timestamp with time zone",
@@ -15624,14 +15712,6 @@
         "stay_order_paid_check": {
           "name": "stay_order_paid_check",
           "value": "(\"stay_order\".\"status\" = 'paid') = (\"stay_order\".\"applied_payment_id\" is not null)"
-        },
-        "stay_order_credit_check": {
-          "name": "stay_order_credit_check",
-          "value": "not \"stay_order\".\"on_credit\" or \"stay_order\".\"applied_payment_id\" = \"stay_order\".\"id\""
-        },
-        "stay_order_change_hours_check": {
-          "name": "stay_order_change_hours_check",
-          "value": "\"stay_order\".\"change_hours\" is null or \"stay_order\".\"change_hours\" between 0 and 72"
         },
         "stay_order_money_check": {
           "name": "stay_order_money_check",
@@ -15794,18 +15874,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "guest_cancelled_at": {
-          "name": "guest_cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "moved_at": {
-          "name": "moved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -15952,10 +16020,6 @@
         "stay_order_item_cant_check": {
           "name": "stay_order_item_cant_check",
           "value": "(\"stay_order_item\".\"status\" = 'cant') = (\"stay_order_item\".\"cant_reason\" is not null) and (\"stay_order_item\".\"cant_reason\" is null or \"stay_order_item\".\"cant_reason\" in ('cook', 'time', 'stock', 'other')) and (\"stay_order_item\".\"refund_id\" is null or \"stay_order_item\".\"status\" = 'cant')"
-        },
-        "stay_order_item_guest_cancel_check": {
-          "name": "stay_order_item_guest_cancel_check",
-          "value": "\"stay_order_item\".\"guest_cancelled_at\" is null or \"stay_order_item\".\"status\" = 'cant'"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",

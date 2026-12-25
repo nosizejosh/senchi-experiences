@@ -28,6 +28,8 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 
 A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
+**"No clear answer"** means Paystack didn't reply, so the refund may have gone (D318). Don't send it again: look for it in Paystack by the payment's reference. The site refuses another refund of that payment until you mark its item resolved in card 8. If Paystack doesn't have it, refund it in Paystack.
+
 ## 4. Pay a partner (mobile money)
 
 Refused unless the server variable `NUXT_PAYOUTS_ENABLED=true` (switch it off again after testing).
@@ -83,6 +85,6 @@ Pick a day and tap **Check this day now** to run it again (it replaces that day'
 
 ## 8. Needs attention
 
-Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
+Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, refunds it gave no clear answer to, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
 
 Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. These alerts can come to your phone too: [WhatsApp, Alerts on your phone](35-whatsapp.md#alerts-on-your-phone).

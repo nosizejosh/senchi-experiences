@@ -424,6 +424,13 @@ jobs:
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
+          # A host's own product has no partner page, so nothing links to /partners/<host> (#750); a partner's still does
+          nogrep -q '/partners/senchi' /tmp/body
+          check $H/sitemap.xml; nogrep -q '/partners/senchi' /tmp/body
+          check $H/llms.txt; nogrep -q '/partners/senchi' /tmp/body
+          check $H/experiences/senchi-f2; [ "$code" = 200 ]; grep -q 'Who runs this' /tmp/body; nogrep -q '/partners/senchi' /tmp/body
+          check $H/api/v1/experiences/senchi-f2; [ "$code" = 200 ]; nogrep -q '/partners/senchi' /tmp/body
+          check $H/experiences/test-gorge-walk; [ "$code" = 200 ]; grep -q 'href="/partners/test-gorge-guides"' /tmp/body
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== guest help: one page per answer, answer first, guest pages only (#334, D183)"
@@ -1043,6 +1050,14 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
 
+      - name: A product's price changes with two-step sign-in, a reason and its history; bookings keep theirs (#710, D326)
+        if: matrix.group == 'money'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/price-change-check.mjs http://localhost:3000
+
       - name: Weekday, weekend and peak rates for stays, from the back office to the payout (#209, D313)
         if: matrix.group == 'money'
         run: |
@@ -1060,6 +1075,13 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/channel-check.mjs http://localhost:3000
+
+      - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
+        # Before the accessibility and Lighthouse gates, which check the pages it keeps
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          KEEP_RATINGS=1 NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
 
       - name: Airport pick-ups, one line per arrival with its flight (#540, D262)
         if: matrix.group == 'money'
@@ -1217,6 +1239,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
+      - name: A refund whose answer from Paystack is lost stays pending, once (#752)
+        if: matrix.group == 'company'  # the money group is close to its time limit (#796)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/refund-lost-check.mjs http://localhost:3000
+
       - name: Agent booking path through the public API (#119)
         if: matrix.group == 'guest'
         run: |
@@ -1269,6 +1297,13 @@ jobs:
           echo "== the payout list, paying partners and their statements"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
+
+      - name: Paying hosts for their own stays and experiences, and what they are charged (#730, #731)
+        if: matrix.group == 'company'  # the money group is at its limit (#796)
+        run: |
+          echo "== paying hosts for their own stays and experiences"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/host-payout-check.mjs http://localhost:3000
 
       - name: Partners paid at checkout, and their own payout accounts (#67)
         if: matrix.group == 'money'
@@ -1419,6 +1454,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
 
+      - name: Partners' own photos, days and closed dates (#744, #745, D324, D325)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== partners' photos drawn again and private until on sale; their days live at once, bookings kept"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/partner-photos-days-check.mjs http://localhost:3000
+
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
         if: matrix.group == 'admin'
         run: |
@@ -1439,6 +1483,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/staff-photo-check.mjs http://localhost:3000
+
+      - name: Organisation logos, uploaded and kept at a lasting address (#751)
+        if: matrix.group == 'admin'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/org-logo-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         if: matrix.group == 'guest'
@@ -1466,10 +1516,11 @@ jobs:
           # every other page, then fails: the booking page must never drop out unseen
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
           # An album's page shows photos only with its cookie (#133, D241): the memories check left one and its key
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null) $(cat .in-stay-page 2>/dev/null)"
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null) $(cat .in-stay-page 2>/dev/null) $(cat .rating-pages 2>/dev/null)"
           export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
           [ -n "$BOOKING" ]
+          [ -s .rating-pages ] || { echo "::error::no .rating-pages: How was it? and a page with a rating weren't checked"; exit 1; }
           [ -s .in-stay-page ] || { echo "::error::no .in-stay-page: the flat's card wasn't checked"; exit 1; }
 
       - name: Accessibility gate, the back office signed in (#471)
@@ -1557,6 +1608,7 @@ jobs:
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
+          [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
@@ -1570,10 +1622,13 @@ jobs:
           [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
           INSTAY=$(cat .in-stay-page 2>/dev/null)  # a flat's card (#66), left by the in-stay check
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY"
+          RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
+          for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
+          [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }
 
       - name: Lighthouse numbers per page
         if: always() && matrix.group == 'lighthouse'
@@ -1634,6 +1689,17 @@ jobs:
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."
+
+      - name: No email addresses in the audit log (#729)
+        if: ${{ !cancelled() }}
+        run: |
+          # Security baseline rule 7. Every check above signs people up, in and out, and wrong; a setting's key may hold "@<host id>"
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]'")
+          echo "audit rows with an email address: $n"
+          if [ "$n" != 0 ]; then
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select action, target_type, count(*) from audit_log where coalesce(target_id, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' or coalesce(details, '') ~ '[^@ ]+@[^@ ]+[.][a-z]' group by 1, 2"
+            exit 1
+          fi
 
       - name: Server log
         if: always()

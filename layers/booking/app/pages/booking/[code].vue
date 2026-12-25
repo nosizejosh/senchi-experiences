@@ -114,6 +114,8 @@ const { data: liveState } = liveWindow.value
   : { data: ref(null) }
 const liveOn = computed(() => liveState.value?.live === true)
 
+/** The trip is over (#742): How was it? asks the server whether it can be rated */
+const tripOver = computed(() => TRIP_STATUSES.has(v.value.status) && new Date().toISOString().slice(0, 10) > new Date(Date.parse(`${v.value.date}T00:00:00Z`) + (v.value.nights ?? 0) * 86_400_000).toISOString().slice(0, 10))
 /* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
@@ -158,8 +160,8 @@ const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paid
 const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
-/** The priced stops on the bill (#549): one line each, as the total adds them up */
-const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
+/** The priced stops on the bill (#549): one line each, as the total adds them up; not a flight riding in another's cars (#737) */
+const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null && l.units !== 0))
 // What the server's checkout will charge (#600): on a split booking, the booker's own share due now
 const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => checkingPayment(v.value))
@@ -408,6 +410,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
+
+      <!-- How was it? (#742, D334): stars and a few words, once the trip is over -->
+      <LazyHowWasIt v-if="tripOver" :code="v.code" :token="token" class="mt-3" />
 
       <!-- In your flat (#66, D310): orders during the stay -->
       <section v-if="flatMenus.length || flatOrders.length" class="card mt-3" aria-labelledby="flat-h">

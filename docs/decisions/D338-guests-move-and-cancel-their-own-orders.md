@@ -7,7 +7,7 @@
   - **Cancelling** gives back exactly what was paid for that thing, at once, to what paid it. It goes by `refundItem()`, the host's "I can't do this" path (D312), so it goes once: reserved under the booking's lock, and when Paystack gives no clear answer it counts as sent and 82Brands checks. If Paystack refuses it, it is owed, in red on Today, like any other.
   - **Who hears:** the host's phones, and a partner who had been told to come. Today lists what guests cancelled that day, so nobody makes it.
 - **Why no two-step sign-in on this refund:** D104 asks for it where a person chooses to send money. Here nobody chooses: the amount, the window and the once are the server's, as for a late payment (D71).
-- **Schema:** `stay_order.change_hours`, `stay_order_item.guest_cancelled_at` and `moved_at` (migration 0113, adds only). A thing the guest cancelled is `cant` in the database, with that time set.
+- **Schema:** `stay_order.change_hours`, `stay_order_item.guest_cancelled_at` and `moved_at` (migration 0112, adds only). A thing the guest cancelled is `cant` in the database, with that time set.
 - **Not in this:** moving the whole stay to other dates once it has orders is still refused (#793).
 - **Why:** plans change at breakfast. Asking a person to undo an order costs the host more than the order earns.
 - **Replaces:** D312's "the guest can't cancel a paid order themselves".

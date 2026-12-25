@@ -156,7 +156,22 @@ export function splitSharesOf(split: unknown): VerifyTransactionResult['splitSha
 }
 
 /**
- * Create a Paystack refund.
+ * Paystack was asked for a refund and gave no clear answer (#752, D318): the
+ * connection dropped, it answered 5xx, or its answer can't be read. The money
+ * may have gone, so whoever catches this never marks the refund failed and
+ * never sends it again: a person looks in Paystack first.
+ */
+export class RefundUnclear extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Paystack gave no clear answer to this refund, so it may have gone.', options)
+    this.name = 'RefundUnclear'
+  }
+}
+
+/**
+ * Create a Paystack refund. Throws `RefundUnclear` when Paystack may have
+ * taken it; any other error means nothing went out (Paystack said no with a
+ * 4xx or `status: false`, or the request was never made).
  * @param amountPesewas Partial refund amount in pesewas; omit for a full refund.
  */
 export async function createRefund(
@@ -171,7 +186,9 @@ export async function createRefund(
   const body: Record<string, unknown> = { transaction: transactionId }
   if (amountPesewas !== undefined) body.amount = amountPesewas
 
-  const data = await $fetch<{
+  // A live key outside production is refused here, before anything is sent (D132)
+  const url = `${paystackBase(secretKey)}/refund`
+  type Answer = {
     status: boolean
     message: string
     data: {
@@ -181,21 +198,30 @@ export async function createRefund(
       currency: string
       status: string
     }
-  }>(`${paystackBase(secretKey)}/refund`, {
+  }
+  const data = await $fetch<Answer>(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
-    body
+    body,
+    // Never sent again by the client itself, and never left hanging: 30 seconds with no answer is no clear answer
+    retry: 0,
+    timeout: 30_000
+  }).catch((err: { statusCode?: number, response?: { status?: number } }) => {
+    // Only a 4xx is a no; a 408 is a timeout, not an answer
+    const status = err?.statusCode ?? err?.response?.status
+    if (status && status >= 400 && status < 500 && status !== 408) throw err
+    throw new RefundUnclear({ cause: err })
   })
 
-  if (!data.status) throw new Error(data.message ?? 'Paystack refund failed')
+  // Said with a 200, but as clear a no as a 4xx, and callers may tell them by the status code (`refundItem()`)
+  if (data?.status === false) throw Object.assign(new Error(data.message ?? 'Paystack refund failed'), { statusCode: 400 })
+  if (!data?.status || !data.data?.id) throw new RefundUnclear()
 
-  const txId = typeof data.data.transaction === 'number'
-    ? data.data.transaction
-    : data.data.transaction.id
+  const tx = data.data.transaction
 
   return {
     id: data.data.id,
-    transactionId: txId,
+    transactionId: typeof tx === 'number' ? tx : tx?.id ?? transactionId,
     amount: data.data.amount,
     currency: data.data.currency,
     status: data.data.status

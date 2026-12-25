@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
+import { ORG_LOGO_ACCEPT, ORG_LOGO_MAX_BYTES, ORG_LOGO_WORDS, shownLogo } from '../../../../../../files/shared/utils/orgLogo'
 
 // ── Shared ─────────────────────────────────────────────────────────────────────
 const route = useRoute()
@@ -35,7 +36,7 @@ watch(org, (newOrg) => {
   if (newOrg) {
     orgForm.name = newOrg.name || ''
     orgForm.slug = newOrg.slug || ''
-    orgForm.logo = newOrg.logo || undefined
+    orgForm.logo = shownLogo(newOrg.logo)
   }
 }, { immediate: true })
 
@@ -44,7 +45,7 @@ const savingSettings = ref(false)
 async function onSubmitSettings(event: FormSubmitEvent<OrgSchema>): Promise<void> {
   savingSettings.value = true
   try {
-    await $fetch('/api/org/update', { method: 'PATCH', body: event.data })
+    await $fetch('/api/org/update', { method: 'PATCH', body: { name: event.data.name, slug: event.data.slug } })
     toast.add({ title: 'Organization updated', description: 'Your settings have been saved.', icon: 'i-lucide-check', color: 'success' })
     if (event.data.slug !== tenantSlug) {
       await router.push(`/admin/${event.data.slug}/settings/organizations`)
@@ -59,10 +60,37 @@ async function onSubmitSettings(event: FormSubmitEvent<OrgSchema>): Promise<void
   }
 }
 
-function onFileChange(e: Event): void {
+const uploading = ref(false)
+// The side menu keeps its own list: tell it
+const logoSaved = useState<number>('org-logo-saved', () => 0)
+
+// The file is uploaded and saved at once, at an address that works everywhere (#751)
+async function onFileChange(e: Event): Promise<void> {
   const input = e.target as HTMLInputElement
-  if (!input.files?.length) return
-  orgForm.logo = URL.createObjectURL(input.files[0]!)
+  const chosen = input.files?.[0]
+  // Cleared, so choosing the same file again after a refusal tries again
+  input.value = ''
+  if (!chosen) return
+  if (chosen.size > ORG_LOGO_MAX_BYTES) {
+    toast.add({ title: ORG_LOGO_WORDS.size, color: 'error' })
+    return
+  }
+  const form = new FormData()
+  form.append('file', chosen)
+  uploading.value = true
+  try {
+    const { logo } = await $fetch<{ logo: string }>('/api/org/logo', { method: 'POST', body: form })
+    orgForm.logo = logo
+    await refreshCurrentOrg()
+    await fetchOrgs()
+    logoSaved.value++
+    toast.add({ title: 'Logo saved', icon: 'i-lucide-check', color: 'success' })
+  } catch (caught) {
+    const error = asApiError(caught)
+    toast.add({ title: error.data?.statusMessage || 'Failed to save the logo', color: 'error' })
+  } finally {
+    uploading.value = false
+  }
 }
 
 function onFileClick(): void { fileRef.value?.click() }
@@ -303,13 +331,13 @@ async function handleTransferOwnership(): Promise<void> {
         <UFormField
           name="logo"
           label="Logo"
-          description="JPG, GIF or PNG. 1MB Max."
+          description="JPG, PNG, GIF or WebP, up to 1 MB. Saved as soon as you choose it."
           class="flex max-sm:flex-col justify-between sm:items-center gap-4"
         >
           <div class="flex flex-wrap items-center gap-3">
             <UAvatar :src="orgForm.logo" :alt="orgForm.name" size="lg" />
-            <UButton label="Choose" color="neutral" @click="onFileClick" />
-            <input ref="fileRef" type="file" class="hidden" accept=".jpg, .jpeg, .png, .gif" @change="onFileChange">
+            <UButton label="Choose" color="neutral" :loading="uploading" @click="onFileClick" />
+            <input ref="fileRef" type="file" class="hidden" :accept="ORG_LOGO_ACCEPT" @change="onFileChange">
           </div>
         </UFormField>
       </UPageCard>
@@ -337,7 +365,7 @@ async function handleTransferOwnership(): Promise<void> {
           class="flex items-center justify-between gap-4 p-4 border border-default rounded-md"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <UAvatar v-if="item.logo" :src="item.logo" :alt="item.name" size="sm" />
+            <UAvatar v-if="shownLogo(item.logo)" :src="shownLogo(item.logo)" :alt="item.name" size="sm" />
             <span
               v-else
               class="flex size-9 shrink-0 items-center justify-center rounded-full bg-elevated text-sm font-semibold text-muted"

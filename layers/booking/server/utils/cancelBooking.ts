@@ -11,6 +11,7 @@ import { auditCreditCancel, CorporateError, settleCreditCancel } from './corpora
 import { changesOwedBack } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
+import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { releasePlaces } from './partnerAnswers'
@@ -164,17 +165,23 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
   if (done.settled && done.credit!.backPesewas > 0) await raiseTransferBack(done.code, done.credit!.backPesewas)
   const started: string[] = []
   const notStarted: string[] = []
+  // No clear answer (#752): it may have gone, so it counts as on its way and `sendRefund()` has raised it
+  const unclear: string[] = []
   for (const { share, prepared } of done.shares) {
     try {
       await sendRefund(prepared, { reason: 'cancelled', userId: opts.userId })
       started.push(share.reference)
     }
     catch (err) {
+      if (err instanceof RefundUnclear) {
+        unclear.push(share.reference)
+        continue
+      }
       notStarted.push(share.reference)
       console.error(`[bookings] Refund after cancelling ${done.code} did not start: ${(err as Error).message}`)
       await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: done.code, status: 'failure', details: JSON.stringify({ reason: opts.why, reference: share.reference }) })
       await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but Paystack refused the refund of ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted }
+  return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted, refundsUnclear: unclear }
 }
