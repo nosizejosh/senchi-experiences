@@ -167,4 +167,20 @@ export async function handled(db, key, tries = 40) {
   return (await db.query(`SELECT state, note FROM payment_event WHERE event_key = $1`, [key])).rows[0] ?? null
 }
 
+/**
+ * Waits for what a check needs to be true, never for a fixed time (#797, #805, #823): reads
+ * again every `everyMs` until `ok(value)` holds, and gives the last value read after `ceilingMs`,
+ * so the check that follows fails with what was there instead of hanging. A slow runner only
+ * makes it wait longer; the ceiling is where "slow" becomes "wrong".
+ */
+export async function waitFor(read, ok, { ceilingMs = 30_000, everyMs = 250 } = {}) {
+  const end = Date.now() + ceilingMs
+  let value = await read()
+  while (!ok(value) && Date.now() < end) {
+    await sleep(everyMs)
+    value = await read()
+  }
+  return value
+}
+
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)

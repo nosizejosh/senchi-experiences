@@ -471,6 +471,9 @@ try {
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}/items/${fakeItem}`); check(r.status === 404, `an item of it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
   // A weather change on Senchi's booking (#590, D261): host B (a host and a partner now) never answers it or sends its refund
+  // The booking is confirmed while the change is open: the server's own minute job ends an open change on a booking that
+  // isn't (reason booking_ended), which made the check below fail one run in a few (#805). Put back right after it
+  await q(`UPDATE booking SET status = 'confirmed' WHERE id = $1`, [made.bookingId])
   made.changeId = randomUUID()
   await q(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers)
            VALUES ($1, $2, $3, $4, 'next_day', '2031-01-06', '10:00', '2031-01-07', '10:00', 1, 2, 0, 0, 1000, 1000, 0, '{}', $5::jsonb)`,
@@ -483,6 +486,7 @@ try {
   r = await b.call('POST', `/api/host/${bSlug}/bookings/${made.bookingCode}/weather-changes/${made.changeId}/refund`, { confirm: true }); check(r.status === 404, `send its refund under host B's address → 404 (got ${r.status})`)
   const wc = await one(`SELECT status, suppliers->0->>'answer' AS answer, refund_sent_at FROM weather_change WHERE id = $1`, [made.changeId])
   check(wc.status === 'asked' && wc.answer === null && wc.refund_sent_at === null, `the weather change is untouched: still asked, unanswered, nothing sent (got ${wc.status}, ${wc.answer})`)
+  await q(`UPDATE booking SET status = 'awaiting_partner' WHERE id = $1`, [made.bookingId])
   // In-stay ordering (#66): a flat's card and an order in it at Senchi; host B never reads, taps, refuses, refunds or changes them
   const sFlat = await one(`SELECT id FROM product WHERE organization_id = $1 AND slug = 'senchi-f2'`, [senchi.id])
   await q(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F2', 'XTCHECKXTCHE') ON CONFLICT (product_id) DO NOTHING`, [senchi.id, sFlat.id])

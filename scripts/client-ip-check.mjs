@@ -47,6 +47,9 @@ const stop = async () => {
 }
 
 const n = () => Math.floor(Math.random() * 250) + 1
+// Each part draws from its own network, so two parts never share an address and the second never starts already limited
+// (#816: they drew from the same 250, and one run in 250 met itself)
+const addr = net => `${net}.${n()}`
 const tally = codes => codes.join(' ')
 
 async function interest(headers) {
@@ -67,13 +70,13 @@ try {
   check(health.env !== 'local', `the second server thinks it is on Railway (env ${health.env})`)
 
   console.log('== skipping Cloudflare: rotating CF-Connecting-IP does not give a fresh bucket')
-  let edge = `203.0.113.${n()}`
+  let edge = addr('203.0.113')
   let codes = []
   for (let i = 1; i <= 7; i++) codes.push(await interest({ 'x-real-ip': edge, 'cf-connecting-ip': `198.51.100.${i}` }))
   check(codes.slice(0, 5).every(c => c !== 429) && codes.slice(5).every(c => c === 429), `7 sign-ups, CF-Connecting-IP rotated: ${tally(codes)}`)
 
   console.log('== skipping Cloudflare: rotating X-Forwarded-For does not give a fresh bucket')
-  edge = `203.0.113.${n()}`
+  edge = addr('198.18.1')
   codes = []
   for (let i = 1; i <= 7; i++) codes.push(await interest({ 'x-real-ip': edge, 'x-forwarded-for': `192.0.2.${i}` }))
   check(codes.slice(0, 5).every(c => c !== 429) && codes.slice(5).every(c => c === 429), `7 sign-ups, X-Forwarded-For rotated: ${tally(codes)}`)
@@ -94,12 +97,12 @@ try {
   check(codes.slice(0, 5).every(c => c !== 429) && codes[5] === 429 && other !== 429, `guest A: ${tally(codes)}; guest B's 1st: ${other}`)
 
   console.log('== sign-in: rotating CF-Connecting-IP from one address does not reset the limit')
-  edge = `203.0.113.${n()}`
+  edge = addr('198.18.2')
   codes = []
   for (let i = 1; i <= 6; i++) codes.push(await signIn({ 'x-real-ip': edge, 'cf-connecting-ip': `198.51.100.${i}` }))
   check(codes.includes(429), `6 sign-ins, CF-Connecting-IP rotated: ${tally(codes)}`)
   // Control: Better-Auth counts by address, not one shared bucket (a missing x-senchi-client-ip would share one)
-  const fresh = await signIn({ 'x-real-ip': `203.0.114.${n()}` })
+  const fresh = await signIn({ 'x-real-ip': addr('198.18.3') })
   check(fresh === 401, `another address's first sign-in: ${fresh} (not 429)`)
 } catch (err) {
   console.error(err)
