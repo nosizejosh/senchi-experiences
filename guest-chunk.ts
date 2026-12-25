@@ -6,7 +6,7 @@
  * Scripts only: a component would take its styles along (#252).
  */
 const GUEST_MODULES = [
-  /\/layers\/themes\/shared\/utils\/(motion|occasions|contact|storefront|themeSkin)\.ts$/,
+  /\/layers\/themes\/shared\/utils\/(motion|occasions|occasionAddress|contact|storefront|themeSkin)\.ts$/,
   /\/layers\/themes\/app\/composables\/(useGuestPrefs|useGuestToast|useHostBrand|useThemeSkin)\.ts$/,
   /\/layers\/catalogue\/shared\/utils\/(savedLists|aiTraffic|intlFormat|money)\.ts$/,
   /\/layers\/catalogue\/app\/composables\/(useSaved|useSaveSheet)\.ts$/,

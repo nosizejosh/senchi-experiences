@@ -4,6 +4,7 @@
  * groups (D31) agree on which cards there are, in which order, and what a
  * set of decisions becomes in the planner. docs/code/27-planner.md
  */
+import { planPath } from '../../../themes/shared/utils/occasionAddress'
 import type { StopKind } from './dayLayout'
 import { DECK_DEFAULTS } from './plannerDefaults'
 
@@ -182,7 +183,7 @@ export function planLink(theme: string, cards: DeckCard[], s: DeckState, when: {
   q.set('date', when.date)
   q.set('guests', String(when.guests))
   if (stay && when.nights) q.set('nights', String(when.nights))
-  return `/plan/${theme}?${q.toString()}`
+  return `${planPath(theme)}?${q.toString()}`
 }
 
 /** "2 hours", "90 minutes", "5 hours 30 minutes" */

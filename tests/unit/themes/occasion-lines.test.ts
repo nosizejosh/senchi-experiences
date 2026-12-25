@@ -18,8 +18,7 @@ const outing = /\b(a )?(lake )?(cruise|afternoon) on the (lake|water|volta)\b/gi
 describe('occasions that sell a night', () => {
   it.each(STAYS)('%s never says the stay is on the water', (slug) => {
     const t = themes.find(x => x.slug === slug)!
-    const lines = [t.tagline, t.summary, t.intro, t.seo.title, t.seo.description, ...(t.faqs ?? []).flatMap(f => [f.q, f.a])]
-    // The occasion's own name is a decision of its own (#646)
-    expect(lines.filter(l => onTheWater.test(l.replaceAll(t.name, '').replace(outing, '')))).toEqual([])
+    const lines = [t.name, t.tagline, t.summary, t.intro, t.seo.title, t.seo.description, ...(t.faqs ?? []).flatMap(f => [f.q, f.a])]
+    expect(lines.filter(l => onTheWater.test(l.replace(outing, '')))).toEqual([])
   })
 })

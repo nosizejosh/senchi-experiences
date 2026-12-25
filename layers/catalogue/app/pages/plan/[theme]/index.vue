@@ -84,11 +84,11 @@ interface StayPickOut { slug: string, name: string, partnerName: string, photo: 
 interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
-const slug = computed(() => String(route.params.theme))
+const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): an empty day with the mood set, planned under this occasion; kept apart from its own plan on the phone */
 const own = readOwn(route.query.own)
 const storeKey = computed(() => own ? `${slug.value}:own` : slug.value)
-const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}` : ''}`)
+const ideasLink = computed(() => `${planPath(slug.value)}/ideas${own ? `?own=${own}` : ''}`)
 const config = useRuntimeConfig().public
 const appName = useSiteBrand().name
 
@@ -1377,7 +1377,7 @@ useHead({ titleTemplate: null })
   <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-64 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
-      <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
+      <NuxtLink v-else :to="occasionPath(t.slug)" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
       <button v-if="chatting" type="button" class="font-semibold underline underline-offset-2" @click="endChat(true)">Show me my day</button>
       <span v-else-if="groupCode" class="text-theme-muted">The group's plan</span>
       <span v-else-if="saved" class="text-theme-muted">Saved on this phone</span>
@@ -1400,7 +1400,7 @@ useHead({ titleTemplate: null })
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
       </div>
-      <p class="mt-6">I can't plan this one yet. <NuxtLink :to="`/${t.slug}`" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
+      <p class="mt-6">I can't plan this one yet. <NuxtLink :to="occasionPath(t.slug)" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
     </template>
 
     <template v-else>
@@ -1627,7 +1627,7 @@ useHead({ titleTemplate: null })
           <template v-if="readyPlans.length">
             <h2 class="mt-7 text-base font-bold">Or start from one of my plans</h2>
             <ul class="mt-2 flex flex-wrap gap-2">
-              <li v-for="p in readyPlans" :key="p.slug"><NuxtLink :to="`/plan/${p.slug}`" class="chip">{{ p.name }}</NuxtLink></li>
+              <li v-for="p in readyPlans" :key="p.slug"><NuxtLink :to="planPath(p.slug)" class="chip">{{ p.name }}</NuxtLink></li>
             </ul>
           </template>
         </div>
@@ -1857,7 +1857,7 @@ useHead({ titleTemplate: null })
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
           <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="openBook">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>
-          <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
+          <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`${occasionPath(t.slug)}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>

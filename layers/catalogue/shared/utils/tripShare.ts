@@ -7,6 +7,7 @@
  * need a link don't load the day layout.
  * docs/code/27-planner.md
  */
+import { planPath } from '../../../themes/shared/utils/occasionAddress'
 import type { LayoutItem, StopKind } from './dayLayout'
 import { toClock, toMinutes } from './dayLayout'
 import { type BrandNames, calendarProgram } from '../../../themes/shared/utils/siteBrand'
@@ -25,7 +26,7 @@ export function planShareUrl(origin: string, theme: string, stops: Array<{ produ
   q.set('date', when.date)
   q.set('guests', String(when.guests))
   if (stay && when.nights) q.set('nights', String(when.nights))
-  return `${origin.replace(/\/$/, '')}/plan/${theme}?${q.toString()}`
+  return `${origin.replace(/\/$/, '')}${planPath(theme)}?${q.toString()}`
 }
 
 export interface CalendarEvent {

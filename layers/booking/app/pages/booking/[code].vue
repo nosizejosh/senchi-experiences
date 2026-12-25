@@ -407,7 +407,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
         <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards && !v.cancelCharge" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
-        <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
+        <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="planPath(v.theme)" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
 

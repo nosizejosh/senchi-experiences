@@ -719,11 +719,11 @@
     },
     {
       "slug": "stay-by-the-volta",
-      "name": "A stay by the Volta",
+      "name": "A stay at Senchi",
       "status": "bookable",
       "order": 11,
       "nights": 1,
-      "tagline": "Sleep at Senchi and plan the days around it.",
+      "tagline": "Choose your nights and plan the days around them.",
       "summary": "A night or more at a partner lodge near the Volta with breakfast, and the cruises, meals and day passes that fit your dates, with an Accra transfer if you want one.",
       "intro": "Pick your dates and your stay, then keep what you'd like to do while you're there. I check each partner's days and times so everything fits.",
       "booking": "mixed",
@@ -786,7 +786,7 @@
         }
       ],
       "seo": {
-        "title": "A stay by the Volta at Senchi: lodge nights and what to do",
+        "title": "A stay at Senchi: lodge nights and what to do nearby",
         "description": "Nights at a partner lodge at Senchi, near the Volta, with breakfast, plus the cruises, meals and day passes that fit your dates."
       }
     }

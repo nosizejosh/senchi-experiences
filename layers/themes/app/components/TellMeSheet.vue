@@ -56,7 +56,7 @@ const reply = computed(() => {
 
 /* Where each tile goes; the planner takes up to 120 characters of the words */
 const carry = computed(() => encodeURIComponent(asked.value.slice(0, 120)))
-const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `/plan/${t.slug}?chat=1&said=${carry.value}` : `/${t.slug}`
+const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `${planPath(t.slug)}?chat=1&said=${carry.value}` : occasionPath(t.slug)
 const ownLinkTo = (mood: Mood) => `/plan?mood=${mood}&said=${carry.value}`
 const ownMood = computed<Mood>(() => suggestions.value[0] ? moodOf(suggestions.value[0].slug) : 'escaping')
 const config = useRuntimeConfig().public

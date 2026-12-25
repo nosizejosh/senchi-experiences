@@ -5,6 +5,7 @@
  * tests/unit/catalogue/geo.test.ts. Nothing here may carry a draft, a net
  * rate, a placeholder partner or any guest data.
  */
+import { occasionPath } from '../../../themes/shared/utils/occasionAddress'
 import { bookingModeLabel, unitPriceWords } from './money'
 import { rateRows, type StayRates } from './stayRates'
 import { productFaqs, type FaqFacts } from './productFaqs'
@@ -109,7 +110,7 @@ export const trimOrigin = (origin: string) => origin.replace(/\/+$/, '')
 
 const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.origin)}${path}`
 
-export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
+export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, occasionPath(slug))
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
 /** Guest help (#334, D183): /help, and one page per question */
 export const helpUrl = (site: Pick<GeoSite, 'origin'>, slug?: string) => url(site, slug ? `/help/${slug}` : '/help')
@@ -317,7 +318,7 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
       'itemListElement': stops.map((x, i) => ({ '@type': 'ListItem', 'position': i + 1, 'name': x.name, ...(x.published ? { url: experienceUrl(site, x.slug) } : {}) }))
     }
   }
-  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: `/${t.slug}` }])].filter(Boolean) as Ld[]
+  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: occasionPath(t.slug) }])].filter(Boolean) as Ld[]
 }
 
 const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }

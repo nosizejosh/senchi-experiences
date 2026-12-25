@@ -96,7 +96,7 @@ const fitDays = computed(() => Array.from({ length: nights.value + 1 }, (_, day)
 })).filter(g => g.fits.length))
 
 const bookLink = computed(() => ({
-  path: `/plan/${TRIP_THEME}`,
+  path: planPath(TRIP_THEME),
   query: { stay: props.slug, ...(keptCount.value ? { with: Object.entries(kept.value).map(([s, d]) => d ? `${s}@${d}` : s).join(',') } : {}), date: date.value, nights: String(nights.value), ...whoQuery(when.value) }
 }))
 </script>
