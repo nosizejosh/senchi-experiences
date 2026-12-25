@@ -421,8 +421,8 @@ try {
   check(r.status === 409 && /ended/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
 
   console.log('== I: in-stay orders are paid by themselves: a change never marks a trip that still owes as paid (#772, D310)')
-  const swappedWith = async (before) => {
-    const b = (await book({ theme: 'anniversary-or-birthday', date: inDays(2), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
+  const swappedWith = async (before, date = inDays(2)) => {
+    const b = (await book({ theme: 'anniversary-or-birthday', date, guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
     await payInFull(b)
     await stormOn(b.code, WX)
     await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":50}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [b.code, WX])
@@ -448,7 +448,7 @@ try {
     await db.query(`UPDATE payment SET amount_pesewas = 100 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
     await db.query('UPDATE booking SET on_credit_at = now() WHERE code = $1', [code])
     await db.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) SELECT gen_random_uuid(), organization_id, id, 52500, current_date, 'WX-CHECK' FROM booking WHERE code = $1`, [code])
-  })
+  }, inDays(3)) // the class is full on the other day
   check(byBank.change.status === 'applied' && byBank.view.status === 'paid', `paid by bank transfer: still paid once it applies (${byBank.change.status}, ${byBank.view.status})`)
 
   console.log('== G: after a same-day move is declined, the next day and swaps are still offered')
