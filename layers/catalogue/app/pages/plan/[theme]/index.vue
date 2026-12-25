@@ -108,6 +108,8 @@ const todayIso = () => new Date().toISOString().slice(0, 10)
 /** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
 const bookingWords = useBookingWords()
 const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
+/** The first day people can book from (#858, D350): today by default; the tiles, the calendar and a day from the address or a shared plan all keep to it */
+const earliestIso = () => new Date(Date.now() + (bookingWords.value.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
@@ -144,6 +146,10 @@ const spend = ref<Spend | null>(null)
 const feel = ref<Feel | null>(null)
 /** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
 const wishes = ref<Array<{ at: string, text: string }>>([])
+/** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
+const fromDoor = whoWishes(whoFrom(route.query))
+/** The words from Tell me's sheet (#111, #827), read before the address is cleared */
+const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
@@ -199,7 +205,7 @@ async function fromStaysDoor(): Promise<boolean> {
   const next = unique.map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
   if (stay ? !next.some(x => x.product === stay) : !next.length) return false
   stops.value = next
-  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
+  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date >= earliestIso() && q.date <= latestIso()) date.value = q.date
   if (typeof q.guests === 'string' && /^\d{1,3}$/.test(q.guests)) setGuests(Number(q.guests))
   if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
   const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
@@ -303,21 +309,32 @@ onMounted(async () => {
   window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
   const fromG = await fromGroup()
   const door = fromG ? false : await fromStaysDoor()
+  // No time of day: they are for the whole stay, and come first
+  if (door && fromDoor.length) wishes.value = fromDoor.map(text => ({ at: '', text }))
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
   // Nothing on the phone and no door: a fresh plan, where a pick-up can start the day (#540)
   freshPlan.value = !fromG && !door && !(p && p.date >= todayIso())
   // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
-  if (chatting.value && p && (own ? !!p.stops?.length : true)) endChat(false)
+  // Words from Tell me aren't lost to it (#827, D351): their day and number go on the saved plan, and I say which it is
+  const told = chatting.value && fromTellMe ? parsePlanChange(fromTellMe, todayIso()) : null
+  // An occasion's plan nobody has shaped yet holds nothing to go back to
+  const kept = !!p && (!!p.stops?.length || (!own && !(told && !p.wishes?.length)))
+  if (chatting.value && kept) endChat(false)
   if (p && p.date >= todayIso() && !chatting.value) {
     if (typeof p.name === 'string') ownName.value = dayName(p.name)
     date.value = p.date
     setGuests(p.guests)
-    const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
-    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
+    const keptStops = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
+    if (keptStops.length) stops.value = keptStops.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
     if (p.spend && SPENDS.some(x => x.key === p.spend)) spend.value = p.spend
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    if (told) {
+      if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
+      if (told.guests) setGuests(told.guests)
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
+    }
   }
   ready.value = true
   try {
@@ -347,6 +364,8 @@ function planRequest(flights = false): Record<string, unknown> {
   // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
   const company = groupCode.value ? undefined : companyToken()
   if (company) body.company = company
+  // What the guest would like that I can't book reaches the host with the booking (#175, D354). A shared plan keeps none, so only what was written here
+  if (flights && wishes.value.length) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
   return flights ? body : withoutFlights(body)
 }
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
@@ -652,11 +671,11 @@ function addWish(g: GapItem) {
   const text = wish.value.trim().slice(0, 200)
   if (!text) return
   wishes.value = [...wishes.value.filter(w => w.at !== g.start), { at: g.start, text }].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
-  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book.`
+  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book${groupCode.value ? ' from this page' : ''}.`
   wish.value = ''
   closeSheet()
 }
-const dropWish = (at: string) => { wishes.value = wishes.value.filter(w => w.at !== at) }
+const dropWish = (wish: { at: string, text: string }) => { wishes.value = wishes.value.filter(w => w !== wish) }
 
 /** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
 const lc = midSentence
@@ -934,7 +953,7 @@ async function askConcierge(text: string, say: (reply: string) => void) {
     const before = new Set(stops.value.map(s => s.product))
     const keep = new Map(stops.value.map(s => [s.product, s]))
     const next = a.plan.stops.filter(s => a.plan!.labels[s.product]).map(s => ({ ...(keep.get(s.product) ?? {}), product: s.product, label: a.plan!.labels[s.product]!, ...(s.day ? { day: s.day } : { day: undefined }) }))
-    if (a.plan.date !== date.value && a.plan.date > todayIso() && a.plan.date <= latestIso()) date.value = a.plan.date
+    if (a.plan.date !== date.value && a.plan.date >= earliestIso() && a.plan.date <= latestIso()) date.value = a.plan.date
     if (a.plan.guests !== guests.value) setGuests(a.plan.guests)
     if (a.plan.nights && a.plan.nights !== nights.value) setNights(a.plan.nights)
     if (next.length) shape(next, a.reply)
@@ -961,7 +980,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -1024,7 +1043,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), t.value.startDay)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0)[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()
@@ -1073,7 +1092,7 @@ function chatText(text: string) {
   exact.value = null
   const change = parsePlanChange(text, todayIso())
   const got: ChatStep[] = []
-  if (change.date && change.date > todayIso()) {
+  if (change.date && change.date >= earliestIso()) {
     date.value = change.date
     got.push('when')
   }
@@ -1094,16 +1113,30 @@ function chatText(text: string) {
   else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
-// Arriving from Tell me with the guest's own words (#111): they answer "what for"
+/*
+ * Arriving from Tell me with the guest's own words: on an empty day they are what it's for (#111), and on any plan
+ * a day or a number in them answers that question, so the next one is asked (#827, D351)
+ */
 if (chatting.value) {
-  buddySay(ask(step.value!))
-  const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120) : ''
-  if (fromTellMe && step.value === 'what') {
+  const isFor = step.value === 'what'
+  if (!fromTellMe || isFor) buddySay(ask(step.value!))
+  if (fromTellMe) {
     meSay(fromTellMe)
-    ownName.value = dayName(fromTellMe)
-    answered.value = ['what']
-    step.value = steps.find(x => x !== 'what') ?? null
-    if (step.value) buddySay(ask(step.value))
+    if (isFor) {
+      ownName.value = dayName(fromTellMe)
+      answered.value = ['what']
+    }
+    const change = parsePlanChange(fromTellMe, todayIso())
+    if (change.date && change.date >= earliestIso() && change.date <= latestIso()) {
+      date.value = change.date
+      answered.value = [...answered.value, 'when']
+    }
+    if (change.guests && steps.includes('who')) {
+      setGuests(change.guests)
+      answered.value = [...answered.value, 'who']
+    }
+    step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
+    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
   }
 }
 // Each new line comes into view above the talk bar
@@ -1387,7 +1420,7 @@ useHead({ titleTemplate: null })
           <label class="stub-field">
             <span class="stub-label">When</span>
             <span class="stub-value">{{ niceDate }}</span>
-            <input ref="dateInput" v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
+            <input ref="dateInput" v-model="date" type="date" :min="earliestIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
           </label>
           <div class="stub-field">
             <span class="stub-label">Who</span>
@@ -1408,7 +1441,7 @@ useHead({ titleTemplate: null })
         </div>
       </section>
 
-      <!-- The chat start (#111): the day so far on the pass's tail (the last three), then the conversation -->
+      <!-- The chat start (#111): the ticket stands alone; the day so far (the last three) in an outlined box under it, then the conversation -->
       <ol v-if="chatting" class="pass-tail" aria-label="Your day so far">
         <li v-for="item in tailStops.shown" :key="item.product" class="slot"><b class="w-12 shrink-0 tabular-nums">{{ item.start }}</b>{{ item.label }}</li>
         <li v-if="tailStops.more" class="slot is-more">and {{ tailStops.more }} more</li>
@@ -1557,9 +1590,9 @@ useHead({ titleTemplate: null })
         <div v-if="wishes.length" class="ml-[5.25rem] mt-2 rounded-ds-l bg-ds-surface-muted p-3 text-sm">
           <p class="font-bold">Your wishes for your host</p>
           <ul class="mt-1 space-y-1">
-            <li v-for="w in wishes" :key="w.at" class="flex items-start justify-between gap-2">
+            <li v-for="w in wishes" :key="w.at + w.text" class="flex items-start justify-between gap-2">
               <span><span class="font-semibold tabular-nums">{{ w.at }}</span> {{ w.text }}</span>
-              <button type="button" class="shrink-0 text-theme-muted underline" :aria-label="`Remove the wish at ${w.at}`" @click="dropWish(w.at)">Remove</button>
+              <button type="button" class="shrink-0 text-theme-muted underline" :aria-label="w.at ? `Remove the wish at ${w.at}` : `Remove: ${w.text}`" @click="dropWish(w)">Remove</button>
             </li>
           </ul>
         </div>
@@ -1942,10 +1975,13 @@ useHead({ titleTemplate: null })
 .way.is-stack { flex-direction: column; align-items: flex-start; }
 .chat-top { position: sticky; top: 3.5rem; z-index: 5; padding-bottom: 0.5rem; background: var(--theme-bg); }
 @media (min-width: 768px) { .chat-top { top: 4.5rem; } }
-.slot.is-more { background: transparent; }
-.pass-tail { display: flex; flex-direction: column; gap: 0.375rem; margin: -0.75rem 0 0; padding: 1.25rem 0.75rem 0.75rem; border-radius: 0 0 var(--ds-radius-xl) var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
-.slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0 0.625rem; border-radius: 0.75rem; background: rgb(0 0 0 / 0.16); font-size: 0.8125rem; }
-.slot.is-empty { border: 1px dashed rgb(255 255 255 / 0.55); background: transparent; }
+/* At some phones' pixel densities the browser repeats this block's top edge, the ticket's colour, as a hairline under it: an edge of the page's own colour */
+.chat-top { outline: 2px solid var(--theme-bg); }
+/* An outline, never the ticket's own colour: two filled boxes against each other hid the ticket's corners and notch */
+.pass-tail { margin-top: 0.625rem; padding: 0.25rem 1.125rem; border: 1.5px solid var(--theme-accent); border-radius: var(--ds-radius-xl); color: var(--theme-ink); }
+.slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; font-size: 0.8125rem; }
+.slot + .slot { border-top: 1px solid var(--theme-border); }
+.slot.is-empty, .slot.is-more { color: var(--theme-muted); }
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 

@@ -1,7 +1,7 @@
 import { API_V1_VERSION, openApiSpec } from '../../../catalogue/shared/utils/apiV1'
 import type { McpToolDef } from './protocol'
+import { aheadWords, DEFAULT_BOOKING_WORDS, earliestWords, type BookingWords } from '../../shared/utils/bookingRules'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
-import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../shared/utils/bookingRules'
 
 /**
  * The MCP server's tools (#120, D152): the public API v1 as tools an
@@ -99,7 +99,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
         type: 'object',
         properties: {
           product: slug('experience or stay'),
-          date: { type: 'string', format: 'date', description: `First day, YYYY-MM-DD, Ghana time; today to ${aheadWords(w.horizonDays)} ahead` },
+          date: { type: 'string', format: 'date', description: `First day, YYYY-MM-DD, Ghana time; ${earliestWords(w)} to ${aheadWords(w.horizonDays)} ahead` },
           days: { type: 'integer', minimum: 1, maximum: 14, default: 1 },
           guests: { type: 'integer', minimum: 1, maximum: 200, default: 2 },
           nights: { type: 'integer', minimum: 1, maximum: 14, description: 'For a stay' }
