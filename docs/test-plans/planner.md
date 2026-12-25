@@ -79,7 +79,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### A8. Search engines · 3 min · guest
 **Steps:** Search engines: open `/plan/lake-day-out`, then view the page source (laptop) or share the link to a chat that shows previews.
 
-**Expected:** The page title is "Plan your lake day-out · Senchi Experiences" and the source has `noindex` (planners stay out of search).
+**Expected:** The page title is "Plan your lake day-out · Show Up And Go" and the source has `noindex` (planners stay out of search).
 
 ## B. The day against the sky
 
@@ -1482,9 +1482,9 @@ After the pull request for #226 to #228 is merged and on staging. Use a laptop (
 
 After the pull request for #33 is merged and on staging. You need an Android phone with Chrome and, if you have one, an iPhone. Steps for guests and the rollback are in docs/manual/10-guest-app.md.
 
-- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the sun-over-the-lake icon, "Senchi on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
-- [ ] X2 Tap Install, confirm: the icon is on the home screen as **Senchi**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
-- [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: Senchi opens from the home screen full screen.
+- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the sun-over-the-lake icon, "ShowUpGo on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
+- [ ] X2 Tap Install, confirm: the icon is on the home screen as **ShowUpGo**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
+- [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: ShowUpGo opens from the home screen full screen.
 - [ ] X4 In the installed app, open the home page, an occasion, its planner (change something), and an experience page. Turn on flight mode and close the app. Open it again: those pages open as you left them, and the planner shows your change. A page you never opened shows the phone's own "no internet" page.
 - [ ] X5 Still offline, in the planner: the plan shows but the price can't update. Turn flight mode off: the price comes back on the next change.
 - [ ] X6 Leave the app open on the planner. Ask me for any small release (or merge any pull request to staging) and wait for Railway to finish. Switch to another app for 15 minutes, then back: a dark card says "A new version is ready. Your plan is saved, so nothing is lost." with Refresh and Later.

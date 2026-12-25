@@ -56,7 +56,7 @@ interface Experience {
 }
 
 const route = useRoute()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const query = computed(() => (route.query.preview === '1' ? { preview: '1' } : {}))
 const { data: x, error } = await useFetch<Experience>(() => `/api/experiences/${route.params.slug}`, { query })
 if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })

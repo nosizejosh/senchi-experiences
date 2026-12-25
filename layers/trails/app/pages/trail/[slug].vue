@@ -14,7 +14,7 @@ definePageMeta({ layout: 'guest', auth: false })
 
 const route = useRoute()
 const slug = route.params.slug as string
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data, error } = await useFetch<GuestTrail>(`/api/trails/${slug}`, { query: route.query.preview === '1' ? { preview: '1' } : {} })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 useThemeSkin(null)
@@ -73,7 +73,7 @@ async function keep () {
 
 <template>
   <article class="mx-auto max-w-2xl px-4 pt-6">
-    <p v-if="t.draft" class="mb-4 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink"><strong>Draft preview.</strong> Guests don't see this until Senchi publishes it.</p>
+    <p v-if="t.draft" class="mb-4 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink"><strong>Draft preview.</strong> Guests don't see this until {{ appName }} publishes it.</p>
     <p class="text-sm text-theme-muted">Part of <NuxtLink :to="`/experiences/${slug}`" class="underline">{{ t.product }}</NuxtLink>, with {{ t.partner }}</p>
     <h1 class="mt-1 font-heading text-3xl leading-tight sm:text-4xl">{{ t.title }}</h1>
     <p class="mt-3 text-lg">{{ t.intro }}</p>

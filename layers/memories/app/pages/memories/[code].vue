@@ -17,7 +17,7 @@ definePageMeta({ path: '/g/:code/memories', layout: 'guest', auth: false })
 
 const route = useRoute()
 const code = String(route.params.code ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 // The server reads the album's cookie: a member's wall comes in the first paint. Anyone else gets nothing here
 const { data } = await useFetch<AlbumView>(`/api/memories/${code}`, { key: `album-${code}`, retry: false })
 const view = ref<AlbumView | null>(data.value && 'items' in data.value ? data.value : null)

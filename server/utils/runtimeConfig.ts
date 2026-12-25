@@ -60,7 +60,14 @@ export const generateRuntimeConfig = () => ({
   },
   public: {
     baseURL: process.env.NUXT_APP_URL,
-    appName: process.env.NUXT_APP_NAME,
+    /** The platform's brand (#870, D355): read through siteBrand() and useSiteBrand(), never here */
+    brandName: process.env.NUXT_PUBLIC_BRAND_NAME || '',
+    brandShort: process.env.NUXT_PUBLIC_BRAND_SHORT || '',
+    brandUrl: process.env.NUXT_PUBLIC_BRAND_URL || '',
+    brandCampaignUrl: process.env.NUXT_PUBLIC_BRAND_CAMPAIGN_URL || '',
+    brandTagline: process.env.NUXT_PUBLIC_BRAND_TAGLINE || '',
+    /** Retired by brandName: still read as the name for one release (D355) */
+    appName: process.env.NUXT_PUBLIC_APP_NAME || process.env.NUXT_APP_NAME || '',
     appEnv: process.env.NODE_ENV,
     appRepo: process.env.NUXT_APP_REPO,
     appNotifyEmail: process.env.NUXT_APP_NOTIFY_EMAIL,

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { companyReminderDue, companyReminderEmail, companyReminderWords } from '../../../layers/booking/shared/utils/companyReminder'
 import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const D = REMINDER_RULES.defaults
 const b = { dueOn: '2027-03-20', onCreditOn: '2027-02-01' }
 const on = (day: string, rules: Partial<typeof D> = {}, booking = b) => companyReminderDue(booking, day, { ...D, ...rules } as typeof D)
@@ -32,7 +34,7 @@ describe('which reminder is due', () => {
 })
 
 describe('what it says', () => {
-  const mail = (kind: 'before' | 'after', link: string | null = 'https://x.test/booking/SNCH-1?token=t') => companyReminderEmail({ kind, number: 'INV-2027-0007', company: 'Acme Ghana Ltd', seller: '82Brands', appName: 'Senchi Experiences', code: 'SNCH-ABC234', occasion: 'Team day-out', date: '2027-02-20', leftPesewas: 1_084_050, dueOn: '2027-03-20', link })
+  const mail = (kind: 'before' | 'after', link: string | null = 'https://x.test/booking/SNCH-1?token=t') => companyReminderEmail({ kind, number: 'INV-2027-0007', company: 'Acme Ghana Ltd', seller: '82Brands', brand: BRAND, code: 'SNCH-ABC234', occasion: 'Team day-out', date: '2027-02-20', leftPesewas: 1_084_050, dueOn: '2027-03-20', link })
   it('before: due on its day, what is left, the pay link', () => {
     const m = mail('before')
     expect(m.subject).toBe('Invoice INV-2027-0007 is due on 20 Mar 2027')

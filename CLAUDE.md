@@ -1,6 +1,6 @@
-# CLAUDE.md — Senchi Experiences
+# CLAUDE.md — Show Up And Go (repository `senchi-experiences`)
 
-Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 live by 28 Feb 2027.
+Themed booking and experiences platform; Senchi Retreat in Ghana is its first host and keeps its own name. Phase 0 live by 28 Feb 2027.
 
 ## Commands
 
@@ -56,6 +56,8 @@ If you need to know which env vars exist, read `.env.example`.
 **Amounts come from the server, never the request.** Guest unit prices come only from `guestPricePesewas()` (D35). Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
 
 **The content security policy forbids eval and other sites' scripts** (D109; `csp-check.mjs` in the smoke test). Import `z` from the shared util, never `zod`.
+
+**The platform's name comes from `siteBrand()` (server) or `useSiteBrand()` (pages), never written in code** (D355, `site-brand.test.ts`): `name` where there is room, `short` in texts and tight places; never test which brand it is.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
@@ -155,6 +157,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
 | `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |
+| `NUXT_PUBLIC_BRAND_NAME` (required), `NUXT_PUBLIC_BRAND_SHORT`, `_URL`, `_CAMPAIGN_URL`, `_TAGLINE` | The platform's brand (D355); receipts wait for the name. `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME` are retired |
 | `NUXT_MESSAGES_LIVE`, `NUXT_MESSAGES_ALLOWLIST` | Email to anyone only when live; otherwise super-admins and the allowlist, the rest held in the outbox (D88) |
 | `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |

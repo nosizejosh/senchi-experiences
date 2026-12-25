@@ -12,6 +12,8 @@ import { openApiSpec } from '../../../layers/catalogue/shared/utils/apiV1'
 import { mcpInstructions, mcpTools } from '../../../layers/booking/server/mcp/tools'
 import { todayLists, type TodayBooking } from '../../../layers/booking/shared/utils/staff'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const D = BOOKING_DEFAULTS
 
 describe('the booking rules (#657)', () => {
@@ -91,17 +93,17 @@ describe('the terms version follows the hold time (#439, D133, #657)', () => {
 describe('what agents read says the settings (#657)', () => {
   const w = { holdMinutes: 25, holdsPerContact: 2, quoteAboveGuests: 16, horizonDays: 365, listDays: 60 }
   it('the API description', () => {
-    const text = JSON.stringify(openApiSpec('https://x.test', w))
+    const text = JSON.stringify(openApiSpec('https://x.test', BRAND, w))
     expect(text).toContain('holds its places for 25 minutes')
     expect(text).toContain('more than 16 guests')
     expect(text).toContain('up to 12 months ahead')
     expect(text).toContain('closed dates in the next 60 days')
     expect(text).toContain('already has 2 bookings waiting to be paid')
     expect(text).not.toMatch(/15 minutes|more than 10 guests|18 months|next 90 days|has 3 bookings/)
-    expect(JSON.stringify(openApiSpec('https://x.test'))).toContain('holds its places for 15 minutes')
+    expect(JSON.stringify(openApiSpec('https://x.test', BRAND))).toContain('holds its places for 15 minutes')
   })
   it('the MCP instructions and tools', () => {
-    expect(mcpInstructions(w)).toContain('holds the places for 25 minutes')
+    expect(mcpInstructions(BRAND, w)).toContain('holds the places for 25 minutes')
     const tools = JSON.stringify(mcpTools(w))
     expect(tools).toContain('holds the places for 25 minutes')
     expect(tools).toContain('at most 2 bookings waiting to be paid')

@@ -92,10 +92,10 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     // Paid or voided since the claim: nothing to ask for
     if (doc.status !== 'issued' || doc.leftPesewas <= 0) result = 'paid'
     else {
-      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, appName: s.appName, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
+      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, brand: s.brand, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
       const pdf = textPdf({ title: `Invoice ${i.number}`, lines: doc.lines, footer: doc.footer })
       asked = true
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
       result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_sent' : refused(res.error) ? 'failed' : 'unclear') : sendStatus(res) === 'held' ? 'held' : 'sent'
     }
   }

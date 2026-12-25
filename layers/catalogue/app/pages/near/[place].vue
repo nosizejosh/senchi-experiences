@@ -22,7 +22,7 @@ const [{ data }, plannerRules] = await Promise.all([
   // Travel estimates are System → Planner's (#661, D275)
   usePlannerRules()
 ])
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const about = useApproxPrice()
 
 const sorted = computed(() => byTravel(data.value.filter(c => NEAR_KINDS.includes(c.kind ?? '')), place, plannerRules.value.road))

@@ -8,6 +8,8 @@
  * docs/manual/10-guest-app.md.
  */
 const nuxtApp = useNuxtApp()
+// The name under the icon, so it can be found there
+const { label } = useSiteBrand()
 const pwa = (nuxtApp as unknown as { $pwa?: { isPWAInstalled?: boolean, showInstallPrompt?: boolean, install?: () => Promise<{ outcome: string } | undefined> } }).$pwa
 const sheet = ref<HTMLDialogElement | null>(null)
 const ios = ref(false)
@@ -26,7 +28,7 @@ function open() {
 }
 async function install() {
   const choice = await pwa?.install?.()
-  if (choice?.outcome === 'accepted') done.value = 'Installed. Senchi is on your home screen now.'
+  if (choice?.outcome === 'accepted') done.value = `Installed. ${label} is on your home screen now.`
   else sheet.value?.close()
 }
 </script>
@@ -40,7 +42,7 @@ async function install() {
           <div class="flex items-start gap-3">
             <img src="/icons/icon-192.png" alt="" width="48" height="48" class="rounded-xl">
             <div>
-              <h2 id="install-h" class="font-heading text-lg font-extrabold text-ds-ink">Senchi on your home screen</h2>
+              <h2 id="install-h" class="font-heading text-lg font-extrabold text-ds-ink">{{ label }} on your home screen</h2>
               <p class="mt-0.5 text-sm text-ds-ink-muted">It opens full screen like an app, keeps your plan on the phone, and works on a weak signal. No app store, nothing to pay.</p>
             </div>
           </div>

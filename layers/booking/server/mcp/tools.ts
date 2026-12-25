@@ -1,5 +1,6 @@
 import { API_V1_VERSION, openApiSpec } from '../../../catalogue/shared/utils/apiV1'
 import type { McpToolDef } from './protocol'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../shared/utils/bookingRules'
 
 /**
@@ -9,11 +10,12 @@ import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../shar
  * responses. Pure: what each tool does is in `server/mcp/run.ts`.
  */
 
-export const MCP_SERVER_INFO = { name: 'senchi-experiences', title: 'Senchi experiences', version: API_V1_VERSION }
+/** `name` is the server's id in assistants' settings and stays; `title` is what people read */
+export const mcpServerInfo = (brand: Pick<BrandNames, 'name'>) => ({ name: 'senchi-experiences', title: brand.name, version: API_V1_VERSION })
 
 /** What an assistant reads first; `w`: the numbers System → Bookings sets (#657) */
-export const mcpInstructions = (w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) => [
-  'Senchi sells arranged days and stays at Senchi in Ghana, a walled garden retreat on the Accra–Akosombo road about 90 minutes from Accra and 15 minutes from the Volta lake: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
+export const mcpInstructions = (brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) => [
+  `${brand.name} sells arranged days and stays at Senchi in Ghana, a walled garden retreat on the Accra–Akosombo road about 90 minutes from Accra and 15 minutes from the Volta lake: boat cruises, lake days, meals, transfers and stays, with licensed local partners.`,
   'Amounts are in pesewas (GH₵ × 100), in Ghana cedis, guest prices with fees included. Dates are YYYY-MM-DD in Ghana time.',
   `To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for ${w.holdMinutes} minutes.`,
   'Give the person the paymentUrl: they agree to the booking terms and pay on that page themselves, by mobile money or card. Never open it, agree to the terms or pay for them. Keep the code and token to check get_booking_status.',
@@ -24,7 +26,7 @@ type Schema = Record<string, unknown>
 
 /** A component of v1's OpenAPI description with every $ref written out, and a top-level allOf merged into one object, as MCP clients expect */
 export function v1InputSchema(name: string, extra: { properties?: Record<string, Schema>, required?: string[] } = {}): Schema {
-  const components = (openApiSpec('').components as { schemas: Record<string, Schema> }).schemas
+  const components = (openApiSpec('', { name: '' }).components as { schemas: Record<string, Schema> }).schemas
   const inline = (s: unknown): unknown => {
     if (Array.isArray(s)) return s.map(inline)
     if (!s || typeof s !== 'object') return s
@@ -55,7 +57,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
     {
       name: 'list_occasions',
       title: 'List occasions',
-      description: 'Every occasion Senchi arranges (lake day-out, romantic weekend, team day-out…): its slug, name, whether it is bookable now or coming soon, a tagline and its page. build_quote needs an occasion\'s slug.',
+      description: 'Every occasion we arrange (lake day-out, romantic weekend, team day-out…): its slug, name, whether it is bookable now or coming soon, a tagline and its page. build_quote needs an occasion\'s slug.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: read
     },

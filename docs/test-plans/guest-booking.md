@@ -508,3 +508,27 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 **Steps:** Leave out A's, B's and C's ratings ("Test booking"), and set **Ratings a product needs** back to 5.
 
 **Expected:** The walk's page shows no rating.
+
+## M. The platform's name (#870)
+
+The platform trades as **Show Up And Go**, **ShowUpGo** where there is little room (D355). Senchi Retreat is a host and keeps its own name. Set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT` on staging first.
+
+### M1. The header and the browser tab · 3 min · guest
+**Steps:** Open the home page, Lake day-out, a stay, Help and Gift cards. Look at the top left of each page and at the browser tab.
+
+**Expected:** The top left says "Show Up And Go". Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
+
+### M2. A text message · 6 min · guest
+**Steps:** Book and pay a deposit with a phone number on the allowlist, as in section B.
+
+**Expected:** The text starts "ShowUpGo: " and says "Sold by" with the seller's name, not the platform's.
+
+### M3. Add to my calendar · 3 min · guest
+**Steps:** Plan a Lake day-out, tap **Add to my calendar** and open the file on your phone.
+
+**Expected:** Each stop's note starts "Planned on Show Up And Go."
+
+### M4. Share a list · 2 min · guest
+**Steps:** Save two things to a list, open **Saved** and share the list by WhatsApp.
+
+**Expected:** The message reads: My list "<the list's name>" on Show Up And Go: and the link.
