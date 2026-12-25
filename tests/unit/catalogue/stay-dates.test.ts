@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { addDays, arrivalFor, defaultStartDate, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { addDays, defaultStartDate, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
 import { startDayOf } from '../../../layers/themes/shared/utils/startDay'
 
 const seeded = JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string, startDay?: number }>
@@ -35,32 +35,9 @@ describe('stay dates (#196)', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
   })
 
-  it('answers When are you coming? from today, today included unless System → Bookings says later (#858)', () => {
-    // Wednesday 2 December 2026
-    expect(arrivalFor('this-weekend', '2026-12-02')).toBe('2026-12-05')
-    expect(arrivalFor('next-weekend', '2026-12-02')).toBe('2026-12-12')
-    expect(arrivalFor('midweek', '2026-12-02')).toBe('2026-12-08')
-    // On a Saturday, this weekend is that Saturday; with a day's notice set, the next one
-    expect(arrivalFor('this-weekend', '2026-12-05')).toBe('2026-12-05')
-    expect(arrivalFor('this-weekend', '2026-12-05', '2026-12-06')).toBe('2026-12-12')
-    // On a Monday, midweek is tomorrow
-    expect(arrivalFor('midweek', '2026-12-07')).toBe('2026-12-08')
-  })
-
   it('reads the stay as from and to', () => {
     expect(stayRange('2026-12-05', 1)).toBe('Sat 5 to Sun 6 Dec')
     expect(stayRange('2026-12-04', 2)).toBe('Fri 4 to Sun 6 Dec')
     expect(stayRange('2026-12-30', 3)).toBe('Wed 30 Dec to Sat 2 Jan')
-  })
-})
-
-describe('the first day people can book from (#858)', () => {
-  it('this weekend is the Saturday itself when today is a Saturday and bookings start today', () => {
-    expect(arrivalFor('this-weekend', '2026-12-26', '2026-12-26')).toBe('2026-12-26')
-    expect(arrivalFor('next-weekend', '2026-12-26', '2026-12-26')).toBe('2027-01-02')
-  })
-  it('starts from today where no earliest day is given, the business default', () => {
-    expect(arrivalFor('this-weekend', '2026-12-26')).toBe('2026-12-26')
-    expect(arrivalFor('midweek', '2026-12-25', '2026-12-25')).toBe('2026-12-29')
   })
 })

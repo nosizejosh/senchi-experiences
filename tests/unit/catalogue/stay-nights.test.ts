@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import { cheapestOf, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
+import { whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
+import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
+
+/* When and who (#827, D352, D353). 25 December 2026 is a Friday */
+const base = { earliest: '2026-12-25', latest: '2028-06-25', weekend: [5, 6], midweek: [2, 3] }
+const quick = (o: Partial<typeof base> = {}) => Object.fromEntries(quickAnswers({ ...base, ...o }).map(a => [a.key, a.options.map(r => `${r.date}:${r.nights}`)]))
+
+describe('nightRun', () => {
+  it('is the longest run of nights in a row, across the week\'s end too', () => {
+    expect(nightRun([5, 6])).toEqual({ start: 5, nights: 2 })
+    expect(nightRun([0, 5, 6])).toEqual({ start: 5, nights: 3 })
+    expect(nightRun([2, 5, 6])).toEqual({ start: 5, nights: 2 })
+    expect(nightRun([6])).toEqual({ start: 6, nights: 1 })
+    expect(nightRun([])).toEqual({ start: 5, nights: 2 })
+  })
+})
+
+describe('quickAnswers', () => {
+  it('offers the whole weekend or its last night, and a midweek escape', () => {
+    expect(quick()).toEqual({ 'this-weekend': ['2026-12-25:2', '2026-12-26:1'], 'next-weekend': ['2027-01-01:2', '2027-01-02:1'], 'midweek': ['2026-12-29:2'] })
+  })
+  it('on the Saturday, this weekend is the night left and next weekend is whole', () => {
+    expect(quick({ earliest: '2026-12-26' })).toMatchObject({ 'this-weekend': ['2026-12-26:1'], 'next-weekend': ['2027-01-01:2', '2027-01-02:1'] })
+  })
+  it('on the Sunday, this weekend is the one coming', () => {
+    expect(quick({ earliest: '2026-12-27' })).toMatchObject({ 'this-weekend': ['2027-01-01:2', '2027-01-02:1'], 'next-weekend': ['2027-01-08:2', '2027-01-09:1'] })
+  })
+  it('follows the setting: Thursday to Saturday, and Saturday alone (D353)', () => {
+    expect(quick({ earliest: '2026-12-28', weekend: [4, 5, 6] })['this-weekend']).toEqual(['2026-12-31:3', '2027-01-02:1'])
+    expect(quick({ earliest: '2026-12-28', weekend: [6] })['this-weekend']).toEqual(['2027-01-02:1'])
+  })
+  it('leaves out what is past the last day people can book', () => {
+    expect(quick({ latest: '2026-12-29' })).toEqual({ 'this-weekend': ['2026-12-25:2', '2026-12-26:1'], 'midweek': ['2026-12-29:2'] })
+  })
+})
+
+describe('Cheapest weekend', () => {
+  it('compares whole weekends only', () => {
+    expect(weekendsAhead({ ...base, weeks: 3 }).map(r => r.date)).toEqual(['2026-12-25', '2027-01-01', '2027-01-08'])
+    expect(weekendsAhead({ ...base, earliest: '2026-12-26', weeks: 2 }).map(r => r.date)).toEqual(['2027-01-01', '2027-01-08'])
+  })
+  const w = (...p: Array<number | null>) => p.map((pricePesewas, i) => ({ date: `2027-01-0${i + 1}`, nights: 2, pricePesewas }))
+  it('is the soonest of the lowest, and nothing when they all cost the same', () => {
+    expect(cheapestOf(w(300, 200, 200))?.date).toBe('2027-01-02')
+    expect(cheapestOf(w(200, 200, 200))).toBeNull()
+    expect(cheapestOf(w(null, 200, null))).toBeNull()
+    expect(cheapestOf(w(null, 200, 100))?.date).toBe('2027-01-03')
+  })
+})
+
+describe('words', () => {
+  it('says the range, and who', () => {
+    expect(rangeWords({ date: '2026-12-25', nights: 2 })).toBe('Fri 25 → Sun 27 Dec')
+    expect(rangeWords({ date: '2026-12-30', nights: 3 }, 'to')).toBe('Wed 30 Dec to Sat 2 Jan')
+    expect(whoWords({ adults: 1, children: 0, cot: false })).toBe('1 guest')
+    expect(whoWords({ adults: 2, children: 1, cot: false })).toBe('2 adults, 1 child')
+    expect(whoWords({ adults: 2, children: 0, cot: true })).toBe('2 adults and a cot')
+    expect(whoWords({ adults: 2, children: 2, cot: true })).toBe('2 adults, 2 children and a cot')
+  })
+  it('gives the host the children and the cot', () => {
+    expect(whoWishes({ children: 0, cot: false })).toEqual([])
+    expect(whoWishes({ children: 1, cot: true })).toEqual(['Travelling with 1 child', 'A cot, please'])
+  })
+  it('keeps who in the address', () => {
+    expect(whoFrom({ guests: '4', children: '2', cot: '1' })).toEqual({ adults: 2, children: 2, cot: true })
+    expect(whoQuery({ adults: 2, children: 2, cot: true })).toEqual({ guests: '4', children: '2', cot: '1' })
+    // Never no adults, and nonsense falls back
+    expect(whoFrom({ guests: '2', children: '2' })).toEqual({ adults: 2, children: 0, cot: false })
+    expect(whoFrom({ guests: '99', children: 'x' })).toEqual({ adults: 2, children: 0, cot: false })
+  })
+})
+
+describe('tapDay', () => {
+  const nights = new Map<string, NightOffer>()
+  for (let d = 1; d <= 31; d++) {
+    const date = `2027-03-${String(d).padStart(2, '0')}`
+    nights.set(date, { date, free: true, pricePesewas: 70400, minNights: 1 })
+  }
+  nights.set('2027-03-23', { date: '2027-03-23', free: false, pricePesewas: null, why: 'taken', minNights: 1 })
+  nights.set('2027-03-30', { date: '2027-03-30', free: false, pricePesewas: null, why: 'closed', minNights: 1 })
+  nights.set('2027-03-26', { date: '2027-03-26', free: true, pricePesewas: 111500, minNights: 2, peakMin: 'Easter', peak: 'Easter' })
+  const done = { arrive: '2027-03-10', leave: '2027-03-12' }
+
+  it('two taps: arrive, then leave; a third starts again', () => {
+    const a = tapDay(done, '2027-03-15', nights)
+    expect(a).toEqual({ picking: { arrive: '2027-03-15', leave: null }, note: null })
+    const b = tapDay(a.picking, '2027-03-18', nights)
+    expect(b).toEqual({ picking: { arrive: '2027-03-15', leave: '2027-03-18' }, note: null })
+    expect(tapDay(b.picking, '2027-03-20', nights).picking).toEqual({ arrive: '2027-03-20', leave: null })
+  })
+  it('an earlier day than the one you arrive becomes the new arrival', () => {
+    expect(tapDay({ arrive: '2027-03-15', leave: null }, '2027-03-11', nights).picking).toEqual({ arrive: '2027-03-11', leave: null })
+  })
+  it('a taken night says so, names the nearest free ones and changes nothing', () => {
+    expect(tapDay(done, '2027-03-23', nights)).toEqual({ picking: done, note: 'Tue 23 is taken. The nearest free nights are Mon 22 and Wed 24.' })
+    expect(tapDay(done, '2027-03-30', nights).note).toBe('Tue 30 isn\'t open. The nearest free nights are Mon 29 and Wed 31.')
+  })
+  it('you can leave on a taken night, but not stay through it', () => {
+    const from = { arrive: '2027-03-21', leave: null }
+    expect(tapDay(from, '2027-03-23', nights).picking.leave).toBe('2027-03-23')
+    expect(tapDay(from, '2027-03-24', nights)).toEqual({ picking: from, note: 'Tue 23 is taken. Leave by then, or arrive after it.' })
+  })
+  it('says the fewest nights at once, and holds to them', () => {
+    const a = tapDay(done, '2027-03-26', nights)
+    expect(a.note).toBe('At least 2 nights over Easter.')
+    expect(tapDay(a.picking, '2027-03-27', nights)).toEqual({ picking: a.picking, note: 'At least 2 nights over Easter.' })
+    expect(tapDay(a.picking, '2027-03-28', nights).picking.leave).toBe('2027-03-28')
+  })
+  it('up to 14 nights', () => {
+    expect(tapDay({ arrive: '2027-03-01', leave: null }, '2027-03-16', nights).note).toBe('I book up to 14 nights at a time.')
+  })
+})
+
+describe('parseStayWords', () => {
+  const say = (t: string) => parseStayWords(t, { ...base, today: '2026-12-25' })
+  it('reads the issue\'s own example: on a Friday, "Friday" is the next one', () => {
+    expect(say('two nights from Friday for four of us')).toEqual({ date: '2027-01-01', nights: 2, adults: 4 })
+  })
+  it('reads the quick answers by name', () => {
+    expect(say('this weekend')).toEqual({ date: '2026-12-25', nights: 2 })
+    expect(say('next weekend for six of us')).toEqual({ date: '2027-01-01', nights: 2, adults: 6 })
+    expect(say('a midweek break, one night')).toEqual({ date: '2026-12-29', nights: 1 })
+  })
+  it('reads adults, children and a cot', () => {
+    expect(say('2 adults and 2 children this weekend')).toEqual({ date: '2026-12-25', nights: 2, adults: 2, children: 2 })
+    expect(say('four of us, two kids, and we need a cot')).toEqual({ adults: 2, children: 2, cot: true })
+    expect(say('13 March, 3 nights')).toEqual({ date: '2027-03-13', nights: 3 })
+  })
+  it('keeps inside what can be asked for, and says nothing for nothing', () => {
+    expect(say('30 nights for 40 people')).toEqual({ nights: 14, adults: 10 })
+    expect(say('somewhere quiet')).toBeNull()
+  })
+})

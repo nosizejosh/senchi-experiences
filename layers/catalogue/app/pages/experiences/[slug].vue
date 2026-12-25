@@ -182,7 +182,7 @@ useHead(() => ({
     <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->
     <aside v-if="isStay && !e.draft" class="stay-book mt-8 lg:mt-0" aria-label="Book this stay">
       <ClientOnly>
-        <StayBooking :slug="e.slug" :name="e.name" />
+        <StayBooking :slug="e.slug" :name="e.name" :weekend-nights="e.rates?.weekendNights" />
         <template #fallback>
           <p class="text-sm text-ds-ink-muted">Checking those nights…</p>
         </template>

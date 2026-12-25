@@ -26,10 +26,19 @@ export interface BookingRules {
   earliestDays: number
   /** Days ahead an experience page lists its closed dates and changes (#179) */
   listDays: number
+  /** The nights "This weekend" and "Next weekend" mean on the Stays door (#827, D353): weekdays in order, "5,6" is Friday and Saturday. A stay's page goes by its own weekend nights */
+  weekendNights: string
+  /** The nights a "Midweek escape" is (#827, D353) */
+  midweekNights: string
+  /** How many weekends "Cheapest weekend" compares (#827, D353) */
+  cheapestWeeks: number
 }
 
 /** Today's values: the numbers the code had (kept apart from the group so the guest pages carry only these) */
-export const BOOKING_DEFAULTS: BookingRules = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0 }
+export const BOOKING_DEFAULTS: BookingRules = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0, weekendNights: '5,6', midweekNights: '2,3', cheapestWeeks: 6 }
+
+/** "5,6" as weekdays, 0 = Sunday … 6 = Saturday */
+export const ruleNights = (v: string) => String(v).split(',').map(Number)
 
 export const BOOKING_RULES: RuleGroup<BookingRules> = {
   key: 'booking',
@@ -41,13 +50,28 @@ export const BOOKING_RULES: RuleGroup<BookingRules> = {
     { key: 'earliestDays', kind: 'number', label: 'The first day people can book from', help: '0 is today, 1 is tomorrow. The Stays door, a stay\'s booking box and the planner\'s When tiles offer no earlier day. A product that needs notice still hides its departures inside its notice hours.', unit: 'days', min: 0, max: 14 },
     { key: 'horizonDays', kind: 'number', label: 'How far ahead people can book', help: 'Plans, quotes, availability and moving a booking\'s day.', unit: 'days', min: 30, max: 730 },
     { key: 'slotDays', kind: 'number', label: 'How far ahead departures are made', help: 'Made each night from each product\'s schedule. A booking further ahead makes its own.', unit: 'days', min: 30, max: 730 },
-    { key: 'listDays', kind: 'number', label: 'How far ahead an experience page lists closed dates and changes', unit: 'days', min: 14, max: 365 }
+    { key: 'listDays', kind: 'number', label: 'How far ahead an experience page lists closed dates and changes', unit: 'days', min: 14, max: 365 },
+    { key: 'weekendNights', kind: 'choice', label: 'The nights a weekend is', help: 'What "This weekend" and "Next weekend" offer on the Stays door: all of these nights, or the last one alone. A stay\'s own page goes by that stay\'s weekend nights, set with its rates in Catalogue.', options: [
+      { value: '5,6', label: 'Friday and Saturday' },
+      { value: '6', label: 'Saturday' },
+      { value: '4,5,6', label: 'Thursday to Saturday' },
+      { value: '5,6,0', label: 'Friday to Sunday' },
+      { value: '6,0', label: 'Saturday and Sunday' }
+    ] },
+    { key: 'midweekNights', kind: 'choice', label: 'The nights a midweek escape is', help: 'Offered on the Stays door and on each stay\'s page.', options: [
+      { value: '2,3', label: 'Tuesday and Wednesday' },
+      { value: '1,2', label: 'Monday and Tuesday' },
+      { value: '3,4', label: 'Wednesday and Thursday' },
+      { value: '1,2,3', label: 'Monday to Wednesday' }
+    ] },
+    { key: 'cheapestWeeks', kind: 'number', label: 'Weekends "Cheapest weekend" compares', help: 'From this weekend on. It shows only when they don\'t all cost the same.', unit: 'count', min: 2, max: 12 }
   ],
   defaults: BOOKING_DEFAULTS,
   // Departures or closed dates further ahead than anyone can book are of no use to anyone
   cross: s => s.slotDays > s.horizonDays
     ? 'Departures can\'t be made further ahead than people can book.'
-    : s.listDays > s.horizonDays ? 'An experience page can\'t list closed dates further ahead than people can book.' : null
+    : s.listDays > s.horizonDays ? 'An experience page can\'t list closed dates further ahead than people can book.'
+      : ruleNights(s.midweekNights).some(n => ruleNights(s.weekendNights).includes(n)) ? 'A midweek escape can\'t be on a weekend night.' : null
 }
 
 /** The first day that can be booked or planned, YYYY-MM-DD: today plus the setting's days (#858, D350) */
@@ -73,7 +97,7 @@ export function aheadWords(days: number): string {
  * (#658), which the terms quote; a host's own is on each ask's deadline.
  * `quoteAboveGuests` is the platform's too (#674): a day's quote says its host's.
  */
-export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, /** The first day people can book from, days from today (#858) */ earliestDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
+export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, /** The first day people can book from, days from today (#858) */ earliestDays: number, /** The Stays door's quick answers (#827, D353), as weekdays: 5 is Friday */ weekendNights: number[], midweekNights: number[], cheapestWeeks: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
 
 /** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133). A setting /terms starts quoting must be added here */
 const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules, launch: RefundTier[]) => ({
@@ -85,5 +109,5 @@ const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules
 /** The booking terms' version under these rules: the words' own version while they say today's defaults */
 export const bookingTermsVersion = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS) => termsVersionFor(termsQuoted(r, p, launch), termsQuoted(BOOKING_DEFAULTS, PARTNER_ANSWER_DEFAULTS, LAUNCH_TERMS))
 
-export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS, host: Pick<HostBookingRules, 'quoteAboveGuests'> = HOST_BOOKING_DEFAULTS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: host.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, earliestDays: r.earliestDays ?? 0, partnerAnswer: { ...p }, launchTerms: launch.map(t => ({ ...t })), termsVersion: bookingTermsVersion(r, p, launch) })
+export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS, host: Pick<HostBookingRules, 'quoteAboveGuests'> = HOST_BOOKING_DEFAULTS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: host.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, earliestDays: r.earliestDays ?? 0, weekendNights: ruleNights(r.weekendNights ?? BOOKING_DEFAULTS.weekendNights), midweekNights: ruleNights(r.midweekNights ?? BOOKING_DEFAULTS.midweekNights), cheapestWeeks: r.cheapestWeeks ?? BOOKING_DEFAULTS.cheapestWeeks, partnerAnswer: { ...p }, launchTerms: launch.map(t => ({ ...t })), termsVersion: bookingTermsVersion(r, p, launch) })
 export const DEFAULT_BOOKING_WORDS = bookingWords(BOOKING_DEFAULTS)

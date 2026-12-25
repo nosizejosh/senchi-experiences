@@ -16,7 +16,7 @@ const D = BOOKING_DEFAULTS
 
 describe('the booking rules (#657)', () => {
   it('default to the numbers the code had', () => {
-    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0 })
+    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0, weekendNights: '5,6', midweekNights: '2,3', cheapestWeeks: 6 })
     expect(HOST_BOOKING_DEFAULTS).toEqual({ quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7 })
     expect(BOOKING_RULES.defaults).toBe(D)
   })
@@ -29,6 +29,11 @@ describe('the booking rules (#657)', () => {
     expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, quoteAboveGuests: 1 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, horizonDays: 731 })).toHaveProperty('error')
     expect(checkRules(BOOKING_RULES, { ...D, listDays: 13 })).toHaveProperty('error')
+    // What a weekend is (#827, D353): from the list, and never on a midweek night
+    expect(checkRules(BOOKING_RULES, { ...D, weekendNights: '4,5,6' })).toHaveProperty('settings')
+    expect(checkRules(BOOKING_RULES, { ...D, weekendNights: '1,2' })).toHaveProperty('error')
+    expect(checkRules(BOOKING_RULES, { ...D, weekendNights: '4,5,6', midweekNights: '3,4' })).toEqual({ error: 'A midweek escape can\'t be on a weekend night.' })
+    expect(checkRules(BOOKING_RULES, { ...D, cheapestWeeks: 13 })).toHaveProperty('error')
     expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, quoteLateHours: 169 })).toHaveProperty('error')
     expect(checkRules(HOST_BOOKING_RULES, { ...HOST_BOOKING_DEFAULTS, balanceAheadDays: 0 })).toHaveProperty('error')
   })
@@ -89,7 +94,7 @@ describe('the terms version follows the hold time (#439, D133, #657)', () => {
 })
 
 describe('what agents read says the settings (#657)', () => {
-  const w = { holdMinutes: 25, holdsPerContact: 2, quoteAboveGuests: 16, horizonDays: 365, listDays: 60, earliestDays: 0 }
+  const w = { holdMinutes: 25, holdsPerContact: 2, quoteAboveGuests: 16, horizonDays: 365, listDays: 60, earliestDays: 0, weekendNights: [5, 6], midweekNights: [2, 3], cheapestWeeks: 6 }
   it('the API description', () => {
     const text = JSON.stringify(openApiSpec('https://x.test', w))
     expect(text).toContain('holds its places for 25 minutes')

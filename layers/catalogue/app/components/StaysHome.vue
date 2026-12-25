@@ -1,14 +1,12 @@
 <script setup lang="ts">
 /**
- * The Stays door (#196): "When are you coming?" with tap answers (no form),
- * nights and who, then the published stays priced for that by the quote
- * engine (GET /api/stays), as cards four to a row (#226). A card opens the
+ * The Stays door (#196): "When are you coming?", answered in one line that
+ * opens the When and who sheet (#827, D352), then the published stays priced
+ * for that by the quote engine (GET /api/stays), as cards four to a row (#226). A card opens the
  * stay's listing (#227) with the same dates and group, where the guest books
  * the stay on its own or keeps things to do around it. Nothing is held or
  * booked here.
  */
-import type { WhenChoice } from '../../shared/utils/stayDates'
-
 interface Photo { src: string, alt: string, credit?: string }
 interface StayResult {
   photos?: Photo[]
@@ -41,46 +39,28 @@ interface Fit {
 }
 interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
 
-const today = new Date().toISOString().slice(0, 10)
+/** The first and the last day people can book from (System → Bookings, #657, #858) */
 const words = useBookingWords().value
-/** The first day a stay can start, from System → Bookings (#858): today unless a sys-admin moves it */
+const today = new Date().toISOString().slice(0, 10)
 const earliest = addDays(today, words.earliestDays ?? 0)
-const earliestWords = earliest === today ? 'today' : earliest === addDays(today, 1) ? 'tomorrow' : formatDate(new Date(`${earliest}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-/** How far ahead stays can be booked (System → Bookings, #657) */
-const horizonDays = words.horizonDays
-const latest = addDays(today, horizonDays)
+const latest = addDays(today, words.horizonDays)
 
-const when = ref<WhenChoice>('this-weekend')
-/** A date the guest picked in the calendar; null while a preset is the answer (#824) */
-const picked = ref<string | null>(null)
-const arrival = computed(() => picked.value ?? arrivalFor(when.value, today, earliest))
-const nights = ref(1)
-const guests = ref(2)
-const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
-const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
-/*
- * Pick a date is the fourth chip itself: the date field sits over it, so one tap opens the calendar (#257, under the
- * chip, #292) and nothing else appears. Cancelling leaves the chip as it was; a chosen day turns it into "Arriving on
- * Sat 14 Mar", pressed, which opens the calendar again on that day. A preset tapped again puts "Pick a date" back (#824)
- */
-const dateInput = ref<HTMLInputElement | null>(null)
-function choose(c: WhenChoice) {
-  when.value = c
-  picked.value = null
+/* This weekend for two until the guest says otherwise; what they choose goes in the address, so Back and a reload keep it */
+const route = useRoute()
+const when = ref<WhenWho>({ ...stayRangeFrom(route.query, { earliest, latest }) ?? quickAnswers({ earliest, latest, weekend: words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!, ...whoFrom(route.query) })
+const arrival = computed(() => when.value.date)
+const nights = computed(() => when.value.nights)
+const guests = computed(() => guestsOf(when.value))
+const setNights = (n: number) => chose({ ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) })
+function chose(v: WhenWho) {
+  when.value = v
+  void navigateTo({ path: route.path, query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } }, { replace: true })
 }
-function pickedDay(e: Event) {
-  const v = (e.target as HTMLInputElement).value
-  picked.value = v || null
-}
-/** The chip's words once a day is picked: "Arriving on" over "Sat 14 Mar" on a phone, on one line from sm up */
-const pickedWords = computed(() => picked.value ? formatDate(new Date(`${picked.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
-const validArrival = computed(() => arrival.value >= earliest && arrival.value <= latest)
 
 /* Asked in the browser, after the page loads, and again 250 ms after a change */
 const data = ref<StaysReply | null>(null)
 const failed = ref(false)
 async function load() {
-  if (!validArrival.value) return
   try {
     data.value = await $fetch<StaysReply>('/api/stays', { query: { date: arrival.value, nights: nights.value, guests: guests.value } })
     failed.value = false
@@ -136,7 +116,7 @@ const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { we
 const firstDay = computed(() => weekdayOf(arrival.value))
 
 /** The listing (#227), carrying the dates and group so its price matches the card */
-const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query: { date: arrival.value, nights: String(nights.value), guests: String(guests.value) } })
+const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query: { date: arrival.value, nights: String(nights.value), ...whoQuery(when.value) } })
 </script>
 
 <template>
@@ -149,40 +129,9 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         When are you coming?
       </h1>
       <p class="mt-3 max-w-xl text-base text-ds-ink-muted">
-        Tap one and I'll show what's free.
+        Change the nights or who's coming, and I'll show what's free.
       </p>
-
-      <!-- Three chips on a phone (Midweek from sm up), so they stay on one row; the last is Pick a date or the day picked (#824) -->
-      <div class="when-row mt-5" role="group" aria-label="When">
-        <button v-for="c in ([['this-weekend', 'This weekend'], ['next-weekend', 'Next weekend'], ['midweek', 'Midweek']] as const)" :key="c[0]" type="button" class="chip" :class="{ 'hidden sm:inline-flex': c[0] === 'midweek' }" :aria-pressed="!picked && when === c[0]" @click="choose(c[0])">
-          {{ c[1] }}
-        </button>
-        <label class="chip chip-date" :class="{ 'chip-date-on': picked }">
-          <span v-if="picked" class="chip-words"><span class="chip-on">Arriving on</span><span>{{ pickedWords }}</span></span>
-          <span v-else>Pick a date</span>
-          <input id="stay-date" ref="dateInput" :value="picked ?? ''" type="date" :min="earliest" :max="latest" class="chip-input" aria-label="Arriving on" @click="openDatePicker($event.target, $event)" @input="pickedDay" @change="pickedDay">
-        </label>
-      </div>
-      <p v-if="!validArrival" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from {{ earliestWords }}, up to {{ aheadWords(horizonDays) }} ahead.</p>
-
-      <div class="mt-4 grid max-w-xl grid-cols-2 gap-3">
-        <div class="stepper">
-          <p id="nights-l" class="text-[0.8125rem] text-ds-ink-muted">Nights</p>
-          <div class="flex items-center justify-between gap-2" role="group" aria-labelledby="nights-l">
-            <button type="button" class="step" :disabled="nights <= 1" aria-label="One night fewer" @click="setNights(nights - 1)">−</button>
-            <span class="text-lg font-extrabold tabular-nums" aria-live="polite">{{ nights }}</span>
-            <button type="button" class="step" :disabled="nights >= 14" aria-label="One night more" @click="setNights(nights + 1)">+</button>
-          </div>
-        </div>
-        <div class="stepper">
-          <p id="who-l" class="text-[0.8125rem] text-ds-ink-muted">Who</p>
-          <div class="flex items-center justify-between gap-2" role="group" aria-labelledby="who-l">
-            <button type="button" class="step" :disabled="guests <= 1" aria-label="One person fewer" @click="setGuests(guests - 1)">−</button>
-            <span class="text-lg font-extrabold tabular-nums" aria-live="polite">{{ guests }}<span class="sr-only"> {{ guests === 1 ? 'person' : 'people' }}</span></span>
-            <button type="button" class="step" :disabled="guests >= 10" aria-label="One person more" @click="setGuests(guests + 1)">+</button>
-          </div>
-        </div>
-      </div>
+      <WhenWho :model-value="when" class="mt-5 max-w-md" @update:model-value="chose" />
     </section>
 
     <section class="mx-auto mt-10 max-w-5xl px-4" aria-labelledby="free-heading" aria-live="polite">
@@ -238,20 +187,4 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
 @media (min-width: 480px) { .stay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 768px) { .stay-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .stay-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.chip { min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised, #fff); font-size: 0.9375rem; font-weight: 700; color: var(--ds-ink); }
-.chip[aria-pressed="true"] { border-color: transparent; background: var(--ds-ink); color: #fff; }
-/* The date chip: the field covers it, so the tap lands on the field and the calendar opens under the chip (#824) */
-.when-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
-.when-row .chip { padding: 0 0.5rem; font-size: 0.875rem; white-space: nowrap; }
-@media (min-width: 640px) { .when-row { display: flex; flex-wrap: wrap; } .when-row .chip { padding: 0 1rem; font-size: 0.9375rem; } }
-.chip-date { position: relative; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.chip-date-on { border-color: transparent; background: var(--ds-ink); color: #fff; }
-.chip-date:focus-within { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
-.chip-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; background: transparent; color: transparent; }
-.chip-words { display: flex; flex-direction: column; align-items: center; line-height: 1.15; padding: 0.35rem 0; }
-.chip-on { font-size: 0.8125rem; font-weight: 500; opacity: 0.85; }
-@media (min-width: 640px) { .chip-words { flex-direction: row; gap: 0.3em; } }
-.stepper { padding: 0.75rem 0.875rem; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
-.step { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--ds-line); border-radius: 999px; background: #fff; font-size: 1.25rem; font-weight: 700; line-height: 1; }
-.step:disabled { opacity: 0.4; }
 </style>
