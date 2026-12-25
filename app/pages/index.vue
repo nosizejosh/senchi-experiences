@@ -115,7 +115,6 @@ const tabsSection = ref<HTMLElement | null>(null)
 async function pick(m: Mood, opts: { focusTab?: boolean, reveal?: boolean } = {}) {
   active.value = m
   picked.value = true
-  tellMe.value?.reset()
   await nextTick()
   const smooth = prefersReducedMotion() ? 'auto' : 'smooth'
   tablist.value?.$el.scrollTo({ left: 0, behavior: smooth })
@@ -138,9 +137,6 @@ function onTabKey(e: KeyboardEvent) {
   e.preventDefault()
 }
 const prefersReducedMotion = () => import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/* "Tell me": words or voice, answered with up to three occasions (TellMe, #183) */
-const tellMe = ref<{ reset: () => void } | null>(null)
 
 // About £/$/€ for visitors from abroad, after load (#195)
 const about = useApproxPrice()
@@ -213,7 +209,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         </button>
       </div>
 
-      <TellMe ref="tellMe" class="mt-7" />
+      <TellMe class="mt-7" />
     </section>
 
     <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">

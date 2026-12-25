@@ -1113,6 +1113,22 @@ watch(() => [thread.value.length, typing.value, exact.value], () => {
   if (!import.meta.client || !chatting.value || thread.value.length < 2) return
   nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
 })
+  else if (fromTellMe) {
+    // On an occasion (#827, D351): a day or a number in the words answers that question, and the next one is asked
+    const change = parsePlanChange(fromTellMe, todayIso())
+    if (change.date && change.date >= earliestIso() && change.date <= latestIso()) {
+      date.value = change.date
+      answered.value = [...answered.value, 'when']
+    }
+    if (change.guests && steps.includes('who')) {
+      setGuests(change.guests)
+      answered.value = [...answered.value, 'who']
+    }
+    thread.value = []
+    meSay(fromTellMe)
+    step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
+    buddySay(step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
+  }
 /*
  * Airport pick-ups (#540, D262; canvas "Near you, next", A). A guest starting
  * from Kotoka (the starting-place sheet, or Homecoming when they haven't
