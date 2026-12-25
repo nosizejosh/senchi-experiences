@@ -58,7 +58,7 @@ With the variables in 01 not set.
 ### B2. Waiting for the partner · 2 min · guest
 **Steps:** Wait two minutes.
 
-**Expected:** A second message, **We have your booking**, ends its middle line with "Your payment is in, and a partner is confirming your day." It comes once.
+**Expected:** A second message, **We have your Show Up And Go booking**, ends its middle line with "Your payment is in, and a partner is confirming your day." It comes once.
 
 ### B3. Booked · 3 min · guest
 **Steps:** After C1's Yes, look at the guest's phone.
@@ -88,12 +88,12 @@ With the variables in 01 not set.
 ### B8. The trip's reminders · 5 min · guest
 **Steps:** Have a booking 2 days away that was made at least 3 days ago. Look at the phone after 08:00.
 
-**Expected:** **Your trip is coming up:** the occasion, the day, where to meet and the code, once. On the morning of the trip, from 08:00 or 90 minutes before an earlier start, **Today is the day:**, with the driver's name and number if there is a pick-up.
+**Expected:** **Your Show Up And Go trip is coming up:** the occasion, the day, where to meet and the code, once. On the morning of the trip, from 08:00 or 90 minutes before an earlier start, **Today is the day:**, with the driver's name and number if there is a pick-up.
 
 ### B9. The balance · 4 min · guest
 **Steps:** Have a booking with a balance due in 3 days, made earlier than that.
 
-**Expected:** "The rest of your booking …, GH₵…, is due by" the day. On the day itself another says it is due today. None once it is paid.
+**Expected:** "The rest of your Show Up And Go booking …, GH₵…, is due by" the day. On the day itself another says it is due today. None once it is paid.
 
 ### B10. How was it? · 5 min · guest
 **Steps:** The day after a trip, answer the message with a few words.
