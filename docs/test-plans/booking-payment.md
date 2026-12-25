@@ -393,7 +393,7 @@ Card 8 in System → Payments, and an email to the super admins' address for eac
 ### I2. The email names the booking and what to do · 3 min · sysadmin
 **Steps:** Check your inbox for I1
 
-**Expected:** Subject "Senchi: A partner said no: booking cancelled and refunded (SNCH-…)". Body: the code, what happened, "Next: Tell the guest, and offer another date or partner if you can.", a link to System → Payments. No guest name, phone or email
+**Expected:** Subject "Show Up And Go: A partner said no: booking cancelled and refunded (SNCH-…)". Body: the code, what happened, "Next: Tell the guest, and offer another date or partner if you can.", a link to System → Payments. No guest name, phone or email
 
 ### I3. A late-payment refund is listed · 2 min · sysadmin
 **Steps:** After E2 (late payment, room gone)
@@ -697,7 +697,7 @@ For sys-admins on staging. Set up first: in Railway (staging) add `NUXT_SMS_PROV
 ### N1. An allowlisted Ghana number gets the receipt by SMS · 4 min · sysadmin
 **Steps:** Book with only your allowlisted phone (write it as 024… or 024 123 4567), pay the deposit
 
-**Expected:** Within a minute your phone gets an SMS from your sender ID: "Senchi Experiences: GHS … paid for SNCH-…, ref SNCH-…-1. Paid GHS … of GHS …. GHS … due by …. Sold by …. https://…/booking/SNCH-…?token=…". The link opens the booking. The booking's `receipts` shows channel sms, status sent
+**Expected:** Within a minute your phone gets an SMS from your sender ID: "ShowUpGo: GHS … paid for SNCH-…, ref SNCH-…-1. Paid GHS … of GHS …. GHS … due by …. Sold by …. https://…/booking/SNCH-…?token=…". The link opens the booking. The booking's `receipts` shows channel sms, status sent
 
 ### N2. A number not on the allowlist gets nothing on staging · 3 min · sysadmin
 **Steps:** Book with a phone **not** on the allowlist (a colleague's, with their permission), pay
@@ -882,12 +882,12 @@ Needs the #397 pull request merged. The emails go to the attention addresses (`N
 ### R1. A quote request left a day is emailed once · 10 min · sysadmin
 **Steps:** On the site, ask for a Team day-out on W26 for 12 people as "R Test" with phone `024 555 0404`; it goes in as a quote request. Wait a day (24 hours)
 
-**Expected:** Home's Quote requests shows it in red, and within two minutes of turning red one email arrives: subject "Senchi: A quote request is waiting (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote request is waiting: Team day-out · asked \<yesterday's date and time> GMT" with a link to the booking and "Today: \<staging>/admin/senchi". An hour later, still only that one email
+**Expected:** Home's Quote requests shows it in red, and within two minutes of turning red one email arrives: subject "Show Up And Go: A quote request is waiting (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote request is waiting: Team day-out · asked \<yesterday's date and time> GMT" with a link to the booking and "Today: \<staging>/admin/senchi". An hour later, still only that one email
 
 ### R2. A quote at its last day is emailed within two minutes · 8 min · sysadmin
 **Steps:** Open that booking, quote it with the pay-by date set to today, and send it
 
-**Expected:** Within two minutes, one email: "Senchi: A quote is at or past its last day to pay (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote is at or past its last day to pay: Team day-out · GH₵… · due \<today>". Home shows it in red under Quotes out. No second email for it
+**Expected:** Within two minutes, one email: "Show Up And Go: A quote is at or past its last day to pay (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote is at or past its last day to pay: Team day-out · GH₵… · due \<today>". Home shows it in red under Quotes out. No second email for it
 
 ### R3. The emails never name the guest · 2 min · sysadmin
 **Steps:** Read both emails again
