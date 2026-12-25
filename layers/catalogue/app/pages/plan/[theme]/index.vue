@@ -148,6 +148,8 @@ const feel = ref<Feel | null>(null)
 const wishes = ref<Array<{ at: string, text: string }>>([])
 /** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
 const fromDoor = whoWishes(whoFrom(route.query))
+/** The words from Tell me's sheet (#111, #827), read before the address is cleared */
+const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
@@ -313,17 +315,26 @@ onMounted(async () => {
   // Nothing on the phone and no door: a fresh plan, where a pick-up can start the day (#540)
   freshPlan.value = !fromG && !door && !(p && p.date >= todayIso())
   // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
-  if (chatting.value && p && (own ? !!p.stops?.length : true)) endChat(false)
+  // Words from Tell me aren't lost to it (#827, D351): their day and number go on the saved plan, and I say which it is
+  const told = chatting.value && fromTellMe ? parsePlanChange(fromTellMe, todayIso()) : null
+  // An occasion's plan nobody has shaped yet holds nothing to go back to
+  const kept = !!p && (!!p.stops?.length || (!own && !(told && !p.wishes?.length)))
+  if (chatting.value && kept) endChat(false)
   if (p && p.date >= todayIso() && !chatting.value) {
     if (typeof p.name === 'string') ownName.value = dayName(p.name)
     date.value = p.date
     setGuests(p.guests)
-    const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
-    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
+    const keptStops = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
+    if (keptStops.length) stops.value = keptStops.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}), ...pickupFrom(s.arrivals, p.guests, p.nights) }))
     if (p.spend && SPENDS.some(x => x.key === p.spend)) spend.value = p.spend
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    if (told) {
+      if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
+      if (told.guests) setGuests(told.guests)
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
+    }
   }
   ready.value = true
   try {
@@ -353,8 +364,8 @@ function planRequest(flights = false): Record<string, unknown> {
   // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
   const company = groupCode.value ? undefined : companyToken()
   if (company) body.company = company
-  // What the guest would like that I can't book reaches the host with the booking (#175, D354); not from a group's shared plan, which keeps none
-  if (flights && wishes.value.length && !groupCode.value) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
+  // What the guest would like that I can't book reaches the host with the booking (#175, D354). A shared plan keeps none, so only what was written here
+  if (flights && wishes.value.length) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
   return flights ? body : withoutFlights(body)
 }
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
@@ -660,7 +671,7 @@ function addWish(g: GapItem) {
   const text = wish.value.trim().slice(0, 200)
   if (!text) return
   wishes.value = [...wishes.value.filter(w => w.at !== g.start), { at: g.start, text }].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
-  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book.`
+  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book${groupCode.value ? ' from this page' : ''}.`
   wish.value = ''
   closeSheet()
 }
@@ -1102,19 +1113,19 @@ function chatText(text: string) {
   else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
-// Arriving from Tell me with the guest's own words (#111): they answer "what for"
+/*
+ * Arriving from Tell me with the guest's own words: on an empty day they are what it's for (#111), and on any plan
+ * a day or a number in them answers that question, so the next one is asked (#827, D351)
+ */
 if (chatting.value) {
-  buddySay(ask(step.value!))
-  const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120) : ''
-  if (fromTellMe && step.value === 'what') {
+  const isFor = step.value === 'what'
+  if (!fromTellMe || isFor) buddySay(ask(step.value!))
+  if (fromTellMe) {
     meSay(fromTellMe)
-    ownName.value = dayName(fromTellMe)
-    answered.value = ['what']
-    step.value = steps.find(x => x !== 'what') ?? null
-    if (step.value) buddySay(ask(step.value))
-  }
-  else if (fromTellMe) {
-    // On an occasion (#827, D351): a day or a number in the words answers that question, and the next one is asked
+    if (isFor) {
+      ownName.value = dayName(fromTellMe)
+      answered.value = ['what']
+    }
     const change = parsePlanChange(fromTellMe, todayIso())
     if (change.date && change.date >= earliestIso() && change.date <= latestIso()) {
       date.value = change.date
@@ -1124,10 +1135,8 @@ if (chatting.value) {
       setGuests(change.guests)
       answered.value = [...answered.value, 'who']
     }
-    thread.value = []
-    meSay(fromTellMe)
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
-    buddySay(step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
+    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
   }
 }
 // Each new line comes into view above the talk bar

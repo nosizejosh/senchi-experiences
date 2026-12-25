@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, bookingLine, bookingNote, bookingPayer, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
@@ -109,7 +109,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
-  if (existing) return replay(existing, hash)
+  if (existing) return replay(existing, hash, wishes)
 
   // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
   if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
@@ -339,7 +339,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     catch (err) {
       if (err instanceof KeyTaken) {
         const row = await findByKey(idempotencyKey)
-        if (row) return replay(row, hash)
+        if (row) return replay(row, hash, wishes)
       }
       // A code already in use: draw another (about 1 in a billion per booking)
       if (attempt < 3 && (err as { code?: string, constraint?: string }).code === '23505' && String((err as { constraint?: string }).constraint).includes('code')) continue
@@ -349,12 +349,19 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 }
 
 async function findByKey(key: string) {
-  const [row] = await getAdminDB().select({ id: booking.id, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
+  const [row] = await getAdminDB().select({ id: booking.id, organizationId: booking.organizationId, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
   return row
 }
 
-function replay(row: { id: string, requestHash: string }, hash: string): SubmitResult {
+async function replay(row: { id: string, organizationId: string, requestHash: string }, hash: string, wishes?: string[]): Promise<SubmitResult> {
   if (row.requestHash !== hash) throw new BookingError(409, 'That booking was already sent with different details. Start a new booking to change it.')
+  // Something they thought of since (a cot, #865): one more note, so the host has what they last asked for
+  const wished = wishesNote(wishes)
+  if (wished) {
+    const db = getAdminDB()
+    const [last] = await db.select({ body: bookingNote.body }).from(bookingNote).where(and(eq(bookingNote.bookingId, row.id), isNull(bookingNote.authorId))).orderBy(desc(bookingNote.createdAt)).limit(1)
+    if (last?.body !== wished) await db.insert(bookingNote).values({ organizationId: row.organizationId, bookingId: row.id, body: wished })
+  }
   return { bookingId: row.id, created: false, priceChanged: false }
 }
 

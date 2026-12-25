@@ -212,12 +212,67 @@ try {
     await line.tap()
     await sheet.waitFor({ timeout: 8000 }).catch(() => {})
     await settled()
-    await sheet.locator('.answer').first().tap()
+    // One that isn't chosen, whatever the day of the week
+    const before = await summary()
+    await sheet.locator('.answer[aria-pressed="false"]').last().tap()
+    expect(await summary() !== before, 'Stays door: another answer changes what the sheet says')
     await sheet.getByRole('button', { name: 'Close' }).tap()
     await settled()
     expect(await sheet.count() === 0 && await line.innerText() === chosen, 'Stays door: Close changes nothing')
     await ph.reload({ waitUntil: 'networkidle' })
     expect(await line.innerText() === chosen, 'Stays door: a reload keeps it')
+    // A day far off, said before the calendar was opened, is there when it opens
+    await line.tap()
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    const far = days(200)
+    await sheet.locator('#ww-say').fill(`two nights from ${new Date(`${far}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`)
+    await ph.keyboard.press('Enter')
+    await sheet.locator('[data-pick-dates]').tap()
+    await settled()
+    expect(await day(far).count() === 1 && await day(far).evaluate(e => { const c = e.closest('.cal-box').getBoundingClientRect(); const r = e.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom }), 'Stays door: the calendar opens on the day said, however far off')
+    // More people than the sheet takes, said in words: it says so and changes nothing
+    const was = await summary()
+    await sheet.locator('#ww-say').fill('10 adults and 3 kids')
+    await ph.keyboard.press('Enter')
+    expect(/up to 10 of you/.test(await sheet.locator('.note').innerText()) && await summary() === was, 'Stays door: too many said in words is refused, not cut down')
+
+    // Tell me on a day already started: that day opens, with the words' number on it, and says so (#827, D351)
+    await ph.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await ph.evaluate(d => new Promise((done, fail) => {
+      const r = indexedDB.open('senchi-planner', 1)
+      r.onupgradeneeded = () => r.result.createObjectStore('plans')
+      r.onerror = fail
+      r.onsuccess = () => {
+        const t = r.result.transaction('plans', 'readwrite')
+        t.objectStore('plans').put({ theme: 'lake-day-out', date: d, guests: 3, stops: [{ product: 'afrikiko-riverside-lunch', label: 'Riverside lunch' }], savedAt: new Date().toISOString() }, 'lake-day-out')
+        t.oncomplete = done
+      }
+    }), days(40))
+    await ph.locator('#tell-me').fill('a boat day for eight')
+    await ph.keyboard.press('Enter')
+    await sheet.locator('[data-tile="lake-day-out"]').tap()
+    await ph.getByText('You told me "a boat day for eight".').first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await ph.getByText('and 8 of you').count() > 0, 'Tell me: a day already started is kept, takes the words\' number, and says so')
+
+    // An Enter before the page woke up is answered once it has; words still being typed are left alone
+    for (const [sent, words] of [[true, 'a birthday for my wife'], [false, 'a birth']]) {
+      const early = await touch.newPage()
+      let go
+      const gate = new Promise((r) => { go = r })
+      await early.route(/_nuxt\/.*\.js/, async (r) => {
+        await gate
+        await r.continue()
+      })
+      await early.goto(`${base}/`, { waitUntil: 'commit' })
+      await early.locator('#tell-me').click()
+      await early.keyboard.type(words)
+      if (sent) await early.keyboard.press('Enter')
+      go()
+      if (sent) await early.locator('#tell-reply').waitFor({ timeout: 8000 }).catch(() => {})
+      else await early.waitForTimeout(2500)
+      expect(await early.locator('#tell-reply').count() === (sent ? 1 : 0) && await early.locator('#tell-me').inputValue() === words, sent ? 'Tell me: an Enter before the page woke up isn\'t lost' : 'Tell me: words still being typed then stay, and nothing opens')
+      await early.close()
+    }
     await touch.close()
   }
 

@@ -231,6 +231,13 @@ try {
   r = await admin('GET', `/api/host/senchi/bookings/${wishful.code}`)
   const wished = r.json?.history?.filter(h => h.action === 'note') ?? []
   check(wished.length === 1 && wished[0].note === 'From the guest\'s plan: Travelling with 2 children; A cot, please', `one note, with the card number left out (${wished.map(h => h.note).join(' | ') || 'none'})`)
+  // The same booking sent again with one more wish (a cot thought of later): one more note, never a second booking
+  const again = { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(32), guests: 12, contact: { name: `Kofi Wishes ${RUN}`, phone: '+233205550003' }, acceptTerms: true }
+  const one = (await admin('POST', '/api/bookings', again, `10.80.0.${++ip}`)).json
+  const two = await admin('POST', '/api/bookings', { ...again, wishes: ['A cot, please'] }, `10.80.0.${++ip}`)
+  await admin('POST', '/api/bookings', { ...again, wishes: ['A cot, please'] }, `10.80.0.${++ip}`)
+  const later = (await admin('GET', `/api/host/senchi/bookings/${one.code}`)).json?.history?.filter(h => h.action === 'note') ?? []
+  check(two.status === 200 && two.json?.code === one.code && later.length === 1 && later[0].note.endsWith('A cot, please'), `a wish added when the booking is sent again: the same booking, one note (${two.status}, ${later.map(h => h.note).join(' | ') || 'none'})`)
   r = await admin('GET', `/api/bookings/${wishful.code}?token=${encodeURIComponent(wishful.token)}`)
   check(r.status === 200 && !r.text.includes('A cot, please'), `not on the guest's own page (got ${r.status})`)
   console.log('== bookings by where they came from, as Home\'s AI assistants card counts them (#431)')

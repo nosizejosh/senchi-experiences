@@ -43,11 +43,24 @@ const input = ref<HTMLInputElement | null>(null)
 /*
  * Words typed before the page woke up aren't lost: waking clears the box, so they are read first and put back.
  * Until then Enter does nothing (method="dialog" outside a dialog), rather than reload the page or put the words
- * in an address: they stay in the browser, as the privacy notice says.
+ * in an address: they stay in the browser, as the privacy notice says. A box that was sent says so itself
+ * (`:user-valid`, with the cursor still in the form), so that first Enter is answered as soon as the page can.
  */
-const early = import.meta.client ? (document.getElementById(props.inputId) as HTMLInputElement | null)?.value ?? '' : ''
+const early = import.meta.client ? (document.getElementById(props.inputId) as HTMLInputElement | null) : null
+const earlyWords = early?.value ?? ''
+const earlySent = !!early && wasSent(early)
+function wasSent(box: HTMLInputElement): boolean {
+  try {
+    return box.matches(':user-valid') && !!box.form?.contains(document.activeElement)
+  }
+  catch {
+    // An older browser: the words are kept, and sent with the next tap
+    return false
+  }
+}
 onMounted(() => {
-  if (early) said.value = early
+  if (earlyWords) said.value = earlyWords
+  if (earlySent) ask()
   if (props.autofocus) input.value?.focus()
 })
 </script>

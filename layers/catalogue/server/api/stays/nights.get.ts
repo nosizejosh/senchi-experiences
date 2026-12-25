@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
   const stops = chosen.map(stopOf)
   return {
     guests,
-    nights: calendar && stops.length ? nightOffers(stops, { ...calendar, guests }) : [],
-    ranges: stops.length ? ranges.map(r => rangeOffer(stops, r, guests)) : []
+    nights: calendar ? nightOffers(stops, { ...calendar, guests }) : [],
+    ranges: ranges.map(r => rangeOffer(stops, r, guests))
   }
 })

@@ -114,7 +114,7 @@ const calendar = ref(one)
 const nights = ref(new Map<string, NightOffer>())
 const start = weekStart(earliest)
 const weeksOf = (upTo: string) => Math.ceil((nightsBetween(start, upTo) + 1) / 7)
-const weeks = ref(Math.max(8, weeksOf(addDays(props.now.date, props.now.nights)) + 2))
+const weeks = ref(8)
 const lastWeek = weeksOf(latest)
 const days = computed(() => Array.from({ length: Math.min(weeks.value, lastWeek) * 7 }, (_, i) => addDays(start, i)))
 const nightsFailed = ref(false)
@@ -143,13 +143,21 @@ async function loadNights() {
   if (calendar.value && !nightsFailed.value && days.value.some(d => d >= earliest && d <= latest && !nights.value.has(d))) void loadNights()
 }
 const box = ref<HTMLElement | null>(null)
+/** Weeks enough to show the days chosen, however far off they were said or tapped */
+const reach = () => { weeks.value = Math.max(weeks.value, weeksOf(picking.value.leave ?? picking.value.arrive) + 2) }
 async function showCalendar(open: boolean) {
   calendar.value = open
   note.value = null
   if (!open) return
+  reach()
   void loadNights()
   await nextTick()
   toDay(picking.value.arrive)
+}
+/** Ask again for whatever didn't come: the answers' prices and, when it's open, the calendar's */
+function tryAgain() {
+  void priceRanges(allRanges())
+  if (calendar.value) void loadNights()
 }
 function toDay(d: string) {
   const el = box.value?.querySelector<HTMLElement>(`[data-day="${d}"]`)
@@ -191,7 +199,7 @@ function tap(d: string) {
   if (past(d)) return
   const r = tapDay(picking.value, d, nights.value, one)
   picking.value = r.picking
-  note.value = r.note
+  note.value = r.note ?? (nights.value.has(d) || r.picking.leave ? null : 'One moment, I\'m still checking that night.')
 }
 /* One stop for Tab, then the arrows move by day and week (the days are a grid of buttons) */
 const cursor = ref(picking.value.arrive)
@@ -219,14 +227,25 @@ function hear() {
     note.value = said.value.trim() ? 'I didn\'t catch a day or how many of you. Try "two nights from Friday for four of us".' : null
     return
   }
-  who.value = { adults: got.adults ?? who.value.adults, children: got.children ?? who.value.children, cot: got.cot ?? who.value.cot }
+  const heard = { adults: got.adults ?? who.value.adults, children: got.children ?? who.value.children, cot: got.cot ?? who.value.cot }
+  if (guestsOf(heard) > STAY_GUESTS_MOST) {
+    note.value = `I can take up to ${STAY_GUESTS_MOST} of you here. For more, tap Ask a person at the top of the page.`
+    return
+  }
+  who.value = heard
   if (got.children || got.cot) more.value = true
+  if (got.cheapest) {
+    said.value = ''
+    if (cheapest.value) pickCheapest()
+    else note.value = 'I can\'t see one weekend cheaper than the others just now. Pick the one that suits you.'
+    return
+  }
   if (got.date || got.nights) choose({ date: got.date ?? picking.value.arrive, nights: got.nights ?? chosen.value?.nights ?? 1 })
   cursor.value = picking.value.arrive
   said.value = ''
-  note.value = `Got it: ${[got.date || got.nights ? `${rangeWords(chosen.value!, 'to')}, ${nightsCount(chosen.value!.nights)}` : null, got.adults || got.children || got.cot ? whoWords(who.value) : null].filter(Boolean).join(', ')}.`
+  note.value = `Got it: ${[got.date || got.nights ? `${rangeWords(chosen.value!, 'to')}, ${nightsCount(chosen.value!.nights)}` : null, got.adults || got.children != null || got.cot != null ? whoWords(who.value) : null].filter(Boolean).join(', ')}.`
   if (calendar.value) {
-    weeks.value = Math.max(weeks.value, weeksOf(picking.value.leave!) + 2)
+    reach()
     void loadNights()
     nextTick(() => toDay(picking.value.arrive))
   }
@@ -268,7 +287,8 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
         </div>
       </div>
     </div>
-    <div v-else class="cal">
+    <p v-if="!calendar && failed" class="px-5 pt-2 text-sm text-ds-ink-muted">I couldn't check the prices just now. <button type="button" class="font-semibold text-ds-ink underline" @click="tryAgain">Try again</button></p>
+    <div v-if="calendar" class="cal">
       <p class="cal-month" aria-live="polite">{{ monthWords }}</p>
       <div ref="box" class="cal-box" role="group" aria-label="Choose the day you arrive, then the day you leave. Arrow keys move between days" @scroll.passive="onScroll" @keydown="onKey">
         <div class="week is-names" aria-hidden="true"><span v-for="d in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="d">{{ d }}</span></div>
@@ -292,7 +312,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
         </div>
       </div>
       <p class="px-5 pt-1.5 text-[0.8125rem] leading-[1.125rem] text-ds-ink-muted">
-        <template v-if="nightsFailed">I couldn't check the prices just now. <button type="button" class="font-semibold text-ds-ink underline" @click="loadNights()">Try again</button></template>
+        <template v-if="nightsFailed">I couldn't check the prices just now. <button type="button" class="font-semibold text-ds-ink underline" @click="tryAgain">Try again</button></template>
         <template v-else>GH₵ a night{{ one ? '' : ', for the cheapest stay free' }}<template v-if="peaks.length">. <b class="text-ds-hibiscus-deep">{{ peaks.join(', ') }}</b> in red</template></template>
       </p>
     </div>

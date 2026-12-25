@@ -59,6 +59,9 @@ export function noteProblem(text: string): string | null {
   return null
 }
 
+/** How a note the guest's own words made begins; retention and the guest's copy of their data find it by this */
+export const WISHES_START = 'From the guest\'s plan:'
+
 /**
  * A guest's wishes from the planner as one note for the host's staff (#175,
  * D354): "From the guest's plan: A cot, please". One that holds a card or ID
@@ -67,7 +70,7 @@ export function noteProblem(text: string): string | null {
 export function wishesNote(wishes: string[] | null | undefined): string | null {
   const kept = (wishes ?? []).map(w => w.trim().replace(/\s+/g, ' ')).filter(w => w && !noteProblem(w))
   if (!kept.length) return null
-  const note = `From the guest's plan: ${kept.join('; ')}`
+  const note = `${WISHES_START} ${kept.join('; ')}`
   // Together they could make a number none holds alone
   return noteProblem(note.slice(0, NOTE_MAX)) ? null : note.slice(0, NOTE_MAX)
 }

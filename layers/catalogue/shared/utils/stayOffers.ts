@@ -20,6 +20,7 @@ const anyLength = (s: QuoteStop): QuoteStop => ({ ...s, minNights: 1, rules: s.r
 const small = (s: QuoteStop, guests: number) => !!s.maxGuests && !!s.rules.length && s.maxGuests * Math.max(...s.rules.map(r => r.capacityPerSlot)) < guests
 
 function whyNot(stops: QuoteStop[], lines: QuoteLine[], guests: number): 'taken' | 'closed' | 'small' {
+  if (!stops.length) return 'closed'
   const fits = lines.filter((_, i) => !small(stops[i]!, guests))
   return !fits.length ? 'small' : fits.some(l => l.availability === 'full') ? 'taken' : 'closed'
 }
