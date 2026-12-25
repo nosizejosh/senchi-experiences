@@ -72,11 +72,18 @@ jobs:
             sha="$(git rev-parse HEAD)"
             git push origin "HEAD:refs/heads/back-merge/$sha"
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context="All checks passed" -f description="Back-merge of a release whose checks passed" --silent
-            git push origin develop
-            git push origin --delete "back-merge/$sha"
+            if git push origin develop; then
+              git push origin --delete "back-merge/$sha"
+              exit 0
+            fi
+            echo "GitHub refused the push to develop; opening a pull request instead."
+            branch="back-merge/$sha"
           else
+            # A branch of its own: a fix for the conflict must never be pushed to master
             git merge --abort
-            gh pr create --base develop --head master \
-              --title "Back-merge master into develop (conflict)" \
-              --body "The release workflow could not merge master into develop automatically. Resolve the conflict here and merge with a merge commit."
+            branch="back-merge/v${{ steps.v.outputs.version }}"
+            git push origin "origin/master:refs/heads/$branch"
           fi
+          gh pr create --base develop --head "$branch" \
+            --title "Back-merge v${{ steps.v.outputs.version }} into develop" \
+            --body "The release workflow could not merge master into develop by itself. The Site chat merges develop into this branch, settles any conflict, fills in the pull request template and pushes; that push starts the checks. Merge with a merge commit."
