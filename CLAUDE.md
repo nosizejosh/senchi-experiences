@@ -36,6 +36,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Working efficiently (Josh, 6 Dec 2026)
 
 - One small batch of issues per chat; start a new chat when a batch is done or replies slow down. Status lives in GitHub issues and pull requests, so a new chat needs no hand-over beyond the next issue numbers.
+- **A chat's start prompt reserves its numbers (#763):** the decision (D<n>) and migration numbers it may use. The chat uses only those and lists the ones it used in its pull request's **Decisions** line; if it has none, or needs more, it asks Josh before writing one. Drizzle applies only migrations whose journal `when` is later than the last one a database ran, so one that merges after a later-made migration needs a new `when`, or it is silently skipped.
 - CI is the full check. Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
 - Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
 - **Retro at the end of each batch (D87):** `.claude/skills/retro`. Each correction Josh made becomes a check, or the chat says why it can't.
@@ -143,7 +144,7 @@ server/services/payouts/         types, index (routing, master switch), adapters
 **Currency:** `GHS`. **Channels:** `['mobile_money', 'card']`.
 
 Webhook dual-signature: `Paystack-Signature` (new, 300 s window) → `X-Paystack-Signature` (legacy fallback).
-Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
+Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refund notice may have no id, D341), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
 
 ## Runtime config keys
 

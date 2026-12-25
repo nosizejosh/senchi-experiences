@@ -1,0 +1,306 @@
+#!/usr/bin/env node
+/**
+ * Paystack takes a refund and its answer is lost (#752, D318), on each way
+ * the site sends one, against a running server, its database and a stand-in
+ * Paystack that drops the connection after taking the request (`refundLost`
+ * in scripts/lib/money-test.mjs):
+ *
+ * - staff cancel a booking; a late payment whose places went (sent by
+ *   itself, in a job that retries); a partner's no; System → Payments, for a
+ *   booking's payment and for a console test charge;
+ * - each time: Paystack is asked once, the refund stays pending, one item is
+ *   raised for a person saying to look in Paystack first, nobody is told
+ *   Paystack refused it, and it can't be sent again;
+ * - a refund still waiting for Paystack, or cut off by a restart, stops the
+ *   same part being sent again by hand;
+ * - a refund that Paystack later says failed, on that payment, is raised;
+ * - a clear no is still a failed refund that can be tried again.
+ *
+ * And Paystack's news of a refund as its docs show it, with no id and the
+ * amount as text (#777, D341): it finds the refund by our own reference, or
+ * by the payment and amount; one that could be about either of two is raised
+ * and settles neither; it closes a refund whose answer was lost.
+ *
+ * Weather changes are in weather-change-check.mjs and weather-shares-check.mjs,
+ * the split's deadline in split-check.mjs, in-stay orders in in-stay-check.mjs.
+ *
+ * Usage: node scripts/refund-lost-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { PgBoss } from 'pg-boss'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+await boss.start()
+const admin = person(H)
+const suffix = randomUUID().slice(0, 6)
+const SLUG = `test-lost-${suffix}`
+const ASK = `test-lost-ask-${suffix}`
+const TEST_REF = `TEST-LOST${suffix.toUpperCase()}-1`
+const adminEmail = adminEmails.split(',')[0].trim()
+const codes = new Set()
+const eventKeys = []
+const productIds = []
+let twoStepWas = null
+let ip = 0
+
+async function book(stops, guests = 2, date = inDays(30)) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops, idempotencyKey: randomUUID(), contact: { name: 'Lost refund guest', phone: '024 000 0005' }, acceptTerms: true }, `10.97.0.${++ip}`)
+  if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
+  codes.add(r.json.code)
+  return r.json
+}
+async function checkout(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.98.0.${++ip}`)
+  if (c.status !== 200) throw new Error(`checkout returned ${c.status}: ${c.text.slice(0, 200)}`)
+  return c.json
+}
+/** Paystack says it's paid; returns the charge's id and how the notice was handled */
+async function paid(c) {
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.reference, { amount: c.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.reference, amount: c.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  return { id, row: await handled(db, `charge.success:${id}`) }
+}
+const rows = async reference => (await db.query(`SELECT r.id, r.status, r.amount_pesewas AS amount, r.paystack_refund_id AS paystack FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1 ORDER BY r.created_at`, [reference])).rows
+const items = async reference => (await db.query(`SELECT id, kind, status, dedupe_key AS key, detail FROM money_attention WHERE reference = $1 ORDER BY created_at`, [reference])).rows
+const asked = id => paystack.state.refunds.filter(x => x.transaction === id).length
+const refund = (reference, amountPesewas) => admin('POST', '/api/payments/refunds', { reference, ...(amountPesewas ? { amountPesewas } : {}) })
+async function lost(send) {
+  paystack.state.refundLost = true
+  try { return await send() }
+  finally { paystack.state.refundLost = false }
+}
+/** Runs the five-minute payment sweep now and waits for it */
+async function sweep() {
+  const id = await boss.send('payments.event-sweep', {})
+  for (let i = 0; i < 60; i++) {
+    const j = (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]
+    if (j && ['completed', 'failed'].includes(j.state)) return j.state
+    await sleep(500)
+  }
+  return 'timeout'
+}
+/** What must hold after any lost answer, then a person tries to send it again from System → Payments */
+async function heldFor(what, reference, id, amount) {
+  const r = await rows(reference)
+  check(r.length === 1 && r[0].status === 'pending' && r[0].amount === amount, `${what}: the refund stays pending (${JSON.stringify(r.map(x => [x.status, x.amount]))})`)
+  const a = await items(reference)
+  const unclear = a.filter(x => /no clear answer/.test(x.detail) && /before/.test(x.detail))
+  check(unclear.length === 1 && unclear[0].status === 'open' && unclear[0].key === `refund_unsent:${r[0]?.id}`, `${what}: raised once for a person to look in Paystack (${a.map(x => x.key.split(':')[0]).join(', ') || 'nothing'})`)
+  check(!a.some(x => /refused/.test(x.detail)), `${what}: nobody is told Paystack refused it`)
+  const again = await refund(reference)
+  check(again.status === 409 && asked(id) === 1, `${what}: it can't be sent again: ${again.status}, Paystack asked ${asked(id)} time(s)`)
+}
+
+try {
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  twoStepWas = (await db.query(`SELECT two_factor_enabled AS was FROM "user" WHERE email = $1`, [adminEmail])).rows[0].was
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  for (const [slug, mode] of [[SLUG, 'instant'], [ASK, 'on_request']]) {
+    const id = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Lost refund outing', 'per_person', 10000, $3, 'published', true, true, current_date) RETURNING id`, [host, slug, mode])).rows[0].id
+    productIds.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+      VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{09:00}', 2, current_date)`, [host, id])
+  }
+
+  console.log('== staff cancel a booking')
+  const a = await book([SLUG])
+  const ac = await checkout(a)
+  const ap = await paid(ac)
+  r = await lost(() => admin('POST', `/api/host/senchi/bookings/${a.code}/cancel`, { why: 'full_refund', expectRefundPesewas: ac.amountPesewas, reason: 'Lost answer check' }))
+  check(r.status === 200 && r.json?.status === 'cancelled' && r.json.refundsUnclear?.join() === ac.reference && !r.json.refundsNotStarted?.length && !r.json.refundsStarted?.length, `cancelled; the refund is reported as unclear, not as refused (${r.status} ${JSON.stringify({ started: r.json?.refundsStarted, not: r.json?.refundsNotStarted, unclear: r.json?.refundsUnclear })})`)
+  await heldFor('cancelling', ac.reference, ap.id, ac.amountPesewas)
+  const seen = (await admin('GET', `/api/bookings/${a.code}?token=${encodeURIComponent(a.token)}`)).json
+  check(seen?.refundPendingPesewas === ac.amountPesewas, `the guest's page counts it as on its way (${seen?.refundPendingPesewas})`)
+
+  console.log('== a late payment whose places went, sent back by itself')
+  const b = await book([SLUG], 2, inDays(31))
+  const bc = await checkout(b)
+  await db.query(`UPDATE hold SET expires_at = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 minute' WHERE code = $1`, [b.code])
+  await book([SLUG], 2, inDays(31)) // takes both places
+  // The job waits 20 seconds before it tries a failed notice again: long enough here for a second refund to show
+  const bp = await lost(async () => {
+    const p = await paid(bc)
+    await sleep(8000)
+    return p
+  })
+  check(bp.row?.state === 'processed' && /no clear answer/.test(bp.row.note ?? ''), `the notice is handled, and says so (${bp.row?.state}: ${bp.row?.note})`)
+  await heldFor('late payment', bc.reference, bp.id, bc.amountPesewas)
+
+  console.log('== a partner says no')
+  const c = await book([ASK], 1, inDays(32))
+  const cc = await checkout(c)
+  const cp = await paid(cc)
+  r = await lost(() => admin('POST', `/api/host/senchi/bookings/${c.code}/lines/${ASK}/answer`, { answer: 'decline' }))
+  const no = (await db.query(`SELECT detail FROM money_attention WHERE dedupe_key = $1`, [`partner_declined:${c.code}`])).rows[0]?.detail ?? ''
+  const refused = (await db.query(`SELECT detail FROM money_attention WHERE booking_code = $1 AND detail LIKE '%refused%'`, [c.code])).rows
+  check(r.status === 200 && /no clear answer/.test(no) && !/Nothing had been paid/.test(no) && !refused.length, `the partner's no says the refund got no clear answer (${r.status}: ${no.slice(-120)}; ${refused.length} said refused)`)
+  await heldFor('partner\'s no', cc.reference, cp.id, cc.amountPesewas)
+
+  console.log('== System → Payments, card 3')
+  const d = await book([SLUG], 2, inDays(33))
+  const dc = await checkout(d)
+  const dp = await paid(dc)
+  r = await lost(() => refund(dc.reference, 1000))
+  check(r.status === 502 && /may have gone/.test(r.text), `part of a payment: told it may have gone (${r.status} ${r.json?.message ?? r.text.slice(0, 120)})`)
+  // The same part again would still fit in what's left of the payment, so only the open item stops it
+  r = await refund(dc.reference, 1000)
+  check(r.status === 409 && /card 8/.test(r.text) && asked(dp.id) === 1, `the same part can't be sent again until a person has looked (${r.status}, Paystack asked ${asked(dp.id)} time(s))`)
+  await heldFor('part of a payment', dc.reference, dp.id, 1000)
+  const item = (await items(dc.reference))[0]
+  r = await admin('POST', `/api/payments/attention/${item?.id}/resolve`)
+  r = await refund(dc.reference, 2000)
+  let part = await rows(dc.reference)
+  check(r.status === 200 && part.length === 2 && part[0].status === 'pending', `once it's marked resolved the rest can be refunded, and the first stays counted (${r.status} ${JSON.stringify(part.map(x => [x.status, x.amount]))})`)
+
+  console.log('== a console test charge, which has no booking')
+  const tid = paystack.state.nextId++
+  paystack.state.charges.set(TEST_REF, { amount: 5000, status: 'success', id: tid })
+  r = await lost(() => refund(TEST_REF, 1000))
+  const t = await items(TEST_REF)
+  check(r.status === 502 && /may have gone/.test(r.text) && t.length === 1 && t[0].status === 'open' && /no clear answer/.test(t[0].detail), `told it may have gone, and raised (${r.status}, ${t.length} item)`)
+  r = await refund(TEST_REF, 1000)
+  check(r.status === 409 && asked(tid) === 1, `it can't be sent again until a person has looked (${r.status}, Paystack asked ${asked(tid)} time(s))`)
+  if (t[0]) await admin('POST', `/api/payments/attention/${t[0].id}/resolve`)
+  r = await refund(TEST_REF, 1000)
+  check(r.status === 200 && asked(tid) === 2, `once it's marked resolved it can (${r.status})`)
+
+  console.log('== a refund on its way with no answer yet, before anything is raised')
+  const f = await book([SLUG], 2, inDays(35))
+  const fc = await checkout(f)
+  const fp = await paid(fc)
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), organization_id, booking_id, id, 1000, 'admin', 'pending' FROM payment WHERE reference = $1`, [fc.reference])
+  r = await refund(fc.reference, 1000)
+  check(r.status === 409 && /may have gone/.test(r.text) && asked(fp.id) === 0, `the same part can't be sent while the first has no answer (${r.status}, Paystack asked ${asked(fp.id)} time(s))`)
+  const later = paystack.state.nextId++
+  await notify(H, sk, 'refund.failed', { id: later, transaction_reference: fc.reference, amount: 1000, currency: 'GHS', status: 'failed' })
+  eventKeys.push(`refund.failed:${later}`)
+  const said = await handled(db, `refund.failed:${later}`)
+  part = await rows(fc.reference)
+  const told = (await items(fc.reference)).filter(x => x.key === `refund_failed_unclear:${later}`)
+  check(said?.state === 'processed' && told.length === 1 && part.map(x => x.status).join() === 'pending', `Paystack says a refund there failed: raised, and still not owed again (${said?.note}; ${told.length} raised; ${part.map(x => x.status)})`)
+
+  console.log('== a clear no is still a failed refund that can be tried again')
+  const e = await book([SLUG], 2, inDays(34))
+  const ec = await checkout(e)
+  await paid(ec)
+  paystack.state.refundRefused = true
+  r = await refund(ec.reference)
+  paystack.state.refundRefused = false
+  part = await rows(ec.reference)
+  check(r.status === 502 && /not enough/.test(r.text) && part.length === 1 && part[0].status === 'failed' && !(await items(ec.reference)).length, `Paystack said no: failed, with its reason (${r.status} ${part.map(x => x.status)})`)
+  r = await refund(ec.reference)
+  part = await rows(ec.reference)
+  check(r.status === 200 && part.map(x => x.status).join() === 'failed,pending', `and it can be sent again (${r.status} ${part.map(x => x.status)})`)
+
+  console.log('== Paystack\'s news of a refund, as its docs show it: no id, the amount as text (#777)')
+  const news = async (event, about) => {
+    const n = await refundNotice(H, sk, db, event, about)
+    if (n.key) eventKeys.push(n.key)
+    return n
+  }
+  const states = async reference => (await rows(reference)).map(x => x.status).join()
+  const g = await book([SLUG], 2, inDays(36))
+  const gc = await checkout(g)
+  const gp = await paid(gc)
+  for (let i = 0; i < 2; i++) await refund(gc.reference, 1000)
+  part = await rows(gc.reference)
+  const sentRefs = paystack.state.refunds.filter(x => x.transaction === gp.id).map(x => x.reference)
+  check(part.length === 2 && sentRefs.join() === part.map(x => x.id).join(), `each refund goes to Paystack with its own reference (${sentRefs.length} sent)`)
+  let n = await news('refund.processed', { reference: gc.reference, amount: 1000 })
+  check(n.status === 200 && n.row?.state === 'processed' && await states(gc.reference) === 'processed,pending', `taken with no id: the first of two GH₵10 refunds is paid back (${n.status}, ${n.row?.note}; ${await states(gc.reference)})`)
+  const stored = (await db.query('SELECT data::text AS d, amount_pesewas AS amount FROM payment_event WHERE event_key = $1', [n.key])).rows[0]
+  check(stored?.amount === 1000 && !/refunded\.payer|Refunded|Payer/.test(stored.d), `the text amount is read as GH₵10.00, and the customer isn't kept (${stored?.amount})`)
+  // The job stopped after settling it and before the receipt: tried again, it finds the same one, never the other
+  const receiptsOf = async () => (await db.query(`SELECT DISTINCT subject_id AS id FROM receipt WHERE kind = 'refund' AND subject_id = ANY($1)`, [part.map(x => x.id)])).rows
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  await db.query(`DELETE FROM receipt WHERE kind = 'refund' AND subject_id = $1`, [part[0].id])
+  await db.query(`UPDATE payment_event SET state = 'received', processed_at = NULL, received_at = now() - interval '5 minutes' WHERE event_key = $1`, [n.key])
+  await sweep()
+  const again = await handled(db, n.key, 80)
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  const receipts = await receiptsOf()
+  check(again?.state === 'processed' && await states(gc.reference) === 'processed,pending' && receipts.length === 1 && receipts[0].id === part[0].id, `a job that stopped halfway finishes the same refund, its receipt included (${again?.note}; ${receipts.length} receipt)`)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1000 })
+  const unsure = (await items(gc.reference)).filter(x => x.key === `refund_unmatched:${part[1].id}:processed:repeat`)
+  check(await states(gc.reference) === 'processed,pending' && unsure.length === 1, `the same words again could be a repeat: raised, and the second isn't marked paid back on a guess (${await states(gc.reference)}; ${unsure.length} raised)`)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1000, refundReference: part[1].id })
+  check(await states(gc.reference) === 'processed,processed', `with our own reference on it, it is (${n.row?.note}; ${await states(gc.reference)})`)
+  const repeat = await notify(H, sk, 'refund.processed', { status: 'processed', transaction_reference: gc.reference, refund_reference: part[1].id, amount: '1000', currency: 'GHS' })
+  check(repeat.status === 200 && repeat.json?.duplicate === true, `that notice again is known as a repeat (${repeat.status} ${JSON.stringify(repeat.json)})`)
+  await refund(gc.reference, 2000)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1500 })
+  const other = (await items(gc.reference)).filter(x => /but the one on its way is for 20\.00/.test(x.detail))
+  check(await states(gc.reference) === 'processed,processed,pending' && other.length === 1, `an amount that isn't the one on its way: raised, nothing settled (${await states(gc.reference)}; ${other.length} raised)`)
+  const nothing = await notify(H, sk, 'refund.processed', { status: 'processed', transaction_reference: null, refund_reference: null, amount: '1000', currency: 'GHS' })
+  check(nothing.status === 400, `one that names neither the refund nor the payment is refused (${nothing.status})`)
+
+  console.log('== …and it closes a refund whose answer was lost (D318)')
+  n = await news('refund.processed', { reference: bc.reference, amount: bc.amountPesewas })
+  const after = (await db.query('SELECT status FROM booking WHERE code = $1', [b.code])).rows[0].status
+  check(await states(bc.reference) === 'processed' && after === 'refunded', `paid back, and the booking is refunded (${n.row?.note}; ${after})`)
+  n = await news('refund.failed', { reference: cc.reference, amount: cc.amountPesewas })
+  check(await states(cc.reference) === 'pending' && (await items(cc.reference)).some(x => x.key.startsWith('refund_failed_unclear:')), `failed, but not saying which: raised, never owed again on a guess (${n.row?.note})`)
+  n = await news('refund.failed', { reference: ac.reference, amount: ac.amountPesewas, refundReference: (await rows(ac.reference))[0].id })
+  const failedItem = (await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND kind = 'refund_failed'`, [a.code])).rows[0].n
+  check(await states(ac.reference) === 'failed' && failedItem === 1, `failed, with our own reference: failed, and raised (${n.row?.note}, ${failedItem} raised)`)
+  r = await refund(ac.reference)
+  check(r.status === 200 && await states(ac.reference) === 'failed,pending', `so it can be sent again (${r.status} ${await states(ac.reference)})`)
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  const ids = [...codes]
+  await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1) OR reference = $2`, [ids, TEST_REF])
+  if (ids.length) {
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
+  for (const id of productIds) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
+    await db.query(`DELETE FROM product WHERE id = $1`, [id])
+  }
+  await boss.stop({ graceful: false })
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} lost refund check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll lost refund checks passed')

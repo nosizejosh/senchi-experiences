@@ -129,7 +129,7 @@ const ACTION: Record<string, string> = {
   'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'booking.transfer_paid_back': 'Bank transfer paid back', 'invoice.sent': 'Invoice emailed', 'invoice.reminded': 'Reminder to the company',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
-  'payment.refund_not_started': 'Refund didn\'t start', 'payment.mismatch': 'Payment didn\'t match',
+  'payment.refund_not_started': 'Refund didn\'t start', 'payment.refund_unclear': 'Refund asked, no clear answer from Paystack: being checked', 'payment.mismatch': 'Payment didn\'t match',
   'payment.refund_processed': 'Refund paid out', 'payment.refund_failed': 'Refund failed', 'payment.notice_mismatch': 'Paystack notice didn\'t match',
   'payment.attention_resolved': 'Money problem sorted', 'payment.reconciliation_problems': 'Daily check found a problem', 'payment.reconciliation_failed': 'Daily check failed'
 }
@@ -166,8 +166,9 @@ async function confirmDecline() {
 
 async function answer(l: Line, choice: 'accept' | 'decline') {
   try {
-    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/answer`, { method: 'POST', body: { answer: choice } })
-    toast.add({ title: choice === 'accept' ? `${l.label}: partner said yes` : `${l.label}: partner said no`, description: choice === 'decline' ? 'The booking is cancelled and everything paid goes back.' : undefined, color: 'success' })
+    const r = await $fetch<{ refundsUnclear?: number }>(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/answer`, { method: 'POST', body: { answer: choice } })
+    if (r.refundsUnclear) toast.add({ title: `${l.label}: partner said no`, description: 'The booking is cancelled. Paystack didn\'t answer clearly about the refund, so it may have gone. 82Brands is checking; don\'t send it again.', color: 'warning' })
+    else toast.add({ title: choice === 'accept' ? `${l.label}: partner said yes` : `${l.label}: partner said no`, description: choice === 'decline' ? 'The booking is cancelled and everything paid goes back.' : undefined, color: 'success' })
     await refresh()
   }
   catch (e) {

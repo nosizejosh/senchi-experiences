@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { paymentEvent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { verifyPaystackWebhook, WebhookSignatureError } from '../../../utils/paystackWebhook'
@@ -11,6 +12,9 @@ import { queuePaymentEvent } from '../../../../../booking/server/utils/paymentJo
  * customer), answer 200 at once, and process it in the `payments.event` job.
  * A repeat delivery has the same event name and data id, so it is stored
  * once and processed once; it still gets 200 so Paystack stops retrying.
+ * A refund notice may come with no id (#777, D341): one with our own refund
+ * reference is known by that; any other is stored each time, and
+ * `settleRefund()` tells a repeat from a second refund.
  * Unsupported events are answered 200 and not stored.
  */
 export default defineEventHandler(async (event) => {
@@ -41,11 +45,11 @@ export default defineEventHandler(async (event) => {
   }
   const name = String(payload.event ?? '')
   if (!(PAYSTACK_EVENTS as readonly string[]).includes(name)) return { received: true }
-  if (!payload.data?.id) throw createError({ statusCode: 400, statusMessage: 'Missing event data.id' })
-
-  const n = noticeData(name, payload.data)
+  const n = noticeData(name, payload.data ?? {})
+  // Only a refund is known without an id, by the refund's or the payment's reference
+  if (!n.data.id && !(name.startsWith('refund.') && (n.data.refundReference || n.reference))) throw createError({ statusCode: 400, statusMessage: 'Missing event data.id' })
   const [row] = await getAdminDB().insert(paymentEvent).values({
-    eventKey: n.key,
+    eventKey: n.key ?? `${name}:${n.reference}:${randomUUID()}`,
     eventType: name,
     reference: n.reference,
     amountPesewas: n.data.amount,
