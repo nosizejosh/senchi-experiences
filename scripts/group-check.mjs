@@ -19,6 +19,8 @@
  * - the text names the occasion from the database, never words from the
  *   request; a number outside Ghana can't take over a member while the
  *   code is on; "00233…" is a Ghana number;
+ * - a plan takes as many people as System → Groups and split payment allows
+ *   (#748), and no more;
  * - who's coming (#100, D176): members put themselves on, add someone by
  *   name, skip stops (never a stay) and leave a note members alone read;
  *   only the person, whoever added them or an organiser changes them; the
@@ -84,8 +86,8 @@ const arkesel = createServer((req, res) => {
 })
 await new Promise(r => arkesel.listen(Number(new URL(smsBase).port), r))
 
-async function call(method, path, body, token) {
-  const res = await fetch(H + path, { method, headers: { 'content-type': 'application/json', ...(token ? { 'x-group-member': token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+async function call(method, path, body, token, ip) {
+  const res = await fetch(H + path, { method, headers: { 'content-type': 'application/json', ...(token ? { 'x-group-member': token } : {}), ...(ip ? { 'x-real-ip': ip } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
   const text = await res.text()
   let json = null
   try {
@@ -358,6 +360,31 @@ try {
   view = (await call('GET', `/api/groups/${groupCode}`, undefined, r.json?.token)).json
   check(view.me?.firstName === 'Abena' && view.me.organiser && view.members.length === 1, 'every organiser gone: the next to join organises')
 
+  console.log('== a full plan (#748)')
+  // Its own address, so the hour's limits on making and joining plans aren't the thing tested
+  const from = '10.96.0.1'
+  let full = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900300' }, undefined, from)
+  const fullCode = full.json?.code
+  check(full.status === 201, `a plan to fill (${full.status})`)
+  // The organiser and eight more: room for one
+  await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, phone_checked, role, token_hash)
+    SELECT gen_random_uuid(), p.id, 'T' || n, '+4477009004' || lpad(n::text, 2, '0'), false, 'member', md5(p.id::text || n)
+    FROM group_plan p, generate_series(1, 8) n WHERE p.code = $1`, [fullCode])
+  const groupRulesWas = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.groups'`)).rows[0]?.value
+  try {
+    await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.groups', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [{ membersMax: 10, rosterMax: 200, surpriseOpenBeforeMinutes: 30 }])
+    await new Promise(done => setTimeout(done, 16_000)) // the server keeps a setting 15 seconds
+    full = await call('POST', `/api/groups/${fullCode}/join`, { firstName: 'Tenth', phone: '+44 7700 900410' }, undefined, from)
+    check(full.status === 200, `set to 10, the tenth joins (${full.status})`)
+    full = await call('POST', `/api/groups/${fullCode}/join`, { firstName: 'Eleventh', phone: '+44 7700 900411' }, undefined, from)
+    check(full.status === 409 && full.text.includes('it takes 10 people'), `the eleventh is refused (${full.status} ${full.text.slice(0, 80)})`)
+  }
+  finally {
+    if (groupRulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.groups'`, [groupRulesWas])
+    else await db.query(`DELETE FROM platform_setting WHERE key = 'rules.groups'`)
+    await db.query('DELETE FROM group_plan WHERE code = $1', [fullCode])
+  }
+
   console.log('== a surprise (#134, D180)')
   r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900230' })
   surpriseGroup = r.json?.code
@@ -380,7 +407,7 @@ try {
   check(surpriseSv.surprise?.hasPhone === true && surpriseSv.locked === false && surpriseSv.stops.length === stops.length && surpriseSv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
   check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseYaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
   r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })
-  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the text, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
+  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the message, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
   const codesBefore = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
   r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900232', group: surpriseGroup })
   const codesAfter = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n

@@ -159,6 +159,11 @@ describe('every occasion lays out sensibly (#164, #165, #166)', () => {
     expect(line(d)).toBe('07:00 group-transfer-accra-return | travel | 09:00 resort-day-pass-lunch | 14:30 dodi-island-cruise | travel | 21:00 Home in Accra')
     expect(d.find(i => i.type === 'stop' && i.product === 'dodi-island-cruise')).toMatchObject({ clash: 'The last start that day is 14:00; the stops before run past it' })
   })
+  it('the only departure it could reach is sold out: says which, and never slips to the earlier one (#734)', () => {
+    const boats = { ...cruise10, startTimes: ['10:00'], fullTimes: ['14:30'], soldOutTimes: ['14:30'] }
+    const d = layoutDay([S('group-transfer-accra-return', 'Group transfer from Accra'), S('resort-day-pass-lunch', 'Resort day pass with lunch'), boats])
+    expect(d.find(i => i.type === 'stop' && i.product === 'dodi-island-cruise')).toMatchObject({ start: '14:30', clash: 'The 14:30 is sold out, and the stops before run past the 10:00' })
+  })
 })
 
 describe('changing a time without dragging (#187)', () => {

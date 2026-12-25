@@ -16,13 +16,26 @@ A card with a QR code in each flat opens a menu on the guest's phone. They order
 2. **Flats and their QR cards:** give the flat a short name (F2) and tap **Turn on**, then **Print card**. Put it where guests see it. Until a card is on, nothing changes for guests.
 3. **New code** if a card is lost or photographed: the old card, and every phone that opened the menu with it, stop at once. Print the new one before the next guest.
 
-The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, one thing is for at most 10 people, and on the last day meals and extras stop at 11:00.
+The times and limits are in **Settings → Booking rules → In-stay ordering**. By default a guest has 15 minutes to pay, an order nobody has seen is late after 15, one thing is for at most 10 people, on the last day meals and extras stop at 11:00, guests can move or cancel their own order until 2 hours before its time, and orders on a company's bill stop at GH₵1,000 a stay.
 
 ## What the guest does
 
-They scan the card. The phone that booked can also open the menu from its booking page, under **In your flat**, with nothing to type. Any other phone types the booking code and the last four digits of the phone that booked, once. Only a guest staying in that flat that day, whose stay is paid in full, can order.
+They scan the card. The phone that booked can also open the menu from its booking page, under **In your flat**, with nothing to type. Any other phone types the booking code and the last four digits of the phone that booked, once. Only a guest staying in that flat that day, whose stay is paid in full or on a company's credit, can order.
 
-They pick, choose the days and a time, and pay. Nothing is ordered until it's paid. Then they see each step you tap: Paid, Seen, On its way, Done.
+They pick, choose the days and a time, and pay by MoMo, card or a gift card that covers all of it. Nothing is ordered until it's paid. Then they see each step you tap: Paid, Seen, On its way, Done.
+
+### They change their mind
+
+Under each thing they ordered is **Move or cancel**, until 2 hours before its time by default. After that, or once you've tapped **On its way**, they ask a person. So they do for a partner's thing the partner would keep money for.
+
+- **Moved:** it comes back to the top of Today as **New**, at its new time. Tap **I've seen it** again.
+- **Cancelled:** it's under **Cancelled by guests** on Today. Don't make it. Their money goes back by itself.
+
+Your phone gets a notification for both.
+
+### A company pays for the stay
+
+When the stay is on a company's credit, the guest pays nothing: the order goes on the company's bill, and the page tells them the company will see it. New orders say **On the company's bill**. The morning after they leave, the company's invoice is replaced by one with the orders on it; send it from the booking's **Company** card. To send it sooner, issue the invoice again there.
 
 ## The host app
 
@@ -48,11 +61,12 @@ Tap **I can't do this**, say why and confirm. The guest is told at once, and get
 
 If you're an owner or admin with two-step sign-in, the money goes back at once. Otherwise Home and the host app show **Send it back** in red until an owner or admin taps it.
 
-A guest who changes their mind after paying asks a person; use **I can't do this** for them too, with **Another reason**.
+If it was on a company's bill, it comes off the bill and there's nothing to send back.
+
+A guest who changes their mind too late to do it themselves asks a person; use **I can't do this** for them, with **Another reason**.
 
 ## Good to know
 
 - Orders are on the booking's bill and in your reports. They never show on the trip card guests share.
 - Something whose partner's payout is already made up can't be refused in the app: ask 82Brands.
 - A stay with orders can't be moved to other dates.
-- A stay your guest's company pays for on credit can't order yet; add it by hand.

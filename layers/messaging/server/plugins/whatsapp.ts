@@ -2,16 +2,18 @@ import type { PgBoss } from 'pg-boss'
 import { sweepCovers } from '~~/server/utils/messageLog'
 import { whatsappSettings } from '~~/server/utils/whatsapp'
 import { coverTimes, runNotices } from '../utils/notices'
+import { tellOpenings } from '../utils/openings'
 import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
 
 const RETENTION_QUEUE = 'whatsapp.retention'
+const OPENINGS_QUEUE = 'occasions.opened'
 
 /**
  * WhatsApp's jobs (#43, #507, #61): Meta's notices as they come, the notices
- * and the sweep each minute, and the 30-day clear-out. Nothing runs while
- * WhatsApp is off but the clear-out, so switching it off still ends what is
- * kept. A setting missing while the switch is on is said once, by name.
+ * and the sweep each minute, and the 30-day clear-out. While WhatsApp is off
+ * only the clear-out runs, so switching it off still ends what is kept, and
+ * the job that tells people an occasion has opened, by text and email. A setting missing while the switch is on is said once, by name.
  */
 export default defineNitroPlugin((nitroApp) => {
   const s = whatsappSettings()
@@ -24,6 +26,12 @@ export default defineNitroPlugin((nitroApp) => {
         if (r.chats || r.events) console.log(`[whatsapp] ${r.chats} chats and ${r.events} notices past 30 days deleted`)
       })
       await boss.schedule(RETENTION_QUEUE, '47 4 * * *', {}, { tz: 'Africa/Accra', missed: 'once' })
+      // With or without WhatsApp: people who asked to hear when an occasion opens (#715)
+      if (!(await boss.getQueue(OPENINGS_QUEUE))) await boss.createQueue(OPENINGS_QUEUE, { policy: 'singleton' })
+      await boss.work(OPENINGS_QUEUE, async () => {
+        for (const l of await tellOpenings()) console.log(`[openings] ${l}`)
+      })
+      await boss.schedule(OPENINGS_QUEUE, '* * * * *', {}, { tz: 'Africa/Accra' })
       if (!s.on) {
         // Off: a schedule left from when it was on would only fill a queue nobody reads
         if (await boss.getQueue(WHATSAPP_SWEEP_QUEUE)) await boss.unschedule(WHATSAPP_SWEEP_QUEUE)

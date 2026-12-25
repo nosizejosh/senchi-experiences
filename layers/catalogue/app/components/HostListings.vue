@@ -5,9 +5,10 @@
  * a new one makes a draft product, never one on sale. docs/manual/09-catalogue.md
  */
 import type { ListingKind } from '../../shared/utils/partnerListing'
+import type { ProductPhoto } from '../../shared/utils/photos'
 import { fetchProblem } from '../../../booking/shared/utils/staff'
 
-interface Row { id: string, kind: ListingKind, partner: string, name: string, submittedAt: string, product: { id: string, status: string } | null, rows: { key: string, label: string, value: string }[], changes: { key: string, label: string, from: string, to: string }[], guestPricePesewas: number | null, guestPriceNow: number | null, priceBasis: string }
+interface Row { id: string, kind: ListingKind, partner: string, name: string, submittedAt: string, product: { id: string, status: string } | null, rows: { key: string, label: string, value: string }[], changes: { key: string, label: string, from: string, to: string }[], photos: ProductPhoto[], photosNow: ProductPhoto[], guestPricePesewas: number | null, guestPriceNow: number | null, priceBasis: string }
 type Action = 'accept' | 'changes' | 'decline'
 
 const props = defineProps<{ slug: string }>()
@@ -20,23 +21,27 @@ const answering = ref<{ row: Row, action: Action } | null>(null)
 const note = ref('')
 // On water or a guided tour (D7): asked, never guessed, so a licence is never forgotten
 const licence = ref<'yes' | 'no'>()
+// Taking on a new price is changing a price (#710): it needs a reason, kept in the product's price history
+const reason = ref('')
+const newPrice = computed(() => answering.value?.action === 'accept' && answering.value.row.kind === 'change' && answering.value.row.changes.some(c => c.key === 'pricePesewas'))
 const busy = ref(false)
 const problem = ref('')
 const TITLE: Record<Action, string> = { accept: 'Take it on?', changes: 'Send it back?', decline: 'Decline it?' }
 const BUTTON: Record<Action, string> = { accept: 'Take it on', changes: 'Send it back', decline: 'Decline' }
 function start(row: Row, action: Action) {
   note.value = ''
+  reason.value = ''
   problem.value = ''
   licence.value = undefined
   answering.value = { row, action }
 }
-const ready = computed(() => answering.value?.action === 'accept' ? answering.value.row.kind === 'change' || !!licence.value : note.value.trim().length >= 10)
+const ready = computed(() => answering.value?.action === 'accept' ? (answering.value.row.kind === 'change' || !!licence.value) && (!newPrice.value || reason.value.trim().length >= 3) : note.value.trim().length >= 10)
 async function answer() {
   const { row, action } = answering.value!
   busy.value = true
   problem.value = ''
   try {
-    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
+    const res = await $fetch<{ productId: string | null }>(`/api/host/${props.slug}/listings/${row.id}`, { method: 'POST', body: { action, readAt: row.submittedAt, ...(action === 'accept' && row.kind === 'new' ? { needsLicence: licence.value === 'yes' } : {}), ...(newPrice.value ? { reason: reason.value.trim(), guestPriceSeen: row.guestPricePesewas } : {}), ...(note.value.trim() ? { note: note.value.trim() } : {}) } })
     toast.add({ title: action === 'accept' ? `You took on ${row.name}` : action === 'changes' ? `Sent back to ${row.partner}` : `${row.name} declined`, description: 'Their owners and admins are emailed.', color: 'success' })
     answering.value = null
     await refresh()
@@ -44,8 +49,8 @@ async function answer() {
     if (action === 'accept' && row.kind === 'new' && res.productId) await navigateTo(`/admin/${props.slug}/catalogue/products/${res.productId}`)
   }
   catch (e) {
-    const p = e as { data?: { data?: { blockers?: string[] } } }
-    problem.value = [fetchProblem(e).message, ...(p.data?.data?.blockers ?? [])].join(' ')
+    const p = e as { data?: { message?: string, data?: { blockers?: string[] } } }
+    problem.value = [p.data?.message ?? fetchProblem(e).message, ...(p.data?.data?.blockers ?? [])].join(' ')
   }
   finally {
     busy.value = false
@@ -72,7 +77,7 @@ async function answer() {
         <UBadge :color="l.kind === 'new' ? 'info' : 'neutral'" variant="subtle" :label="l.kind === 'new' ? 'New' : l.product?.status === 'published' ? 'Change to one on sale' : 'Change'" />
       </header>
       <dl v-if="l.kind === 'new'" class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-        <template v-for="r in l.rows" :key="r.key">
+        <template v-for="r in l.rows.filter(x => x.key !== 'photos')" :key="r.key">
           <dt class="text-muted">
             {{ r.label }}
           </dt><dd class="min-w-0 whitespace-pre-line break-words">
@@ -81,7 +86,7 @@ async function answer() {
         </template>
       </dl>
       <dl v-else class="flex flex-col gap-3 text-sm">
-        <div v-for="c in l.changes" :key="c.key">
+        <div v-for="c in l.changes.filter(x => x.key !== 'photos')" :key="c.key">
           <dt class="font-medium">
             {{ c.label }}
           </dt>
@@ -93,6 +98,23 @@ async function answer() {
           </dd>
         </div>
       </dl>
+      <!-- The pictures themselves (#744): what a guest will see is what the host looked at -->
+      <template v-if="l.kind === 'new' || l.changes.some(c => c.key === 'photos')">
+        <div v-for="set in l.kind === 'new' ? [{ label: 'Photos, the cover first', photos: l.photos }] : [{ label: 'Photos now', photos: l.photosNow }, { label: 'Photos would be', photos: l.photos }]" :key="set.label" class="text-sm">
+          <h3 :class="l.kind === 'new' ? 'text-muted' : 'font-medium'">
+            {{ set.label }}
+          </h3>
+          <ul v-if="set.photos.length" class="mt-1 flex flex-wrap gap-3">
+            <li v-for="p in set.photos" :key="p.src" class="w-36">
+              <a :href="p.src" target="_blank" rel="noopener noreferrer" :aria-label="`Open the photo: ${p.alt}`"><img :src="photoSrc(p.src, 480)" alt="" loading="lazy" class="h-24 w-36 rounded-lg bg-elevated object-cover"></a>
+              <span class="mt-1 block break-words text-xs text-muted">{{ p.alt }}</span>
+            </li>
+          </ul>
+          <p v-else class="text-muted">
+            None
+          </p>
+        </div>
+      </template>
       <p v-if="l.guestPricePesewas != null" class="text-sm">
         Guests would pay <b>{{ formatCedis(l.guestPricePesewas) }} {{ priceBasisLabel(l.priceBasis) }}</b><template v-if="l.guestPriceNow != null && l.guestPriceNow !== l.guestPricePesewas">, now {{ formatCedis(l.guestPriceNow) }}</template>.
       </p>
@@ -114,6 +136,9 @@ async function answer() {
           </p>
           <UFormField v-if="answering?.action === 'accept' && answering.row.kind === 'new'" label="Is it on water, or a guided tour?" name="needs-licence" help="If it is, their licence and insurance must be on file before you can publish it.">
             <URadioGroup v-model="licence" :items="[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]" />
+          </UFormField>
+          <UFormField v-if="newPrice" label="Why does the price change?" name="price-reason" help="Kept in the product's price history. You need two-step sign-in on.">
+            <UInput v-model="reason" maxlength="300" class="w-full" />
           </UFormField>
           <UFormField :label="answering?.action === 'accept' ? 'A note to them (optional)' : answering?.action === 'changes' ? 'What do you need from them?' : 'Why?'" name="listing-note" :help="answering?.action === 'accept' ? 'They read this by email.' : 'They read this in the back office and by email.'">
             <UTextarea v-model="note" :rows="3" maxlength="1000" class="w-full" />

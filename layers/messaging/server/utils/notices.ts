@@ -1,10 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { booking, messageLog, payment, paymentRefund, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { claimLog, auditMessage, markCovered, sendTemplate, type CoverTimes, type LogTarget } from '~~/server/utils/messageLog'
-import { MessageRetry, notifyGuest, reached, type Ledger } from '~~/server/utils/notify'
+import { claimLog, sendTemplate, sendToPhone, type CoverTimes, type LogTarget } from '~~/server/utils/messageLog'
+import { MessageRetry, notifyGuest, type Ledger } from '~~/server/utils/notify'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { gsmText } from '~~/server/utils/sms'
 import { whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
@@ -49,7 +49,7 @@ const whyOf = (err: unknown) => String((err as { cause?: Error })?.cause?.messag
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** message_log as the dispatcher's ledger for SMS and email: these kinds have no other */
-function logLedger(t: LogTarget): Ledger {
+export function logLedger(t: LogTarget): Ledger {
   return {
     async claim(channel) {
       const c = await claimLog(t, channel)
@@ -63,7 +63,7 @@ function logLedger(t: LogTarget): Ledger {
 }
 
 /** Of these, the ones not told yet, or with a channel that may be tried again now: one query, however many there are */
-async function toTell<T extends { subject: string }>(kind: string, all: T[], now: Date): Promise<T[]> {
+export async function toTell<T extends { subject: string }>(kind: string, all: T[], now: Date): Promise<T[]> {
   if (!all.length) return []
   const rows = await getAdminDB().select({ subject: messageLog.subject, channel: messageLog.channel, status: messageLog.status, retry: messageLog.retry, cover: messageLog.cover, at: messageLog.updatedAt }).from(messageLog).where(and(eq(messageLog.kind, kind), inArray(messageLog.subject, all.map(x => x.subject))))
   const told = Map.groupBy(rows, r => r.subject)
@@ -122,22 +122,8 @@ async function tellPartner(r: PartnerRow, kind: PartnerNoticeKind, subject: stri
   const support = `+${String(useRuntimeConfig().public.supportWhatsapp || '').replace(/\D/g, '')}`
   const m = partnerNotice(kind, stop, { appName: s.appName || 'Senchi Experiences', support, base: s.base })
   const target: LogTarget = { bookingId: r.booking_id, code: r.code, audience: 'partner', kind, subject, lineId: r.id }
-  const text = gsmText(m.sms)
-  let refused = false
-  if (r.phone) {
-    const w = await sendTemplate(target, r.phone, m.template, text)
-    if (reached(w.outcome)) return `${kind} for ${r.code}: whatsapp ${w.outcome}`
-    refused = w.outcome === 'failed'
-  }
-  const c = await claimLog(target, 'sms')
-  if (c.claimed === null) return null
-  // Marked before the text goes, as notifyGuest() does: WhatsApp isn't tried again once a text covers it
-  if (refused) await markCovered(target, 'sending')
-  const sms = r.phone ? await sendSms(r.phone, text, `${kind} for ${r.code}`) : { status: 'no_address' as const, error: 'The partner has no business number' }
-  await getAdminDB().update(messageLog).set({ status: sms.status, error: sms.error ?? null, sentAt: sms.status === 'sent' || sms.status === 'unclear' ? now : null }).where(eq(messageLog.id, c.claimed))
-  if (refused) await markCovered(target, sms.status === 'failed' || sms.status === 'not_configured' ? null : sms.status)
-  await auditMessage(target, 'sms', sms.status, sms.error)
-  return `${kind} for ${r.code}: sms ${sms.status}`
+  const got = await sendToPhone(target, r.phone, m.template, m.sms)
+  return `${kind} for ${r.code}: ${got.channel} ${got.outcome}`
 }
 
 const PARTNER_FIELDS = sql`l.id, b.id as booking_id, b.code, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, p.slug, pp.whatsapp_contact as phone,
