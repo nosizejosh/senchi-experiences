@@ -27,7 +27,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -264,7 +264,8 @@ try {
   rem = await until(c.code, x => x?.after && x.after.status !== 'sending')
   check(rem?.after?.status === 'held' && !!rem.before, `the day after the due day: the second one (${JSON.stringify(rem?.after)})`)
   check(await reminders(a.code) === null, 'a paid booking gets none')
-  const told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 AND created_at > $2 ORDER BY created_at`, [c.code, since])).rows
+  // The job writes the audit row after the reminder's status, so the status leaving `sending` doesn't mean the third row is there yet (#797): wait for it, at most 30 s
+  const told = await waitFor(async () => (await db.query(`SELECT status, details FROM audit_log WHERE action = 'invoice.reminded' AND target_id = $1 AND created_at > $2 ORDER BY created_at`, [c.code, since])).rows, rows => rows.length >= 3)
   check(told.map(x => x.status).join() === 'failure,held,held' && told.every(x => !x.details.includes('@')) && told[2]?.details.includes('"when":"after"'), `audited: not sent, then each one held, never the address (${told.map(x => x.status)})`)
   if (process.env.SERVER_LOG) check(!(await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').includes(`credit-hr-${suffix}`), 'nor is it in the server log')
 

@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, sleep, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -132,8 +132,10 @@ async function minuteJob() {
   const boss = new PgBoss({ connectionString: url })
   boss.on('error', () => {})
   await boss.start()
-  await boss.send('bookings.partner-timeouts', {})
-  await sleep(6000)
+  const id = await boss.send('bookings.partner-timeouts', {})
+  // Until the job has run, not for a fixed time (#823): a slow runner takes longer, and 90 s is where that becomes a failure
+  const state = await waitFor(async () => (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]?.state, st => ['completed', 'failed', 'cancelled'].includes(st), { ceilingMs: 90_000 })
+  if (state !== 'completed') throw new Error(`the timeouts job ended as ${state}`)
   await boss.stop({ graceful: false })
 }
 async function rules(patch) {
@@ -258,9 +260,9 @@ try {
   const again = await payAsOrganiser(d, c)
   await paid(first.json.reference, CLASS)
   await paid(again.json.reference, CLASS)
-  await sleep(1500)
+  // The refund of the second payment, not a moment later (#823)
+  let back = await waitFor(() => refunds(d.code), r => r.length >= 1)
   c = await change(d.code)
-  let back = await refunds(d.code)
   check(first.json.reference !== again.json.reference && c.status === 'held' && c.parts.filter(p => p.paymentId).length === 2 && back.length === 1 && back[0].amount === CLASS && back[0].reference === again.json.reference, `the organiser's own part paid twice: one kept, one back, Esi's still open (${c.status}, ${JSON.stringify(back)})`)
 
   const g = await trip()
@@ -273,11 +275,11 @@ try {
   r = await payPart(g, 2, c)
   await paid(r.json.reference, CLASS)
   await paid(all.json.reference, 2 * CLASS)
-  await sleep(2000)
-  c = await change(g.code)
+  // Applied, and the organiser's GH₵100 for Esi on its way back (#823)
+  back = await waitFor(() => refunds(g.code), r => r.length >= 1)
+  c = await waitFor(() => change(g.code), x => x.status === 'applied')
   b = await booking(g.code)
   s = await shares(g.code)
-  back = await refunds(g.code)
   check(c.status === 'applied' && b.total === TOTAL + 3 * CLASS && b.status === 'paid' && s.join() === Array(3).fill(PRICE + CLASS).join(), `every part in: applied, GH₵363 each (${s}, ${b.total}, ${b.status})`)
   check(back.length === 1 && back[0].amount === CLASS && back[0].number === 1 && back[0].reason === 'overpaid', `the GH₵100 the organiser paid for Esi goes back, once (${JSON.stringify(back)})`)
   v = await groupView(g, 0)
@@ -317,8 +319,8 @@ try {
   check(lost?.status === 'pending' && !lost.held && fake.state.refunds.length - askedLost === 1, `no clear answer to a part's refund: pending, not held for another try, asked once (${JSON.stringify(lost)}, ${fake.state.refunds.length - askedLost} asked)`)
   check(raised.filter(x => x.key === `refund_unsent:${lost?.id}`).length === 1 && !raised.some(x => /refused/.test(x.detail)), `raised for a person, not as refused (${raised.map(x => x.key.split(':')[0])})`)
   await paid(late.json.reference, CLASS)
-  await sleep(1500)
-  back = await refunds(e.code)
+  // Esi's payment landing after the end goes back too: wait for that refund (#823)
+  back = await waitFor(() => refunds(e.code), r => r.length >= 2)
   check(back.length === 2 && back[1].amount === CLASS && back[1].number === 3 && (await change(e.code)).status === 'ended', `Esi's, landing after, too (${back.map(x => x.amount)})`)
 
   console.log('== a cheaper change')

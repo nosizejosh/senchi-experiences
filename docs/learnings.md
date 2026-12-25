@@ -307,3 +307,14 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The Cloudflare address check failed one run in 250 (#816) | Two addresses drawn at random from the same 250 were the same one | Each part draws from its own network | `scripts/client-ip-check.mjs` |
 | `notifyGuest()`, which every guest message goes through, could be called from new code without the pull request being labelled a one-way door; in-stay refunds and cancelling a booking weren't on the money list either (#715, #723) | The docs guard names each function that sends, and new ones were added without it | The names and files are in the guard | `one-way-doors.test.ts` finds each function in `server/utils` that sends and fails when the guard doesn't know it |
 | Every payment on a split booking was recorded, then its job threw `p is not defined`: no receipt, and a share paid twice never went back (#771) | A merge put a filter's `&& !p.stayOrderId` in the argument beside it, where `p` doesn't exist. The build doesn't typecheck, and the chain was merged before its smoke test ran | The filter is in `kept()`, so an in-stay order never counts toward a share (D310) | `scripts/split-check.mjs` (seven checks failed on `develop`; an in-stay order beside a share added). CI's `scripts/type-slips.mjs` fails on a name that doesn't exist |
+
+
+## Flaky and slow checks (25 Dec 2026)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| `credit-check`: audited `(failure,held)`, two rows not three (#797) | The check waited for the reminder's status to leave `sending`, then read `audit_log` at once; the job writes the audit row after the status | It polls for the third row, at most 30 s | `waitFor()` in `scripts/lib/money-test.mjs` |
+| `api-cross-tenant`: the weather change it inserted was `ended`, not `asked` (#805) | The check's booking is `awaiting_partner`; the server's minute job ends an open change on a booking that isn't confirmed, paid or balance due (`booking_ended`) | The booking is confirmed while the change is open, and put back after the check | The sweep forced between the two lines (see the pull request's Proof) |
+| `weather-shares-check`: `Esi's, landing after, too`, a refund short (#823; its other symptom, 36300 on the page, was the `p is not defined` fault already fixed on develop) | Fixed sleeps of 1.5 to 6 s for the notice job, the refund and the minute job; on a slow runner the work wasn't done | Each wait is a poll for what the next line needs (the refund rows, the change applied, the job completed), with a ceiling | `waitFor()` |
+
+A check that has to wait waits for the thing it reads, with a ceiling that fails with what was there. A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
