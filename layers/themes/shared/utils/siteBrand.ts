@@ -109,3 +109,15 @@ export const calendarProgram = (brand: Pick<BrandNames, 'name'>, part = '') => `
 
 /** An alert to our own team: whose it is, then what happened */
 export const brandSubject = (subject: string, brand: Pick<BrandNames, 'name'> = siteBrand()) => `${brand.name}: ${subject}`
+
+/** The name on two lines for the header, broken where the lines come out most even; a one-word name stays on one */
+export function nameLines(name: string): string[] {
+  const words = name.split(' ')
+  if (words.length < 2) return [name]
+  let best = 1
+  for (let i = 1; i < words.length; i++) {
+    const longest = (k: number) => Math.max(words.slice(0, k).join(' ').length, words.slice(k).join(' ').length)
+    if (longest(i) < longest(best)) best = i
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')]
+}
