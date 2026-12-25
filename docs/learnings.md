@@ -307,3 +307,25 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The Cloudflare address check failed one run in 250 (#816) | Two addresses drawn at random from the same 250 were the same one | Each part draws from its own network | `scripts/client-ip-check.mjs` |
 | `notifyGuest()`, which every guest message goes through, could be called from new code without the pull request being labelled a one-way door; in-stay refunds and cancelling a booking weren't on the money list either (#715, #723) | The docs guard names each function that sends, and new ones were added without it | The names and files are in the guard | `one-way-doors.test.ts` finds each function in `server/utils` that sends and fails when the guard doesn't know it |
 | Every payment on a split booking was recorded, then its job threw `p is not defined`: no receipt, and a share paid twice never went back (#771) | A merge put a filter's `&& !p.stayOrderId` in the argument beside it, where `p` doesn't exist. The build doesn't typecheck, and the chain was merged before its smoke test ran | The filter is in `kept()`, so an in-stay order never counts toward a share (D310) | `scripts/split-check.mjs` (seven checks failed on `develop`; an in-stay order beside a share added). CI's `scripts/type-slips.mjs` fails on a name that doesn't exist |
+
+## A floor written into the pages and not the server (25 Dec 2026, #858)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| On 25 Dec the Stays door's calendar would not let Josh pick 25 Dec, while the server accepted it | "Tomorrow, partners need notice" was written into `stayDates.ts`, `StaysHome.vue`, `StayBooking.vue` and `whenTiles()`, and nowhere on the server; partners' notice is each product's own notice hours, so the day's floor protected no one | The first day people can book from is a setting (D350), read by the pages and enforced by the five server floors; `flow-check` asserts the field's `min` and today's cell | Josh on his phone. `flow-check`'s old line only checked that some day was greyed out, which passes with any floor: a check must name the day |
+| Picking the 26th, the day the door already showed, left the chip at "Pick a date" | The date field held the weekend's Saturday, so choosing it fired no change event | The field is empty until a day is picked | Josh; `flow-check` now asserts the field is empty before a pick |
+
+## A promise in the guest's words that no code kept (25 Dec 2026, #865)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The planner said "I'll pass it to your host when you book" about what a guest would like, and the host never saw it | The wishes were kept on the phone and never put in the booking request; each half was tested, the promise wasn't | They go with the booking and are kept as a note for the host's staff (D354) | Building the cot, which needed the same way through; `back-office-check` books with wishes and reads the note back |
+
+## A page slowed down by a change that never touched it (25 Dec 2026, #827)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A booking's own page, already on the line (#853), fell to 0.89 for speed in CI after Tell me moved into a sheet | Tell me sits on the error page, so it is in the first file every page loads. What it stopped using (cookies, saved lists, occasions) was split into files of its own, ten more requests on every guest page | What every guest page needs is one file (`guest-chunk.ts`) | The Lighthouse gate, in CI only: the local run had left out the booking page. Run the whole list when shared code moves |
+| The planner went over 200 KB of JavaScript and nothing failed | The bar was a warning in `lighthouserc.cjs`, though CLAUDE.md calls it hard | It fails now | Reading the Lighthouse log by hand |
+| A new check for an early Enter passed with the fix taken out | The app's own worker handed over the scripts the check was holding back | A visitor of its own, with the worker blocked, and the check first asserts the page is asleep | Red first (D86) |
+| A hairline in the ticket's colour under the planner's day so far, at some phones' pixel densities only | The browser repeats a sticky block's top row at its bottom when its height isn't whole; the old filled box hid it | An edge in the page's own colour round the block | Screenshots at 1.5 and 2.625 pixels a point, not only 1 and 2 |

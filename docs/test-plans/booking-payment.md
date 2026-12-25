@@ -933,7 +933,7 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with five settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with six settings (from #858: **The first day people can book from**, today, 0 to 14 days), each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -984,6 +984,14 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Steps:** In System → Bookings, in both cards, set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".
 
 **Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
+
+### T9. The first day people can book from · 4 min · sysadmin
+**Steps:**
+1. Open the Stays door: tap the When and who line, then **Pick dates**, and look at the first day that isn't grey. Then the same on a stay's page.
+2. In **System → Bookings**, set **The first day people can book from** to 1, save with a reason, and open both again.
+3. Open a stay's page with today in the address (`?date=` and today). Put the setting back to 0.
+
+**Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday this weekend starts that night. With 1 the first day is tomorrow, both calendars grey today out, and the stay's page with today in its address shows this weekend instead; the planner's When tiles start with next Saturday and an AI agent asking /api/v1 for today is told "Bookings start from tomorrow." (#858, D350). T9 comes after T8 because T8 is the reset the other tests rely on.
 
 ## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
 
