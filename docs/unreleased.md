@@ -102,6 +102,11 @@ How to write it:
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
 
+**The planner on a phone** <!-- for: tester -->
+- While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).
+- A shared plan's link opens straight on the plan it names, without showing the occasion's own day first (#808).
+- The planner and the home page's **Make it a night?** no longer say a night or free time is "by the lake" (#782).
+
 **System → Planner and Bookings** <!-- for: sys-admin -->
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
@@ -117,5 +122,5 @@ How to write it:
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17, O18 new)
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17 to O19 new); AR (new); AK (AK6 changed; AK21 new); C (C13 changed)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
