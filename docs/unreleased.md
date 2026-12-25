@@ -19,3 +19,6 @@ How to write it:
 
 **Guest pages' spacing** <!-- for: tester, host -->
 - The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
+
+**A stay or product the host runs itself** <!-- for: everyone -->
+- "Run by" and "Who runs this" no longer link to a page that isn't found; a partner's name still opens the partner's page (#750).
