@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
+import { isBrowserOnlyAddress, ORG_LOGO_WORDS, orgLogoKey } from '../../layers/files/shared/utils/orgLogo'
 import { v7 as uuidv7 } from 'uuid'
 import { file, member, organization, orgApplication, partnerProfile, partnership } from '../database/schema'
 import { D9_SCALE } from '../database/schema/organization'
@@ -60,12 +61,16 @@ const LOGO_MAX = 500
 
 /** Why an organisation can't be renamed or readdressed like this, or null: the same rules as at sign-up, and nothing moves while 82Brands reads its application (#68) */
 export async function orgChangeProblem(orgId: string, change: { name?: unknown, slug?: unknown, logo?: unknown, metadata?: unknown }): Promise<string | null> {
-  const [now] = await getAdminDB().select({ name: organization.name, slug: organization.slug, isPlatform: organization.isPlatform }).from(organization).where(eq(organization.id, orgId)).limit(1)
+  const [now] = await getAdminDB().select({ name: organization.name, slug: organization.slug, logo: organization.logo, isPlatform: organization.isPlatform }).from(organization).where(eq(organization.id, orgId)).limit(1)
   const name = change.name != null && change.name !== now?.name
   const slug = change.slug != null && change.slug !== now?.slug
   if ((name || slug) && (await applicationOf(orgId))?.status === 'submitted') return 'You can change its name and address once 82Brands has answered your application.'
   if (change.metadata != null) return 'That can\'t be set here.'
   if (change.logo && (typeof change.logo !== 'string' || change.logo.length > LOGO_MAX)) return 'That logo address is too long.'
+  // A new browser-only address is a logo nobody else could see (#751); one already stored doesn't block a rename
+  if (typeof change.logo === 'string' && change.logo !== now?.logo && isBrowserOnlyAddress(change.logo)) return ORG_LOGO_WORDS.lasting
+  // An uploaded logo is replaced only by another upload, which also deletes the copy it replaces
+  if (change.logo !== undefined && change.logo !== now?.logo && orgLogoKey(now?.logo)) return ORG_LOGO_WORDS.uploaded
   const problem = name && !now?.isPlatform ? businessNameProblem(change.name) : null
   return problem ?? (slug ? await slugProblem(String(change.slug)) : null)
 }

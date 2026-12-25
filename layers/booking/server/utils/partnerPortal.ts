@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
 import { affiliate, member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
 import type { LineArrival } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -126,6 +126,9 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
   return out
 }
 
+/** Payouts to it as another host's partner: what a host is paid for its own stops is on its own Payouts (#730) */
+const asPartner = (partnerId: string) => and(eq(payout.partnerOrganizationId, partnerId), ne(payout.organizationId, partnerId))!
+
 /**
  * Payouts not paid yet, across every host the partner supplies (D124), and,
  * when it is also an affiliate, its affiliate payouts (#648, D284; null when
@@ -137,7 +140,7 @@ async function unpaid(partnerId: string) {
   const open = async (whose: SQL) => (await db.select({ amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas, splitPesewas: payout.splitPesewas })
     .from(payout).where(and(whose, inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))).reduce((n, r) => n + r.amountPesewas - r.withheldPesewas - r.splitPesewas, 0)
   const ids = (await db.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, partnerId))).map(a => a.id)
-  const [owedPesewas, affiliateOwedPesewas] = await Promise.all([open(eq(payout.partnerOrganizationId, partnerId)), ids.length ? open(inArray(payout.affiliateId, ids)) : null])
+  const [owedPesewas, affiliateOwedPesewas] = await Promise.all([open(asPartner(partnerId)), ids.length ? open(inArray(payout.affiliateId, ids)) : null])
   return { owedPesewas, affiliateOwedPesewas }
 }
 
@@ -186,11 +189,11 @@ export async function partnerMoney(partnerId: string) {
     createdAt: payout.createdAt,
     stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id})`
   }).from(payout).innerJoin(organization, eq(organization.id, payout.organizationId))
-    .where(eq(payout.partnerOrganizationId, partnerId)).orderBy(desc(payout.createdAt)).limit(60)
+    .where(asPartner(partnerId)).orderBy(desc(payout.createdAt)).limit(60)
   const months = (await db.execute(sql`
     select distinct p.organization_id as host_id, o.name as host, to_char(i.on_date, 'YYYY-MM') as month
     from payout_item i join payout p on p.id = i.payout_id join organization o on o.id = p.organization_id
-    where p.partner_organization_id = ${partnerId}::uuid
+    where p.partner_organization_id = ${partnerId}::uuid and p.organization_id <> ${partnerId}::uuid
     order by month desc, host limit 60
   `)).rows as Array<{ host_id: string, host: string, month: string }>
   const shape = <T extends { reference: string | null, status: string, paidAt: Date | null, createdAt: Date }>(p: T) =>

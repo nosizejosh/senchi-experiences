@@ -737,7 +737,7 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 ### N1. The settings and their defaults · 2 min · sysadmin
 **Steps:** Open **System → Groups and split payment** and scroll below the split payment's settings.
 
-**Expected:** a **Shared plans** card: **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused).
+**Expected:** a **Shared plans** card: **People who may join one plan** 200 (10 to 200, "Members with their own link, not names on the list. At most 200: a day is priced for up to 200 guests."), **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused).
 
 ### N2. The list stops at the set number · 6 min · guest
 **Steps:**
@@ -762,6 +762,15 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 **Steps:** Set both back to their defaults, with the reason "Back to defaults".
 
 **Expected:** "Nothing changed" at the defaults; History lists both changes.
+
+### N5. A full plan takes no one new · 8 min · sysadmin
+**Steps:**
+1. Set **People who may join one plan** to 10 (reason "N5").
+2. Share a new plan as "Ama". In a private window, open its link and join ten times over, closing the window after each: names "T1" to "T10", numbers +44 7700 900301 to +44 7700 900310 (numbers outside Ghana need no code).
+3. Set the setting back to 200, wait 15 seconds, and join once more as "T10" with +44 7700 900310.
+
+**Expected:** T1 to T9 join. T10 is refused: "This plan is full: it takes 10 people." After 3, T10 is in, and the plan shows 11 people.
+
 
 ## O. Flights on the plan (#644, D298)
 
