@@ -274,7 +274,7 @@ NUXT_APP_NOTIFY_EMAIL=noreply@yourdomain.com
 ```typescript
 // In auth.ts for verification emails
 const response = await resendInstance.emails.send({
-  from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+  from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
   to: user.email,
   subject: 'Verify your email address',
   text: `Click the link to verify your email: ${url}`
