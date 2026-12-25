@@ -121,13 +121,13 @@ async function buyCard(amount, paid = amount) {
 const cardRow = id => db.query('SELECT * FROM gift_card WHERE id = $1', [id]).then(r => r.rows[0])
 const bookingRow = code => db.query('SELECT * FROM booking WHERE code = $1', [code]).then(r => r.rows[0])
 const payCard = (b, code, at = `10.83.0.${++ip}`) => guest('POST', `/api/bookings/${b.code}/gift-card`, { token: b.token, code }, at)
+/** A refund of each payment of a booking, in full or this much of it, with Paystack still working on it; the refunds' ids */
+const onItsWay = async (code, part = null) => (await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.id, coalesce($2::int, p.amount_pesewas), 'admin', 'pending' FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success' RETURNING id`, [code, part])).rows.map(x => x.id)
 /** The trip happened: its days move to last week */
 async function happened(b) {
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
 }
-/** A refund of each payment of a booking, in full or this much of it, with Paystack still working on it; the refunds' ids */
-const onItsWay = async (code, part = null) => (await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.id, coalesce($2::int, p.amount_pesewas), 'admin', 'pending' FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success' RETURNING id`, [code, part])).rows.map(x => x.id)
 /** Runs the hourly code job now and waits for it */
 async function runCodeJobs() {
   const id = await boss.send('codes.hourly', {})
