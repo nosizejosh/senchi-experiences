@@ -162,8 +162,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
 type PaymentRow = typeof payment.$inferSelect
 type RefundRow = Pick<typeof paymentRefund.$inferSelect, 'paymentId' | 'amountPesewas' | 'status'> & { reason?: string, weatherChangeId?: string | null }
 
-/** A payer's payments less what went back, or is on its way back; one held for a person to refund is owed back on its own, so it isn't extra here too (#690), and what a weather change gave back stays off their share even if Paystack refused it (#642) */
-const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && (r.status !== 'failed' || r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
+/** A payer's payments toward their share, less what went back, or is on its way back; in-stay orders are paid by themselves (D310); one held for a person to refund is owed back on its own, so it isn't extra here too (#690), and what a weather change gave back stays off their share even if Paystack refused it (#642) */
+const kept = (payments: PaymentRow[], refunds: RefundRow[], payerId: string) => ownedPayments(payments, refunds).filter(p => p.payerId === payerId && !p.stayOrderId).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && (r.status !== 'failed' || r.weatherChangeId)).reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))
 
 /**
  * Sends back the part of a payment its booking can't keep, once (#632): the
@@ -253,7 +253,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const keep = ended ? 0 : (b!.totalPesewas ?? 0) - b!.inStayPesewas
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
-  const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id && !p.stayOrderId)) : 0
+  const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id)) : 0
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
   if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
   let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined

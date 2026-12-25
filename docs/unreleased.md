@@ -11,5 +11,11 @@ How to write it:
 
 ## Unreleased
 
+**Splitting a booking** <!-- for: tester, host -->
+- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+
+**System → Concierge**
+- **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
 **Guest pages' spacing** <!-- for: tester, host -->
 - The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
