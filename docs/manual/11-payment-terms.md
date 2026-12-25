@@ -41,7 +41,7 @@ Ten more, built from the seed prices, are in [Senchi quote worked examples](http
 | Policy | Deposit | Balance due | Occasions using it |
 |---|---|---|---|
 | Day trip | 100% | — | Lake day-out, Graduation |
-| Standard | 30% | 7 days before | Romantic weekend, Anniversary or birthday, Business trip, A stay by the Volta |
+| Standard | 30% | 7 days before | Romantic weekend, Anniversary or birthday, Business trip, A stay at Senchi |
 | Team quote | 50% | 7 days before | Team day-out |
 | Group stay | 50% | 2 days before arrival | Funeral weekend |
 | Partner-run | 100% | — | (for partner-run items) |

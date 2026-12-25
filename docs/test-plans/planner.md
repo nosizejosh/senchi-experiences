@@ -986,8 +986,8 @@ After the two doors pull request is merged and live. "This weekend" is the comin
 
 **Expected:** Near you does **not** list Night with breakfast; a green **Make it a night?** card shows Night with breakfast, Volta Test Lodge, **GH₵939 a night**, and **See stays for your dates**, which opens the Stays door.
 
-### O4. The Escaping occasions now include A stay by the Volta · 2 min · guest
-**Steps:** The Escaping occasions now include **A stay by the Volta**.
+### O4. The Escaping occasions now include A stay at Senchi · 2 min · guest
+**Steps:** The Escaping occasions now include **A stay at Senchi**.
 
 **Expected:** Its page opens, and the button reads **Plan your trip**.
 
@@ -1026,10 +1026,10 @@ The date chip went with the sheet (#827): AS15 to AS19 take its place.
 
 **Expected:** The button reads **Make it a trip with 2 things**. Tap it.
 
-### O12. The planner for A stay by the Volta, the address with no ?… on the… · 4 min · guest
+### O12. The planner for A stay at Senchi, the address with no ?… on the… · 4 min · guest
 **Steps:** Carry on from O11.
 
-**Expected:** The planner for **A stay by the Volta**, the address with no ?… on the end, When = that Saturday, Who 2, Nights 1, and "Here's your trip: night with breakfast, plus island cruise on the Volta and riverside dinner. Shape it however you like." The day: cruise **10:00**, **3.5 hours free** at 15:00, Riverside dinner **18:30**, Night with breakfast **20:00**, the night row, then the next day **Check out 11:00**. Total **GH₵2,817 for 2, GH₵1,409 each** (704 + 1,174 + 939).
+**Expected:** The planner for **A stay at Senchi**, the address with no ?… on the end, When = that Saturday, Who 2, Nights 1, and "Here's your trip: night with breakfast, plus island cruise on the Volta and riverside dinner. Shape it however you like." The day: cruise **10:00**, **3.5 hours free** at 15:00, Riverside dinner **18:30**, Night with breakfast **20:00**, the night row, then the next day **Check out 11:00**. Total **GH₵2,817 for 2, GH₵1,409 each** (704 + 1,174 + 939).
 
 ### O13. Reload the planner · 2 min · guest
 **Steps:** Reload the planner.
@@ -1381,7 +1381,7 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 ### U2. Try a trip · 4 min · guest
 **Steps:** Try a trip.
 
-**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2 to 5. F3, F4, F5a and F5b, +4 each; 6. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 7. F5, the garden suite, +2, GH₵1,525 ("2 empty beds −2").
+**Expected:** A stay at Senchi, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2 to 5. F3, F4, F5a and F5b, +4 each; 6. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 7. F5, the garden suite, +2, GH₵1,525 ("2 empty beds −2").
 
 ### U3. Set Spend to Light · 3 min · guest
 **Steps:** Set Spend to **Light**. 1.
@@ -1725,7 +1725,7 @@ Once #309 is on staging, every address in this section opens the chat start firs
 
 **Expected:** The pass title and the plans offered under the panel.
 
-- `/plan?mood=escaping` → `/plan/lake-day-out?own=escaping`, "A getaway": Lake day-out, Romantic weekend, A stay by the Volta.
+- `/plan?mood=escaping` → `/plan/lake-day-out?own=escaping`, "A getaway": Lake day-out, Romantic weekend, A stay at Senchi.
 - `/plan?mood=work` → `/plan/team-day-out?own=work`, "A team day": Team day-out, Business trip.
 - `/plan?mood=events` → `/plan/funeral-weekend?own=events`, "A family gathering": Funeral weekend.
 - `/plan` → `/plan/lake-day-out?own=day`, "Your own day": Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday.
@@ -1960,7 +1960,7 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 ### AL1. What the riverside room suits · 3 min · backoffice
 **Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
 
-**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay by the Volta. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Nothing under "Keys your other stays use" (the flats belong to another supplier). Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
+**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay at Senchi. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Nothing under "Keys your other stays use" (the flats belong to another supplier). Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
 
 ### AL2. Only stays have it · 1 min · backoffice
 **Steps:** Open **Island cruise on the Volta**.
@@ -1983,9 +1983,9 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 **Expected:** Before (a Saturday night): 1. F5a, the garden studio +7, GH₵880; 2. F2, a flat for two +4, GH₵880; 3. F3, a flat for two +4. After: 1. Riverside room with breakfast +8, GH₵763 (badges "Made for the occasion +3", "The feel asked for +3", "The spend asked for +3", "Confirms on request −1"); 2. F5a +7; 3. F2 +4. Put the room's band back to **Middle** and save.
 
 ### AL6. Taking an occasion off · 4 min · sysadmin
-**Steps:** System → Suggestions, the default trip (A stay by the Volta, 1 night, 2 people). Then on the riverside room untick **A stay by the Volta**, **Save**, and try the trip again.
+**Steps:** System → Suggestions, the default trip (A stay at Senchi, 1 night, 2 people). Then on the riverside room untick **A stay at Senchi**, **Save**, and try the trip again.
 
-**Expected:** Before: the room is sixth, +2 (U2). After: F2, F3, F4, F5a, F5b and F5 come first, and the room is lower, at −1, with no "Made for the occasion". Tick A stay by the Volta again and save; it's sixth again.
+**Expected:** Before: the room is sixth, +2 (U2). After: F2, F3, F4, F5a, F5b and F5 come first, and the room is lower, at −1, with no "Made for the occasion". Tick A stay at Senchi again and save; it's sixth again.
 
 ### AL7. Emptied on purpose stays empty · 4 min · backoffice
 **Steps:** On the riverside room, untick every occasion and feel, set Price band to **Let the price decide**, and **Save**. Reload. After the next deploy of the test site (ask Josh when it has run), reload again.
@@ -2150,7 +2150,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 
 ## AO. A suite and its rooms (#274, D314)
 
-F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay by the Volta, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
+F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay at Senchi, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
 
 ### AO1. All three on a free night · 2 min · guest
 **Steps:** Stays door, T1, 1 night, 2 people.
@@ -2163,7 +2163,7 @@ F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are th
 **Expected:** F5 and F5a are full; F5b is still GH₵704 with Make it a trip.
 
 ### AO3. The planner says so too · 3 min · guest
-**Steps:** Open `/plan/stay-by-the-volta?stay=senchi-f5&date=<T1>&guests=2&nights=1`.
+**Steps:** Open `/plan/stay-at-senchi?stay=senchi-f5&date=<T1>&guests=2&nights=1`.
 
 **Expected:** "F5, the garden suite is taken that night, so I picked F2, a flat for two: sleeps 2, the lowest price that fits, made for this kind of trip." Tap F2: **Other places that sleep all of you** has F5b, the deck studio, and neither F5 nor F5a.
 
@@ -2468,3 +2468,8 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** From AS2, look at the top of the planner. Then the same from **Make it yours**.
 
 **Expected:** The coloured ticket has all four round corners and both notches, with a gap under it. The day so far is in its own box below: an outline and no fill, one stop to a line. On an empty day it says "Nothing yet: your answers fill it".
+
+### AS30. A stay at Senchi, and its old links · 3 min · guest
+**Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
+
+**Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.

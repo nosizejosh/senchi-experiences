@@ -31,7 +31,7 @@ One small thing of the occasion's own, on top of its mood. `layers/themes/shared
 | Diaspora homecoming | a plane coming in | |
 | Romantic weekend | two hearts meeting | |
 | Honeymoon | two rings linking | |
-| A stay by the Volta | the moon and the first stars | |
+| A stay at Senchi | the moon and the first stars | |
 | Wellness reset | one slow breath (a leaf) | |
 | Team day-out | the team gathering at the stamp | |
 | Business trip | a case tag swinging by the stamp | |
