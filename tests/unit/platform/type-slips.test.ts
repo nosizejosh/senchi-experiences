@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { slips } from '../../../scripts/type-slips.mjs'
+
+describe('type errors that mean the code can\'t work (#771, #772)', () => {
+  it('finds a name that doesn\'t exist, a sum on a true/false and a wrong argument count', () => {
+    const out = [
+      'layers/booking/server/utils/settleCharge.ts(256,122): error TS2304: Cannot find name \'p\'.',
+      'layers/x/server/a.ts(1,2): error TS2362: The left-hand side of an arithmetic operation must be of type \'any\', \'number\', \'bigint\' or an enum type.',
+      'layers/x/app/B.vue(3,4): error TS2554: Expected 3 arguments, but got 2.'
+    ].join('\r\n')
+    expect(slips(out).map(e => `${e.file}:${e.line} ${e.code}`)).toEqual(['layers/booking/server/utils/settleCharge.ts:256 TS2304', 'layers/x/server/a.ts:1 TS2362', 'layers/x/app/B.vue:3 TS2554'])
+  })
+
+  it('leaves out the long-standing noise, tests, and what is known', () => {
+    expect(slips([
+      'layers/x/server/a.ts(1,2): error TS2532: Object is possibly \'undefined\'.',
+      'tests/unit/a.test.ts(1,2): error TS2554: Expected 1 arguments, but got 0.',
+      'server/utils/drivers.ts(122,16): error TS2304: Cannot find name \'hubKV\'.',
+      '  Type \'x\' is not assignable to type \'y\'.'
+    ].join('\n'))).toEqual([])
+  })
+
+  it('a known file with another slip still fails', () => {
+    expect(slips('server/utils/drivers.ts(1,1): error TS2304: Cannot find name \'q\'.')).toHaveLength(1)
+  })
+})

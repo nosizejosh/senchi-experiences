@@ -54,6 +54,8 @@ export const COVERED = [
   'host/[slug]/guests/index.get.ts',
   'host/[slug]/bookings/[code]/index.get.ts',
   'host/[slug]/payouts/index.get.ts',
+  'host/[slug]/payouts/account.get.ts',
+  'host/[slug]/payouts/account.put.ts',
   'partner/[slug]/home.get.ts',
   'partner/[slug]/trips.get.ts',
   'partner/[slug]/money.get.ts',
@@ -145,8 +147,17 @@ export const COVERED = [
   'partner/[slug]/listings/[id].delete.ts',
   'partner/[slug]/listings/[id]/submit.post.ts',
   'partner/[slug]/listings/[id]/withdraw.post.ts',
+  'partner/[slug]/listings/[id]/photos/index.post.ts',
+  // A partner's own days and closed dates (#745)
+  'partner/[slug]/products/[id]/schedule.get.ts',
+  'partner/[slug]/products/[id]/schedule.put.ts',
+  'partner/[slug]/products/[id]/closed/index.post.ts',
+  'partner/[slug]/products/[id]/closed/[exId].delete.ts',
   'host/[slug]/listings/index.get.ts',
-  'host/[slug]/listings/[id].post.ts'
+  'host/[slug]/listings/[id].post.ts',
+  // Ratings from guests (#742)
+  'host/[slug]/ratings/index.get.ts',
+  'host/[slug]/ratings/[id].post.ts'
 ]
 
 /**

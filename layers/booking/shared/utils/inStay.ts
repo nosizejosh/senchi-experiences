@@ -6,6 +6,7 @@
  * is on GMT all year, so a clock time in Accra is a UTC time.
  */
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
+import { daysBefore, type PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 
 export const ITEM_STATUSES = ['waiting', 'new', 'seen', 'on_way', 'done', 'cant'] as const
 export type ItemStatus = typeof ITEM_STATUSES[number]
@@ -59,6 +60,36 @@ export function menuGroup(kind: string, times: string[]): MenuGroup {
 }
 export const MENU_TITLE: Record<MenuGroup, string> = { evening: 'Evenings', morning: 'Mornings', day: 'Any time', out: 'Out and about' }
 
+/** When a thing is: an any-time one counts to the end of its day, as its notice does */
+export const itemTime = (date: string, time: string) => new Date(`${date}T${time || '23:59'}:00Z`)
+
+/**
+ * Until when a guest may move or cancel a thing they ordered (#724, D338), or
+ * why they can't. `changeHours` is the order's own copy of the host's rule.
+ * Never once the host is on the way with it; never a partner's thing whose
+ * partner would keep part of its rate this close to it, since someone has to
+ * settle that money.
+ */
+export function guestChange(i: { status: ItemStatus, date: string, time: string, partner: boolean, partnerTerms: PartnerTier[] | null }, o: { changeHours: number | null, now: Date }): { until: string } | { why: 'off' | 'going' | 'late' | 'partner' } {
+  if (o.changeHours === null) return { why: 'off' }
+  if (i.status !== 'new' && i.status !== 'seen') return { why: 'going' }
+  const until = new Date(itemTime(i.date, i.time).getTime() - o.changeHours * 3_600_000)
+  if (until.getTime() <= o.now.getTime()) return { why: 'late' }
+  if (i.partner) {
+    const left = daysBefore(i.date, o.now.toISOString().slice(0, 10))
+    // No scale on file is not "keeps nothing": a person asks the partner
+    const keeps = i.partnerTerms?.length ? [...i.partnerTerms].sort((a, b) => b.minDaysBefore - a.minDaysBefore).find(t => left >= t.minDaysBefore)?.partnerKeepsPercent ?? 100 : 100
+    if (keeps > 0) return { why: 'partner' }
+  }
+  return { until: until.toISOString() }
+}
+export const CHANGE_WHY: Record<'off' | 'going' | 'late' | 'partner', string> = {
+  off: 'Ask a person to change this one.',
+  going: 'Your host is already on it, so ask a person to change it.',
+  late: 'It\'s too close to its time to change here. Ask a person.',
+  partner: 'Someone outside is booked for this one, so ask a person to change it.'
+}
+
 const RANK: Record<string, number> = { waiting: 0, new: 1, seen: 2, on_way: 3, done: 4 }
 /**
  * What a tap does to an item. A tap can arrive long after it was made, and
@@ -94,30 +125,32 @@ export function lastFour(phone: string | null | undefined): string | null {
 export const CANT_WORDS: Record<CantReason, string> = { cook: 'the cook isn\'t free', time: 'there isn\'t time', stock: 'something it needs has run out', other: 'it can\'t be done this time' }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-/** What the guest reads about one item (canvas "after paying"): the host's last tap, with its time */
-export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string }, o: { host: string, unseenMinutes: number, now: Date, /** The whole booking was cancelled: that decided what goes back */ ended?: boolean }): { title: string, line: string | null, askPerson: boolean } {
+/** What the guest reads about one item (canvas "after paying"): the host's last tap, with its time. `onCredit`: nothing was paid, it is on the company's bill (#723) */
+export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string, onCredit?: boolean, guestCancelled?: boolean, moved?: boolean }, o: { host: string, unseenMinutes: number, now: Date, /** The whole booking was cancelled: that decided what goes back */ ended?: boolean }): { title: string, line: string | null, askPerson: boolean } {
   const at = i.statusAt ? i.statusAt.slice(11, 16) : ''
   if (o.ended && i.status !== 'done') return { title: 'Cancelled with your booking', line: null, askPerson: false }
-  if (i.status === 'cant') return { title: 'Not this time, sorry', line: `${capital(o.host)} can't do it: ${CANT_WORDS[i.cantReason ?? 'other']}. ${i.amount} ${i.refundSent ? 'is on its way back to you.' : 'is coming back to you; your host is sending it.'}`, askPerson: true }
+  const back = i.onCredit ? `${i.amount} is off your company's bill.` : `${i.amount} ${i.refundSent ? 'is on its way back to you.' : 'is coming back to you; your host is sending it.'}`
+  if (i.status === 'cant' && i.guestCancelled) return { title: 'You cancelled this', line: back, askPerson: false }
+  if (i.status === 'cant') return { title: 'Not this time, sorry', line: `${capital(o.host)} can't do it: ${CANT_WORDS[i.cantReason ?? 'other']}. ${back}`, askPerson: true }
   if (i.status === 'done') return { title: 'Done. Enjoy it', line: at ? `From ${o.host}'s tap at ${at}.` : null, askPerson: false }
   if (i.status === 'on_way') return { title: 'On its way', line: `From ${o.host}'s tap at ${at}.`, askPerson: false }
   if (i.status === 'seen') return { title: `${capital(o.host)} has your order`, line: `From ${o.host}'s tap at ${at}.`, askPerson: false }
   if (i.status === 'new') {
     const by = new Date(Date.parse(i.paidAt ?? o.now.toISOString()) + o.unseenMinutes * 60_000)
     const late = by.getTime() <= o.now.getTime()
-    return { title: `Paid. I'm letting ${o.host} know`, line: late ? `${capital(o.host)} hasn't seen it yet. Ask a person, so it isn't missed.` : `Not seen yet. If it's still like this at ${by.toISOString().slice(11, 16)}, ask a person.`, askPerson: late }
+    return { title: `${i.moved ? 'Moved' : i.onCredit ? 'Ordered' : 'Paid'}. I'm letting ${o.host} know`, line: late ? `${capital(o.host)} hasn't seen it yet. Ask a person, so it isn't missed.` : `Not seen yet. If it's still like this at ${by.toISOString().slice(11, 16)}, ask a person.`, askPerson: late }
   }
   return { title: 'Not paid yet', line: null, askPerson: false }
 }
 
 /* ------------------------------------------------------------ the host app */
 
-export interface HostItem { id: string, unit: string, who: string, label: string, date: string, time: string, status: ItemStatus, statusAt: string | null, paidAt: string, paid: number, note: string | null, owed: boolean, cantReason: CantReason | null }
+export interface HostItem { id: string, unit: string, who: string, label: string, date: string, time: string, status: ItemStatus, statusAt: string | null, paidAt: string, paid: number, note: string | null, owed: boolean, cantReason: CantReason | null, /** On the company's bill: nothing was paid (#723) */ onCredit?: boolean, /** The guest moved it, then (#724) */ movedAt?: string | null, /** The guest cancelled it */ byGuest?: boolean }
 export interface HostStay { lineId: string, unit: string, who: string, guests: number, from: string, until: string, arriveTime: string, arrivedAt: string | null, leftAt: string | null }
 export interface HostStop { id: string, unit: string | null, who: string, label: string, date: string, time: string, guests: number }
 export interface HostDay { user: string, at: string, today: string, keepDays: number, unseenMinutes: number, canRefund: boolean, items: HostItem[], stays: HostStay[], stops: HostStop[] }
 /** A tap waiting on the phone */
-export interface QueuedTap { id: string, kind: StayTapKind, item?: string, line?: string, at: string }
+export interface QueuedTap { id: string, kind: StayTapKind, item?: string, line?: string, at: string, /** The guest's move this phone was showing (#724), null for none */ moved?: string | null }
 
 /**
  * The kept Today on a later day: a phone with no signal past midnight still
@@ -131,7 +164,7 @@ export function withTaps(day: HostDay, taps: QueuedTap[]): HostDay {
   const out: HostDay = structuredClone(day)
   for (const t of [...taps].sort((a, b) => a.at.localeCompare(b.at))) {
     const i = t.item ? out.items.find(x => x.id === t.item) : null
-    if (i) {
+    if (i && !(i.movedAt && (t.moved !== undefined ? t.moved !== i.movedAt : t.at < i.movedAt))) {
       const r = tapItem(i.status, t.kind as ItemTap)
       if (r.moved) Object.assign(i, { status: r.status, statusAt: t.at })
     }
@@ -144,7 +177,7 @@ export function withTaps(day: HostDay, taps: QueuedTap[]): HostDay {
 
 export type HostRow = { key: string, time: string, unit: string | null, title: string, sub: string | null, item?: HostItem, tap?: { kind: StayTapKind, label: string, item?: string, line?: string } }
 /** The chosen host layout (A, by the clock): new orders, what's next today, tomorrow, done */
-export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomorrow: HostRow[], later: HostRow[], done: HostRow[], owed: HostItem[] } {
+export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomorrow: HostRow[], later: HostRow[], done: HostRow[], owed: HostItem[], /** Cancelled by the guest today (#724) */ off: HostItem[] } {
   const tomorrow = addDaysIso(d.today, 1)
   const fresh: HostRow[] = []
   const next: HostRow[] = []
@@ -176,5 +209,5 @@ export function hostRows(d: HostDay): { fresh: HostRow[], next: HostRow[], tomor
   }
   const byTime = (a: HostRow, b: HostRow) => (a.time || '99').localeCompare(b.time || '99') || a.key.localeCompare(b.key)
   fresh.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`))
-  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), later: after.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`)), done: done.sort(byTime), owed: d.items.filter(i => i.owed) }
+  return { fresh, next: next.sort(byTime), tomorrow: later.sort(byTime), later: after.sort((a, b) => `${a.item!.date}${a.time}`.localeCompare(`${b.item!.date}${b.time}`)), done: done.sort(byTime), owed: d.items.filter(i => i.owed), off: d.items.filter(i => i.byGuest) }
 }

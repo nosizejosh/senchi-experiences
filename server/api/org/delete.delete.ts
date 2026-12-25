@@ -7,12 +7,12 @@
  * payments also refuse it at the database (`on delete restrict`). Only an
  * organisation that is none of these (one made by mistake) can be deleted,
  * by its owner; not one 82Brands is reading or has declined (#68), whose
- * application is the record of that. Better-Auth's own delete endpoint is switched off.
+ * application is the record of that; nor one that is an affiliate (#747). Better-Auth's own delete endpoint is switched off.
  */
 
 import { useDB } from '../../utils/db'
 import { getAdminDB } from '../../utils/db-admin'
-import { file, organization, orgApplication, session } from '../../database/schema'
+import { affiliate, file, organization, orgApplication, session } from '../../database/schema'
 import { eq } from 'drizzle-orm'
 import { checkOrgRole } from '../../utils/orgHelpers'
 
@@ -40,6 +40,9 @@ export default defineEventHandler(async (event) => {
     // Archived ones too: a file kept as evidence outlives nothing it belongs to (D190)
     const [f] = await tx.select({ id: file.id }).from(file).where(eq(file.organizationId, activeOrgId)).limit(1)
     if (f) return 'files' as const
+    // Its payments as an affiliate, and their tax, are filed under it (#747, D320)
+    const [aff] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, activeOrgId)).limit(1)
+    if (aff) return 'affiliate' as const
     await tx.update(session).set({ activeOrganizationId: null }).where(eq(session.activeOrganizationId, activeOrgId))
     await tx.delete(organization).where(eq(organization.id, activeOrgId))
     return 'deleted' as const
@@ -48,7 +51,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 409,
       statusMessage: 'This organisation can\'t be deleted',
-      message: gone === 'sent' ? 'It has sent 82Brands an application. Ask 82Brands to remove it instead.' : 'It has files, archived ones included. Ask 82Brands to remove it instead.'
+      message: gone === 'sent' ? 'It has sent 82Brands an application. Ask 82Brands to remove it instead.' : gone === 'affiliate' ? 'It is an affiliate of 82Brands, and its payments are filed under it. Ask 82Brands to close it instead.' : 'It has files, archived ones included. Ask 82Brands to remove it instead.'
     })
   }
 

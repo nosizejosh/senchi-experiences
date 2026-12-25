@@ -109,6 +109,18 @@ async function landingAtKotoka(width) {
   await page.getByRole('button', { name: /Someone else lands/ }).click()
   await page.locator('.pk').nth(1).waitFor()
   await run('/plan/lake-day-out from Kotoka, two arrivals, a flight number that isn\'t')
+  // Flights landing close together (#737): the offer to share cars, then sharing
+  for (const [i, at] of ['16:20', '16:45'].entries()) await page.locator('.pk').nth(i).locator('input[type=time]').fill(at)
+  const share = page.getByRole('button', { name: 'Share the cars' })
+  if (!(await share.waitFor({ timeout: 5_000 }).then(() => true, () => false))) {
+    failures.push(`${width}px /plan/lake-day-out from Kotoka: two flights 25 minutes apart, and no offer to share cars (#737)`)
+    await ctx.close()
+    return
+  }
+  await run('/plan/lake-day-out from Kotoka, sharing cars offered')
+  await share.click()
+  await page.getByRole('button', { name: 'Give each flight its own car' }).waitFor()
+  await run('/plan/lake-day-out from Kotoka, sharing cars')
   await ctx.close()
 }
 

@@ -169,6 +169,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refun
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
+| `NUXT_ATTENTION_PHONES` | The same alerts by WhatsApp or text, up to five numbers (D339, #715); empty: email alone |
 
 Full list: `.env.example`.
 

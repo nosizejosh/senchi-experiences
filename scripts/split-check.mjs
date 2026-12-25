@@ -153,7 +153,7 @@ try {
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Split check cruise', 'per_person', $3, 'instant', 'published', true, true, current_date)
     RETURNING id`, [host, SLUG, PRICE])).rows[0].id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
-    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [host, productId])
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 60, current_date)`, [host, productId]) // room for every group here: a sold-out day takes no booking or request (#734)
   let r = await call('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
 

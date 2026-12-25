@@ -250,12 +250,17 @@ try {
   await act(esi, { do: 'leave' })
   const left = (await db.query('SELECT count(*)::int AS n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND m.flights::text LIKE \'%590%\'', [code])).rows[0].n
   check(left === 0, 'leaving the plan removes the flights at once')
-  const groupBook = await admin('POST', '/api/bookings', { group: code, theme: 'stay-by-the-volta', date: DATE, guests: 4, nights: 1, stops: [STAY, { product: PICKUP, arrivals: [{ flight: 'KL 589', at: '08:10', day: 0, people: 1, childSeats: 0, bags: 2 }] }, { product: DROP, arrivals: [f({ day: 1, people: 1 })] }], idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.96.0.3', { 'x-group-member': ama })
+  const groupBook = await admin('POST', '/api/bookings', { group: code, theme: 'stay-by-the-volta', date: DATE, guests: 4, nights: 1, stops: [STAY, { product: PICKUP, arrivals: [{ flight: 'KL 589', at: '08:10', day: 0, people: 1, childSeats: 0, bags: 2 }, { flight: 'BA 81', at: '19:35', day: 0, people: 1, childSeats: 0, bags: 1 }] }, { product: DROP, arrivals: [f({ day: 1, people: 1 })] }], idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.96.0.3', { 'x-group-member': ama })
   if (groupBook.json?.code) codes.add(groupBook.json.code)
   check(groupBook.status === 201 && groupBook.json.lines.some(l => l.arrival?.flight === 'KL 589'), `the organiser books the plan with its flights (got ${groupBook.status} ${groupBook.json?.statusMessage ?? ''})`)
   r = await act(kofi, { do: 'flight', way: 'in', flight: mine({ at: '09:00' }) })
   check(r.status === 409 && /The trip is booked/.test(r.text), `then a member's change is refused, and says to tell an organiser (got ${r.status})`)
   check((await view(code, kofi)).json.flights.open === false, 'and their Flights button goes')
+  // Booked, the page lists the booking's own stops (#753); each flight stays its member's and the organisers' (D298)
+  await db.query('UPDATE booking SET status = \'confirmed\' WHERE code = $1', [groupBook.json?.code])
+  const read = await view(code)
+  const meets = read.json.stops.filter(s => s.product === PICKUP)
+  check(read.json.booked && meets.length === 1 && !/08:10|19:35|KL 589|BA 81/.test(read.text), `booked with two flights in: a reader sees one pick-up and no landing time (${meets.map(s => s.time)}, ${read.text.match(/08:10|19:35|KL 589|BA 81/g) ?? 'none'})`)
   await db.query('UPDATE booking SET status = \'cancelled\', cancel_reason = \'guest\' WHERE code = $1', [groupBook.json?.code])
   const after = (await view(code, kofi)).json
   r = await act(kofi, { do: 'flight', way: 'in', flight: mine({ at: '09:00' }) })

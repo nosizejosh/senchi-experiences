@@ -3,13 +3,19 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
-import { askReason, askTemplate, confirmNo, partnerNotice, readTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
+import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
 import { canReply, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { gsmText } from '../../../server/utils/sms'
+import { whatsappBody } from '../../../server/utils/whatsapp'
+import { attentionPhones } from '../../../server/utils/attentionPhones'
+import { agreedToTexts, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
+import { interestConsentSentence } from '../../../layers/themes/shared/utils/wording'
+import { keepCode, settleCode } from '../../../server/utils/codeCover'
 import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
 const LINE = '01a2a756-5a23-7351-9b0e-462e2ce6f42e'
+const OTHER = '01a2a756-5a23-7351-9b0e-462e2ce6f42f'
 const LINK = 'https://site.test/booking/SNCH-7KQ2MD?token=abc.def'
 
 describe('templates, as Meta approves them (D299)', () => {
@@ -17,8 +23,8 @@ describe('templates, as Meta approves them (D299)', () => {
     const d = templateDefinition(name)
     const slots = [...d.body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]))
     expect(slots).toEqual(d.examples.map((_, i) => i + 1))
-    // A body can't start or end with a value, or hold two side by side
-    expect(d.body).not.toMatch(/^\W*\{\{|\}\}\W*$|\}\}\s*\{\{(?!.*\w)/)
+    // A body can't start or end with a value, or hold two side by side. A code's words are Meta's own
+    if (d.category !== 'AUTHENTICATION') expect(d.body).not.toMatch(/^\W*\{\{|\}\}\W*$|\}\}\s*\{\{(?!.*\w)/)
     expect(templatePreview(name).length).toBeLessThanOrEqual(1024)
     expect(name).toMatch(/^[a-z0-9_]+$/)
     for (const b of [...(d.replies ?? []), ...(d.link ? [d.link.text] : [])]) expect(b.length).toBeLessThanOrEqual(25)
@@ -29,6 +35,17 @@ describe('templates, as Meta approves them (D299)', () => {
       name: 'partner_ask', language: 'en', category: 'UTILITY', message_send_ttl_seconds: 3600,
       components: [{ type: 'BODY' }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }, { type: 'QUICK_REPLY', text: 'No' }, { type: 'URL', url: 'https://site.test/admin/{{1}}' }] }]
     })
+  })
+  it('a code is Meta\'s own words, with a button that copies it, and can\'t arrive after it has run out (#715)', () => {
+    expect(templateForMeta('plan_code', 'https://site.test')).toEqual({
+      name: 'plan_code', language: 'en', category: 'AUTHENTICATION', message_send_ttl_seconds: 600,
+      components: [{ type: 'BODY', add_security_recommendation: true }, { type: 'FOOTER', code_expiration_minutes: 10 }, { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy code' }] }]
+    })
+    const sent = whatsappBody('+233240000099', template('plan_code', ['123456'], { link: '123456' })) as { template: { components: unknown[] } }
+    expect(sent.template.components).toEqual([{ type: 'body', parameters: [{ type: 'text', text: '123456' }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '123456' }] }])
+  })
+  it('an occasion opening is marketing by Meta\'s rules; everything else but the code is utility', () => {
+    expect(TEMPLATE_NAMES.filter(n => templateForMeta(n, 'https://site.test').category !== 'UTILITY')).toEqual(['occasion_open', 'plan_code'])
   })
   it('refuses the wrong number of values or buttons before anything is sent', () => {
     expect(() => template('balance_due', ['a'], { link: 'x' })).toThrow('takes 3 values')
@@ -124,6 +141,51 @@ describe('partners (#507, D301)', () => {
       expect(m.template.name).toBe(k)
       expect(m.sms).toContain('https://site.test/admin/dodi-world/partner')
     }
+  })
+})
+
+describe('weather moves and changes, openings and alerts (#715, D339)', () => {
+  const move = { lineId: LINE, askedAt: 1798140000, label: 'Lake cruise', day: 'Sat 13 Feb', from: '14:00', to: '10:00', code: 'SNCH-7KQ2MD', surprise: false, slug: 'dodi-world' }
+  it('a move asks Yes or No, says what stays the same, and each tap names the ask it answers', () => {
+    const t = moveTemplate(move)
+    expect(t.body).toEqual(['Lake cruise', 'Sat 13 Feb', '14:00', '10:00', 'The guests and your pay stay the same.', 'SNCH-7KQ2MD'])
+    expect(t.replies!.map(readWeatherTap)).toEqual([{ kind: 'move', answer: 'yes', lineId: LINE, askedAt: 1798140000 }, { kind: 'move', answer: 'no', lineId: LINE, askedAt: 1798140000 }])
+    expect(moveTemplate({ ...move, surprise: true }).body[4]).toContain('SURPRISE')
+    expect(changeTemplate({ changeId: LINE, partnerId: OTHER, what: 'one more night', code: 'SNCH-1', surprise: false, slug: 'x' }).replies!.map(readWeatherTap)).toEqual([{ kind: 'change', answer: 'yes', changeId: LINE, partnerId: OTHER }, { kind: 'change', answer: 'no', changeId: LINE, partnerId: OTHER }])
+  })
+  it('only the exact shape we sent is an answer, and never the other kind\'s', () => {
+    for (const bad of ['yes', null, `move:yes:${LINE}`, `move:maybe:${LINE}:1798140000`, `change:yes:${LINE}`, `change:yes:${LINE}:1`, `move:yes:${LINE}:1798140000 x`, `ask:yes:${LINE}`]) expect(readWeatherTap(bad)).toBeNull()
+    expect(readTap(moveTemplate(move).replies![0])).toBeNull()
+  })
+  it('a yes to a change never says it is made before it is', () => {
+    expect(changedWords('yes', 'applied', 'S').type === 'text' && [changedWords('yes', 'asked', 'S'), changedWords('yes', 'held', 'S')].every(m => m.type === 'text' && /isn't final yet/.test(m.text))).toBe(true)
+  })
+  it('an occasion that opens: its page, and that this is the only one', () => {
+    const m = openingMessage({ occasion: 'Lake day-out', slug: 'lake-day-out', base: 'https://site.test', appName: 'Site' })
+    expect(m.template).toMatchObject({ name: 'occasion_open', body: ['Lake day-out'], link: 'lake-day-out' })
+    expect(m.sms).toContain('https://site.test/lake-day-out')
+    expect(m.text).toContain('the only message')
+  })
+  it('a yes to WhatsApp isn\'t a yes to texts', () => {
+    expect(agreedToTexts('Email or WhatsApp me when Honeymoon trips open. I can stop these messages at any time.')).toBe(false)
+    expect(agreedToTexts(interestConsentSentence({ name: 'Lake day-out', status: 'bookable' }))).toBe(true)
+    // The offers sentence under it is another yes
+    expect([agreedToTexts(null), agreedToTexts('Email me.\nAlso send me texts')]).toEqual([false, false])
+  })
+  it('a code that isn\'t delivered goes by text once, while it still works', async () => {
+    let texts = 0
+    const send = async () => { texts++ }
+    keepCode('wamid.a', 10, send, 0)
+    expect([await settleCode('wamid.a', 'sent', 1), await settleCode('wamid.a', 'failed', 2), await settleCode('wamid.a', 'failed', 3), texts]).toEqual([true, true, false, 1])
+    keepCode('wamid.b', 10, send, 0)
+    expect([await settleCode('wamid.b', 'delivered', 1), await settleCode('wamid.b', 'failed', 2), texts]).toEqual([true, false, 1])
+    keepCode('wamid.c', 10, send, 0)
+    expect([await settleCode('wamid.c', 'failed', 11 * 60_000), texts]).toEqual([true, 1])
+  })
+  it('alerts go to the numbers set, five at most, and to none by default', () => {
+    expect(attentionPhones({})).toEqual([])
+    expect(attentionPhones({ NUXT_ATTENTION_PHONES: ' 0240000001, +233240000001,nonsense, a@b.test,+44 20 7946 0000' })).toEqual(['+233240000001', '+442079460000'])
+    expect(attentionPhones({ NUXT_ATTENTION_PHONES: [1, 2, 3, 4, 5, 6].map(n => `+23324000000${n}`).join() })).toHaveLength(5)
   })
 })
 

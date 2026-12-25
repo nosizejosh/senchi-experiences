@@ -3,6 +3,7 @@ import { partnerProfile, whatsappEvent, whatsappStop } from '~~/server/database/
 import type { WhatsAppEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { settleCode } from '~~/server/utils/codeCover'
 import { applyStatus } from '~~/server/utils/messageLog'
 import { contactHash, sendWhatsApp } from '~~/server/utils/whatsapp'
 import { usePgBoss } from '~~/server/plugins/pgboss'
@@ -87,7 +88,8 @@ export async function processEvent(id: string): Promise<string> {
 }
 
 async function run(d: WhatsAppEventData, eventId: string): Promise<string> {
-  if (d.type === 'status') return applyStatus(d)
+  // A shared plan's code is in no ledger (#715): the server that sent it texts it when it wasn't delivered
+  if (d.type === 'status') return await settleCode(d.id, d.status) ? `code: ${d.status}` : applyStatus(d)
   if (d.type === 'partner') {
     if (!d.stop) return answerPartnerTap(d.partnerIds, d.payload)
     const [p] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, d.partnerIds)).limit(1)

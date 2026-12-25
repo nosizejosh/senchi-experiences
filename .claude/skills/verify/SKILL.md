@@ -26,6 +26,8 @@ NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
 for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done
 ```
 
+Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811).
+
 A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
 
 ## 2. Run the checks for the area

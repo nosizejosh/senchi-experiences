@@ -46,9 +46,9 @@ export function useGroupApi(code: string) {
   }
 }
 
-/** Text a code: to join a group (its code) or to start one (the occasion's slug); the server words the text */
+/** Send a code: to join a group (its code) or to start one (the occasion's slug); the server words the text */
 export const sendGroupCode = (phone: string, forWhat: { group: string } | { theme: string }) =>
-  $fetch<{ sent: boolean, why?: string }>('/api/groups/codes', { method: 'POST', body: { phone, ...forWhat } })
+  $fetch<{ sent: boolean, why?: string, whatsapp?: boolean }>('/api/groups/codes', { method: 'POST', body: { phone, ...forWhat } })
 
 /** Still open now: a question can pass its closing time between two looks (the server refuses late votes anyway) */
 export const stillOpen = (q: { open: boolean, closesAt: string | null }, now = Date.now()) => q.open && (!q.closesAt || Date.parse(q.closesAt) > now)

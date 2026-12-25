@@ -187,6 +187,8 @@ describe('one-way doors (D88, #329)', () => {
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/files/server/api/admin/files/destroy.post.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['server/utils/removeApplicant.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['server/api/admin/organizations/[id]/remove-application.post.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
     // The MCP server and the cores it shares with /api/v1 (#120, D152)

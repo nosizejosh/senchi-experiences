@@ -5,14 +5,16 @@
  * straight in with its booking's link; any other gives the booking code and
  * the last four digits of the phone that booked, once. Then a menu by when
  * you want it, one order, and Paystack. The server prices everything and only
- * it marks anything paid; nothing is ordered without a signal. Guest page:
+ * it marks anything paid; nothing is ordered without a signal. On a stay a
+ * company pays for on credit there is no payment: it goes on their bill
+ * (#723). A gift card can pay, and a thing can be moved or cancelled (#724). Guest page:
  * no Nuxt UI. docs/code/62-in-stay.md
  */
 import type { GuestOrder, MenuItem } from '../../../server/utils/inStayOrders'
 
 definePageMeta({ layout: 'guest', auth: false })
 
-interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, items: MenuItem[], orders: GuestOrder[] }
+interface Menu { unit: string, host: string, firstName: string, guests: number, today: string, until: string, theme: string, cant: string | null, onCompany: { roomPesewas: number } | null, giftCards: boolean, items: MenuItem[], orders: GuestOrder[] }
 /** One thing picked: for how many, on which days, at one time ('' any time; null once that time has gone, until they choose again) */
 interface Pick { people: number, days: string[], time: string | null }
 
@@ -49,7 +51,7 @@ let became = ''
 const saveDraft = () => write(DRAFT, Object.keys(picks.value).length ? JSON.stringify({ picks: picks.value, note: note.value, became }) : null)
 watch([picks, note], () => { orderKey = ''; became = ''; saveDraft() }, { deep: true, flush: 'sync' })
 
-type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean } } }
+type Failed = { statusCode?: number, data?: { statusMessage?: string, data?: { menuChanged?: boolean, ended?: boolean } } }
 const NO_SIGNAL = 'No signal, so nothing was ordered or paid. Your choices are still here. Join the flat\'s Wi-Fi and try again.'
 
 async function load(check = false): Promise<boolean> {
@@ -185,6 +187,7 @@ const orderTitle = ref<HTMLElement | null>(null)
 const menuTitle = ref<HTMLElement | null>(null)
 async function go(to: 'menu' | 'order', keepProblem = false) {
   if (!keepProblem) problem.value = null
+  if (to === 'order') said.value = ''
   step.value = to
   await nextTick()
   window.scrollTo({ top: 0 })
@@ -192,22 +195,69 @@ async function go(to: 'menu' | 'order', keepProblem = false) {
 }
 watch(() => chosen.value.length, (n) => { if (!n && step.value === 'order') go('menu', true) })
 
+/* Paying by gift card (#724, D337): all of an order, or none of it */
+const cardOpen = ref(false)
+const cardCode = ref('')
+const said = ref('')
+async function payByCard(id: string) {
+  const r = await $fetch<{ paidPesewas: number, leftOnCardPesewas: number }>(`/api/in-stay/${code}/orders/${id}/gift-card`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { code: cardCode.value } })
+  cardCode.value = ''
+  cardOpen.value = false
+  await ordered(`Your gift card paid ${money(r.paidPesewas)}.${r.leftOnCardPesewas ? ` ${money(r.leftOnCardPesewas)} is left on it.` : ''}`)
+}
+/** Nothing more to pay: back to the menu, with the order on it */
+async function ordered(words: string) {
+  picks.value = {}
+  note.value = ''
+  said.value = words
+  await load()
+  await go('menu')
+}
+const cardLooksRight = () => cardCode.value.replace(/[\s-]/g, '').length >= 12
+async function cardForWaiting(id: string) {
+  problem.value = null
+  if (!cardLooksRight()) { problem.value = 'A gift card code looks like SNX-7K2Q-M4PA-9XRT.'; return }
+  busy.value = true
+  try { await payByCard(id) }
+  catch (e) {
+    problem.value = (e as Failed).statusCode ? (e as Failed).data?.statusMessage ?? 'That gift card didn\'t go through.' : NO_SIGNAL
+    await load()
+  }
+  busy.value = false
+}
+async function changedItem(words: string) {
+  said.value = words
+  await load()
+}
+
 async function pay() {
   problem.value = null
   if (toChoose.value.length) { problem.value = `Choose a time for ${toChoose.value.map(c => c.i.name).join(' and ')}.`; return }
+  if (cardOpen.value && !cardLooksRight()) { problem.value = 'A gift card code looks like SNX-7K2Q-M4PA-9XRT.'; return }
   busy.value = true
   orderKey ||= crypto.randomUUID()
   try {
-    const r = await $fetch<{ order: string, authorizationUrl: string }>(`/api/in-stay/${code}/orders`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { items: chosen.value.flatMap(c => c.p.days.map(date => ({ product: c.i.product, date, time: c.p.time, people: c.p.people }))), note: note.value.trim() || undefined, idempotencyKey: orderKey, expectedTotalPesewas: total.value } })
+    const r = await $fetch<{ order: string, onCredit: boolean, authorizationUrl: string | null }>(`/api/in-stay/${code}/orders`, { method: 'POST', headers: { 'x-stay-pass': pass }, body: { items: chosen.value.flatMap(c => c.p.days.map(date => ({ product: c.i.product, date, time: c.p.time, people: c.p.people }))), note: note.value.trim() || undefined, idempotencyKey: orderKey, expectedTotalPesewas: total.value, ...(cardOpen.value ? { hold: true } : {}) } })
+    if (r.onCredit) {
+      await ordered('Ordered. It\'s on your company\'s bill, and I\'m letting your host know.')
+      busy.value = false
+      return
+    }
     became = r.order
     saveDraft()
-    window.location.assign(r.authorizationUrl)
+    if (cardOpen.value) {
+      await payByCard(r.order)
+      busy.value = false
+      return
+    }
+    window.location.assign(r.authorizationUrl!)
     return
   }
   catch (e) {
     const err = e as Failed
     const said = err.statusCode ? err.data?.statusMessage ?? 'I couldn\'t open the payment just now.' : NO_SIGNAL
-    if (err.data?.data?.menuChanged || err.statusCode === 409) { orderKey = ''; await load() }
+    // A card that was refused leaves the order waiting: the same order is paid another way, until its time runs out
+    if (err.data?.data?.menuChanged || err.data?.data?.ended || (err.statusCode === 409 && !became)) { orderKey = ''; became = ''; await load() }
     problem.value = said
   }
   busy.value = false
@@ -226,10 +276,12 @@ async function payAgain(id: string) {
 }
 
 const STEPS = ['new', 'seen', 'on_way', 'done'] as const
-const STEP_WORDS = ['Paid', 'Seen', 'On its way', 'Done']
+const STEP_WORDS = computed(() => [menu.value?.onCompany ? 'Ordered' : 'Paid', 'Seen', 'On its way', 'Done'])
 /** The orders to show: this stay's paid things, the soonest first, done ones last */
-const shownItems = computed(() => (menu.value?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items).sort((a, b) => Number(['done', 'cant'].includes(a.status)) - Number(['done', 'cant'].includes(b.status)) || `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)))
+const shownItems = computed(() => (menu.value?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items.map(i => ({ ...i, onCredit: o.onCredit }))).sort((a, b) => Number(['done', 'cant'].includes(a.status)) - Number(['done', 'cant'].includes(b.status)) || `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)))
 const lead = computed(() => shownItems.value.find(i => i.status !== 'done') ?? null)
+const menuItem = (slug: string) => menu.value?.items.find(i => i.product === slug) ?? null
+const pillWords = (i: { status: string, refundSent: boolean, cancelled: boolean, onCredit: boolean }) => i.status !== 'cant' ? STEP_WORDS.value[STEPS.indexOf(i.status as 'new')] : i.onCredit ? 'Off the bill' : i.refundSent ? 'Refunded' : 'Money coming back'
 const letGo = computed(() => { const o = menu.value?.orders[0]; return o?.status === 'ended' && !o.moneyBack ? o : null })
 const cameBack = computed(() => (menu.value?.orders ?? []).filter(o => o.moneyBack))
 
@@ -260,14 +312,23 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <template v-else-if="menu && step === 'menu'">
       <p class="eyebrow">{{ unit }} · until {{ dayName(menu.until).toLowerCase() === 'today' ? 'today' : dayName(menu.until) }}</p>
       <h1 ref="menuTitle" class="h1 font-heading" tabindex="-1">What would you like, {{ menu.firstName }}?</h1>
-      <p class="lead">Order here and pay by MoMo or card. I tell your host the moment it's paid.</p>
+      <p v-if="menu.onCompany && !menu.cant" class="lead">Order here and it goes on your company's bill for this stay, so there's nothing to pay. They'll see what was ordered.</p>
+      <p v-else class="lead">Order here and pay by MoMo or card. I tell your host the moment it's paid.</p>
 
       <div aria-live="polite">
+        <p v-if="said" class="card mt-4 text-sm font-semibold">{{ said }}</p>
         <p v-if="checking" class="card mt-4 text-sm font-semibold">Checking your payment…</p>
         <section v-else-if="waitingPay" class="card mt-4" aria-label="Not paid yet">
           <p class="text-base font-extrabold">Not paid yet: {{ money(waitingPay.totalPesewas) }}</p>
           <p class="hint">{{ waitingPay.items.map(i => i.label).join(', ') }}. I'm keeping it until {{ waitingPay.holdUntil?.slice(11, 16) }}.</p>
           <button type="button" class="btn is-main mt-3 w-full" :disabled="busy" @click="payAgain(waitingPay.id)">Pay {{ money(waitingPay.totalPesewas) }}</button>
+          <template v-if="menu.giftCards">
+            <button v-if="!cardOpen" type="button" class="link text-sm" @click="cardOpen = true">Pay with a gift card</button>
+            <form v-else class="mt-3" novalidate @submit.prevent="cardForWaiting(waitingPay.id)">
+              <label class="field">Gift card code<input v-model="cardCode" name="gift-card" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="SNX-…"></label>
+              <button type="submit" class="btn is-quiet mt-2 w-full" :disabled="busy">{{ busy ? 'Checking…' : 'Pay with this card' }}</button>
+            </form>
+          </template>
         </section>
         <p v-else-if="letGo" class="card mt-4 text-sm">{{ letGo.endedReason === 'full' ? 'That filled up before you paid, so it wasn\'t ordered.' : 'The time to pay ran out, so that order was let go. Order it again below.' }}</p>
       </div>
@@ -284,9 +345,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           </ol>
           <p v-if="lead.line" class="mt-3 text-[0.8125rem]">{{ lead.line }}</p>
           <a v-if="lead.askPerson && ask" :href="ask" class="btn is-quiet mt-3">Ask a person on WhatsApp</a>
+          <LazyStayItemChange :key="lead.id" :code="code" :pass="pass" :item="lead" :on-credit="lead.onCredit" :menu="menuItem(lead.product)" :day-name="dayName" @done="changedItem" @stale="load()" />
         </div>
         <ul v-if="shownItems.length > (lead ? 1 : 0)" class="card mt-2 py-1">
-          <li v-for="i in shownItems.filter(x => x !== lead)" :key="i.id" class="orow"><span><b>{{ i.label }}</b><span class="hint block">{{ dayName(i.date) }}{{ i.time ? `, ${i.time}` : '' }}</span></span><span class="pill">{{ i.status === 'cant' ? (i.refundSent ? 'Refunded' : 'Money coming back') : STEP_WORDS[STEPS.indexOf(i.status as 'new')] }}</span></li>
+          <li v-for="i in shownItems.filter(x => x !== lead)" :key="i.id" class="orow is-wrap"><span><b>{{ i.label }}</b><span class="hint block">{{ dayName(i.date) }}{{ i.time ? `, ${i.time}` : '' }}</span></span><span class="pill">{{ pillWords(i) }}</span><LazyStayItemChange class="w-full" :code="code" :pass="pass" :item="i" :on-credit="i.onCredit" :menu="menuItem(i.product)" :day-name="dayName" @done="changedItem" @stale="load()" /></li>
         </ul>
       </section>
 
@@ -338,8 +400,21 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </section>
         <label class="field mt-3">Anything your host should know?<input v-model="note" name="note" maxlength="300" autocomplete="off" placeholder="No fish, please"></label>
         <p class="mt-4 flex justify-between text-lg font-extrabold"><span>Total</span><span>{{ money(total) }}</span></p>
-        <p class="hint">Paid now, on top of your stay, by MoMo or card with Paystack. If your host can't do something, that part comes back to you in full. To change your mind after paying, ask a person.</p>
-        <button type="submit" class="btn is-main mt-3 w-full" :disabled="busy">{{ busy ? 'Opening Paystack…' : `Pay ${money(total)}` }}</button>
+        <template v-if="menu.onCompany">
+          <p class="hint">Nothing to pay now: it goes on your company's bill for this stay, and they'll see what was ordered. {{ total > menu.onCompany.roomPesewas ? `The bill has room for ${money(menu.onCompany.roomPesewas)} more, so take something off or ask a person.` : `It has room for ${money(menu.onCompany.roomPesewas)} more.` }}</p>
+          <button type="submit" class="btn is-main mt-3 w-full" :disabled="busy || total > menu.onCompany.roomPesewas">{{ busy ? 'Ordering…' : `Order it, ${money(total)} on the bill` }}</button>
+        </template>
+        <template v-else>
+          <p class="hint">Paid now, on top of your stay{{ cardOpen ? ', from your gift card' : ', by MoMo or card with Paystack' }}. If your host can't do something, that part comes back to you in full.{{ menu.guestChanges ? ' You can move or cancel most things yourself up to a little before their time.' : '' }}</p>
+          <template v-if="menu.giftCards">
+            <button v-if="!cardOpen" type="button" class="link text-sm" @click="cardOpen = true">Pay with a gift card</button>
+            <div v-else class="mt-3">
+              <label class="field">Gift card code<input v-model="cardCode" name="gift-card" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="SNX-…"></label>
+              <p class="hint mt-1">A card pays for all of an order. Anything left stays on it. <button type="button" class="link" @click="cardOpen = false">Pay another way</button></p>
+            </div>
+          </template>
+          <button type="submit" class="btn is-main mt-3 w-full" :disabled="busy">{{ busy ? (cardOpen ? 'Checking your card…' : 'Opening Paystack…') : cardOpen ? `Pay ${money(total)} with the card` : `Pay ${money(total)}` }}</button>
+        </template>
         <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       </div>
     </form>
@@ -357,6 +432,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .item { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 0; border-top: 1px solid var(--ds-line); }
 .item:first-child, .orow:first-child, .osec:first-child { border-top: 0; }
 .orow { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0; border-top: 1px solid var(--ds-line); font-size: 0.9375rem; }
+.orow.is-wrap { flex-wrap: wrap; }
+.orow.is-wrap > :first-child { flex: 1; }
 .osec { padding: 0.875rem 0; border-top: 1px solid var(--ds-line); }
 .osec:first-child { padding-top: 0; }
 .add { flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); font-size: 1.375rem; font-weight: 700; color: var(--ds-ink); }

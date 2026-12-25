@@ -296,7 +296,9 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
   }
   const lines = (await tx.execute(sql`
     select l.label, l.on_date::text as on_date, l.units, l.unit_label, l.amount_pesewas, p.kind from booking_line l left join product p on p.id = l.product_id
-    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') and l.stay_order_id is null order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
+    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined')
+      -- What a guest paid for in their flat is their own (#66); on the company's credit it is the company's (#723, D336)
+      and (l.stay_order_id is null or exists (select 1 from stay_order o where o.id = l.stay_order_id and o.on_credit)) order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
   // The same split the booking keeps (refreshBookingTaxes), worked out under its own terms
   const terms = bookingTaxTerms(b.taxTerms)
   const split = taxBreakdown(lines.map(l => ({ kind: l.kind, amountPesewas: l.amount_pesewas })), b.discountPesewas, terms)
@@ -440,6 +442,44 @@ async function auditInvoice(code: string, out: PlacedInvoice, by: string | null)
   await logAuditEvent({ userId: o.by, category: 'booking', action: 'invoice.issued', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: out.number, company: out.company, totalPesewas: out.totalPesewas }) })
 }
 
+/**
+ * The company's invoice with what its guests ordered (#723, D336): the
+ * morning after a stay on credit ends, the invoice in force is replaced once
+ * by one that says everything. During the stay it is left alone, so a company
+ * isn't sent a new number for each breakfast; staff can issue it by hand at
+ * any time. One voided by hand is never brought back. Run every minute.
+ */
+/** The same lines, whatever order their keys were stored in */
+const inOrder = (x: unknown): unknown => Array.isArray(x) ? x.map(inOrder) : x && typeof x === 'object' ? Object.entries(x).sort(([p], [q]) => p < q ? -1 : 1).map(([k, v]) => [k, inOrder(v)]) : x
+const sameLines = (a: object[], b: object[]) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b))
+export async function invoiceStayOrders(now = new Date()): Promise<string[]> {
+  if (!receiptSettings().sellerName) return []
+  const db = getAdminDB()
+  const day = now.toISOString().slice(0, 10)
+  const due = (await db.execute(sql`
+    select b.id, b.code from booking b join invoice i on i.booking_id = b.id and i.status = 'issued'
+    where b.on_credit_at is not null and b.status in ('confirmed', 'balance_due', 'paid', 'completed') and b.on_date + coalesce(b.nights, 0) < ${day}::date
+      and b.on_date + coalesce(b.nights, 0) >= ${day}::date - 31
+      and exists (select 1 from stay_order o where o.booking_id = b.id and o.on_credit and o.status = 'paid')
+    order by b.on_date limit 50`)).rows as Array<{ id: string, code: string }>
+  const out: string[] = []
+  for (const d of due) {
+    const placed = await db.transaction(async (tx) => {
+      await tx.execute(sql`select id from booking where id = ${d.id}::uuid for update`)
+      const [b] = await tx.select().from(booking).where(eq(booking.id, d.id)).limit(1)
+      const [open] = await tx.select().from(invoice).where(and(eq(invoice.bookingId, d.id), eq(invoice.status, 'issued'))).limit(1)
+      if (!open || !INVOICEABLE.includes(b!.status) || open.content.cancellation) return null
+      const content = await contentFor(tx, b!, open.content.po ?? null)
+      if (content.totalPesewas <= 0 || (content.totalPesewas === open.totalPesewas && sameLines(content.lines, open.content.lines))) return null
+      return placeInvoice(tx, b!, content, open, 'Replaced: it now lists what was ordered during the stay.', null)
+    })
+    if (!placed) continue
+    await auditInvoice(d.code, placed, null)
+    out.push(`${d.code}: ${placed.number} with the stay's orders`)
+  }
+  return out
+}
+
 /** Voids an invoice in force, with the reason (3 to 300 characters); a void invoice is kept and still downloads, marked void */
 export async function voidInvoice(orgId: string, number: string, reason: string, by: string) {
   const why = reason.trim()
@@ -480,7 +520,7 @@ export async function invoicesOf(bookingId: string) {
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
-  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: booking.totalPesewas, cancelChargePesewas: booking.cancelChargePesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: sql<number | null>`${booking.totalPesewas} - ${booking.inStayPesewas}`.mapWith(v => v == null ? null : Number(v)), cancelChargePesewas: booking.cancelChargePesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
   // What the last email of each invoice did (#584, D255): sent, or held in the outbox
   const lastResult = new Map<string, string>()

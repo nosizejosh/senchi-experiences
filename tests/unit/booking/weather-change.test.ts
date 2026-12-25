@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, statusAfterChange, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -233,5 +233,21 @@ describe('System → Weather settings (#651, D268)', () => {
     expect(rulesAsMade(WEATHER_RULES, { ...R, payHours: 999 })).toEqual({ ...R, payHours: 999 })
     expect(rulesAsMade(WEATHER_RULES, { ...R, payHours: '6', latePayment: 'keep' })).toEqual(R)
     expect(rulesAsMade(WEATHER_RULES, { payHours: 6 })).toEqual({ ...R, payHours: 6 })
+  })
+})
+
+describe('the booking\'s status once a change applied (#772)', () => {
+  const o = { status: 'confirmed', sharesIn: null, paidPesewas: 0, owedBackPesewas: 0, totalPesewas: 100_000, inStayPesewas: 0 }
+  it('is paid only when the trip\'s own money covers the trip\'s own total', () => {
+    expect(statusAfterChange(o)).toBe('confirmed')
+    // An in-stay order's money is its own: it never makes an unpaid trip paid
+    expect(statusAfterChange({ ...o, inStayPesewas: 20_000 })).toBe('confirmed')
+    expect(statusAfterChange({ ...o, status: 'paid', inStayPesewas: 20_000, paidPesewas: 79_999 })).toBe('confirmed')
+    // …and never keeps a paid trip from being paid
+    expect(statusAfterChange({ ...o, inStayPesewas: 20_000, paidPesewas: 80_000 })).toBe('paid')
+    expect(statusAfterChange({ ...o, paidPesewas: 110_000, owedBackPesewas: 10_001 })).toBe('confirmed')
+  })
+  it('a booking paid in shares goes by its shares', () => {
+    expect([statusAfterChange({ ...o, sharesIn: true }), statusAfterChange({ ...o, sharesIn: false, paidPesewas: 100_000 })]).toEqual(['paid', 'confirmed'])
   })
 })

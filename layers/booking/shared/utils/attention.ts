@@ -64,6 +64,8 @@ export function attentionMessage(a: { kind: string, dedupeKey?: string | null, b
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
+    title,
+    what: what ? `${what.replaceAll(' · ', ', ')}.` : '',
     subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
