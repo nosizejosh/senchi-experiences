@@ -4,7 +4,7 @@
  * file under pages/admin that isn't here, in RECORD_PAGES or in SKIPPED.
  */
 export const BACKOFFICE_PAGES = [
-  '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/calendar', '/admin/senchi/catalogue', '/admin/senchi/in-stay', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
+  '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/calendar', '/admin/senchi/catalogue', '/admin/senchi/catalogue?tab=ratings', '/admin/senchi/in-stay', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
   '/admin/senchi/payouts', '/admin/senchi/reports', '/admin/senchi/companies', '/admin/senchi/help', '/admin/senchi/help/bookings', '/admin/senchi/whats-new', '/admin/senchi/profile',
   '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules', '/admin/senchi/settings/brand',
   '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',

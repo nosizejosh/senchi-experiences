@@ -764,6 +764,13 @@
       "when": 1798180458667,
       "tag": "0110_partner_closed_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798180516373,
+      "tag": "0111_trip_ratings",
+      "breakpoints": true
     }
   ]
 }

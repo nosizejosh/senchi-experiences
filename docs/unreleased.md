@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**Your group's plan after you book** <!-- for: everyone -->
+- Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
+
 **Splitting a booking** <!-- for: tester, host -->
 - Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
 
@@ -64,9 +67,28 @@ How to write it:
 - A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
 - Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
 
+**Sold out, before you try** <!-- for: everyone -->
+- A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
+- An experience with set days and times no longer says its partner confirms them when you ask (#780).
+
+**One car for two flights** <!-- for: tester, host, partner -->
+- When flights on an airport pick-up land close together, the planner offers **Share the cars** and says who waits, and for how long. The price is for the cars they need together (#737, D333).
+- Drivers: a flight that shares cars says so on its card. The first card has the cars and your pay.
+
+**How was it?** <!-- for: tester, host -->
+- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
+- Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
+- The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+
+**System → Planner and Bookings** <!-- for: sys-admin -->
+- **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
+- The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
 - [Senchi test plan: the planner](test-plans/planner.md): F (F10), AL (AL11), AN changed: a new price asks why
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)

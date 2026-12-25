@@ -473,6 +473,14 @@ try {
   await q(`DELETE FROM product WHERE id = $1`, [pProductId])
   await q(`DELETE FROM partner_listing WHERE id = $1`, [listingId])
 
+  // What guests said about its stops (#742, D334)
+  const ratingId = randomUUID()
+  await q(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state, words_at) SELECT $1, b.organization_id, b.id, $2, 2, $3, 'waiting', now() FROM booking b WHERE b.id = $4`, [ratingId, sProduct.id, `XT words ${suffix}`, made.bookingId])
+  for (const [p, want] of [['/api/host/senchi', 403], [base, 200]]) { r = await b.call('GET', `${p}/ratings`); check(r.status === want && !r.text.includes('XT words'), `GET ratings ${want === 403 ? 'as Senchi → 403' : 'under host B\'s own address: none of Senchi\'s'} (got ${r.status})`) }
+  for (const [p, want] of [['/api/host/senchi', 403], [base, 404]]) { r = await b.call('POST', `${p}/ratings/${ratingId}`, { action: 'show', wordsAt: new Date().toISOString() }); check(r.status === want, `read a guest's words ${want === 403 ? 'as Senchi → 403' : 'under host B\'s address → 404'} (got ${r.status})`) }
+  check((await one(`SELECT words_state FROM trip_rating WHERE id = $1`, [ratingId]))?.words_state === 'waiting', 'the words still wait for Senchi')
+  await q(`DELETE FROM trip_rating WHERE id = $1`, [ratingId])
+
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
   await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])

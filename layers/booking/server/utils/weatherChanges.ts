@@ -51,7 +51,7 @@ import { getSplitSettings } from './splitSettings'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
-import { departuresWithRoom, ensureSlots, forecastHours } from './weatherPlans'
+import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 
 type Db = ReturnType<typeof getAdminDB>
@@ -516,6 +516,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
   await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
+  await groupLooksAgain(tx, b.id)
   return true
 }
 

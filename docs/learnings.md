@@ -296,3 +296,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A failed payout that a subscription took whole could never be paid or closed (#731, found by the fresh review) | Only an owed payout takes new stops; a failed one was still charged | A failed payout keeps what it took when it was sent | `scripts/host-payout-check.mjs` |
 | Every sign-up and failed sign-in kept the email address typed in the audit log, against the security baseline (#729, found by the fresh review) | The rule was written, and nothing looked at the table | A keyed tag in place of the address | The smoke test's "No email addresses in the audit log", in every group |
 | Migration 0109 would have been skipped on Supabase without an error, had it merged after 0107 (#730, seen in #800) | Drizzle goes by the journal's `when`, and reserved numbers are generated in any order | Its `when` moved after theirs, by hand | Nothing yet: #800 |
+
+## Ratings, sold-out departures and shared cars (24 Dec 2026, #811)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The booking page jumped when How was it? arrived: layout shift 0.105, over the 0.1 bar (#742, found before opening the pull request) | The card fetched its stops once the page was up, then pushed the day down; CI measures an upcoming trip's page, which has no such card | The card's stops come with the page (`useFetch`, not `onMounted`) | The Lighthouse gate measures a past trip and a rated product (`.rating-pages`) |
+| Moving a booking to a full day said "Not open on the new day", and a stop staff added to a quote would have waited for an answer nobody was asked for (#734) | The quote engine learned a departure's sold places, and two callers read `full` as they had for a stay's nights | Each caller says what a full departure means to it | `scripts/move-check.mjs`; the quote path by the fresh review |
+| The check that a moved booking keeps its shared cars passed with the fix taken out (#737) | It changed a setting nothing reads on that path | It stores flights 85 minutes apart, which today's 60 would split | Taking the fix out and watching for the red line (D86) |
+| The Cloudflare address check failed one run in 250 (#816) | Two addresses drawn at random from the same 250 were the same one | Each part draws from its own network | `scripts/client-ip-check.mjs` |

@@ -31,7 +31,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
     if (l.availability === 'too_short') throw new BookingError(400, `${l.label} needs at least ${l.minNights ?? 1} ${l.minNights === 1 ? 'night' : 'nights'} inside this trip.`)
     const stop = plan.stops.find(s => s.product === l.product)
     const mode = (stop?.bookingMode ?? p.bookingMode) as 'instant' | 'on_request' | 'quote'
-    const status = lineStatus(l, mode)
+    // A departure with no places left is the host's to arrange like a closed one, and partners hear of it as before (#734)
+    const status = lineStatus(l.availability === 'full' && l.kind !== 'stay_night' ? { ...l, availability: 'open' } : l, mode)
     return {
       productId: p.id,
       supplierOrganizationId: p.supplierOrganizationId,

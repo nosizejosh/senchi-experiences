@@ -11,7 +11,7 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
-import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { lockFounding } from './founding'
 import { freshenFeeds } from './channelSync'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -61,6 +61,8 @@ export class BookingError extends Error {
     super(message)
   }
 }
+
+const JUST_FILLED = 'Part of your day just filled up. Try another time or date.'
 
 class KeyTaken extends Error {}
 
@@ -119,8 +121,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
   const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
+    const blocked = quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability))
+    // Only departures that filled up (#734): the same words as when the last places go while this one books
+    if (blocked.every(l => l.availability === 'full' && plan.stops.find(s => s.product === l.product)?.priceBasis !== 'night')) throw new BookingError(409, JUST_FILLED, { full: [...new Set(blocked.map(l => l.product))] })
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
-      lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
+      lines: blocked.map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
     })
   }
   // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
@@ -256,14 +261,15 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             onDate: l.date,
             // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
             startTime: a?.carAt ?? a?.at ?? '',
-            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}) } : null,
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}), ...(a.share ? { share: true as const } : {}), ...(l.ride ? { ride: l.ride } : {}) } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
             // The nights by rate, copied like the price (#209, T7)
             nightRates: l.nightRates ?? null,
-            status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
+            // In another flight's cars (#737): the partner is asked once, on that flight's line
+            status: l.units === 0 && l.ride && lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested' ? 'held' : lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
             refundTiers: p?.ownTerms ?? null,
@@ -284,7 +290,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked.slots, locked.space)
-          if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
+          if (!fit.ok) throw new BookingError(409, JUST_FILLED, { full: fit.full })
           const lineId = new Map(lines.map(l => [l.sortOrder, l.id]))
           await tx.insert(hold).values(fit.holds.map(h => ({
             organizationId: hostId,
@@ -410,13 +416,8 @@ async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof hold
   const ids = candidates.map(c => c.id)
   // Locked in id order: every submit takes locks in the same order, so none waits on another in a circle
   await lockSlotsAndKin(tx, ids)
-  const rows = (await tx.execute(sql`
-    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
-    from slot s where s.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
-  `)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
   const sorted = [...dates].sort()
   const space = await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!)
-  const slots = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  const slots = await readSlots(tx, { ids })
   return { slots, space }
 }

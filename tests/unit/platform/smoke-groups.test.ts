@@ -38,6 +38,7 @@ const handoffs = [
   { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /cat \.live-page/ },
   { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /cat \.memories-page/ },
   { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
+  { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
 ]
 

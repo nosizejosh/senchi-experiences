@@ -222,6 +222,9 @@ try {
     )
   }
 
+  // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
+  for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
+
   // Where each host is paid (#730, D328)
   for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
 
@@ -338,6 +341,7 @@ try {
     // Weather changes: each host's own; never the partner (it reads its asks through the server, #590)
     ['weather_change', 1, 1, 0, 0],
     // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
+    ['trip_rating', 1, 1, 0, 0],
     ['stay_unit', 1, 1, 0, 0],
     ['stay_order', 1, 1, 0, 0],
     ['stay_order_item', 1, 1, 0, 0],

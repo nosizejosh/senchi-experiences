@@ -349,6 +349,11 @@ function planRequest(flights = false): Record<string, unknown> {
   if (company) body.company = company
   return flights ? body : withoutFlights(body)
 }
+/** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
+function bookClosed(stale: boolean) {
+  bookOpen.value = false
+  if (stale) requote()
+}
 async function requote() {
   if (!bookable.value || !stops.value.length) {
     quote.value = null
@@ -382,7 +387,7 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}/${a.out ? a.at : ''}`).join('+') ?? ''}`).join()], () => {
+watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}:${s.arrivals?.map(a => `${a.day ?? 0}/${a.people}/${a.childSeats}/${a.bags}/${a.out || a.share ? a.at : ''}/${a.share ? 1 : ''}`).join('+') ?? ''}`).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
@@ -420,10 +425,12 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   kind: infoFor(s.product).kind,
   durationMinutes: infoFor(s.product).durationMinutes,
   startTimes: lineFor(s.product)?.startTimes,
+  // Departures already sold out (#734): only on a day with another; a full day is locked instead
+  ...(lineFor(s.product)?.fullTimes && lineFor(s.product)!.availability !== 'full' ? { fullTimes: lineFor(s.product)!.fullTimes, soldOutTimes: lineFor(s.product)!.soldOutTimes } : {}),
   at: s.at,
   day: s.day,
   place: optionFor(s.product)?.place ?? null,
-  ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0 })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
+  ...(s.arrivals?.length ? { arrivals: s.arrivals.map((a, i) => ({ at: a.at, day: a.out ? homeDay(a) : hasStayStops.value ? a.day ?? 0 : 0, ride: a.share ? lineFor(s.product, i)?.ride?.n : undefined })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null, ...(s.arrivals[0]!.out ? { out: true, leadMinutes: optionFor(s.product)?.dropoff?.leadMinutes ?? null } : {}) } : {})
 })))
 /** How the day is laid out: the trip's nights and System → Planner's rules */
 const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes, airportLead: plannerRules.value.pickup.leadMinutes }))
@@ -461,6 +468,14 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   closed: { label: 'Closed that day', tone: 'no' },
   full: { label: 'Full that day', tone: 'no' },
   too_short: { label: 'More nights needed', tone: 'no' }
+}
+const availabilityWords = (product: string) => lineFor(product)!.soldOut ? 'Sold out that day' : AVAILABILITY[lineFor(product)!.availability].label
+/** "Sold out at 10:00", under a stop that still has another departure (#734) */
+const goneTimes = (product: string) => {
+  const l = lineFor(product)
+  if (!l || l.availability === 'full') return null
+  const some = l.fullTimes?.filter(t => !l.soldOutTimes?.includes(t)) ?? []
+  return [l.soldOutTimes?.length ? `Sold out at ${l.soldOutTimes.join(' and ')}` : null, some.length ? `Too few places left for ${guests.value} at ${some.join(' and ')}` : null].filter(Boolean).join('. ') || null
 }
 /* Through a company's booking link, the lists show its agreed prices, as the total does (#641, D285); not for a group's shared plan. An agreed price is one figure, so no "from" (#209) */
 const agreed = useCompanyPrices(date, computed(() => ready.value && !groupCode.value))
@@ -577,7 +592,7 @@ function setTime(product: string, at: string) {
   const heads = o?.clash ?? o?.late
   shape(next, `Moved ${lc(labelOf(product))} to ${at}.${heads ? ` Heads up: ${heads}` : ''}`)
 }
-const timeLabel = (o: StartOption) => `${o.at}${o.current ? ', now' : ''}${o.suggested ? ', my suggestion' : ''}${o.clash ? `, doesn't fit: ${o.clash}` : o.late ? `, ${o.late}` : ''}`
+const timeLabel = (o: StartOption) => o.full ? `${o.at}, ${o.full}${o.current ? ', your time now' : ''}` : `${o.at}${o.current ? ', now' : ''}${o.suggested ? ', my suggestion' : ''}${o.clash ? `, doesn't fit: ${o.clash}` : o.late ? `, ${o.late}` : ''}`
 function remove(product: string) {
   const label = labelOf(product)
   shape(stops.value.filter(s => s.product !== product), `Took ${lc(label)} out of your day.`)
@@ -611,7 +626,12 @@ function setDay(product: string, d: number) {
 const unavailable = (product: string) => ['closed', 'full', 'too_short'].includes(lineFor(product)?.availability ?? '')
 /** A stay booked for fewer nights than it takes from that arrival day (#215): the nights the trip needs */
 const needsNights = (product: string) => lineFor(product)?.availability === 'too_short' && lineFor(product)?.minNights ? lineFor(product)!.minNights! + (lineFor(product)!.day ?? 0) : null
-const unavailableWhy = (product: string) => lineFor(product)?.availability === 'too_short' ? (lineFor(product)?.note ?? 'It needs more nights') : `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
+/** No car left for this flight (#734); its card says so, as any other stop's does */
+const noCar = (item: StopItem) => {
+  const l = lineFor(item.product, item.arrival)
+  return l && ['closed', 'full'].includes(l.availability) ? `${l.availability === 'closed' ? 'No cars run' : l.soldOut ? 'Every car is taken' : 'Too few cars are left'} on ${longDateOf(l.day ?? 0)}. I can't book it that day.` : null
+}
+const unavailableWhy = (product: string) => lineFor(product)?.availability === 'too_short' ? (lineFor(product)?.note ?? 'It needs more nights') : `${lineFor(product)?.soldOut ? 'Sold out' : lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
 /** A stop whose time the guest can change: not transport, a night, an extra, or locked */
 const movable = (item: StopItem) => !fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)
 function lockedReply(product: string): boolean {
@@ -1174,7 +1194,11 @@ function addArrival(product: string) {
     }
     setGuests(guests.value + 1)
   }
-  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, anotherArrival(x.arrivals.at(-1)?.day, !!x.arrivals[0]!.out)] } : x), s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
+  shape(stops.value.map(x => x.product === product && x.arrivals ? { ...x, arrivals: [...x.arrivals, { ...anotherArrival(x.arrivals.at(-1)?.day, !!x.arrivals[0]!.out), ...(x.arrivals.some(a => a.share) ? { share: true as const } : {}) }] } : x), s.arrivals.some(a => a.share) ? 'Another arrival: add their flight and when it lands. They share cars if they land close enough.' : s.arrivals[0]!.out ? 'Another flight home: add its number and when it leaves. They get their own car.' : 'Another arrival: add their flight and when it lands. They get their own car.')
+}
+/** Flights landing close together share cars, or each has its own again (#737, D333): only when the guest says so */
+function shareCars(product: string, on: boolean) {
+  shape(stops.value.map(s => s.product === product && s.arrivals ? { ...s, arrivals: s.arrivals.map(({ share: _s, ...a }) => on ? { ...a, share: true as const } : a) } : s), on ? 'Flights landing close together share cars now. Each card says who waits, and for how long.' : 'Each flight has its own car again.')
 }
 function removeArrival(product: string, i: number) {
   const s = stops.value.find(x => x.product === product)
@@ -1257,7 +1281,7 @@ async function openBook() {
     if (unsaved) groupNote.value = `${unsaved.label} isn't in the group's plan yet. Tap Save for the group, then open it again to book.`
     else if (v && !('same' in v) && JSON.stringify(flightsGiven(v)) !== JSON.stringify(groupFlights.value)) {
       groupFlights.value = flightsGiven(v)
-      stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out) } : s)
+      stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out).map(a => s.arrivals!.some(x => x.share) ? { ...a, share: true as const } : a) } : s)
       groupNote.value ??= 'Someone changed their flight, so I\'ve put everyone\'s in again. Check them, then book.'
     }
     if (groupNote.value) {
@@ -1265,13 +1289,20 @@ async function openBook() {
       return
     }
   }
+  // Laid out at a time its partner doesn't run, or that has no room: say so, never book another time for them (#734)
+  const off = day.value.find((i): i is StopItem => i.type === 'stop' && i.kind !== 'transfer' && i.kind !== 'add_on' && departuresOf(i.product).length > 1 && !lineFor(i.product)!.startTimes.includes(i.start))
+  if (off) {
+    reply.value = `${off.label} can't start at ${off.start}. ${off.clash ? `${off.clash}. ` : ''}Pick another time or take something out, then book.`
+    return
+  }
   bookOpen.value = true
 }
 const bookTitle = computed(() => own ? (ownName.value ?? ownTitle(own)) : t.value.name)
 const bookWhen = computed(() => `${longDate.value}${hasStay.value ? `, ${nights.value === 1 ? '1 night' : `${nights.value} nights`}` : ''} · ${guests.value === 1 ? '1 person' : `${guests.value} people`}`)
 const bookLines = computed(() => day.value.filter((i): i is StopItem => i.type === 'stop').map(i => ({ time: i.start, label: i.label, partner: infoFor(i.product).partnerName, day: hasStay.value && i.day ? dateAfter(i.day) : null })))
 /** The departure at its laid-out time, where the partner runs more than one (holds, D69) */
-const bookTimes = computed(() => Object.fromEntries(day.value.filter((i): i is StopItem => i.type === 'stop' && (lineFor(i.product)?.startTimes?.length ?? 0) > 1 && lineFor(i.product)!.startTimes!.includes(i.start)).map(i => [i.product, i.start])))
+const departuresOf = (product: string) => [...new Set([...(lineFor(product)?.startTimes ?? []), ...(lineFor(product)?.fullTimes ?? [])])]
+const bookTimes = computed(() => Object.fromEntries(day.value.filter((i): i is StopItem => i.type === 'stop' && departuresOf(i.product).length > 1 && departuresOf(i.product).includes(i.start)).map(i => [i.product, i.start])))
 const tailStops = computed(() => {
   const all = day.value.filter((i): i is StopItem => i.type === 'stop')
   return { shown: all.slice(-3), more: Math.max(all.length - 3, 0) }
@@ -1441,15 +1472,16 @@ useHead({ titleTemplate: null })
                   :days="arrivalOf(item)!.out ? homeDays : arrivalDays"
                   :on-day="arrivalOf(item)!.out ? homeDay(arrivalOf(item)!) : undefined"
                   :car-at="carOf(item.product, arrivalOf(item)!)?.at ?? null"
-                  :problem="homeProblem(item.product, arrivalOf(item)!)"
+                  :problem="noCar(item) ?? homeProblem(item.product, arrivalOf(item)!)"
                   :max-bags="plannerRules.pickup.maxBags"
                   :their-time="theirClock(arrivalOf(item)!)"
                   @change="a => setArrival(item.product, item.arrival!, a)"
                   @remove="removeArrival(item.product, item.arrival!)"
                 />
+                <LazyPickupShare v-if="lastArrival(item) && !arrivalOf(item)!.out && stops.find(s => s.product === item.product)!.arrivals!.length > 1" :arrivals="stops.find(s => s.product === item.product)!.arrivals!" :seats="optionFor(item.product)?.maxGuests ?? null" :pickup="optionFor(item.product)?.pickup ?? null" :minutes="plannerRules.pickup.shareMinutes" class="mt-2" @share="on => shareCars(item.product, on)" />
                 <button v-if="lastArrival(item)" type="button" class="add-arrival mt-2" @click="addArrival(item.product)">
                   <span class="block font-bold">+ Someone else {{ arrivalOf(item)!.out ? 'flies home on another flight' : 'lands at another time' }}</span>
-                  <span class="block text-[0.8125rem] text-theme-muted">Each {{ arrivalOf(item)!.out ? 'flight' : 'arrival' }} gets its own car and its own line on the plan.</span>
+                  <span class="block text-[0.8125rem] text-theme-muted">Each {{ arrivalOf(item)!.out ? 'flight' : 'arrival' }} gets its own line on the plan, and its own car unless they share.</span>
                 </button>
               </div>
             </template>
@@ -1488,6 +1520,7 @@ useHead({ titleTemplate: null })
                   <button type="button" class="hint-ok" @click="dismissHint">Got it</button>
                 </div>
                 <p v-else-if="item.clash" class="mt-2 text-sm font-semibold text-ds-danger">{{ item.clash }}</p>
+                <p v-if="!item.clash && goneTimes(item.product)" class="mt-2 text-[0.8125rem] text-theme-muted">{{ goneTimes(item.product) }}.</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
                     <b>{{ formatCedis(lineFor(item.product)!.amountPesewas) }}</b>
@@ -1496,7 +1529,7 @@ useHead({ titleTemplate: null })
                   </template>
                   <span v-else-if="lineFor(item.product)" class="pill tbc">Price to confirm</span>
                   <span v-else-if="pricing" class="text-[0.8125rem] text-theme-muted">Pricing…</span>
-                  <span v-if="lineFor(item.product) && (lineFor(item.product)!.amountPesewas != null || lineFor(item.product)!.availability === 'closed' || lineFor(item.product)!.availability === 'full')" class="pill" :class="AVAILABILITY[lineFor(item.product)!.availability].tone">{{ AVAILABILITY[lineFor(item.product)!.availability].label }}</span>
+                  <span v-if="lineFor(item.product) && (lineFor(item.product)!.amountPesewas != null || lineFor(item.product)!.availability === 'closed' || lineFor(item.product)!.availability === 'full')" class="pill" :class="AVAILABILITY[lineFor(item.product)!.availability].tone">{{ availabilityWords(item.product) }}</span>
                   <span v-if="item.pinned && !item.clash" class="pill mine">Your time</span>
                 </div>
               </div>
@@ -1667,13 +1700,14 @@ useHead({ titleTemplate: null })
             <p class="text-sm font-bold">Start at</p>
             <p v-if="scheduledTimes" class="text-[0.8125rem] text-theme-muted">The times {{ infoFor(pickedStop.product).partnerName ?? 'the partner' }} runs</p>
             <div class="time-row" role="group" aria-label="Start times">
-              <button v-for="o in timeOptions" :key="o.at" type="button" class="time-chip" :class="{ 'is-warn': !o.current && (o.clash || o.late) }" :aria-pressed="o.current" :aria-label="timeLabel(o)" @click="setTime(pickedStop.product, o.at)">
+              <button v-for="o in timeOptions" :key="o.at" type="button" class="time-chip" :class="{ 'is-warn': !o.current && !o.full && (o.clash || o.late) }" :aria-pressed="o.current" :aria-label="timeLabel(o)" :disabled="!!o.full && !o.current" @click="setTime(pickedStop.product, o.at)">
                 <span class="tabular-nums">{{ o.at }}</span>
-                <span v-if="o.suggested && !o.current" class="time-tag">my pick</span>
+                <span v-if="o.full" class="time-tag">{{ o.full }}</span>
+                <span v-else-if="o.suggested && !o.current" class="time-tag">my pick</span>
                 <span v-else-if="!o.current && (o.clash || o.late)" class="time-dot" aria-hidden="true" />
               </button>
             </div>
-            <p v-if="timeOptions.some(o => !o.current && (o.clash || o.late))" class="mt-1 text-[0.8125rem] text-theme-muted"><span class="time-dot is-inline" aria-hidden="true" /> doesn't fit as well; I'll say why if you pick it.</p>
+            <p v-if="timeOptions.some(o => !o.current && !o.full && (o.clash || o.late))" class="mt-1 text-[0.8125rem] text-theme-muted"><span class="time-dot is-inline" aria-hidden="true" /> doesn't fit as well; I'll say why if you pick it.</p>
           </div>
         </div>
         <template v-if="swaps.length">
@@ -1742,7 +1776,7 @@ useHead({ titleTemplate: null })
     <!-- Plan it together (#99): loaded on tap -->
     <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
-    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest(true)" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookOpen = false" />
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest(true)" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookClosed" />
 
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
@@ -1854,6 +1888,8 @@ useHead({ titleTemplate: null })
 .time-chip { position: relative; flex: none; display: inline-flex; flex-direction: column; align-items: center; min-width: 4rem; padding: 0.5rem 0.625rem; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface-raised); font-weight: 700; line-height: 1.1; }
 .time-chip[aria-pressed="true"] { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
 .time-chip.is-warn { color: var(--theme-muted); }
+.time-chip:disabled { background: var(--ds-surface-muted); color: var(--ds-ink-muted); }
+.time-chip:disabled .time-tag { color: inherit; }
 .time-chip:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .time-tag { margin-top: 2px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-lagoon-deep); }
 .time-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-danger); }

@@ -154,7 +154,10 @@ export const COVERED = [
   'partner/[slug]/products/[id]/closed/index.post.ts',
   'partner/[slug]/products/[id]/closed/[exId].delete.ts',
   'host/[slug]/listings/index.get.ts',
-  'host/[slug]/listings/[id].post.ts'
+  'host/[slug]/listings/[id].post.ts',
+  // Ratings from guests (#742)
+  'host/[slug]/ratings/index.get.ts',
+  'host/[slug]/ratings/[id].post.ts'
 ]
 
 /**
