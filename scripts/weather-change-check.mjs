@@ -35,7 +35,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -406,23 +406,35 @@ try {
   check(r.status === 409 && /ended/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
 
   console.log('== I: in-stay orders are paid by themselves: a change never marks a trip that still owes as paid (#772, D310)')
-  const inStay = async (paidPesewas) => {
+  const swappedWith = async (before) => {
     const b = (await book({ theme: 'anniversary-or-birthday', date: inDays(2), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
     await payInFull(b)
     await stormOn(b.code, WX)
     await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":50}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [b.code, WX])
-    // GH₵526 for the trip, of which this much is in, and an order of GH₵50 from the flat on top
-    await db.query(`UPDATE payment SET amount_pesewas = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code, paidPesewas])
-    await db.query(`UPDATE booking SET total_pesewas = total_pesewas + 5000, in_stay_pesewas = 5000, status = $2 WHERE code = $1`, [b.code, paidPesewas < 52600 ? 'confirmed' : 'paid'])
+    await before(b.code)
     await ask(b, 0, { kind: 'swap', swap: SWAP })
     await record(b, await change(b.code), host.id, 'yes')
     return { change: await change(b.code), view: await view(b) }
   }
-  // GH₵526 − 263 back for the cruise + 200 for the class = GH₵463 for the trip, GH₵513 with the order
-  const owing = await inStay(30000)
-  check(owing.change.status === 'applied' && owing.view.totalPesewas === 51300 && owing.view.status === 'confirmed', `GH₵300 in of GH₵463: applied, and still booked, not paid (${owing.change.status}, ${owing.view.totalPesewas}, ${owing.view.status})`)
+  /** GH₵526 for the trip, of which this much is in, and a paid order of GH₵50 from the flat on top */
+  const inStay = paidPesewas => swappedWith(async (code) => {
+    await db.query(`UPDATE payment SET amount_pesewas = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code, paidPesewas])
+    if (paidPesewas < 52600) await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [code])
+    await paidOrder(db, code, 5000, paystack.state.nextId++)
+  })
+  // GH₵526 − 263 back for the cruise + 200 for the class = GH₵463 for the trip, GH₵513 with the order.
+  // GH₵420 in is GH₵43 short, though with the order's GH₵50 it would look like enough
+  const owing = await inStay(42000)
+  check(owing.change.status === 'applied' && owing.view.totalPesewas === 51300 && owing.view.status === 'confirmed', `GH₵420 in of GH₵463: applied, and still booked, not paid (${owing.change.status}, ${owing.view.totalPesewas}, ${owing.view.status})`)
   const settled = await inStay(52600)
   check(settled.change.back_pesewas === 6300 && settled.view.totalPesewas === 51300 && settled.view.status === 'paid', `GH₵526 in: GH₵63 owed back, and paid (${settled.change.back_pesewas}, ${settled.view.status})`)
+  // A company's bank transfer counts as paid too (D254): the change used to put the trip back to booked with everything left
+  const byBank = await swappedWith(async (code) => {
+    await db.query(`UPDATE payment SET amount_pesewas = 100 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+    await db.query('UPDATE booking SET on_credit_at = now() WHERE code = $1', [code])
+    await db.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) SELECT gen_random_uuid(), organization_id, id, 52500, current_date, 'WX-CHECK' FROM booking WHERE code = $1`, [code])
+  })
+  check(byBank.change.status === 'applied' && byBank.view.status === 'paid', `paid by bank transfer: still paid once it applies (${byBank.change.status}, ${byBank.view.status})`)
 
   console.log('== G: after a same-day move is declined, the next day and swaps are still offered')
   stormy.add(inDays(4))
@@ -579,6 +591,7 @@ finally {
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    for (const t of ['stay_order', 'bank_transfer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
