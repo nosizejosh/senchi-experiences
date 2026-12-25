@@ -58,3 +58,16 @@ export function noteProblem(text: string): string | null {
   if (/\b(passport|ghana card|voter'?s? id|driver'?s? licen[cs]e)\b[^\n]{0,20}\b[A-Z]{0,3}\d{6,}\b/i.test(t)) return 'Notes can\'t hold Ghana Card or other ID numbers. Leave the number out.'
   return null
 }
+
+/**
+ * A guest's wishes from the planner as one note for the host's staff (#175,
+ * D354): "From the guest's plan: A cot, please". One that holds a card or ID
+ * number is left out, like any note; null with nothing to say.
+ */
+export function wishesNote(wishes: string[] | null | undefined): string | null {
+  const kept = (wishes ?? []).map(w => w.trim().replace(/\s+/g, ' ')).filter(w => w && !noteProblem(w))
+  if (!kept.length) return null
+  const note = `From the guest's plan: ${kept.join('; ')}`
+  // Together they could make a number none holds alone
+  return noteProblem(note.slice(0, NOTE_MAX)) ? null : note.slice(0, NOTE_MAX)
+}

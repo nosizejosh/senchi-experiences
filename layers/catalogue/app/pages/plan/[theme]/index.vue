@@ -146,6 +146,8 @@ const spend = ref<Spend | null>(null)
 const feel = ref<Feel | null>(null)
 /** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
 const wishes = ref<Array<{ at: string, text: string }>>([])
+/** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
+const fromDoor = whoWishes(whoFrom(route.query))
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
 const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
@@ -305,6 +307,8 @@ onMounted(async () => {
   window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
   const fromG = await fromGroup()
   const door = fromG ? false : await fromStaysDoor()
+  // No time of day: they are for the whole stay, and come first
+  if (door && fromDoor.length) wishes.value = fromDoor.map(text => ({ at: '', text }))
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
   // Nothing on the phone and no door: a fresh plan, where a pick-up can start the day (#540)
   freshPlan.value = !fromG && !door && !(p && p.date >= todayIso())
@@ -349,6 +353,8 @@ function planRequest(flights = false): Record<string, unknown> {
   // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
   const company = groupCode.value ? undefined : companyToken()
   if (company) body.company = company
+  // What the guest would like that I can't book reaches the host with the booking (#175, D354); not from a group's shared plan, which keeps none
+  if (flights && wishes.value.length && !groupCode.value) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
   return flights ? body : withoutFlights(body)
 }
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
@@ -658,7 +664,7 @@ function addWish(g: GapItem) {
   wish.value = ''
   closeSheet()
 }
-const dropWish = (at: string) => { wishes.value = wishes.value.filter(w => w.at !== at) }
+const dropWish = (wish: { at: string, text: string }) => { wishes.value = wishes.value.filter(w => w !== wish) }
 
 /** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
 const lc = midSentence
@@ -1107,12 +1113,6 @@ if (chatting.value) {
     step.value = steps.find(x => x !== 'what') ?? null
     if (step.value) buddySay(ask(step.value))
   }
-}
-// Each new line comes into view above the talk bar
-watch(() => [thread.value.length, typing.value, exact.value], () => {
-  if (!import.meta.client || !chatting.value || thread.value.length < 2) return
-  nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
-})
   else if (fromTellMe) {
     // On an occasion (#827, D351): a day or a number in the words answers that question, and the next one is asked
     const change = parsePlanChange(fromTellMe, todayIso())
@@ -1129,6 +1129,12 @@ watch(() => [thread.value.length, typing.value, exact.value], () => {
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
     buddySay(step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
   }
+}
+// Each new line comes into view above the talk bar
+watch(() => [thread.value.length, typing.value, exact.value], () => {
+  if (!import.meta.client || !chatting.value || thread.value.length < 2) return
+  nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+})
 /*
  * Airport pick-ups (#540, D262; canvas "Near you, next", A). A guest starting
  * from Kotoka (the starting-place sheet, or Homecoming when they haven't
@@ -1574,9 +1580,9 @@ useHead({ titleTemplate: null })
         <div v-if="wishes.length" class="ml-[5.25rem] mt-2 rounded-ds-l bg-ds-surface-muted p-3 text-sm">
           <p class="font-bold">Your wishes for your host</p>
           <ul class="mt-1 space-y-1">
-            <li v-for="w in wishes" :key="w.at" class="flex items-start justify-between gap-2">
+            <li v-for="w in wishes" :key="w.at + w.text" class="flex items-start justify-between gap-2">
               <span><span class="font-semibold tabular-nums">{{ w.at }}</span> {{ w.text }}</span>
-              <button type="button" class="shrink-0 text-theme-muted underline" :aria-label="`Remove the wish at ${w.at}`" @click="dropWish(w.at)">Remove</button>
+              <button type="button" class="shrink-0 text-theme-muted underline" :aria-label="w.at ? `Remove the wish at ${w.at}` : `Remove: ${w.text}`" @click="dropWish(w)">Remove</button>
             </li>
           </ul>
         </div>

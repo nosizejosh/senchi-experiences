@@ -225,6 +225,14 @@ try {
   check(r.status === 200 && !r.text.includes('vegetarian'), `the guest's page never has it (got ${r.status})`)
   r = await person(H)('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'signed out' })
   check(r.status === 401 || r.status === 403, `signed out can't add a note (got ${r.status})`)
+
+  console.log('== what a guest would like goes with the booking, as a note for the host (#865, D354)')
+  const wishful = (await book({ theme: 'team-day-out', date: inDays(32), guests: 12, wishes: ['Travelling with 2 children', 'A cot, please', '15:00 my card is 4111 1111 1111 1111'] }, { name: `Kofi Wishes ${RUN}`, phone: '+233205550003' })).json
+  r = await admin('GET', `/api/host/senchi/bookings/${wishful.code}`)
+  const wished = r.json?.history?.filter(h => h.action === 'note') ?? []
+  check(wished.length === 1 && wished[0].note === 'From the guest\'s plan: Travelling with 2 children; A cot, please', `one note, with the card number left out (${wished.map(h => h.note).join(' | ') || 'none'})`)
+  r = await admin('GET', `/api/bookings/${wishful.code}?token=${encodeURIComponent(wishful.token)}`)
+  check(r.status === 200 && !r.text.includes('A cot, please'), `not on the guest's own page (got ${r.status})`)
   console.log('== bookings by where they came from, as Home\'s AI assistants card counts them (#431)')
   const sent = (await book({ theme: 'team-day-out', date: inDays(33), guests: 12, attribution: { source: 'chatgpt.com', medium: 'ai' } }, { name: `Sent By Ai ${RUN}`, phone: '+233205550001' })).json
   const madeBy = (await book({ theme: 'team-day-out', date: inDays(34), guests: 12 }, { name: `Made By Ai ${RUN}`, phone: '+233205550002' })).json
