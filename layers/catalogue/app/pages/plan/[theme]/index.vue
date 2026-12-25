@@ -1106,10 +1106,12 @@ if (chatting.value) {
     if (step.value) buddySay(ask(step.value))
   }
 }
-// Each new line comes into view above the talk bar
-watch(() => [thread.value.length, typing.value, exact.value], () => {
-  if (!import.meta.client || !chatting.value || thread.value.length < 2) return
-  nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+// Each new line comes into view between the pass and the dock, with the tiles that answer it (#826)
+const dock = ref<HTMLElement | null>(null)
+const chatTop = ref<HTMLElement | null>(null)
+const { dockSpace, passUp, showNewest } = usePlannerDock(dock, chatTop, chatting)
+watch(() => [thread.value.length, typing.value, exact.value, chatTiles.value.length], () => {
+  if (import.meta.client && chatting.value && thread.value.length > 1) nextTick(showNewest)
 })
 /*
  * Airport pick-ups (#540, D262; canvas "Near you, next", A). A guest starting
@@ -1340,7 +1342,7 @@ useHead({ titleTemplate: null })
 </script>
 
 <template>
-  <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-64 font-sans">
+  <div v-if="theme" class="plan mx-auto max-w-2xl px-4 font-sans" :style="{ '--dock': dockSpace }">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
       <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
@@ -1372,7 +1374,7 @@ useHead({ titleTemplate: null })
     <template v-else>
       <!-- Boarding pass: what, when, how many -->
       <!-- In the chat the pass stays in view, so every answer is seen landing (#111) -->
-      <div :class="{ 'chat-top': chatting }">
+      <div ref="chatTop" :class="{ 'chat-top': chatting }" :style="chatting ? { '--pass-up': `${passUp}px` } : undefined">
       <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
@@ -1788,7 +1790,7 @@ useHead({ titleTemplate: null })
     </div>
 
     <!-- The meter and the talk bar -->
-    <div v-if="bookable" class="dock">
+    <div v-if="bookable" ref="dock" class="dock">
       <div class="mx-auto max-w-2xl px-4">
         <p v-if="concierge.busy.value && !chatting" class="mb-2 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">Thinking about "{{ conciergeAsked }}"…</p>
         <div v-else-if="reply && !chatting" class="mb-2 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
@@ -1939,8 +1941,9 @@ useHead({ titleTemplate: null })
 .own-empty { margin-top: 0.5rem; padding: 1.125rem 1rem; border: 2px dashed var(--theme-border); border-radius: var(--ds-radius-xl); background: var(--theme-bg); }
 .way { display: flex; align-items: center; gap: 0.875rem; padding: 0.875rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--theme-ink); }
 .way.is-stack { flex-direction: column; align-items: flex-start; }
-.chat-top { position: sticky; top: 3.5rem; z-index: 5; padding-bottom: 0.5rem; background: var(--theme-bg); }
-@media (min-width: 768px) { .chat-top { top: 4.5rem; } }
+/* --pass-up: how far it gives way to the chat on a short screen (#826) */
+.chat-top { --under: 3.5rem; position: sticky; top: calc(var(--under) - var(--pass-up, 0px)); z-index: 5; padding-bottom: 0.5rem; background: var(--theme-bg); transition: top 250ms ease-out; }
+@media (min-width: 768px) { .chat-top { --under: 4.5rem; } }
 .slot.is-more { background: transparent; }
 .pass-tail { display: flex; flex-direction: column; gap: 0.375rem; margin: -0.75rem 0 0; padding: 1.25rem 0.75rem 0.75rem; border-radius: 0 0 var(--ds-radius-xl) var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
 .slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0 0.625rem; border-radius: 0.75rem; background: rgb(0 0 0 / 0.16); font-size: 0.8125rem; }
@@ -1956,7 +1959,7 @@ useHead({ titleTemplate: null })
 .talk input:focus, .talk input:focus-visible { outline: none; box-shadow: none; }
 .talk:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 2px var(--ds-ink); }
 @media (prefers-reduced-motion: reduce) {
-  .meter span, .card { transition: none; }
+  .meter span, .card, .chat-top { transition: none; }
   .sheet[open], .hint-hand { animation: none; }
 }
 .matters { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
@@ -1966,3 +1969,5 @@ useHead({ titleTemplate: null })
 .matter:focus-visible, .stay-alt:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .stay-alt { display: block; width: 100%; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); text-align: left; }
 </style>
+/* The page ends above the dock, whatever its height (#826); 16rem until it's measured */
+.plan { padding-bottom: calc(var(--dock, 16rem) + 1.5rem); }
