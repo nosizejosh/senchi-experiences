@@ -275,3 +275,14 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The flights check's planner swapped Flat F1 for F5 | #762's check booked F1 that night and then opened the planner on it; #274 made a sold night gone everywhere, so the planner rightly picked another | The check frees the flat before the planner, as it already did before booking | `scripts/flights-check.mjs` on the merged build |
 | Two chats each added "section O" to the same test plan, and two gave the same manual page number, feature-map id and migration number | Chats branch from the same `develop` and count from the same last number | Renumber at merge time (the later branch moves); `tests/unit/testlab`, `tests/unit/docs` and the migration journal say which | The unit tests, once the branches are merged into one tree |
 | A character-level merge of `rls-cross-tenant.mjs` lost two commas, and `node --check` still passed | `[...]\n// comment\n[...]` parses as a property access, so the next table rows vanished silently | Commas restored; `npm run lint` (`no-unexpected-multiline`) is the check that sees it | `npm run lint` on the merged tree |
+
+## Flaky and slow checks (25 Dec 2026)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| `credit-check`: audited `(failure,held)`, two rows not three (#797) | The check waited for the reminder's status to leave `sending`, then read `audit_log` at once; the job writes the audit row after the status | It polls for the third row, at most 30 s | `waitFor()` in `scripts/lib/money-test.mjs` |
+| `api-cross-tenant`: the weather change it inserted was `ended`, not `asked` (#805) | The check's booking is `awaiting_partner`; the server's minute job ends an open change on a booking that isn't confirmed, paid or balance due (`booking_ended`) | The booking is confirmed while the change is open, and put back after the check | The sweep forced between the two lines (see the pull request's Proof) |
+| `client-ip-check`: 7 sign-ups from a second address all 429 (#816) | Two parts drew their address from the same 250 (`203.0.113.x`); one run in 250 drew it twice and the second part started already limited | Each part draws from its own network | `Math.random` fixed to one value: the old script fails, the new passes |
+| `weather-shares-check`: `Esi's, landing after, too`, a refund short, and the page still owing GH₵363 (#823) | Fixed sleeps of 1.5 to 6 s for the notice job, the refund and the minute job; on a slow runner the work wasn't done | Each wait is a poll for what the next line needs (the refund rows, the change applied, the job completed), with a ceiling | `waitFor()` |
+
+A check that has to wait waits for the thing it reads, with a ceiling that fails with what was there. A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
