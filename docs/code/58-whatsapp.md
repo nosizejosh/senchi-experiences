@@ -27,34 +27,34 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 
 ## Templates
 
-No template says the platform's name: Meta shows the number's **display name** above every message, so that is where the brand goes (set it to `NUXT_PUBLIC_BRAND_NAME`, before the templates go for approval), and a rename needs no template approved again (D355, `site-brand.test.ts`). The texts that stand in for them start with the short form.
+Every template says the platform's name (Josh, 25 Dec 2026, D355), written `{{name}}` below. It goes to Meta as one more value, numbered with the others in the order they are read, so a rename needs no template approved again; `template()` fills it in and callers don't pass it. The one exception is `plan_code`: Meta writes a code's words itself. Set the number's **display name** to `NUXT_PUBLIC_BRAND_NAME` as well, before the templates go for approval: Meta shows it above every message. The texts that stand in for them start with the short form.
 
 Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind, but for `occasion_open` (marketing) and `plan_code` (authentication). System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
 
 | Name | To | Words | When |
 | --- | --- | --- | --- |
-| `payment_receipt` | guest | Payment received: {{1}} for booking {{2}}, reference {{3}}. {{4}} Sold by {{5}}. Thank you. | A payment is verified with Paystack |
-| `refund_receipt` | guest | Refund on its way: {{1}} for booking {{2}}, to the account that paid {{3}}. It can take a few working days to arrive. | A refund is processed |
-| `split_reminder` | guest | Your share for the group's trip on {{1}} is {{2}}, to pay by {{3}}. {{4}} Pay it on the group's page, by mobile money or card. | A share of a split booking is waiting, or an organiser taps Remind |
-| `weather_update` | guest | News about the weather and your booking {{1}}: {{2}} The details, and what you can do, are on your booking page. | The forecast crosses a stop's line, a partner answers a move, or a weather change takes a step |
-| `booking_received` | guest | We have your booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} We'll write again as soon as it is settled. | A quote is asked for, or a paid booking waits for a partner's yes |
-| `booking_confirmed` | guest | You're booked: {{1}} on {{2}}, for {{3}}. {{4}} Your booking is {{5}}, and its page has the plan and directions. | A booking is confirmed |
-| `booking_cancelled` | guest | I'm sorry: your booking {{1}}, {{2}} on {{3}}, can't go ahead, because a partner couldn't confirm it. Everything you paid is being refunded. You can plan another day whenever you like. | A partner said no, or didn't answer in time |
-| `quote_ready` | guest | Your quote for {{1}} on {{2}}, for {{3}}, is {{4}}. {{5}} Every stop and its price is on your booking page. | Staff send a quote |
-| `booking_details` | guest | Here is your booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} The rest is on your booking page. | Staff send a booking again |
-| `balance_due` | guest | The rest of your booking {{1}}, {{2}}, is due {{3}}. Pay it on your booking page, by mobile money or card, to keep your day. | Before a balance is due (3 days by default), and on the day |
-| `trip_reminder` | guest | Your trip is coming up: {{1}} on {{2}}. {{3}} Your booking is {{4}}, and its page has the plan, directions and the weather. | Twice before a trip: 7 and 2 days by default |
-| `trip_today` | guest | Today is the day: {{1}}. {{2}} Your booking is {{3}}: follow the day on its page. | The morning of the trip, with the driver's number when there is a pick-up |
-| `review_request` | guest | Thank you for travelling with us on {{1}}. How was it? Reply here with a few words, good or bad: a person reads every one. | After a trip: the day after by default |
-| `partner_ask` | partner | A guest has paid for {{1}}, {{2}}, {{3}}. {{4}} Please answer by {{5}}, Ghana time: no answer by then counts as no, and the guest is refunded. This is booking {{6}}; tap Yes or No. | A guest has paid for a stop the partner must confirm |
-| `partner_booking` | partner | New booking, already confirmed: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}; there is nothing to answer. | A guest has paid for a stop that is confirmed at once |
-| `partner_reconfirm` | partner | Coming up: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest. | Before the stop starts: 24 hours by default |
-| `partner_cancelled` | partner | Cancelled: {{1}}, {{2}}, booking {{3}}. The guests won't be coming, so please let their places go. | A booking the partner was told about is cancelled |
-| `occasion_open` | guest | You asked us to tell you: {{1}} is open to book. Pick your day and see the price at once. This is the only message we'll send you about it. | An occasion someone asked to hear about can be booked |
+| `payment_receipt` | guest | Your {{name}} payment is in: {{1}} for booking {{2}}, reference {{3}}. {{4}} Sold by {{5}}. Thank you. | A payment is verified with Paystack |
+| `refund_receipt` | guest | Your {{name}} refund is on its way: {{1}} for booking {{2}}, to the account that paid {{3}}. It can take a few working days to arrive. | A refund is processed |
+| `split_reminder` | guest | Your share for the group's {{name}} trip on {{1}} is {{2}}, to pay by {{3}}. {{4}} Pay it on the group's page, by mobile money or card. | A share of a split booking is waiting, or an organiser taps Remind |
+| `weather_update` | guest | News about the weather and your {{name}} booking {{1}}: {{2}} The details, and what you can do, are on your booking page. | The forecast crosses a stop's line, a partner answers a move, or a weather change takes a step |
+| `booking_received` | guest | We have your {{name}} booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} We'll write again as soon as it is settled. | A quote is asked for, or a paid booking waits for a partner's yes |
+| `booking_confirmed` | guest | You're booked with {{name}}: {{1}} on {{2}}, for {{3}}. {{4}} Your booking is {{5}}, and its page has the plan and directions. | A booking is confirmed |
+| `booking_cancelled` | guest | I'm sorry: your {{name}} booking {{1}}, {{2}} on {{3}}, can't go ahead, because a partner couldn't confirm it. Everything you paid is being refunded. You can plan another day whenever you like. | A partner said no, or didn't answer in time |
+| `quote_ready` | guest | Your {{name}} quote for {{1}} on {{2}}, for {{3}}, is {{4}}. {{5}} Every stop and its price is on your booking page. | Staff send a quote |
+| `booking_details` | guest | Here is your {{name}} booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} The rest is on your booking page. | Staff send a booking again |
+| `balance_due` | guest | The rest of your {{name}} booking {{1}}, {{2}}, is due {{3}}. Pay it on your booking page, by mobile money or card, to keep your day. | Before a balance is due (3 days by default), and on the day |
+| `trip_reminder` | guest | Your {{name}} trip is coming up: {{1}} on {{2}}. {{3}} Your booking is {{4}}, and its page has the plan, directions and the weather. | Twice before a trip: 7 and 2 days by default |
+| `trip_today` | guest | Today is the day: {{1}}. {{2}} Your {{name}} booking is {{3}}: follow the day on its page. | The morning of the trip, with the driver's number when there is a pick-up |
+| `review_request` | guest | Thank you for travelling with {{name}} on {{1}}. How was it? Reply here with a few words, good or bad: a person reads every one. | After a trip: the day after by default |
+| `partner_ask` | partner | A {{name}} guest has paid for {{1}}, {{2}}, {{3}}. {{4}} Please answer by {{5}}, Ghana time: no answer by then counts as no, and the guest is refunded. This is booking {{6}}; tap Yes or No. | A guest has paid for a stop the partner must confirm |
+| `partner_booking` | partner | New {{name}} booking, already confirmed: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}; there is nothing to answer. | A guest has paid for a stop that is confirmed at once |
+| `partner_reconfirm` | partner | Coming up from {{name}}: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest. | Before the stop starts: 24 hours by default |
+| `partner_cancelled` | partner | A {{name}} booking is cancelled: {{1}}, {{2}}, booking {{3}}. The guests won't be coming, so please let their places go. | A booking the partner was told about is cancelled |
+| `occasion_open` | guest | You asked {{name}} to tell you: {{1}} is open to book. Pick your day and see the price at once. This is the only message we'll send you about it. | An occasion someone asked to hear about can be booked |
 | `plan_code` | guest | *{{1}}* is your verification code. For your security, do not share this code. | Someone starts or joins a shared plan |
-| `partner_move` | partner | Because of the forecast, a guest asks to move {{1}} on {{2}} from {{3}} to {{4}}. {{5}} This is booking {{6}}. Nothing changes unless you say yes: tap Yes or No. | A guest asks to move a stop to another departure the same day, for the weather |
-| `partner_change` | partner | Because of the forecast, a guest asks for {{1}}. {{2}} This is booking {{3}}. Nothing changes until everyone involved says yes: tap Yes or No. | A guest asks for the next day, one more night or an indoor stop instead, for the weather |
-| `team_alert` | team | An alert from the site: {{1}}. {{2}} Open it to see what to do next. | Money needs a person, something on Today turns red, a partner's licence runs out or an occasion loses a product |
+| `partner_move` | partner | Because of the forecast, a {{name}} guest asks to move {{1}} on {{2}} from {{3}} to {{4}}. {{5}} This is booking {{6}}. Nothing changes unless you say yes: tap Yes or No. | A guest asks to move a stop to another departure the same day, for the weather |
+| `partner_change` | partner | Because of the forecast, a {{name}} guest asks for {{1}}. {{2}} This is booking {{3}}. Nothing changes until everyone involved says yes: tap Yes or No. | A guest asks for the next day, one more night or an indoor stop instead, for the weather |
+| `team_alert` | team | An alert from {{name}}: {{1}}. {{2}} Open it to see what to do next. | Money needs a person, something on Today turns red, a partner's licence runs out or an occasion loses a product |
 
 ## Messages that came with WhatsApp (D300)
 

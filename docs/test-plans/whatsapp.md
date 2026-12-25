@@ -53,7 +53,7 @@ With the variables in 01 not set.
 ### B1. The receipt · 6 min · guest
 **Steps:** With WhatsApp on, book and pay a deposit for a day with **Test riverside lunch** for 3 people, with the guest's phone and an email.
 
-**Expected:** On WhatsApp: **Payment received:** the amount, the booking's code and the payment's reference, what is left and by when, and **Open my booking**, which opens the booking's page. The email comes too. No text.
+**Expected:** On WhatsApp: **Your Show Up And Go payment is in:** the amount, the booking's code and the payment's reference, what is left and by when, and **Open my booking**, which opens the booking's page. The email comes too. No text.
 
 ### B2. Waiting for the partner · 2 min · guest
 **Steps:** Wait two minutes.
@@ -63,7 +63,7 @@ With the variables in 01 not set.
 ### B3. Booked · 3 min · guest
 **Steps:** After C1's Yes, look at the guest's phone.
 
-**Expected:** **You're booked:** the occasion, the day, 3 people, where and when to meet if the day has a meeting place, and the code. One message.
+**Expected:** **You're booked with Show Up And Go:** the occasion, the day, 3 people, where and when to meet if the day has a meeting place, and the code. One message.
 
 ### B4. A phone that isn't on WhatsApp · 6 min · guest
 **Steps:** Book and pay with an allowlisted Ghana number that has no WhatsApp.
@@ -187,7 +187,7 @@ With the variables in 01 not set.
 ### D5. The partner's other messages · 6 min · backoffice
 **Steps:** Book and pay a stop of theirs that is confirmed at once, then cancel the booking in the back office.
 
-**Expected:** "New booking, already confirmed:", then "Cancelled:" with the stop, the day and the code. The day before a trip they get "Coming up:" once.
+**Expected:** "New Show Up And Go booking, already confirmed:", then "A Show Up And Go booking is cancelled:" with the stop, the day and the code. The day before a trip they get "Coming up from Show Up And Go:" once.
 
 ## E. A guest asks a question
 
@@ -296,7 +296,7 @@ H1 to H3 run with WhatsApp off too: the message comes by text then ("…: you as
 1. On the guest's phone open an occasion that only collects names and leave your number under **Tell me when**.
 2. In System → Themes set it to **Bookable** and publish. Wait 20 minutes, in the day.
 
-**Expected:** nothing in the first 15 minutes. Then one message: "You asked us to tell you: <the occasion> is open to book. …This is the only message we'll send you about it.", with a button that opens its page. A number left while the words said only WhatsApp or email gets nothing until WhatsApp is on.
+**Expected:** nothing in the first 15 minutes. Then one message: "You asked Show Up And Go to tell you: <the occasion> is open to book. …This is the only message we'll send you about it.", with a button that opens its page. A number left while the words said only WhatsApp or email gets nothing until WhatsApp is on.
 
 ### H2. Closed again in time · 25 min · sysadmin
 **Steps:** Do H1 with another occasion, but set it back to **Interest list** within 15 minutes.
@@ -345,4 +345,4 @@ Set up a paid booking whose stop crosses its weather line, as in the Weather pla
 ### I4. Alerts · 6 min · sysadmin
 **Steps:** Set `NUXT_ATTENTION_PHONES` to your number on staging. As the partner, say no to an ask (D3).
 
-**Expected:** "An alert from the site: A partner said no: booking cancelled and refunded. SNCH-…" with a button to System → Payments, once, beside the email. No guest's name or number in it.
+**Expected:** "An alert from Show Up And Go: A partner said no: booking cancelled and refunded. SNCH-…" with a button to System → Payments, once, beside the email. No guest's name or number in it.
