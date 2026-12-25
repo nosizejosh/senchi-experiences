@@ -1,6 +1,6 @@
 {
-  "id": "35c8c61d-40d5-473e-b00b-a2e16aad784e",
-  "prevId": "8df83c03-7b83-4b35-a552-66559e465f32",
+  "id": "2b204ba0-f106-4304-a4fb-7327075d760f",
+  "prevId": "9712c5cc-823e-4f25-8d50-0a208b176d39",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14726,9 +14726,9 @@
           "name": "concierge_conversation_outcome_check",
           "value": "\"concierge_conversation\".\"outcome\" in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')"
         },
-        "concierge_conversation_turns_check": {
-          "name": "concierge_conversation_turns_check",
-          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 40"
+        "concierge_conversation_turns_max_check": {
+          "name": "concierge_conversation_turns_max_check",
+          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 50"
         }
       },
       "isRLSEnabled": false

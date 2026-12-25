@@ -34,9 +34,20 @@ const NEXT: Record<string, string> = {
   payout_problem: 'Open Back office → Payouts and check the transfer in Paystack before paying anything again.'
 }
 
+/**
+ * A refund Paystack may or may not have sent (#66, #752, D318): raised as
+ * `refund_not_started` or `refund_failed`, whose next step is to refund the
+ * payment, which could pay twice. Known by the start of its key.
+ */
+const UNCLEAR = /^(refund_unsent|in_stay_unclear|console_refund_unclear|gift_refund_unclear|refund_failed_unclear):/
+const UNCLEAR_WORDS = {
+  title: 'A refund may or may not have gone',
+  next: 'Look for the refund in Paystack, by the payment\'s reference. If it\'s there, nothing more goes out. If it isn\'t, refund it in Paystack, not from the site.'
+}
 
-export function attentionMessage(a: { kind: string, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const title = TITLES[a.kind] ?? 'Money needs attention'
+export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
+  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : null
+  const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
     subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
@@ -44,7 +55,7 @@ export function attentionMessage(a: { kind: string, bookingCode: string | null, 
       title + '.',
       what ? `\n${what}` : '',
       `\n${a.detail}`,
-      `\nNext: ${NEXT[a.kind] ?? 'Open System → Payments.'}`,
+      `\nNext: ${unclear?.next ?? NEXT[a.kind] ?? 'Open System → Payments.'}`,
       `\n${link}`,
       '\nMark it resolved in System → Payments, card 8, once it\'s handled.'
     ].join('\n')

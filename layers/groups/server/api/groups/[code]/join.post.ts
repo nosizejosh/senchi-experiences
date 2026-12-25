@@ -2,7 +2,9 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { groupMember, groupPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
+import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { bump, checkJoiner, groupPhone, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound, phoneKey, isGuestOfHonour, WRONG_CODE } from '../../../utils/groupData'
 
 /** A surprise plan from its first day (D258) */
@@ -16,7 +18,8 @@ const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new
  * token stops working: with the switch off, whoever types a member's number
  * takes their place, which is why the code is on by default. Someone who left
  * joins again as someone new. A plan with no organiser left makes the next
- * joiner one. 20 an hour per address; 200 people in a plan at most. The
+ * joiner one. 20 an hour per address; as many people in a plan as System → Groups and
+ * split payment allows (200 by default, #748). The
  * guest of honour's number can't join a surprise plan that names it (403,
  * worded as a wrong code), and on a surprise plan an unchecked number never
  * takes over a member, even with the code off (D180).
@@ -36,6 +39,8 @@ export default defineEventHandler(async (event) => {
   const who = await checkJoiner(body)
   const token = newMemberToken()
   const db = getAdminDB()
+  // Read before the plan's row is locked: the setting applies from now, and people already in stay (#748)
+  const { membersMax } = await rulesNow(GROUP_RULES)
   const memberId = await db.transaction(async (tx) => {
     const [locked] = await tx.select({ id: groupPlan.id, surprise: groupPlan.surprise, surprisePhoneKey: groupPlan.surprisePhoneKey }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
     // Again under the lock: an organiser may have given the number since the plan was read
@@ -54,7 +59,7 @@ export default defineEventHandler(async (event) => {
     // or someone they forward it to) must not join and see the rest of the day. Members already in can still join on another phone
     if (locked?.surprise && new Date().toISOString().slice(0, 10) >= g.onDate) throw createError({ statusCode: 403, statusMessage: SURPRISE_STARTED })
     const inPlan = await tx.$count(groupMember, and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt)))
-    if (inPlan >= 200) throw createError({ statusCode: 409, statusMessage: 'This plan has 200 people in it already.' })
+    if (inPlan >= membersMax) throw createError({ statusCode: 409, statusMessage: `This plan is full: it takes ${membersMax} people.` })
     // A plan whose organisers have all left gets one back: the next person to join (D160)
     const organisers = await tx.$count(groupMember, and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
     const [m] = await tx.insert(groupMember).values({ groupId: g.id, firstName: who.firstName, phone: who.phone, phoneChecked: who.checked, role: organisers ? 'member' : 'organiser', tokenHash: hashToken(token) }).returning({ id: groupMember.id })

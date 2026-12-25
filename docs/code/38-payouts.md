@@ -24,7 +24,7 @@ What 82Brands pays a host for its own stays and experiences: a `payout` whose `p
 
 | Table / column | What |
 | --- | --- |
-| `payout_item.gross_pesewas`, `taxes_pesewas` | Set only on a host's own stop: its price that counts, and the taxes in it, which 82Brands pays. `amount_pesewas` is what is left, less any commission (migrations 0109, 0110). |
+| `payout_item.gross_pesewas`, `taxes_pesewas` | Set only on a host's own stop: its price that counts, and the taxes in it, which 82Brands pays. `amount_pesewas` is what is left, less any commission (migrations 0107, 0110). |
 | `host_payout_account` | Where the host is paid: Paystack's recipient code, "MTN ••• 567", when it changed and from when it can be paid. RLS on with no policy: the server's only. |
 
 - **Sums:** `hostStops()` in `layers/booking/shared/utils/hostPay.ts`, pure. **Reading:** `ownStops()` in `layers/booking/server/utils/hostStops.ts` gives what is `owed` and what is `waiting`: `not_paid_up` (the guest hasn't paid it all), `refund_open` (a refund hasn't gone), `on_credit` (the company hasn't paid the cancellation charge) or `not_done` (ordered in the flat, not marked Done).

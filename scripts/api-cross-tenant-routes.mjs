@@ -162,6 +162,7 @@ export const EXEMPT = {
   'org/check-email.get.ts': 'off (404) unless self sign-up is open (D27); no tenant data',
   'org/roles.get.ts': 'lists role names; no tenant data',
   'org/update.patch.ts': 'own active organisation, owner role checked (checkOrgRole)',
+  'org/logo.post.ts': 'own active organisation, owner role checked (checkOrgRole); scripts/org-logo-check.mjs',
   'org/delete.delete.ts': 'own active organisation, owner role checked (checkOrgRole)',
   'org/transfer.post.ts': 'own active organisation, owner role checked (checkOrgRole)',
   'org/invite.post.ts': 'own active organisation, hasPermission checked',
