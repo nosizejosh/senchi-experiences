@@ -93,7 +93,20 @@ const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
 /* System → Planner's rules (#661, D275) come with the occasion, in one wait: the day's times, travel, pick-ups, the deck's size */
-const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
+/* A link that names its stops (#808, D346): what they are comes with the page too, so the server draws the link's day, not the occasion's first */
+const link = readPlanLink(route.query)
+const linkedKey = link ? `plan-link:${[link.stay, ...link.stops.map(s => s.product)].join()}` : 'plan-link'
+const [{ data: theme, error }, plannerRules, { data: linked }] = await Promise.all([
+  useFetch<ThemePage>(() => `/api/themes/${slug.value}`),
+  usePlannerRules(),
+  useAsyncData<{ read: boolean, list: Option[] }>(linkedKey, async () => {
+    if (!link) return { read: false, list: [] }
+    const named = new Set([link.stay, ...link.stops.map(s => s.product)])
+    const all = await $fetch<Option[]>('/api/experiences').catch(() => null)
+    // And the drives to and from the airport: a day with a pick-up offers the flight home above it
+    return { read: !!all, list: (all ?? []).filter(o => named.has(o.slug) || o.pickup || o.dropoff) }
+  }, { default: () => ({ read: false, list: [] }) })
+])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
@@ -101,7 +114,9 @@ const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.
 /* The chat start and an own day's name (#111): see "The chat start" below */
 const chatting = ref(route.query.chat === '1' && bookable.value)
 const ownName = ref<string | null>(null)
-const { data: options } = useFetch<Option[]>('/api/experiences', { server: false, lazy: true, default: () => [] })
+/* Everything else on offer, for swaps and adding: a link's day has what it needs already, so then it waits until the page is idle (#808) */
+const { data: options, execute: loadOptions } = useFetch<Option[]>('/api/experiences', { server: false, lazy: true, immediate: !linked.value.read, default: () => linked.value.list })
+if (import.meta.client && linked.value.read) onNuxtReady(() => { void loadOptions() })
 
 /* The plan: when, how many, and which stops */
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -180,34 +195,44 @@ const ready = ref(false)
  * (or ?with= alone, for a day out with those things)
  * starts a fresh trip with that stay and the kept stops, then clears the address so
  * a reload keeps the guest's own changes. Unknown or unpublished slugs are dropped
- * by the quote engine (#168); amounts still come only from it.
+ * by the quote engine (#168); amounts still come only from it. The link's day is
+ * set as the page is made, on the server and the phone alike (#808): see `openLink`
+ * after `reply`. A group's plan (?g=) comes first, so then it waits.
  */
-const SLUG = /^[a-z0-9-]{2,80}$/
-async function fromStaysDoor(): Promise<boolean> {
-  const q = route.query
-  const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
-  // A saved list can send things to do without a stay (#229): a day out with them
-  if (!stay && typeof q.with !== 'string') return false
-  // Each kept stop as slug or slug@day (#201)
-  const extra = (typeof q.with === 'string' ? q.with.split(',') : []).map((x) => {
-    const [product, d] = x.split('@')
-    return { product: product ?? '', day: d && /^\d{1,2}$/.test(d) ? Number(d) : 0 }
-  }).filter(x => SLUG.test(x.product) && x.product !== stay).slice(0, 10)
-  const list = options.value?.length ? options.value : await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[])
+let linkOpen = false
+function openLink(list: Option[]): boolean {
+  if (!link) return false
+  const { stay } = link
   const label = (slugOf: string) => list.find(o => o.slug === slugOf)?.name ?? t.value.bundle.find(b => b.product === slugOf)?.label ?? null
-  const unique = [...new Map([...extra, ...(stay ? [{ product: stay, day: 0 }] : [])].map(x => [x.product, x])).values()]
-  const next = unique.map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
+  const next = [...link.stops, ...(stay ? [{ product: stay, day: 0 }] : [])].map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
+  // A saved list can send things to do without a stay (#229): a day out with them
   if (stay ? !next.some(x => x.product === stay) : !next.length) return false
-  stops.value = next
-  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
-  if (typeof q.guests === 'string' && /^\d{1,3}$/.test(q.guests)) setGuests(Number(q.guests))
-  if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
+  if (link.date && isIsoDate(link.date) && link.date > todayIso() && link.date <= latestIso()) date.value = link.date
+  if (link.guests) setGuests(link.guests)
+  // An airport pick-up or drop-off opens with its flight to fill in, as it does when it's added (#540, #644)
+  stops.value = next.map((s) => {
+    const o = list.find(x => x.slug === s.product)
+    return o?.pickup || o?.dropoff ? { ...s, arrivals: startingFlights(!!o.dropoff) } : s
+  })
+  if (link.nights) setNights(link.nights)
   const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
   const plus = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0]
   reply.value = stay
     ? `Here's your trip: ${lc(next.find(x => x.product === stay)!.label)}${plus ? `, plus ${plus}` : ''}. Shape it however you like.`
     : `Here's your day: ${plus}. Shape it however you like.`
-  await navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
+  linkOpen = true
+  return true
+}
+async function fromStaysDoor(): Promise<boolean> {
+  if (!link) return false
+  // Drawn with the page already, unless its stops couldn't be read then or a group's plan came first
+  if (!linkOpen && !openLink(options.value?.length ? options.value : await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[]))) return false
+  // A pause for the phone, as reading a saved plan gives it, before the prices and the saving start
+  await new Promise(resolve => setTimeout(resolve))
+  // Once the page is idle: a route change in the same moment as hydration and the first prices kept a phone busy for half a second (#808)
+  const router = useRouter()
+  const opened = router.currentRoute.value.fullPath
+  onNuxtReady(() => { if (router.currentRoute.value.fullPath === opened) void navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true }) })
   return true
 }
 
@@ -824,7 +849,7 @@ const lateHome = computed(() => {
   return !!(end && end.type === 'end' && end.note)
 })
 // Nothing to stay over after on an empty day (#111)
-const nightOffer = computed(() => !stops.value.length || hasStay.value || nightDeclined.value ? null : suggestions.value[0] ?? null)
+const nightOffer = computed(() => !stops.value.length || hasStay.value || nightDeclined.value ? null : (suggested.value ? suggestions.value[0] : linkNight.value) ?? null)
 const nightDeclined = ref(false)
 function stayTheNight() {
   const o = nightOffer.value
@@ -845,6 +870,9 @@ function drop() {
 /* Talk or type a change */
 const said = ref('')
 const reply = ref<string | null>(null)
+if (linked.value.read && !route.query.g) openLink(linked.value.list)
+/* The night I'd offer after a link's day comes with the page as well: it would push down what's under a short day (#808). Asked on the server only; `suggest` asks again on the phone */
+const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
 function applyChange(text: string) {
   const parts: string[] = []
   const stopChange = parseStopChange(text, stops.value)
@@ -1247,7 +1275,9 @@ const homeProblem = (product: string, a: Arrival) => {
 const arrivalDays = computed(() => hasStay.value ? Array.from({ length: nights.value + 1 }, (_, d) => ({ day: d, label: dateAfter(d) })) : null)
 /** The landing time on the guest's own clock, when it isn't Ghana's */
 const zone = ref<string | null>(null)
-onMounted(() => {
+// Read when the first landing time is there, not as the page opens: building an Intl formatter costs a phone about 50 ms (docs/code/30)
+watch(() => ready.value && stops.value.some(s => s.arrivals?.some(a => a.at)), (timed) => {
+  if (!timed || zone.value) return
   try {
     zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null
   }
@@ -1951,6 +1981,8 @@ useHead({ titleTemplate: null })
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 
+/* The page ends above the dock, whatever its height (#826); 16rem until it's measured */
+.plan { padding-bottom: calc(var(--dock, 16rem) + 1.5rem); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
 .meter span { display: block; height: 100%; background: var(--theme-accent); transition: width 500ms ease-out; }
@@ -1969,5 +2001,3 @@ useHead({ titleTemplate: null })
 .matter:focus-visible, .stay-alt:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .stay-alt { display: block; width: 100%; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); text-align: left; }
 </style>
-/* The page ends above the dock, whatever its height (#826); 16rem until it's measured */
-.plan { padding-bottom: calc(var(--dock, 16rem) + 1.5rem); }
