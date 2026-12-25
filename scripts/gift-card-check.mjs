@@ -41,6 +41,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -390,6 +391,7 @@ try {
   const reward = (await db.query(`SELECT * FROM gift_card WHERE referral_code = $1 AND source = 'referral'`, [ref])).rows
   for (const c of reward) cardIds.add(c.id)
   check(reward.length === 1 && reward[0].status === 'active' && reward[0].balance_pesewas === 10000 && reward[0].send_to === '+233245550201', `the trip done, the referrer gets a 100.00 card by SMS (${reward.length})`)
+  check(reward[0]?.from_name === siteBrand().name, `from the platform, not its host (${reward[0]?.from_name})`)
   await runCodeJobs()
   check((await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 1, 'once')
   // A friend whose trip was cancelled earns the referrer nothing, even with money kept

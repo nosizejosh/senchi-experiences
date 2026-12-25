@@ -96,10 +96,8 @@ describe('the name is written in one place only', () => {
     expect(found, 'read siteBrand() on the server or useSiteBrand() on a page (D355)').toEqual([])
   })
   it('nothing calls the platform by its first host\'s name', () => {
-    // Each waits for its own decision in #873: a privacy promise, a card's sender, a bank reference. Take a file out when it's done
-    const waiting = ['app/pages/privacy.vue', 'layers/memories/app/pages/m/[token].vue', 'layers/memories/app/pages/memories/[code].vue', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/payoutList.ts', 'layers/payments/app/pages/admin/[tenant_slug]/system/payments.vue']
     const found = files.filter(f => /\.(vue|ts)$/.test(f) && /\b(Ask|Not|not|advertise) Senchi\b(?! Retreat)|\bSenchi('s staff| tried| (test )?payout)|fromName: 'Senchi'/.test(readFileSync(join(root, f), 'utf8')))
-    expect(found.sort()).toEqual(waiting.sort())
+    expect(found).toEqual([])
   })
   it('nothing reads the settings around it', () => {
     const found = files.filter(f => f !== 'server/utils/runtimeConfig.ts' && f !== 'server/plugins/brand.ts')

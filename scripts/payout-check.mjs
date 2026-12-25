@@ -33,6 +33,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { brandLead, siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -273,6 +274,7 @@ try {
     row = (await db.query(`SELECT status, reference, transfer_code FROM payout WHERE id = $1`, [p2.id])).rows[0]
     const sent = paystack.state.transfers.get(row.reference)
     check(r.status === 200 && row.status === 'awaiting_otp' && sent?.amount === p2.amount_pesewas && sent.recipient === ref.payout_recipient_ref, `Paystack holds it for the code: ${p2.amount_pesewas} to ${sent?.recipient} (${r.status} ${row.status})`)
+    check(sent?.reason === `${brandLead(siteBrand())} payout ${(await db.query(`SELECT code FROM payout WHERE id = $1`, [p2.id])).rows[0].code}`, `the partner's bank reads the platform's name and the payout's code (${sent?.reason})`)
     r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: p2.amount_pesewas })
     check(r.status === 409 && paystack.state.transfers.size === 1, `a second click sends nothing (409, got ${r.status})`)
     r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/otp`, { otp: '000000' })

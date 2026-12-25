@@ -98,11 +98,11 @@ export async function fakePaystack(sk) {
       if (url.pathname === '/transfer' && req.method === 'POST') {
         const b = JSON.parse(body)
         if (state.transferMode === 'silent') {
-          state.transfers.set(b.reference, { amount: b.amount, status: 'success', code: `TRF_${state.nextId++}`, recipient: b.recipient })
+          state.transfers.set(b.reference, { amount: b.amount, status: 'success', code: `TRF_${state.nextId++}`, recipient: b.recipient, reason: b.reason })
           return req.socket.destroy()
         }
         if (state.transferMode === 'refuse') return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
-        const t = { amount: b.amount, status: state.transferMode, code: `TRF_${state.nextId++}`, recipient: b.recipient }
+        const t = { amount: b.amount, status: state.transferMode, code: `TRF_${state.nextId++}`, recipient: b.recipient, reason: b.reason }
         state.transfers.set(b.reference, t)
         return send(200, { status: true, message: 'Transfer requires OTP to continue', data: { transfer_code: t.code, status: t.status, amount: b.amount, reference: b.reference } })
       }
