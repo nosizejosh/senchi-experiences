@@ -98,7 +98,7 @@ try {
     expect(tiles.length >= 3 && tiles.every(t => t.left >= 0 && t.right <= 390), `Tell me: every answer is on the screen, none off to the side (${tiles.map(t => t.tile).join(', ')})`)
     {
       const open = await (await fetch(`${base}/api/themes`)).json()
-      const wrong = tiles.filter(t => open.some(o => o.slug === t.tile)).filter(t => open.find(o => o.slug === t.tile).status === 'bookable' ? !t.href.startsWith(`/plan/${t.tile}?chat=1&said=A%20quiet`) : t.href !== `/${t.tile}`)
+      const wrong = tiles.filter(t => open.some(o => o.slug === t.tile)).filter(t => open.find(o => o.slug === t.tile).status === 'bookable' ? !t.href.startsWith(`/plan/${t.tile === 'stay-by-the-volta' ? 'stay-at-senchi' : t.tile}?chat=1&said=A%20quiet`) : t.href !== `/${t.tile}`)
       expect(wrong.length === 0 && tiles.find(t => t.tile === 'own')?.href.startsWith('/plan?mood='), `Tell me: a tile goes to the planner with the words, one coming soon to its page${wrong.length ? ` (${JSON.stringify(wrong)})` : ''}`)
     }
     // Focus stays in the sheet, whichever way Tab goes

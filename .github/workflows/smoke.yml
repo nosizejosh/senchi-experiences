@@ -409,10 +409,15 @@ jobs:
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
           done
           # One with an address of its own (#880, D356): the page at the new one; the old ones go on to it, with what followed
-          check $H/stay-at-senchi; [ "$code" = 200 ]; grep -q 'data-theme="stay-by-the-volta"' /tmp/body; grep -q 'A stay at Senchi' /tmp/body; grep -qE '<link[^>]*rel="canonical"[^>]*href="[^"]*/stay-at-senchi"|href="/plan/stay-at-senchi' /tmp/body; nogrep -q 'by the Volta\|href="/plan/stay-by-the-volta\|href="/stay-by-the-volta' /tmp/body
+          check $H/stay-at-senchi; [ "$code" = 200 ]; grep -q 'data-theme="stay-by-the-volta"' /tmp/body; grep -q 'A stay at Senchi' /tmp/body; grep -q '"url":"[^"]*/stay-at-senchi"' /tmp/body; grep -q 'href="/plan/stay-at-senchi' /tmp/body; nogrep -q 'by the Volta\|href="/plan/stay-by-the-volta\|href="/stay-by-the-volta' /tmp/body
           moved() { got=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$H$1"); echo "$1 -> $got"; [ "$got" = "301 $H$2" ]; }
           moved '/stay-by-the-volta?utm_source=wa' '/stay-at-senchi?utm_source=wa'
           moved '/plan/stay-by-the-volta?stay=senchi-f2&guests=2' '/plan/stay-at-senchi?stay=senchi-f2&guests=2'
+          moved '/plan/stay-by-the-volta/ideas' '/plan/stay-at-senchi/ideas'
+          curl -sI "$H/stay-by-the-volta" | grep -q '^HTTP/1.1 301'
+          check $H/constructor; [ "$code" = 404 ]
+          # No organisation can take an occasion's address
+          check -b /tmp/cj "$H/api/org/check-slug?slug=stay-at-senchi"; [ "$code" = 200 ]; grep -q '"isAvailable":false' /tmp/body
           check $H/sitemap.xml; grep -q '/stay-at-senchi<' /tmp/body; nogrep -q 'stay-by-the-volta' /tmp/body
           check $H/no-such-occasion; [ "$code" = 404 ]
           check $H/privacy; [ "$code" = 200 ]
