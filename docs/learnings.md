@@ -320,3 +320,11 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | The planner said "I'll pass it to your host when you book" about what a guest would like, and the host never saw it | The wishes were kept on the phone and never put in the booking request; each half was tested, the promise wasn't | They go with the booking and are kept as a note for the host's staff (D354) | Building the cot, which needed the same way through; `back-office-check` books with wishes and reads the note back |
+
+## A page slowed down by a change that never touched it (25 Dec 2026, #827)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A booking's own page fell to 0.89 for speed in CI after Tell me moved into a sheet | Tell me sits on the error page, so it is in the first file every page loads. What it stopped using (cookies, saved lists, occasions) was split into files of its own, ten more requests on every guest page | What every guest page needs is one file (`guest-chunk.ts`) | The Lighthouse gate, in CI only: the local run had left out the booking page. Run the whole list when shared code moves |
+| The planner went over 200 KB of JavaScript and nothing failed | The bar was a warning in `lighthouserc.cjs`, though CLAUDE.md calls it hard | It fails now | Reading the Lighthouse log by hand |
+| A new check for an early Enter passed with the fix taken out | The app's own worker handed over the scripts the check was holding back | A visitor of its own, with the worker blocked, and the check first asserts the page is asleep | Red first (D86) |
