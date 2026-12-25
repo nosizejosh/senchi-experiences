@@ -53,7 +53,7 @@ describe('stay dates (#196)', () => {
   })
 })
 
-describe('the first day people can book from (#828)', () => {
+describe('the first day people can book from (#858)', () => {
   it('this weekend is the Saturday itself when today is a Saturday and bookings start today', () => {
     expect(arrivalFor('this-weekend', '2026-12-26', '2026-12-26')).toBe('2026-12-26')
     expect(arrivalFor('next-weekend', '2026-12-26', '2026-12-26')).toBe('2027-01-02')

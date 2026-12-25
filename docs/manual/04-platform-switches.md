@@ -57,7 +57,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | --- | --- | --- |
 | Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
 | Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
-| The first day people can book from | today (0 days) | 0 to 14 days; a product's own notice hours still hide the departures a partner can't make (#828) |
+| The first day people can book from | today (0 days) | 0 to 14 days; a product's own notice hours still hide the departures a partner can't make (#858) |
 | How far ahead people can book | 548 days (18 months) | 30 to 730 days |
 | How far ahead departures are made | 120 days | 30 to 730 days |
 | How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |

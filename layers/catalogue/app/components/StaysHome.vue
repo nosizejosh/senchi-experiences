@@ -43,7 +43,7 @@ interface StaysReply { date: string, nights: number, guests: number, stays: Stay
 
 const today = new Date().toISOString().slice(0, 10)
 const words = useBookingWords().value
-/** The first day a stay can start, from System → Bookings (#828): today unless a sys-admin moves it */
+/** The first day a stay can start, from System → Bookings (#858): today unless a sys-admin moves it */
 const earliest = addDays(today, words.earliestDays ?? 0)
 const earliestWords = earliest === today ? 'today' : earliest === addDays(today, 1) ? 'tomorrow' : formatDate(new Date(`${earliest}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** How far ahead stays can be booked (System → Bookings, #657) */

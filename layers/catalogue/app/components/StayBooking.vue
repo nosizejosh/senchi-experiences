@@ -32,7 +32,7 @@ const router = useRouter()
 const TRIP_THEME = 'stay-by-the-volta'
 const today = new Date().toISOString().slice(0, 10)
 const words = useBookingWords().value
-/** The first day a stay can start (today by default) and how far ahead, from System → Bookings (#657, #828) */
+/** The first day a stay can start (today by default) and how far ahead, from System → Bookings (#657, #858) */
 const earliest = addDays(today, words.earliestDays ?? 0)
 const earliestWords = earliest === today ? 'today' : earliest === addDays(today, 1) ? 'tomorrow' : formatDate(new Date(`${earliest}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const horizonDays = words.horizonDays

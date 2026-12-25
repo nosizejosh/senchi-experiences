@@ -22,7 +22,7 @@ export interface BookingRules {
   horizonDays: number
   /** Days ahead each product's departures (slots) are made (#34) */
   slotDays: number
-  /** The first day a stay or a day out can start, counted from today: 0 is today (#828, D350). A product's own notice hours still apply */
+  /** The first day a stay or a day out can start, counted from today: 0 is today (#858, D350). A product's own notice hours still apply */
   earliestDays: number
   /** Days ahead an experience page lists its closed dates and changes (#179) */
   listDays: number
@@ -66,7 +66,7 @@ export function aheadWords(days: number): string {
  * (#658), which the terms quote; a host's own is on each ask's deadline.
  * `quoteAboveGuests` is the platform's too (#674): a day's quote says its host's.
  */
-export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, /** The first day people can book from, days from today (#828) */ earliestDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
+export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, /** The first day people can book from, days from today (#858) */ earliestDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
 
 /** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133). A setting /terms starts quoting must be added here */
 const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules, launch: RefundTier[]) => ({

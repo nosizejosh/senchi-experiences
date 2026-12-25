@@ -83,7 +83,7 @@ const isoAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:0
 /** "Which day?": the occasion's own first day (System → Themes, #679) after today, the one after, or the calendar */
 export function whenTiles(today: string, startDay?: number | null, earliestDays = 1): WhenTile[] {
   const day = startDayOf(startDay)
-  // The first day that can be booked is a setting (#828): today by default on the live site; callers pass it
+  // The first day that can be booked is a setting (#858): today by default on the live site; callers pass it
   const first = nextWeekday(isoAfter(today, earliestDays), day)
   return [
     { label: `This ${WEEKDAYS[day]}`, date: first },
