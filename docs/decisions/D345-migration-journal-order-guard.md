@@ -1,0 +1,8 @@
+## 2026-12-25 — D345: The migration guard fails a new journal entry that isn't later than every entry on the base branch
+
+- **Decision (#770; Josh decides, as it changes a guard):** `migration-guard.yml` runs `scripts/migration-journal-guard.mjs` on each pull request. It reads `supabase/migrations/meta/_journal.json` on the pull request's head and on the base branch as it is now, and fails when an entry the pull request adds has a `when` that is not later than the latest `when` on the base. The message names the entry, both times and the fix: merge the base, then set the entry's `when` to a later time (or regenerate the migration). There is no label to bypass it; the fix is one number.
+  - **Checked:** each new entry against the base's latest. Two new entries in one pull request are not compared with each other: `db:generate` makes them in order.
+  - **Not checked:** a pull request that stays green while another merges a later migration into the base afterwards is checked again only on its next push (a stale pull request is Josh's "update branch" click, or a push). `migrate.yml` is unchanged.
+- **Why:** drizzle's migrator applies only migrations whose journal `when` is later than the last one the database ran. Chats reserve numbers and merge in any order, so a migration generated earlier and merged later (0104 after 0106) is never applied to staging or production, and nothing fails: CI migrates an empty database, where every one runs.
+- **Replaces:** nothing. It adds to D29's "migrations only add" and D88's guard; the destructive-statement check and its label are as before.
+- **Decides:** Josh, because it adds a rule that can stop a merge. If it blocks something it shouldn't, the way out is to change the entry's `when`, not to remove the guard.
