@@ -13,6 +13,8 @@ definePageMeta({ layout: 'guest', auth: false })
 interface Family {
   state: 'on' | 'stopped' | 'ended' | 'called_off'
   name: string
+  /** A quiet occasion, such as a funeral: still, with the calm logo (D355) */
+  quiet: boolean
   headline?: string
   updated?: string | null
   live?: boolean
@@ -54,6 +56,7 @@ useSeoMeta({
   description: () => `Follow ${f.value.name}'s day at Senchi.`,
   robots: 'noindex, nofollow'
 })
+useHead(() => ({ htmlAttrs: f.value.quiet ? { 'data-motion': 'still' } : {} }))
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
 </script>
 

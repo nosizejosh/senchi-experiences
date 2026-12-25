@@ -8,7 +8,7 @@
  * site's name does, over a small Booked through mark (#142, D304).
  */
 // The platform's own name (D355), with its tagline beside it when one is set
-const { name: appName, tagline } = useSiteBrand()
+const { short: shortName, tagline } = useSiteBrand()
 const year = new Date().getFullYear()
 const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
@@ -63,7 +63,7 @@ onNuxtReady(() => { toastWanted.value = true })
           <!-- A set box, so the header doesn't move when the logo arrives -->
           <img v-if="brand.logo" :src="brand.logo" :alt="brand.name" referrerpolicy="no-referrer" width="128" height="28" class="h-6 w-32 object-contain object-left sm:h-7">
           <span v-else class="font-heading truncate text-base font-semibold sm:text-lg">{{ brand.name }}</span>
-          <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ appName }}</span>
+          <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ shortName }}</span>
         </NuxtLink>
         <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
         <div class="hidden md:block">
