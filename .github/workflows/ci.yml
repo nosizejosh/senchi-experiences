@@ -42,5 +42,8 @@ jobs:
           NUXT_DATABASE_URL: postgresql://stub:stub@localhost/stub
           NUXT_BETTER_AUTH_SECRET: ci-stub-secret-32-chars-minimum-ok
 
+      - name: No name that doesn't exist, sum on a true/false or call with the wrong arguments (#771, #772)
+        run: node scripts/type-slips.mjs
+
       - name: Test
         run: npm run test:run

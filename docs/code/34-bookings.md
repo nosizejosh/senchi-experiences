@@ -54,6 +54,29 @@ A stay can be part of another (`product.part_of_product_id`). `layers/booking/sh
 - `takeQuotedNights()`: a quote holds nothing, so `takePlaces()` books its stays' nights when it's paid or confirmed on credit, counted even if the night is sold or closed while the quote stands. A quote that ran out and is then paid needs the nights still free, or it's refunded like any late payment.
 - **Tests:** `tests/unit/booking/stay-space.test.ts`, `scripts/room-inventory-check.mjs` (smoke, six bookings at the same moment on six nights).
 
+## Places left on a departure (#734, D332)
+
+`readSlots(db, { ids } | { productIds, from, to }, ignore)` in `layers/booking/server/utils/staySpace.ts` is the only read of a slot's capacity, sold and held places. Submit and a moved booking call it on the rows they have locked. `readDepartures()` calls it by product and date for everyone else and gives the engine `QuoteStop.free`: `planDay()`, `/api/stays` (things to do), `/api/v1/availability` and the product page (`soldOutDays()` in `slots.ts`). A slot not made yet has no row and counts its schedule's places, as booking does when it makes it.
+
+- `holdNeeds()` looks for the guest's `times` among every departure of the day, full ones included, so a departure that sold out is refused, never swapped.
+- A submit whose only trouble is full departures answers the same 409 as losing the race: "Part of your day just filled up", `{ data: { full: [slugs] } }`.
+- **Tests:** `tests/unit/catalogue/departures.test.ts` (the quote and `allocate()` agree on 500 random days), `scripts/booking-check.mjs`.
+
+## Ratings after the trip (#742, D334, D335)
+
+`trip_rating`: one row a booking and product. `layers/booking/shared/utils/ratings.ts` has the rules, pure (`ratingWindow()`, `ratingSummary()`, `wordsStateAfter()`); `layers/booking/server/utils/ratings.ts` the database side.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/bookings/:code/ratings?token=` | the booking's link | Whether the trip can be rated now, its stops and what it gave them |
+| `POST /api/bookings/:code/ratings` | the booking's link | 1 to 5 stars and words for each stop; again replaces them. 409 outside the days, 400 for a stop that wasn't on the trip |
+| `GET /api/host/:slug/ratings` | the host's members | Every rating, words to read first, and each product's average and count |
+| `POST /api/host/:slug/ratings/:id` | owners and admins; `leave_out` and `count` sys-admins with two-step sign-in | `show`, `private` (with a reason), `leave_out`, `count`. `wordsAt` names the words that were read; 409 when they have changed |
+
+- `productRating()` is what `/api/experiences/:slug` answers as `rating`: null under `minRatings`. The page and `experienceLd()` read that one value, so they can't differ (D96).
+- Words go through `scrubContact()` before they are kept. Forgetting a guest, and the monthly clear-out, empty them (`FORGET_WORDS`).
+- **Tests:** `tests/unit/booking/ratings.test.ts`, `scripts/ratings-check.mjs`.
+
 ## Statuses
 
 The TRD's states. At submit a booking is `awaiting_payment` or `requested`; lines are `held` (instant, space kept), `requested` (the partner confirms) or `to_price` (quote path).
@@ -227,7 +250,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 
 - **Raise:** `raiseAttention({ kind, key, bookingCode?, reference?, amountPesewas?, detail })` (`layers/booking/server/utils/attention.ts`) inserts into `money_attention` (`dedupe_key` unique, so the same key does nothing) and queues `money.attention`. It never throws: the money step already happened.
 - **Raised by:** `refundIfOwed()` (`payment_refunded`, key `refund:<payment id>`), `settleCharge()` (`payment_mismatch`, `mismatch:<reference>`), `processPaymentEvent()` (`notice_mismatch:<event id>`), `sweepPaymentEvents()` (`notice_failed:<event id>`), `settleRefund()` on refund.failed (`refund_failed:<Paystack refund id>`, `refund_failed_unclear:…`) and on news that fits no one refund (`notice_mismatch`, `refund_unmatched:…`), `answerLine()` (`partner_declined:<code>` / `partner_timeout:<code>`, `refund_not_started:<payment id>`), `reconcileDay()` (`reconciliation_problem` per finding, `reconcile:<day>:<kind>:<reference>`; `reconciliation_failed`, `reconcile_failed:<day>`).
-- **Tell:** the `money.attention` job (`notifyAttention()`) emails `NUXT_ATTENTION_EMAILS` or the super admins from `NUXT_APP_NOTIFY_EMAIL`, with `attentionMessage()` (`layers/booking/shared/utils/attention.ts`: title, code · reference · amount, what happened, what to do, the link). Without a Resend key: `notified_via = 'none'` with the reason; a refused send throws so the job retries (5 times, backing off). WhatsApp's `needs_attention` joins here with #43.
+- **Tell:** the `money.attention` job (`notifyAttention()`) emails `NUXT_ATTENTION_EMAILS` or the super admins from `NUXT_APP_NOTIFY_EMAIL`, with `attentionMessage()` (`layers/booking/shared/utils/attention.ts`: title, code · reference · amount, what happened, what to do, the link). Without a Resend key: `notified_via = 'none'` with the reason; a refused send throws so the job retries (5 times, backing off). `alertTeam()` sends the same to `NUXT_ATTENTION_PHONES` first, once each (#715).
 - **List:** `GET /api/payments/attention?status=open|all` and `POST /api/payments/attention/:id/resolve`, sys-admin only; System → Payments card 8.
 - `money_attention` is a platform table: RLS on, no policy.
 - **Tests:** `tests/unit/booking/attention.test.ts` (the message); `scripts/attention-check.mjs` (each kind raised by the real flow, once; not sent without email; the list, resolving, signed-out refusals, no guest details).

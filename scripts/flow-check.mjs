@@ -27,6 +27,13 @@ const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
+/** The super-admin's session, signed in once for every check here: more sign-ins than that in a row are refused (#126) */
+let staffSession = null
+const staffCookies = (emails, pw) => staffSession ??= (async () => {
+  const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+  if (!signIn.ok) throw new Error(`the super-admin could not sign in (${signIn.status})`)
+  return signIn.headers.getSetCookie().map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+})()
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
@@ -60,7 +67,10 @@ try {
   const withCalendar = async urls => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes('data-reka-calendar-cell-trigger') ? u : null))).filter(Boolean)
   const pageScripts = scripts.length
   expect((await withCalendar(scripts)).length === 0, `Stays door: none of the ${pageScripts} scripts the page loads holds the calendar's code`)
-  await page.getByRole('button', { name: 'Pick a date' }).click()
+  // The date field is the "Pick a date" chip itself (#824): one tap, nothing else appears
+  const whenRow = page.getByRole('group', { name: 'When' })
+  expect(await whenRow.locator('label.chip-date').textContent() === 'Pick a date' && (await whenRow.locator('label[for="stay-date"], .mt-3 label').count()) === 0, 'Stays door: the fourth chip reads "Pick a date" and there is no separate "Arriving on" field')
+  await page.locator('#stay-date').click()
   await dialog().waitFor({ timeout: 8000 }).catch(() => {})
   expect((await withCalendar(scripts.slice(pageScripts))).length === 1, 'Stays door, laptop: the calendar\'s code arrives with the tap, in one script')
   {
@@ -84,6 +94,22 @@ try {
   await target.click()
   expect(await dialog().count() === 0 && (await page.locator('#stay-date').inputValue()) === wanted && wanted !== before, `Stays door, laptop: choosing a day sets the field (${before} to ${wanted}) and closes the calendar`)
   expect(await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: focus goes back to the date field')
+  {
+    // The chip is now the day picked, pressed, and "Pick a date" is gone; a preset puts it back (#824)
+    const chip = whenRow.locator('label.chip-date')
+    const words = (await chip.innerText()).replace(/\s+/g, ' ').trim()
+    expect(/^Arriving on \w{3} \d{1,2} \w{3}$/.test(words) && (await chip.evaluate(e => e.classList.contains('chip-date-on'))), `Stays door: after choosing, the chip reads "Arriving on <day>" and shows as chosen (reads "${words}")`)
+    expect((await whenRow.getByText('Pick a date').count()) === 0, 'Stays door: "Pick a date" is gone once a day is chosen')
+    await whenRow.getByRole('button', { name: 'This weekend' }).click()
+    expect((await chip.textContent() ?? '').trim() === 'Pick a date' && !(await chip.evaluate(e => e.classList.contains('chip-date-on'))), 'Stays door: a preset tapped again puts "Pick a date" back')
+    await page.locator('#stay-date').click()
+    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+    await page.keyboard.press('Escape')
+    expect((await chip.textContent() ?? '').trim() === 'Pick a date', 'Stays door: cancelling the calendar leaves "Pick a date" alone')
+    await page.locator('#stay-date').click()
+    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+    await free.nth(4).click()
+  }
   await page.locator('#stay-date').click()
   await dialog().waitFor({ timeout: 8000 }).catch(() => {})
   expect(await dialog().count() === 1 && await dialog().locator('[data-selected]').getAttribute('data-value') === wanted, 'Stays door, laptop: tapping the field opens the calendar again, on the chosen day')
@@ -110,7 +136,13 @@ try {
     })
     const ph = await touch.newPage()
     await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
-    await ph.getByRole('button', { name: 'Pick a date' }).tap()
+    {
+      // Three chips on one row on a phone: two presets and Pick a date; Midweek waits for wider screens (#824)
+      const chips = ph.getByRole('group', { name: 'When' }).locator('.chip:visible')
+      const boxes = await chips.evaluateAll(els => els.map(e => ({ text: e.textContent.trim(), top: Math.round(e.getBoundingClientRect().top), right: Math.round(e.getBoundingClientRect().right) })))
+      expect(boxes.length === 3 && boxes.map(b => b.text).join('|') === 'This weekend|Next weekend|Pick a date' && new Set(boxes.map(b => b.top)).size === 1 && Math.max(...boxes.map(b => b.right)) <= 390, `Stays door, phone: three When chips on one row (${JSON.stringify(boxes)})`)
+    }
+    await ph.locator('#stay-date').tap()
     await ph.waitForTimeout(500)
     expect((await ph.evaluate(() => window.__pickers.slice())).includes('stay-date'), 'Stays door, phone: "Pick a date" opens the phone\'s own picker')
     expect(await ph.locator('[role="dialog"][aria-label^="Choose the date"]').count() === 0, 'Stays door, phone: no calendar of ours')
@@ -538,8 +570,7 @@ async function offerCode() {
       ON CONFLICT (code) DO UPDATE SET amounts = excluded.amounts, max_uses = 3, active = true`)
 
     // Signed in as the sys-admin: Book shows before booking opens to guests
-    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
-    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    const cookies = await staffCookies(emails, pw)
     c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
     await c.addCookies(cookies)
     await c.route(/images\.unsplash\.com/, r => r.abort())
@@ -688,8 +719,7 @@ async function aiReferral() {
     expect(once === before + 1 && after === once, `the visit counts once a tab, not again on a reload or the next page (${before} → ${once} → ${after})`)
 
     // A sys-admin sees it on System → AI and agents
-    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
-    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    const cookies = await staffCookies(emails, pw)
     await c.addCookies(cookies)
     await p.goto(`${base}/admin/82brands/system/ai-traffic`, { waitUntil: 'networkidle' })
     await p.getByText('Visits from assistants').waitFor({ timeout: 10000 }).catch(() => {})
@@ -703,6 +733,76 @@ async function aiReferral() {
 }
 try {
   await aiReferral()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
+/**
+ * A departure that sells out (#734, D332): the plan and the product's page say
+ * so before anyone tries to book, and a plan that was open while the last
+ * places went says so once the refused booking is closed. The gorge walk goes
+ * once a day at the weekend; its places are taken straight in the database.
+ */
+async function soldOut() {
+  const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !emails || !pw || process.env.NODE_ENV === 'production') {
+    if (process.env.CI) expect(false, 'the sold-out check has the database and the super-admin\'s sign-in')
+    else console.log('skip the sold-out check: needs the database and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const WALK = 'test-gorge-walk'
+  const [walk] = (await db.query('SELECT p.id, p.organization_id, r.start_times, r.capacity_per_slot AS n FROM product p JOIN schedule_rule r ON r.product_id = p.id WHERE p.slug = $1', [WALK])).rows
+  // Two weekend days seven weeks out or more that nobody has booked
+  const free = (await db.query('SELECT d::date::text AS d FROM generate_series(current_date + 49, current_date + 100, \'1 day\') d WHERE extract(dow FROM d) IN (0, 6) AND NOT EXISTS (SELECT 1 FROM slot s WHERE s.product_id = $1 AND s.on_date = d::date AND (s.closed OR s.booked > 0 OR EXISTS (SELECT 1 FROM hold h WHERE h.slot_id = s.id AND h.status IN (\'active\', \'converted\')))) ORDER BY 1 LIMIT 2', [walk.id])).rows.map(r => r.d)
+  const [before, during] = free
+  if (!during) throw new Error(`the sold-out check needs two free weekend days of ${WALK}, found ${free.length}`)
+  const fill = d => db.query('INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5) ON CONFLICT (product_id, on_date, start_time) DO UPDATE SET booked = excluded.capacity', [walk.organization_id, walk.id, d, walk.start_times[0], walk.n])
+  const words = d => `Sold out on ${new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '')}. I can't book it that day.`
+  const c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+  try {
+    await c.addCookies(await staffCookies(emails, pw))
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await c.newPage()
+    const day = async () => (await p.locator('.sky-wrap').innerText()).replace(/\s+/g, ' ')
+    const plan = d => p.goto(`${base}/plan/lake-day-out?with=${WALK}&date=${d}&guests=2`, { waitUntil: 'networkidle' })
+    const says = d => p.getByText(words(d)).first().waitFor({ timeout: 8000 }).then(() => true, () => false)
+
+    await fill(before)
+    await plan(before)
+    expect(await says(before) && await p.getByRole('button', { name: /^(Book|Ask to book)$/ }).count() === 0, `Planner: a day whose only departure is full says "${words(before)}" and offers no Book`)
+
+    await plan(during)
+    expect(!(await day()).includes('Sold out'), 'Planner: with places left it says nothing about selling out')
+    await p.getByRole('button', { name: /^(Book|Ask to book)$/ }).click()
+    const sheet = p.getByRole('dialog')
+    await sheet.getByLabel('Your name').fill('Flow Check')
+    await sheet.locator('input[type=email]').fill('flow-soldout@example.com')
+    await sheet.locator('input[type=checkbox]').first().check()
+    await fill(during)
+    await sheet.getByRole('button', { name: /^(Hold my places|Ask|Send)/ }).click()
+    const refused = await sheet.getByText('Part of your day just filled up or closed on that date.').waitFor({ timeout: 8000 }).then(() => true, () => false)
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    expect(refused && await says(during), `Planner: filled while booking, it is refused, and the plan then says "${words(during)}"`)
+
+    await p.goto(`${base}/experiences/${WALK}`, { waitUntil: 'networkidle' })
+    const when = await p.locator('section[aria-labelledby=when-h]').innerText()
+    const short = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
+    expect(when.includes('Sold out:') && [before, during].every(d => when.includes(short(d))), `The product page lists the sold-out days (${when.match(/Sold out:.*/)?.[0]})`)
+  }
+  finally {
+    await db.query('DELETE FROM booking WHERE contact_email = \'flow-soldout@example.com\'')
+    await db.query('UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = ANY($2::date[])', [walk.id, free])
+    await c.close()
+    await db.end()
+  }
+}
+try {
+  await soldOut()
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])

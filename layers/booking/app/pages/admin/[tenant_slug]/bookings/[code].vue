@@ -138,7 +138,7 @@ const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
 const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
-const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
+const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
 const when = (t: string | null) => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : ''

@@ -40,6 +40,7 @@ const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'me
 const BASIS_WORDS: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
 const MODE_WORDS: Record<string, string> = { instant: 'confirmed at once', on_request: 'the partner confirms within hours', quote: 'priced by the host for the group', mixed: 'confirmed at once, or on request when busy' }
 const AVAILABILITY_WORDS: Record<string, string> = { open: 'open', on_request: 'on request (the partner confirms)', closed: 'closed that day', full: 'full that day', too_short: 'needs more nights' }
+const SOLD_OUT = 'sold out that day'
 
 const short = (s: unknown, n = 240) => (typeof s === 'string' ? (s.length > n ? `${s.slice(0, n - 1)}…` : s) : null)
 
@@ -71,8 +72,9 @@ export function quoteForModel(d: PlannedDay) {
       ...(l.day ? { day: l.day, date: l.date } : {}),
       for: l.unitLabel,
       price: cedisText(l.amountPesewas) ?? 'to confirm',
-      availability: AVAILABILITY_WORDS[l.availability] ?? l.availability,
+      availability: l.soldOut ? SOLD_OUT : AVAILABILITY_WORDS[l.availability] ?? l.availability,
       ...(l.startTimes.length ? { startTimes: l.startTimes } : {}),
+      ...(l.fullTimes && l.availability !== 'full' ? { timesWithoutRoom: l.fullTimes } : {}),
       ...(l.note ? { note: l.note } : {})
     })),
     total: cedisText(q.totalPesewas) ?? `${cedisText(q.pricedTotalPesewas) ?? 'GH₵0'} so far, some prices to confirm`,
@@ -167,7 +169,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         // Never more days than System → Concierge allows, whatever the model asked (#665)
         const days = availabilityDaysFor(args.days, ctx.availabilityDays)
         const a = await v1Availability({ product: args.product, date: args.date, days, guests: args.guests, nights: args.nights })
-        return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
+        return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: d.soldOut ? SOLD_OUT : AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), ...(d.fullTimes && d.availability !== 'full' ? { timesWithoutRoom: d.fullTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
       }
       case 'price_plan': {
         const d = await priced(ctx.channel === 'whatsapp' ? String(args.occasion ?? '') : ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })

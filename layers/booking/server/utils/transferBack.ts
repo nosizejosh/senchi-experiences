@@ -1,7 +1,8 @@
 import { and, eq } from 'drizzle-orm'
-import { moneyAttention } from '~~/server/database/schema'
+import { booking, moneyAttention } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { raiseAttention } from './attention'
+import { receivedFor, transfersPesewas } from './transfers'
 
 const key = (code: string) => `transfer_back:${code}`
 
@@ -19,4 +20,32 @@ export async function raiseTransferBack(code: string, amountPesewas: number) {
 /** It has all gone back: nothing to do any more */
 export async function clearTransferBack(code: string) {
   await getAdminDB().update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, key(code)), eq(moneyAttention.status, 'open')))
+}
+
+const overKey = (code: string) => `in_stay_credit_over:${code}`
+
+/** What a company has paid by bank above what its stay on credit now costs, while the booking stands: what is in, less the total, up to what came by bank (#723, D336) */
+export async function overPaid(b: Pick<typeof booking.$inferSelect, 'id' | 'onCreditAt' | 'status' | 'totalPesewas'>): Promise<number> {
+  if (!b.onCreditAt || b.totalPesewas == null || !['confirmed', 'balance_due', 'paid', 'completed'].includes(b.status)) return 0
+  const db = getAdminDB()
+  return Math.max(0, Math.min(await transfersPesewas(db, b.id), await receivedFor(db, b.id) - b.totalPesewas))
+}
+
+/**
+ * Keeps one alert a booking in step with that (#723, D336), after an order
+ * joins the bill or comes off it, and once it is paid back: raised, its
+ * amount changed, or cleared, so nobody pays back money a later order used.
+ */
+export async function settleStayOver(code: string) {
+  const db = getAdminDB()
+  const [b] = await db.select().from(booking).where(eq(booking.code, code)).limit(1)
+  const over = b ? await overPaid(b) : 0
+  const [had] = await db.select({ id: moneyAttention.id, status: moneyAttention.status, amount: moneyAttention.amountPesewas }).from(moneyAttention).where(eq(moneyAttention.dedupeKey, overKey(code))).limit(1)
+  if (had?.status === 'open' && had.amount === over) return
+  if (!over) {
+    if (had?.status === 'open') await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(eq(moneyAttention.id, had.id))
+    return
+  }
+  if (had) await db.delete(moneyAttention).where(eq(moneyAttention.id, had.id))
+  await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'Something the guest had ordered came off this stay after the company had paid its bill. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
 }

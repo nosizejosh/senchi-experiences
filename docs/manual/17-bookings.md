@@ -30,7 +30,7 @@ In the 82Brands organisation, Home has the same dates, period, cards, chart and 
 
 - **Bookings** and **Money collected:** as on a host's Home, across all hosts.
 - **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
-- **Payouts due:** what partners are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
+- **Payouts due:** what partners and hosts are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
 - **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
 - **The chart:** money collected and our margin per day, week or month.
 - **Latest bookings, all hosts:** the newest ten made in those dates: code, host, day, status and amount. No guest names or contact details. Tap a code to open the booking in its host, or the host's name to open its Home.
@@ -188,10 +188,13 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 | …until | 20:00 | 16:00 to 23:00 |
 | Time to answer an ask made in the day | 4 hours | 1 to 12 hours |
 | Otherwise, answered by this hour the next morning | 10:00 | 07:00 to 14:00 |
+| Days and start times are changed by (#745) | The partner, and the host is told | The partner; or the host, and partners ask |
 
 **Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once.
 
 **Partner answers:** an ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**. One partner can have [its own time to answer](09-catalogue.md#time-to-answer) in place of yours.
+
+**Partners' days and times:** by default a partner changes the days and start times of what it supplies, live at once, and you're emailed ([34 Days and times](34-your-experiences.md#days-and-times)). Choose **The host; partners ask** to keep that to yourself. Partners can close a date either way.
 
 ### Channel calendars
 

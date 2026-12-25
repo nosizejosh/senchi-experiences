@@ -58,6 +58,34 @@ async function decide() {
     busy.value = false
   }
 }
+
+// They asked us to remove what we hold (#729): a one-way door, so their web address is typed
+const removing = ref<Row | null>(null)
+const typed = ref('')
+function startRemove(row: Row) {
+  typed.value = ''
+  problem.value = ''
+  removing.value = row
+}
+async function remove() {
+  const row = removing.value!
+  busy.value = true
+  problem.value = ''
+  try {
+    const r = await $fetch<{ files: number, accounts: number, kept: string[] }>(`/api/admin/organizations/${row.id}/remove-application`, { method: 'POST', body: { confirmSlug: typed.value.trim() } })
+    toast.add({ title: 'Their details are removed', description: [`${r.files} ${r.files === 1 ? 'file' : 'files'}`, `${r.accounts} ${r.accounts === 1 ? 'account' : 'accounts'}`].join(' and ') + ' deleted.' + (r.kept.length ? ` ${r.kept.length} kept: ${r.kept.join(', ')}.` : ''), color: 'success' })
+    removing.value = null
+    await refresh()
+    emit('decided')
+  }
+  catch (caught) {
+    const e = asApiError(caught)
+    problem.value = e?.data?.message ?? e?.data?.statusMessage ?? e?.message ?? 'Could not remove them. Try again.'
+  }
+  finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -108,10 +136,11 @@ async function decide() {
       <UButton :label="showOthers ? 'Hide the rest' : `Show ${others.length} not waiting for you`" size="sm" color="neutral" variant="ghost" @click="showOthers = !showOthers" />
       <ul v-if="showOthers" class="mt-2 divide-y divide-default text-sm">
         <li v-for="a in others" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
-          <span>{{ a.name }} <span class="text-xs text-muted">signed up {{ day(a.signedUpAt) }}</span></span>
-          <span class="flex items-center gap-2">
+          <span>{{ a.name }} <span class="font-mono text-xs text-muted">/{{ a.slug }}</span> <span class="text-xs text-muted">signed up {{ day(a.signedUpAt) }}</span></span>
+          <span class="flex flex-wrap items-center gap-2">
             <UBadge :color="APPLICATION_WORDS[a.status].color" variant="subtle" :label="APPLICATION_WORDS[a.status].label" />
             <UButton v-if="a.status === 'declined'" label="Open it again" size="xs" color="neutral" variant="outline" @click="start(a, 'changes')" />
+            <UButton label="Remove their details" :aria-label="`Remove ${a.name}'s details`" size="xs" color="error" variant="ghost" @click="startRemove(a)" />
           </span>
         </li>
       </ul>
@@ -122,7 +151,7 @@ async function decide() {
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
             <p class="text-sm">
-              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money, and the payout list doesn\'t pay a host for its own stays and experiences yet: agree how you\'ll pay them before you approve.' }}
+              {{ isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
             </p>
             <template v-if="isCreator">
               <UFormField label="The host they'll work with" name="host">
@@ -146,6 +175,31 @@ async function decide() {
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not yet" color="neutral" variant="ghost" @click="deciding = null" />
           <UButton :label="deciding ? reopening ? 'Open it again' : BUTTON[deciding.action] : ''" :color="deciding?.action === 'decline' ? 'error' : 'primary'" :disabled="!ready" :loading="busy" @click="decide" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal :open="!!removing" title="Remove their details?" :description="removing?.name" @update:open="v => { if (!v) removing = null }">
+      <template #body>
+        <div class="flex flex-col gap-4 text-sm">
+          <p>
+            Only when they ask us to. This deletes their application, their files, the business and each account that belongs to nothing else. It can't be undone.
+          </p>
+          <p class="text-muted">
+            The audit log keeps that it was done, by number, without their name. Emails about them stay in our mailbox: delete those by hand.
+          </p>
+          <UFormField :label="`Type ${removing?.slug} to confirm`" name="confirm-address">
+            <UInput v-model="typed" autocomplete="off" autocapitalize="none" spellcheck="false" class="w-full" />
+          </UFormField>
+          <p v-if="problem" class="text-error" role="alert">
+            {{ problem }}
+          </p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Keep them" color="neutral" variant="ghost" @click="removing = null" />
+          <UButton label="Remove for good" color="error" :disabled="typed.trim().toLowerCase() !== removing?.slug" :loading="busy" @click="remove" />
         </div>
       </template>
     </UModal>

@@ -12,7 +12,7 @@
  * - Two rules can't cover the same weekday on overlapping dates (#178); if
  *   seasonal rules ever meet, the larger capacity wins, as in the quote engine.
  */
-import { addDaysIso, weekday } from './quote'
+import { addDaysIso, departureKey, fewest, placesByTime, weekday, type QuoteStop } from './quote'
 
 export interface SlotRule {
   daysOfWeek: number[]
@@ -43,20 +43,34 @@ export function slotsFor(rules: SlotRule[], exceptions: SlotException[], from: s
     const inForce = rules.filter(r => r.daysOfWeek.includes(day) && r.validFrom <= date && (!r.validTo || r.validTo >= date))
     if (!inForce.length) continue
     const ex = exceptions.find(e => e.onDate === date)
-    const byTime = new Map<string, number>()
-    for (const r of inForce) {
-      for (const t of r.startTimes.length ? r.startTimes : ['']) byTime.set(t, Math.max(byTime.get(t) ?? 0, r.capacityPerSlot))
-    }
-    for (const [startTime, places] of [...byTime.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      out.push({
-        onDate: date,
-        startTime,
-        capacity: ex && !ex.closed && ex.capacity != null ? ex.capacity : places,
-        closed: !!ex?.closed
-      })
-    }
+    // A closed day keeps its rules' places
+    for (const [startTime, capacity] of placesByTime(inForce, ex?.closed ? null : ex?.capacity)) out.push({ onDate: date, startTime, capacity, closed: !!ex?.closed })
   }
   return out
+}
+
+/** A date with departures nobody can book any more; `times` null when that's all of them */
+export interface SoldOutDay {
+  date: string
+  times: string[] | null
+}
+
+/**
+ * The sold-out departures from `from` for `days` days (#734), for a product's
+ * page: those with fewer places left than its smallest booking takes. `free`
+ * is `readDepartures()`'s, the slots booking reads. Closed days aren't sold
+ * out: the page lists them on their own.
+ */
+export function soldOutDays(stop: Pick<QuoteStop, 'priceBasis' | 'minGuests'>, rules: SlotRule[], exceptions: SlotException[], free: Record<string, number>, from: string, days: number): SoldOutDay[] {
+  const out = new Map<string, { gone: string[], all: number }>()
+  for (const s of slotsFor(rules, exceptions, from, days)) {
+    if (s.closed) continue
+    const day = out.get(s.onDate) ?? { gone: [], all: 0 }
+    day.all++
+    if ((free[departureKey(s.onDate, s.startTime)] ?? s.capacity) < fewest(stop)) day.gone.push(s.startTime)
+    out.set(s.onDate, day)
+  }
+  return [...out].filter(([, d]) => d.gone.length).map(([date, d]) => ({ date, times: d.gone.length === d.all ? null : d.gone }))
 }
 
 /** The slot rows already there, as the sync compares them */

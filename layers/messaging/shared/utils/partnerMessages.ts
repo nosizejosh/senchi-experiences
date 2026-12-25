@@ -44,7 +44,25 @@ export function readTap(payload: string | null | undefined): PartnerTap | null {
   return m[3] ? null : { kind, lineId: m[2]! }
 }
 
+/** A Yes or No to a weather move or change (#715): the stop and when it was asked, so an old message never answers a new ask; or the change and which partner was asked, since two can share a number */
+export type WeatherTap = { answer: 'yes' | 'no' } & ({ kind: 'move', lineId: string, askedAt: number } | { kind: 'change', changeId: string, partnerId: string })
+export const weatherPayload = (t: WeatherTap) => t.kind === 'move' ? `move:${t.answer}:${t.lineId}:${t.askedAt}` : `change:${t.answer}:${t.changeId}:${t.partnerId}`
+export function readWeatherTap(payload: string | null | undefined): WeatherTap | null {
+  const m = new RegExp(`^(?:move:(yes|no):(${UUID}):(\\d{9,11})|change:(yes|no):(${UUID}):(${UUID}))$`).exec(payload ?? '')
+  if (!m) return null
+  return m[1] ? { kind: 'move', answer: m[1] as 'yes' | 'no', lineId: m[2]!, askedAt: Number(m[3]) } : { kind: 'change', answer: m[4] as 'yes' | 'no', changeId: m[5]!, partnerId: m[6]! }
+}
+
 /* ---- what goes out ---- */
+
+const surpriseToo = (words: string, surprise: boolean) => surprise ? `${words} ${SURPRISE_PARTNER_NOTE}` : words
+const yesNo = (t: (answer: 'yes' | 'no') => WeatherTap) => [weatherPayload(t('yes')), weatherPayload(t('no'))]
+
+export const moveTemplate = (a: { lineId: string, askedAt: number, label: string, day: string, from: string, to: string, code: string, surprise: boolean, slug: string }): WhatsAppTemplate =>
+  template('partner_move', [a.label, a.day, a.from, a.to, surpriseToo('The guests and your pay stay the same.', a.surprise), a.code], { link: `${a.slug}/partner`, replies: yesNo(answer => ({ kind: 'move', answer, lineId: a.lineId, askedAt: a.askedAt })) })
+
+export const changeTemplate = (a: { changeId: string, partnerId: string, what: string, code: string, surprise: boolean, slug: string }): WhatsAppTemplate =>
+  template('partner_change', [a.what, surpriseToo('Please answer before the day.', a.surprise), a.code], { link: `${a.slug}/partner`, replies: yesNo(answer => ({ kind: 'change', answer, changeId: a.changeId, partnerId: a.partnerId })) })
 
 export const askTemplate = (s: PartnerStopWords, dueAt: Date | string, now: Date): WhatsAppTemplate =>
   template('partner_ask', [s.label, when(s), unitsText(s.units, s.unitLabel), paid(s), answerBy(dueAt, now), s.code], { link: link(s), replies: [tapPayload({ kind: 'yes', lineId: s.lineId }), tapPayload({ kind: 'no', lineId: s.lineId })] })
@@ -92,6 +110,20 @@ export const askStillOpen = (s: PartnerStopWords, dueAt: Date | string | null, n
   text: `Nothing changed. ${s.label} on ${when(s)} (${s.code}) is still waiting for you${dueAt ? `: please answer by ${answerBy(dueAt, now)}, Ghana time` : ''}.`,
   buttons: [{ id: tapPayload({ kind: 'yes', lineId: s.lineId }), title: 'Yes' }, { id: tapPayload({ kind: 'no', lineId: s.lineId }), title: 'No' }]
 })
+
+/** After a Yes or No to a move for the weather */
+export const movedWords = (answer: 'yes' | 'no', a: { label: string, day: string, from: string, to: string, code: string }) => text(answer === 'yes'
+  ? `Thank you. ${a.label} on ${a.day} is now at ${a.to}, booking ${a.code}. I'm telling the guest.`
+  : `Thank you for telling us. ${a.label} on ${a.day} stays at ${a.from}, booking ${a.code}. I'm telling the guest.`)
+
+/** After a Yes or No to a change for the weather: what happens next depends on the others and on the guest */
+export const changedWords = (answer: 'yes' | 'no', status: 'asked' | 'held' | 'applied' | 'ended' | 'declined', code: string) => text(answer === 'no'
+  ? `Thank you for telling us. Everything on booking ${code} stays as it was, and I'm telling the guest.`
+  : status === 'applied'
+    ? `Thank you. The change to booking ${code} is made: your bookings page has it.`
+    : status === 'ended'
+      ? `Thank you. Some of the places went meanwhile, so booking ${code} stays as it was.`
+      : `Thank you, that's noted for booking ${code}. It isn't final yet: ${status === 'held' ? 'the guest has something to pay first' : 'I\'m waiting for the others'}. We'll write when it is.`)
 
 /** An answer that can't be taken (already answered, too late, not paid), in the site's own words */
 export const cantAnswer = (why: string, url: string) => text(`${why} Your bookings: ${url}`)

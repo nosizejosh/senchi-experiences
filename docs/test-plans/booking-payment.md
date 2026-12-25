@@ -1020,15 +1020,15 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 
 **Expected:** the one made before gets half back; the one made after a quarter.
 
-### U5. A new fee reaches a product's price when it's saved · 5 min · sysadmin
+### U5. A new fee reaches a product's price when it's worked out again · 5 min · sysadmin
 **Steps:**
 1. Set **Paystack's fee** to 300 and **the largest payout** to GH₵500 (50000 pesewas); save; wait 15 seconds.
-2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it.
+2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it. Then tick **Work the guest price out again**, say why, and save again (two-step sign-in on).
 3. Open **Payouts** with a payout over GH₵500.
 
-**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next saved…". 2: the line reads "Paystack fee 3%"; the preview and, once saved, the guest price are GH₵356 (GH₵352 at 1.95%); a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
+**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next changed or worked out again on its page…". 2: the line reads "Paystack fee 3%" and the preview GH₵356. The first save leaves guests paying GH₵352; the second makes it GH₵356; a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
 
 ### U6. Put the defaults back · 2 min · sysadmin
-**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; save the product in U5 again.
+**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; then on U5's product tick **Work the guest price out again**, say why, and save.
 
 **Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.
