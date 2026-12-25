@@ -40,3 +40,10 @@ describe('rangeOffer', () => {
     expect(rangeOffer([flat], { date: '2027-03-26', nights: 1 }, 2)).toMatchObject({ free: false, why: 'too_short', minNights: 2 })
   })
 })
+
+describe('nothing on sale', () => {
+  it('is an answer, not a price still to come', () => {
+    expect(rangeOffer([], { date: '2027-03-05', nights: 2 }, 2)).toEqual({ date: '2027-03-05', nights: 2, pricePesewas: null, free: false, why: 'closed' })
+    expect(nightOffers([], { from: '2027-03-05', to: '2027-03-05', guests: 2 })).toEqual([{ date: '2027-03-05', free: false, pricePesewas: null, why: 'closed', minNights: 1 }])
+  })
+})
