@@ -173,11 +173,14 @@ export class RefundUnclear extends Error {
  * taken it; any other error means nothing went out (Paystack said no with a
  * 4xx or `status: false`, or the request was never made).
  * @param amountPesewas Partial refund amount in pesewas; omit for a full refund.
+ * @param reference Our own reference for it (#777, D341), so its notice can name it: 8 to 64 letters, digits, - and _,
+ * never used twice. Paystack refuses one it has seen (409), and then that refund exists: no clear answer to this one.
  */
 export async function createRefund(
   transactionId: number,
   secretKey: string,
-  amountPesewas?: number
+  amountPesewas?: number,
+  reference?: string
 ): Promise<CreateRefundResult> {
   if (amountPesewas !== undefined && (!Number.isInteger(amountPesewas) || amountPesewas <= 0)) {
     throw new Error('amountPesewas must be a positive integer')
@@ -185,6 +188,7 @@ export async function createRefund(
 
   const body: Record<string, unknown> = { transaction: transactionId }
   if (amountPesewas !== undefined) body.amount = amountPesewas
+  if (reference) body.reference = reference
 
   // A live key outside production is refused here, before anything is sent (D132)
   const url = `${paystackBase(secretKey)}/refund`
@@ -207,9 +211,9 @@ export async function createRefund(
     retry: 0,
     timeout: 30_000
   }).catch((err: { statusCode?: number, response?: { status?: number } }) => {
-    // Only a 4xx is a no; a 408 is a timeout, not an answer
+    // Only a 4xx is a no; a 408 is a timeout, not an answer, and a 409 says a refund with this reference is there already
     const status = err?.statusCode ?? err?.response?.status
-    if (status && status >= 400 && status < 500 && status !== 408) throw err
+    if (status && status >= 400 && status < 500 && status !== 408 && !(status === 409 && reference)) throw err
     throw new RefundUnclear({ cause: err })
   })
 

@@ -24,6 +24,16 @@ describe('what Paystack said to a refund (#752, D318)', () => {
     for (const s of [408, 500, 502, 503, 504, 520]) expect(await said(answered(s)), String(s)).toBe('unclear')
   })
 
+  it('goes with our own reference, and one Paystack has already is there, not refused (#777)', async () => {
+    vi.mocked($fetch).mockResolvedValue({ status: true, data: { id: 1, transaction: 1, amount: 100, currency: 'GHS', status: 'pending' } })
+    await createRefund(1, SECRET, 100, 'ours-0001')
+    expect(vi.mocked($fetch).mock.calls[0]![1]!.body).toEqual({ transaction: 1, amount: 100, reference: 'ours-0001' })
+    vi.mocked($fetch).mockRejectedValue(answered(409))
+    await expect(createRefund(1, SECRET, 100, 'ours-0001')).rejects.toBeInstanceOf(RefundUnclear)
+    // Without one of ours, a 409 is Paystack's no as before
+    expect(await said(answered(409))).toBe('no')
+  })
+
   it('an answer that can\'t be read is no clear answer; status false is a no', async () => {
     for (const body of ['<html>', '', null, {}, { status: true, message: 'queued' }, { status: true, data: {} }]) {
       vi.mocked($fetch).mockResolvedValue(body)
@@ -80,6 +90,12 @@ describe('the message about it', () => {
       expect(m.text).toContain('Look for the refund in Paystack')
       expect(m.text).not.toContain('card 3')
     }
+  })
+
+  it('news that could be about either of two says to look, never to send (#777)', () => {
+    const m = say('notice_mismatch', 'refund_unmatched:1:processed')
+    expect(m.subject).toContain('could be about more than one')
+    expect(m.text).toContain('Don\'t send it again from the site')
   })
 
   it('a refund Paystack refused still says to refund it', () => {

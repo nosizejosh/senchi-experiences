@@ -97,7 +97,8 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   try {
     if (!secretKey) throw new BookingError(500, 'Paystack is not configured')
     // A full refund is sent without an amount, as Paystack prefers; a partial one names it
-    res = await createRefund(prepared.transactionId!, secretKey, prepared.full ? undefined : prepared.amount)
+    // Its own id goes with it as the reference, so Paystack's notice can name it (#777, D341)
+    res = await createRefund(prepared.transactionId!, secretKey, prepared.full ? undefined : prepared.amount, prepared.refundId)
   }
   catch (err) {
     if (err instanceof RefundUnclear) throw await leaveUnclear(prepared, opts, err.cause ?? err)

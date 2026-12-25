@@ -45,8 +45,15 @@ const UNCLEAR_WORDS = {
   next: 'Look for the refund in Paystack, by the payment\'s reference. If it\'s there, nothing more goes out. If it isn\'t, refund it in Paystack, not from the site.'
 }
 
+/** Paystack's news of a refund that could be about more than one of ours (#777, D341): raised as `notice_mismatch`, known by its key */
+const UNMATCHED = /^refund_unmatched:/
+const UNMATCHED_WORDS = {
+  title: 'Paystack\'s news of a refund could be about more than one',
+  next: 'Look for this payment\'s refunds in Paystack and see how each one stands. Don\'t send it again from the site.'
+}
+
 export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : null
+  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : null
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {

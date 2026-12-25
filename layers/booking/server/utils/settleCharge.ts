@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { lockFounding } from './founding'
 import { lockSlotsAndKin, placesFit, takeQuotedNights } from './staySpace'
 import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
-import type { BookingStatus } from '~~/server/database/schema'
+import type { BookingStatus, PaymentEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
@@ -12,6 +12,7 @@ import { bookingMoney, tripMoney, ownedPayments } from '../../shared/utils/payme
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
+import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNotice'
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
@@ -82,7 +83,7 @@ async function processOnce(eventId: string): Promise<string> {
     }
   }
   else if (e.eventType === 'refund.processed' || e.eventType === 'refund.failed') {
-    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed', e.reference)
+    note = await settleRefund({ data: e.data, reference: e.reference, amountPesewas: e.amountPesewas }, e.eventType === 'refund.processed' ? 'processed' : 'failed')
     if (note === 'not ours') state = 'ignored'
   }
   else {
@@ -382,24 +383,57 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
 }
 
-/** Records Paystack's answer on a refund we asked for (the work is `settleRefundRow()`); a gift card's buyer refund too (#62).
- * One that failed with an id we don't know, on a payment whose refund got no
- * clear answer, is probably that refund: raised, and the row left pending,
- * since it could be another one (#752, D318; #778 tells them apart) */
-export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed', reference: string | null = null): Promise<string> {
-  if (!Number.isFinite(paystackRefundId)) return 'not ours'
-  const [r] = await getAdminDB().select({ id: paymentRefund.id }).from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
-  if (!r) {
-    const note = await settleBuyerRefund(paystackRefundId, status)
-    if (note !== 'not ours' || status !== 'failed' || !reference) return note
-    const [lost] = await getAdminDB().select({ amountPesewas: paymentRefund.amountPesewas, code: booking.code }).from(paymentRefund)
-      .innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).innerJoin(booking, eq(booking.id, paymentRefund.bookingId))
-      .where(and(eq(payment.reference, reference), eq(paymentRefund.status, 'pending'), isNull(paymentRefund.paystackRefundId))).limit(1)
-    if (!lost) return note
-    await raiseAttention({ kind: 'refund_failed', key: `refund_failed_unclear:${paystackRefundId}`, bookingCode: lost.code, reference, amountPesewas: lost.amountPesewas, detail: `Paystack says a refund on this payment failed, and an earlier one got no clear answer, so it is probably that one: the guest may not have this money. The booking still counts it as on its way.` })
-    return 'a refund with no clear answer may have failed; raised'
+/**
+ * A refund notice (#37, #777, D341): finds the refund it is about and settles
+ * it. By Paystack's id; by our own reference, which `sendRefund()` puts on
+ * each refund; or, since the documented notice has no id and may have no
+ * reference, by its payment and amount (`matchRefund()`). What isn't sure is
+ * raised for a person and changes nothing. A gift card sent back to its
+ * buyer is found the same ways (`settleBuyerRefund()`).
+ */
+export async function settleRefund(notice: { data: PaymentEventData, reference: string | null, amountPesewas: number | null }, status: 'processed' | 'failed'): Promise<string> {
+  const db = getAdminDB()
+  const paystackRefundId = Number(notice.data.id) || null
+  // Said in the note, so System → Payments, card 5, shows what Paystack really sends
+  const noId = paystackRefundId ? '' : '; the notice had no id'
+  if (paystackRefundId) {
+    const [r] = await db.select({ id: paymentRefund.id }).from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
+    if (r) return `${await settleRefundRow(r.id, status, { paystackRefundId })} (by Paystack's id)`
   }
-  return settleRefundRow(r.id, status, { paystackRefundId })
+  const ours = [notice.data.refundReference, notice.data.reference].find(isOwnRefundReference) ?? null
+  if (ours) {
+    const [r] = await db.select({ id: paymentRefund.id, paystackRefundId: paymentRefund.paystackRefundId }).from(paymentRefund).where(eq(paymentRefund.id, ours)).limit(1)
+    if (r) return `${await settleRefundRow(r.id, status, { paystackRefundId: r.paystackRefundId ?? undefined })} (by our own reference${noId})`
+  }
+  const card = await settleBuyerRefund({ paystackRefundId, ours, reference: notice.reference, amountPesewas: notice.amountPesewas }, status)
+  if (card !== 'not ours' || !notice.reference) return card
+
+  // Two notices at once can pick the same refund: the second looks again once the first has settled it
+  for (let i = 0; i < 5; i++) {
+    const rows = await db.select({ id: paymentRefund.id, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, paystackRefundId: paymentRefund.paystackRefundId, code: booking.code }).from(paymentRefund)
+      .innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).innerJoin(booking, eq(booking.id, paymentRefund.bookingId))
+      .where(eq(payment.reference, notice.reference)).orderBy(paymentRefund.createdAt, paymentRefund.id)
+    const m = matchRefund({ status, paystackRefundId, amountPesewas: notice.amountPesewas }, rows)
+    if (m.kind === 'none') return 'not ours'
+    if (m.kind === 'done') return 'already settled'
+    const row = rows.find(r => r.id === m.refundId)!
+    if (m.kind === 'settle') {
+      const note = await settleRefundRow(row.id, status, { paystackRefundId: row.paystackRefundId ?? undefined, onlyPending: true })
+      if (note !== 'already settled') return `${note} (by its payment and amount${noId})`
+      continue
+    }
+    const said = `Paystack says a refund on this payment ${status === 'failed' ? 'failed' : 'was paid back'}`
+    const about = { bookingCode: row.code, reference: notice.reference, amountPesewas: row.amountPesewas }
+    if (m.why === 'unanswered') {
+      await raiseAttention({ kind: 'refund_failed', key: `refund_failed_unclear:${paystackRefundId ?? row.id}`, ...about, detail: `${said}, and an earlier one got no clear answer, so it is probably that one: the guest may not have this money. The booking still counts it as on its way.` })
+      return 'a refund with no clear answer may have failed; raised'
+    }
+    await raiseAttention({ kind: 'notice_mismatch', key: `refund_unmatched:${row.id}:${status}`, ...about, detail: m.why === 'repeat'
+      ? `${said}, but not which one: one of the same amount already is, so this is either that news again or the one still on its way. Look for both in Paystack. The booking still counts this one as on its way.`
+      : `${said}, for ${notice.amountPesewas == null ? 'an amount that can\'t be read' : `${(notice.amountPesewas / 100).toFixed(2)} cedis`}, but the one on its way is for ${(row.amountPesewas / 100).toFixed(2)}. Look for it in Paystack. The booking still counts it as on its way.` })
+    return `a refund on this payment can't be told apart (${m.why}); raised`
+  }
+  throw new Error('A refund kept changing while its notice was read')
 }
 
 /** Whether a code has a use left for this booking, counted under a lock on the code's row (#275, D100) */

@@ -51,6 +51,7 @@ export const paymentEvent = pgTable('payment_event', {
 
 /** The fields of a notice the job needs; nothing personal */
 export interface PaymentEventData {
+  /** Empty when the notice had none, as Paystack's documented refund notice (#777) */
   id: number | string
   reference?: string | null
   amount?: number | null
@@ -61,6 +62,8 @@ export interface PaymentEventData {
   /** Refund events: the payment they refund */
   transactionReference?: string | null
   transactionId?: number | null
+  /** …and the refund's own reference: ours when Paystack gives back the one we sent (#777, D341) */
+  refundReference?: string | null
   /** Transfer events */
   transferCode?: string | null
 }
