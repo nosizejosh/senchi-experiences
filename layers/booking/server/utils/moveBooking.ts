@@ -7,15 +7,19 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import type { Ride } from '../../../catalogue/shared/utils/pickup'
+import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
 import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
-import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
-import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { allocate, type HoldNeed } from '../../shared/utils/holds'
+import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
+import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../shared/utils/bookingRules'
 
@@ -72,8 +76,9 @@ export async function planMove(organizationId: string, code: string, input: { da
   let plan: PlannedDay | null = null
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines) })
-    const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
+    // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
+    const shut = plan.quote.lines.filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night')).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
   const [payments, refunds] = await Promise.all([
@@ -172,6 +177,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
     }).where(eq(booking.id, b!.id))
     // New prices on the new date: the taxes in them, under the booking's own terms (#549, D215)
     await refreshBookingTaxes(tx, b!.id)
+    // A group's open pages look again: their plan lists the booking's day (#753)
+    await groupLooksAgain(tx, b!.id)
   })
   await logAuditEvent({
     userId: by.userId,
@@ -225,14 +232,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
   await lockSlotsAndKin(tx, ids)
-  const rows = (await tx.execute(sql`
-    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
-    from slot s where s.id in (${sql.join(fresh.map(s => sql`${s.id}::uuid`), sql`, `)})`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
   // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
-  const own = new Map<string, number>()
-  for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
-  const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
+  const locked = await readSlots(tx, { ids: fresh.map(s => s.id) }, { bookingId })
   const sorted = [...dates].sort()
   const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
@@ -272,6 +273,13 @@ function arrivalIndexes(lines: LineRow[]): Map<string, number> {
 function carsOfLines(lines: LineRow[]): Map<string, Array<{ day: number, at: string }>> {
   const by = new Map<string, Array<{ day: number, at: string }>>()
   for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
+  return by
+}
+
+/** The rides its flights share (#737, D333), in the order of `stopsOfLines()`: whoever booked chose them, so a move never breaks one up */
+function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
+  const by = new Map<string, Array<Ride | null>>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), l.arrival.ride ?? null])
   return by
 }
 

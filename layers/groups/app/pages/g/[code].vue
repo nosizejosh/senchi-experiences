@@ -242,7 +242,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <li v-for="sg in view.suggestions" :key="sg.id" class="sugg">
           <p class="text-sm"><b>{{ sg.firstName }} suggests</b> {{ sg.label }}</p>
           <div v-if="me?.organiser" class="mt-2 flex gap-2">
-            <button type="button" class="chip" @click="decide(sg.id, true)">Add it</button>
+            <button v-if="!view.booked" type="button" class="chip" @click="decide(sg.id, true)">Add it</button>
             <button type="button" class="chip" @click="decide(sg.id, false)">Not now</button>
           </div>
           <p v-else class="mt-1 text-[0.8125rem] text-theme-muted">The organisers decide.</p>
@@ -253,21 +253,21 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="roster = true">Who's coming · {{ view.roster.length }} of {{ view.guests }}</button>
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
         <button v-if="flightsOn" type="button" class="chip" @click="flightsOpen = true">{{ flightMoved ? 'Check your flight' : 'Flights' }}{{ view.flights!.added ? ` · ${view.flights!.added} added` : '' }}</button>
-        <button v-if="me" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
+        <button v-if="me && !view.booked" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
         <!-- The group's album (#133, D208): a plain link for the people on the trip, from its first day -->
         <NuxtLink v-if="me && albumOpen" :to="`/g/${code}/memories`" class="chip">Memories</NuxtLink>
       </div>
-      <p v-if="!view.locked" class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs. Prices are worked out on the server for {{ view.guests }} and change as the plan does.</p>
+      <p v-if="!view.locked" class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.{{ view.booked ? '' : ` Prices are worked out on the server for ${view.guests} and change as the plan does.` }}</p>
     </div>
 
     <!-- The dock -->
     <div v-if="!view.locked" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
-          <p class="text-xl font-extrabold">{{ totalWords ?? 'Not priced yet' }}</p>
+          <p class="text-xl font-extrabold">{{ totalWords ?? (view.booked ? 'Booked' : 'Not priced yet') }}</p>
           <p v-if="view.total?.toConfirm" class="text-[0.8125rem] text-theme-muted">{{ view.total.toConfirm }} to confirm with partners</p>
         </div>
-        <NuxtLink v-if="me?.organiser" :to="plannerLink" class="g-btn shrink-0 px-5">Change or book</NuxtLink>
+        <NuxtLink v-if="me?.organiser && !view.booked" :to="plannerLink" class="g-btn shrink-0 px-5">Change or book</NuxtLink>
       </div>
     </div>
 

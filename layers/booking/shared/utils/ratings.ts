@@ -1,0 +1,106 @@
+/**
+ * Ratings from guests who went (#742, D334). A booking's guest rates each
+ * stop on the booking page once the trip is over; a product's page and its
+ * structured data show the average only once enough bookings have rated it.
+ * Pure and unit-tested (tests/unit/booking/ratings.test.ts); the database
+ * side is `server/utils/ratings.ts`.
+ *
+ * - One rating a booking for each stop, by whoever holds the booking's link;
+ *   nobody else can rate, so every one is from a trip that happened.
+ * - Stars count as soon as they are given. Words wait until a person at the
+ *   host has read them, and never show a name, a date or a booking.
+ * - A host can't leave out a low rating: only 82Brands can, with a reason,
+ *   for one that isn't a real guest's.
+ */
+import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import { addDaysIso } from '../../../catalogue/shared/utils/quote'
+
+export interface RatingRules {
+  [k: string]: number | string
+  /** Bookings that must have rated a product before its page shows anything */
+  minRatings: number
+  /** Days after the trip a guest can rate it, and change their mind */
+  openDays: number
+  /** Guests' own words a product's page shows, newest first; 0 for none */
+  wordsShown: number
+}
+
+export const RATING_RULES: RuleGroup<RatingRules> = {
+  key: 'ratings',
+  title: 'Ratings from guests',
+  inSentence: 'ratings from guests',
+  intro: 'After a trip the booking page asks How was it?, on the day set for that in System → Reminders, and not at all when that is off. Stars count once given; words show once the host has read them.',
+  applies: 'It applies to every product\'s page at once.',
+  fields: [
+    { key: 'minRatings', kind: 'number', label: 'Ratings a product needs before its page shows them', help: 'Fewer could point to one guest, and say little. Never under 3.', unit: 'count', min: 3, max: 50 },
+    { key: 'openDays', kind: 'number', label: 'A guest can rate a trip for', help: 'After it ends. They can change their rating until then.', unit: 'days', min: 7, max: 60 },
+    { key: 'wordsShown', kind: 'number', label: 'Guests\' words on a product\'s page, at most', help: 'Newest first; 0 shows only the stars.', unit: 'count', min: 0, max: 12 }
+  ],
+  defaults: { minRatings: 5, openDays: 30, wordsShown: 6 }
+}
+
+export const MAX_WORDS = 400
+
+/** Where a guest's words are: none given, waiting to be read, on the page, or kept off it */
+export type WordsState = 'none' | 'waiting' | 'shown' | 'private'
+
+/** Why words stay off the page: never because the rating is low */
+export const PRIVATE_REASONS = {
+  names_someone: 'Names someone, or could tell people who it was',
+  abusive: 'Abusive or unlawful',
+  not_about_it: 'Not about this experience'
+} as const
+export type PrivateReason = keyof typeof PRIVATE_REASONS
+
+/** Bookings whose trip went ahead: the same as How was it? is sent to */
+export const WENT = ['confirmed', 'balance_due', 'paid', 'completed'] as const
+/** A stop that never ran for them isn't theirs to rate */
+export const NOT_TAKEN = ['cancelled', 'declined'] as const
+
+/** The trip's last day: the day they leave, or a stop's own day if later */
+export const lastDayOf = (b: { onDate: string, nights: number | null }, lineDates: string[]) => [addDaysIso(b.onDate, b.nights ?? 0), ...lineDates].sort().at(-1)!
+
+/**
+ * Whether a trip can be rated today, and until when. `ask` and `askDays` are
+ * How was it?'s own settings, so the page asks when the message would.
+ */
+export function ratingWindow(o: { status: string, lastDay: string, today: string, ask: boolean, askDays: number, openDays: number }): { open: boolean, until: string } {
+  const until = addDaysIso(o.lastDay, o.openDays)
+  return { open: o.ask && (WENT as readonly string[]).includes(o.status) && o.today >= addDaysIso(o.lastDay, o.askDays) && o.today <= until, until }
+}
+
+export interface RatingSummary {
+  /** One decimal: 4.6 */
+  average: number
+  count: number
+  /** Words a person has read, newest first; no name, date or stars beside them */
+  words: string[]
+}
+
+/** What a product's page may show: null until enough have rated it. `rows` newest first, those left out already gone */
+export function ratingSummary(rows: Array<{ stars: number, words: string | null, wordsState: string }>, r: Pick<RatingRules, 'minRatings' | 'wordsShown'>): RatingSummary | null {
+  if (rows.length < Math.max(1, r.minRatings)) return null
+  return {
+    average: Math.round(rows.reduce((n, x) => n + x.stars, 0) / rows.length * 10) / 10,
+    count: rows.length,
+    words: rows.filter(x => x.wordsState === 'shown' && x.words).map(x => x.words!).slice(0, r.wordsShown)
+  }
+}
+
+/** Tidied words: one line of plain text, or null for none */
+export const cleanWords = (w: string | null | undefined): string | null => (w ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_WORDS) || null
+
+/** The words' state after the guest saves: the same words keep theirs, new ones wait to be read */
+export function wordsStateAfter(was: { words: string | null, state: WordsState } | null, words: string | null): WordsState {
+  if (!words) return 'none'
+  return was && was.words === words ? was.state : 'waiting'
+}
+
+/** Whether words have a name from the booking in them, for whoever reads them to see: a hint, never a decision */
+export function namesGuest(words: string | null, contactName: string | null): boolean {
+  if (!words || !contactName) return false
+  const said = new Set(words.toLowerCase().split(/[^\p{L}\p{M}'-]+/u))
+  return contactName.toLowerCase().split(/[^\p{L}\p{M}'-]+/u).some(n => n.length > 2 && said.has(n))
+}
+
+export const starsWords = (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}`

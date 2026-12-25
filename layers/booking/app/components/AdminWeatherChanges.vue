@@ -41,11 +41,14 @@ async function record(c: Change, s: Supplier, answer: 'yes' | 'no') {
     busy.value = ''
   }
 }
+// Paystack gave no clear answer (#752, D318)
+const MAY_HAVE_GONE = { title: 'It may have gone', description: 'Paystack didn\'t answer clearly about the refund. 82Brands is checking; don\'t send it again.', color: 'warning' as const }
 async function sendRefund(c: Change) {
   busy.value = `refund-${c.id}`
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true } })
-    toast.add({ title: `${staffCedis(c.backPesewas)} sent back`, description: 'The guest is told it\'s on its way.', color: 'success' })
+    const r = await $fetch<{ refundsUnclear: string[] }>(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true } })
+    if (r.refundsUnclear.length) toast.add(MAY_HAVE_GONE)
+    else toast.add({ title: `${staffCedis(c.backPesewas)} sent back`, description: 'The guest is told it\'s on its way.', color: 'success' })
     emit('changed')
   }
   catch (e) {
@@ -59,8 +62,9 @@ async function sendRefund(c: Change) {
 async function refundPay(c: Change, p: LatePay) {
   busy.value = `pay-${p.id}`
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true, paymentId: p.id } })
-    toast.add({ title: `${staffCedis(p.amountPesewas)} refunded`, description: p.reference, color: 'success' })
+    const r = await $fetch<{ refundsUnclear: string[] }>(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true, paymentId: p.id } })
+    if (r.refundsUnclear.length) toast.add(MAY_HAVE_GONE)
+    else toast.add({ title: `${staffCedis(p.amountPesewas)} refunded`, description: p.reference, color: 'success' })
     emit('changed')
   }
   catch (e) {

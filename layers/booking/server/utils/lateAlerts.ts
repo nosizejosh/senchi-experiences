@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { lateAlert, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
+import { alertTeam } from '~~/server/utils/teamAlert'
 import { lateAlertMessage, lateAlerts, sortUntold, type LateAlert } from '../../shared/utils/lateAlerts'
 import { attentionRecipients } from './attention'
 import { todayForHost } from './staffBookings'
@@ -70,13 +71,15 @@ async function tellHost(h: { id: string, name: string, slug: string }, red: Set<
   const config = useRuntimeConfig()
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
+  const items: LateAlert[] = waiting.map(w => ({ kind: w.kind, key: w.itemKey, code: w.bookingCode, what: w.what, due: w.due }))
+  const msg = lateAlertMessage(h, items, base)
+  const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
+  // The team's phones first (#715): once each, so a refused email tried again doesn't repeat them
+  await alertTeam({ key: `late:${key}`, title: msg.subject.replace(/^Senchi: /, ''), what: '', path: h.slug, base })
   if (!to.length || !from) {
     await mark(ids, { notifiedVia: 'none', notifiedAt: now, notifyError: 'No address to send from or to' })
     return { told: 0, notSent: stale.length + ids.length }
   }
-  const items: LateAlert[] = waiting.map(w => ({ kind: w.kind, key: w.itemKey, code: w.bookingCode, what: w.what, due: w.due }))
-  const msg = lateAlertMessage(h, items, base)
-  const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
   const res = await resendInstance.emails.send(
     { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
     { idempotencyKey: `late-${key}` }

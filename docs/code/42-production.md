@@ -115,8 +115,8 @@ The email (Resend) and SMS (Arkesel) keys stay the same: they belong to 82Brands
 
 18. In production's Railway variables (never staging's), set `NUXT_PAYSTACK_SECRET_KEY` to the live secret key and `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` to the live signing secret, copied straight from the Paystack dashboard (**Live mode → Settings → API Keys & Webhooks**) into Railway and nowhere else. Wait for the redeploy.
 19. Then, in the same Paystack page in **Live mode**, set **Live Webhook URL** to `https://<production address>/api/payments/webhooks/paystack`. (Keys first, so no live notice arrives before the server can check its signature.)
-20. Set `NUXT_MESSAGES_LIVE` and `NUXT_PUBLIC_BOOKING_OPEN` to `true` on production.
-21. Check `/api/health` on production shows `"payments":"live"`. Then follow #53's real payment and refund test, and `35-one-way-doors.md`'s go-live check (reset your password from an address not on the allowlist).
+20. In System → Reminders → **WhatsApp messages** set **When an occasion can be booked, people who asked to hear** to **Aren't told**: with booking open and messages live, everyone waiting is told an hour later (#715, D339). Then set `NUXT_MESSAGES_LIVE` and `NUXT_PUBLIC_BOOKING_OPEN` to `true` on production.
+21. Check `/api/health` on production shows `"payments":"live"`. Then follow #53's real payment and refund test, and `35-one-way-doors.md`'s go-live check (reset your password from an address not on the allowlist). When both pass, set it back to **Are told**, within 7 days of step 20.
 
 **H. When Cloudflare goes in front (with the domain, #460; D172)**
 

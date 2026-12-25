@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import { shownLogo } from '../../../files/shared/utils/orgLogo'
 
 defineProps<{
   collapsed?: boolean
@@ -39,7 +40,8 @@ async function fetchOrgs(): Promise<void> {
   try {
     const res = await auth.organization.list({}) as { data?: OrgItem[] } | OrgItem[]
     const data = Array.isArray(res) ? res : (res?.data ?? [])
-    organizations.value = Array.isArray(data) ? data : []
+    // An old blob: address is no picture here (#751)
+    organizations.value = Array.isArray(data) ? data.map(o => ({ ...o, logo: shownLogo(o.logo) })) : []
 
     const firstOrg = organizations.value[0]
     if (firstOrg && !activeOrgId.value) {
@@ -102,6 +104,9 @@ onMounted(() => {
     loading.value = false
   }
 })
+
+// Settings bumps this when a logo is saved (#751)
+watch(useState<number>('org-logo-saved', () => 0), () => fetchOrgs())
 
 watch(() => auth.loggedIn.value, (loggedIn) => {
   if (loggedIn) {

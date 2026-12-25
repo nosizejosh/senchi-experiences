@@ -73,7 +73,7 @@ export function lateAlertMessage(host: { name: string, slug: string }, items: La
       '',
       `Today: ${today}`,
       '',
-      'Each item is emailed once, when it turns red. WhatsApp alerts take over when they exist (#43).'
+      'Each item is told once, when it turns red.'
     ].join('\n')
   }
 }

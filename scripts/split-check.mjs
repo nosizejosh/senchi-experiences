@@ -153,7 +153,7 @@ try {
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Split check cruise', 'per_person', $3, 'instant', 'published', true, true, current_date)
     RETURNING id`, [host, SLUG, PRICE])).rows[0].id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
-    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [host, productId])
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 60, current_date)`, [host, productId]) // room for every group here: a sold-out day takes no booking or request (#734)
   let r = await call('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
 
@@ -282,6 +282,17 @@ try {
   check((await db.query('SELECT count(*)::int AS n FROM payment_event WHERE event_key = $1', [`charge.success:${p.id}`])).rows[0].n === 1 && (await db.query("SELECT count(*)::int AS n FROM payment WHERE reference = $1 AND status = 'success'", [`${codeA}-P2-1`])).rows[0].n === 1, 'the same notice twice is stored and applied once')
   r = await payShare(A.code, A.tokens[1])
   check(r.status === 409, `Kwame has nothing more to pay (${r.status})`)
+  // He pays for an in-stay order too (#66): Paystack naming his share again must not take the order for a share paid twice (#771, D310)
+  const order = (await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
+    SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'split-check', 'ended', 'unpaid', 5000, now() FROM booking b WHERE b.code = $1 RETURNING id`, [codeA])).rows[0].id
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id)
+    SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'full', 99, $1 || '-order', 5000, 'success', now(), $2 FROM payment WHERE reference = $1`, [`${codeA}-P2-1`, order])
+  const sentBefore = fake.state.refunds.length
+  p = await paid(`${codeA}-P2-1`)
+  await sleep(1500)
+  check(p.row?.state === 'processed' && fake.state.refunds.length === sentBefore, `his in-stay order isn't an extra share: nothing goes back (${p.row?.note}, ${fake.state.refunds.length - sentBefore} sent)`)
+  await db.query('DELETE FROM payment WHERE stay_order_id = $1', [order])
+  await db.query('DELETE FROM stay_order WHERE id = $1', [order])
 
   // Esi leaves Paystack's page; half an hour later she pays with a new attempt
   await db.query("UPDATE payment SET created_at = now() - interval '31 minutes' WHERE reference = $1", [`${codeA}-P3-1`])
@@ -433,8 +444,22 @@ try {
   await db.query("UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)", [codeB])
   await boss.send('bookings.holds', {})
   await sleep(4000)
-  await boss.stop({ graceful: false })
   check(fake.state.refunds.length === asked, `a refused refund isn't sent again by the minute's sweep (${fake.state.refunds.length - asked} sent)`)
+  // The same refunds as if new, with Paystack's answers lost (#752): each asked once over two sweeps, pending and raised
+  const paidB = (await db.query("SELECT count(*)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n
+  await db.query('DELETE FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])
+  await db.query("UPDATE booking SET status = 'expired' WHERE code = $1", [codeB])
+  fake.state.refundLost = true
+  await boss.send('bookings.holds', {})
+  await sleep(4000)
+  fake.state.refundLost = false
+  await boss.send('bookings.holds', {})
+  await sleep(4000)
+  await boss.stop({ graceful: false })
+  const lost = (await db.query('SELECT id, status FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])).rows
+  const raisedB = (await db.query('SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1', [codeB])).rows
+  check(lost.length === paidB && lost.every(x => x.status === 'pending') && fake.state.refunds.length - asked === paidB, `no clear answer at the deadline: each share's refund stays pending, asked once (${lost.map(x => x.status)}; ${fake.state.refunds.length - asked} asked for ${paidB} payments)`)
+  check(lost.every(x => raisedB.some(a => a.key === `refund_unsent:${x.id}`)) && !raisedB.some(a => /refused/.test(a.detail)), `each raised for a person, none as refused (${raisedB.map(x => x.key.split(':')[0])})`)
 
   console.log('== cancelling a split booking: each payer gets their own part (D179)')
   const C = await group(['Abla', 'Kweku', 'Akos'], 0)
@@ -802,6 +827,7 @@ finally {
     await db.query('DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM invoice WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
+    await db.query('DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])
   }
   if (cardIds.size) {

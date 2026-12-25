@@ -13,6 +13,7 @@ interface BundleItem {
   kind: string | null
   partnerName: string | null
   partnerSlug: string | null
+  ownProduct: boolean
   guestPricePesewas: number | null
   priceBasis: string | null
   /** A stay whose weekend or peak nights cost more (#209) */
@@ -86,7 +87,7 @@ const groupLine = computed(() => groupWords(t.value.groupSize, t.value.quoteAbov
             </p>
             <p v-if="item.partnerName || hours(item.durationMinutes)" class="mt-0.5 text-sm text-theme-muted">
               <template v-if="item.partnerName">
-                Run by <NuxtLink v-if="item.partnerSlug" :to="`/partners/${item.partnerSlug}`" class="underline underline-offset-2 hover:text-theme-ink">{{ item.partnerName }}</NuxtLink>
+                Run by <NuxtLink v-if="item.partnerSlug && !item.ownProduct" :to="`/partners/${item.partnerSlug}`" class="underline underline-offset-2 hover:text-theme-ink">{{ item.partnerName }}</NuxtLink><template v-else>{{ item.partnerName }}</template>
               </template>
               <template v-if="item.partnerName && hours(item.durationMinutes)">, </template>
               <template v-if="hours(item.durationMinutes)">{{ hours(item.durationMinutes) }}</template>

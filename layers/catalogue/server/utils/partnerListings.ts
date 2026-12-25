@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { organization, partnerListing, partnership, product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowedPhotos } from './listingPhotos'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { allowRequest } from '~~/server/utils/rateLimit'
@@ -8,6 +9,9 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
+import { requireTwoStep } from '../../../booking/server/utils/twoStep'
+import { pricesToExplain } from '../../shared/utils/priceChange'
+import { keepPriceChange } from './priceHistory'
 import { canEditListing, EMPTY_LISTING, LISTING_SENDS_AN_HOUR, LISTINGS_OPEN_MAX, listingProblems, listingRows, listingSlug, LISTING_KINDS, LISTING_WORDS, partnersChanges, type ListingDetails, type ListingKind, type ListingStatus } from '../../shared/utils/partnerListing'
 
 /**
@@ -40,12 +44,19 @@ export function productAsListing(p: ProductRow, rateBasis: string): ListingDetai
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     noticeHours: p.noticeHours,
-    outdoors: p.outdoors
+    outdoors: p.outdoors,
+    photos: p.photos ?? []
   }
 }
 
+/** A listing's answers whole. A change written before photos (#744) says nothing of them: it has the product's, untouched */
+function asWritten(l: ListingRow, p?: Pick<ProductRow, 'photos'> | null): { details: ListingDetails, base: ListingDetails } {
+  const start = { ...EMPTY_LISTING, photos: p?.photos ?? [] }
+  return { details: { ...start, ...l.details }, base: { ...start, ...l.base } }
+}
+
 /** Products a partner can change here: its experiences, meals and extras by the person or group. Stays and cars have terms of their own: ask the host */
-const canChange = (p: Pick<ProductRow, 'kind' | 'priceBasis'>) => p.kind in LISTING_KINDS && (p.priceBasis === 'per_person' || p.priceBasis === 'group')
+export const canChange = (p: Pick<ProductRow, 'kind' | 'priceBasis'>) => p.kind in LISTING_KINDS && (p.priceBasis === 'per_person' || p.priceBasis === 'group')
 
 /** The hosts a partner may write for: an agreement in force */
 async function agreements(partnerId: string) {
@@ -55,17 +66,20 @@ async function agreements(partnerId: string) {
     .orderBy(asc(partnership.createdAt))
 }
 
-const view = (l: ListingRow) => ({
-  id: l.id,
-  kind: l.kind as ListingKind,
-  status: l.status as ListingStatus,
-  productId: l.productId,
-  details: { ...EMPTY_LISTING, ...l.details },
-  submittedAt: l.submittedAt?.toISOString() ?? null,
-  decisionNote: l.decisionNote,
-  decidedAt: l.decidedAt?.toISOString() ?? null,
-  updatedAt: l.updatedAt.toISOString()
-})
+async function view(l: ListingRow) {
+  const [p] = l.kind === 'change' && !l.details.photos ? await getAdminDB().select({ photos: product.photos }).from(product).where(eq(product.id, l.productId!)).limit(1) : []
+  return {
+    id: l.id,
+    kind: l.kind as ListingKind,
+    status: l.status as ListingStatus,
+    productId: l.productId,
+    details: asWritten(l, p).details,
+    submittedAt: l.submittedAt?.toISOString() ?? null,
+    decisionNote: l.decisionNote,
+    decidedAt: l.decidedAt?.toISOString() ?? null,
+    updatedAt: l.updatedAt.toISOString()
+  }
+}
 
 /** Everything the partner lists: its products and where each stands, and its own listings that aren't on one yet */
 export async function partnerListings(partnerId: string) {
@@ -95,7 +109,7 @@ export async function partnerListingView(partnerId: string, id: string) {
   const l = await own(partnerId, id)
   const [deal] = await getAdminDB().select({ host: organization.name, rateBasis: partnership.rateBasis, commissionPercent: partnership.commissionPercent })
     .from(partnership).innerJoin(organization, eq(organization.id, partnership.hostOrganizationId)).where(eq(partnership.id, l.partnershipId)).limit(1)
-  return { ...view(l), host: deal!.host, commission: deal!.rateBasis === 'commission', commissionPercent: deal!.commissionPercent }
+  return { ...await view(l), host: deal!.host, commission: deal!.rateBasis === 'commission', commissionPercent: deal!.commissionPercent }
 }
 
 /** Start a new listing for a host, or a change to one of the partner's products there */
@@ -123,19 +137,29 @@ export async function startListing(partnerId: string, from: { partnershipId: str
   return { id: there.id }
 }
 
-export async function saveListing(partnerId: string, id: string, details: ListingDetails) {
+/** One the partner can still change; 409 in words when it can't */
+export async function editableListing(partnerId: string, id: string) {
   const l = await own(partnerId, id)
   if (!canEditListing(l.status as ListingStatus)) throw fail(409, `This can't be changed now: ${LISTING_WORDS[l.status as ListingStatus].label.toLowerCase()}.`)
-  const db = getAdminDB()
-  // The price means what the form said it does: the agreement's basis now and, on a change, the product's unit now
-  const [now] = await db.select({ rateBasis: partnership.rateBasis, kind: product.kind, priceBasis: product.priceBasis }).from(partnership)
-    .leftJoin(product, l.productId ? eq(product.id, l.productId) : sql`false`).where(eq(partnership.id, l.partnershipId)).limit(1)
-  const next = l.kind === 'change' ? { ...details, kind: now!.kind as ListingDetails['kind'], priceBasis: now!.priceBasis as ListingDetails['priceBasis'], days: [], times: [], places: null } : details
-  // The status is checked again in the write: it may have been sent from another tab
-  const [saved] = await db.update(partnerListing).set({ details: next, rateBasis: now!.rateBasis })
-    .where(and(eq(partnerListing.id, id), inArray(partnerListing.status, ['draft', 'changes']))).returning()
-  if (!saved) throw fail(409, 'It was sent from somewhere else. Open it again.')
-  return view(saved)
+  return l
+}
+
+export async function saveListing(partnerId: string, id: string, details: ListingDetails) {
+  await editableListing(partnerId, id)
+  const saved = await getAdminDB().transaction(async (tx) => {
+    // The status is looked at again under the lock: it may have been sent from another tab
+    const [l] = await tx.select().from(partnerListing).where(and(eq(partnerListing.id, id), inArray(partnerListing.status, ['draft', 'changes']))).for('update').limit(1)
+    if (!l) throw fail(409, 'It was sent from somewhere else. Open it again.')
+    // The price means what the form said it does: the agreement's basis now and, on a change, the product's unit now
+    const [now] = await tx.select({ rateBasis: partnership.rateBasis, kind: product.kind, priceBasis: product.priceBasis, photos: product.photos }).from(partnership)
+      .leftJoin(product, l.productId ? eq(product.id, l.productId) : sql`false`).where(eq(partnership.id, l.partnershipId)).limit(1)
+    const was = asWritten(l, now)
+    const photos = details.photos ? await allowedPhotos(tx, l.id, details.photos, [...was.base.photos ?? [], ...now?.photos ?? []]) : was.details.photos
+    const next = { ...details, photos, ...(l.kind === 'change' ? { kind: now!.kind as ListingDetails['kind'], priceBasis: now!.priceBasis as ListingDetails['priceBasis'], days: [], times: [], places: null } : {}) }
+    const [done] = await tx.update(partnerListing).set({ details: next, rateBasis: now!.rateBasis, ...(l.base ? { base: was.base } : {}) }).where(eq(partnerListing.id, id)).returning()
+    return done!
+  })
+  return await view(saved)
 }
 
 export async function submitListing(partner: { id: string, name: string }, id: string, userId: string) {
@@ -146,12 +170,13 @@ export async function submitListing(partner: { id: string, name: string }, id: s
   const sent = await db.transaction(async (tx) => {
     const [l] = await tx.select().from(partnerListing).where(and(eq(partnerListing.id, id), eq(partnerListing.partnerOrganizationId, partner.id))).for('update').limit(1)
     if (!l || !canEditListing(l.status as ListingStatus)) throw fail(409, 'It\'s already sent.')
-    const problems = listingProblems({ ...EMPTY_LISTING, ...l.details }, l.kind as ListingKind)
+    const problems = listingProblems(asWritten(l).details, l.kind as ListingKind)
     if (problems.length) throw fail(422, 'It isn\'t finished', { problems })
     if (l.kind === 'change') {
       const [p] = await tx.select().from(product).where(eq(product.id, l.productId!)).limit(1)
       const [d] = await tx.select({ rateBasis: partnership.rateBasis }).from(partnership).where(eq(partnership.id, l.partnershipId)).limit(1)
-      if (!partnersChanges(l.base!, productAsListing(p!, d!.rateBasis), l.details).length) throw fail(422, 'You haven\'t changed anything yet')
+      const w = asWritten(l, p)
+      if (!partnersChanges(w.base, productAsListing(p!, d!.rateBasis), w.details).length) throw fail(422, 'You haven\'t changed anything yet')
     }
     const [done] = await tx.update(partnerListing).set({ status: 'submitted', submittedAt: new Date() }).where(eq(partnerListing.id, id)).returning()
     return done!
@@ -161,7 +186,7 @@ export async function submitListing(partner: { id: string, name: string }, id: s
   const to = await ownersAndAdmins(sent.organizationId)
   await emailAboutOrg(to.length ? to : attentionRecipients(), `${partner.name}: ${sent.kind === 'new' ? 'a new experience' : 'a change'} for you to read`,
     [`${partner.name} sent you ${sent.kind === 'new' ? 'a new experience' : 'a change to one'}: ${sent.details.name}.`, '', 'Read it in Catalogue, From partners:', `{base}/admin/${host!.slug}/catalogue?tab=listings`], { orgId: sent.organizationId, action: 'listing.host_told' })
-  return view(sent)
+  return await view(sent)
 }
 
 /** Back to a draft before the host decides */
@@ -169,7 +194,7 @@ export async function withdrawListing(partnerId: string, id: string) {
   await own(partnerId, id)
   const [l] = await getAdminDB().update(partnerListing).set({ status: 'draft', submittedAt: null }).where(and(eq(partnerListing.id, id), eq(partnerListing.partnerOrganizationId, partnerId), eq(partnerListing.status, 'submitted'))).returning()
   if (!l) throw fail(409, 'Your host has already answered. Open it again.')
-  return view(l)
+  return await view(l)
 }
 
 /** One the partner no longer wants; never one the host is reading or took on */
@@ -188,7 +213,8 @@ export async function hostListings(hostId: string) {
     .innerJoin(partnership, eq(partnership.id, partnerListing.partnershipId)).leftJoin(product, eq(product.id, partnerListing.productId))
     .where(and(eq(partnerListing.organizationId, hostId), eq(partnerListing.status, 'submitted'))).orderBy(asc(partnerListing.submittedAt)).limit(200)
   return rows.map(({ l, partner, rateBasis, p }) => {
-    const d = { ...EMPTY_LISTING, ...l.details }
+    const { details: d, base } = asWritten(l, p)
+    const changes = l.kind === 'change' && p ? partnersChanges(base, productAsListing(p, rateBasis), d) : []
     const guest = (price: number | null, markupPercent: number) => guestPricePesewas({ rateBasis, netRatePesewas: price, publicPricePesewas: price, markupPercent }, fee)
     return {
       id: l.id,
@@ -198,8 +224,12 @@ export async function hostListings(hostId: string) {
       submittedAt: l.submittedAt!.toISOString(),
       product: l.kind === 'change' && p ? { id: p.id, status: p.status } : null,
       rows: l.kind === 'new' || !p ? listingRows(d, 'new') : listingRows(d, 'change'),
-      changes: l.kind === 'change' && p ? partnersChanges(l.base!, productAsListing(p, rateBasis), d) : [],
-      guestPricePesewas: guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
+      changes,
+      /** The pictures themselves, for the host to look at: what would be, and what the product has now */
+      photos: d.photos ?? [],
+      photosNow: p?.photos ?? [],
+      // A change that leaves the price alone leaves what guests pay alone too (D327)
+      guestPricePesewas: p && l.kind === 'change' && !changes.some(c => c.key === 'pricePesewas') ? p.guestPricePesewas : guest(d.pricePesewas, p?.markupPercent ?? DEFAULT_MARKUP),
       guestPriceNow: p?.guestPricePesewas ?? null,
       priceBasis: d.priceBasis
     }
@@ -209,8 +239,8 @@ export async function hostListings(hostId: string) {
 /** Our markup on a new partner product until the host sets another: the column's own default */
 const DEFAULT_MARKUP = 15
 
-/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7) */
-export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string } | { action: 'changes' | 'decline', note: string })
+/** `needsLicence`, for a new one: the host says whether it is on water or a guided tour (D7). `reason` and `guestPriceSeen` (what the host read that guests would pay), for a change that moves the price (#710) */
+export type ListingDecision = { readAt: string } & ({ action: 'accept', needsLicence?: boolean, note?: string, reason?: string, guestPriceSeen?: number | null } | { action: 'changes' | 'decline', note: string })
 
 /**
  * The host's answer. The listing and its product are written together, under
@@ -237,7 +267,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
       const [deal] = await tx.select().from(partnership).where(eq(partnership.id, l.partnershipId)).limit(1)
       if (deal?.status !== 'active') throw fail(409, 'The partnership is not active')
       if (deal.rateBasis !== l.rateBasis) throw fail(409, 'Your agreement with them changed since they set this price. Send it back so they can check it.')
-      const x = { ...EMPTY_LISTING, ...l.details }
+      const x = asWritten(l).details
       const problems = listingProblems(x, l.kind as ListingKind)
       if (problems.length) throw fail(422, 'It isn\'t finished', { problems })
       if (l.kind === 'new') {
@@ -247,7 +277,7 @@ export async function decideListing(host: { id: string, slug: string | null, nam
         productId = made.id
         wrote = { fields: ['new'], guestPricePesewas: made.guestPricePesewas }
       }
-      else wrote = await applyChange(tx, l, x, deal, kept, fee)
+      else wrote = await applyChange(tx, l, x, deal, kept, fee, { reason: d.reason?.trim() ?? '', guestPriceSeen: d.guestPriceSeen, userId: by })
     }
     await tx.update(partnerListing).set({ status, productId, decisionNote: d.note?.trim() || null, decidedAt: new Date(), decidedBy: by }).where(eq(partnerListing.id, id))
     return { l, productId, isNew, wrote }
@@ -280,7 +310,7 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
     slug: listingSlug(x.name, taken), name: x.name, kind: x.kind, priceBasis: x.priceBasis, bookingMode: 'on_request', description: x.description,
     ...price, markupPercent: DEFAULT_MARKUP, guestPricePesewas: guestPricePesewas({ rateBasis, ...price, markupPercent: DEFAULT_MARKUP }, fee),
     rateIsEstimate: false, rateInWriting: true, included: x.included, excluded: x.excluded, meetingPoint: x.meetingPoint,
-    durationMinutes: x.durationMinutes, minGuests: x.minGuests, maxGuests: x.maxGuests, noticeHours: x.noticeHours, outdoors: x.outdoors,
+    durationMinutes: x.durationMinutes, minGuests: x.minGuests, maxGuests: x.maxGuests, noticeHours: x.noticeHours, outdoors: x.outdoors, ...(x.photos?.length ? { photos: x.photos } : {}),
     // On water or a guided tour: insurance and a licence on file before it can go on sale (D7), as the product page starts them
     needsLicence, requiredChecks: needsLicence ? ['gta_licence', 'insurance'] : []
   }).returning({ id: product.id, guestPricePesewas: product.guestPricePesewas })
@@ -289,11 +319,12 @@ async function createFrom(tx: Tx, hostId: string, l: ListingRow, x: ListingDetai
 }
 
 /** Writes only what the partner changed since it started; what the host set meanwhile stays. One on sale keeps passing its checks or is refused (D281) */
-async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number) {
+async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rateBasis: string, status: string }, kept: KeptCheck[], fee: number, by: { reason: string, guestPriceSeen?: number | null, userId: string }) {
   const [p] = await tx.select().from(product).where(and(eq(product.id, l.productId!), eq(product.organizationId, l.organizationId))).for('update').limit(1)
   if (!p) throw fail(404, 'Product not found')
   if (p.priceBasis !== x.priceBasis) throw fail(409, 'You changed what its price is for since they wrote this. Send it back so they can check it.')
-  const changed = new Set(partnersChanges(l.base!, productAsListing(p, deal.rateBasis), x).map(c => c.key))
+  const w = asWritten(l, p)
+  const changed = new Set(partnersChanges(w.base, productAsListing(p, deal.rateBasis), w.details).map(c => c.key))
   const next = { ...p }
   if (changed.has('name')) next.name = x.name
   if (changed.has('description')) next.description = x.description
@@ -304,6 +335,7 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
   if (changed.has('maxGuests')) Object.assign(next, { minGuests: x.minGuests, maxGuests: x.maxGuests })
   if (changed.has('noticeHours')) next.noticeHours = x.noticeHours
   if (changed.has('outdoors')) next.outdoors = x.outdoors
+  if (changed.has('photos')) next.photos = w.details.photos ?? []
   if (changed.has('pricePesewas')) {
     Object.assign(next, deal.rateBasis === 'commission' ? { publicPricePesewas: x.pricePesewas } : { netRatePesewas: x.pricePesewas }, { rateIsEstimate: false, rateInWriting: true })
     next.guestPricePesewas = guestPricePesewas({ rateBasis: deal.rateBasis, netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent }, fee)
@@ -313,9 +345,17 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
     const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkBlockers(next, kept, ghanaToday())]
     if (blockers.length) throw fail(422, 'This would break the product on sale. Open it in Catalogue first.', { blockers })
   }
+  // A partner's new price is a price change like the host's own (#710, D326)
+  if (pricesToExplain(p, next).length) {
+    await requireTwoStep(by.userId, 'take on a new price')
+    if (by.reason.length < 3) throw fail(400, 'Say why the price changes, in a few words (up to 300 characters).')
+    // Never a price the host didn't read: its own markup, or Paystack's fee, may have changed since. Compared only; what is written is worked out here
+    if (by.guestPriceSeen !== next.guestPricePesewas) throw fail(409, 'What guests would pay changed since you opened this. Reload the page and read it again.')
+    await keepPriceChange(tx, p.id, { before: p, after: next, reason: by.reason, userId: by.userId })
+  }
   await tx.update(product).set({
     name: next.name, description: next.description, included: next.included, excluded: next.excluded, meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes,
-    minGuests: next.minGuests, maxGuests: next.maxGuests, noticeHours: next.noticeHours, outdoors: next.outdoors,
+    minGuests: next.minGuests, maxGuests: next.maxGuests, noticeHours: next.noticeHours, outdoors: next.outdoors, photos: next.photos,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, rateIsEstimate: next.rateIsEstimate, rateInWriting: next.rateInWriting, guestPricePesewas: next.guestPricePesewas
   }).where(eq(product.id, p.id))
   return { fields: [...changed], guestPricePesewas: next.guestPricePesewas }

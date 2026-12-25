@@ -114,6 +114,8 @@ const { data: liveState } = liveWindow.value
   : { data: ref(null) }
 const liveOn = computed(() => liveState.value?.live === true)
 
+/** The trip is over (#742): How was it? asks the server whether it can be rated */
+const tripOver = computed(() => TRIP_STATUSES.has(v.value.status) && new Date().toISOString().slice(0, 10) > new Date(Date.parse(`${v.value.date}T00:00:00Z`) + (v.value.nights ?? 0) * 86_400_000).toISOString().slice(0, 10))
 /* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
@@ -158,8 +160,8 @@ const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paid
 const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
-/** The priced stops on the bill (#549): one line each, as the total adds them up */
-const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
+/** The priced stops on the bill (#549): one line each, as the total adds them up; not a flight riding in another's cars (#737) */
+const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null && l.units !== 0))
 // What the server's checkout will charge (#600): on a split booking, the booker's own share due now
 const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => checkingPayment(v.value))
@@ -191,7 +193,7 @@ const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.filt
   // An airport pick-up's arrival: its place among its product's arrival lines (#540)
   ...(l.arrival ? { arrival: v.value.lines.slice(0, i).filter(x => x.product === l.product && x.arrival).length } : {}) })))
 /* In your flat (#66): what they ordered there, and the way to order more; the menu's page knows this phone by the link passed on */
-const flatOrders = computed(() => (v.value.inStay?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items))
+const flatOrders = computed(() => (v.value.inStay?.orders ?? []).filter(o => o.status === 'paid').flatMap(o => o.items.map(i => ({ ...i, onCredit: o.onCredit }))))
 const flatMenus = computed(() => v.value.inStay?.menus ?? [])
 function toMenu() {
   try { sessionStorage.setItem('senchi:stay-from', JSON.stringify({ code, token })) }
@@ -409,11 +411,14 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
 
+      <!-- How was it? (#742, D334): stars and a few words, once the trip is over -->
+      <LazyHowWasIt v-if="tripOver" :code="v.code" :token="token" class="mt-3" />
+
       <!-- In your flat (#66, D310): orders during the stay -->
       <section v-if="flatMenus.length || flatOrders.length" class="card mt-3" aria-labelledby="flat-h">
         <h2 id="flat-h" class="text-base font-extrabold">In your flat</h2>
         <ul v-if="flatOrders.length" class="mt-2 space-y-2 text-sm">
-          <li v-for="o in flatOrders" :key="o.id" class="row"><span>{{ o.label }}<span class="block text-[0.8125rem] text-theme-muted">{{ day(o.date) }}{{ o.time ? `, ${o.time}` : '' }} · {{ o.title }}</span></span><span class="text-right">{{ o.status === 'cant' ? `${cedis(o.amountPesewas)} ${o.refundSent ? 'refunded' : 'coming back'}` : cedis(o.amountPesewas) }}</span></li>
+          <li v-for="o in flatOrders" :key="o.id" class="row"><span>{{ o.label }}<span class="block text-[0.8125rem] text-theme-muted">{{ day(o.date) }}{{ o.time ? `, ${o.time}` : '' }} · {{ o.title }}</span></span><span class="text-right">{{ o.status === 'cant' ? `${cedis(o.amountPesewas)} ${o.onCredit ? 'off your company\'s bill' : o.refundSent ? 'refunded' : 'coming back'}` : cedis(o.amountPesewas) }}</span></li>
         </ul>
         <p v-else class="mt-1 text-sm">Breakfast, dinner, a celebration or a day out, ordered from your phone.</p>
         <a v-for="m in flatMenus" :key="m.path" :href="m.path" class="btn is-quiet mt-3 w-full" @click="toMenu">{{ flatOrders.length ? 'Order something else' : 'See the menu' }}{{ flatMenus.length > 1 ? ` for ${m.unit}` : '' }}</a>

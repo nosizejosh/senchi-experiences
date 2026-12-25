@@ -8,7 +8,7 @@
  * read, only the server writes. All money is integer pesewas.
  * docs/code/62-in-stay.md
  */
-import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
@@ -58,8 +58,12 @@ export const stayOrder = pgTable('stay_order', {
   note: text('note'),
   holdUntil: timestamp('hold_until', { withTimezone: true }).notNull(),
   paidAt: timestamp('paid_at', { withTimezone: true }),
-  /** The payment that paid it; any other successful payment for it goes back */
+  /** The payment that paid it; any other successful payment for it goes back. On a company's credit there is none, so it names the order itself */
   appliedPaymentId: uuid('applied_payment_id'),
+  /** On a stay a company pays for on credit (#723, D336): nothing was paid; it is in the booking's own total and on the company's invoice */
+  onCredit: boolean('on_credit').notNull().default(false),
+  /** Hours before its time that a guest may still move or cancel a thing in it (#724, D338), as the host's rules were when it was placed. Null: not offered */
+  changeHours: smallint('change_hours'),
   /** When the host's phones were told; once */
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   /** When the host's owners and admins were emailed that nobody had seen it; once */
@@ -75,6 +79,8 @@ export const stayOrder = pgTable('stay_order', {
   check('stay_order_status_check', sql`${t.status} in ('awaiting_payment', 'paid', 'ended') and (${t.status} = 'ended') = (${t.endedReason} is not null)`),
   check('stay_order_ended_check', sql`${t.endedReason} is null or ${t.endedReason} in ('unpaid', 'full', 'replaced', 'booking_ended')`),
   check('stay_order_paid_check', sql`(${t.status} = 'paid') = (${t.appliedPaymentId} is not null)`),
+  check('stay_order_credit_check', sql`not ${t.onCredit} or ${t.appliedPaymentId} = ${t.id}`),
+  check('stay_order_change_hours_check', sql`${t.changeHours} is null or ${t.changeHours} between 0 and 72`),
   check('stay_order_money_check', sql`${t.totalPesewas} > 0`),
   check('stay_order_note_check', sql`char_length(coalesce(${t.note}, '')) <= 300`)
 ])
@@ -111,6 +117,10 @@ export const stayOrderItem = pgTable('stay_order_item', {
   cantReason: text('cant_reason'),
   /** Its money going back (D312): the refund's row once an owner or admin sent it */
   refundId: uuid('refund_id'),
+  /** The guest cancelled it themselves (#724, D338): `cant` with reason `other`, and never the host's no */
+  guestCancelledAt: timestamp('guest_cancelled_at', { withTimezone: true }),
+  /** The guest last moved it to another time (#724, D338): the host has it as new from here, and a tap made before this is too late */
+  movedAt: timestamp('moved_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -122,6 +132,7 @@ export const stayOrderItem = pgTable('stay_order_item', {
   index('stay_order_item_day_idx').on(t.organizationId, t.onDate),
   check('stay_order_item_status_check', sql`${t.status} in ('waiting', 'new', 'seen', 'on_way', 'done', 'cant')`),
   check('stay_order_item_cant_check', sql`(${t.status} = 'cant') = (${t.cantReason} is not null) and (${t.cantReason} is null or ${t.cantReason} in ('cook', 'time', 'stock', 'other')) and (${t.refundId} is null or ${t.status} = 'cant')`),
+  check('stay_order_item_guest_cancel_check', sql`${t.guestCancelledAt} is null or ${t.status} = 'cant'`),
   check('stay_order_item_money_check', sql`${t.amountPesewas} > 0 and ${t.unitPricePesewas} > 0 and ${t.units} > 0 and ${t.people} > 0`),
   check('stay_order_item_time_check', sql`${t.startTime} = '' or ${t.startTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`)
 ])

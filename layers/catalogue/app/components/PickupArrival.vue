@@ -113,7 +113,8 @@ const seatsLine = computed(() => props.childSeatsMax === 0 ? 'This driver has no
     </ul>
     <p v-if="seatsLine" class="mt-2 text-[0.8125rem]">{{ seatsLine }}</p>
     <p v-if="!own" class="mt-3 text-sm">
-      <template v-if="amountPesewas != null"><b>{{ formatCedis(amountPesewas) }}</b><template v-if="note"> · {{ note }}</template></template>
+      <template v-if="amountPesewas === 0 && note"><b>No car of its own to pay for</b> · {{ note }}</template>
+      <template v-else-if="amountPesewas != null"><b>{{ formatCedis(amountPesewas) }}</b><template v-if="note"> · {{ note }}</template></template>
       <span v-else-if="pricing" class="text-theme-muted">Pricing…</span>
       <template v-else-if="note">{{ note }}</template>
     </p>

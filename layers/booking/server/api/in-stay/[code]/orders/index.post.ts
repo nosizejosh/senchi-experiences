@@ -13,7 +13,9 @@ const body = z.object({
   }).strict()).min(1).max(12).refine(a => new Set(a.map(i => `${i.product} ${i.date} ${i.time}`)).size === a.length, 'each thing once a time'),
   note: z.string().max(300).optional(),
   idempotencyKey: z.string().uuid(),
-  expectedTotalPesewas: z.number().int().positive()
+  expectedTotalPesewas: z.number().int().positive(),
+  /** Keep its places and open no checkout: a gift card pays for it next */
+  hold: z.literal(true).optional()
 }).strict()
 
 /**
@@ -21,19 +23,24 @@ const body = z.object({
  * order and opens its checkout. The request says what, when and for how many;
  * the server prices it, and `expectedTotalPesewas` (what the guest saw) only
  * refuses a price that changed. The same `idempotencyKey` gives the same
- * order. 20 a minute per address.
+ * order. 20 a minute per address. On a stay a company pays for on credit
+ * (#723, D336) there is no checkout: `{ order, onCredit: true }`, and it is on
+ * the company's bill. With `hold: true` the order is only placed, for a gift
+ * card to pay (#724, D337).
  */
 export default defineEventHandler(async (event) => {
   const { unit, stay } = await stayOfRequest(event, { key: 'order', max: 20 })
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Something in that order isn\'t right. Look again.' })
   const order = await said(() => placeOrder(unit, stay, parsed.data))
+  if (order.onCredit) return { order: order.id, onCredit: true as const, authorizationUrl: null }
+  if (parsed.data.hold) return { order: order.id, onCredit: false as const, authorizationUrl: null }
   const base = String(useRuntimeConfig().public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   try {
-    return { order: order.id, ...await startOrderCheckout(unit, stay, order.id, `${base}/in/${unit.code}?paid=1`) }
+    return { order: order.id, onCredit: false as const, ...await startOrderCheckout(unit, stay, order.id, `${base}/in/${unit.code}?paid=1`) }
   }
   catch (e) {
-    if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message })
+    if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message, data: e.data })
     return paystackError(e)
   }
 })

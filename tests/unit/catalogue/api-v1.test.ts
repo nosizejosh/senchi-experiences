@@ -38,7 +38,7 @@ describe('v1 mappers', () => {
     expectNoPrivate(e)
     expect('status' in e).toBe(false)
     expect(e).toMatchObject({ slug: 'dodi-island-cruise', guestPricePesewas: 41100, currency: 'GHS', url: 'https://example.test/experiences/dodi-island-cruise', partner: { slug: 'dodi-world', url: 'https://example.test/partners/dodi-world' } })
-    expect(e.photos[0]).toEqual({ src: '/p.jpg', alt: 'The boat', credit: 'Dodi' })
+    expect(e.photos[0]).toEqual({ src: 'https://example.test/p.jpg', alt: 'The boat', credit: 'Dodi' })
     expect('minNights' in e).toBe(false)
   })
 

@@ -5,9 +5,10 @@
  * reads it. docs/manual/34-your-experiences.md
  */
 import { canEditListing, LISTING_BASES, LISTING_DESCRIPTION_MIN, LISTING_KINDS, LISTING_LIMITS as MAX, LISTING_WORDS, listingProblems, LISTING_WEEKDAYS, type ListingDetails, type ListingKind, type ListingStatus } from '../../../../../../shared/utils/partnerListing'
+import type { ProductPhoto } from '../../../../../../shared/utils/photos'
 import { fetchProblem } from '../../../../../../../booking/shared/utils/staff'
 
-interface Listing { id: string, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
+interface Listing { id: string, productId: string | null, kind: ListingKind, status: ListingStatus, details: ListingDetails, decisionNote: string | null, host: string, commission: boolean, commissionPercent: number | null, canEdit: boolean }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.tenant_slug))
@@ -17,12 +18,12 @@ const toast = useToast()
 const { data, error } = await useFetch<Listing>(() => base.value)
 
 // Lists as lines and money in cedis while typing; the server gets the listing's own shape
-const f = reactive({ name: '', description: '', kind: 'experience', priceBasis: 'per_person', price: undefined as number | undefined, included: '', excluded: '', meetingPoint: '', hours: undefined as number | undefined, minGuests: 1, maxGuests: undefined as number | undefined, noticeHours: 24, outdoors: false, days: [] as number[], times: '', places: undefined as number | undefined })
+const f = reactive({ name: '', description: '', kind: 'experience', priceBasis: 'per_person', price: undefined as number | undefined, included: '', excluded: '', meetingPoint: '', hours: undefined as number | undefined, minGuests: 1, maxGuests: undefined as number | undefined, noticeHours: 24, outdoors: false, days: [] as number[], times: '', places: undefined as number | undefined, photos: [] as ProductPhoto[] })
 function fill(d: ListingDetails) {
   Object.assign(f, {
     name: d.name, description: d.description, kind: d.kind, priceBasis: d.priceBasis, price: d.pricePesewas == null ? undefined : d.pricePesewas / 100, included: d.included.join('\n'), excluded: d.excluded.join('\n'),
     meetingPoint: d.meetingPoint, hours: d.durationMinutes == null ? undefined : d.durationMinutes / 60, minGuests: d.minGuests, maxGuests: d.maxGuests ?? undefined, noticeHours: d.noticeHours, outdoors: d.outdoors,
-    days: [...d.days], times: d.times.join(', '), places: d.places ?? undefined
+    days: [...d.days], times: d.times.join(', '), places: d.places ?? undefined, photos: (d.photos ?? []).map(p => ({ ...p }))
   })
 }
 if (data.value) fill(data.value.details)
@@ -33,7 +34,7 @@ const badTime = computed(() => typedTimes.value.find(t => !TIME.test(t)))
 const details = (): ListingDetails => ({
   name: f.name.trim(), description: f.description.trim(), kind: f.kind as ListingDetails['kind'], priceBasis: f.priceBasis as ListingDetails['priceBasis'], pricePesewas: f.price ? Math.round(f.price * 100) : null,
   included: lines(f.included), excluded: lines(f.excluded), meetingPoint: f.meetingPoint.trim(), durationMinutes: f.hours ? Math.round(f.hours * 60) : null, minGuests: f.minGuests || 1, maxGuests: f.maxGuests || null,
-  noticeHours: f.noticeHours ?? 0, outdoors: f.outdoors, days: [...f.days].sort(), times: typedTimes.value.filter(t => TIME.test(t)).map(t => t.padStart(5, '0')), places: f.places || null
+  noticeHours: f.noticeHours ?? 0, outdoors: f.outdoors, days: [...f.days].sort(), times: typedTimes.value.filter(t => TIME.test(t)).map(t => t.padStart(5, '0')), places: f.places || null, photos: f.photos.map(p => ({ ...p, alt: p.alt.trim() }))
 })
 
 const editable = computed(() => !!data.value?.canEdit && canEditListing(data.value.status))
@@ -121,7 +122,7 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
           </div>
           <UButton v-if="data.status === 'submitted' && data.canEdit" label="Take it back" color="neutral" variant="outline" :loading="busy === 'back'" @click="takeBack" />
           <p v-if="!isNew && editable" class="text-sm text-muted">
-            Guests keep seeing it as it is until your host accepts your change. To change its days or times, message your host.
+            Guests keep seeing it as it is until your host accepts your change. Its days, times and closed dates are under <NuxtLink v-if="data.productId" :to="`${back}/days/${data.productId}`" class="text-primary underline">Days and times</NuxtLink>.
           </p>
         </section>
 
@@ -190,13 +191,11 @@ const items = (o: Record<string, string>) => Object.entries(o).map(([value, labe
               <UTextarea v-model="f.excluded" :rows="2" class="w-full" />
             </UFormField>
             <UCheckbox v-model="f.outdoors" :disabled="!editable" label="It's outdoors, so rain can spoil it" />
-            <p class="text-sm text-muted">
-              Photos: send yours to your host, who adds them.
-            </p>
+            <PartnerListingPhotos v-model="f.photos" :upload="`${base}/photos`" :editable="editable" :tried="tried" />
           </fieldset>
 
           <template v-if="editable">
-            <UCheckbox v-model="declare" name="declare" label="This is right, and the price is mine" />
+            <UCheckbox v-model="declare" name="declare" label="This is right, the price is mine, and I may use these photos" />
             <p v-if="tried && !declare" class="text-sm text-error">
               Tick this before you send it.
             </p>
