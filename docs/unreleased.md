@@ -10,3 +10,6 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Weather changes with orders in the flat** <!-- for: tester, host -->
+- A booking with an in-stay order that still owes money stays booked with its balance when a weather change applies. It was being marked paid (#772).
