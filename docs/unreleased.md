@@ -10,3 +10,10 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Stays door** <!-- for: tester -->
+- The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
+- The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: the planner](test-plans/planner.md): O (O9 changed; O17, O18 new)

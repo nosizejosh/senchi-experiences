@@ -184,4 +184,4 @@ The back office is at `/admin`. Signing in takes you there, and the guest site f
 
 **Saves in the catalogue.** Catalogue → the products table has **Saves (30 days)**: how many times guests tapped the heart on each product in the last 30 days. It's a count only: we never know who saved it.
 
-**Dates on a laptop (#297).** Tapping a date field (Stays' **Arriving on**, **Pick a date**, a stay's booking box, the planner's **When**) opens a calendar in the site's own look under the field, with days outside the bookable range greyed out. Phones keep their own date picker. You can still type a date into the field.
+**Dates on a laptop (#297).** Tapping a date field (Stays' **Pick a date** chip, which reads **Arriving on \<day>** once a day is chosen (#824), a stay's booking box, the planner's **When**) opens a calendar in the site's own look under the field, with days outside the bookable range greyed out. Phones keep their own date picker. You can still type a date into the field.
