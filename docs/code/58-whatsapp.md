@@ -1,6 +1,6 @@
-# 58 WhatsApp: templates, partners' Yes and No, and chats (#43, #507, #61, D299 to D302)
+# 58 WhatsApp: templates, partners' Yes and No, and chats (#43, #507, #61, D299 to D302, D339)
 
-Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until `NUXT_WHATSAPP_ENABLED=true` and the four settings after it are there, no code path here sends, the webhook answers 404, no job runs but the 30-day clear-out, and messages go by SMS and email exactly as before. Switching it on: [the manual](../manual/35-whatsapp.md).
+Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until `NUXT_WHATSAPP_ENABLED=true` and the four settings after it are there, no code path here sends, the webhook answers 404, no job runs but the 30-day clear-out and the openings (below), and messages go by SMS and email exactly as before. Switching it on: [the manual](../manual/35-whatsapp.md).
 
 ## Settings
 
@@ -14,19 +14,20 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 | `NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID` | Only to submit templates and read their state |
 | `NUXT_WHATSAPP_API_VERSION` | `v25.0` by default |
 | `NUXT_WHATSAPP_API_BASE` | Tests only: a stand-in on localhost, ignored when messages are live or in production |
+| `NUXT_ATTENTION_PHONES` | The team's own numbers for alerts, comma separated, five at most (#715). Works by text with WhatsApp off; empty, alerts go by email alone |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write in (D302); its own switch, off by default |
 
 ## Sending (D299)
 
 - **`sendWhatsApp()`** (`server/utils/whatsapp.ts`) is the only code that calls Meta. The outbox comes first (D88): unless messages are live, only the allowlist's numbers are sent to. It answers `sent`, `held`, `no_address`, `not_configured`, `failed` (with Meta's code, and whether to try again) or `unclear` (no answer or a 5xx: it may have gone, so it is never sent again blindly).
 - **`sendTemplate()`** (`server/utils/messageLog.ts`) claims a `message_log` row (unique kind, subject and channel) before it sends, so a message goes once however often its job runs. The row holds the outcome, Meta's id and a keyed hash of the number, never the number.
-- **One text covers it.** Refused at once: `notifyGuest()` goes on to SMS. After that `coverBySms()` sends the text kept in `cover_text`, once, to the same number if the booking still has it: on a `failed` status; when the answer was unclear and Meta says nothing for 10 minutes; and when Meta took the message but hasn't delivered it (a phone with no data), after 30 minutes for an ask, weather news or the morning message (`URGENT_KINDS`) and 12 hours, in the day's hours, for the rest. Both waits are settings and those are the defaults. A text Arkesel clearly refuses keeps its words and is tried again, less and less often. An ask already answered or out of time gets no text. The kept words are cleared when it is delivered or covered, or after two days. Templates tell Meta to drop what it can't deliver in 12 hours (1 for urgent ones).
+- **One text covers it.** Refused at once: `notifyGuest()` goes on to SMS. After that `coverBySms()` sends the text kept in `cover_text`, once, to the same number if the booking still has it: on a `failed` status; when the answer was unclear and Meta says nothing for 10 minutes; and when Meta took the message but hasn't delivered it (a phone with no data), after 30 minutes for an ask, weather news, an alert or the morning message (`URGENT_KINDS`) and 12 hours, in the day's hours, for the rest. Both waits are settings and those are the defaults. A text Arkesel clearly refuses keeps its words and is tried again, less and less often. An ask already answered or out of time gets no text. The kept words are cleared when it is delivered or covered, or after two days. Templates tell Meta to drop what it can't deliver in 12 hours (1 for urgent ones).
 - **`notifyGuest()`** (`server/utils/notify.ts`, D148) keeps its order: WhatsApp, SMS if that didn't reach, email as the copy. Receipts, split reminders and weather messages keep their own ledgers for SMS and email; WhatsApp's is always `message_log`.
 - **STOP** keeps a keyed hash in `whatsapp_stop`; from then on WhatsApp is skipped for that number and texts and emails carry on. **START** removes it.
 
 ## Templates
 
-Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind. System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
+Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind, but for `occasion_open` (marketing) and `plan_code` (authentication). System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
 
 | Name | To | Words | When |
 | --- | --- | --- | --- |
@@ -47,6 +48,11 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 | `partner_booking` | partner | New booking, already confirmed: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}; there is nothing to answer. | A guest has paid for a stop that is confirmed at once |
 | `partner_reconfirm` | partner | Coming up: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}. If anything is in the way, tell us now on {{6}}, so we can look after the guest. | Before the stop starts: 24 hours by default |
 | `partner_cancelled` | partner | Cancelled: {{1}}, {{2}}, booking {{3}}. The guests won't be coming, so please let their places go. | A booking the partner was told about is cancelled |
+| `occasion_open` | guest | You asked us to tell you: {{1}} is open to book. Pick your day and see the price at once. This is the only message we'll send you about it. | An occasion someone asked to hear about can be booked |
+| `plan_code` | guest | *{{1}}* is your verification code. For your security, do not share this code. | Someone starts or joins a shared plan |
+| `partner_move` | partner | Because of the forecast, a guest asks to move {{1}} on {{2}} from {{3}} to {{4}}. {{5}} This is booking {{6}}. Nothing changes unless you say yes: tap Yes or No. | A guest asks to move a stop to another departure the same day, for the weather |
+| `partner_change` | partner | Because of the forecast, a guest asks for {{1}}. {{2}} This is booking {{3}}. Nothing changes until everyone involved says yes: tap Yes or No. | A guest asks for the next day, one more night or an indoor stop instead, for the weather |
+| `team_alert` | team | An alert from the site: {{1}}. {{2}} Open it to see what to do next. | Money needs a person, something on Today turns red, a partner's licence runs out or an occasion loses a product |
 
 ## Messages that came with WhatsApp (D300)
 
@@ -71,15 +77,23 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 
 ## Tables
 
-`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migration 0095): RLS on with no policies, so only the server reads them.
+`message_log`, `whatsapp_chat`, `whatsapp_event`, `whatsapp_stop` (`server/database/schema/messaging.ts`, migrations 0095 and 0114): RLS on with no policies, so only the server reads them.
 
 ## Checks
 
 `tests/unit/platform/whatsapp.test.ts`, `tests/unit/platform/notify.test.ts`, `tests/unit/messaging/messages.test.ts`; the smoke step "WhatsApp, end to end with a stand-in Meta": `scripts/whatsapp-check.mjs` starts its own server with WhatsApp on, with stand-ins for Meta (port 4014), Paystack, Arkesel and the model. The rest of the smoke test runs with it off, which is the proof that nothing changes until it is on.
 
+## Openings, codes, weather and alerts (#715, D339)
+
+- **An occasion opens:** `tellOpenings()` (`layers/messaging/server/utils/openings.ts`, queue `occasions.opened`, every minute, with WhatsApp on or off). It keeps `theme.opened_at`, and tells who asked before it through `notifyGuest()`. An occasion with something off sale isn't open. A text goes only to someone whose ticked words name texts (`agreedToTexts()`); one that covers a message not delivered waits for the sweep, which checks everything again. Its hard blocks are in [35](35-one-way-doors.md).
+- **A shared plan's code:** `sendJoinCode()` (`layers/groups/server/utils/groupData.ts`) calls `sendWhatsApp()` itself: a code never goes in `message_log`. `codeCover.ts` holds it in memory while it works, to text it if Meta says it wasn't delivered. Meta writes an authentication template's words; ours is only the code.
+- **Weather moves and changes:** `notifyPartnerMoves()` and `notifyChangeAsks()` send with `sendToPhone()`; `answerWeatherTap()` answers the tap with `answerMove()` or `answerChange()`. A move's button carries when it was asked. The host's **A partner's Yes or No** setting applies here too.
+- **Alerts:** `alertTeam()` (`server/utils/teamAlert.ts`) sends to `NUXT_ATTENTION_PHONES`, keyed like the alert's email, so a refused email tried again repeats nothing (when another item has joined it since, the message for both is new).
+- **`sendToPhone()`** (`messageLog.ts`) is one message to a phone: WhatsApp, else one text, both claimed in `message_log`. A message about no booking has no `booking_id` or `audience` there.
+
 ## Not yet
 
-An occasion opening, access codes, moves for weather and changes to a partner's stop, and Josh's own alerts go by SMS and email as before (#715). The blind model test on the WhatsApp instructions: #716.
+The blind model test on the WhatsApp instructions: #716.
 
 ## Meta's rules this relies on
 

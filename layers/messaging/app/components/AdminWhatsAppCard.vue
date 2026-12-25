@@ -7,7 +7,7 @@
  */
 interface Answer {
   on: boolean, enabled: boolean, missing: string[], standIn: boolean, live: boolean, concierge: boolean, canSubmit: boolean, asked: boolean
-  templates: Array<{ name: string, to: 'guest' | 'partner', when: string, preview: string, status: string | null }>
+  templates: Array<{ name: string, to: 'guest' | 'partner' | 'team', when: string, preview: string, status: string | null }>
   counts: Record<string, number>, covered: number
 }
 const toast = useToast()
@@ -76,7 +76,7 @@ async function send() {
           <p class="mt-2 max-w-3xl text-muted">Meta approves each one's words before it can be sent. {{ data.asked ? '' : 'Meta can\'t be asked yet, so their approval isn\'t shown.' }}</p>
           <ul class="mt-3 divide-y divide-default rounded-lg border border-default">
             <li v-for="t in data.templates" :key="t.name" class="space-y-1 p-3">
-              <p class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-highlighted">{{ t.name }}</span><UBadge size="sm" variant="subtle" color="neutral" :label="t.to === 'guest' ? 'Guest' : 'Partner'" /><UBadge v-if="t.status" size="sm" variant="subtle" :color="STATUS[t.status]?.color ?? 'neutral'" :label="STATUS[t.status]?.label ?? t.status" /></p>
+              <p class="flex flex-wrap items-center gap-2"><span class="font-mono text-xs text-highlighted">{{ t.name }}</span><UBadge size="sm" variant="subtle" color="neutral" :label="t.to === 'guest' ? 'Guest' : t.to === 'team' ? 'Your team' : 'Partner'" /><UBadge v-if="t.status" size="sm" variant="subtle" :color="STATUS[t.status]?.color ?? 'neutral'" :label="STATUS[t.status]?.label ?? t.status" /></p>
               <p class="text-xs text-muted">{{ t.when }}</p>
               <p class="break-words text-default">{{ t.preview }}</p>
             </li>

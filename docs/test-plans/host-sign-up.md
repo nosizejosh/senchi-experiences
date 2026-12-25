@@ -108,7 +108,7 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 ### C3. Every check first · 2 min · sysadmin
 **Steps:** **Approve**, and tick two of the three checks.
 
-**Expected:** The **Approve** button in the box stays grey until all three are ticked. The box says the payout list doesn't pay hosts for their own stays and experiences yet.
+**Expected:** The **Approve** button in the box stays grey until all three are ticked. The box says 82Brands pays them from the payout list once it is on for them, by hand until then.
 
 ### C4. Make host can't go round it · 2 min · sysadmin
 **Steps:** In the list of organisations, **⋯** → **Make host** on Test Hill Walks.
@@ -161,3 +161,37 @@ A business signs itself up, applies to sell, and 82Brands decides (#68, D291). R
 **Steps:** Open System → Organisations in two tabs with one application waiting. In the first, send it back. As the applicant, send it again. In the second tab, without reloading, approve it.
 
 **Expected:** Refused: "They sent it again since you opened it. Reload the page and read it first."
+
+## E. An applicant asks us to remove its details
+
+With the switch on. Make one more business as in A1 for E2 to E4, fill in its application, add a licence in its Files, send it, and note its web address.
+
+### E1. One that is waiting · 2 min · sysadmin
+**Steps:** System → Organisations → Applications, with that business waiting. Look for **Remove their details** on it.
+
+**Expected:** It isn't there. Only **Approve**, **Send back** and **Decline** are.
+
+### E2. The address must match · 3 min · sysadmin
+**Steps:** Decline it with a note. **Show … not waiting for you** → **Remove their details** on it. Type part of its web address, then all of it. Tap **Keep them**.
+
+**Expected:** **Remove for good** can only be tapped with the whole address. After **Keep them** the business is still in the list.
+
+### E3. Remove it · 3 min · sysadmin
+**Steps:** **Remove their details** again, type the address and tap **Remove for good**.
+
+**Expected:** "Their details are removed", "1 file and 1 account deleted." It is gone from Applications and from the list of organisations.
+
+### E4. The applicant afterwards · 2 min · backoffice
+**Steps:** In the applicant's own tab, reload. Then sign in with its email and password.
+
+**Expected:** It is signed out, and the sign-in is refused.
+
+### E5. The audit log · 2 min · sysadmin
+**Steps:** System → Audit log, search `application.removed` and open the row.
+
+**Expected:** "declined", 1 file and 1 person, by number. No business name, web address, email, phone number or contact name.
+
+### E6. Without two-step sign-in · 2 min · sysadmin
+**Steps:** As a sys-admin without two-step sign-in, try E3 on another declined or unsent business.
+
+**Expected:** Refused: "Turn on two-step sign-in in Settings → Security before you remove an applicant". Nothing is removed.

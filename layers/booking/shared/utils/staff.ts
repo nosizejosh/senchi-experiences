@@ -180,15 +180,20 @@ export function quoteRows(lines: StaffQuoteLine[]): Array<StaffQuoteLine & { arr
 /**
  * Shares a stop's quoted amount between its lines (#540): by their units
  * (cars), evenly when none say, in whole pesewas that add up to the amount
- * exactly; any pesewas over go to the first lines.
+ * exactly; any pesewas over go to the first lines. A flight that shares
+ * another's cars (#737) has none, so no part of the price.
  */
 export function shareAmount(amount: number, units: Array<number | null>): number[] {
   if (units.length <= 1) return [amount]
-  const w = units.every(u => u != null && u > 0) ? units as number[] : units.map(() => 1)
+  const w = units.every(u => u != null) && units.some(u => u! > 0) ? units as number[] : units.map(() => 1)
   const sum = w.reduce((n, x) => n + x, 0)
   const parts = w.map(x => Math.floor(amount * x / sum))
   let left = amount - parts.reduce((n, x) => n + x, 0)
-  for (let i = 0; left > 0; i = (i + 1) % parts.length, left--) parts[i]!++
+  for (let i = 0; left > 0; i = (i + 1) % parts.length) {
+    if (!w[i]) continue
+    parts[i]!++
+    left--
+  }
   return parts
 }
 

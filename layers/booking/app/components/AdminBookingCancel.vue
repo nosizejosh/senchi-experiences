@@ -44,8 +44,8 @@ async function confirm() {
   if (!plan.value) return
   cancelling.value = true
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, expectChargePesewas: invoiced.value?.chargePesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
-    toast.add({ title: 'Booking cancelled', description: plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : invoiced.value?.chargePesewas ? `The charge, ${staffCedis(invoiced.value.chargePesewas)}, is invoiced to the company.` : 'Nothing to refund.', color: 'success' })
+    const r = await $fetch<{ refundsUnclear: string[] }>(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, expectChargePesewas: invoiced.value?.chargePesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
+    toast.add({ title: 'Booking cancelled', description: r.refundsUnclear.length ? 'Paystack didn\'t answer clearly about the refund, so it may have gone. 82Brands is checking; don\'t send it again.' : plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : invoiced.value?.chargePesewas ? `The charge, ${staffCedis(invoiced.value.chargePesewas)}, is invoiced to the company.` : 'Nothing to refund.', color: r.refundsUnclear.length ? 'warning' : 'success' })
     open.value = false
     emit('done')
   }

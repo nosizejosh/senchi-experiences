@@ -208,6 +208,18 @@ describe('hard blocks in the code (D88)', () => {
     const page = readFileSync(join(root, 'layers/system-maintenance/app/pages/admin/[tenant_slug]/system/users.vue'), 'utf8')
     expect(page).not.toMatch(/removeUser|admin\/remove-user/)
   })
+
+  it('removes an applicant only by a sys-admin with two-step sign-in and the typed address, never one taken on or with records (#729, D330)', () => {
+    const route = readFileSync(join(root, 'server/api/admin/organizations/[id]/remove-application.post.ts'), 'utf8')
+    expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\([\s\S]*removeApplicant\(/)
+    const util = readFileSync(join(root, 'server/utils/removeApplicant.ts'), 'utf8')
+    // Every refusal, then the stored copies, then the rows, in one locked transaction
+    expect(util).toMatch(/\.transaction[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId\)[\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
+    // Only what an applicant can have goes with it: anything else that points at the business refuses it
+    expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // The audit row stands or falls with it
+    expect(util).toMatch(/tx\.insert\(auditLog\)\.values\(\{ userId: by, category: 'organization', action: 'application\.removed'/)
+  })
 })
 
 describe('gift cards are money (#62, D170)', () => {
@@ -355,5 +367,22 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
   it('the album\'s files are a door', () => {
     const photos = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Sharing guests\' photos publicly')!
     for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
+  })
+})
+
+describe('the guard knows what sends and what moves money (#715, #723)', () => {
+  it('every function in server/utils that sends a message is one the docs guard labels', () => {
+    const { lines } = (DOORS as Array<{ door: string, lines: RegExp }>).find(d => d.door === 'Messages to real people')!
+    const senders = readdirSync(join(root, 'server/utils')).filter(f => f.endsWith('.ts')).flatMap(f =>
+      readFileSync(join(root, 'server/utils', f), 'utf8').split(/^export async function /m).slice(1)
+        .filter(fn => /\b(sendSms|sendWhatsApp|sendPush|sendTemplate|sendToPhone|coverBySms|sendEmail)\s?\(|emails\.send\(/.test(fn.split(/^\}/m)[0]!))
+        .map(fn => /^\w+/.exec(fn)![0]))
+    // If the scan finds none, it is broken, not the code
+    expect(senders).toEqual(expect.arrayContaining(['sendTemplate', 'notifyGuest', 'coverBySms']))
+    expect(senders.filter(n => !lines.test(`await ${n}(x)`)), 'add these to the messages door in scripts/pr-guard.mjs').toEqual([])
+  })
+  it('in-stay orders, their refunds and cancelling a booking are money', () => {
+    const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['inStayOrders', 'inStayHost', 'cancelBooking']) expect(paths.some(r => r.test(`layers/booking/server/utils/${f}.ts`)), f).toBe(true)
   })
 })

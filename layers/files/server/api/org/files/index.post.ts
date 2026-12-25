@@ -67,7 +67,8 @@ export default defineEventHandler(async (event) => {
 
   await logAuditEvent({
     userId: user.id, category: 'file', action: 'org_upload', targetType: 'file', targetId: id, status: 'success',
-    details: JSON.stringify({ org: org.slug, type, size: part.data.length })
+    // An applicant's address can be its own name, and its details go when it asks (#729): the id says which
+    details: JSON.stringify({ org: cap ? org.id : org.slug, type, size: part.data.length })
   })
   return { file: row }
 })

@@ -64,7 +64,8 @@ const props = defineProps<{
   /** Booking a shared plan (#101, D177): its code. The server books the group's saved plan, and the organiser goes back to the group page to choose how the group pays; a surprise plan's booking tells partners so (#134, D180) */
   group?: string | null
 }>()
-const emit = defineEmits<{ close: [] }>()
+/** `stale`: a booking was refused, so what's free may have changed since the plan was priced (#734) */
+const emit = defineEmits<{ close: [stale: boolean] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 onMounted(() => {
@@ -73,7 +74,7 @@ onMounted(() => {
 })
 function close() {
   dialog.value?.close()
-  emit('close')
+  emit('close', state.value === 'refused')
 }
 
 const name = ref('')
@@ -340,7 +341,7 @@ async function go(a: BookingAnswer) {
 </script>
 
 <template>
-  <dialog ref="dialog" class="book" aria-labelledby="book-h" @close="emit('close')" @click.self="close">
+  <dialog ref="dialog" class="book" aria-labelledby="book-h" @close="emit('close', state === 'refused')" @click.self="close">
     <div class="book-body">
       <div class="flex items-start justify-between gap-3">
         <div>

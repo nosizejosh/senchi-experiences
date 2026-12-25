@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, inDays, person, sleep } from './lib/money-test.mjs'
+import { checker, inDays, person, sleep, savePrice } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -123,9 +123,13 @@ try {
   check(r.status === 200 && r.json?.feeRate === 0.03, `the price preview has the new fee (${r.json?.feeRate})`)
   // A draft saves without the publishing checks (photos and the like), which aren't what this proves
   await db.query(`UPDATE product SET status = 'draft' WHERE id = $1`, [productId])
-  r = await admin('PATCH', `/api/host/senchi/products/${productId}`, { netRatePesewas: 30000, markupPercent: 15 })
-  const price = (await db.query(`SELECT guest_price_pesewas FROM product WHERE id = $1`, [productId])).rows[0]?.guest_price_pesewas
-  check(r.status === 200 && price === 35_600, `saved, the guest price grosses in 3%: GH₵356 (was GH₵352) (${r.status} ${price})`)
+  const at = `/api/host/senchi/products/${productId}`
+  const priceIs = async () => (await db.query(`SELECT guest_price_pesewas FROM product WHERE id = $1`, [productId])).rows[0]?.guest_price_pesewas
+  await admin('PATCH', at, { netRatePesewas: 30000, markupPercent: 15 })
+  check(await priceIs() === 35_200, `a save that touches no price leaves what guests pay alone (#710) (${await priceIs()})`)
+  r = await savePrice(admin, at, { reprice: true })
+  const price = await priceIs()
+  check(r.status === 200 && price === 35_600, `worked out again, the guest price grosses in 3%: GH₵356 (was GH₵352) (${r.status} ${price})`)
   r = await admin('GET', '/api/host/senchi/payouts')
   check(r.status === 200 && r.json?.transferCapPesewas === 50_000, `the payouts page reads the cap (${r.json?.transferCapPesewas})`)
   r = await admin('POST', '/api/payments/payouts', { partnerName: 'Terms check', phone: '0240000081', network: 'MTN', amountPesewas: 50_100, reason: 'Terms check', seed: 'terms-check' })

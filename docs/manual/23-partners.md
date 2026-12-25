@@ -26,16 +26,16 @@ A booking someone else in your team has answered, or whose time ran out, leaves 
 
 ## Moves because of the weather
 
-If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer, and the guest is told your answer by text and email. Without a login yet, we'll call you and record your answer for you.
+If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text (or WhatsApp, where a tap on **Yes** or **No** answers it) and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer, and the guest is told your answer by text and email. Without a login yet, we'll call you and record your answer for you.
 
-A guest may instead ask to move your stop to the next day, to swap another stop for yours, or (if you run their stay) for one more night. It shows on your **Home** as "Weather: the guest asks for …", and you're told once by text and email. **Yes, we can** or **No, keep it as it is**. Nothing is held until everyone involved says yes; then the places are held for the guest, and it's confirmed once they pay any difference (you're emailed either way). A moved stop keeps your rate; a new night or a swapped-in stop is paid at your rate on the day of the change. If your stop is swapped out, you keep what your cancellation terms keep, on your payout list.
+A guest may instead ask to move your stop to the next day, to swap another stop for yours, or (if you run their stay) for one more night. It shows on your **Home** as "Weather: the guest asks for …", and you're told once by text (or WhatsApp, where a tap on **Yes** or **No** answers it) and email. **Yes, we can** or **No, keep it as it is**. Nothing is held until everyone involved says yes; then the places are held for the guest, and it's confirmed once they pay any difference (you're emailed either way). A moved stop keeps your rate; a new night or a swapped-in stop is paid at your rate on the day of the change. If your stop is swapped out, you keep what your cancellation terms keep, on your payout list.
 
 ## On the day
 
 On the day of a stop, your **Home** shows **Today** first: each of your stops, with buttons the guest sees as you tap them, with the time.
 
 - **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time (82Brands can change this), the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
-- **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card.
+- **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card. When it says **shares cars with the flights landing 16:20 to 16:45**, those flights ride together: the first card has the cars and your pay, the others say 0 cars, and you set off once the last flight is in.
 - **An airport drop-off:** the time on the card is when your car leaves, worked back from the flight it shows ("Flight KL 590, leaves 21:40"). Each flight is its own card.
 - **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
 - Tapped the wrong one? **Undo** shows for 2 minutes.
@@ -45,7 +45,7 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 ## Your experiences
 
-Write an experience of your own, or change one you supply, under **Your experiences** in the menu: see [34 Writing and changing your experiences](34-your-experiences.md).
+Write an experience of your own, or change one you supply, under **Your experiences** in the menu. Change its days and times or close dates there too: see [34 Writing and changing your experiences](34-your-experiences.md).
 
 ## Your trips
 

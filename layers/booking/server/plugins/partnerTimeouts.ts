@@ -2,6 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { PARTNER_TIMEOUT_QUEUE, sweepPartnerTimeouts } from '../utils/partnerAnswers'
 import { notifyPartnerAsks } from '../utils/partnerPortal'
 import { notifyPartnerMoves, tellMoveAnswers } from '../utils/weatherPlans'
+import { invoiceStayOrders } from '../utils/corporate'
 import { endOrders, tellHostOrders, tellLateOrders, tellPartnerOrders } from '../utils/inStayOrders'
 import { askPartPayers, endChanges, notifyChangeAsks, refundEndedParts, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
 
@@ -48,7 +49,7 @@ export default defineNitroPlugin((nitroApp) => {
           }
         }
         // In-stay orders (#66, D310, D311): unpaid ones let go; the host's phones, partners and, when nobody has looked, the host's owners told
-        for (const [what, job] of [['end unpaid in-stay orders', endOrders], ['tell the host of in-stay orders', tellHostOrders], ['tell partners of in-stay orders', tellPartnerOrders], ['tell owners of orders not seen', tellLateOrders]] as const) {
+        for (const [what, job] of [['end unpaid in-stay orders', endOrders], ['tell the host of in-stay orders', tellHostOrders], ['tell partners of in-stay orders', tellPartnerOrders], ['tell owners of orders not seen', tellLateOrders], ['put a stay\'s orders on its company\'s invoice', invoiceStayOrders]] as const) {
           try {
             for (const line of await job()) console.log(`[in-stay] ${line}`)
           }

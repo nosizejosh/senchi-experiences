@@ -27,6 +27,13 @@ const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
+/** The super-admin's session, signed in once for every check here: more sign-ins than that in a row are refused (#126) */
+let staffSession = null
+const staffCookies = (emails, pw) => staffSession ??= (async () => {
+  const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+  if (!signIn.ok) throw new Error(`the super-admin could not sign in (${signIn.status})`)
+  return signIn.headers.getSetCookie().map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+})()
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
@@ -538,8 +545,7 @@ async function offerCode() {
       ON CONFLICT (code) DO UPDATE SET amounts = excluded.amounts, max_uses = 3, active = true`)
 
     // Signed in as the sys-admin: Book shows before booking opens to guests
-    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
-    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    const cookies = await staffCookies(emails, pw)
     c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
     await c.addCookies(cookies)
     await c.route(/images\.unsplash\.com/, r => r.abort())
@@ -688,8 +694,7 @@ async function aiReferral() {
     expect(once === before + 1 && after === once, `the visit counts once a tab, not again on a reload or the next page (${before} → ${once} → ${after})`)
 
     // A sys-admin sees it on System → AI and agents
-    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
-    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    const cookies = await staffCookies(emails, pw)
     await c.addCookies(cookies)
     await p.goto(`${base}/admin/82brands/system/ai-traffic`, { waitUntil: 'networkidle' })
     await p.getByText('Visits from assistants').waitFor({ timeout: 10000 }).catch(() => {})
@@ -703,6 +708,76 @@ async function aiReferral() {
 }
 try {
   await aiReferral()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
+/**
+ * A departure that sells out (#734, D332): the plan and the product's page say
+ * so before anyone tries to book, and a plan that was open while the last
+ * places went says so once the refused booking is closed. The gorge walk goes
+ * once a day at the weekend; its places are taken straight in the database.
+ */
+async function soldOut() {
+  const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !emails || !pw || process.env.NODE_ENV === 'production') {
+    if (process.env.CI) expect(false, 'the sold-out check has the database and the super-admin\'s sign-in')
+    else console.log('skip the sold-out check: needs the database and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const WALK = 'test-gorge-walk'
+  const [walk] = (await db.query('SELECT p.id, p.organization_id, r.start_times, r.capacity_per_slot AS n FROM product p JOIN schedule_rule r ON r.product_id = p.id WHERE p.slug = $1', [WALK])).rows
+  // Two weekend days seven weeks out or more that nobody has booked
+  const free = (await db.query('SELECT d::date::text AS d FROM generate_series(current_date + 49, current_date + 100, \'1 day\') d WHERE extract(dow FROM d) IN (0, 6) AND NOT EXISTS (SELECT 1 FROM slot s WHERE s.product_id = $1 AND s.on_date = d::date AND (s.closed OR s.booked > 0 OR EXISTS (SELECT 1 FROM hold h WHERE h.slot_id = s.id AND h.status IN (\'active\', \'converted\')))) ORDER BY 1 LIMIT 2', [walk.id])).rows.map(r => r.d)
+  const [before, during] = free
+  if (!during) throw new Error(`the sold-out check needs two free weekend days of ${WALK}, found ${free.length}`)
+  const fill = d => db.query('INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5) ON CONFLICT (product_id, on_date, start_time) DO UPDATE SET booked = excluded.capacity', [walk.organization_id, walk.id, d, walk.start_times[0], walk.n])
+  const words = d => `Sold out on ${new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '')}. I can't book it that day.`
+  const c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+  try {
+    await c.addCookies(await staffCookies(emails, pw))
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await c.newPage()
+    const day = async () => (await p.locator('.sky-wrap').innerText()).replace(/\s+/g, ' ')
+    const plan = d => p.goto(`${base}/plan/lake-day-out?with=${WALK}&date=${d}&guests=2`, { waitUntil: 'networkidle' })
+    const says = d => p.getByText(words(d)).first().waitFor({ timeout: 8000 }).then(() => true, () => false)
+
+    await fill(before)
+    await plan(before)
+    expect(await says(before) && await p.getByRole('button', { name: /^(Book|Ask to book)$/ }).count() === 0, `Planner: a day whose only departure is full says "${words(before)}" and offers no Book`)
+
+    await plan(during)
+    expect(!(await day()).includes('Sold out'), 'Planner: with places left it says nothing about selling out')
+    await p.getByRole('button', { name: /^(Book|Ask to book)$/ }).click()
+    const sheet = p.getByRole('dialog')
+    await sheet.getByLabel('Your name').fill('Flow Check')
+    await sheet.locator('input[type=email]').fill('flow-soldout@example.com')
+    await sheet.locator('input[type=checkbox]').first().check()
+    await fill(during)
+    await sheet.getByRole('button', { name: /^(Hold my places|Ask|Send)/ }).click()
+    const refused = await sheet.getByText('Part of your day just filled up or closed on that date.').waitFor({ timeout: 8000 }).then(() => true, () => false)
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    expect(refused && await says(during), `Planner: filled while booking, it is refused, and the plan then says "${words(during)}"`)
+
+    await p.goto(`${base}/experiences/${WALK}`, { waitUntil: 'networkidle' })
+    const when = await p.locator('section[aria-labelledby=when-h]').innerText()
+    const short = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
+    expect(when.includes('Sold out:') && [before, during].every(d => when.includes(short(d))), `The product page lists the sold-out days (${when.match(/Sold out:.*/)?.[0]})`)
+  }
+  finally {
+    await db.query('DELETE FROM booking WHERE contact_email = \'flow-soldout@example.com\'')
+    await db.query('UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = ANY($2::date[])', [walk.id, free])
+    await c.close()
+    await db.end()
+  }
+}
+try {
+  await soldOut()
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])

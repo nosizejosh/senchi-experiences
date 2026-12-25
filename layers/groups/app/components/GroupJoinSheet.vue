@@ -24,6 +24,8 @@ const dlg = ref<HTMLDialogElement | null>(null)
 const firstName = ref('')
 const phone = ref('')
 const smsCode = ref('')
+/** The code may be on WhatsApp (#715): the next one always comes by text */
+const byWhatsApp = ref(false)
 const step = ref<'who' | 'code'>('who')
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -67,6 +69,7 @@ async function next() {
     const r = await sendGroupCode(phone.value.trim(), props.mode === 'start' ? { theme: String(props.plan?.theme ?? '') } : { group: props.code! })
     busy.value = false
     if (r.sent) {
+      byWhatsApp.value = !!r.whatsapp
       step.value = 'code'
       await nextTick()
       codeInput.value?.focus()
@@ -94,10 +97,10 @@ async function next() {
       <template v-if="step === 'who'">
         <label class="g-field mt-4">First name<input v-model="firstName" name="given-name" autocomplete="given-name" maxlength="30" required></label>
         <label class="g-field mt-3">Phone number<input v-model="phone" type="tel" name="tel" autocomplete="tel" inputmode="tel" placeholder="024 555 0199" required></label>
-        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to text you a code, and you can leave any time.</p>
+        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to send you a code, and you can leave any time.</p>
       </template>
       <template v-else>
-        <p class="mt-4 text-sm">I've texted a 6-digit code to {{ phone }}.</p>
+        <p class="mt-4 text-sm">{{ byWhatsApp ? `I've sent a 6-digit code to ${phone}. Look in WhatsApp first, then your texts. Nothing after a minute? Send a new code and it comes by text.` : `I've texted a 6-digit code to ${phone}.` }}</p>
         <label class="g-field mt-3">Code<input ref="codeInput" v-model="smsCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
         <button type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="step = 'who'; smsCode = ''">Change the number, or send a new code</button>
       </template>

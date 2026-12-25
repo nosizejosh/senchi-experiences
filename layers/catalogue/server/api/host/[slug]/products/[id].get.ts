@@ -60,6 +60,8 @@ export default defineEventHandler(async (event) => {
     taxes: kindTaxes,
     blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p))],
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today, checkWarnDays) })),
+    /** What its price was, who changed it and why (#710) */
+    priceHistory: await priceHistory(p.id),
     rules,
     exceptions,
     /** Stays (#208): the occasions it may suit, hidden ones included, and the together keys the same supplier's other stays use, with those stays */

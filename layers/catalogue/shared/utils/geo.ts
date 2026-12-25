@@ -29,6 +29,8 @@ export interface GeoExperience {
   description: string | null
   partnerName: string
   partnerSlug: string
+  /** The host runs it itself: it has no partner page, so nothing links to /partners/<host> (#750) */
+  ownProduct?: boolean
   guestPricePesewas: number | null
   /** A stay whose weekend or peak nights cost more (#209): its price is the lowest, "from" (optional for older fixtures) */
   priceFrom?: boolean
@@ -68,6 +70,8 @@ export interface GeoPartner {
   name: string
   partnerType: string
   updatedAt: string
+  /** A host selling only its own products: listed, with no page at /partners/<slug> (#750) */
+  noPage?: boolean
 }
 
 export interface GeoRecords {
@@ -119,7 +123,7 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: H
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.experiences.filter(e => e.trail).map(e => ({ loc: trailUrl(site, e.slug), lastmod: day(e.updatedAt) })),
-    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    ...r.partners.filter(p => !p.noPage).map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
     // Guest help (#334): written in the repository, so no date of its own
@@ -191,9 +195,10 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): st
     lines.push('', '## By travel time', '')
     for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
   }
-  if (r.partners.length) {
+  const paged = r.partners.filter(p => !p.noPage)
+  if (paged.length) {
     lines.push('', '## Partners', '')
-    for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
+    for (const p of paged) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
   if (help.length) {
     // Guest help (#334, D183): each answer on its own page, answer first
@@ -219,7 +224,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
   if (r.experiences.length) {
     lines.push('', '## Experiences')
     for (const e of r.experiences) {
-      lines.push('', `### ${md(e.name)}`, '', `Page: ${experienceUrl(site, e.slug)}`, `Run by: ${md(e.partnerName)} (${partnerUrl(site, e.partnerSlug)})`)
+      lines.push('', `### ${md(e.name)}`, '', `Page: ${experienceUrl(site, e.slug)}`, `Run by: ${md(e.partnerName)}${e.ownProduct ? '' : ` (${partnerUrl(site, e.partnerSlug)})`}`)
       const price = priceText(e)
       if (price) lines.push(`Price: ${price}, fees included`)
       const h = hoursText(e.durationMinutes)
@@ -321,7 +326,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -334,7 +339,8 @@ export function experienceLd(
   const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
   const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
   const credentials = credentialsLd(e.trust?.checks)
-  const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
+  // A host's own product names the host at the site's address: it has no partner page (#750)
+  const partner = { name: e.partnerName, url: e.ownProduct ? url(site, '/') : partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
     '@type': types.length === 1 ? types[0] : types,
     'name': e.name,
@@ -345,6 +351,8 @@ export function experienceLd(
     // The partner's checks in date, on the one who runs it (#136)
     ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
+  // The same average and count the page shows (D96), on the types schema.org gives a rating to: never on a trip with no price
+  if (e.rating && (priced || kind === 'Service')) node.aggregateRating = { '@type': 'AggregateRating', 'ratingValue': e.rating.average, 'ratingCount': e.rating.count, 'bestRating': 5, 'worstRating': 1 }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
   if (e.guestPricePesewas) {
@@ -365,7 +373,7 @@ export function experienceLd(
   }
   const crumbs = stay
     ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
-    : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }, { name: e.name, path: `/experiences/${e.slug}` }]
+    : [...(e.ownProduct ? [] : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }]), { name: e.name, path: `/experiences/${e.slug}` }]
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 

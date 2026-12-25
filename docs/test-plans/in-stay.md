@@ -1,6 +1,6 @@
 # Senchi test plan: in-stay ordering
 
-Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D309 to D312). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
+Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D309 to D312), guests changing their own orders and gift cards (#724, D337, D338), and stays on a company's credit (#723, D336). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
 
 ## 0. Test data
 
@@ -246,3 +246,85 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 1. Try to move the booking from 01 to another date.
 
 **Expected:** refused: "This guest has ordered in the flat, so the stay's day can't change."
+
+## H. Changing your mind, and gift cards
+
+Use the stay from 01, with breakfast ordered for tomorrow. Settings → Booking rules → In-stay ordering is at its defaults (guests can change until 2 hours before).
+
+### H1. Move it · 3 min · guest
+**Steps:**
+1. On the menu, under your breakfast, tap **Move or cancel**.
+2. Pick the other time and tap **Move it**.
+
+**Expected:** "Moved. Breakfast for 2 is now tomorrow at …. I'm letting your host know." It shows once, at the new time, and says "Moved. I'm letting your host know". You weren't asked to pay.
+
+### H2. The host sees it as new · 2 min · backoffice
+**Steps:** Tap **I've seen it** on the breakfast before H1, then look at the host app after it.
+
+**Expected:** the breakfast is back under **New**, at its new time, with "Moved here by the guest at …" and **I've seen it** to tap again.
+
+### H3. Cancel it · 3 min · guest
+**Steps:** Tap **Move or cancel**, **Cancel it**, then **Yes, cancel it**.
+
+**Expected:** before you confirm it says all of its price goes back to what you paid with. After: "Cancelled. GH₵… is on its way back to what you paid with." The breakfast says you cancelled it and its money is on its way.
+
+### H4. The host doesn't make it · 2 min · backoffice
+**Steps:** Open the host app after H3.
+
+**Expected:** the breakfast is under **Cancelled by guests** with "Please don't make it." There is no red **Send … back**.
+
+### H5. Too late · 4 min · backoffice
+**Steps:**
+1. In Settings → Booking rules set guests can change **until** 48 hours before, and save.
+2. On the guest's phone order dinner for tomorrow and pay.
+
+**Expected:** the new dinner has no **Move or cancel**. An order made before the change still has it.
+
+### H6. It's on its way · 2 min · backoffice
+**Steps:** Put the setting back to 2. Order something for later today, tap **On its way** in the host app, and look at the guest's phone.
+
+**Expected:** no **Move or cancel** on it any more.
+
+### H7. Pay with a gift card · 4 min · backoffice
+**Steps:** Use a test gift card with GH₵500 on it. Order **Chef dinner in your flat** for 1 (GH₵250), tap **Pay with a gift card**, type the code in small letters and pay.
+
+**Expected:** no Paystack page. "Your gift card paid GH₵…. GH₵… is left on it." The order is on the menu page like any other.
+
+### H8. Not enough on the card · 2 min · backoffice
+**Steps:** With the card from H7, order something that costs more than is left on it.
+
+**Expected:** "That card has GH₵… left and this order is GH₵…. A card pays for all of an order, so order less or pay by MoMo or card." Nothing is taken from the card, and **Pay another way** opens Paystack.
+
+### H9. Back onto the card · 2 min · backoffice
+**Steps:** Cancel what the card paid for in H7. Open the card's page.
+
+**Expected:** all of it is back on the card at once.
+
+## I. A stay a company pays for
+
+As a sys-admin with two-step sign-in: give a test company credit terms with a limit well above the stay. Book F3 from today for 2 nights, name the company on the booking, issue the invoice and confirm it on credit.
+
+### I1. Order on the bill · 4 min · backoffice
+**Steps:** Scan F3's card, open the menu with the booking's code, and order breakfast for 2.
+
+**Expected:** the page says orders go on your company's bill and that they'll see them. The button says "Order it, GH₵… on the bill". There is no Paystack page and no gift card. Then: "Ordered. It's on your company's bill, and I'm letting your host know."
+
+### I2. What the host sees · 2 min · backoffice
+**Steps:** Open the host app and the booking in the back office.
+
+**Expected:** the order says **On the company's bill**. The booking's total is higher by the order, still on credit, with no payment on it.
+
+### I3. The limit · 3 min · backoffice
+**Steps:** Set orders on a company's bill to GH₵400 in Settings → Booking rules, reload the menu and pick more than is left.
+
+**Expected:** the order page says how much room the bill has, and the button is off until you take something off. Put the setting back to GH₵1,000.
+
+### I4. Off the bill · 2 min · backoffice
+**Steps:** Order a second thing, a dinner for tomorrow. Cancel the breakfast from the guest's phone, and refuse the dinner from the host app.
+
+**Expected:** both say it's off the company's bill, on the menu and on the booking page. Nobody is asked to send money back.
+
+### I5. The invoice · 5 min · sysadmin
+**Steps:** The day after the stay ends, open the booking's **Company** card.
+
+**Expected:** one new invoice in force, with the stay and each order on it, and the earlier one void: "Replaced: it now lists what was ordered during the stay." It isn't emailed until you send it.
