@@ -307,3 +307,11 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | The Cloudflare address check failed one run in 250 (#816) | Two addresses drawn at random from the same 250 were the same one | Each part draws from its own network | `scripts/client-ip-check.mjs` |
 | `notifyGuest()`, which every guest message goes through, could be called from new code without the pull request being labelled a one-way door; in-stay refunds and cancelling a booking weren't on the money list either (#715, #723) | The docs guard names each function that sends, and new ones were added without it | The names and files are in the guard | `one-way-doors.test.ts` finds each function in `server/utils` that sends and fails when the guard doesn't know it |
 | Every payment on a split booking was recorded, then its job threw `p is not defined`: no receipt, and a share paid twice never went back (#771) | A merge put a filter's `&& !p.stayOrderId` in the argument beside it, where `p` doesn't exist. The build doesn't typecheck, and the chain was merged before its smoke test ran | The filter is in `kept()`, so an in-stay order never counts toward a share (D310) | `scripts/split-check.mjs` (seven checks failed on `develop`; an in-stay order beside a share added). CI's `scripts/type-slips.mjs` fails on a name that doesn't exist |
+
+## The new name and logo (25 Dec 2026, #870)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Every ready pull request into `develop` failed the smoke test after #874 (#878) | One line expected the app to be called "Senchi". #874 was merged while its smoke test was still running, as the split-payment merge was (#771), and nothing on GitHub makes a merge wait | The line reads the setting (#879) | The smoke test itself; making a merge wait for it: #881 |
+| A page that ignored the brand's settings would have passed CI (found by the fresh review) | CI set them to the code's own defaults | CI uses a name of its own, "Smoke Days Out" (#879). A new setting gets a CI value that isn't its default | The smoke test's manifest, sign-in and health lines |
+| A family following a funeral trip would have seen the lively logo (found by the fresh review) | The calm look hangs on `data-motion`, which only pages that call `useThemeSkin()` set | The link's answer says `quiet` (#879) | `scripts/trip-companion-check.mjs` |
