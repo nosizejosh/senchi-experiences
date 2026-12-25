@@ -141,7 +141,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/monthlyTotals.ts` | 2 | the same |
 | `layers/booking/server/utils/groupTaps.ts` | 1 | the same (a double tap within 10 seconds counts once: technical, D293) |
 | `layers/booking/server/utils/withheld.ts` | 3 | the same |
-| `layers/booking/server/utils/giftCards.ts` | 1 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting) |
+| `layers/booking/server/utils/giftCards.ts` | 2 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting); a buyer's refund with no answer kept is raised after 10 minutes, as `paymentJobs.ts` does (technical, D343) |
 | `layers/booking/server/utils/referrals.ts` | 1 | rewards a year (the year of `referrerCapPerYear`, a setting) |
 | `layers/booking/server/utils/inStayOrders.ts` | 2 | an order let go is listed for an hour; an open checkout is asked about for a day (technical) |
 | `layers/booking/server/utils/lateAlerts.ts` | 1 | `RETRY_MS` (technical) |
