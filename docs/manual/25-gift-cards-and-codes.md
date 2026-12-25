@@ -56,7 +56,7 @@ Example (from `scripts/founding-check.mjs`): two nights at GH₵704.01 are GH₵
 An affiliate is a partner organisation or a person (a creator, an HR contact) with a link: `https://<site>/?ref=<their-name>`.
 
 - A booking that came by the link within the window (30 days after the first click) is theirs. Settings can give the guest money off on the link too (none at first).
-- Once the trip is done and not refunded, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
+- Once the trip is done and not refunded, and no refund of it is still on its way, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
 - What they're owed is listed under **Affiliates**. Pay them by Paystack transfer or by hand, then **Mark paid** with the transfer's reference. Less than GH₵50 carries to next month.
 
 Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**.

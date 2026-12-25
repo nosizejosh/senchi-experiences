@@ -10,3 +10,6 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
+- A trip whose refund is still on its way no longer earns an affiliate a share or a friend their reward; it earns once Paystack says how the refund ended. A company's credit left counts that money as owed again at once (#791, D342).
