@@ -104,7 +104,7 @@ describe('the name is written in one place only', () => {
       .filter(f => /\b(public|config|pub)\??\.(appName|brand(Name|Short|Url|CampaignUrl|Tagline))\b|env\.NUXT_(PUBLIC_)?(APP_NAME|BRAND_\w+)/.test(readFileSync(join(root, f), 'utf8')))
     expect(found).toEqual([])
   })
-  it('WhatsApp\'s templates name no platform: Meta shows the display name above each, so a rename needs no new approval', () => {
+  it('WhatsApp\'s templates take the name as a value, and never write it', () => {
     for (const [name, t] of Object.entries(WHATSAPP_TEMPLATES)) expect(`${t.body} ${t.examples.join(' ')}`, name).not.toMatch(/Senchi Experiences|Show Up And Go|ShowUpGo/i)
   })
 })
