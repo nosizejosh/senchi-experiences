@@ -11,6 +11,38 @@ How to write it:
 
 ## Unreleased
 
+**Splitting a booking** <!-- for: tester, host -->
+- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+
+**System → Concierge**
+- **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
+**Guest pages' spacing** <!-- for: tester, host -->
+- The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
+
+**A stay or product the host runs itself** <!-- for: everyone -->
+- "Run by" and "Who runs this" no longer link to a page that isn't found; a partner's name still opens the partner's page (#750).
+
+**Your business's logo** <!-- for: tester, host, partner -->
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751). Plan: back office, R (new).
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): R (new)
+
+**How many may join a plan** <!-- for: tester, host -->
+- System → Groups and split payment sets how many people may join one shared plan (10 to 200, 200 by default). A full plan says so (#748). Plan: Groups, N5 (new, sys-admin).
+
+**System → Gift cards and codes: affiliates**
+- **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
+
+**Reports** <!-- for: host -->
+- The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).
+
+**Refunds Paystack doesn't answer** <!-- for: host -->
+- When Paystack doesn't answer clearly about a refund, the page says it may have gone and that 82Brands is checking, and the site never sends it again by itself. Before, it was marked failed and could go twice (#752, D318).
+
+**System → Payments: a refund with no clear answer**
+- It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
+
 **Paying hosts for their own stays and experiences** <!-- for: tester, host -->
 - Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
 - Reports has two new columns, **Host owed** and **Host paid**, last in the CSV.

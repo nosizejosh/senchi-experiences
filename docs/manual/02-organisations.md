@@ -74,3 +74,5 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 ## Organisation settings
 
 Settings → Organizations also holds the name, address and logo (owner only), the list of your organisations, and, for sys-admins only, a form to create one.
+
+**Logo:** choose a JPG, PNG, GIF or WebP up to 1 MB. It is saved as soon as you choose it, without **Save changes**. A business still applying can add one once it is approved. If a logo you chose earlier never showed for anyone else, choose the file again.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { shownLogo } from '../../../layers/files/shared/utils/orgLogo'
 
 definePageMeta({
   auth: false,
@@ -127,7 +128,7 @@ async function doDecline() {
 
         <!-- Invitation summary -->
         <div class="text-center">
-          <div v-if="invitation.organization.logo" class="mb-3">
+          <div v-if="shownLogo(invitation.organization.logo)" class="mb-3">
             <img :src="invitation.organization.logo" :alt="invitation.organization.name" class="w-14 h-14 rounded-xl mx-auto object-cover" >
           </div>
           <p class="text-sm text-gray-500 dark:text-gray-400">You've been invited to join</p>

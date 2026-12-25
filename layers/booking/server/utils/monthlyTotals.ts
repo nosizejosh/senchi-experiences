@@ -11,8 +11,12 @@ import { feeInMonth, feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFee
  * (`hub/experiences`). Each figure is dated the way Finance reads it:
  *
  * - bookings and guests: bookings made that month that took a payment;
- * - takings: payments Paystack confirmed that month;
- * - refunds: refunds Paystack paid out that month (`processed_at`, set once);
+ * - takings: payments Paystack confirmed that month, and companies' bank
+ *   transfers by the day they reached the account (#726, D319), also given
+ *   apart (`transfers`): Paystack takes no fee on those;
+ * - refunds: refunds Paystack paid out that month (`processed_at`, set once),
+ *   and transfers 82Brands paid back by the day they left; one reversed (never
+ *   ours, or the bank sent it back) counts nowhere;
  * - partners owed: stops on a payout whose trip day fell that month (#46):
  *   the Monday list adds a month's last days on the following Monday;
  * - partners paid: payout stops on payouts paid that month;
@@ -35,18 +39,31 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     made as (
       select to_char(b.created_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, count(*)::int as bookings, sum(b.guests)::int as guests
       from booking b where b.organization_id = ${orgId}::uuid
-        and exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
+        and (exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
+          or exists (select 1 from bank_transfer t where t.booking_id = b.id and t.status = 'received' and t.direction = 'in'))
       group by 1, 2),
+    -- Companies' bank transfers, in and paid back, by the day they reached or left the account (#726, D319)
+    transfer as (
+      select to_char(x.received_on, 'YYYY-MM') as month, b.theme_slug as theme, x.direction, x.amount_pesewas,
+        round(x.amount_pesewas::numeric * (select coalesce(sum((t->>'amountPesewas')::int), 0) from jsonb_array_elements(coalesce(b.tax_breakdown->'taxes', '[]'::jsonb)) t) / nullif(b.total_pesewas, 0)) as taxes
+      from bank_transfer x join booking b on b.id = x.booking_id
+      where x.organization_id = ${orgId}::uuid and x.status = 'received'),
+    by_bank as (
+      select month, theme, sum(amount_pesewas)::bigint as pesewas from transfer where direction = 'in' group by 1, 2),
     taken as (
-      select to_char(p.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(p.amount_pesewas)::bigint as pesewas
-      from payment p join booking b on b.id = p.booking_id
-      where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
-      group by 1, 2),
+      select month, theme, sum(pesewas)::bigint as pesewas from (
+        select to_char(p.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, p.amount_pesewas as pesewas
+        from payment p join booking b on b.id = p.booking_id
+        where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
+        union all select month, theme, amount_pesewas from transfer where direction = 'in'
+      ) x group by 1, 2),
     refunded as (
-      select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(r.amount_pesewas)::bigint as pesewas
-      from payment_refund r join booking b on b.id = r.booking_id
-      where r.organization_id = ${orgId}::uuid and r.status = 'processed'
-      group by 1, 2),
+      select month, theme, sum(pesewas)::bigint as pesewas from (
+        select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, r.amount_pesewas as pesewas
+        from payment_refund r join booking b on b.id = r.booking_id
+        where r.organization_id = ${orgId}::uuid and r.status = 'processed'
+        union all select month, theme, amount_pesewas from transfer where direction = 'out'
+      ) x group by 1, 2),
     taxed as (
       -- Each payment carries its booking's share of taxes (#549, D215): amount × the booking's taxes / its total; refunds take theirs back
       select month, theme, sum(pesewas)::bigint as pesewas from (
@@ -63,6 +80,8 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
         where r.organization_id = ${orgId}::uuid and r.status = 'processed'
           -- A refund of a payment that carried no taxes here (a card taxed at its sale) takes none back
           and not exists (select 1 from gift_card g where g.id = rp.gift_card_id and g.tax_breakdown is not null)
+        union all
+        select month, theme, case direction when 'in' then taxes else -taxes end from transfer
       ) x where pesewas is not null group by 1, 2),
     owed as (
       select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
@@ -100,12 +119,12 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       union select month, theme from aff_owed union select month, theme from aff_paid union select month, theme from host_owed union select month, theme from host_paid)
     select k.month, k.theme,
       coalesce(made.bookings, 0) as bookings, coalesce(made.guests, 0) as guests,
-      coalesce(taken.pesewas, 0) as takings, coalesce(refunded.pesewas, 0) as refunds,
+      coalesce(taken.pesewas, 0) as takings, coalesce(by_bank.pesewas, 0) as transfers, coalesce(refunded.pesewas, 0) as refunds,
       coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid, coalesce(taxed.pesewas, 0) as taxes,
       coalesce(aff_owed.pesewas, 0) as aff_owed, coalesce(aff_paid.pesewas, 0) as aff_paid,
       coalesce(host_owed.pesewas, 0) as host_owed, coalesce(host_paid.pesewas, 0) as host_paid
     from keys k join months using (month)
-      left join made using (month, theme) left join taken using (month, theme) left join refunded using (month, theme)
+      left join made using (month, theme) left join taken using (month, theme) left join by_bank using (month, theme) left join refunded using (month, theme)
       left join owed using (month, theme) left join paid using (month, theme) left join taxed using (month, theme)
       left join aff_owed using (month, theme) left join aff_paid using (month, theme)
       left join host_owed using (month, theme) left join host_paid using (month, theme)
@@ -116,6 +135,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     bookings: Number(x.bookings),
     guests: Number(x.guests),
     takingsPesewas: Number(x.takings),
+    transfersPesewas: Number(x.transfers),
     refundsPesewas: Number(x.refunds),
     partnersOwedPesewas: Number(x.owed),
     partnersPaidPesewas: Number(x.paid),
