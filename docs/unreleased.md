@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**Your group's plan after you book** <!-- for: everyone -->
+- Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
+
 **Ordering in your flat** <!-- for: everyone -->
 - Changed your mind? Move or cancel what you ordered yourself, until 2 hours before by default. Your money goes back by itself (#724, D338).
 - A gift card can pay for an order, if it covers all of it (#724, D337).
@@ -22,8 +25,84 @@ How to write it:
 - A company's booking with orders its guest paid for no longer says its invoice is out of date (#723).
 - A weather change on a stay with orders no longer marks it paid while something is still owed (#772).
 
+**Splitting a booking** <!-- for: tester, host -->
+- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+
+**System → Concierge**
+- **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
+**Guest pages' spacing** <!-- for: tester, host -->
+- The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
+
+**A stay or product the host runs itself** <!-- for: everyone -->
+- "Run by" and "Who runs this" no longer link to a page that isn't found; a partner's name still opens the partner's page (#750).
+
+**Your business's logo** <!-- for: tester, host, partner -->
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751). Plan: back office, R (new).
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): R (new)
+
+**How many may join a plan** <!-- for: tester, host -->
+- System → Groups and split payment sets how many people may join one shared plan (10 to 200, 200 by default). A full plan says so (#748). Plan: Groups, N5 (new, sys-admin).
+
+**System → Gift cards and codes: affiliates**
+- **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
+
+**Reports** <!-- for: host -->
+- The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).
+
+**Refunds Paystack doesn't answer** <!-- for: host -->
+- When Paystack doesn't answer clearly about a refund, the page says it may have gone and that 82Brands is checking, and the site never sends it again by itself. Before, it was marked failed and could go twice (#752, D318).
+
+**System → Payments: a refund with no clear answer**
+- It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
+
+**Paying hosts for their own stays and experiences** <!-- for: tester, host -->
+- Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
+- Payouts says what 82Brands charges you: nothing, unless we have told you otherwise. If that changes, each stop and statement shows it (#731, D329).
+- Reports has four new columns, last in the CSV: **Host owed**, **Host paid**, **Commission** and **Subscription**.
+
+**System → Hosts' payouts**
+- What 82Brands owes each host, whether it's paid from the list (off until you switch it on; only stops over from that day join), and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
+- What 82Brands charges a host: a commission on its own stops or a subscription a month, for every host or for one. Both are 0 until you set them. Plan: payouts, I new (#731, D329).
+
+**System → Organisations: an applicant asks to be removed**
+- **Remove their details** deletes a business that applied and wasn't taken on, with its application, files and accounts. Two-step sign-in, and you type its web address. Plan: host sign-up, E new (#729, D330).
+
+**Your own photos, days and closed dates** <!-- for: tester, host, partner -->
+- Partners add photos from their phone to what they write: up to six, with words for each and a cover they choose. Your host sees them with the rest, and guests only once it's on sale. Where a photo was taken is removed ([Writing a new one](manual/34-your-experiences.md#writing-a-new-one)) (#744).
+- Partners change their own days and start times, and close dates, under **Days and times**. Guests see it at once, the host is emailed, and anything already booked stays as booked ([Days and times](manual/34-your-experiences.md#days-and-times)) (#745).
+- Hosts that would rather set the days themselves: Settings → Booking rules → **Partners' days and times**.
+
+**Changing a price** <!-- for: tester, host -->
+- A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
+- Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
+
+**Sold out, before you try** <!-- for: everyone -->
+- A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
+- An experience with set days and times no longer says its partner confirms them when you ask (#780).
+
+**One car for two flights** <!-- for: tester, host, partner -->
+- When flights on an airport pick-up land close together, the planner offers **Share the cars** and says who waits, and for how long. The price is for the cars they need together (#737, D333).
+- Drivers: a flight that shares cars says so on its card. The first card has the cars and your pay.
+
+**How was it?** <!-- for: tester, host -->
+- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
+- Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
+- The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+
+**System → Planner and Bookings** <!-- for: sys-admin -->
+- **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
+- The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
+
 **Retest**
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 
-**Splitting a booking** <!-- for: tester, host -->
-- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+**Retest** <!-- for: tester -->
+- [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
+- [Senchi test plan: the planner](test-plans/planner.md): F (F10), AL (AL11), AN changed: a new price asks why
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)

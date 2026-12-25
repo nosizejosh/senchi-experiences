@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { cleanWords, lastDayOf, namesGuest, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
+import { experienceLd } from '../../../layers/catalogue/shared/utils/geo'
+
+/** Ratings from guests who went (#742, D334) */
+const rules = RATING_RULES.defaults
+const row = (stars: number, words: string | null = null, wordsState = words ? 'shown' : 'none') => ({ stars, words, wordsState })
+
+describe('what a product\'s page may show', () => {
+  it('shows nothing until enough have rated it, then the average to one decimal', () => {
+    expect(ratingSummary([5, 5, 5, 5].map(n => row(n)), rules)).toBeNull()
+    expect(ratingSummary([5, 4, 5, 4, 5].map(n => row(n)), rules)).toEqual({ average: 4.6, count: 5, words: [] })
+    expect(ratingSummary([], { minRatings: 0, wordsShown: 6 })).toBeNull()
+  })
+  it('counts a low rating like any other, and shows only words a person has read', () => {
+    const rows = [row(1, 'Late and wet', 'waiting'), row(2, 'Rude', 'private'), row(5, 'The captain waited for us'), row(5), row(5)]
+    expect(ratingSummary(rows, rules)).toEqual({ average: 3.6, count: 5, words: ['The captain waited for us'] })
+  })
+  it('keeps to the number of words System says, and none at 0', () => {
+    const rows = Array.from({ length: 9 }, (_, i) => row(5, `Words ${i}`))
+    expect(ratingSummary(rows, rules)!.words).toEqual(['Words 0', 'Words 1', 'Words 2', 'Words 3', 'Words 4', 'Words 5'])
+    expect(ratingSummary(rows, { ...rules, wordsShown: 0 })!.words).toEqual([])
+  })
+})
+
+describe('when a trip can be rated', () => {
+  const o = { status: 'paid', lastDay: '2027-03-06', today: '2027-03-07', ask: true, askDays: 1, openDays: 30 }
+  it('opens the day How was it? asks, and closes after the days System says', () => {
+    expect(ratingWindow(o)).toEqual({ open: true, until: '2027-04-05' })
+    expect(ratingWindow({ ...o, today: '2027-03-06' }).open).toBe(false)
+    expect(ratingWindow({ ...o, askDays: 2 }).open).toBe(false)
+    expect(ratingWindow({ ...o, today: '2027-04-05' }).open).toBe(true)
+    expect(ratingWindow({ ...o, today: '2027-04-06' }).open).toBe(false)
+  })
+  it('never opens for a trip that didn\'t go ahead, or with How was it? off', () => {
+    for (const status of ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'cancelled', 'refunded', 'expired']) expect(ratingWindow({ ...o, status }).open, status).toBe(false)
+    expect(ratingWindow({ ...o, ask: false }).open).toBe(false)
+  })
+  it('counts from the day they leave, or a stop\'s own later day', () => {
+    expect(lastDayOf({ onDate: '2027-03-06', nights: null }, ['2027-03-06'])).toBe('2027-03-06')
+    expect(lastDayOf({ onDate: '2027-03-06', nights: 2 }, ['2027-03-06', '2027-03-07'])).toBe('2027-03-08')
+  })
+})
+
+describe('a guest\'s words', () => {
+  it('wait to be read when they are new or changed, and keep their answer when they aren\'t', () => {
+    expect(wordsStateAfter(null, 'Lovely')).toBe('waiting')
+    expect(wordsStateAfter({ words: 'Lovely', state: 'shown' }, 'Lovely')).toBe('shown')
+    expect(wordsStateAfter({ words: 'Lovely', state: 'shown' }, 'Lovely, but late')).toBe('waiting')
+    expect(wordsStateAfter({ words: 'Rude', state: 'private' }, 'Rude')).toBe('private')
+    expect(wordsStateAfter({ words: 'Lovely', state: 'shown' }, null)).toBe('none')
+  })
+  it('are one tidy line of at most 400 letters', () => {
+    expect(cleanWords('  So\n\n good  ')).toBe('So good')
+    expect(cleanWords(' \n ')).toBeNull()
+    expect(cleanWords('a'.repeat(500))).toHaveLength(400)
+  })
+  it('are flagged for whoever reads them when a name from the booking is in them', () => {
+    expect(namesGuest('Thanks from Ama and Kofi', 'Ama Mensah')).toBe(true)
+    expect(namesGuest('Amazing day', 'Ama Mensah')).toBe(false)
+    expect(namesGuest('Kwɛku had a great time', 'Kwɛku')).toBe(true)
+    expect(namesGuest(null, 'Ama')).toBe(false)
+  })
+})
+
+describe('structured data', () => {
+  const site = { origin: 'https://example.com', appName: 'Senchi', bookingOpen: true, bookingOpensText: '' }
+  const e = { slug: 'cruise', name: 'Cruise', description: 'On the Volta', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 41100, durationMinutes: 120, kind: 'experience' }
+  const node = (over: object) => experienceLd(site, { ...e, ...over } as Parameters<typeof experienceLd>[1])[0] as Record<string, unknown>
+  it('has the page\'s own average and count, and none while there is none', () => {
+    expect(node({ rating: { average: 4.6, count: 12, words: ['Secret'] } }).aggregateRating).toEqual({ '@type': 'AggregateRating', 'ratingValue': 4.6, 'ratingCount': 12, 'bestRating': 5, 'worstRating': 1 })
+    expect(node({ rating: null })).not.toHaveProperty('aggregateRating')
+    expect(node({})).not.toHaveProperty('aggregateRating')
+  })
+  it('never carries a guest\'s words, or a rating on a trip with no price', () => {
+    expect(JSON.stringify(node({ rating: { average: 4.6, count: 12, words: ['Secret'] } }))).not.toContain('Secret')
+    expect(node({ guestPricePesewas: null, rating: { average: 4.6, count: 12 } })).not.toHaveProperty('aggregateRating')
+  })
+})

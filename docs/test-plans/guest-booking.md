@@ -436,3 +436,75 @@ After #358 is merged. Make the booking as an assistant from the browser's consol
 **Steps:** Open a booking you made in the planner's Book sheet (section A).
 
 **Expected:** No tick on its booking page: those terms were agreed in the sheet.
+
+## L. How was it? Ratings from guests who went (#742, D334, D335)
+
+After a trip, its booking page asks for stars and a few words for each stop. A product's page shows its rating only once enough bookings have rated it. The tests need trips that have happened, so L1 is on a Friday or Saturday and the rest from the Sunday on. "The walk" is **Guided gorge walk**.
+
+### L1. Trips to rate · 25 min · sysadmin
+**Steps:**
+1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before its page shows them** to 3 (reason "Section L").
+2. Book the walk for Saturday four times, 1 person each (A, B, C and D), and once for the Saturday after (E). Pay with the test card and accept each for the partner in Bookings. Keep the five booking links.
+3. Cancel D.
+
+**Expected:** 3 is the least that box takes. On the Saturday itself, A's booking page has no **How was it?**
+
+### L2. The card · 3 min · sysadmin
+**Steps:** On the Sunday, open A's link on a phone. Then D's and E's.
+
+**Expected:** A: **How was it?** near the top, the walk with five stars, none filled, and "Open until \<30 days after the trip>. A stop's page shows its average once 3 bookings have rated it." **Send my rating** can't be pressed yet. D and E have no card.
+
+### L3. Stars and a few words · 4 min · sysadmin
+**Steps:** On A, tap the fourth star, write "Atta waited for us. Ring me on 024 123 4567" and send it.
+
+**Expected:** "Thank you, I've got it. You can change it here until the time runs out." The words now read "Atta waited for us. Ring me on [number removed]", with "A person reads your words before they show." under them. The button says **Save my changes**. Reloading keeps it all.
+
+### L4. No signal · 2 min · sysadmin
+**Steps:** On A, turn on aeroplane mode, tap the third star and save. Turn the signal back on and reload.
+
+**Expected:** "No signal. Try again when you're back online." After the reload it is still four stars.
+
+### L5. With a keyboard and a screen reader · 4 min · sysadmin
+**Steps:** On a laptop, open B's link. Tab to the stars and use the arrow keys, then Tab on and send 5 stars with no words.
+
+**Expected:** The stars are one group named for the walk, read as "1 star" to "5 stars", with a clear ring on the one in focus. It sends.
+
+### L6. Two ratings aren't enough · 2 min · guest
+**Steps:** Open `/experiences/test-gorge-walk`.
+
+**Expected:** No stars, no average and no "Guests who went" anywhere on the page.
+
+### L7. The third one · 4 min · sysadmin
+**Steps:** Rate C 4 stars, no words. Open the walk's page.
+
+**Expected:** Under its name, "4.3 out of 5, from 3 guests who went". Lower down, **Guests who went**: "4.3 out of 5, from 3 ratings. Only someone who booked it and went can rate it." No words yet, and no name, date or booking.
+
+### L8. The host reads the words · 5 min · sysadmin
+**Steps:** Catalogue → **Ratings**. Press **Show the words** on A's.
+
+**Expected:** The tab says "Ratings (1 to read)" and the walk "4.3 out of 5, from 3 ratings. On its page." A's has a "To read" badge; after the press, "On the page". The walk's page now has the words in quotes.
+
+### L9. Changed words wait again · 4 min · sysadmin
+**Steps:** On A's booking page change the words to "Atta waited for us, and the view was worth it" and save. Look at the walk's page and the Ratings tab.
+
+**Expected:** The old words are gone from the page, the new ones aren't there, and the tab has 1 to read. The average hasn't changed.
+
+### L10. Kept off the page, with a reason · 4 min · sysadmin
+**Steps:** On A's, press **Keep off the page**.
+
+**Expected:** "The stars still count. A low rating or a complaint isn't a reason: answer the guest, and put it right.", and three reasons to choose from. It can't be pressed until one is chosen. Then: "Kept off the page", the reason under the words, 4.3 still on the walk's page, and on A's booking page "Your host has read your words and kept them off the page."
+
+### L11. Leaving a rating out · 5 min · sysadmin
+**Steps:** On B's, press **Leave it out**, write "A test booking of ours" and confirm (two-step sign-in must be on). Look at the walk's page, then press **Count it again**.
+
+**Expected:** B's says "Left out of the average by 82Brands: A test booking of ours". With two left the walk's page shows no rating; counted again, 4.3 is back. A host's owner sees no Leave it out button.
+
+### L12. Not asked at all · 4 min · sysadmin
+**Steps:** System → Reminders: set **Ask guests how it was** to **Don't ask**. Open A's link. Then set it back.
+
+**Expected:** No **How was it?** card while it's off; back when it's on. Ratings already given stay on the walk's page throughout.
+
+### L13. Put it back · 4 min · sysadmin
+**Steps:** Leave out A's, B's and C's ratings ("Test booking"), and set **Ratings a product needs** back to 5.
+
+**Expected:** The walk's page shows no rating.

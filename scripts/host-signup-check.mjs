@@ -12,6 +12,8 @@
  * - 82Brands decides with two-step sign-in and every check ticked: back for a
  *   change, approved (a host from then on) or declined; nothing goes round it;
  * - a partner's own request to host waits for review with the switch on too;
+ * - an applicant's details are removed on request (#729, D330): files, business
+ *   and accounts; never a host, 82Brands, one waiting or one with records;
  * - no contact details in the audit log.
  *
  * Usage: node scripts/host-signup-check.mjs http://localhost:3000
@@ -20,6 +22,8 @@
  * its server's log to a file. Removes what it made. Refuses NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import pg from 'pg'
 import { checker, person as call } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -201,12 +205,92 @@ try {
   r = await decide(admin, { action: 'changes', note: 'We take the Volta Region now. Tell us more.' }, 'm')
   check(r.status === 200 && (await member('PUT', '/api/org/application', { slug: slug('m'), ...full })).status === 200 && !(await orgOf('m')).is_host, `82Brands can open it again (${r.status})`)
 
+  console.log('== an applicant asks us to remove its details (#729)')
+  const m = await orgOf('m')
+  const removal = (who, id, confirmSlug) => who('POST', `/api/admin/organizations/${id}/remove-application`, { confirmSlug })
+  // Its own store holds one live file and one archived, uploaded and archived as the page does
+  const inn = await fetch(`${server.H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': MAIN, 'x-forwarded-for': `10.93.0.${++ip}` }, body: JSON.stringify({ email: email('m'), password }) })
+  const cookie = inn.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+  const pdf = async () => {
+    const form = new FormData()
+    form.append('file', new Blob([Buffer.from('%PDF-1.4 signup check')], { type: 'application/pdf' }), `Licence of ${CONTACT}.pdf`)
+    const up = await fetch(`${server.H}/api/org/files?slug=${slug('m')}`, { method: 'POST', headers: { cookie, origin: MAIN }, body: form })
+    return { status: up.status, id: (await up.json().catch(() => null))?.file?.id }
+  }
+  const live = await pdf()
+  const archived = await pdf()
+  await member('DELETE', `/api/org/files/${archived.id}?slug=${slug('m')}`)
+  const paths = (await q(`SELECT path FROM file WHERE organization_id = $1`, [m.id])).map(f => join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', f.path))
+  check(live.status === 200 && archived.status === 200 && paths.length === 2 && paths.every(p => existsSync(p)), `it keeps a file and an archived one (${live.status}, ${paths.map(p => existsSync(p)).join(' ')})`)
+  await member('POST', '/api/org/application/submit', { slug: slug('m'), declare: true })
+  check((await removal(person(), m.id, slug('m'))).status === 401 && (await removal(member, m.id, slug('m'))).status === 403, 'only a sys-admin: signed out 401, its own owner 403')
+  await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  r = await removal(admin, m.id, slug('m'))
+  check(r.status === 403 && /Two-step/.test(r.text), `and only with two-step sign-in (${r.status})`)
+  await q(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+  r = await removal(admin, m.id, slug('m'))
+  check(r.status === 409 && r.json?.data?.reason === 'waiting', `one waiting for an answer is answered first (${r.status} ${r.json?.data?.reason})`)
+  await decide(admin, { action: 'decline', note: 'They asked us to stop here.' }, 'm')
+  r = await removal(admin, m.id, slug('a'))
+  check(r.status === 400 && await orgOf('m'), `another address typed: refused (${r.status})`)
+  r = await removal(admin, org.id, slug('a'))
+  check(r.status === 409 && r.json?.data?.reason === 'taken_on' && await orgOf('a'), `a host is never removed (${r.status} ${r.json?.data?.reason})`)
+  r = await removal(admin, (await one(`SELECT id FROM organization WHERE slug = '82brands'`)).id, '82brands')
+  check(r.status === 409 && r.json?.data?.reason === 'taken_on', `nor 82Brands (${r.status})`)
+  await q(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, booking_mode, status) VALUES (gen_random_uuid(), $1, $1, 'signup-stray', 'experience', 'x', 'per_person', 'instant', 'draft')`, [m.id])
+  r = await removal(admin, m.id, slug('m'))
+  check(r.status === 409 && r.json?.data?.reason === 'has_records' && /product/.test(r.text) && await one(`SELECT 1 FROM product WHERE organization_id = $1`, [m.id]) && paths.every(p => existsSync(p)), `a product of its own stops it, and nothing is removed (${r.status} ${r.json?.data?.reason})`)
+  await q(`DELETE FROM product WHERE organization_id = $1`, [m.id])
+  // A stored copy that can't be deleted: a folder where the file should be
+  const { id: stuck } = await one(`INSERT INTO file (id, original_name, file_name, mime_type, file_type, size, path, storage_provider, organization_id) VALUES (gen_random_uuid(), 'x.pdf', 'signup-check-stuck', 'application/pdf', 'application', 1, $2, 'local', $1) RETURNING id`, [m.id, `org/${m.id}`])
+  r = await removal(admin, m.id, slug('m'))
+  const failed = await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'application.removed' ORDER BY id DESC LIMIT 1`, [m.id])
+  check(r.status === 502 && await orgOf('m') && await appOf('m') && /"reason":"storage"/.test(failed.details), `a stored file that can't be deleted stops the rest, and is logged (${r.status} ${failed.details})`)
+  await q(`DELETE FROM file WHERE id = $1`, [stuck])
+  r = await removal(admin, m.id, ` ${slug('m').toUpperCase()} `)
+  check(r.status === 200 && r.json.files === 2 && r.json.accounts === 0 && r.json.kept.join() === 'in another business', `removed: two files; its person also belongs to another business, so that account stays (${r.text})`)
+  check(!(await orgOf('m')) && !(await one(`SELECT 1 FROM org_application WHERE organization_id = $1`, [m.id])) && !(await one(`SELECT 1 FROM file WHERE organization_id = $1`, [m.id])) && !paths.some(p => existsSync(p)), 'the business, its application and its files are gone, the stored copies too')
+  check((await removal(admin, m.id, slug('m'))).status === 404, 'asked again: nothing there (404)')
+  const kept = await q(`SELECT action, status, details FROM audit_log WHERE target_id = $1 AND action = 'application.removed'`, [m.id])
+  check(kept.filter(k => k.status === 'success').length === 1 && kept.some(k => k.status === 'failure'), `the audit log keeps it, refusals too (${kept.length})`)
+  const words = JSON.stringify(await q(`SELECT details FROM audit_log WHERE target_id = $1 OR target_id = ANY($2)`, [m.id, [live.id, archived.id]]))
+  check(words.includes(m.id) && !words.includes(suffix) && !words.includes(CONTACT), 'by its id: no name, address, file name or contact anywhere in its rows')
+  // One with an account of its own: the account goes too, and its sign-in with it
+  const leaver = person()
+  await signUp(leaver, 'l')
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('l')])
+  await signIn(leaver, 'l')
+  await leaver('POST', '/api/auth/organization/set-active', { organizationId: (await orgOf('l')).id })
+  const leaverId = (await one(`SELECT id FROM "user" WHERE email = $1`, [email('l')])).id
+  await q(`INSERT INTO audit_log (category, action, target_type, target_id, ip_address, user_agent, created_at) VALUES ('auth', '/sign-up/email', 'email', $1, '10.9.9.9', 'x', now())`, [email('l').toUpperCase()])
+  r = await removal(admin, (await orgOf('l')).id, slug('l'))
+  check(r.status === 200 && r.json.accounts === 1 && !(await orgOf('l')) && !(await one(`SELECT 1 FROM "user" WHERE email = $1`, [email('l')])), `one never sent goes too, with its account (${r.text})`)
+  const traces = await q(`SELECT 1 FROM audit_log WHERE target_id ILIKE '%' || $1 || '%' OR details ILIKE '%' || $1 || '%'`, [`signup-l-${suffix}`])
+  const rows = await q(`SELECT ip_address, user_agent FROM audit_log WHERE user_id::text = $1`, [leaverId])
+  check(!traces.length && rows.length > 0 && rows.every(x => !x.ip_address && !x.user_agent), `its email is nowhere in the audit log, nor where it signed in from (${traces.length} traces, ${rows.length} rows kept)`)
+  check((await leaver('GET', '/api/org/application?slug=' + slug('l'))).status === 401 && (await signIn(person(), 'l')).status === 401, 'its tab is signed out, and it can\'t sign in')
+  check(!(await one(`SELECT 1 FROM audit_log WHERE target_id ILIKE '%@%' AND target_id ILIKE '%' || $1 || '%'`, [suffix])), 'nor does trying keep the address: no email of anyone here is in the audit log')
+  // One whose person is named on another business's record: that record, and so the account, stay as they are
+  const known = person()
+  await signUp(known, 'k')
+  const knownId = (await one(`SELECT id FROM "user" WHERE email = $1`, [email('k')])).id
+  const record = await one(`SELECT id, tested_by FROM product WHERE organization_id = $1 LIMIT 1`, [senchi])
+  await q(`UPDATE product SET tested_by = $2 WHERE id = $1`, [record.id, knownId])
+  r = await removal(admin, (await orgOf('k')).id, slug('k'))
+  check(r.status === 200 && r.json.accounts === 0 && r.json.kept.join() === 'named on other records' && (await one(`SELECT tested_by FROM product WHERE id = $1`, [record.id])).tested_by === knownId, `someone named on another record keeps the account, and the record its name (${r.text})`)
+  await q(`UPDATE product SET tested_by = $2 WHERE id = $1`, [record.id, record.tested_by])
+
   console.log('== someone who signs up and gives it up')
   const quitter = person()
   await signUp(quitter, 'q')
   await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [email('q')])
   await signIn(quitter, 'q')
   await quitter('POST', '/api/auth/organization/set-active', { organizationId: (await orgOf('q')).id })
+  // As an affiliate its payments would be filed under nobody (#747)
+  await q(`INSERT INTO affiliate (id, slug, name, partner_organization_id) SELECT gen_random_uuid(), $1, 'Quitter', id FROM organization WHERE id = $2`, [`quit-${suffix}`, (await orgOf('q')).id])
+  r = await quitter('DELETE', '/api/org/delete')
+  check(r.status === 409 && /affiliate/.test(r.text) && !!(await orgOf('q')), `a business that is an affiliate can't be deleted (${r.status})`)
+  await q(`DELETE FROM affiliate WHERE slug = $1`, [`quit-${suffix}`])
   r = await quitter('DELETE', '/api/org/delete')
   check(r.status === 200 && !(await orgOf('q')), `an unsent application's business can be deleted by its owner (#728, ${r.status})`)
   const page = await quitter('GET', '/admin')
@@ -225,8 +309,8 @@ catch (err) {
   failures.push(String(err.message))
 }
 finally {
-  const slugs = ['a', 'm', 'second', 'again', 'q', 'bad'].map(slug)
-  const emails = ['a', 'm', 'bad', 'q'].map(email)
+  const slugs = ['a', 'm', 'second', 'again', 'q', 'l', 'k', 'bad'].map(slug)
+  const emails = ['a', 'm', 'bad', 'q', 'l', 'k'].map(email)
   await q(`DELETE FROM product WHERE organization_id IN (SELECT id FROM organization WHERE slug = ANY($1))`, [slugs])
   await q(`UPDATE session SET active_organization_id = NULL WHERE active_organization_id IN (SELECT id FROM organization WHERE slug = ANY($1))`, [slugs])
   await q(`DELETE FROM organization WHERE slug = ANY($1)`, [slugs])

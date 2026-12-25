@@ -60,6 +60,7 @@ export const PICKUP_RULES: RuleGroup<PickupRules> = {
     { key: 'waitMinutes', kind: 'number', label: 'From landing to the car leaving', help: 'Immigration, bags and customs, when the partner doesn\'t say.', unit: 'minutes', min: 15, max: 120 },
     { key: 'leadMinutes', kind: 'number', label: 'At the airport before the flight home', help: 'The car leaves early enough for this, when the partner doesn\'t say. Airlines ask for about 3 hours for a flight abroad.', unit: 'minutes', min: 60, max: 360 },
     { key: 'bagsPerCar', kind: 'number', label: 'Big bags a car, when the product doesn\'t say', unit: 'count', min: 1, max: 10 },
+    { key: 'shareMinutes', kind: 'number', label: 'Flights that can share cars land within', help: 'The guest is offered it when it saves a car, and the first to land waits this long at most for the last. 0 never offers it. A booking keeps the time it was made with.', unit: 'minutes', min: 0, max: 180, step: 5 },
     { key: 'maxArrivals', kind: 'number', label: 'Flights one pick-up or drop-off takes', help: 'More is a quote: the guest is told to ask a person.', unit: 'count', min: 1, max: 20 },
     { key: 'maxBags', kind: 'number', label: 'Big bags on one flight', unit: 'count', min: 1, max: 100 }
   ],

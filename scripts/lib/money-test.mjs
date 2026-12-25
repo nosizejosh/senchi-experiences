@@ -32,6 +32,8 @@ export function checker() {
  * checkout asked for a split answers with those shares on verify, as Paystack's
  * split object, unless the charge says `split: null` (the record shows none).
  * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
+ * Refunds: `refundLost` takes one and drops the connection before answering
+ * (#66, #752); `refundRefused` answers a clear no (a 400).
  */
 export async function fakePaystack(sk) {
   const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, refuseSplits: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
@@ -67,6 +69,7 @@ export async function fakePaystack(sk) {
       }
       if (url.pathname === '/refund' && req.method === 'POST') {
         const b = JSON.parse(body)
+        if (state.refundRefused) return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
         const id = state.nextId++
         state.refunds.push({ id, transaction: b.transaction, amount: b.amount })
         // Taken, but the answer never arrives (#66)
@@ -168,3 +171,9 @@ export async function handled(db, key, tries = 40) {
 }
 
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+
+/** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */
+export async function savePrice(who, path, body, reason = 'A check changes the price') {
+  const read = await who('GET', path)
+  return who('PATCH', path, { seenAt: read.json?.product?.updatedAt, reason, ...body })
+}
