@@ -116,6 +116,9 @@ How to write it:
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
 
+**Where a stay is** <!-- for: tester -->
+- A stay by the Volta, Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are.
+
 **Stays door** <!-- for: tester -->
 - The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
