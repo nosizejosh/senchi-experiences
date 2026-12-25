@@ -28,6 +28,7 @@ interface ThemePage {
     kind: string | null
     partnerName: string | null
     partnerSlug: string | null
+    ownProduct: boolean
     guestPricePesewas: number | null
     priceBasis: string | null
     durationMinutes: number | null
