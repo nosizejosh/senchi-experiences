@@ -22,3 +22,8 @@ How to write it:
 
 **A stay or product the host runs itself** <!-- for: everyone -->
 - "Run by" and "Who runs this" no longer link to a page that isn't found; a partner's name still opens the partner's page (#750).
+
+**Your business's logo** <!-- for: tester, host, partner -->
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751). Plan: back office, R (new).
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): R (new)

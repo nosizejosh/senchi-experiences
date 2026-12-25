@@ -1446,6 +1446,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/staff-photo-check.mjs http://localhost:3000
 
+      - name: Organisation logos, uploaded and kept at a lasting address (#751)
+        if: matrix.group == 'admin'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/org-logo-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         if: matrix.group == 'guest'
         run: |
