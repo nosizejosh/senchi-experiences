@@ -1,7 +1,7 @@
 /**
- * Dates for the Stays door (#196): the tap answers to "When are you coming?"
- * and how a stay's dates read. All dates are YYYY-MM-DD in Ghana time, which
- * is UTC all year. The earliest arrival is tomorrow (partners need notice).
+ * Dates for stays (#196) and how a stay's dates read; the Stays door's quick
+ * answers are in stayNights.ts (#827). All dates are YYYY-MM-DD in Ghana time, which
+ * is UTC all year. The earliest arrival is a setting, today by default (#858); a product's notice hours still apply.
  */
 import { formatDate } from './intlFormat'
 import { startDayOf } from '../../../themes/shared/utils/startDay'
@@ -19,17 +19,6 @@ export function nextWeekday(from: string, weekday: number): string {
 
 /** The planner's first date for an occasion: its own first day (System → Themes, #679) on or after three days from today (partners need notice) */
 export const defaultStartDate = (startDay: number | null | undefined, today: string): string => nextWeekday(addDays(today, 3), startDayOf(startDay))
-
-export type WhenChoice = 'this-weekend' | 'next-weekend' | 'midweek'
-
-/** Arrival dates for the tap answers, from today: this weekend's Saturday, the one after, the next Tuesday */
-export function arrivalFor(choice: WhenChoice, today: string): string {
-  const tomorrow = addDays(today, 1)
-  const saturday = nextWeekday(tomorrow, 6)
-  if (choice === 'this-weekend') return saturday
-  if (choice === 'next-weekend') return addDays(saturday, 7)
-  return nextWeekday(tomorrow, 2)
-}
 
 /** "Sat 5 to Sun 6 Dec", or "Sat 26 Dec to Mon 4 Jan" across months */
 export function stayRange(arrival: string, nights: number): string {
