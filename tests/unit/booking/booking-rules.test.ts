@@ -16,7 +16,7 @@ const D = BOOKING_DEFAULTS
 
 describe('the booking rules (#657)', () => {
   it('default to the numbers the code had', () => {
-    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90 })
+    expect(D).toEqual({ holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0 })
     expect(HOST_BOOKING_DEFAULTS).toEqual({ quoteAboveGuests: 10, quoteLateHours: 24, balanceAheadDays: 7 })
     expect(BOOKING_RULES.defaults).toBe(D)
   })

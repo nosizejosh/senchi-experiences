@@ -961,7 +961,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -1024,7 +1024,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), t.value.startDay)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0)[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()

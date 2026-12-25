@@ -22,12 +22,14 @@ export interface BookingRules {
   horizonDays: number
   /** Days ahead each product's departures (slots) are made (#34) */
   slotDays: number
+  /** The first day a stay or a day out can start, counted from today: 0 is today (#828, D350). A product's own notice hours still apply */
+  earliestDays: number
   /** Days ahead an experience page lists its closed dates and changes (#179) */
   listDays: number
 }
 
 /** Today's values: the numbers the code had (kept apart from the group so the guest pages carry only these) */
-export const BOOKING_DEFAULTS: BookingRules = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90 }
+export const BOOKING_DEFAULTS: BookingRules = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0 }
 
 export const BOOKING_RULES: RuleGroup<BookingRules> = {
   key: 'booking',
@@ -36,6 +38,7 @@ export const BOOKING_RULES: RuleGroup<BookingRules> = {
   fields: [
     { key: 'holdMinutes', kind: 'number', label: 'Places held while the guest pays', help: 'Paystack\'s checkout must fit inside it, and no longer than a checkout link is reused (30 minutes), so a guest is never sent a second one for the same places. The booking terms quote it.', unit: 'minutes', min: 10, max: 30 },
     { key: 'holdsPerContact', kind: 'number', label: 'Bookings waiting to be paid per phone or email, on one stop', help: 'Stops a buggy agent or a loop holding every place.', unit: 'count', min: 1, max: 10 },
+    { key: 'earliestDays', kind: 'number', label: 'The first day people can book from', help: '0 is today, 1 is tomorrow. The Stays door, a stay\'s booking box and the planner\'s When tiles offer no earlier day. A product that needs notice still hides its departures inside its notice hours.', unit: 'days', min: 0, max: 14 },
     { key: 'horizonDays', kind: 'number', label: 'How far ahead people can book', help: 'Plans, quotes, availability and moving a booking\'s day.', unit: 'days', min: 30, max: 730 },
     { key: 'slotDays', kind: 'number', label: 'How far ahead departures are made', help: 'Made each night from each product\'s schedule. A booking further ahead makes its own.', unit: 'days', min: 30, max: 730 },
     { key: 'listDays', kind: 'number', label: 'How far ahead an experience page lists closed dates and changes', unit: 'days', min: 14, max: 365 }
@@ -63,7 +66,7 @@ export function aheadWords(days: number): string {
  * (#658), which the terms quote; a host's own is on each ask's deadline.
  * `quoteAboveGuests` is the platform's too (#674): a day's quote says its host's.
  */
-export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
+export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, /** The first day people can book from, days from today (#828) */ earliestDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
 
 /** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133). A setting /terms starts quoting must be added here */
 const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules, launch: RefundTier[]) => ({
@@ -75,5 +78,5 @@ const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules
 /** The booking terms' version under these rules: the words' own version while they say today's defaults */
 export const bookingTermsVersion = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS) => termsVersionFor(termsQuoted(r, p, launch), termsQuoted(BOOKING_DEFAULTS, PARTNER_ANSWER_DEFAULTS, LAUNCH_TERMS))
 
-export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS, host: Pick<HostBookingRules, 'quoteAboveGuests'> = HOST_BOOKING_DEFAULTS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: host.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, partnerAnswer: { ...p }, launchTerms: launch.map(t => ({ ...t })), termsVersion: bookingTermsVersion(r, p, launch) })
+export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS, host: Pick<HostBookingRules, 'quoteAboveGuests'> = HOST_BOOKING_DEFAULTS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: host.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, earliestDays: r.earliestDays ?? 0, partnerAnswer: { ...p }, launchTerms: launch.map(t => ({ ...t })), termsVersion: bookingTermsVersion(r, p, launch) })
 export const DEFAULT_BOOKING_WORDS = bookingWords(BOOKING_DEFAULTS)

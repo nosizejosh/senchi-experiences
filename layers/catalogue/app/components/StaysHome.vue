@@ -42,15 +42,18 @@ interface Fit {
 interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
 
 const today = new Date().toISOString().slice(0, 10)
-const tomorrow = addDays(today, 1)
+const words = useBookingWords().value
+/** The first day a stay can start, from System → Bookings (#828): today unless a sys-admin moves it */
+const earliest = addDays(today, words.earliestDays ?? 0)
+const earliestWords = earliest === today ? 'today' : earliest === addDays(today, 1) ? 'tomorrow' : formatDate(new Date(`${earliest}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** How far ahead stays can be booked (System → Bookings, #657) */
-const horizonDays = useBookingWords().value.horizonDays
+const horizonDays = words.horizonDays
 const latest = addDays(today, horizonDays)
 
 const when = ref<WhenChoice>('this-weekend')
 /** A date the guest picked in the calendar; null while a preset is the answer (#824) */
 const picked = ref<string | null>(null)
-const arrival = computed(() => picked.value ?? arrivalFor(when.value, today))
+const arrival = computed(() => picked.value ?? arrivalFor(when.value, today, earliest))
 const nights = ref(1)
 const guests = ref(2)
 const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
@@ -71,7 +74,7 @@ function pickedDay(e: Event) {
 }
 /** The chip's words once a day is picked: "Arriving on" over "Sat 14 Mar" on a phone, on one line from sm up */
 const pickedWords = computed(() => picked.value ? formatDate(new Date(`${picked.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : '')
-const validArrival = computed(() => arrival.value >= tomorrow && arrival.value <= latest)
+const validArrival = computed(() => arrival.value >= earliest && arrival.value <= latest)
 
 /* Asked in the browser, after the page loads, and again 250 ms after a change */
 const data = ref<StaysReply | null>(null)
@@ -157,10 +160,10 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         <label class="chip chip-date" :class="{ 'chip-date-on': picked }">
           <span v-if="picked" class="chip-words"><span class="chip-on">Arriving on</span><span>{{ pickedWords }}</span></span>
           <span v-else>Pick a date</span>
-          <input id="stay-date" ref="dateInput" :value="picked ?? arrival" type="date" :min="tomorrow" :max="latest" class="chip-input" aria-label="Arriving on" @click="openDatePicker($event.target, $event)" @input="pickedDay" @change="pickedDay">
+          <input id="stay-date" ref="dateInput" :value="picked ?? ''" type="date" :min="earliest" :max="latest" class="chip-input" aria-label="Arriving on" @click="openDatePicker($event.target, $event)" @input="pickedDay" @change="pickedDay">
         </label>
       </div>
-      <p v-if="!validArrival" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
+      <p v-if="!validArrival" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from {{ earliestWords }}, up to {{ aheadWords(horizonDays) }} ahead.</p>
 
       <div class="mt-4 grid max-w-xl grid-cols-2 gap-3">
         <div class="stepper">

@@ -119,3 +119,8 @@ How to write it:
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17, O18 new)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new)
+
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's booking box and the planner's When tiles follow it (#828, D350).
+- On the Stays door, choosing the very day the door already showed (the weekend's Saturday) now registers: the chip turns into Arriving on (#828).

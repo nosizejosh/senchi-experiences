@@ -52,3 +52,14 @@ describe('stay dates (#196)', () => {
     expect(stayRange('2026-12-30', 3)).toBe('Wed 30 Dec to Sat 2 Jan')
   })
 })
+
+describe('the first day people can book from (#828)', () => {
+  it('this weekend is the Saturday itself when today is a Saturday and bookings start today', () => {
+    expect(arrivalFor('this-weekend', '2026-12-26', '2026-12-26')).toBe('2026-12-26')
+    expect(arrivalFor('next-weekend', '2026-12-26', '2026-12-26')).toBe('2027-01-02')
+  })
+  it('keeps tomorrow as the floor where no earliest day is given, as before', () => {
+    expect(arrivalFor('this-weekend', '2026-12-26')).toBe('2027-01-02')
+    expect(arrivalFor('midweek', '2026-12-25', '2026-12-25')).toBe('2026-12-29')
+  })
+})

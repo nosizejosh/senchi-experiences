@@ -933,7 +933,7 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with five settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with six settings (from #828: **The first day people can book from**, today, 0 to 14 days), each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -979,6 +979,14 @@ The group size and Today's two numbers are a card of their own since #674: back 
 3. In card 6, book a date 400 days ahead.
 
 **Expected:** 2: the picker stops 365 days from today, and the 400-day date isn't taken. 3: "Plans open up to 12 months ahead."
+
+### T9. The first day people can book from · 4 min · sysadmin
+**Steps:**
+1. Open the Stays door on a phone: tap **Pick a date** and look at the first day the calendar allows. Then on a stay's page, open its date field.
+2. In **System → Bookings**, set **The first day people can book from** to 1, save with a reason, and open both again.
+3. Put it back to 0.
+
+**Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday **This weekend** is that Saturday. With 1 the first day is tomorrow, both calendars grey today out, and the line under a typed-in day says "Pick a day from tomorrow, up to 18 months ahead" (#828, D350).
 
 ### T8. Put the defaults back · 2 min · sysadmin
 **Steps:** In System → Bookings, in both cards, set every setting back to its default (the "Default …" line under each) and save with "Back to defaults".

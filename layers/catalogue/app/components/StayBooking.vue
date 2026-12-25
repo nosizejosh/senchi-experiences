@@ -31,21 +31,23 @@ const route = useRoute()
 const router = useRouter()
 const TRIP_THEME = 'stay-by-the-volta'
 const today = new Date().toISOString().slice(0, 10)
-const tomorrow = addDays(today, 1)
-/** How far ahead stays can be booked (System → Bookings, #657) */
-const horizonDays = useBookingWords().value.horizonDays
+const words = useBookingWords().value
+/** The first day a stay can start (today by default) and how far ahead, from System → Bookings (#657, #828) */
+const earliest = addDays(today, words.earliestDays ?? 0)
+const earliestWords = earliest === today ? 'today' : earliest === addDays(today, 1) ? 'tomorrow' : formatDate(new Date(`${earliest}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const horizonDays = words.horizonDays
 const latest = addDays(today, horizonDays)
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const intIn = (v: unknown, lo: number, hi: number, d: number) => {
   const n = Number(v)
   return Number.isInteger(n) && n >= lo && n <= hi ? n : d
 }
-const date = ref(isDate(route.query.date) && route.query.date >= tomorrow && route.query.date <= latest ? route.query.date : arrivalFor('this-weekend', today))
+const date = ref(isDate(route.query.date) && route.query.date >= earliest && route.query.date <= latest ? route.query.date : arrivalFor('this-weekend', today, earliest))
 const nights = ref(intIn(route.query.nights, 1, 14, 1))
 const guests = ref(intIn(route.query.guests, 1, 10, 2))
 const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
-const validDate = computed(() => date.value >= tomorrow && date.value <= latest)
+const validDate = computed(() => date.value >= earliest && date.value <= latest)
 // The address follows, so a reload or a shared link shows the same price
 watch([date, nights, guests], () => {
   router.replace({ query: { ...route.query, date: date.value, nights: String(nights.value), guests: String(guests.value) } })
@@ -115,7 +117,7 @@ const bookLink = computed(() => ({
       <div class="mt-3 grid grid-cols-2 gap-2">
         <label class="field col-span-2">
           <span class="text-[0.8125rem] text-ds-ink-muted">Arriving</span>
-          <input v-model="date" type="date" :min="tomorrow" :max="latest" class="mt-0.5 block w-full bg-transparent text-base font-bold" aria-describedby="range-l" @click="openDatePicker($event.target, $event)">
+          <input v-model="date" type="date" :min="earliest" :max="latest" class="mt-0.5 block w-full bg-transparent text-base font-bold" aria-describedby="range-l" @click="openDatePicker($event.target, $event)">
         </label>
         <div class="field">
           <p id="bn-l" class="text-[0.8125rem] text-ds-ink-muted">Nights</p>
@@ -135,7 +137,7 @@ const bookLink = computed(() => ({
         </div>
       </div>
       <p id="range-l" class="mt-2 text-sm text-ds-ink-muted">{{ range }}</p>
-      <p v-if="!validDate" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
+      <p v-if="!validDate" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from {{ earliestWords }}, up to {{ aheadWords(horizonDays) }} ahead.</p>
 
       <div class="mt-4" aria-live="polite">
         <p v-if="!loaded" class="text-sm text-ds-ink-muted">Checking those nights…</p>
