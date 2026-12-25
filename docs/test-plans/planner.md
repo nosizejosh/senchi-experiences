@@ -1847,7 +1847,7 @@ After #303, #304 and #306 are on staging. Use the Tell me box on the home page: 
 ### AJ8. Laptop · 2 min · guest
 **Steps:** On a laptop, repeat AJ4.
 
-**Expected:** The sheet sits in the middle at the bottom of the window, no wider than a phone's page turned sideways, with the same list.
+**Expected:** The sheet sits in the middle of the window, about as wide as a phone, with the same list.
 
 ## AK. The chat start (#111, PR #309)
 
