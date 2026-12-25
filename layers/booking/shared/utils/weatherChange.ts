@@ -136,6 +136,16 @@ export function changeMoney(o: { totalBeforePesewas: number, addedPesewas: numbe
 }
 
 /**
+ * A booking's status once a change applied: paid when the trip's own money
+ * covers the trip's own total (in-stay orders are paid by themselves, D310),
+ * else a paid one goes back to confirmed with the rest to pay.
+ */
+export function statusAfterChange(o: { status: string, /** Paid in shares: every share is in; null when not split */ sharesIn: boolean | null, paidPesewas: number, owedBackPesewas: number, totalPesewas: number, inStayPesewas: number }): string {
+  const covered = o.sharesIn ?? o.paidPesewas - o.owedBackPesewas >= o.totalPesewas - o.inStayPesewas
+  return covered ? 'paid' : o.status === 'paid' ? 'confirmed' : o.status
+}
+
+/**
  * How long the new places are held for the guest to pay (D261): the earlier
  * of `payHours` after the last yes and `beforeStopHours` before the new stop
  * starts, and never later than `beforeStopHours` before the stop as it

@@ -405,6 +405,25 @@ try {
   const fRefunds = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [f.code])).rows[0].n
   check(r.status === 409 && /ended/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
 
+  console.log('== I: in-stay orders are paid by themselves: a change never marks a trip that still owes as paid (#772, D310)')
+  const inStay = async (paidPesewas) => {
+    const b = (await book({ theme: 'anniversary-or-birthday', date: inDays(2), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
+    await payInFull(b)
+    await stormOn(b.code, WX)
+    await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":50}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [b.code, WX])
+    // GH₵526 for the trip, of which this much is in, and an order of GH₵50 from the flat on top
+    await db.query(`UPDATE payment SET amount_pesewas = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code, paidPesewas])
+    await db.query(`UPDATE booking SET total_pesewas = total_pesewas + 5000, in_stay_pesewas = 5000, status = $2 WHERE code = $1`, [b.code, paidPesewas < 52600 ? 'confirmed' : 'paid'])
+    await ask(b, 0, { kind: 'swap', swap: SWAP })
+    await record(b, await change(b.code), host.id, 'yes')
+    return { change: await change(b.code), view: await view(b) }
+  }
+  // GH₵526 − 263 back for the cruise + 200 for the class = GH₵463 for the trip, GH₵513 with the order
+  const owing = await inStay(30000)
+  check(owing.change.status === 'applied' && owing.view.totalPesewas === 51300 && owing.view.status === 'confirmed', `GH₵300 in of GH₵463: applied, and still booked, not paid (${owing.change.status}, ${owing.view.totalPesewas}, ${owing.view.status})`)
+  const settled = await inStay(52600)
+  check(settled.change.back_pesewas === 6300 && settled.view.totalPesewas === 51300 && settled.view.status === 'paid', `GH₵526 in: GH₵63 owed back, and paid (${settled.change.back_pesewas}, ${settled.view.status})`)
+
   console.log('== G: after a same-day move is declined, the next day and swaps are still offered')
   stormy.add(inDays(4))
   const g = (await book({ theme: 'anniversary-or-birthday', date: inDays(3), guests: 2, nights: 1, stops: [STAY, { product: WX, day: 1 }], times: { [WX]: '14:00' } })).json
