@@ -12,6 +12,8 @@
  *   does nothing; a repeat is handled once; a No asks why, asks again, then
  *   cancels and refunds in full;
  * - a message Meta says wasn't delivered, or refuses, goes as one text;
+ * - weather news (a warning, a move's answer, a change's step) goes once and is
+ *   then left alone, not looked at again every minute (#817);
  * - STOP, START, and a number that isn't on the allowlist (held);
  * - the reminders, the balance, the partner's day-before and How was it?;
  * - a guest's chat: the concierge without contact details, the engine's
@@ -81,10 +83,12 @@ const listed = {}
 const refuse = new Map([[GUEST_REFUSED.slice(1), { code: 131026, message: 'Message undeliverable' }]])
 /* Templates Meta says to slow down on */
 const busy = new Map()
+/* Run while Meta is still answering the next message of this template: something changes under a send */
+const during = new Map()
 const meta = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
-  req.on('end', () => {
+  req.on('end', async () => {
     const send = (status, json) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(json)) }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { error: { code: 190, message: 'Bad token' } })
     if (req.url.includes('/message_templates')) {
@@ -97,6 +101,9 @@ const meta = createServer((req, res) => {
     if (no) return send(400, { error: no })
     const id = `wamid.${suffix}${wa.length}`
     wa.push({ id, path: req.url, ...body })
+    const change = during.get(body.template?.name)
+    during.delete(body.template?.name)
+    await change?.()
     send(200, { messages: [{ id }] })
   })
 })
@@ -353,6 +360,87 @@ try {
   l = await logs(b6.code, 'partner_ask')
   check(texts(PARTNER).length === beforeText + 1 && l[0].cover === 'sent' && l[0].cover_text === null, `one text to the partner (${texts(PARTNER).length - beforeText}, ${l[0].cover})`)
   check(texted().length <= 1 && !(await logs(b6.code, 'payment_receipt'))[0].cover, 'and none yet for a receipt, which can wait')
+
+  console.log('== weather news by WhatsApp is handled once, not looked at again every minute (#817)')
+  {
+    const WX = `test-wa-wx-${suffix}`
+    const id = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Wa check cruise', 'per_person', 20000, 26300, 'instant', 'published', true, true, current_date, 60, 6.2546, 0.0839, true, 2) RETURNING id`, [host, partnerId, pship, WX])).rows[0].id
+    made.products.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{12:30,15:00}', 40, current_date)`, [host, id])
+    const day = inDays(3)
+    const met = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ properties: { timeseries: Array.from({ length: 24 }, (_, h) => ({ time: `${day}T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 3, air_temperature: 30 } }, next_1_hours: { details: { precipitation_amount: 4.2 } } } })) } }))
+    })
+    await new Promise(r => met.listen(Number(new URL(process.env.NUXT_WEATHER_API_BASE).port), '127.0.0.1', r))
+    try {
+      const w = await book(GUEST_CHAT, [WX], day)
+      await pay(w)
+      const news = () => sent(GUEST_CHAT, 'weather_update')
+      const logged = words => readFileSync(LOG, 'utf8').slice(logFrom).split('\n').filter(x => x.includes(words)).length
+      const checked = async () => (await lineOf(w.code)).weather?.checkedAt
+      await waitFor(async () => (await row(w.code)).status === 'confirmed', 15_000)
+      await boss.send('booking.weather', {})
+      await waitFor(() => news().length === 1, 30_000)
+      const line = await lineOf(w.code)
+      check(news().length === 1 && values(news()[0])[0] === w.code, `the warning goes by WhatsApp (${news().length})`)
+      // A day later the forecast is looked at again: they have had the warning
+      const first = await checked()
+      await db.query(`UPDATE booking_line SET weather = weather || '{"checkedAt":"2020-01-01T00:00:00.000Z"}' WHERE id = $1`, [line.id])
+      await boss.send('booking.weather', {})
+      await waitFor(async () => !['2020-01-01T00:00:00.000Z', first].includes(await checked()), 30_000)
+      await sleep(1000)
+      check(news().length === 1 && logged(`weather_alert for ${w.code}`) === 1, `looked at again, the warning isn't handled a second time (handled ${logged(`weather_alert for ${w.code}`)} times)`)
+
+      // The date changes while Meta is still answering: the late word belongs to the old day, and must not stop the new day's warning
+      await db.query(`UPDATE booking_line SET start_time = '15:00', weather_told = NULL, weather = weather || '{"checkedAt":"2020-01-01T00:00:00.000Z"}' WHERE id = $1`, [line.id])
+      // With an email too, which goes after WhatsApp: it mustn't be noted either
+      await db.query(`UPDATE booking SET contact_email = 'wa-check@example.com' WHERE code = $1`, [w.code])
+      let movedMeanwhile = false
+      during.set('weather_update', async () => {
+        await db.query(`UPDATE booking_line SET start_time = '12:30', weather_told = NULL WHERE id = $1`, [line.id])
+        movedMeanwhile = true
+      })
+      await boss.send('booking.weather', {})
+      await waitFor(() => logged(`weather_alert for ${w.code}`) === 2, 30_000)
+      const late = (await lineOf(w.code)).weather_told
+      check(movedMeanwhile && late === null, `a warning still on its way when the stop moves isn't noted on its new time (${JSON.stringify(late)})`)
+      await db.query(`UPDATE booking SET contact_email = NULL WHERE code = $1`, [w.code])
+      await db.query(`UPDATE booking_line SET weather_told = '{"whatsapp":"sent"}' WHERE id = $1`, [line.id])
+
+      r = await admin('POST', `/api/bookings/${w.code}/weather`, { token: w.token, product: WX, day: 0, to: '15:00' }, `10.92.1.${++ip}`)
+      if (r.status !== 200) throw new Error(`asking for the move returned ${r.status}: ${r.text.slice(0, 160)}`)
+      r = await admin('POST', `/api/host/senchi/bookings/${w.code}/lines/${WX}/move`, { answer: 'no', day: 0 })
+      check(r.status === 200, `the partner's no to a move is recorded (got ${r.status})`)
+      // A text the provider refused on an earlier run: once WhatsApp has it there is nothing left to try
+      await db.query(`UPDATE booking_line SET move_answer_told = '{"sms":"failed"}' WHERE id = $1 AND move_answer_told IS NULL`, [line.id])
+      await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, priced, suppliers, events, told, notified_at)
+        SELECT gen_random_uuid(), l.organization_id, l.booking_id, l.id, 'next_day', 'ended', l.on_date, '12:30', l.on_date + 1, '12:30', 1, 3, 78900, 0, 78900, 78900, '{}', '[]', $2, '{"asked":{"sms":"failed"}}', now() FROM booking_line l WHERE l.id = $1`, [line.id, JSON.stringify([{ key: 'asked', kind: 'asked', at: new Date().toISOString() }])])
+      await waitFor(() => news().length === 4, 30_000)
+      // Several of the minute's runs later
+      await sleep(12_000)
+      const answers = logged(`guest told a move's answer ${w.code}`)
+      const steps = logged(`weather change ${w.code} asked`)
+      check(news().length === 4, `the answer and the change's step go by WhatsApp, once each (${news().length - 2})`)
+      check(answers === 1, `the partner's answer is handled once, not every minute (handled ${answers} times)`)
+      check(steps === 1, `the change's step is handled once, not every minute (handled ${steps} times)`)
+      const after = await lineOf(w.code)
+      const told = (await db.query(`SELECT told FROM weather_change WHERE line_id = $1`, [line.id])).rows[0]?.told
+      check([after.weather_told, after.move_answer_told, told?.asked].every(x => JSON.stringify(x) === '{"whatsapp":"sent"}'), `each keeps that WhatsApp has it (${JSON.stringify([after.weather_told, after.move_answer_told, told?.asked])})`)
+      // The guest has the outcome, but the server stopped before its suppliers were told: they still are, once
+      await db.query(`UPDATE weather_change SET events = events || $2::jsonb, told = told || '{"ended":{"whatsapp":"sent"}}' WHERE line_id = $1`, [line.id, JSON.stringify([{ key: 'ended', kind: 'ended', at: new Date().toISOString() }])])
+      const suppliersTold = async () => (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'partner.change_told' AND target_id = $1`, [w.code])).rows[0].n
+      await waitFor(suppliersTold, 15_000)
+      await sleep(4000)
+      check(await suppliersTold() === 1 && news().length === 4, `the suppliers of a change that ended are told once, though the guest already was (${await suppliersTold()})`)
+      check(texts(GUEST_CHAT).length === 0, `and no text beside them (${texts(GUEST_CHAT).length})`)
+    }
+    finally {
+      met.close()
+      await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[...codes]])
+    }
+  }
 
   console.log('== a booking they had heard of is cancelled')
   const c = await admin('GET', `/api/host/senchi/bookings/${b3.code}/cancel?why=full_refund`)
