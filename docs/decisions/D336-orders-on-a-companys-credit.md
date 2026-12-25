@@ -7,7 +7,7 @@
   - **The invoice** is left alone during the stay. The morning after they leave, the app replaces it once with one that lists the orders, under the same purchase-order number. Staff can issue it by hand sooner. One voided by hand is never brought back. The app doesn't email it: staff send it, as always (D255).
   - **Taken off** by the host or the guest, an item comes off the bill and nothing is refunded. If the company had already paid for it by bank, 82Brands is told what to pay back, and records it on the Company card as after a cancellation (D287). The alert follows the money: it goes down by itself when the guest orders again.
 - **Fixed guarantees (D193):** the order's price is the server's, both limits are checked under the booking's and the company's locks, and nothing is ever marked paid.
-- **Schema:** `stay_order.on_credit` (migration 0113, adds only). `applied_payment_id` names the order itself, since the check on that column wants one and changing the check would drop a constraint.
+- **Schema:** `stay_order.on_credit` (migration 0112, adds only). `applied_payment_id` names the order itself, since the check on that column wants one and changing the check would drop a constraint.
 - **Why:** the issue asked whether the guest pays or the company does. The company already said it pays for the stay, and asking its guest for MoMo for breakfast is what the credit was meant to avoid. The code from the card and four digits is enough to order, so the amount is capped.
 - **For Finance:** the default of GH₵1,000 is a starting figure, not one a company agreed. Tell each company on credit that its guests can order, and up to how much.
 - **Replaces:** D309's "not on a company's credit". An order on any other stay is still the guest's own (D310).
