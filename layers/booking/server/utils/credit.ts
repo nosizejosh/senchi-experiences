@@ -53,12 +53,13 @@ async function gotFor(db: Db | Tx, bookingId: string) {
 /**
  * What a company's bookings on credit still owe, and whether one is overdue
  * (past its day with money left). Bookings that ended owe nothing, except a
- * cancellation charge the app invoiced (#632, D287).
+ * cancellation charge the app invoiced (#632, D287). Money on its way back,
+ * or held to be sent back, has left the booking, as in `gotFor()` (#791, D342).
  */
 export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId: string | null = null) {
   const r = await db.execute(sql`
     select case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end as total_pesewas, b.credit_due_on::text as due,
-      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0)) from payment p where p.booking_id = b.id and p.status = 'success'), 0)
+      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status in ('processed', 'pending')), 0)) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
       + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0) as got
     from booking b
     where b.corporate_account_id = ${accountId}::uuid and b.on_credit_at is not null
