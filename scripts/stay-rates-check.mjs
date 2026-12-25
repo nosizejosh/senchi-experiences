@@ -19,6 +19,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { savePrice } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -74,6 +75,9 @@ const db = new pg.Client({ connectionString: url })
 await db.connect()
 const one = async (q, v) => (await db.query(q, v)).rows[0]
 const ids = []
+let twoStepWas = null
+const adminEmail = adminEmails.split(',')[0].trim()
+const twoStep = on => db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, on])
 try {
   const host = await one(`SELECT o.id, o.slug FROM organization o JOIN product p ON p.organization_id = o.id WHERE p.slug = 'senchi-f2' LIMIT 1`)
   const deal = await one(`SELECT id, partner_organization_id AS partner FROM partnership WHERE host_organization_id = $1 AND rate_basis = 'net_rate' ORDER BY created_at LIMIT 1`, [host.id])
@@ -90,17 +94,19 @@ try {
 
   const guest = person()
   const admin = person()
-  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  twoStepWas = (await one(`SELECT two_factor_enabled AS on FROM "user" WHERE email = $1`, [adminEmail])).on
+  await twoStep(true)
   const path = id => `/api/host/${host.slug}/products/${id}`
   const rates = { weekendRatePesewas: 75000, peakRatePesewas: 95000, weekendNights: [6, 5], peakDates: [{ from: plus(PEAK, 1), to: plus(PEAK, 3), name: 'Check weekend' }], peakMinNights: null }
 
   console.log('== the back office sets the rates; the server works out the prices')
   r = await guest('PATCH', path(ownId), rates)
   check(r.status === 401, `signed out: refused (got ${r.status})`)
-  r = await admin('PATCH', path(ownId), { ...rates, weekendGuestPricePesewas: 1, peakGuestPricePesewas: 1 })
+  r = await savePrice(admin, path(ownId), { ...rates, weekendGuestPricePesewas: 1, peakGuestPricePesewas: 1 })
   same([r.status, r.json?.guestPricePesewas, r.json?.weekendGuestPricePesewas, r.json?.peakGuestPricePesewas], [200, 70400, 88000, 111500], 'saved: 704, 880 and 1,115, never a price from the request')
-  r = await admin('PATCH', path(lodgeId), rates)
+  r = await savePrice(admin, path(lodgeId), rates)
   check(r.status === 200, `the partner's stay too (got ${r.status} ${r.message})`)
   const audit = await one(`SELECT details FROM audit_log WHERE action = 'product.update' AND target_id = $1 ORDER BY created_at DESC LIMIT 1`, [ownId])
   check(JSON.parse(audit.details).rates?.some(c => c.field === 'weekendRatePesewas' && c.before === null && c.after === 75000), 'the audit log has the rate before and after')
@@ -153,10 +159,10 @@ try {
   const line = () => one(`SELECT l.id, l.units, l.unit_price_pesewas AS price, l.amount_pesewas AS amount, l.night_rates AS nights, l.unit_net_pesewas AS unit_net, l.net_pesewas AS net FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [code])
   let l = await line()
   same([l.units, l.price, l.amount, l.unit_net, l.net], [3, null, 246400, 70000, 210000], 'the partner is owed 600 + 750 + 750 = GH₵2,100, copied at booking')
-  await admin('PATCH', path(lodgeId), { weekendRatePesewas: 80000 })
+  await savePrice(admin, path(lodgeId), { weekendRatePesewas: 80000 })
   l = await line()
   same([l.amount, l.net], [246400, 210000], 'a later change of rates leaves the booking alone')
-  await admin('PATCH', path(lodgeId), { weekendRatePesewas: 75000 })
+  await savePrice(admin, path(lodgeId), { weekendRatePesewas: 75000 })
 
   console.log('== moved to other nights, then paid out')
   await db.query(`UPDATE hold SET status = 'converted' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
@@ -183,9 +189,11 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  if (twoStepWas !== null) await twoStep(twoStepWas)
   await db.query(`DELETE FROM booking WHERE contact_name = $1`, [contact.name])
   for (const id of ids) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
+    await db.query(`DELETE FROM setting_change WHERE key = $1`, [`product.price@${id}`])
     await db.query(`DELETE FROM product WHERE id = $1`, [id])
   }
   await db.end()

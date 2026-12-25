@@ -30,7 +30,7 @@ function groupsOf(step: Step, all: string[]): string[] {
 
 // The steps every group runs (set-up and the server log); any other step names its groups, or it runs four times
 const everywhere = ['actions/checkout', 'actions/setup-node', 'Install dependencies', 'Create Supabase roles', 'Apply migrations', 'Load the catalogue seeds',
-  'actions/download-artifact', 'Unpack the build', 'Start production server', 'No unhandled server errors', 'No guest contact details', 'Server log']
+  'actions/download-artifact', 'Unpack the build', 'Start production server', 'No unhandled server errors', 'No guest contact details', 'No email addresses in the audit log', 'Server log']
 
 // What a step leaves for later steps, and how a later step reads it
 const handoffs = [
@@ -38,6 +38,7 @@ const handoffs = [
   { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /cat \.live-page/ },
   { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /cat \.memories-page/ },
   { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
+  { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
 ]
 
@@ -84,7 +85,7 @@ describe('smoke groups (#572)', () => {
   })
 
   it('every group checks its own server log, even after a failed check', () => {
-    for (const name of ['No unhandled server errors', 'No guest contact details in the server log']) {
+    for (const name of ['No unhandled server errors', 'No guest contact details in the server log', 'No email addresses in the audit log (#729)']) {
       const s = job.steps.find(x => x.name?.startsWith(name))
       expect(s, name).toBeTruthy()
       expect(groupsOf(s!, groups)).toEqual(groups)

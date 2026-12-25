@@ -6,7 +6,7 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from '../utils/stayRateColumns'
-import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
@@ -79,8 +79,10 @@ export default defineEventHandler(async (event) => {
   // Nights already sold, or taken by the rooms sharing a stay's space (#274, D314)
   const nightDates = Array.from({ length: nights }, (_, n) => addDaysIso(date, n))
   const space = await readStaySpace(db, chosen.filter(p => p.kind === 'stay_night').map(p => p.id), date, leaving)
+  // Things to do on a departure with no room left aren't offered (#734)
+  const free = await readDepartures(db, chosen.filter(p => p.kind !== 'stay_night').map(p => p.id), date, leaving)
   const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
-    ...(p.kind === 'stay_night' ? { taken: takenByNight(space, p.id, nightDates) } : {}),
+    ...(p.kind === 'stay_night' ? { taken: takenByNight(space, p.id, nightDates) } : { free: free.get(p.id) }),
     product: p.slug,
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,

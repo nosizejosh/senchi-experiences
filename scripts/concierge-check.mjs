@@ -179,6 +179,13 @@ try {
   check(r.status === 200 && r.json?.ended !== 'limit' && r.json?.turnsLeft === 0, `with 5 set, the 5th message goes to the model and none are left (got ${r.text.slice(0, 120)})`)
   r = await chat({ conversation: convo, message: 'the sixth' }, '10.61.5.2')
   check(r.json?.ended === 'limit' && /as far as I can chat/.test(r.json.reply ?? ''), `the 6th gets the fixed line (got ${r.text.slice(0, 120)})`)
+  // The setting's top, 50, must be one the database takes too (#714): the 41st message used to fail with a 500
+  await db.query(`UPDATE platform_setting SET value = $1, updated_at = now() WHERE key = 'rules.concierge_limits'`, [{ ...(limitsWas ?? {}), turnsPerConversation: 50, conversationsPerDevice: 2 }])
+  await sleep(16_000)
+  // 40 is the most the old check took
+  await db.query(`UPDATE concierge_conversation SET turns = 40 WHERE id = $1`, [convo.id])
+  r = await chat({ conversation: convo, message: 'the forty-first' }, '10.61.5.3')
+  check(r.status === 200 && r.json?.ended !== 'limit' && r.json?.turnsLeft === 9, `with 50 set, the 41st message is answered (got ${r.status} ${r.text.slice(0, 120)})`)
   const third = randomUUID()
   let three = null
   for (let i = 0; i < 3; i++) {

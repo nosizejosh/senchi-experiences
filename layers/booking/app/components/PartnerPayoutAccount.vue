@@ -2,7 +2,8 @@
 /**
  * Where a partner is paid (#67, D290): its mobile money, set or changed by its
  * own owners and admins with two-step sign-in. Shown only while payouts
- * through Paystack are switched on. docs/manual/23-partners.md
+ * through Paystack are switched on. With `host`, where a host is paid for its
+ * own stays and experiences (#730). docs/manual/23-partners.md, 18-payouts.md
  */
 import { fetchProblem } from '../../shared/utils/staff'
 import { ghanaDate } from '../../shared/utils/receipt'
@@ -10,9 +11,11 @@ import { momoNumber } from '../../shared/utils/splitCheckout'
 
 interface Details { on: boolean, set: boolean, hint: string | null, changedAt: string | null, usableFrom: string | null, canEdit: boolean, twoStep: boolean, holdHours: number }
 
-const props = defineProps<{ slug: string }>()
+const props = defineProps<{ slug: string, host?: boolean }>()
+const emit = defineEmits<{ saved: [] }>()
+const url = computed(() => props.host ? `/api/host/${props.slug}/payouts/account` : `/api/partner/${props.slug}/payout-details`)
 const toast = useToast()
-const { data, error, refresh } = await useFetch<Details>(() => `/api/partner/${props.slug}/payout-details`)
+const { data, error, refresh } = await useFetch<Details>(url)
 const editing = ref(false)
 const saving = ref(false)
 const problem = ref('')
@@ -33,9 +36,10 @@ async function save() {
   saving.value = true
   problem.value = ''
   try {
-    await $fetch(`/api/partner/${props.slug}/payout-details`, { method: 'PUT', body: { name: form.name.trim(), phone: form.phone, network: form.network } })
+    await $fetch(url.value, { method: 'PUT', body: { name: form.name.trim(), phone: form.phone, network: form.network } })
     await refresh()
     close()
+    emit('saved')
     toast.add({ title: 'Payout account saved', description: data.value?.usableFrom ? `We can pay it from ${ghana(data.value.usableFrom)}.` : undefined, color: 'success' })
   }
   catch (e) {

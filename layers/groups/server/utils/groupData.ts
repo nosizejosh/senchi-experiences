@@ -284,7 +284,9 @@ export interface GroupViewStop extends TripStop {
   units: number | null
   unitLabel: string | null
   availability: string | null
+  /** Departures with room for the group, and those without (#734) */
   startTimes: string[]
+  fullTimes: string[]
 }
 export interface GroupViewQuestion {
   id: string
@@ -486,13 +488,13 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const allNames = members.map(m => m.firstName)
 
   // Prices and times, as the planner would show them; a plan that can't be priced now still shows its stops
-  let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[] }>()
+  let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[], fullTimes: string[] }>()
   let total: GroupView['total'] = null
   try {
     const parsed = planRequest.parse({ theme: plan.theme, date: plan.date, guests: plan.guests, ...(plan.nights ? { nights: plan.nights } : {}), stops: plan.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) })
     // The plan's own booking doesn't make its own nights full (#274)
     const { quote } = await planDay(parsed, { groupPlanId: g.id })
-    quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.startTimes }]))
+    quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.availability === 'full' ? [] : l.startTimes, fullTimes: l.fullTimes ?? [] }]))
     total = { totalPesewas: quote.totalPesewas ?? null, pricedTotalPesewas: quote.pricedTotalPesewas, perPersonPesewas: quote.perPersonPesewas ?? null, toConfirm: quote.lines.filter(l => l.amountPesewas == null).length }
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
@@ -500,7 +502,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const laid = await planStops(plan, g.id)
   const stops: GroupViewStop[] = laid.map(s => {
     const l = quoteLines.get(s.product)
-    return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
+    return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [], fullTimes: l?.fullTimes ?? [] }
   })
 
   // A question's comments stay with its stop; after a swap, with the stop that took its place

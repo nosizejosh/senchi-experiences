@@ -64,16 +64,16 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
 const hostItems = computed(() => orgs.value.filter(o => o.isHost).map(o => ({ label: o.name, value: o.id })))
-const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
+const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, fixed: boolean, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
 function editAffiliate(a?: Aff) {
   affEdit.value = a
-    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
-    : { id: null, slug: '', name: '', partner: 'none', share: 'setting', value: 0, recipient: '', active: true, reason: '' }
+    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', fixed: a.fixed, share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
+    : { id: null, slug: '', name: '', partner: 'none', fixed: false, share: 'setting', value: 0, recipient: '', active: true, reason: '' }
 }
 async function saveAffiliate() {
   const a = affEdit.value!
@@ -456,7 +456,7 @@ async function saveSettings() {
         <div v-if="affEdit" class="space-y-3">
           <UFormField label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
           <UFormField label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
-          <UFormField label="Who they are"><USelect v-model="affEdit.partner" :items="partnerItems" class="w-full" /></UFormField>
+          <UFormField label="Who they are" :help="affEdit.fixed ? 'They have been paid, or a payment is on its way, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose, once you give their own payout recipient below. After they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
           <UFormField label="Their share">
             <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
