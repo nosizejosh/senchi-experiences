@@ -15,7 +15,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 3. **The webhook arrives:** `POST /api/payments/webhooks/paystack`.
    - **Read first:** the raw body, before anything parses it.
    - **Signature:** the dual-signature check (`Paystack-Signature` with the `whsec_` secret, 300 s window; otherwise the legacy `X-Paystack-Signature` with the secret key).
-   - **Stored, then a job (#37, D71):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
+   - **Stored, then a job (#37, D71):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200; a refund notice with no id is keyed by our own refund reference, or stored each time, #777, D341), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
    - **`charge.success`:** re-verified with Paystack, then checked against our `payment` row and applied to the booking (`settleCharge()`, `docs/code/34-bookings.md`).
    - **Refund events:** settle the `payment_refund` row they name.
 
@@ -30,7 +30,7 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 
 With no clear answer from Paystack (`RefundUnclear`, #752, D318) it answers 502 "may have gone" and raises it (`refund_unsent:<refund id>`, or `console_refund_unclear:<reference>:<time>` for a payment with no booking). Another refund of the same reference is refused (409) until a person marks it resolved: for a booking's payment, `prepareRefund({ byHand })` looks under the payment's lock for a pending refund with no Paystack id and no resolved item, so one still being sent counts too; for the rest, an open item.
 
-Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own.
+Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own. Paystack's documented refund notice has **no `id`**, `amount` as text and `refund_reference` null, so each refund is sent with our own `reference` and a notice is matched without an id (`settleRefund()`, `34-bookings.md`). In checks, send refund notices with `refundNotice()` (`scripts/lib/money-test.mjs`): it has the documented shape.
 
 ## Payouts
 
