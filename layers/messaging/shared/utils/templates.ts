@@ -10,7 +10,9 @@
 import type { WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 
 export interface TemplateDefinition {
-  to: 'guest' | 'partner'
+  to: 'guest' | 'partner' | 'team'
+  /** Meta's kind: `UTILITY` unless said. `AUTHENTICATION` has Meta's own words and a button that copies the code */
+  category?: 'MARKETING' | 'AUTHENTICATION'
   /** When it goes */
   when: string
   body: string
@@ -23,6 +25,9 @@ export interface TemplateDefinition {
   /** Quick replies, before the link */
   replies?: string[]
 }
+
+/** How long a shared plan's code works (D161) */
+export const CODE_MINUTES = 10
 
 const BOOKING_LINK = { text: 'Open my booking', path: '/booking/', example: 'SNCH-7KQ2MD?token=abc.def' }
 const PARTNER_LINK = { text: 'Open my bookings', path: '/admin/', example: 'dodi-world/partner' }
@@ -119,6 +124,23 @@ export const WHATSAPP_TEMPLATES = {
     body: 'Thank you for travelling with us on {{1}}. How was it? Reply here with a few words, good or bad: a person reads every one.',
     examples: ['Sat 13 Feb 2027']
   },
+  occasion_open: {
+    to: 'guest',
+    category: 'MARKETING',
+    when: 'An occasion someone asked to hear about can be booked',
+    body: 'You asked us to tell you: {{1}} is open to book. Pick your day and see the price at once. This is the only message we\'ll send you about it.',
+    examples: ['Lake day-out'],
+    link: { text: 'See it and pick a day', path: '/', example: 'lake-day-out' }
+  },
+  plan_code: {
+    to: 'guest',
+    category: 'AUTHENTICATION',
+    when: 'Someone starts or joins a shared plan',
+    // Meta's own words, which it writes itself: only the code is ours
+    body: '*{{1}}* is your verification code. For your security, do not share this code.',
+    examples: ['123456'],
+    link: { text: 'Copy code', path: '', example: '123456' }
+  },
   partner_ask: {
     to: 'partner',
     urgent: true,
@@ -148,6 +170,32 @@ export const WHATSAPP_TEMPLATES = {
     body: 'Cancelled: {{1}}, {{2}}, booking {{3}}. The guests won\'t be coming, so please let their places go.',
     examples: ['Lake cruise', 'Sat 13 Feb, 10:00', 'SNCH-7KQ2MD'],
     link: PARTNER_LINK
+  },
+  partner_move: {
+    to: 'partner',
+    urgent: true,
+    when: 'A guest asks to move a stop to another departure the same day, for the weather',
+    body: 'Because of the forecast, a guest asks to move {{1}} on {{2}} from {{3}} to {{4}}. {{5}} This is booking {{6}}. Nothing changes unless you say yes: tap Yes or No.',
+    examples: ['Lake cruise', 'Sat 13 Feb', '14:00', '10:00', 'The guests and your pay stay the same.', 'SNCH-7KQ2MD'],
+    replies: ['Yes', 'No'],
+    link: PARTNER_LINK
+  },
+  partner_change: {
+    to: 'partner',
+    urgent: true,
+    when: 'A guest asks for the next day, one more night or an indoor stop instead, for the weather',
+    body: 'Because of the forecast, a guest asks for {{1}}. {{2}} This is booking {{3}}. Nothing changes until everyone involved says yes: tap Yes or No.',
+    examples: ['Lake cruise on Sun 14 Feb 10:00 instead of Sat 13 Feb 10:00', 'Please answer before the day.', 'SNCH-7KQ2MD'],
+    replies: ['Yes', 'No'],
+    link: PARTNER_LINK
+  },
+  team_alert: {
+    to: 'team',
+    urgent: true,
+    when: 'Money needs a person, something on Today turns red, a partner\'s licence runs out or an occasion loses a product',
+    body: 'An alert from the site: {{1}}. {{2}} Open it to see what to do next.',
+    examples: ['A refund didn\'t start', 'SNCH-7KQ2MD, GH₵600.00.'],
+    link: { text: 'Open the back office', path: '/admin/', example: '82brands/system/payments' }
   }
 } as const satisfies Record<string, TemplateDefinition>
 
@@ -166,6 +214,16 @@ export function template(name: TemplateName, body: string[], extra: { link?: str
 /** What Meta is sent to approve a template; `site` is this environment's address, which its button opens */
 export function templateForMeta(name: TemplateName, site: string): Record<string, unknown> {
   const d = templateDefinition(name)
+  // A code: Meta writes the body and the footer, and the button copies it. It can't arrive after it has run out
+  if (d.category === 'AUTHENTICATION') {
+    return {
+      name,
+      language: 'en',
+      category: 'AUTHENTICATION',
+      message_send_ttl_seconds: CODE_MINUTES * 60,
+      components: [{ type: 'BODY', add_security_recommendation: true }, { type: 'FOOTER', code_expiration_minutes: CODE_MINUTES }, { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: d.link!.text }] }]
+    }
+  }
   const buttons = [
     ...(d.replies ?? []).map(text => ({ type: 'QUICK_REPLY', text })),
     ...(d.link ? [{ type: 'URL', text: d.link.text, url: `${site}${d.link.path}{{1}}`, example: [`${site}${d.link.path}${d.link.example}`] }] : [])
@@ -173,7 +231,7 @@ export function templateForMeta(name: TemplateName, site: string): Record<string
   return {
     name,
     language: 'en',
-    category: 'UTILITY',
+    category: d.category ?? 'UTILITY',
     // Meta drops one it can't deliver in this time, so an old message never turns up after its text (12 hours is the longest it takes)
     message_send_ttl_seconds: d.urgent ? 3600 : 43200,
     components: [{ type: 'BODY', text: d.body, example: { body_text: [d.examples] } }, ...(buttons.length ? [{ type: 'BUTTONS', buttons }] : [])]

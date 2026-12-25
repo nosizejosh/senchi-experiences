@@ -55,7 +55,7 @@ export function versionFor(base: string, quoted: Record<string, number | string>
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
 /** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
-export const PRIVACY_VERSION = 'privacy-2026-12-24-4b57e4fa'
+export const PRIVACY_VERSION = 'privacy-2026-12-25-f82bf47b'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list
@@ -67,5 +67,5 @@ export function interestConsentSentence(t: { name: string, status: string, conte
   const own = t.status === 'interest' ? (t.content?.interest as { consentText?: unknown } | undefined)?.consentText : undefined
   return typeof own === 'string' && own.trim()
     ? own
-    : `Message me on WhatsApp or by email when ${t.name} can be booked. I can stop these messages at any time.`
+    : `Message me on WhatsApp, by text or by email when ${t.name} can be booked. I can stop these messages at any time.`
 }

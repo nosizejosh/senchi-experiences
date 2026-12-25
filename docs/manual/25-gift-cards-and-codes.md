@@ -25,6 +25,8 @@ Example: a GH₵300 card bought on 16 December 2026 can be used until 16 Decembe
 
 ## Paying with a gift card
 
+A card also pays for an order from the menu in a flat, if it holds enough for all of it ([37 In-stay ordering](37-in-stay-ordering.md#what-the-guest-does)).
+
 After booking, the guest taps **Pay with a gift card** on their booking page and types the code. The card pays what's due now, up to what's on it.
 
 - **Part of a deposit:** the places stay held for the rest of their hold (15 minutes unless System → Bookings says otherwise) and the guest pays the rest on Paystack. If the time runs out first, what the card paid goes straight back onto it.

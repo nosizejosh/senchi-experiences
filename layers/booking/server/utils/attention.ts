@@ -3,6 +3,7 @@ import { moneyAttention } from '~~/server/database/schema'
 import type { ATTENTION_KINDS } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
+import { alertTeam } from '~~/server/utils/teamAlert'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { attentionMessage } from '../../shared/utils/attention'
 
@@ -56,8 +57,8 @@ export function attentionRecipients(): string[] {
 }
 
 /**
- * Sends one raised item to Josh by email (WhatsApp's needs_attention
- * template joins with #43). Without email configured it records why and
+ * Sends one raised item to Josh by email, and to the team's phones when
+ * NUXT_ATTENTION_PHONES names any (#715). Without email configured it records why and
  * stops; a refused send throws so the job tries again.
  */
 export async function notifyAttention(id: string): Promise<string> {
@@ -68,11 +69,13 @@ export async function notifyAttention(id: string): Promise<string> {
   const config = useRuntimeConfig()
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
+  const msg = attentionMessage(a, `${base}/admin/82brands/system/payments`)
+  // The team's phones first (#715): once each, so a refused email tried again doesn't repeat them
+  await alertTeam({ key: `money:${id}`, title: msg.title, what: msg.what, path: '82brands/system/payments', base })
   if (!to.length || !from) {
     await db.update(moneyAttention).set({ notifiedVia: 'none', notifiedAt: new Date(), notifyError: 'No address to send from or to' }).where(eq(moneyAttention.id, id))
     return 'not sent: no address'
   }
-  const msg = attentionMessage(a, `${base}/admin/82brands/system/payments`)
   const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text })
   if (res.error) {
     if ((res.error as { name?: string }).name === 'missing_api_key') {

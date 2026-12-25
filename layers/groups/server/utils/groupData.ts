@@ -5,6 +5,10 @@ import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPl
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
+import { keepCode } from '~~/server/utils/codeCover'
+import { hasStopped } from '~~/server/utils/messageLog'
+import { sendWhatsApp, whatsappOn } from '~~/server/utils/whatsapp'
+import { CODE_MINUTES, template } from '../../../messaging/shared/utils/templates'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { groupDayLines, linesToLayout, meetPoint, TRIP_STATUSES, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
@@ -60,7 +64,7 @@ export const logTag = (code: string) => createHash('sha256').update(`group-log:$
 /** The guest of honour's number on a surprise plan that names it (D180) */
 export const isGuestOfHonour = (g: { surprisePhoneKey: string | null }, key: string) => !!g.surprisePhoneKey && g.surprisePhoneKey === key
 /** What the guest of honour's number is told when it tries to join: the same words as a wrong code, so nothing says why (D180) */
-export const WRONG_CODE = 'That code didn\'t work. Check the text, or ask for a new code.'
+export const WRONG_CODE = 'That code didn\'t work. Check the message, or ask for a new code.'
 
 export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
 
@@ -131,9 +135,8 @@ export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
   }
 }
 
-/* ----- The SMS code (D161) ----- */
+/* ----- The code (D161) ----- */
 
-const CODE_MINUTES = 10
 const CODE_TRIES = 5
 
 /**
@@ -145,10 +148,23 @@ export async function sendJoinCode(phone: string, occasion: string | null): Prom
   if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   const db = getAdminDB()
+  // Asked again while one still works: the first may be on a phone with no data, so this one is a text
+  const [again] = await db.select({ id: groupJoinCode.id }).from(groupJoinCode).where(and(eq(groupJoinCode.phoneHash, phoneKey(phone)), isNull(groupJoinCode.usedAt), gt(groupJoinCode.expiresAt, new Date()))).limit(1)
   await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
   // The words come from the database (the occasion's name), never from the request, so nobody can text their own message
   // A surprise plan's text says only "a plan" (D180)
-  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  const byText = () => sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  // WhatsApp first while it is on (#715, D339). It isn't in the message ledger, which keeps words: a code is stored nowhere but as a hash
+  if (!again && whatsappOn() && !(await hasStopped(phone))) {
+    const w = await sendWhatsApp(phone, template('plan_code', [code], { link: code }), 'Group plan code')
+    if (w.status === 'sent') {
+      if (w.id) keepCode(w.id, CODE_MINUTES, byText)
+      return { sent: true }
+    }
+    if (w.status === 'held') return { sent: false, why: 'held' }
+  }
+  // With no clear answer from WhatsApp the same code goes by text: it works once
+  const r = await byText()
   if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
   return { sent: false, why: r.status }
 }

@@ -60,14 +60,14 @@ export interface Ledger {
 
 /** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
-  | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
+  | 'occasion_open' | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
 
 export interface GuestMessage {
   kind: GuestMessageKind
   /** What it is about, unique for its kind (a payment's id), so WhatsApp gets it once */
   subject: string
-  /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's */
-  booking: { id: string, code: string, contactEmail: string | null, contactPhone: string | null }
+  /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's; a null id and no code for a message about none (#715) */
+  booking: { id: string | null, code: string, contactEmail: string | null, contactPhone: string | null }
   /** Who it is for: the organiser (payer 1) is reached on the booking's contact, any other payer on their own */
   payer: { isOrganiser: boolean, email: string | null, phone: string | null }
   content: Content
@@ -114,10 +114,10 @@ async function audit (m: GuestMessage, channel: Channel, outcome: Outcome, error
   await logAuditEvent({
     category: 'messages',
     action: m.kind,
-    targetType: 'booking',
-    targetId: m.booking.id,
+    targetType: m.booking.id ? 'booking' : 'message',
+    targetId: m.booking.id ?? m.subject,
     status: AUDIT_STATUS[outcome],
-    details: JSON.stringify({ code: m.booking.code, channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
+    details: JSON.stringify({ ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
   })
 }
 
@@ -181,7 +181,7 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
   const outcomes: DispatchResult['outcomes'] = {}
   const to = payerContact(m.booking, m.payer)
   const plan = channelsFor(to, whatsappOn())
-  const target: LogTarget = { bookingId: m.booking.id, code: m.booking.code, audience: 'guest', kind: m.kind, subject: m.subject }
+  const target: LogTarget = { bookingId: m.booking.id, code: m.booking.code, audience: m.booking.id ? 'guest' : null, kind: m.kind, subject: m.subject }
   let waitForMeta = false
 
   if (!plan.length) {
@@ -219,7 +219,7 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
   }
   if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
 
-  const summary = `${m.kind} for ${m.booking.code}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
+  const summary = `${m.kind}${m.booking.code ? ` for ${m.booking.code}` : ''}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
   // A refusal on WhatsApp is only worth another try when Meta said to wait and no text covered it
   const failed = (['sms', 'email'] as const).some(c => outcomes[c] === 'failed') || (waitForMeta && !reached(outcomes.sms))
   if (failed) throw new MessageRetry(`${summary}; retrying what failed`)

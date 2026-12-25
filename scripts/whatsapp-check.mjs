@@ -16,6 +16,13 @@
  * - the reminders, the balance, the partner's day-before and How was it?;
  * - a guest's chat: the concierge without contact details, the engine's
  *   price, a voice note, a person after two misses, Today, Inbox, the reply;
+ * - partners' Yes and No to a move and a change for the weather, only to the
+ *   ask they were sent, and no late text once answered (#715);
+ * - a shared plan's code: the second by text, and in no table or log;
+ * - an occasion that opens: only after the wait, only those who asked before,
+ *   not after a STOP or being forgotten, once, and never while something in
+ *   it is off sale;
+ * - alerts to the team's own phone, once each;
  * - System: the templates, and two-step sign-in to send them to Meta;
  * - no number, word or token in the log, the audit rows or the notices kept.
  *
@@ -63,6 +70,9 @@ const GUEST_CHAT = '+233240000094'
 const PARTNER = '+233205550191'
 const STRANGER = '+233205550192'
 const HELD = '+233240000095'
+const TEAM = '+233240000096'
+const WAITING = '+233240000097'
+const CODE_PHONE = '+233240000098'
 const suffix = randomUUID().slice(0, 6)
 
 /* Meta: every call kept; a number can be made to refuse */
@@ -102,6 +112,8 @@ await new Promise(r => arkesel.listen(4011, '127.0.0.1', r))
 /* The model: scripted on the guest's last words */
 const ASK = `test-wa-ask-${suffix}`
 const INSTANT = `test-wa-now-${suffix}`
+const INDOORS = `test-wa-in-${suffix}`
+const OCCASION = `wa-occasion-${suffix}`
 const asked = []
 const model = createServer((req, res) => {
   let raw = ''
@@ -135,7 +147,8 @@ const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false',
-    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER].join(','),
+    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE].join(','),
+    NUXT_ATTENTION_PHONES: TEAM, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_GROUP_JOIN_CODE: 'true',
     NUXT_SMS_PROVIDER: 'arkesel', NUXT_SMS_API_KEY: 'ci-sms-dummy', NUXT_SMS_SENDER_ID: 'SenchiCI', NUXT_SMS_API_BASE: 'http://localhost:4011',
     NUXT_CONCIERGE_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: 'ci-concierge-dummy', NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_CONCIERGE_WHATSAPP_ENABLED: 'true',
     NUXT_WHATSAPP_ENABLED: 'true', NUXT_WHATSAPP_ACCESS_TOKEN: TOKEN, NUXT_WHATSAPP_PHONE_NUMBER_ID: PHONE_ID, NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID: '900800700600', NUXT_WHATSAPP_APP_SECRET: SECRET,
@@ -149,7 +162,7 @@ const admin = person(H)
 let ip = 0
 const codes = new Set()
 const eventKeys = []
-const made = { orgs: [], products: [], users: [] }
+const made = { orgs: [], products: [], users: [], groups: [] }
 const waitFor = async (what, ms = 90_000) => {
   const until = Date.now() + ms
   for (;;) {
@@ -208,19 +221,25 @@ try {
   await db.query(`INSERT INTO organization (id, name, slug, is_partner, joined_as) VALUES ($1, $2, $3, true, 'partner'), ($4, $5, $6, true, 'partner')`, [partnerId, `Wa partner ${suffix}`, `wa-partner-${suffix}`, otherId, `Wa other ${suffix}`, `wa-other-${suffix}`])
   await db.query(`INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis) VALUES ($1, $2, $3, 'net_rate')`, [pship, host, partnerId])
   await db.query(`INSERT INTO partner_profile (id, organization_id, partner_type, whatsapp_contact) VALUES (gen_random_uuid(), $1, 'restaurant', $2), (gen_random_uuid(), $3, 'restaurant', $4)`, [partnerId, PARTNER, otherId, STRANGER])
-  for (const [slug, mode, name] of [[ASK, 'on_request', 'Wa check lunch'], [INSTANT, 'instant', 'Wa check boat']]) {
+  for (const [slug, mode, name] of [[ASK, 'on_request', 'Wa check lunch'], [INSTANT, 'instant', 'Wa check boat'], [INDOORS, 'instant', 'Wa check class']]) {
     const id = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, meeting_point)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', $5, 'per_person', 20000, 26300, $6, 'published', true, true, current_date, 'the jetty') RETURNING id`, [host, partnerId, pship, slug, name, mode])).rows[0].id
     made.products.push(id)
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{12:30}', 40, current_date)`, [host, id])
   }
+  // The partner has a login, so weather asks go to it and not to the host's staff
+  const partnerUser = randomUUID()
+  made.users.push(partnerUser)
+  await db.query(`INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, 'Wa partner owner', $2, true)`, [partnerUser, `wa-partner-${suffix}@example.com`])
+  await db.query(`INSERT INTO member (id, organization_id, user_id, role) VALUES (gen_random_uuid(), $1, $2, 'owner')`, [partnerId, partnerUser])
+  await db.query(`UPDATE product SET outdoors = (slug = $1), weather_rain_mm = 2, weather_wind_kmh = 30, duration_minutes = 60 WHERE slug = ANY($2)`, [INSTANT, [INSTANT, INDOORS]])
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
 
   // The minute's jobs, asked for every few seconds so the check doesn't wait for the clock (CI minutes, D68)
   await boss.start()
   ticking = setInterval(() => {
-    for (const q of ['whatsapp.sweep', 'bookings.partner-timeouts']) boss.send(q, {}).catch(() => {})
+    for (const q of ['whatsapp.sweep', 'bookings.partner-timeouts', 'occasions.opened']) boss.send(q, {}).catch(() => {})
   }, 3000)
 
   // A busy two hours: more bookings' events than one run sends. Those already dealt with must never hide a new one
@@ -394,6 +413,158 @@ try {
     check(chat?.state === 'person' && chat.reason === 'review', `their answer goes to a person (${chat?.reason})`)
   }
 
+  console.log('== a partner answers a weather move in WhatsApp (#715)')
+  const b7 = await book(GUEST, [INSTANT], inDays(37))
+  await pay(b7)
+  const l7 = await lineOf(b7.code)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES (gen_random_uuid(), $1, $2, $3, '16:00', 40) ON CONFLICT DO NOTHING`, [host, l7.product_id, inDays(37)])
+  const askMove = async (code, to) => db.query(`UPDATE booking_line SET move_to = $2, move_asked_at = date_trunc('second', now()) + interval '700 milliseconds', move_notified_at = NULL, move_answer = NULL WHERE id = $1`, [(await lineOf(code)).id, to])
+  await askMove(b7.code, '16:00')
+  const mv = await waitFor(() => sent(PARTNER, 'partner_move')[0])
+  check(!!mv && values(mv).join('|').includes('|12:30|16:00|') && button(mv, 0)?.payload.startsWith(`move:yes:${l7.id}:`) && button(mv, 1)?.payload.startsWith(`move:no:${l7.id}:`), `asked by WhatsApp with Yes and No (${mv ? values(mv) : 'none'})`)
+  check(!JSON.stringify(mv ?? '').includes(`Wa Guest ${suffix}`) && !JSON.stringify(mv ?? '').includes('240000091') && !texts(PARTNER).some(t => t.message.includes('weather') && t.message.includes(b7.code)), 'nothing about the guest, and no text beside it')
+  const yesMove = button(mv, 0).payload
+  await taps(STRANGER, yesMove)
+  await taps(PARTNER, yesMove.replace(/\d+$/, n => String(Number(n) - 60)))
+  await waitFor(() => lastText(PARTNER).startsWith('That was an earlier ask'), 15_000)
+  check((await lineOf(b7.code)).move_answer === null && lastText(PARTNER).startsWith('That was an earlier ask'), 'another business\'s Yes, and a Yes to an earlier ask, change nothing')
+  await taps(PARTNER, yesMove)
+  await waitFor(async () => (await lineOf(b7.code)).move_answer === 'yes', 15_000)
+  await waitFor(() => lastText(PARTNER).includes('is now at 16:00'), 10_000)
+  const moved7 = await lineOf(b7.code)
+  check(moved7.start_time.startsWith('16:00') && lastText(PARTNER).includes('is now at 16:00'), `their Yes moves the stop and says so (${moved7.start_time})`)
+  const movedAudit = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.move_accepted'`, [b7.code])).rows
+  check(movedAudit.length === 1 && JSON.parse(movedAudit[0].details).through === 'whatsapp', 'the history says it came through WhatsApp')
+  await taps(PARTNER, button(mv, 1).payload)
+  await waitFor(() => lastText(PARTNER).startsWith('There is no move'), 15_000)
+  check((await lineOf(b7.code)).move_answer === 'yes', 'a No afterwards changes nothing')
+  // Not delivered in half an hour: a text, but not for one they have answered
+  const moveTexts = code => texts(PARTNER).filter(t => t.message.includes(code) && t.message.includes('12:30 to 16:00')).length
+  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_move'`)
+  const b8 = await book(GUEST, [INSTANT], inDays(38))
+  await pay(b8)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES (gen_random_uuid(), $1, $2, $3, '16:00', 40) ON CONFLICT DO NOTHING`, [host, l7.product_id, inDays(38)])
+  await askMove(b8.code, '16:00')
+  await waitFor(async () => (await logs(b8.code, 'partner_move'))[0]?.status === 'sent')
+  await db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'partner_move'`)
+  await waitFor(() => moveTexts(b8.code))
+  await sleep(4000)
+  check(moveTexts(b8.code) === 1 && moveTexts(b7.code) === 0, `one that isn't delivered is texted; one already answered isn't (${moveTexts(b8.code)}, ${moveTexts(b7.code)})`)
+  const was8 = (await row(b8.code)).status
+  await taps(PARTNER, button(sent(PARTNER, 'partner_move')[1], 1).payload)
+  await waitFor(async () => (await lineOf(b8.code)).move_answer === 'no', 15_000)
+  check((await lineOf(b8.code)).start_time.startsWith('12:30') && (await row(b8.code)).status === was8, `their No leaves the stop and the booking as they were (${(await lineOf(b8.code)).start_time}, ${was8}, ${(await row(b8.code)).status})`)
+
+  console.log('== and a change for the weather')
+  await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [b8.code])
+  r = await admin('POST', `/api/bookings/${b8.code}/weather-change`, { token: b8.token, product: INSTANT, day: 0, kind: 'swap', swap: INDOORS }, `10.92.0.${++ip}`)
+  check(r.status === 200, `the guest asks to swap it for something indoors (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+  const ch = await waitFor(() => sent(PARTNER, 'partner_change')[0])
+  const changeRow = async () => (await db.query(`SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1`, [b8.code])).rows[0]
+  check(!!ch && values(ch)[0].includes('Wa check class') && button(ch, 0)?.payload === `change:yes:${(await changeRow()).id}:${partnerId}`, `the partner is asked by WhatsApp (${ch ? values(ch)[0] : 'none'})`)
+  await taps(STRANGER, `change:yes:${(await changeRow()).id}:${partnerId}`)
+  await sleep(2500)
+  check((await changeRow()).status === 'asked', 'another business\'s Yes changes nothing')
+  await taps(PARTNER, `change:yes:${(await changeRow()).id}:${partnerId}`)
+  await waitFor(async () => (await changeRow()).status !== 'asked', 15_000)
+  const c8 = await changeRow()
+  check(['held', 'applied'].includes(c8.status) && c8.suppliers.every(s => s.answer === 'yes' && s.by === 'partner'), `their Yes is taken (${c8.status})`)
+  await waitFor(() => lastText(PARTNER).includes(`booking ${b8.code}`), 10_000)
+  check(c8.status === 'applied' ? lastText(PARTNER).includes('is made') : lastText(PARTNER).includes('isn\'t final yet'), 'and the answer says whether it is final')
+
+  // A partner with no login: Yes and No need none, and no text goes in its place, since its link would
+  await db.query(`DELETE FROM member WHERE organization_id = $1`, [partnerId])
+  const textsWere = texts(PARTNER).length
+  await askMove(b7.code, '12:30')
+  await waitFor(() => sent(PARTNER, 'partner_move').length === 3)
+  check(sent(PARTNER, 'partner_move').length === 3 && texts(PARTNER).length === textsWere, `one with no login is asked in WhatsApp too (${sent(PARTNER, 'partner_move').length})`)
+
+  console.log('== a shared plan\'s code')
+  const askCode = phone => person(H)('POST', '/api/groups/codes', { phone, theme: 'lake-day-out' }, `10.93.0.${++ip}`)
+  r = await askCode(CODE_PHONE)
+  const codeMsg = sent(CODE_PHONE, 'plan_code')[0]
+  const code1 = codeMsg ? values(codeMsg)[0] : ''
+  check(r.json?.sent === true && r.json.whatsapp === true && /^\d{6}$/.test(code1) && button(codeMsg, 0)?.text === code1 && texts(CODE_PHONE).length === 0, `the code goes by WhatsApp, with a button that copies it (got ${r.status} ${r.text.slice(0, 80)})`)
+  await status(codeMsg, 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+  await waitFor(() => texts(CODE_PHONE).length, 15_000)
+  check(texts(CODE_PHONE).length === 1 && texts(CODE_PHONE)[0].message.startsWith(code1), 'Meta says it wasn\'t delivered: the same code by text')
+  r = await askCode(CODE_PHONE)
+  const code2 = texts(CODE_PHONE)[1]?.message.match(/^\d{6}/)?.[0]
+  check(r.json?.sent === true && !!code2 && sent(CODE_PHONE, 'plan_code').length === 1, 'asked again, the new one comes by text: the first may be on a phone with no data')
+  const stops = [{ product: INSTANT, label: 'Boat' }]
+  const start = code => person(H)('POST', '/api/groups', { plan: { theme: 'anniversary-or-birthday', name: 'Wa check', date: inDays(39), guests: 3, stops }, firstName: 'Ama', phone: CODE_PHONE, code }, `10.94.0.${++ip}`)
+  r = await start(code2 === '000000' ? '111111' : '000000')
+  check(r.status === 403, `a wrong code → 403 (got ${r.status})`)
+  r = await start(code2)
+  if (r.json?.code) made.groups.push(r.json.code)
+  check(r.status === 201 && !!r.json?.code, `the right one starts the plan (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await askCode(GUEST_REFUSED)
+  check(r.json?.sent === true && texts(GUEST_REFUSED).some(t => /^\d{6} is your code/.test(t.message)), 'a number that isn\'t on WhatsApp gets the code by text at once')
+  check(!JSON.stringify((await db.query(`SELECT * FROM message_log WHERE created_at > now() - interval '1 hour'`)).rows).includes(code1) && !(await db.query(`SELECT 1 FROM message_log WHERE kind = 'plan_code'`)).rows.length, 'and no code is in the message log')
+
+  console.log('== an occasion opens')
+  await says(GUEST_STOP, 'STOP')
+  await waitFor(async () => (await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 10_000)
+  const themeId = randomUUID()
+  await db.query(`INSERT INTO theme (id, slug, name, status, default_bundle) VALUES ($1, $2, 'Wa check occasion', 'interest', $3)`, [themeId, OCCASION, JSON.stringify([{ product: `not-there-${suffix}`, label: 'Gone' }])])
+  const signUp = (o, when) => db.query(`INSERT INTO interest_signup (id, theme_id, name, phone, email, consent_at, forgotten_at, consent_wording) VALUES (gen_random_uuid(), $1, 'Wa', $2, $3, (now() at time zone 'UTC') + $4::interval, $5, $6)`, [themeId, o.phone ?? null, o.email ?? null, when, o.forgotten ? new Date() : null, o.words ?? 'Message me on WhatsApp, by text or by email when it can be booked.'])
+  await signUp({ phone: WAITING }, '-3 days')
+  await signUp({ phone: CODE_PHONE }, '-3 days')
+  await signUp({ phone: GUEST_REFUSED, words: 'Email or WhatsApp me when it opens.' }, '-3 days')
+  await signUp({ phone: GUEST_STOP }, '-3 days')
+  await signUp({ phone: GUEST_CHAT, forgotten: true }, '-3 days')
+  await signUp({ email: `wa-waiting-${suffix}@example.com` }, '-3 days')
+  await signUp({ phone: STRANGER }, '1 hour')
+  const opened = async () => (await db.query(`SELECT opened_at FROM theme WHERE id = $1`, [themeId])).rows[0].opened_at
+  const status2 = s => db.query(`UPDATE theme SET status = $2 WHERE id = $1`, [themeId, s])
+  const toldOf = to => sent(to, 'occasion_open').length + texts(to).filter(t => t.message.includes(OCCASION)).length
+  const runs = () => sleep(7000)
+  const back = () => db.query(`UPDATE theme SET opened_at = now() - interval '61 minutes' WHERE id = $1`, [themeId])
+  await runs()
+  check(await opened() === null && toldOf(WAITING) === 0, 'while it collects names nobody is told')
+  await status2('bookable')
+  await runs()
+  check(await opened() === null && toldOf(WAITING) === 0, 'bookable, but something in it isn\'t on sale: not open yet')
+  await db.query(`UPDATE theme SET default_bundle = '[]' WHERE id = $1`, [themeId])
+  await waitFor(opened, 15_000)
+  await runs()
+  check(!!await opened() && toldOf(WAITING) === 0, 'opened just now: not yet, so a mistake can be closed')
+  await status2('interest')
+  await waitFor(async () => !await opened(), 15_000)
+  check(!await opened() && toldOf(WAITING) === 0, 'closed again before the hour: nobody was told')
+  await status2('bookable')
+  await waitFor(opened, 15_000)
+  await back()
+  await waitFor(() => toldOf(WAITING))
+  const word = sent(WAITING, 'occasion_open')[0]
+  check(!!word && values(word)[0] === 'Wa check occasion' && button(word, 0)?.text === OCCASION, 'an hour on, whoever asked is told, with its page')
+  await runs()
+  const byMail = (await db.query(`SELECT m.status FROM message_log m JOIN interest_signup i ON m.subject LIKE i.id::text || ':%' WHERE i.theme_id = $1 AND m.channel = 'email'`, [themeId])).rows
+  check(byMail.length === 1 && ['held', 'sent', 'not_configured'].includes(byMail[0].status), `the one who gave an email is written to there (${byMail.map(m => m.status)})`)
+  check([GUEST_STOP, GUEST_CHAT, STRANGER].every(p => toldOf(p) === 0), `not after STOP, not the one who asked to be forgotten, not one who joined after it opened (${[GUEST_STOP, GUEST_CHAT, STRANGER].map(toldOf)})`)
+  check(texts(GUEST_REFUSED).filter(t => t.message.includes(OCCASION)).length === 0, 'one who agreed only to WhatsApp, on a phone without it, gets no text')
+  // Meta's word comes later: someone who turned our marketing off gets nothing more; one it didn't reach gets the text
+  await status(word, 'failed', [{ code: 131050, title: 'Unable to deliver the message. This recipient has chosen to stop receiving marketing messages.' }])
+  await status(sent(CODE_PHONE, 'occasion_open')[0], 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+  await waitFor(() => texts(CODE_PHONE).some(t => t.message.includes(OCCASION)))
+  await runs()
+  check(texts(CODE_PHONE).filter(t => t.message.includes(OCCASION)).length === 1 && texts(WAITING).length === 0, 'not delivered: one text; turned off in WhatsApp: none')
+  await status2('interest')
+  await waitFor(async () => !await opened(), 15_000)
+  await status2('bookable')
+  await waitFor(opened, 15_000)
+  await back()
+  await runs()
+  check(toldOf(WAITING) === 1, `closed and opened again: told once all the same (${toldOf(WAITING)})`)
+  await says(GUEST_STOP, 'START')
+  await waitFor(async () => !(await db.query(`SELECT 1 FROM whatsapp_stop`)).rows.length, 10_000)
+
+  console.log('== alerts to the team\'s own phone')
+  const alerts = () => sent(TEAM, 'team_alert')
+  await waitFor(() => alerts().some(m => values(m)[1].includes(b2.code)))
+  check(alerts().filter(m => values(m)[1].includes(b2.code) && values(m)[0].startsWith('A partner said no')).length === 1 && button(alerts()[0], 0)?.text.startsWith('82brands/system/'), `a partner's no and its refund: one alert, with the page to open (${alerts().map(m => values(m)[1]).join(' · ').slice(0, 120)})`)
+  check(new Set(alerts().map(m => values(m).join())).size === alerts().length && !JSON.stringify(alerts()).includes(`Wa Guest ${suffix}`) && texts(TEAM).length === 0, 'each once, no guest in any, and no text beside them')
+
   console.log('== a guest writes: the concierge, then a person')
   await says(GUEST_CHAT, `how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
   await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
@@ -450,13 +621,13 @@ try {
 
   console.log('== System: the templates')
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 17 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 17 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  check(r.status === 200 && r.json.on && r.json.templates.length === 22 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 22 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 
   console.log('== nothing about anyone in the log, the audit rows or the notices')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
-  const people = /24 ?000 ?009[1-5]|20 ?555 ?019[12]|555 0177/
+  const people = /24 ?000 ?009[1-8]|20 ?555 ?019[12]|555 0177/
   check(!people.test(out) && !out.includes(TOKEN) && !out.includes('blurgh') && !out.includes(`Wa Guest ${suffix}`), 'server log')
   const trail = JSON.stringify((await db.query(`SELECT details, target_id FROM audit_log WHERE category = 'messages' AND created_at > now() - interval '15 minutes'`)).rows)
   check(!people.test(trail) && !trail.includes('blurgh'), 'audit rows')
@@ -475,7 +646,14 @@ finally {
   if (server.exitCode === null) server.kill('SIGKILL')
   closeSync(log)
   const list = [...codes]
-  const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER]
+  const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER, TEAM, WAITING, CODE_PHONE]
+  await db.query(`DELETE FROM message_log WHERE booking_id IS NULL`)
+  await db.query(`DELETE FROM group_join_code WHERE created_at > now() - interval '1 hour'`)
+  await db.query(`DELETE FROM interest_signup WHERE theme_id IN (SELECT id FROM theme WHERE slug = $1)`, [OCCASION])
+  await db.query(`DELETE FROM theme WHERE slug = $1`, [OCCASION])
+  // This server had booking open; the next one works out for itself what is
+  await db.query(`UPDATE theme SET opened_at = NULL`)
+  await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [made.groups])
   await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
@@ -483,7 +661,7 @@ finally {
   await db.query(`DELETE FROM whatsapp_stop`)
   if (list.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [list])
-    for (const t of ['payment_refund', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
+    for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [list])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
@@ -491,6 +669,7 @@ finally {
     await db.query(`DELETE FROM slot WHERE product_id = ANY($1)`, [made.products])
     await db.query(`DELETE FROM product WHERE id = ANY($1)`, [made.products])
   }
+  if (made.users.length) await db.query(`DELETE FROM "user" WHERE id = ANY($1)`, [made.users])
   if (made.orgs.length) {
     await db.query(`DELETE FROM partnership WHERE partner_organization_id = ANY($1)`, [made.orgs])
     await db.query(`DELETE FROM organization WHERE id = ANY($1)`, [made.orgs])

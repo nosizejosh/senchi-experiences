@@ -14,7 +14,8 @@ import { booking, bookingLine, hold, member, partnerProfile, product, scheduleEx
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { gsmText } from '~~/server/utils/sms'
+import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -25,6 +26,7 @@ import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCo
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
+import { moveTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -264,6 +266,11 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   return { asked: true, to: choice.to }
 }
 
+interface MoveRow { id: string, booking_id: string, label: string, on_date: string, start_time: string, move_to: string, code: string, partner_slug: string, asked: string, surprise: boolean }
+/** A move ask on WhatsApp (#715): once for each time it is asked */
+const moveTarget = (r: MoveRow) => ({ bookingId: r.booking_id, code: r.code, audience: 'partner' as const, kind: 'partner_move', subject: `${r.id}:${r.asked}`, lineId: r.id })
+const moveWords = (r: MoveRow) => moveTemplate({ lineId: r.id, askedAt: Number(r.asked), label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, surprise: !!r.surprise, slug: r.partner_slug })
+
 /**
  * Every minute: whoever answers a move is told once (D181). A partner with a
  * login, by email to its owners and admins and SMS to its business number;
@@ -273,15 +280,15 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
 export async function notifyPartnerMoves(): Promise<string[]> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.move_to, l.product_slug, b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name,
-      extract(epoch from l.move_asked_at)::bigint::text as asked,
+    select l.id, b.id as booking_id, l.label, l.on_date::text as on_date, l.start_time, l.move_to, l.product_slug, b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name,
+      floor(extract(epoch from l.move_asked_at))::bigint::text as asked,
       b.organization_id as host_id, h.slug as host_slug,
       (p.id <> b.organization_id and p.is_partner and exists (select 1 from member m where m.organization_id = p.id and m.role in ('owner', 'admin'))) as has_login,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = b.organization_id
     where l.move_asked_at is not null and l.move_answer is null and l.move_notified_at is null
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.on_date > current_date
-    order by l.move_asked_at limit 50`)).rows as Array<{ id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, asked: string, host_id: string, host_slug: string, has_login: boolean, surprise: boolean }>
+    order by l.move_asked_at limit 50`)).rows as Array<{ id: string, booking_id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, asked: string, host_id: string, host_slug: string, has_login: boolean, surprise: boolean }>
   const s = receiptSettings()
   const told: string[] = []
   for (const r of rows) {
@@ -289,6 +296,12 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     if (!claimed) continue
     if (!r.has_login) {
       told.push(await tellStaffOfMove(r, s))
+      // No login, but Yes and No in WhatsApp need none (#715, as the ask, D301). No text in its place: its link would need one
+      const [p] = r.partner_id === r.host_id ? [] : await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+      if (p?.phone) {
+        const w = await sendTemplate(moveTarget(r), p.phone, moveWords(r), null).catch((err: Error) => ({ outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
+        if (w.outcome !== 'skipped') told.push(`${r.code} ${r.product_slug}: whatsapp ${w.outcome}`)
+      }
       continue
     }
     const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
@@ -305,8 +318,10 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
     if (!profile?.phone) result.sms = 'no_address'
     else {
-      const sms = await sendSms(profile.phone, gsmText(msg.sms), `Move for ${r.code}`)
-      result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+      // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there
+      const got = await sendToPhone(moveTarget(r), profile.phone, moveWords(r), msg.sms)
+        .catch((err: Error) => ({ channel: 'sms' as const, outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
+      result[got.channel] = got.outcome === 'unclear' ? 'sent' : got.outcome
     }
     await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
     told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
@@ -328,7 +343,7 @@ export const groupLooksAgain = (tx: Pick<ReturnType<typeof getAdminDB>, 'execute
  * was. Either way the forecast is looked at again, and the guest is told by
  * the minute job (`tellMoveAnswers()`).
  */
-export async function answerMove(lineId: string, who: { partnerId: string } | { hostId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
+export async function answerMove(lineId: string, who: { partnerId: string } | { hostId: string }, answer: 'yes' | 'no', by: { userId?: string, /** The partner's tap in WhatsApp (#715), and the ask its message was about */ via?: 'whatsapp', askedAt?: number }, now = new Date()) {
   const db = getAdminDB()
   const mine = 'partnerId' in who ? eq(bookingLine.supplierOrganizationId, who.partnerId) : eq(bookingLine.organizationId, who.hostId)
   const [found] = await db.select({ bookingId: bookingLine.bookingId }).from(bookingLine).where(and(eq(bookingLine.id, lineId), mine)).limit(1)
@@ -338,6 +353,7 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
     const [l] = await tx.select().from(bookingLine).where(and(eq(bookingLine.id, lineId), mine)).for('update')
     if (!b || !l) throw new BookingError(404, 'Not one of your stops.')
     if (!l.moveAskedAt || l.moveAnswer || !l.moveTo) throw new BookingError(409, 'There is no move waiting for an answer on this stop.')
+    if (by.askedAt != null && Math.floor(l.moveAskedAt.getTime() / 1000) !== by.askedAt) throw new BookingError(409, 'That was an earlier ask, which has ended.')
     if (!GOING_AHEAD.includes(b.status)) throw new BookingError(409, 'This booking isn\'t going ahead.')
     if (l.onDate <= today(now)) throw new BookingError(409, 'partnerId' in who ? 'The day has started, so this move can\'t be answered here. Call 82Brands.' : 'The day has started, so this move can\'t be recorded. Change the stop with the guest.')
     if (answer === 'yes') {
@@ -370,7 +386,7 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
     if (answer === 'yes') await groupLooksAgain(tx, found.bookingId)
     return { code: b.code, product: l.productSlug, from: (l.startTime ?? '').slice(0, 5), to: l.moveTo }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff' }) })
+  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff', ...(by.via ? { through: by.via } : {}) }) })
   return result
 }
 
