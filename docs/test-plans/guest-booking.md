@@ -516,7 +516,7 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 ### M1. The header and the browser tab · 3 min · guest
 **Steps:** Open the home page, Lake day-out, a stay, Help and Gift cards. Look at the top left of each page and at the browser tab.
 
-**Expected:** The top left says "Show Up And Go". Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
+**Expected:** The top left has the logo, a ring of green people around an orange exclamation mark, and "Show Up / And Go" on two lines ending in an orange exclamation mark. Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
 
 ### M2. A text message · 6 min · guest
 **Steps:** Book and pay a deposit with a phone number on the allowlist, as in section B.
@@ -532,3 +532,13 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 **Steps:** Save two things to a list, open **Saved** and share the list by WhatsApp.
 
 **Expected:** The message reads: My list "<the list's name>" on Show Up And Go: and the link.
+
+### M5. The logo on a funeral page · 2 min · guest
+**Steps:** From the home page open Funeral weekend, then go back to the home page and open Lake day-out.
+
+**Expected:** On Funeral weekend the logo is calm: six people in black, and no exclamation mark on the ring or after "Go". On the home page and Lake day-out it is green and orange with both exclamation marks. Nothing in the header jumps as the page loads.
+
+### M6. The icon · 3 min · guest
+**Steps:** On a laptop look at the browser tab. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
+
+**Expected:** The tab and the home screen show white people around a yellow exclamation mark on green, and the phone's label is **ShowUpGo**. No person is cut off by the phone's rounded or circular shape.
