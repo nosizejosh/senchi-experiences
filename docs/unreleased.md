@@ -99,6 +99,9 @@ How to write it:
 - A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
 - Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
 
+**Where a stay is** <!-- for: tester -->
+- A stay by the Volta, Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are.
+
 **Sold out, before you try** <!-- for: everyone -->
 - A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
 - An experience with set days and times no longer says its partner confirms them when you ask (#780).
@@ -115,9 +118,6 @@ How to write it:
 **System → Planner and Bookings** <!-- for: sys-admin -->
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
-
-**Where a stay is** <!-- for: tester -->
-- A stay by the Volta, Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are.
 
 **Stays door** <!-- for: tester -->
 - The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
