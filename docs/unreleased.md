@@ -16,3 +16,4 @@ How to write it:
 
 **Weather changes with orders in the flat** <!-- for: tester, host -->
 - A booking with an in-stay order that still owes money stays booked with its balance when a weather change applies. It was being marked paid (#772).
+- In a group paying in shares, an in-stay order is no part of anyone's share when a weather change makes the day cheaper or dearer, so each gets back, or pays, the right amount (#776). Only where System → Weather lets such a group keep its day dry.
