@@ -55,9 +55,9 @@ onNuxtReady(() => { toastWanted.value = true })
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
       <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
         <NuxtLink v-if="!brand" to="/" class="flex min-w-0 items-center gap-4" data-site-brand>
-          <SiteWordmark />
+          <SiteWordmark class="max-w-full shrink-0" />
           <!-- Room for it beside the two lines only on wide screens; phones have the page's own line under the header -->
-          <span v-if="tagline" class="hidden truncate border-l border-theme-border pl-4 text-sm text-theme-muted lg:block">{{ tagline }}</span>
+          <span v-if="tagline" class="hidden min-w-0 truncate border-l border-theme-border pl-4 text-sm text-theme-muted lg:block">{{ tagline }}</span>
         </NuxtLink>
         <NuxtLink v-else to="/" class="flex min-w-0 flex-col justify-center leading-none" data-host-brand>
           <!-- A set box, so the header doesn't move when the logo arrives -->

@@ -48,6 +48,6 @@ describe('the wordmark\'s two lines', () => {
   it('the header draws the name from the settings', () => {
     const vue = read('layers/themes/app/components/SiteWordmark.vue').toString()
     expect(vue).toContain('nameLines(useSiteBrand().name)')
-    expect(read('layers/themes/app/layouts/guest.vue').toString()).toContain('<SiteWordmark />')
+    expect(read('layers/themes/app/layouts/guest.vue').toString()).toContain('<SiteWordmark ')
   })
 })
