@@ -54,7 +54,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 - **CI must be green:** build and unit tests, docs guard, migration guard, smoke test.
 - **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. The smoke test (about 25 minutes) runs only on ready pull requests that change more than `docs/` and Markdown, and on releases to `master`, not again on the merge into `develop`. A newer push cancels the run it replaces. Josh merges only once **All checks passed** is green (below).
 
-## Merges wait for the checks (Josh, 25 Dec 2026, #881)
+## Merges wait for the checks (D357, #881)
 
 Twice in two days a pull request was merged while its smoke test was still running, and broke `develop` for all the others (#771, #878). So a merge now waits for one status, **All checks passed**.
 
