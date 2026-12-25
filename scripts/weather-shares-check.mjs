@@ -14,6 +14,7 @@
  * - a cheaper change shrinks every share and gives each payer back their own
  *   money, sent once by staff with two-step sign-in; while it waits to be sent
  *   nobody is asked for less because of it;
+ * - an in-stay order beside the shares is no part of them (#776);
  * - members see whose parts are in, not the others' amounts; a stranger and a
  *   member with no part can't pay one; everyone with a part is told once, by
  *   the outbox, with no contact in the audit log.
@@ -288,6 +289,36 @@ try {
   check(r.status === 409, `once (${r.status})`)
   v = await groupView(f, 0)
   check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.paidPesewas === 3 * CLASS, `and the plan still says GH₵300 of GH₵300 paid (${v.booking.paidPesewas})`)
+  console.log('== in-stay orders beside the shares: paid, kept and refunded by themselves (#776, D310)')
+  /** Kofi has an order of GH₵50 from the flat on top of his share, as `settleOrderPayment()` leaves it */
+  const withOrder = async () => {
+    const t = await trip()
+    const order = (await one(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
+      SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'weather-shares', 'ended', 'unpaid', 5000, now() FROM booking b WHERE b.code = $1 RETURNING id`, [t.code])).id
+    await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id, paystack_transaction_id)
+      SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.payer_id, 'full', 99, p.reference || '-order', 5000, 'success', now(), $2, $3 FROM payment p JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND y.number = 2`, [t.code, order, fake.state.nextId++])
+    await db.query('UPDATE booking SET total_pesewas = total_pesewas + 5000, in_stay_pesewas = 5000 WHERE code = $1', [t.code])
+    return t
+  }
+  // Cheaper: the same trip as above, GH₵163 back to each, and the order's GH₵50 to nobody
+  const k = await withOrder()
+  c = await swapped(k)
+  b = await booking(k.code)
+  s = await shares(k.code)
+  check(c.status === 'applied' && b.total === 3 * CLASS + 5000 && b.status === 'paid' && s.join() === [CLASS, CLASS, CLASS].join(), `cheaper: GH₵100 each, and the GH₵50 order beside them (${s}, ${b.total}, ${b.status})`)
+  r = await call('POST', `/api/host/senchi/bookings/${k.code}/weather-changes/${c.id}/refund`, { confirm: true })
+  back = await refunds(k.code)
+  check(r.status === 200 && c.back_pesewas === less && back.map(x => `${x.number}:${x.amount}`).join() === [1, 2, 3].map(n => `${n}:${PRICE - CLASS}`).join() && !back.some(x => /-order$/.test(x.reference)), `GH₵163 back to each, on their share's payment, never the order's (${c.back_pesewas}, ${JSON.stringify(back.map(x => [x.number, x.amount]))})`)
+  // Dearer, the organiser paying: only their share grows, by what the change costs
+  await rules({ shares: 'organiser', swapRefund: 'terms' })
+  const m = await withOrder()
+  c = await swapped(m)
+  r = await payAsOrganiser(m, c)
+  await paid(r.json.reference, r.json.amountPesewas)
+  b = await booking(m.code)
+  s = await shares(m.code)
+  check((await change(m.code)).status === 'applied' && b.total === TOTAL + 3 * CLASS + 5000 && b.status === 'paid' && s.join() === [PRICE + 3 * CLASS, PRICE, PRICE].join() && !(await refunds(m.code)).length, `dearer: the organiser's share grows by GH₵300, not GH₵350 (${s}, ${b.total}, ${b.status})`)
+
   console.log('== a split paid by deposit: one has paid in full, the others part')
   await rules({ shares: 'everyone', swapRefund: 'percent', swapRefundPercent: 50 })
   const h = await trip()
@@ -320,6 +351,7 @@ finally {
   if (ids.length) {
     for (const t of ['hold', 'weather_change', 'receipt', 'payer_reminder', 'payment_refund', 'payment', 'booking_line', 'booking_payer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
+    await db.query('DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids]).catch(err => console.error('left behind:', err.message))
   }
   for (const g of groups) await db.query('DELETE FROM group_plan WHERE code = $1', [g]).catch(() => {})
