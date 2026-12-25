@@ -90,7 +90,7 @@ const own = readOwn(route.query.own)
 const storeKey = computed(() => own ? `${slug.value}:own` : slug.value)
 const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}` : ''}`)
 const config = useRuntimeConfig().public
-const appName = config.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 
 /* System → Planner's rules (#661, D275) come with the occasion, in one wait: the day's times, travel, pick-ups, the deck's size */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
@@ -1355,8 +1355,9 @@ function addToCalendar() {
   const ics = buildIcs(events, {
     name: `${t.value.name}, ${niceDate.value}`,
     uid: `${slug.value}-${date.value}`,
+    brand: { name: appName },
     url: shareUrl(),
-    note: "Planned on Senchi Experiences. Times are my suggestions until you book and each partner confirms theirs."
+    note: `Planned on ${appName}. Times are my suggestions until you book and each partner confirms theirs.`
   })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))

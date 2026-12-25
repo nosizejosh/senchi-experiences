@@ -104,7 +104,8 @@ jobs:
       # time it would make npm skip devDependencies (drizzle-kit)
       NUXT_NITRO_PRESET: node-server
       NUXT_APP_URL: http://localhost:3000
-      NUXT_APP_NAME: Senchi Experiences
+      NUXT_PUBLIC_BRAND_NAME: Show Up And Go
+      NUXT_PUBLIC_BRAND_SHORT: ShowUpGo
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)

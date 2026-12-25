@@ -13,6 +13,7 @@ import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -221,7 +222,7 @@ export async function exportGuest(q: string, by: string) {
     : [[], []]
   const out = {
     exportedAt: new Date().toISOString(),
-    about: 'Everything Senchi Experiences (sold by 82Brands) holds for this phone number or email. Paystack keeps its own record of each payment; ask Paystack for it. Partners kept a booking\'s name, number of guests and contact number for at most 30 days.',
+    about: `Everything ${siteBrand().name} (sold by 82Brands) holds for this phone number or email. Paystack keeps its own record of each payment; ask Paystack for it. Partners kept a booking's name, number of guests and contact number for at most 30 days.`,
     bookings: m.bookings.map((b) => {
       // Their own booking: all of it. Someone else's: only their payer row and the payments and refunds of it
       const mine = (payerId: string) => b.organiser || b.payerIds.includes(payerId)

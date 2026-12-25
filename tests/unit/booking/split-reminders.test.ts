@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import { byWhen, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type SplitReminderBooking, type SplitReminderPayer } from '../../../layers/booking/shared/utils/splitReminders'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const NOW = new Date('2027-01-01T10:00:00Z')
 const H = 3_600_000
 const collecting = (hoursLeft: number): SplitReminderBooking => ({ status: 'awaiting_payment', split: 'equal', deadline: new Date(NOW.getTime() + hoursLeft * H), pays: 'full', balanceDueDate: null })
@@ -61,10 +63,10 @@ describe('an organiser\'s reminder', () => {
 })
 
 describe('splitReminderMessage', () => {
-  const base = { appName: 'Senchi Experiences', firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-104', tripDate: '2027-01-09', amountPesewas: 45_000, deposit: false, deadline: new Date('2027-01-02T14:00:00Z'), balanceDueDate: '2027-01-02', link: 'https://senchi.example/g/abcdefghjkmn' }
+  const base = { brand: BRAND, firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-104', tripDate: '2027-01-09', amountPesewas: 45_000, deposit: false, deadline: new Date('2027-01-02T14:00:00Z'), balanceDueDate: '2027-01-02', link: 'https://senchi.example/g/abcdefghjkmn' }
   it('says the bill is split, the share, the deadline and the group page', () => {
     const m = splitReminderMessage({ ...base, round: 'start' })
-    expect(m.sms).toBe('Senchi Experiences: Kwame, the bill for the trip on Sat 9 Jan (SNCH-104) is split. Your share is GHS 450.00, to pay by 14:00 Sat 2 Jan. If a share is missing then, the places go and everyone who paid is refunded. Pay: https://senchi.example/g/abcdefghjkmn')
+    expect(m.sms).toBe('ShowUpGo: Kwame, the bill for the trip on Sat 9 Jan (SNCH-104) is split. Your share is GHS 450.00, to pay by 14:00 Sat 2 Jan. If a share is missing then, the places go and everyone who paid is refunded. Pay: https://senchi.example/g/abcdefghjkmn')
     expect(m.subject).toBe('Please pay your share for SNCH-104')
     expect(m.text).toContain('Pay on the group\'s page, by mobile money or card: https://senchi.example/g/abcdefghjkmn')
   })
@@ -102,9 +104,9 @@ describe('System → Reminders sets the split timings (#660, D274)', () => {
     expect(nudgeAllowed(new Date(NOW.getTime() - 61 * 60_000), NOW)).toMatchObject({ ok: false })
   })
   it('the last reminder says the hours it was sent with', () => {
-    const m = splitReminderMessage({ round: 'last', appName: 'Senchi', firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: new Date(NOW.getTime() + 6 * 3_600_000), balanceDueDate: null, link: 'https://x/g/abc', lastHours: 6 })
+    const m = splitReminderMessage({ round: 'last', brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: new Date(NOW.getTime() + 6 * 3_600_000), balanceDueDate: null, link: 'https://x/g/abc', lastHours: 6 })
     expect(m.subject).toBe('6 hours left to pay your share for SNCH-001')
     expect(m.sms).toContain('6 hours left: your share')
-    expect(splitReminderMessage({ round: 'last', appName: 'Senchi', firstName: null, organiserName: null, code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: NOW, balanceDueDate: null, link: 'x', lastHours: 1 }).subject).toBe('1 hour left to pay your share for SNCH-001')
+    expect(splitReminderMessage({ round: 'last', brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, firstName: null, organiserName: null, code: 'SNCH-001', tripDate: '2027-01-15', amountPesewas: 50_000, deposit: false, deadline: NOW, balanceDueDate: null, link: 'x', lastHours: 1 }).subject).toBe('1 hour left to pay your share for SNCH-001')
   })
 })

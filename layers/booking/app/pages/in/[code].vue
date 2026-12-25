@@ -20,7 +20,7 @@ interface Pick { people: number, days: string[], time: string | null }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const ask = useAskPerson()
 const { data: card, error } = await useFetch<{ unit: string, host: string }>(`/api/in-stay/${code}`, { key: `in-stay-${code}` })
 if (error.value || !card.value) throw createError({ statusCode: error.value?.statusCode === 429 ? 429 : 404, statusMessage: error.value?.statusCode === 429 ? 'Too many requests. Please try again in a minute.' : 'This card isn\'t in use', fatal: true })

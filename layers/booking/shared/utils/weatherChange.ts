@@ -8,6 +8,8 @@
 import { refundPercent, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { WEATHER_RULES, type WeatherRules } from './weatherRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export type ChangeKind = 'next_day' | 'swap'
 export type ChangeStatus = 'asked' | 'declined' | 'held' | 'applied' | 'ended'
@@ -232,7 +234,7 @@ export function changeWords(c: ChangeSummary): string {
  * `staffFor` names the partner staff must call (a partner with no login), or
  * null when the host runs the stop itself.
  */
-export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string, /** The same in a few words, for a text */ short: string, what: string } {
+export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, brand: BrandNames, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string, /** The same in a few words, for a text */ short: string, what: string } {
   const c = a.change
   const what = a.role === 'stay'
     ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}`
@@ -255,9 +257,9 @@ export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: Cha
       a.link,
       '',
       `Booking ${a.code}.`,
-      a.appName
+      brandSignOff(a.brand)
     ].join('\n'),
-    sms: `${a.appName}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${short}? ${a.code}. ${a.link}`
+    sms: `${brandLead(a.brand)}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${short}? ${a.code}. ${a.link}`
   }
 }
 
@@ -281,7 +283,7 @@ export function changeGuestMessage(a: {
   holdUntil?: Date | null
   endedReason?: string | null
   link: string
-  appName: string
+  brand: BrandNames
 }): { subject: string, text: string, sms: string } {
   const c = a.change
   const what = changeWords(c)
@@ -294,35 +296,35 @@ export function changeGuestMessage(a: {
     case 'asked':
       subject = `Asked: ${what}`
       line = `I've asked ${names(a.suppliers)} for this: ${what}. Nothing moves or is charged until ${a.suppliers.length > 1 ? 'they all' : 'they'} say yes, and your plan stays as it is until then.`
-      sms = `${a.appName}: asked ${names(a.suppliers)}: ${what}. Nothing changes until they say yes.`
+      sms = `${brandLead(a.brand)}: asked ${names(a.suppliers)}: ${what}. Nothing changes until they say yes.`
       break
     case 'answer':
       subject = `${a.supplier} said ${a.answer}: ${c.label}`
       line = `${a.supplier} said yes to ${what}. I'm waiting for the others; nothing is charged until everyone says yes.`
-      sms = `${a.appName}: ${a.supplier} said yes. Waiting for the others.`
+      sms = `${brandLead(a.brand)}: ${a.supplier} said yes. Waiting for the others.`
       break
     case 'declined':
       subject = `${kept}`
       line = `${a.supplier ?? 'A partner'} can't do it, so ${kept}. Nothing was charged. Ask us if you'd like to change anything else.`
-      sms = `${a.appName}: ${a.supplier ?? 'A partner'} can't do it; ${kept}. Nothing charged.`
+      sms = `${brandLead(a.brand)}: ${a.supplier ?? 'A partner'} can't do it; ${kept}. Nothing charged.`
       break
     case 'held':
       if (a.group) {
         subject = `Held until ${until}: ${a.group.yourPesewas ? `pay your part, ${ghCedis(a.group.yourPesewas)}` : 'the others pay their parts'}`
         line = `Everyone said yes to ${what}. It's held until ${until}, for ${ghCedis(a.payPesewas)} more in all, and each of you pays a part by your share.${a.group.yourPesewas ? ` Yours is ${ghCedis(a.group.yourPesewas)}: pay it on your booking page, where you can also pay for anyone who hasn't.` : ''} I've told the others theirs. If a part is missing by then, ${kept} and every part paid goes back in full.`
-        sms = `${a.appName}: yes to ${what}. ${a.group.yourPesewas ? `Pay your part, ${ghCedis(a.group.yourPesewas)},` : 'The others pay their parts'} by ${until} to keep it.`
+        sms = `${brandLead(a.brand)}: yes to ${what}. ${a.group.yourPesewas ? `Pay your part, ${ghCedis(a.group.yourPesewas)},` : 'The others pay their parts'} by ${until} to keep it.`
         break
       }
       subject = `Held for you until ${until}: pay ${ghCedis(a.payPesewas)} to keep it`
       line = `Everyone said yes to ${what}. It's held for you until ${until}: pay ${ghCedis(a.payPesewas)} on your booking page to keep it. Not paid by then? ${kept}, nothing is charged, and the places go back.`
-      sms = `${a.appName}: yes to ${what}. Pay ${ghCedis(a.payPesewas)} by ${until} to keep it.`
+      sms = `${brandLead(a.brand)}: yes to ${what}. Pay ${ghCedis(a.payPesewas)} by ${until} to keep it.`
       break
     case 'applied':
       subject = `Changed: ${what}`
       line = a.backPesewas > 0
         ? `Done: ${what}. ${ghCedis(a.backPesewas)} goes back ${a.shared ? 'to your group by the terms, to each by their share and how they paid' : 'to you by the terms'}; I'll tell you when it's on its way.`
         : `Done: ${what}. Your booking page shows the new plan.`
-      sms = `${a.appName}: done, ${what}.${a.backPesewas > 0 ? ` ${ghCedis(a.backPesewas)} back to ${a.shared ? 'your group' : 'you'}.` : ''}`
+      sms = `${brandLead(a.brand)}: done, ${what}.${a.backPesewas > 0 ? ` ${ghCedis(a.backPesewas)} back to ${a.shared ? 'your group' : 'you'}.` : ''}`
       break
     case 'ended':
       subject = kept
@@ -333,16 +335,16 @@ export function changeGuestMessage(a: {
           : a.endedReason === 'booking_ended'
             ? `Your booking has ended, so this change won't happen. ${a.group ? 'Any part paid for it goes back in full.' : 'Nothing was charged for it.'}`
             : a.group ? `The places went before the last part was in, so ${kept}. Everyone who paid their part gets it back in full.` : `The places went before everyone answered, so ${kept}. Nothing was charged.`
-      sms = `${a.appName}: ${kept}; ${a.group ? 'any part paid goes back' : 'nothing charged'}.`
+      sms = `${brandLead(a.brand)}: ${kept}; ${a.group ? 'any part paid goes back' : 'nothing charged'}.`
       break
     default:
       subject = `${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}`
       line = `${ghCedis(a.backPesewas)} is on its way back to how ${a.shared ? 'each of you' : 'you'} paid, for ${what}. It usually takes 1 to 3 days.`
-      sms = `${a.appName}: ${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}.`
+      sms = `${brandLead(a.brand)}: ${ghCedis(a.backPesewas)} on its way back to ${a.shared ? 'your group' : 'you'}.`
   }
   return {
     subject,
-    text: [line, '', `Your booking: ${a.link}`, '', a.appName].join('\n'),
+    text: [line, '', `Your booking: ${a.link}`, '', brandSignOff(a.brand)].join('\n'),
     sms: `${sms} ${a.link}`
   }
 }
@@ -352,7 +354,7 @@ export function changeGuestMessage(a: {
  * payer's part (#642, D288): what it is, theirs, by when, and what happens if
  * a part is missing. The link is the group's plan, where they pay it.
  */
-export function changePartMessage(a: { change: ChangeSummary, firstName: string | null, payPesewas: number, holdUntil: Date, link: string, appName: string }): { subject: string, text: string, sms: string } {
+export function changePartMessage(a: { change: ChangeSummary, firstName: string | null, payPesewas: number, holdUntil: Date, link: string, brand: BrandNames }): { subject: string, text: string, sms: string } {
   const until = a.holdUntil.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
   const what = changeWords(a.change)
   return {
@@ -361,9 +363,9 @@ export function changePartMessage(a: { change: ChangeSummary, firstName: string 
       `Hello${a.firstName ? ` ${a.firstName}` : ''},`, '',
       `Because of the weather, your group's organiser asked for ${what}, and everyone who runs it said yes. It costs more, and each of you pays a part by your share: yours is ${ghCedis(a.payPesewas)}, by ${until}.`, '',
       'If a part is missing by then, nothing changes and every part paid goes back in full.', '',
-      `Pay it on your group's plan: ${a.link}`, '', a.appName
+      `Pay it on your group's plan: ${a.link}`, '', brandSignOff(a.brand)
     ].join('\n'),
-    sms: `${a.appName}: weather change for your trip: ${what}. Your part is ${ghCedis(a.payPesewas)} by ${until}, or nothing changes. ${a.link}`
+    sms: `${brandLead(a.brand)}: weather change for your trip: ${what}. Your part is ${ghCedis(a.payPesewas)} by ${until}, or nothing changes. ${a.link}`
   }
 }
 

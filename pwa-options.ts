@@ -29,6 +29,11 @@
  *   its caches, unregisters and reloads open pages (server/sw-self-destroy.ts).
  *   The module's own selfDestroying option is gone in v2, so it's ours.
  */
+import { siteBrand } from './layers/themes/shared/utils/siteBrand'
+
+/** The platform's brand when the site was built (#870, D355): a new name needs a redeploy, which Railway does when a variable changes */
+const brand = siteBrand()
+
 export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
 
 /**
@@ -43,9 +48,9 @@ export const pwaOptions = {
   disable: pwaOff,
   manifest: {
     id: '/',
-    name: 'Senchi Experiences',
-    short_name: 'Senchi',
-    description: 'Plan and book trips at Senchi and the Volta: stays, day trips, food and boat cruises, priced in cedis.',
+    name: brand.name,
+    short_name: brand.label,
+    description: `${brand.tagline ? `${brand.tagline.replace(/[.!?]?$/, '.')} ` : ''}Plan and book trips at Senchi and the Volta: stays, day trips, food and boat cruises, priced in cedis.`,
     lang: 'en-GH',
     start_url: '/?source=app',
     scope: '/',

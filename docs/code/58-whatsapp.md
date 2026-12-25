@@ -27,6 +27,8 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 
 ## Templates
 
+No template says the platform's name: Meta shows the number's **display name** above every message, so that is where the brand goes (set it to `NUXT_PUBLIC_BRAND_NAME`, before the templates go for approval), and a rename needs no template approved again (D355, `site-brand.test.ts`). The texts that stand in for them start with the short form.
+
 Written once in `layers/messaging/shared/utils/templates.ts`, all in English and of Meta's `UTILITY` kind, but for `occasion_open` (marketing) and `plan_code` (authentication). System → Reminders shows each with Meta's word on it; **Send to Meta for approval** (two-step sign-in, a confirm) submits those Meta doesn't have. To change the words of one already approved, give it a new name: Meta approves words. A unit test keeps this list in step.
 
 | Name | To | Words | When |
