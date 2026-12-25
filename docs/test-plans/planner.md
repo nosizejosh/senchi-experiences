@@ -1015,7 +1015,7 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 ### O9. Pick a date: 26/12/2026 (the cruise is closed that day, from 0.4) · 2 min · guest
 **Steps:** **Pick a date**: 26/12/2026 (the cruise is closed that day, from 0.4).
 
-**Expected:** No cruise. 27/12/2026 (3 places): with Who 2 the cruise is there; Who 4: it's gone (full).
+**Expected:** The calendar opens on the tap and nothing else appears. Once the day is chosen, the **Pick a date** chip itself reads **Arriving on Sat 26 Dec** and is filled; there is no second field. No cruise. Tap the chip again: the calendar opens on 26 December; 27/12/2026 (3 places): with Who 2 the cruise is there; Who 4: it's gone (full). Tap **This weekend**: the chip reads **Pick a date** again (#824).
 
 ### O10. Pick a date in the past · 2 min · guest
 **Steps:** Pick a date in the past.
@@ -1057,6 +1057,16 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 **Steps:** Unpublish Night with breakfast.
 
 **Expected:** The Stays door says "I'm still signing lodges up." with Ask a person and a link to experiences; the home has no Make it a night; the lake day planner offers no night. Publish it again afterwards.
+
+### O17. Three When chips on a phone · 2 min · guest
+**Steps:** On a phone (or a window under 640 px wide), open the Stays door and look at the When row.
+
+**Expected:** Three chips on one row: **This weekend**, **Next weekend**, **Pick a date**; no Midweek (it shows from 640 px up). Nothing wraps onto a second row.
+
+### O18. Cancel the calendar · 1 min · guest
+**Steps:** Tap **Pick a date**, then close the calendar without choosing (Escape, or the phone's Cancel).
+
+**Expected:** The chip still reads **Pick a date**, not filled; the stays shown are still This weekend's (#824).
 
 ## P. More stays (#203)
 

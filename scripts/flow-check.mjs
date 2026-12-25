@@ -67,7 +67,10 @@ try {
   const withCalendar = async urls => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes('data-reka-calendar-cell-trigger') ? u : null))).filter(Boolean)
   const pageScripts = scripts.length
   expect((await withCalendar(scripts)).length === 0, `Stays door: none of the ${pageScripts} scripts the page loads holds the calendar's code`)
-  await page.getByRole('button', { name: 'Pick a date' }).click()
+  // The date field is the "Pick a date" chip itself (#824): one tap, nothing else appears
+  const whenRow = page.getByRole('group', { name: 'When' })
+  expect(await whenRow.locator('label.chip-date').textContent() === 'Pick a date' && (await whenRow.locator('label[for="stay-date"], .mt-3 label').count()) === 0, 'Stays door: the fourth chip reads "Pick a date" and there is no separate "Arriving on" field')
+  await page.locator('#stay-date').click()
   await dialog().waitFor({ timeout: 8000 }).catch(() => {})
   expect((await withCalendar(scripts.slice(pageScripts))).length === 1, 'Stays door, laptop: the calendar\'s code arrives with the tap, in one script')
   {
@@ -91,6 +94,22 @@ try {
   await target.click()
   expect(await dialog().count() === 0 && (await page.locator('#stay-date').inputValue()) === wanted && wanted !== before, `Stays door, laptop: choosing a day sets the field (${before} to ${wanted}) and closes the calendar`)
   expect(await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: focus goes back to the date field')
+  {
+    // The chip is now the day picked, pressed, and "Pick a date" is gone; a preset puts it back (#824)
+    const chip = whenRow.locator('label.chip-date')
+    const words = (await chip.innerText()).replace(/\s+/g, ' ').trim()
+    expect(/^Arriving on \w{3} \d{1,2} \w{3}$/.test(words) && (await chip.evaluate(e => e.classList.contains('chip-date-on'))), `Stays door: after choosing, the chip reads "Arriving on <day>" and shows as chosen (reads "${words}")`)
+    expect((await whenRow.getByText('Pick a date').count()) === 0, 'Stays door: "Pick a date" is gone once a day is chosen')
+    await whenRow.getByRole('button', { name: 'This weekend' }).click()
+    expect((await chip.textContent() ?? '').trim() === 'Pick a date' && !(await chip.evaluate(e => e.classList.contains('chip-date-on'))), 'Stays door: a preset tapped again puts "Pick a date" back')
+    await page.locator('#stay-date').click()
+    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+    await page.keyboard.press('Escape')
+    expect((await chip.textContent() ?? '').trim() === 'Pick a date', 'Stays door: cancelling the calendar leaves "Pick a date" alone')
+    await page.locator('#stay-date').click()
+    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+    await free.nth(4).click()
+  }
   await page.locator('#stay-date').click()
   await dialog().waitFor({ timeout: 8000 }).catch(() => {})
   expect(await dialog().count() === 1 && await dialog().locator('[data-selected]').getAttribute('data-value') === wanted, 'Stays door, laptop: tapping the field opens the calendar again, on the chosen day')
@@ -117,7 +136,13 @@ try {
     })
     const ph = await touch.newPage()
     await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
-    await ph.getByRole('button', { name: 'Pick a date' }).tap()
+    {
+      // Three chips on one row on a phone: two presets and Pick a date; Midweek waits for wider screens (#824)
+      const chips = ph.getByRole('group', { name: 'When' }).locator('.chip:visible')
+      const boxes = await chips.evaluateAll(els => els.map(e => ({ text: e.textContent.trim(), top: Math.round(e.getBoundingClientRect().top), right: Math.round(e.getBoundingClientRect().right) })))
+      expect(boxes.length === 3 && boxes.map(b => b.text).join('|') === 'This weekend|Next weekend|Pick a date' && new Set(boxes.map(b => b.top)).size === 1 && Math.max(...boxes.map(b => b.right)) <= 390, `Stays door, phone: three When chips on one row (${JSON.stringify(boxes)})`)
+    }
+    await ph.locator('#stay-date').tap()
     await ph.waitForTimeout(500)
     expect((await ph.evaluate(() => window.__pickers.slice())).includes('stay-date'), 'Stays door, phone: "Pick a date" opens the phone\'s own picker')
     expect(await ph.locator('[role="dialog"][aria-label^="Choose the date"]').count() === 0, 'Stays door, phone: no calendar of ours')

@@ -106,15 +106,16 @@ How to write it:
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
 
-**Retest**
-- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
-- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
+**Stays door** <!-- for: tester -->
+- The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
+- The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
 
 **Retest** <!-- for: tester -->
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
-- [Senchi test plan: the planner](test-plans/planner.md): F (F10), AL (AL11), AN changed: a new price asks why
-- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new)
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17, O18 new)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
