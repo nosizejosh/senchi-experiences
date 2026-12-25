@@ -29,7 +29,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
-import { checker, fakePaystack, handled, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -366,9 +366,7 @@ try {
     await db.query(`DELETE FROM payout_item WHERE payout_id = $1`, [po]); await db.query(`DELETE FROM payout WHERE id = $1`, [po])
     // Its refund is refused by Paystack later: owed again, and the guest isn't told it was sent
     r = await staff.owner('POST', `${HD}/items/${owedId}/cant`, { reason: 'stock', confirm: true })
-    const sent = await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])
-    const refundRow = await one(`SELECT paystack_refund_id FROM payment_refund WHERE id = $1`, [sent.refund_id])
-    await notify(H, sk, 'refund.failed', { id: Number(refundRow.paystack_refund_id), amount: 20000, currency: 'GHS', status: 'failed', transaction_reference: lastOrder.reference })
+    await refundNotice(H, sk, db, 'refund.failed', { reference: lastOrder.reference, amount: 20000 })
     for (let i = 0; i < 40 && (await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])).refund_id; i++) await sleep(250)
     m = await menu(); const again = m.orders.flatMap(o => o.items).find(i => i.id === owedId)
     check(again.refundSent === false && /your host is sending it/.test(again.line), `Paystack couldn't send it: owed again (got ${again.line})`)

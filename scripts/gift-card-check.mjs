@@ -39,7 +39,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -321,9 +321,7 @@ try {
   check(r.status === 200 && r.json.status === 'refunding' && !!back, `Paystack is asked to refund the purchase (${r.status} ${r.json?.status})`)
   check((await payCard(b3, c3.card.code)).status === 409, 'a card being refunded can\'t pay')
   if (back) {
-    await notify(H, sk, 'refund.processed', { id: back.id, amount: 20000, currency: 'GHS', status: 'processed' })
-    eventKeys.push(`refund.processed:${back.id}`)
-    await handled(db, `refund.processed:${back.id}`, 60)
+    eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: c3.card.purchase_reference, amount: 20000 }, 60)).key)
   }
   card = await cardRow(c3.card.id)
   check(card.status === 'refunded' && card.balance_pesewas === 0, `Paystack confirms: refunded (${card.status})`)
