@@ -136,7 +136,7 @@ async function tellPartner(partnerId: string, a: { hint: string, replaced: boole
     const waits = a.usableFrom.getTime() > Date.now()
     const when = `${a.usableFrom.toISOString().slice(0, 16).replace('T', ' ')} Ghana time`
     const res = await resendInstance.emails.send({
-      from: `${s.appName} <${s.from}>`,
+      from: `${s.brand.name} <${s.from}>`,
       to,
       subject: a.replaced ? 'Your payout account was changed' : 'Your payout account is set',
       text: [

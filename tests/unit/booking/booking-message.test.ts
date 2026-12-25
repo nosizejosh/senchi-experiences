@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { bookingMessage, bookingSms, messageKindFor, type BookingMessageInput } from '../../../layers/booking/shared/utils/bookingMessage'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const base: BookingMessageInput = {
-  kind: 'quote', appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://example.test/booking/SNCH-ABCDEF?token=t', code: 'SNCH-ABCDEF',
+  kind: 'quote', brand: BRAND, sellerName: '82Brands', link: 'https://example.test/booking/SNCH-ABCDEF?token=t', code: 'SNCH-ABCDEF',
   firstName: 'Ama', occasion: 'Team day-out', date: '2027-01-29', guests: 15,
   lines: [{ label: 'Group transfer from Accra', date: '2027-01-29', amountPesewas: 300000 }, { label: 'Resort day pass with lunch', date: '2027-01-29', amountPesewas: 0 }],
   totalPesewas: 300000, depositPesewas: 150000, balancePesewas: 150000, balanceDueDate: '2027-01-22', quoteValidUntil: '2027-01-05', quoteNote: 'Bus leaves at 07:00.', netPaidPesewas: 0
@@ -43,7 +45,7 @@ describe('the words (#378, D146)', () => {
     expect(bookingMessage(base).text).not.toMatch(/@|\+233/)
   })
   it('the SMS: one message with what to pay and the link', () => {
-    expect(bookingSms(base)).toBe(`Senchi Experiences: your quote for 29 Jan 2027 is GH₵3,000.00. Pay GH₵1,500.00 by 5 Jan 2027 to book: ${base.link}`)
-    expect(bookingSms({ ...base, kind: 'booking', netPaidPesewas: 300000 })).toBe(`Senchi Experiences: booking SNCH-ABCDEF for 29 Jan 2027. Paid in full. ${base.link}`)
+    expect(bookingSms(base)).toBe(`ShowUpGo: your quote for 29 Jan 2027 is GH₵3,000.00. Pay GH₵1,500.00 by 5 Jan 2027 to book: ${base.link}`)
+    expect(bookingSms({ ...base, kind: 'booking', netPaidPesewas: 300000 })).toBe(`ShowUpGo: booking SNCH-ABCDEF for 29 Jan 2027. Paid in full. ${base.link}`)
   })
 })

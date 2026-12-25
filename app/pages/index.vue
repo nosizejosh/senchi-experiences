@@ -37,7 +37,7 @@ interface ExperienceCard {
 type Choice = 'escaping' | 'celebrating'
 
 const config = useRuntimeConfig().public
-const appName = config.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const [{ data: themes }, { data: experiences }, plannerRules] = await Promise.all([
   useFetch<ThemeTile[]>('/api/themes', { default: () => [], key: 'themes-list' }),
   useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] }),

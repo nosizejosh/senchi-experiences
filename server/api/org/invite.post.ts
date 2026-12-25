@@ -15,6 +15,7 @@ import { escapeText } from '../../utils/plainText'
 import { refuseWhileApplying } from '../../utils/orgApplications'
 import { resendInstance } from '../../utils/drivers'
 import { runtimeConfig } from '../../utils/runtimeConfig'
+import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 
 export default defineEventHandler(async (event) => {
   await checkOrgPermission(event, { invitation: ['create'] })
@@ -102,7 +103,7 @@ export default defineEventHandler(async (event) => {
   const inviteLink = `${runtimeConfig.public.baseURL}/accept-invitation/${invitationId}`
   try {
     const response = await resendInstance.emails.send({
-      from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+      from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
       to: email,
       subject: `You've been invited to join ${orgs[0].name}`,
       html: `

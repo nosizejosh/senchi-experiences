@@ -52,7 +52,7 @@ interface ThemePage {
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
 const config = useRuntimeConfig().public
-const appName = config.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 
 // System → Themes opens /<slug>?preview=draft to see unpublished edits (#124): a sys-admin-only API, never indexed
 const draftPreview = route.query.preview === 'draft'

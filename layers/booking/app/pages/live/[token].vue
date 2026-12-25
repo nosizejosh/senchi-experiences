@@ -22,7 +22,7 @@ interface Family {
 
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data, error } = await useFetch<Family>(`/api/live/${token}`, { key: `live-share-${token}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Not found', fatal: true })
 const f = computed(() => data.value!)

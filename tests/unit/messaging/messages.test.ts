@@ -58,7 +58,7 @@ describe('templates, as Meta approves them (D299)', () => {
 })
 
 describe('guests\' messages', () => {
-  const receipt = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({ kind: 'payment', appName: 'Site', sellerName: '82Brands', link: LINK, code: 'SNCH-7KQ2MD', tripDate: '2027-02-13', amountPesewas: 60000, reference: 'SNCH-7KQ2MD-1', at: new Date('2027-01-01'), paidPesewas: 60000, refundedPesewas: 0, totalPesewas: 200000, balanceDueDate: '2027-02-06', ...o })
+  const receipt = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({ kind: 'payment', brand: { name: 'Site', short: 'Site', tagline: '' }, sellerName: '82Brands', link: LINK, code: 'SNCH-7KQ2MD', tripDate: '2027-02-13', amountPesewas: 60000, reference: 'SNCH-7KQ2MD-1', at: new Date('2027-01-01'), paidPesewas: 60000, refundedPesewas: 0, totalPesewas: 200000, balanceDueDate: '2027-02-06', ...o })
   it('a receipt says what was paid, what is left and when; the button is the booking\'s own link', () => {
     const t = receiptWhatsApp(receipt())
     expect(t).toMatchObject({ name: 'payment_receipt', body: ['GH₵600.00', 'SNCH-7KQ2MD', 'SNCH-7KQ2MD-1', 'Paid GH₵600.00 of GH₵2,000.00. GH₵1,400.00 due by 6 Feb 2027.', '82Brands'], link: 'SNCH-7KQ2MD?token=abc.def' })
@@ -67,9 +67,9 @@ describe('guests\' messages', () => {
     expect(bookingSuffix(LINK)).toBe('SNCH-7KQ2MD?token=abc.def')
   })
   it('a weather message keeps the text\'s words, without the site\'s name and the link', () => {
-    expect(weatherWhatsApp('SNCH-1', `Site: rain forecast for Cruise. Move to 10:00? ${LINK}`, 'Site', LINK).body).toEqual(['SNCH-1', 'rain forecast for Cruise. Move to 10:00?'])
+    expect(weatherWhatsApp('SNCH-1', `Site: rain forecast for Cruise. Move to 10:00? ${LINK}`, { name: 'Site Name', short: 'Site', tagline: '' }, LINK).body).toEqual(['SNCH-1', 'rain forecast for Cruise. Move to 10:00?'])
   })
-  const n = (o: Partial<GuestNotice>): GuestNotice => ({ kind: 'booking_confirmed', appName: 'Site', code: 'SNCH-7KQ2MD', link: LINK, occasion: 'Lake day-out', date: '2027-02-13', guests: 1, today: '2027-02-06', ...o })
+  const n = (o: Partial<GuestNotice>): GuestNotice => ({ kind: 'booking_confirmed', brand: { name: 'Site', short: 'Site', tagline: '' }, code: 'SNCH-7KQ2MD', link: LINK, occasion: 'Lake day-out', date: '2027-02-13', guests: 1, today: '2027-02-06', ...o })
   it('every notice builds its template and a text of plain characters, with no guest\'s name asked for', () => {
     for (const kind of ['booking_received', 'booking_confirmed', 'booking_cancelled', 'balance_due', 'trip_reminder', 'trip_today'] as const) {
       const m = guestNotice(n({ kind, waitingFor: 'partner', leftPesewas: 140000, balanceDueDate: '2027-02-06', meet: { time: '09:45', place: 'the jetty', pickup: false } }))
@@ -137,7 +137,7 @@ describe('partners (#507, D301)', () => {
   })
   it('each notice has its template and a text', () => {
     for (const k of ['partner_booking', 'partner_reconfirm', 'partner_cancelled'] as const) {
-      const m = partnerNotice(k, stop, { appName: 'Site', support: '+233240000000', base: 'https://site.test' })
+      const m = partnerNotice(k, stop, { brand: { name: 'Site', short: 'Site', tagline: '' }, support: '+233240000000', base: 'https://site.test' })
       expect(m.template.name).toBe(k)
       expect(m.sms).toContain('https://site.test/admin/dodi-world/partner')
     }
@@ -161,7 +161,7 @@ describe('weather moves and changes, openings and alerts (#715, D339)', () => {
     expect(changedWords('yes', 'applied', 'S').type === 'text' && [changedWords('yes', 'asked', 'S'), changedWords('yes', 'held', 'S')].every(m => m.type === 'text' && /isn't final yet/.test(m.text))).toBe(true)
   })
   it('an occasion that opens: its page, and that this is the only one', () => {
-    const m = openingMessage({ occasion: 'Lake day-out', slug: 'lake-day-out', base: 'https://site.test', appName: 'Site' })
+    const m = openingMessage({ occasion: 'Lake day-out', slug: 'lake-day-out', base: 'https://site.test', brand: { name: 'Site', short: 'Site', tagline: '' } })
     expect(m.template).toMatchObject({ name: 'occasion_open', body: ['Lake day-out'], link: 'lake-day-out' })
     expect(m.sms).toContain('https://site.test/lake-day-out')
     expect(m.text).toContain('the only message')

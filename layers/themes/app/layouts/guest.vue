@@ -7,7 +7,8 @@
  * On a host's own pages with the brand add-on on, its logo stands where the
  * site's name does, over a small Booked through mark (#142, D304).
  */
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+// The platform's own name (D355), with its tagline beside it when one is set
+const { name: appName, tagline } = useSiteBrand()
 const year = new Date().getFullYear()
 const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
@@ -53,8 +54,9 @@ onNuxtReady(() => { toastWanted.value = true })
   <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
       <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-        <NuxtLink v-if="!brand" to="/" class="font-heading whitespace-nowrap text-base font-semibold sm:text-lg">
-          {{ appName }}
+        <NuxtLink v-if="!brand" to="/" class="flex min-w-0 flex-col justify-center">
+          <span class="font-heading truncate text-base font-semibold sm:text-lg">{{ appName }}</span>
+          <span v-if="tagline" class="truncate text-[0.8125rem] leading-tight text-theme-muted">{{ tagline }}</span>
         </NuxtLink>
         <NuxtLink v-else to="/" class="flex min-w-0 flex-col justify-center leading-none" data-host-brand>
           <!-- A set box, so the header doesn't move when the logo arrives -->

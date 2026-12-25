@@ -69,7 +69,7 @@ export async function tellOpenings (now = new Date()): Promise<string[]> {
     .filter(r => r.phone || r.email)
   for (const r of (await toTell('occasion_open', due, now)).slice(0, PER_RUN)) {
     const target: LogTarget = { bookingId: null, code: '', audience: null, kind: 'occasion_open', subject: r.subject }
-    const m = openingMessage({ occasion: r.name, slug: r.slug, base: s.base, appName: s.appName || 'Senchi Experiences' })
+    const m = openingMessage({ occasion: r.name, slug: r.slug, base: s.base, brand: s.brand })
     try {
       const { summary } = await notifyGuest({
         kind: 'occasion_open',
@@ -80,7 +80,7 @@ export async function tellOpenings (now = new Date()): Promise<string[]> {
         content: {
           whatsapp: () => m.template,
           sms: () => !r.textable ? { missing: ['their yes to texts'] } : smsMissing.length ? { missing: smsMissing } : { text: gsmText(m.sms), label: 'occasion_open' },
-          email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `occasion-open-${r.subject}` }
+          email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `occasion-open-${r.subject}` }
         }
       })
       out.push(`${r.slug}: ${summary}`)

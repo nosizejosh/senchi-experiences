@@ -1,5 +1,7 @@
 import { cedis, ghanaDate, ghs } from './receipt'
 import { REMINDER_RULES, type ReminderRules } from './reminderRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Reminders to the people on a split booking who haven't paid (#102, D218).
@@ -88,7 +90,7 @@ export const nextNudge = (rounds: Iterable<string>) => 1 + Math.max(0, ...[...ro
 
 export interface SplitReminderInput {
   round: ReminderRound
-  appName: string
+  brand: BrandNames
   /** The payer's first name, and the organiser's (who split it or asks) */
   firstName: string | null
   organiserName: string | null
@@ -152,11 +154,11 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
   else {
     lead = `${who} asks you to pay ${balance ? 'the rest of your share' : what}, ${amount}, for ${trip} by ${by}.`
   }
-  const sms = `${r.appName.slice(0, 30)}: ${hi}${lead} ${after ? `${after} ` : ''}Pay: ${r.link}`
+  const sms = `${brandLead(r.brand)}: ${hi}${lead} ${after ? `${after} ` : ''}Pay: ${r.link}`
   const subject = r.round === 'last'
     ? `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left to pay ${what} for ${r.code}`
     : balance ? `The rest of your share for ${r.code} is due by ${by}` : `Please pay ${what} for ${r.code}`
-  const text = [`${r.firstName ? `Hi ${r.firstName.slice(0, 30)},` : 'Hello,'}`, '', cap(lead), ...(after ? ['', after] : []), '', `Pay on the group's page, by mobile money or card: ${r.link}`, '', r.appName].join('\n')
+  const text = [`${r.firstName ? `Hi ${r.firstName.slice(0, 30)},` : 'Hello,'}`, '', cap(lead), ...(after ? ['', after] : []), '', `Pay on the group's page, by mobile money or card: ${r.link}`, '', brandSignOff(r.brand)].join('\n')
   // WhatsApp's template says the rest (#43): the last hours, who asks, or what happens if a share is missing
   const note = r.round === 'last' ? `${hoursWords(r.lastHours ?? TIMINGS.splitLastHours)} left. ${after}` : r.round.startsWith('nudge:') ? `${who} asks you to pay it.` : after || 'It keeps your place on the trip.'
   return { subject, text, sms, whatsapp: { trip: `${tripDay(r.tripDate)} (${r.code})`, amount: cedis(r.amountPesewas), by, note } }

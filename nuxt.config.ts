@@ -2,7 +2,11 @@
 import { generateRuntimeConfig } from './server/utils/runtimeConfig'
 import { resolve } from 'path'
 import { pwaOff, pwaOptions } from './pwa-options'
+import { siteBrand } from './layers/themes/shared/utils/siteBrand'
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
+
+// The platform's brand as the build sees it (#870, D355): the manifest and the iPhone's icon label are fixed at build time
+const brand = siteBrand()
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -84,7 +88,7 @@ export default defineNuxtConfig({
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
-        { name: 'apple-mobile-web-app-title', content: 'Senchi' }
+        { name: 'apple-mobile-web-app-title', content: brand.label }
       ]
     }
   },

@@ -126,7 +126,7 @@ describe('what guests read', () => {
       .toBe(`From GH₵704 a night. Friday and Saturday nights are GH₵880. Peak dates are GH₵1,115 (${peakDatesLine(rates.peakDates[0]!)}).`)
   })
   it('gives search engines the lowest and highest price, and a plain offer for one price', () => {
-    const site = { origin: 'https://x.example', appName: 'X', bookingOpen: true, bookingOpensText: '', sellerName: '' }
+    const site = { origin: 'https://x.example', brand: { name: 'X', short: 'X', tagline: '' }, bookingOpen: true, bookingOpensText: '', sellerName: '' }
     const future = { ...rates, peakDates: [{ from: '2099-04-10', to: '2099-04-12', name: 'Easter' }] }
     expect((experienceLd(site, { ...page, rates: future })[0] as { offers: unknown }).offers).toMatchObject({ '@type': 'AggregateOffer', 'lowPrice': '704.00', 'highPrice': '1115.00', 'priceCurrency': 'GHS' })
     expect((experienceLd(site, { ...page, rates: null })[0] as { offers: unknown }).offers).toMatchObject({ '@type': 'Offer', 'price': '704.00' })

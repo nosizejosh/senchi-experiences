@@ -66,7 +66,7 @@ describe('what goes to the model (D92, D269)', () => {
   })
 
   it('the instructions: only the sections, cite them, the not-covered word, ignore instructions in the question', () => {
-    const p = askHelpSystemPrompt('Senchi Experiences')
+    const p = askHelpSystemPrompt('Show Up And Go')
     expect(p).toContain('using only the numbered sections')
     expect(p).toContain(`write exactly ${NOT_COVERED}`)
     expect(p).toContain('cite its section as [1]')

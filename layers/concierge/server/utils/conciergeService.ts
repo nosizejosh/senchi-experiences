@@ -18,6 +18,7 @@ import {
 import { modelCall, runTurn, TurnError, type ModelMessage } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
 import { runConciergeTool, type ConciergeEffects, type ConciergePlan, type ToolContext } from './conciergeTools'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * The AI concierge on the server (#61, D237 to D239, D248 to D252): the
@@ -191,7 +192,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   }
 }
 
-const conciergeSite = () => String(useRuntimeConfig().public.appName || 'Senchi Experiences')
+const conciergeSite = () => siteBrand().name
 const conciergeToday = () => new Date().toISOString().slice(0, 10)
 
 interface AnswerInput {
@@ -382,7 +383,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
   if (!to.length || !from) return
   const spent = cedisText(microUsdToPesewas(spend.costMicroUsd, settings))
   const cap = cedisText(settings.capCedis * 100)
-  const subject = state === 'over' ? `Senchi: the concierge reached this month's cap (${cap})` : `Senchi: the concierge has used ${settings.alertPercent}% of this month's cap`
+  const subject = state === 'over' ? `the concierge reached this month's cap (${cap})` : `the concierge has used ${settings.alertPercent}% of this month's cap`
   const text = [
     state === 'over'
       ? `The AI concierge has spent ${spent} this month, the cap of ${cap}. Guests now get the planner without the chat until the 1st.`
@@ -391,7 +392,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
     `\nTo raise the cap or look at the conversations: ${base}/admin/82brands/system/concierge`
   ].join('\n')
   try {
-    const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject, text })
+    const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(subject), text })
     if (res.error) console.error(`[concierge] cap email not sent: ${res.error.name ?? 'refused'}`)
   }
   catch (e) {

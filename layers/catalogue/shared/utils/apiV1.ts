@@ -17,6 +17,7 @@ import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 
 export const API_V1_VERSION = '1.5.0'
 
@@ -335,15 +336,15 @@ const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true,
 export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 /** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
-export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
+export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Senchi Experiences public API',
+      title: `${brand.name} public API`,
       version: API_V1_VERSION,
       summary: 'Occasions, experiences, stays, partners and availability at Senchi and the Volta, Ghana.',
-      description: `Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi's pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person's name and phone or email, and your own name in \`agent\`. That holds the places for ${w.holdMinutes} minutes and answers \`paymentUrl\`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the \`token\` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests' details are ever returned, and a booking never echoes its contact details.`,
-      contact: { name: 'Senchi Experiences', url: origin }
+      description: `Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by our pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person's name and phone or email, and your own name in \`agent\`. That holds the places for ${w.holdMinutes} minutes and answers \`paymentUrl\`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the \`token\` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests' details are ever returned, and a booking never echoes its contact details.`,
+      contact: { name: brand.name, url: origin }
     },
     servers: [{ url: toUrl(origin, '/api/v1') }],
     externalDocs: { description: 'The same catalogue for language models', url: toUrl(origin, '/llms.txt') },
