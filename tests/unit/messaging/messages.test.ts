@@ -29,6 +29,9 @@ describe('templates, as Meta approves them (D299)', () => {
     const { body, examples } = numbered(name)
     expect(slots(body)).toEqual(examples.map((_, i) => i + 1))
     expect(body).not.toContain('{{name}}')
+    // Meta refuses too many values for the words around them (it gives no number; WhatsApp's resellers use this one)
+    const words = body.replace(/\{\{\d+\}\}/g, ' ').split(/\s+/).filter(w => /[a-z]/i.test(w)).length
+    if (d.category !== 'AUTHENTICATION') expect(words, body).toBeGreaterThanOrEqual(2 * examples.length + 1)
     // A body can't start or end with a value, or hold two side by side. A code's words are Meta's own
     if (d.category !== 'AUTHENTICATION') expect(d.body).not.toMatch(/^\W*\{\{|\}\}\W*$|\}\}\s*\{\{(?!.*\w)/)
     expect(templatePreview(name).length).toBeLessThanOrEqual(1024)

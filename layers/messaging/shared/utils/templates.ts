@@ -5,7 +5,8 @@
  * lists them (a unit test keeps the list in step). To change a sent
  * template's words, give it a new name here and submit it again: Meta
  * approves words, not ideas. A body never starts or ends with a value, and a
- * value is one line (Meta's rules).
+ * value is one line (Meta's rules). Meta also refuses a body with too many values
+ * for its words: keep at least twice as many words as values, and one more.
  *
  * `{{name}}` is the platform's name (D355). It goes to Meta as a value like the
  * others, so a rename needs nothing approved again; callers don't pass it.
@@ -40,7 +41,7 @@ export const WHATSAPP_TEMPLATES = {
   payment_receipt: {
     to: 'guest',
     when: 'A payment is verified with Paystack',
-    body: 'Your {{name}} payment is in: {{1}} for booking {{2}}, reference {{3}}. {{4}} Sold by {{5}}. Thank you.',
+    body: 'Your {{name}} payment is in: {{1}} for your booking {{2}}, with payment reference {{3}}. {{4}} It was sold by {{5}}. Thank you.',
     examples: ['GH₵600.00', 'SNCH-7KQ2MD', 'SNCH-7KQ2MD-1', 'Paid GH₵600.00 of GH₵2,000.00. GH₵1,400.00 due by 14 Feb 2027.', '82Brands'],
     link: BOOKING_LINK
   },
@@ -96,7 +97,7 @@ export const WHATSAPP_TEMPLATES = {
   booking_details: {
     to: 'guest',
     when: 'Staff send a booking again',
-    body: 'Here is your {{name}} booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} The rest is on your booking page.',
+    body: 'Here is your {{name}} booking {{1}}: {{2}} on {{3}}, for {{4}}. {{5}} The plan and everything else are on your booking page.',
     examples: ['SNCH-7KQ2MD', 'Lake day-out', 'Sat 13 Feb 2027', '4 people', 'Paid in full.'],
     link: BOOKING_LINK
   },
@@ -157,7 +158,7 @@ export const WHATSAPP_TEMPLATES = {
   partner_booking: {
     to: 'partner',
     when: 'A guest has paid for a stop that is confirmed at once',
-    body: 'New {{name}} booking, already confirmed: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}; there is nothing to answer.',
+    body: 'New {{name}} booking, already confirmed: {{1}}, {{2}}, {{3}}. {{4}} This is booking {{5}}; there is nothing for you to answer.',
     examples: ['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', 'You\'re paid GH₵800.00.', 'SNCH-7KQ2MD'],
     link: PARTNER_LINK
   },
