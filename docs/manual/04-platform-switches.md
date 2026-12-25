@@ -104,7 +104,8 @@ Below the split payment's settings, **System → Groups and split payment** has 
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
-| Shared plans | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
+| Shared plans | People who may join one plan | 200 | 10 to 200; people already in stay |
+| | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
 | | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
 | Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
 | | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |

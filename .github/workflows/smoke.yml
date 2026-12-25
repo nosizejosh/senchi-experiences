@@ -424,6 +424,13 @@ jobs:
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
+          # A host's own product has no partner page, so nothing links to /partners/<host> (#750); a partner's still does
+          nogrep -q '/partners/senchi' /tmp/body
+          check $H/sitemap.xml; nogrep -q '/partners/senchi' /tmp/body
+          check $H/llms.txt; nogrep -q '/partners/senchi' /tmp/body
+          check $H/experiences/senchi-f2; [ "$code" = 200 ]; grep -q 'Who runs this' /tmp/body; nogrep -q '/partners/senchi' /tmp/body
+          check $H/api/v1/experiences/senchi-f2; [ "$code" = 200 ]; nogrep -q '/partners/senchi' /tmp/body
+          check $H/experiences/test-gorge-walk; [ "$code" = 200 ]; grep -q 'href="/partners/test-gorge-guides"' /tmp/body
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== guest help: one page per answer, answer first, guest pages only (#334, D183)"
@@ -1216,6 +1223,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
+      - name: A refund whose answer from Paystack is lost stays pending, once (#752)
+        if: matrix.group == 'company'  # the money group is close to its time limit (#796)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/refund-lost-check.mjs http://localhost:3000
+
       - name: Agent booking path through the public API (#119)
         if: matrix.group == 'guest'
         run: |
@@ -1438,6 +1451,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/staff-photo-check.mjs http://localhost:3000
+
+      - name: Organisation logos, uploaded and kept at a lasting address (#751)
+        if: matrix.group == 'admin'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/org-logo-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         if: matrix.group == 'guest'
