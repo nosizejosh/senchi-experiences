@@ -34,7 +34,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Guest | Payment or refund, booking received, booking confirmed, a quote or booking you send, a share to pay, weather news |
 | Guest | A partner couldn't confirm, so the booking can't go ahead and is refunded |
 | Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the driver's number: from 08:00, or 90 minutes before an earlier start |
-| Guest | How was it?, the day after |
+| Guest | How was it?, the day after, with **Rate my trip** for the stars on their booking page; a reply comes to your Inbox. Never after a funeral weekend |
 | Someone waiting | An occasion they asked to hear about can be booked: an hour after it opens, once |
 | Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |

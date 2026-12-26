@@ -86,7 +86,7 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
-**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders.
+**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
 
 | Setting | Default | Range |
 | --- | --- | --- |
