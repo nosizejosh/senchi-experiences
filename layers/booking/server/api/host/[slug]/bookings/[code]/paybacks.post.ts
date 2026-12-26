@@ -13,7 +13,8 @@ const body = z.object({ amountPesewas: z.number().int(), sentOn: z.string().max(
  * company's bank transfer back after its booking on credit was cancelled
  * (#632, D287). A one-way door: only a sys-admin with two-step sign-in who
  * has sent it from 82Brands' account (`sent: true`), never more than the
- * transfers above the charge. The app sends no money here. Audited.
+ * transfers above the charge, or on one Finance settles by hand than what
+ * came by bank (#801, D369). The app sends no money here. Audited.
  */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })

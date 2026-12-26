@@ -66,7 +66,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
       const trip = tripMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
       const money = bookingMoney(trip.payments, trip.refunds)
       // A booking on credit: bank transfers count as paid (#583, D254)
-      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: tripTotal(b), netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
+      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: tripTotal(b), netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) - money.refundPendingPesewas : 0) - await owedBackPesewas(db, b.id), themeName: b.themeName }
       for (const r of remindersDue(rb, today, rules.pushDaysAhead)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)

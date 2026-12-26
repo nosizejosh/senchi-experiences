@@ -1,8 +1,9 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { booking, moneyAttention } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { raiseAttention } from './attention'
 import { receivedFor, transfersPesewas } from './transfers'
+import { transfersToPayBack } from '../../shared/utils/credit'
 
 const key = (code: string) => `transfer_back:${code}`
 
@@ -52,4 +53,43 @@ export async function settleStayOver(code: string): Promise<boolean> {
   if (had) await db.delete(moneyAttention).where(eq(moneyAttention.id, had.id))
   await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'This stay now costs less than what has come in for it, part of it by bank: something the guest ordered came off it, or a weather change made it cheaper. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
   return await getAdminDB().$count(moneyAttention, and(eq(moneyAttention.dedupeKey, overKey(code)), eq(moneyAttention.status, 'open'))) > 0
+}
+
+/**
+ * Company transfers owed back that nobody was told about (#847, D368): the
+ * alerts above are raised after the change that owes them is saved, so a stop
+ * in between lost them. Ten minutes on, a booking on credit that owes some by
+ * bank and has no item, or only one resolved before the last change to its
+ * transfers or its orders, gets one; a standing stay's open item is kept to
+ * what is owed now. Not one Finance settles by hand: the app doesn't know
+ * what it owes. Called by the payment sweep.
+ */
+export async function raiseTransfersOwed(): Promise<number> {
+  const db = getAdminDB()
+  const rows = (await db.execute(sql`
+    select b.id, b.code from booking b
+    where b.on_credit_at is not null and b.updated_at < now() - interval '10 minutes'
+      and exists (select 1 from bank_transfer t where t.booking_id = b.id and t.status = 'received' and t.direction = 'in')
+      and (b.cancel_charge_pesewas is not null or b.status in ('confirmed', 'balance_due', 'paid', 'completed'))
+      and not exists (select 1 from money_attention a where a.dedupe_key = (case when b.cancel_charge_pesewas is null then ${overKey('')}::text else ${key('')}::text end) || b.code
+        and ((a.status = 'open' and b.cancel_charge_pesewas is not null)
+          or a.resolved_at >= greatest(b.cancelled_at, (select max(greatest(t.recorded_at, t.reversed_at)) from bank_transfer t where t.booking_id = b.id), (select max(i.status_at) from stay_order_item i where i.booking_id = b.id and i.status = 'cant'))))
+    order by b.updated_at desc limit 200`)).rows as Array<{ id: string, code: string }>
+  let raised = 0
+  for (const r of rows) {
+    const [b] = await db.select().from(booking).where(eq(booking.id, r.id)).limit(1)
+    if (!b) continue
+    if (b.cancelChargePesewas == null) {
+      const over = await overPaid(b)
+      if (over <= 0 || await db.$count(moneyAttention, and(eq(moneyAttention.dedupeKey, overKey(b.code)), eq(moneyAttention.status, 'open'), eq(moneyAttention.amountPesewas, over)))) continue
+      if (await settleStayOver(b.code)) raised++
+      continue
+    }
+    const transfers = await transfersPesewas(db, b.id)
+    const back = transfersToPayBack({ chargePesewas: b.cancelChargePesewas, paystackPesewas: await receivedFor(db, b.id) - transfers, transfersPesewas: transfers })
+    if (back <= 0) continue
+    await raiseTransferBack(b.code, back)
+    raised++
+  }
+  return raised
 }

@@ -1,6 +1,6 @@
 /** Cancelling a booking on credit (#632, D287): what is charged, what goes back and how, and the invoice for it */
 import { describe, expect, it } from 'vitest'
-import { byHandMoney, chargeDueOn, creditCancelMoney, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack } from '../../../layers/booking/shared/utils/credit'
+import { byHandEnded, byHandMoney, byHandRoom, chargeDueOn, creditCancelMoney, owedInAll, paybackRefusal, transferRefusal, transfersToPayBack } from '../../../layers/booking/shared/utils/credit'
 import { chargeInvoice } from '../../../layers/booking/shared/utils/corporate'
 import { planCancel } from '../../../layers/booking/shared/utils/cancel'
 import { guestPayAmount, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
@@ -79,6 +79,20 @@ describe('when it is due, and what may be recorded', () => {
     expect(paybackRefusal(t, { ...b, settled: false }, '2027-03-12')).toMatch(/no bank transfer to pay back/)
     expect(paybackRefusal({ ...t, sentOn: '2027-03-13' }, b, '2027-03-12')).toMatch(/future/)
     expect(paybackRefusal({ ...t, reference: 'x' }, b, '2027-03-12')).toMatch(/reference/)
+  })
+  it('settled by hand: what Finance did by bank, within what the trip cost and what came by bank (#801, D369)', () => {
+    const ended = (o: object) => byHandEnded({ onCredit: true, status: 'cancelled', chargePesewas: null, ...o })
+    expect([ended({}), ended({ status: 'refunded' }), ended({ chargePesewas: 0 }), ended({ status: 'confirmed' }), ended({ onCredit: false })]).toEqual([true, true, false, false, false])
+    expect(byHandRoom({ totalPesewas: 1_584_000, paystackPesewas: 0, transfersPesewas: 1_000_000 })).toEqual({ inPesewas: 584_000, backPesewas: 1_000_000 })
+    expect(byHandRoom({ totalPesewas: 1_584_000, paystackPesewas: 584_000, transfersPesewas: 1_100_000 }).inPesewas).toBe(0)
+    const day = '2027-03-12'
+    const into = { onCredit: true, status: 'cancelled', leftPesewas: 0, chargePesewas: null, roomPesewas: 584_000, byHand: true }
+    expect(transferRefusal({ amountPesewas: 584_000, receivedOn: day, reference: 'GCB 1' }, into, day)).toBeNull()
+    expect(transferRefusal({ amountPesewas: 584_001, receivedOn: day, reference: 'GCB 1' }, into, day)).toBe('That is more than the trip had left to pay (GH₵5,840.00).')
+    const back = { settled: false, backPesewas: 1_000_000, byHand: true }
+    expect(paybackRefusal({ amountPesewas: 1_000_000, sentOn: day, reference: 'GCB 2' }, back, day)).toBeNull()
+    expect(paybackRefusal({ amountPesewas: 1_000_001, sentOn: day, reference: 'GCB 2' }, back, day)).toBe('That is more than the company has in by bank (GH₵10,000.00).')
+    expect(paybackRefusal({ amountPesewas: 1, sentOn: day, reference: 'GCB 2' }, { ...back, backPesewas: 0 }, day)).toMatch(/no bank transfer to pay back/)
   })
   it('a booking still holding the charge, or a transfer, is not called refunded when Paystack\'s part went back', () => {
     const m = { paidPesewas: 584_000, netPesewas: 0, refundPendingPesewas: 0 }

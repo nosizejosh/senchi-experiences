@@ -36,7 +36,8 @@ export async function bookingView(id: string) {
   if (b.onCreditAt) {
     const t = await transfersPesewas(db, id)
     money.paidPesewas += t
-    money.netPesewas += t
+    // Money on its way back is owed again at once, so Pay says what checkout charges (#844, D342)
+    money.netPesewas += t - money.refundPendingPesewas
   }
   // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
@@ -134,6 +135,7 @@ export async function bookingView(id: string) {
     inStay: await bookingInStay(b),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */

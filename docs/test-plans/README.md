@@ -54,13 +54,13 @@ As the owner, the day after P1's trip.
 | File | Plan | Live tests |
 | --- | --- | --- |
 | `ai-agents.md` | Senchi test plan: AI agents | 14 |
-| `back-office.md` | Senchi test plan: back office | 141 |
-| `booking-payment.md` | Senchi test plan: booking and payment | 174 |
+| `back-office.md` | Senchi test plan: back office | 150 |
+| `booking-payment.md` | Senchi test plan: booking and payment | 177 |
 | `channels.md` | Senchi test plan: channels | 23 |
-| `companies-invoices.md` | Senchi test plan: companies and invoices | 83 |
+| `companies-invoices.md` | Senchi test plan: companies and invoices | 86 |
 | `concierge.md` | Senchi test plan: concierge | 30 |
 | `files-and-trust.md` | Senchi test plan: files and trust | 50 |
-| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 42 |
+| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 43 |
 | `groups.md` | Senchi test plan: groups | 112 |
 | `guest-booking.md` | Senchi test plan: guest booking | 91 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
@@ -69,10 +69,10 @@ As the owner, the day after P1's trip.
 | `motion-media.md` | Senchi test plan: motion and media | 53 |
 | `near-you.md` | Senchi test plan: near you | 35 |
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
-| `payouts.md` | Senchi test plan: payouts | 49 |
+| `payouts.md` | Senchi test plan: payouts | 66 |
 | `planner.md` | Senchi test plan: the planner | 387 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
-| `reports-guest-data.md` | Senchi test plan: reports and guest data | 43 |
+| `reports-guest-data.md` | Senchi test plan: reports and guest data | 44 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 17 |
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `taxes.md` | Senchi test plan: taxes | 39 |
