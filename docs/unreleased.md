@@ -80,7 +80,7 @@
 - **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
 
 **Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
-- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits only while all of that trip's money may be going back, or a failed refund is still owed. A company's credit left counts that money as owed again at once (#791, D342).
+- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits too. A company's credit left counts that money as owed again at once (#791, D342).
 
 **Reports** <!-- for: host -->
 - The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).
