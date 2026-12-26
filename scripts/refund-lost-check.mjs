@@ -326,7 +326,8 @@ try {
   const back11 = id => db.query(`UPDATE payment_refund SET created_at = now() - interval '11 minutes', updated_at = now() - interval '11 minutes' WHERE id = $1`, [id])
   await back11(part[2].id)
   const lookedBefore = looked.length
-  await sweep()
+  // At most 8 are asked about in one sweep, and others may have waited longer
+  for (let i = 0; i < 6 && !looked.slice(lookedBefore).includes(part[2].id); i++) await sweep()
   check(looked.slice(lookedBefore).includes(part[2].id) && asked(kp.id) === 2 && (await rows(kc.reference))[2].paystack === null, `the sweep looks for one already raised, and doesn't send it (${asked(kp.id)} there)`)
 
   console.log('== the sweep closes what a stop cut off')
