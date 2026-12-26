@@ -25,6 +25,12 @@ How to write it:
   - [Senchi test plan: memories](test-plans/memories.md): A (A1), G (G1), H (H2)
   - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B1 to B3, B8, B9), D (D5)
 
+**Near you says where you are** <!-- for: everyone -->
+- Tap Near me and the button says the town: "Near Tema". Tap it to see the road from there to what's on. If it's wrong, one tap on a town nearby changes it; or type any town, or put a pin on the map (#889, D382).
+- Where you are is worked out on your phone and never sent to us. **Forget my place** clears it.
+- **Retest:**
+  - [Senchi test plan: near you](test-plans/near-you.md): A (A2, A4 changed), C (C1, C3 changed), D (D1 changed), E (E1 changed), G (new)
+
 **The platform's name is a setting**
 - Railway: set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT`, and delete `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME`, which work for one more release. Receipts and booking messages wait if no name is set; `/api/health` says `brand` (#870, D355). Plan: back office, S3, S4 (new, sys-admin).
 
