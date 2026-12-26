@@ -127,11 +127,26 @@ try {
   check(r.status === 200 && now.prices.walk === 22_000 && now.prices.boat === undefined && now.to === inDays(150), `a price, a product and the days at once (${r.status} ${JSON.stringify(now)})`)
   const h = (await page()).priceHistory
   check(h.length === 3 && h[0].reason === 'The boat is out of the deal' && !!h[0].by, `three changes, the newest first (${h.length})`)
-  check(JSON.stringify(h[0].changes.map(c => [c.label, c.after])) === JSON.stringify([['Days', `${inDays(0)} to ${inDays(150)}`], ['Card check boat', 'none'], ['Card check walk', 'GH₵220']]) && h[0].changes[1].before === 'GH₵260', `what each was and is (${JSON.stringify(h[0].changes)})`)
-  check(h[2].changes[0].label === 'New card' && h[2].changes.some(c => c.before === 'none' && c.after === 'GH₵250'), 'the card\'s start is the first of them')
+  check(JSON.stringify(h[0].changes.map(c => [c.label, c.after])) === JSON.stringify([['Days', `${inDays(0)} to ${inDays(150)}`], ['Card check boat', 'none'], ['Card check walk', 'GH₵220 a person']]) && h[0].changes[1].before === 'GH₵260 a person', `what each was and is (${JSON.stringify(h[0].changes)})`)
+  check(h[2].changes[0].label === 'New card' && h[2].changes.some(c => c.before === 'none' && c.after === 'GH₵250 a person'), 'the card\'s start is the first of them')
   check((await page(member)).priceHistory.length === 3, 'a member reads it, as they do the prices')
   const audit = JSON.parse((await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'company.card_changed' ORDER BY created_at DESC LIMIT 1`, [accountId])).details)
-  check(audit.reason === 'The boat is out of the deal' && audit.changes.includes('Card check boat: GH₵260 → none'), `the audit log too (${JSON.stringify(audit.changes)})`)
+  check(audit.reason === 'The boat is out of the deal' && audit.changes.includes('Card check boat: GH₵260 a person → none'), `the audit log too (${JSON.stringify(audit.changes)})`)
+
+  // Next year's prices are a card of their own (D223): the history says which one changed
+  r = await admin('POST', `${at}/cards`, card(21_000, null, { validFrom: inDays(151), validTo: inDays(300), reason: 'Next year' }))
+  const next = r.json?.id
+  const nextSeen = (await page()).cards.find(c => c.id === next)?.updatedAt
+  r = await admin('PUT', `${at}/cards/${next}`, { ...card(21_500, null, { validFrom: inDays(151), validTo: inDays(300) }), seenAt: nextSeen, reason: 'Next year, again' })
+  const top = (await page()).priceHistory[0]
+  check(r.status === 200 && top.card.validFrom === inDays(151) && top.changes.length === 1, `with two cards, a price says whose days it is in (${JSON.stringify(top.card)})`)
+  const kept = await one('SELECT after FROM setting_change WHERE key = $1 ORDER BY created_at DESC LIMIT 1', [`company.prices@${accountId}`])
+  check(kept.after.cardId === next, 'and the row keeps the card\'s id')
+  r = await admin('PUT', `${at}/cards/${next}`, { ...card(21_500, null, { validFrom: inDays(151), validTo: inDays(300) }), prices: [{ productId: walk.toUpperCase(), unitPricePesewas: 21_500 }], note: 'An id in capitals' })
+  check(r.status === 200, `a product's id in capitals is the same product, so a note still saves (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('PUT', `${at}/cards/${next}`, { ...card(21_000, null, { validFrom: inDays(151), validTo: inDays(300) }), reason: 'x'.repeat(301) })
+  check(r.status === 400 && /300 characters/.test(r.json?.statusMessage), `a reason too long says so (${r.status} ${r.json?.statusMessage})`)
+  await admin('PUT', `${at}/cards/${cardId}`, { ...card(22_000, null, { validTo: inDays(150) }), note: 'This year' })
 
   console.log('== the page')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
@@ -143,30 +158,36 @@ try {
     await p.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': from() } })
     await twoStep(true)
     await p.goto(`${H}/admin/senchi/companies/${accountId}`, { waitUntil: 'networkidle' })
-    await p.getByRole('button', { name: 'Change', exact: true }).first().click()
+    await p.getByRole('button', { name: 'Change', exact: true }).nth(1).click()
     const rate = p.getByRole('spinbutton', { name: 'Card check walk' })
     await rate.waitFor()
     const why = p.locator('#card-reason')
     check(await why.count() === 0, `${size}: no reason is asked until a price or a day changes`)
-    const price = (await stored())[0].prices.walk
+    const price = (await stored()).at(-1).prices.walk
     await rate.fill(String(price / 100 - 10))
     await why.waitFor({ timeout: 5000 })
     await p.getByRole('button', { name: 'Save the card' }).click()
     await p.getByText('Say why these prices change').first().waitFor({ timeout: 5000 })
-    check((await stored())[0].prices.walk === price, `${size}: Save without a reason says so and saves nothing`)
-    await why.fill('Asked for on the page')
+    check((await stored()).at(-1).prices.walk === price, `${size}: Save without a reason says so and saves nothing`)
+    await why.fill(`Asked for on the ${size}`)
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/card-reason-${size}.png` })
     await p.getByRole('button', { name: 'Save the card' }).click()
     await why.waitFor({ state: 'detached', timeout: 10_000 })
-    check((await stored())[0].prices.walk === price - 1000, `${size}: with one it saves (${(await stored())[0].prices.walk})`)
+    check((await stored()).at(-1).prices.walk === price - 1000, `${size}: with one it saves (${(await stored()).at(-1).prices.walk})`)
     const history = p.getByText(/Price history \(/)
     await history.click()
-    check(await p.getByText('“Asked for on the page”').first().isVisible(), `${size}: and the company's price history shows it`)
+    check(await p.getByText(`“Asked for on the ${size}”`).isVisible(), `${size}: and the company's price history shows it`)
     if (process.env.SHOTS) {
       await history.scrollIntoViewIfNeeded()
       await p.waitForTimeout(6000) // the "Rate card saved" notice is gone
       await p.screenshot({ path: `${process.env.SHOTS}/card-history-${size}.png` })
     }
+    await p.getByRole('button', { name: 'Add a card' }).click()
+    const picker = p.getByRole('dialog').getByText('Add a product')
+    await picker.click()
+    await p.getByRole('option', { name: 'Card check boat' }).click()
+    await p.getByRole('spinbutton', { name: 'Card check boat' }).waitFor()
+    check(await picker.waitFor({ timeout: 3000 }).then(() => true, () => false), `${size}: after a product is picked the picker says Add a product again (#919)`)
     await ctx.close()
   }
 }

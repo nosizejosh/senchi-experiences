@@ -15,7 +15,7 @@ interface Card { id: string, validFrom: string, validTo: string, note: string | 
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, /** A stay's dearest night (#209): a card price covers any night */ dearestPricePesewas: number | null, floorPesewas: number | null }
 interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
 interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
-interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** What its agreed prices were, who changed them and why (#779, D380) */ priceHistory: Array<{ id: string, at: string, by: string, reason: string, changes: CardChange[] }>, /** System → Bookings (#663) */ bounds?: CompanyRules }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** What its agreed prices were, who changed them and why (#779, D380) */ priceHistory: Array<{ id: string, at: string, by: string, reason: string, card: { validFrom: string, validTo: string }, changes: CardChange[] }>, /** System → Bookings (#663) */ bounds?: CompanyRules }
 interface Credit { days: number, limitPesewas: number, owedPesewas: number, leftPesewas: number, overdue: boolean }
 
 const route = useRoute()
@@ -146,14 +146,15 @@ function openCard(c: Card | null) {
 }
 const productOf = (pid: string) => data.value?.products.find(p => p.id === pid) ?? data.value?.cards.flatMap(c => c.prices).find(p => p.productId === pid)
 const choices = computed(() => (data.value?.products ?? []).filter(p => !card.rows.some(r => r.productId === p.id)).map(p => ({ label: p.name, value: p.id, description: `${p.guestPricePesewas != null ? `${staffCedis(p.guestPricePesewas)}${p.dearestPricePesewas != null ? ` to ${staffCedis(p.dearestPricePesewas)}` : ''} ${BASIS[p.priceBasis] ?? ''}` : 'no guest price yet'}${p.status === 'draft' ? ' · draft' : ''}` })))
-const pick = ref<string | undefined>()
+const pick = ref<string | null>(null)
 watch(pick, (v) => {
   if (!v) return
   const p = data.value?.products.find(x => x.id === v)
   // A card's price is for any night (D313): a stay starts at its dearest, for staff to bring down
   const start = p?.dearestPricePesewas ?? p?.guestPricePesewas
   card.rows.push({ productId: v, cedis: start != null ? start / 100 : null })
-  pick.value = undefined
+  // Once the picker has the choice: cleared in the same tick, it never heard and showed the product's id (#919)
+  void nextTick(() => { pick.value = null })
 })
 const floorOf = (pid: string) => {
   const p = productOf(pid) as { floorPesewas?: number | null } | undefined
@@ -190,9 +191,10 @@ async function saveCard() {
   try {
     const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })), ...(pricesMove.value ? { reason: reason.value.trim() } : {}), ...(seenAt.value ? { seenAt: seenAt.value } : {}) }
     await $fetch(`/api/host/${slug.value}/companies/${id.value}/cards${cardId.value ? `/${cardId.value}` : ''}`, { method: cardId.value ? 'PUT' : 'POST', body })
-    cardOpen.value = false
     toast.add({ title: 'Rate card saved', description: 'It starts the quote on this company\'s bookings in its dates.', color: 'success' })
+    // Read again before the window closes: opened on the old version, the next save would be refused as someone else's
     await refresh()
+    cardOpen.value = false
   }
   catch (e) {
     toast.add({ title: 'Rate card not saved', description: fetchProblem(e).message, color: 'error' })
@@ -259,7 +261,7 @@ async function saveCard() {
               <summary class="cursor-pointer text-muted">Price history ({{ data.priceHistory.length }})</summary>
               <ul class="mt-2 space-y-2 text-muted">
                 <li v-for="h in data.priceHistory" :key="h.id">
-                  {{ h.at.slice(0, 16).replace('T', ' ') }} · {{ h.by }} · “{{ h.reason }}”
+                  {{ h.at.slice(0, 16).replace('T', ' ') }} · {{ h.by }} · “{{ h.reason }}” · card {{ h.card.validFrom }} to {{ h.card.validTo }}
                   <span v-for="(c, n) in h.changes" :key="n" class="block">{{ c.label }}: {{ c.before }} → {{ c.after }}</span>
                 </li>
               </ul>

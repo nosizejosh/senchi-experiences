@@ -193,13 +193,12 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
-    const changes = await keepCardChange(tx, { accountId, cardId, card, names: costs, by, said })
-    let id = cardId
-    if (id) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
-    else [{ id }] = await tx.insert(rateCard).values({ organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by }).returning({ id: rateCard.id }) as [{ id: string }]
-    await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id!))
-    await tx.insert(rateCardPrice).values(prices.map(p => ({ organizationId: orgId, rateCardId: id!, productId: p.productId, unitPricePesewas: p.unitPricePesewas })))
-    return { id: id!, name: a.name, changes }
+    const { id, changes } = await keepCardChange(tx, { accountId, cardId, card, names: costs, by, said })
+    if (cardId) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
+    else await tx.insert(rateCard).values({ id, organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by })
+    await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id))
+    await tx.insert(rateCardPrice).values(prices.map(p => ({ organizationId: orgId, rateCardId: id, productId: p.productId, unitPricePesewas: p.unitPricePesewas })))
+    return { id, name: a.name, changes }
   })
   const slugOf = new Map(costs.map(c => [c.id, c.slug]))
   await logAuditEvent({ userId: by, category: 'booking', action: cardId ? 'company.card_changed' : 'company.card_added', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, validFrom: card.validFrom, validTo: card.validTo, prices: Object.fromEntries(prices.map(p => [slugOf.get(p.productId) ?? p.productId, p.unitPricePesewas])), ...(out.changes.length ? { reason: said.reason?.trim(), changes: out.changes.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}) }) })
