@@ -82,6 +82,9 @@ export function nextDayOf(o: { day: number, nights: number | null, hasStay: bool
   return null
 }
 
+/** Why a second stop of the last day can't ask for the next day yet (#901, D397), in the guest's words */
+export const nightAskedWhy = (label: string) => `One more night is already asked for with ${label}. Once that's settled, I can ask to move this one too.`
+
 /** Whole days from `today` to `date` */
 export const daysUntil = (date: string, today: string) => Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
 
@@ -400,6 +403,8 @@ export interface GuestOffers {
   shares?: 'organiser' | 'everyone' | null
   nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[] } | null
   nextDayWhy: string | null
+  /** Another stop's change is adding the night this one needs (#901, D397): the card says so */
+  nextDayWaits?: boolean
   swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
 }
 

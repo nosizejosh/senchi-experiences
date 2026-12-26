@@ -185,6 +185,8 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
         </ul>
 
       </template>
+      <!-- Another stop's change is adding the night this one needs too (#901, D397) -->
+      <p v-if="canChange(l) && offerOf(l)?.nextDayWaits" class="wx-note mt-3 text-sm">{{ offerOf(l)!.nextDayWhy }}</p>
       <!-- Keep the day dry (#590, D261): the next day and indoor swaps, priced by the server -->
       <div v-if="canChange(l) && hasChoices(offerOf(l))" class="wx-more mt-3">
         <h3 class="text-[0.9375rem] font-extrabold">Keep {{ weekday(l.date) }} dry</h3>
