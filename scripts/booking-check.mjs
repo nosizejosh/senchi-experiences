@@ -199,6 +199,7 @@ try {
     tue.setUTCDate(tue.getUTCDate() + ((2 - tue.getUTCDay() + 7) % 7))
     paystack = await fakePaystack(process.env.NUXT_PAYSTACK_SECRET_KEY)
     const page = await phone()
+    const since = (await db.query('SELECT now()::text AS t')).rows[0].t
     /** Opens the planner and fills the sheet in as before */
     const fill = async (tab) => {
       await tab.goto(`${H}/plan/lake-day-out?stay=test-weekend-cabin&date=${iso(tue)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
@@ -248,12 +249,12 @@ try {
     await again.click()
     const five = await made(tab)
     check(five === three, `Try again in a tab left open since before gives the new one too (got ${five}, not ${three})`)
-    const made2 = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE contact_phone = '+233240000044' AND contact_name = $1`, [contact.name])).rows[0].n
+    const made2 = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE contact_phone = '+233240000044' AND contact_name = $1 AND created_at >= $2::timestamptz`, [contact.name, since])).rows[0].n
     check(await made2() === 2, `two bookings in all for six taps (got ${await made2()})`)
     // The guest paid as the time ran out, and Paystack's notice hasn't come: the same trip again finds that out, and sells nothing twice
     const pay = (await db.query(`SELECT reference, amount_pesewas FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY created_at DESC LIMIT 1`, [three])).rows[0]
     const over = await runOut(three)
-    paystack.charges.set(pay?.reference, { status: 'success', amount: Number(pay?.amount_pesewas), id: 95_800_001 })
+    paystack.state.charges.set(pay?.reference, { status: 'success', amount: Number(pay?.amount_pesewas), id: 95_800_001 })
     const six = await book()
     check(over === 'expired' && six === three && !['expired', 'awaiting_payment'].includes(await statusOf(three)) && await made2() === 2, `one paid as its time ran out comes back, and no second is made (got ${six}, ${await statusOf(three)}, ${await made2()} bookings)`)
   }
@@ -285,7 +286,7 @@ catch (err) {
 }
 finally {
   await chrome?.close()
-  paystack?.server.close()
+  paystack?.close()
   if (codes.size) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [[...codes].filter(Boolean)])
   await db.query(`DELETE FROM booking WHERE contact_name = 'Booking check guest'`)
   if (productId) {
