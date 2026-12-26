@@ -154,11 +154,8 @@
 **Stays door and stay pages** <!-- for: tester, sys-admin -->
 - Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
 
-**Your sign-in email** <!-- for: tester, host, partner -->
-- Change the email you sign in with yourself: Settings → Profile → **Change your email**. We send a link to the new address; open it and press **Use this email** (#711, D381).
-
 **Retest** <!-- for: tester -->
-- [Senchi test plan: back office](test-plans/back-office.md): I (I12 new), T (new)
+- [Senchi test plan: back office](test-plans/back-office.md): I (I12 new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
