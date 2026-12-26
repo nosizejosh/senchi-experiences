@@ -118,23 +118,35 @@ async function lineQuantity(lineId: string, units: number | null): Promise<numbe
   return r?.q || units || 1
 }
 
-/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536) */
-function lineLedger(lineId: string, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
+/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536). `at`: the day and time it is about */
+function lineLedger(lineId: string, at: { date: string, time: string }, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
   const db = getAdminDB()
   const col = sql.raw(column)
   const retry = sql.join(again.map(a => sql`${a}`), sql`, `)
+  // Not on a stop that moved meanwhile: its record was cleared, and its new time has its own news (#817, D349)
+  const still = sql`id = ${lineId}::uuid and on_date = ${at.date}::date and start_time = ${at.time}`
   return {
     async claim(channel) {
       const got = (await db.execute(sql`
         update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, 'sending')
-        where id = ${lineId}::uuid and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
+        where ${still} and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
         returning id`)).rows[0]
       if (got) return { claimed: true }
       const [now] = (await db.execute(sql`select ${col}->>${channel}::text as s from booking_line where id = ${lineId}::uuid`)).rows as Array<{ s: string | null }>
       return { claimed: false, status: now?.s ?? 'sending' }
     },
     async mark(channel, status) {
-      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where id = ${lineId}::uuid`)
+      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where ${still}`)
+    },
+    /**
+     * Else the job finds nothing on the line and takes it up again every run
+     * (#817, D349). A text refused before isn't tried again, so its `failed`
+     * goes.
+     */
+    async noteWhatsApp(status) {
+      await db.execute(sql`
+        update booking_line set ${col} = (case when ${col}->>'sms' = 'failed' then ${col} - 'sms' else coalesce(${col}, '{}'::jsonb) end) || jsonb_build_object('whatsapp', ${status}::text)
+        where ${still}`)
     }
   }
 }
@@ -202,7 +214,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         better: w.better?.time ?? null,
         askable,
         link: bookingLink,
-        appName: s.appName || 'Senchi Experiences'
+        brand: s.brand
       })
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
@@ -211,11 +223,11 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
         booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
         payer: { isOrganiser: true, email: null, phone: null },
-        ledger: lineLedger(r.line_id),
+        ledger: lineLedger(r.line_id, { date: r.on_date, time: r.start_time }),
         content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
+          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}-${r.on_date}-${r.start_time}` },
           sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
-          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
+          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
         }
       }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
       told = `; ${summary}`
@@ -304,14 +316,14 @@ export async function notifyPartnerMoves(): Promise<string[]> {
       }
       continue
     }
-    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
+    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, brand: s.brand, surprise: !!r.surprise })
     const result: Record<string, string> = {}
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
       .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
     if (!emails.length) result.email = 'no_address'
     else if (s.missing.length) result.email = 'not_configured'
     else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
@@ -405,7 +417,7 @@ export async function partnerMoves(partnerId: string) {
 /** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses), audited as `partner.move_told` with no address */
 async function tellStaffOfMove(r: { id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_name: string, partner_slug: string, asked: string, host_id: string, host_slug: string, surprise: boolean }, s: ReturnType<typeof receiptSettings>): Promise<string> {
   const db = getAdminDB()
-  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
+  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: !!r.surprise })
   // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
   const staff = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
     .where(and(eq(member.organizationId, r.host_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
@@ -414,7 +426,7 @@ async function tellStaffOfMove(r: { id: string, label: string, on_date: string, 
   if (!emails.length) email = 'no_address'
   else if (s.missing.length) email = 'not_configured'
   else {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
       .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
     email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
   }
@@ -425,7 +437,8 @@ async function tellStaffOfMove(r: { id: string, label: string, on_date: string, 
 /**
  * Every minute: the guest is told once, by text and email, when the move they
  * asked for is answered (#536, D229), each channel claimed on
- * `move_answer_told`; only a channel that failed is tried again (one that
+ * `move_answer_told`, where WhatsApp is noted once it has it (#817, D349);
+ * only a channel that failed is tried again (one that
  * can't be sent, such as SMS outside Ghana, isn't, every minute). Answers
  * from the last two days, before the stop's day has passed, on a booking
  * still going ahead; one log line per stop, no contacts.
@@ -452,7 +465,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
       to: r.move_to,
       answer: r.move_answer,
       link: bookingLink,
-      appName: s.appName || 'Senchi Experiences'
+      brand: s.brand
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
     const { summary } = await notifyGuest({
@@ -460,11 +473,11 @@ export async function tellMoveAnswers(): Promise<string[]> {
       subject: `${r.id}:${r.asked}`,
       booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
       payer: { isOrganiser: true, email: null, phone: null },
-      ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
+      ledger: lineLedger(r.id, { date: r.on_date, time: r.start_time }, 'move_answer_told', ['failed']),
       content: {
-        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
+        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
         sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },
-        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
+        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
       }
     }).catch((err: Error) => ({ summary: `answer message failed: ${String(err.message).slice(0, 60)}` }))
     out.push(`${r.code} ${r.product_slug}: ${r.move_answer}; ${summary}`)

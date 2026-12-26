@@ -83,6 +83,26 @@ const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${enc
 const lineOf = async b => (await db.query(`SELECT l.* FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b.code])).rows[0]
 const P = `/api/partner/${PSLUG}`
 
+// The minute's jobs, asked for while waiting instead of waiting for the clock: six waits of a minute took the admin group past its limit (D68)
+const minutes = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+minutes.on('error', () => {})
+await minutes.start()
+const nextMinute = async () => {
+  await minutes.send('bookings.partner-timeouts', {})
+  await sleep(3000)
+}
+/** One whole run of the job, over */
+async function minuteOver() {
+  const id = await minutes.send('bookings.partner-timeouts', {})
+  for (let i = 0; i < 90; i++) {
+    const state = (await db.query(`SELECT state FROM pgboss.job WHERE id = $1`, [id])).rows[0]?.state
+    if (state === 'completed') return
+    if (['failed', 'cancelled'].includes(state)) break
+    await sleep(1000)
+  }
+  throw new Error('the minute job did not run to its end')
+}
+
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
   if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
@@ -138,11 +158,11 @@ try {
   r = await staff.member('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
   check(r.status === 403, `a member's yes → 403 (got ${r.status})`)
 
-  console.log('== the minute job tells the partner once (up to 75 s)')
+  console.log('== the minute job tells the partner once')
   let told = null
   for (let i = 0; i < 25 && !told; i++) {
     told = (await lineOf(b1)).partner_notified_at
-    if (!told) await sleep(3000)
+    if (!told) await nextMinute()
   }
   const audits = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.ask_told' AND target_id = $1`, [b1.code])).rows
   check(!!told && audits.length === 1, `told once (notified ${told ? 'yes' : 'no'}, ${audits.length} audit row)`)
@@ -233,7 +253,7 @@ try {
   r = await owner('POST', `${P}/lines/${l4.id}/answer`, { answer: 'accept' })
   check(r.status === 409 && (await view(b4)).status !== 'confirmed', `a yes after the deadline → 409, not confirmed (got ${r.status}: ${r.json?.statusMessage})`)
 
-  console.log('== the same stop on two days: each answered and timed out on its own (#506, up to 75 s)')
+  console.log('== the same stop on two days: each answered and timed out on its own (#506)')
   const b5 = await book(2)
   await payNow(b5)
   const l5 = await lineOf(b5)
@@ -244,7 +264,7 @@ try {
   check(r.status === 200 && r.json?.result === 'line accepted' && (await view(b5)).status === 'awaiting_partner', `day 1's yes leaves day 2 waiting (${r.json?.result})`)
   await db.query(`UPDATE booking_line SET partner_due_at = now() - interval '1 minute' WHERE id = $1`, [twin])
   let v5 = await view(b5)
-  for (let i = 0; i < 25 && v5.status !== 'cancelled'; i++) { await sleep(3000); v5 = await view(b5) }
+  for (let i = 0; i < 25 && v5.status !== 'cancelled'; i++) { await nextMinute(); v5 = await view(b5) }
   check(v5.status === 'cancelled' && v5.cancelReason === 'partner_timeout', `day 2 times out on its own: cancelled, partner_timeout (got ${v5.status} ${v5.cancelReason})`)
 
   console.log('== Trips and Your money')
@@ -316,7 +336,7 @@ try {
   r = await owner('GET', `${P}/statement?host=${host}&month=${week.slice(0, 7)}&format=csv`)
   check(r.status === 200 && !r.text.includes(b2.code), 'its partner statement is unchanged: no affiliate earnings in it')
 
-  console.log('== weather: a warning, a move asked, the partner\'s yes and no (#135, D181; up to 75 s)')
+  console.log('== weather: a warning, a move asked, the partner\'s yes and no (#135, D181)')
   if (!process.env.NUXT_WEATHER_API_BASE?.startsWith('http://localhost:')) {
     failures.push('NUXT_WEATHER_API_BASE must be a stand-in on localhost (here and on the server)')
   }
@@ -386,7 +406,7 @@ try {
       let told = null
       for (let i = 0; i < 25 && !told; i++) {
         told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0]
-        if (!told) await sleep(3000)
+        if (!told) await nextMinute()
       }
       const tellings = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0].n
       check(!!told && tellings === 1 && !/@|\+233|0205550101/.test(told.details), `the partner told once by the minute job (${tellings}), no address in the audit (${told?.details})`)
@@ -412,7 +432,7 @@ try {
       r = await wx({ keep: true })
       check(r.status === 200 && (await view(bw.json)).lines[0].weatherKept === true, 'the guest keeps the time')
 
-      console.log('== weather: a partner with no login, answered by staff (#536, D229; up to 75 s)')
+      console.log('== weather: a partner with no login, answered by staff (#536, D229)')
       // No owner or admin who can sign in: the partner's own two step down to members while this runs
       const demoted = (await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') RETURNING user_id, role`, [partnerId])).rows
       try {
@@ -436,7 +456,7 @@ try {
         let staffTold = null
         for (let i = 0; i < 25 && !staffTold; i++) {
           staffTold = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bn.json.code])).rows[0]
-          if (!staffTold) await sleep(3000)
+          if (!staffTold) await nextMinute()
         }
         const sd = JSON.parse(staffTold?.details ?? '{}')
         check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101|0240000012|024 000 0012/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
@@ -465,14 +485,14 @@ try {
         let toldGuest = null
         for (let i = 0; i < 25 && !toldGuest?.move_answer_told?.sms; i++) {
           toldGuest = (await db.query(`SELECT move_answer_told FROM booking_line WHERE id = $1`, [nl.id])).rows[0]
-          if (!toldGuest?.move_answer_told?.sms) await sleep(3000)
+          if (!toldGuest?.move_answer_told?.sms) await nextMinute()
         }
         const ga = (await db.query(`SELECT count(*)::int AS n, bool_or(details ~ '@|[+]233|0240000012') AS leak FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0]
         // The guest gave a phone only, so the answer goes by SMS (held: not on the allowlist), once
         check(toldGuest?.move_answer_told?.sms === 'held' && !toldGuest.move_answer_told.email && ga.n === 1 && !ga.leak, `the guest told the answer once, by SMS, held by the outbox (${JSON.stringify(toldGuest?.move_answer_told)}, ${ga.n} audit row)`)
         // A channel that can't be sent (an SMS outside Ghana is not_configured) isn't tried again every minute; only a failed one is
         await db.query(`UPDATE booking_line SET move_answer_told = '{"sms":"not_configured"}' WHERE id = $1`, [nl.id])
-        await sleep(65_000)
+        await minuteOver()
         const again = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0].n
         check(again === 1, `not_configured is not tried again by the next minute's run (${again} audit rows)`)
       }
@@ -501,6 +521,7 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  await minutes.stop({ graceful: false }).catch(() => {})
   const ids = [...codes]
   await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = ANY($1)`, [[affId, otherAffId].filter(Boolean)]).catch(e => console.error(e))
   if (affPayoutId) await db.query(`DELETE FROM payout WHERE id = $1`, [affPayoutId]).catch(e => console.error(e))

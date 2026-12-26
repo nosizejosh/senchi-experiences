@@ -43,7 +43,7 @@ If you want the lake in the name, take **Volta Days**: short and warm, but a wea
 ## After you choose
 
 1. A pull request adds a decision to `decisions.md` naming the brand and domain (replacing the working name in D1) and updates the PRD's first row.
-2. In Railway, set `NUXT_PUBLIC_APP_NAME` to the brand. Tab titles and the sign-in page use it already (#77); no code change.
+2. In Railway, set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT` (D355; `docs/code/42-production.md`). No code change.
 3. Point the domain at Cloudflare, then at Railway. That is its own issue in slice 4 (launch).
 4. Logo and wordmark: a `later` issue, so the build is not blocked.
 

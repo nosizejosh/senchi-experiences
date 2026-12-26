@@ -4,6 +4,8 @@ import { changeParts, sharesAfterChange, splitPaidInFull, withChanges, type Spli
 import { receiptMessage, receiptSms } from '../../../layers/booking/shared/utils/receipt'
 import { changeGuestMessage, changePartMessage, whoPaysWords, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const payer = (number: number, sharePesewas: number | null, status = 'due'): SplitPayer => ({ id: `p${number}`, number, status, sharePesewas })
 const pay = (id: string, payerId: string, amountPesewas: number, o: Partial<SplitPayment> = {}): SplitPayment => ({ id, payerId, amountPesewas, status: 'success', ...o })
 const sum = (l: number[]) => l.reduce((n, x) => n + x, 0)
@@ -78,13 +80,13 @@ describe('the shares after it', () => {
 
 describe('what people read', () => {
   it('the receipt for a part says it waits for the others, not that the booking is paid', () => {
-    const r = { kind: 'payment' as const, appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://x.test/b', code: 'SNCH-ABC234', tripDate: '2027-03-20', amountPesewas: 10_000, reference: 'SNCH-ABC234-P2-2', at: '2027-03-12', channel: 'mobile_money', paidPesewas: 78_900, refundedPesewas: 0, totalPesewas: 78_900, waitingPart: true }
+    const r = { kind: 'payment' as const, brand: BRAND, sellerName: '82Brands', link: 'https://x.test/b', code: 'SNCH-ABC234', tripDate: '2027-03-20', amountPesewas: 10_000, reference: 'SNCH-ABC234-P2-2', at: '2027-03-12', channel: 'mobile_money', paidPesewas: 78_900, refundedPesewas: 0, totalPesewas: 78_900, waitingPart: true }
     expect(receiptMessage(r).text).toContain('your part of a weather change')
     expect(receiptMessage(r).text).not.toContain('Paid so far')
     expect(receiptSms(r)).toContain('goes back in full')
   })
   const change: ChangeSummary = { kind: 'swap', label: 'Island cruise', fromDate: '2027-03-14', fromTime: '14:00', toDate: '2027-03-14', toTime: '14:00', extraNight: false, swapLabel: 'Cooking class' }
-  const base = { change, suppliers: ['Senchi Retreat'], payPesewas: 30_000, backPesewas: 0, holdUntil: new Date('2027-03-13T12:00:00Z'), link: 'https://x.test/b', appName: 'Senchi Experiences' }
+  const base = { change, suppliers: ['Senchi Retreat'], payPesewas: 30_000, backPesewas: 0, holdUntil: new Date('2027-03-13T12:00:00Z'), link: 'https://x.test/b', brand: BRAND }
   it('on the choices', () => {
     expect(whoPaysWords({ differencePesewas: 30_000 }, null)).toBe(' · you pay it once they say yes')
     expect(whoPaysWords({ differencePesewas: 30_000 }, 'organiser')).toBe(' · you pay it once they say yes')
@@ -100,7 +102,7 @@ describe('what people read', () => {
     expect(changeGuestMessage({ kind: 'ended', ...base, endedReason: 'unpaid' }).text).toContain('Nothing was charged')
   })
   it('everyone else: theirs, by when, and where', () => {
-    const m = changePartMessage({ change, firstName: 'Kofi', payPesewas: 10_000, holdUntil: base.holdUntil, link: 'https://x.test/g/abc', appName: 'Senchi Experiences' })
+    const m = changePartMessage({ change, firstName: 'Kofi', payPesewas: 10_000, holdUntil: base.holdUntil, link: 'https://x.test/g/abc', brand: BRAND })
     expect(m.text).toContain('yours is GH₵100, by Sat 13 Mar, 12:00')
     expect(m.sms).toContain('Your part is GH₵100 by Sat 13 Mar, 12:00, or nothing changes. https://x.test/g/abc')
   })

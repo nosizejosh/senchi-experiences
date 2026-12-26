@@ -25,9 +25,12 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |
 | `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
-| `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
+| `NUXT_PUBLIC_BRAND_NAME` | required | The platform's name (D355): browser tabs ("Payments · 82Brands · Show Up And Go"), the header, sign-in, emails, receipts and search engines. Until it is set, pages show Show Up And Go, and receipts and booking messages wait. |
+| `NUXT_PUBLIC_BRAND_SHORT` | not set | The short form where there is little room: texts, the two-step sign-in page and the home-screen icon (`ShowUpGo`). Not set: the full name everywhere. The icon's label is never over 12 characters; a longer one becomes the first words of the name that fit. |
+| `NUXT_PUBLIC_BRAND_TAGLINE` | not set | The line beside the name in the header, the app's description and email footers. Not set: nothing is shown. |
+| `NUXT_PUBLIC_BRAND_URL`, `NUXT_PUBLIC_BRAND_CAMPAIGN_URL` | not set | The brand's own address, told to search engines, and the campaign address (a redirect; never on receipts, quotes or funeral material). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
-| `NUXT_WEATHER_USER_AGENT` | not set | Weather-aware plans (#135, D181): forecasts from MET Norway for outdoor stops, warnings to guests and moves. Off until set. Set it to the site's name and a contact, like `SenchiExperiences/1.0 (bookings@yourdomain)`, only after a person has read and accepted MET Norway's terms (https://docs.api.met.no/doc/TermsOfService). |
+| `NUXT_WEATHER_USER_AGENT` | not set | Weather-aware plans (#135, D181): forecasts from MET Norway for outdoor stops, warnings to guests and moves. Off until set. Set it to the site's name and a contact, like `ShowUpAndGo/1.0 (bookings@yourdomain)`, only after a person has read and accepted MET Norway's terms (https://docs.api.met.no/doc/TermsOfService). |
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | not set | The AI concierge in the planner (#61, D250): on only with both, `true` and the model provider's key. Leave off until the model test has passed for the model (docs/concierge/model-test.md), the Data Protection Commission registration lists the provider, and the lawyer has answered on consent (D239). Its cap and rates are in System → Concierge ([32 The concierge](32-concierge.md)). |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic`, `claude-haiku-5-5` | Which company and model the concierge uses: `anthropic`, `openai` or `gemini`, and that company's model name. Set them to the model test's winner. The privacy notice names the provider in use by itself; change the rates in System → Concierge with them. |
 | `NUXT_GROUP_JOIN_CODE` | `true` | Shared trip plans (D161): `true` texts a 6-digit code to a Ghana mobile before someone starts or joins a group plan, so nobody votes as someone else. `false`: a first name and number are enough (use on staging while texts are held, or if SMS costs too much). |
@@ -57,6 +60,10 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | --- | --- | --- |
 | Places held while the guest pays | 15 minutes | 10 to 30 minutes (never longer than a checkout link is reused) |
 | Bookings waiting to be paid per phone or email, on one stop | 3 | 1 to 10 |
+| The first day people can book from | today (0 days) | 0 to 14 days; a product's own notice hours still hide the departures a partner can't make (#858) |
+| The nights a weekend is | Friday and Saturday | what This weekend and Next weekend offer on the Stays door; a stay's own page goes by its own weekend nights, set with its rates (#827) |
+| The nights a midweek escape is | Tuesday and Wednesday | never a weekend night (#827) |
+| Weekends "Cheapest weekend" compares | 6 | 2 to 12; it shows only when they don't all cost the same (#827) |
 | How far ahead people can book | 548 days (18 months) | 30 to 730 days |
 | How far ahead departures are made | 120 days | 30 to 730 days |
 | How far ahead an experience page lists closed dates and changes | 90 days | 14 to 365 days |

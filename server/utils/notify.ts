@@ -11,7 +11,7 @@ import { whatsappOn, type WhatsAppTemplate } from './whatsapp'
  * The channels, in order:
  * 1. **WhatsApp** to the phone, an approved template (#43, D299). Skipped
  *    while `NUXT_WHATSAPP_*` is off, for a kind with no template, and for a
- *    number that replied STOP. Its ledger is `message_log`, not the caller's.
+ *    number that replied STOP. Its ledger is `message_log`; the caller's may note that it went (`noteWhatsApp()`).
  * 2. **SMS** to the phone when WhatsApp was skipped or refused (D102). When
  *    Meta says only later that it wasn't delivered, the webhook's job sends
  *    the same text (`coverBySms()`).
@@ -56,6 +56,15 @@ export interface Ledger {
   claim (channel: Exclude<Channel, 'whatsapp'>): Promise<{ claimed: true } | { claimed: false, status: string }>
   /** Records the outcome on a claimed channel; `unclear` is stored as sent with its reason */
   mark (channel: Exclude<Channel, 'whatsapp'>, status: 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed', extra?: { providerId?: string | null, error?: string | null, sentAt?: Date | null }): Promise<void>
+  /**
+   * WhatsApp has the message (or the outbox kept it back), so nothing is left
+   * to do on the phone (#817, D349). For a caller whose job finds its work by
+   * what its own ledger is missing: WhatsApp's row is in `message_log`, which
+   * that job doesn't read. It takes the place of a text refused earlier, which
+   * isn't tried again. Noted last, once the other channels have had their turn,
+   * so a crash in between never hides an email still to send.
+   */
+  noteWhatsApp? (status: 'sent' | 'held'): Promise<void>
 }
 
 /** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
@@ -218,6 +227,8 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
     if (outcomes.whatsapp === 'failed') await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
   }
   if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
+  // Not while another job is sending it: that one may have crashed, so a phone with nothing else to go by is looked at again
+  if (reached(outcomes.whatsapp) && outcomes.whatsapp !== 'sending') await m.ledger.noteWhatsApp?.(outcomes.whatsapp === 'held' ? 'held' : 'sent')
 
   const summary = `${m.kind}${m.booking.code ? ` for ${m.booking.code}` : ''}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
   // A refusal on WhatsApp is only worth another try when Meta said to wait and no text covered it

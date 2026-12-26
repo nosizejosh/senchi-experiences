@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { AI_CRAWLERS, breadcrumbLd, experienceLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
 
-const site: GeoSite = { origin: 'https://example.test/', appName: 'Senchi Experiences', bookingOpen: false, bookingOpensText: 'February 2027' }
+const site: GeoSite = { origin: 'https://example.test/', appName: 'Show Up And Go', bookingOpen: false, bookingOpensText: 'February 2027' }
 
 const records: GeoRecords = {
   themes: [
@@ -53,7 +53,7 @@ describe('robots.txt', () => {
 describe('llms.txt', () => {
   const t = llmsTxt(site, records)
   it('starts with the name and an answer-first summary', () => {
-    expect(t.startsWith('# Senchi Experiences\n\n> ')).toBe(true)
+    expect(t.startsWith('# Show Up And Go\n\n> ')).toBe(true)
     expect(t).toContain('Online booking opens in February 2027')
   })
   it('links each record and gives the price with its basis', () => {

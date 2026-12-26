@@ -1,6 +1,6 @@
 # 25 Design system in code: tokens, modes and Nuxt UI
 
-The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) is where colours, type, spacing, radius, the voice and the components are designed. This page is how the code uses it (#139).
+The platform's design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) is where colours, type, spacing, radius, the voice and the components are designed. This page is how the code uses it (#139).
 
 ## Where the values live
 
@@ -14,6 +14,23 @@ The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6
 | `app/assets/css/theme-tokens.css` | The Tailwind theme both sheets share: utilities such as `bg-ds-primary`, `text-ds-ink-muted`, `rounded-ds-l`, `shadow-ds-float`, the theme-skin utilities and the back office's font. |
 | `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
 | `layers/themes/shared/utils/themeSkin.ts` | `DEFAULT_THEME_TOKENS` is the guest mode (surface, surface-muted, ink, primary, on-primary, Plus Jakarta Sans, radius-m). The test keeps it equal to the tokens. |
+
+## The logo (#870, D355)
+
+People seen from above in a ring with one gap, and you arriving in it as the exclamation mark.
+
+| File | What |
+| --- | --- |
+| `layers/themes/shared/utils/brandMark.ts` | The one drawing: `full` (five people, 40 px and up), `small` (four, heavier: the header and the favicon) and `calm` (six people, no exclamation, one colour) |
+| `layers/themes/app/components/SiteWordmark.vue` | The header's wordmark: the mark, the name from `useSiteBrand()` as real text on two lines, and the exclamation. The exclamation isn't part of the name, so assistive tech doesn't hear it. Quiet occasions (`data-motion="still"`) show the calm mark |
+| `layers/themes/design/logo/` | SVG files for print, social pages and partners: marks, the wordmark and the short form in outlines, each on white, on colour (`-on-colour`: white and sun) and calm |
+| `scripts/brand-icons.mjs` | Draws the marks, `public/icons/` and `public/favicon.ico` from `brandMark.ts` and the tokens. `tests/unit/themes/brand-mark.test.ts` fails when a file is out of date |
+
+- **Colours:** people in `lagoon-deep`, the exclamation in guest `primary`, words in `ink`. On lagoon or a photo: people and words white, the exclamation `sun`. No other colours.
+- **Room:** keep one person's width clear around it. Don't draw the mark under 16 px, or the wordmark under 15 px type.
+- **Calm version** for anything about a death, and for receipts, quotes and invoices.
+- **In words, the name has no exclamation:** Show Up And Go.
+- **A rename:** the header follows the settings by itself. The files named `wordmark*` and `short*` are the name in outlines, so they are drawn again by a designer; a new mark is new numbers in `brandMark.ts`.
 
 ## Modes
 
@@ -43,6 +60,13 @@ An organisation that is both host and partner is shown in back office mode.
 - The guide speaks as "I" (the design system's Voice section).
 - Nothing smaller than the label style, 13 px; sentences at 16 px (#190). In guest mode `main.css` sets Tailwind's `--text-xs` to 13 px, so `text-xs` is safe there; the back office keeps 12 px for dense tables. Write scoped CSS sizes as `0.8125rem` or more.
 - Hosts don't re-brand guest pages until the paid host brand add-on is built (D38, #142).
+
+## Before showing Josh a mark or a picture
+
+No check can judge a drawing, so do these two things first (#870):
+
+- Give the picture alone, with no name or brief, to a fresh reader (a subagent) and ask what it is. If the answer isn't what it is meant to be, draw it again. A ring of seven people read as petals.
+- Show options that differ in idea, not only in style, and say which one you would pick and what is weak about it.
 
 ## Changing a token
 

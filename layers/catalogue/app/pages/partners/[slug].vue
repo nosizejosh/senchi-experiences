@@ -19,7 +19,7 @@ interface PartnerPage {
 
 
 const route = useRoute()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const preview = computed(() => route.query.preview === '1')
 const { data: p, error } = await useFetch<PartnerPage>(() => `/api/partners/${route.params.slug}`, { query: computed(() => (preview.value ? { preview: '1' } : {})) })
 if (error.value || !p.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
