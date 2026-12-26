@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, pickSwaps, statusAfterChange, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, supplierKey, swapTakes, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -284,5 +284,46 @@ describe('what an email came to (#839, D361)', () => {
     // https://resend.com/docs/dashboard/emails/idempotency-keys: another try is running, or the key already went with another payload
     expect(emailOutcome({ data: null, error: { name: 'concurrent_idempotent_requests' } })).toBe('failed')
     expect(emailOutcome({ data: null, error: { name: 'invalid_idempotent_request' } })).toBe('repeat')
+  })
+})
+
+describe('how many a swap is for (#900, D412)', () => {
+  const brand = { name: 'S', short: 'S', tagline: '' }
+  it('says people, or a group or car with the people in it, or a minimum with who comes', () => {
+    expect(swapTakes({ unitLabel: '4 people', units: 4, priceBasis: 'per_person' }, 4)).toBe('4 people')
+    expect(swapTakes({ unitLabel: '6 people', units: 6, priceBasis: 'per_person' }, 4)).toBe('6 people (4 coming)')
+    expect(swapTakes({ unitLabel: '1 group', units: 1, priceBasis: 'group' }, 8)).toBe('1 group (8 people)')
+    expect(swapTakes({ unitLabel: '1 car', units: 1, priceBasis: 'car' }, 1)).toBe('1 car (1 person)')
+    expect(swapTakes({ unitLabel: null, units: null, priceBasis: 'group' }, 3)).toBe('3 people')
+  })
+  it('is in the ask by email, text and WhatsApp, and on Home; the guest\'s words stay as they were', () => {
+    const ask = changeAskNotice({ role: 'swap', change: { ...swap, swapFor: '4 people' }, code: 'C', link: 'L', brand })
+    expect(ask.what).toBe('Chef\'s cooking class for 4 people on Sun 14 Mar 14:00, instead of Island cruise')
+    expect(ask.text).toContain('the guest asks for Chef\'s cooking class for 4 people on Sun 14 Mar 14:00')
+    expect(ask.sms).toContain('Chef\'s cooking class for 4 people, Sun 14 Mar 14:00? C.')
+    expect(changeWords({ ...swap, swapFor: '1 group (4 people)' })).toBe('Island cruise swapped for Chef\'s cooking class for 1 group (4 people), Sun 14 Mar 14:00')
+    expect(changeWords(swap)).toBe('Island cruise swapped for Chef\'s cooking class, Sun 14 Mar 14:00')
+  })
+})
+
+describe('one more night at several stays (#914, D413)', () => {
+  const brand = { name: 'S', short: 'S', tagline: '' }
+  const flats = ['F2, a flat for two', 'The cabin']
+  it('names them, for the guest and staff, and each supplier only its own', () => {
+    expect(changeWords({ ...next, nightsAt: flats })).toBe('Island cruise moved to Mon 15 Mar 14:00, with one more night at F2, a flat for two and The cabin')
+    const ask = changeAskNotice({ role: 'stay', change: { ...next, nightsAt: ['The cabin'], nightCount: { from: '1 room', to: '2 rooms' } }, code: 'C', link: 'L', brand })
+    expect(ask.what).toBe('one more night at The cabin for the booking, the night of Sun 14 Mar, now 2 rooms (1 room booked)')
+    expect(ask.sms).toContain('One more night at The cabin, now 2 rooms (1 room booked)? C.')
+  })
+  it('a new number says whose it is once there are several', () => {
+    const count = { from: '1 room', to: '2 rooms' }
+    expect(nightCountOf([{ label: 'The cabin', count }])).toEqual(count)
+    expect(nightCountOf([{ label: 'F2', count: null }, { label: 'The cabin', count: null }])).toBeNull()
+    expect(nightCountOf([{ label: 'F2', count: null }, { label: 'The cabin', count }])).toEqual({ from: '1 room at The cabin', to: '2 rooms at The cabin' })
+    expect(nightCountOf([{ label: 'F2', count }, { label: 'The cabin', count }])?.to).toBe('2 rooms at F2 and 2 rooms at The cabin')
+  })
+  it('each supplier has a key of its own; the first of a role keeps the key it always had', () => {
+    const s = [{ organizationId: 'dodi', role: 'stop' }, { organizationId: 'senchi', role: 'stay' }, { organizationId: 'lodge', role: 'stay' }]
+    expect(s.map(x => supplierKey(s, x))).toEqual(['stop', 'stay', 'stay:lodge'])
   })
 })

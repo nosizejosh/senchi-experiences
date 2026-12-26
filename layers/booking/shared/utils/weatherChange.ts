@@ -231,6 +231,10 @@ export interface ChangeSummary {
   count?: Count | null
   /** …or the stay, for its one more night */
   nightCount?: Count | null
+  /** The stays that get one more night, by name, when the group is in several (#914, D413); none for one stay */
+  nightsAt?: string[] | null
+  /** What a swap takes, in words (`swapTakes()`): for whoever runs it and staff; the guest isn't told their own number (#900, D412) */
+  swapFor?: string | null
 }
 
 /** What was booked and what it takes now, in words: "1 car", "2 cars" */
@@ -240,13 +244,40 @@ export interface Count { from: string, to: string }
 export const nowTakes = (count: Count) => `now ${count.to} (${count.from} booked)`
 const countWords = (c: ChangeSummary) => c.kind === 'next_day' && c.count ? `, ${nowTakes(c.count)}` : ''
 const nightWords = (c: Pick<ChangeSummary, 'nightCount'>) => c.nightCount ? `, ${nowTakes(c.nightCount)}` : ''
-/** ", with one more night", and its rooms when the stay now takes another number */
-export const oneMoreNight = (c: Pick<ChangeSummary, 'extraNight' | 'nightCount'>) => c.extraNight ? `, with one more night${nightWords(c)}` : ''
+const atStays = (c: Pick<ChangeSummary, 'nightsAt'>) => c.nightsAt?.length ? ` at ${names(c.nightsAt)}` : ''
+/** ", with one more night", at which stays when there are several, and the rooms when one now takes another number */
+export const oneMoreNight = (c: Pick<ChangeSummary, 'extraNight' | 'nightCount' | 'nightsAt'>) => c.extraNight ? `, with one more night${atStays(c)}${nightWords(c)}` : ''
+
+/** One more night's new numbers in words: a stay's own, or, for a group in several, each that changed by name (#914, D413) */
+export function nightCountOf(stays: Array<{ label: string, count: Count | null }>): Count | null {
+  const moved = stays.filter((s): s is { label: string, count: Count } => !!s.count)
+  if (!moved.length || stays.length === 1) return moved[0]?.count ?? null
+  const say = (k: keyof Count) => names(moved.map(s => `${s.count[k]} at ${s.label}`))
+  return { from: say('from'), to: say('to') }
+}
+
+/**
+ * How many a swap is for, as its supplier is asked (#900, D412): "4 people";
+ * "1 group (4 people)", since a group or a car alone doesn't say how many
+ * come; "6 people (4 coming)" where its price has a minimum.
+ */
+export function swapTakes(p: { unitLabel: string | null, units: number | null, priceBasis: string }, people: number): string {
+  const come = `${people} ${people === 1 ? 'person' : 'people'}`
+  if (!p.unitLabel) return come
+  if (p.priceBasis === 'per_person') return p.units == null || p.units === people ? p.unitLabel : `${p.unitLabel} (${people} coming)`
+  return `${p.unitLabel} (${come})`
+}
+const swapFor = (c: Pick<ChangeSummary, 'swapFor'>) => c.swapFor ? ` for ${c.swapFor}` : ''
+
+/** Each supplier's own key in a change's record and its messages (#914): its role, as always, and its organisation too when another before it has the same role (two stays) */
+export function supplierKey(suppliers: Array<{ organizationId: string, role: string }>, s: { organizationId: string, role: string }): string {
+  return suppliers.find(x => x.role === s.role)?.organizationId === s.organizationId ? s.role : `${s.role}:${s.organizationId}`
+}
 
 /** What the change does, in one line: "Island cruise to Mon 15 Mar 14:00, with one more night" or "Island cruise swapped for Cooking class, Sun 14 Mar 14:00" */
 export function changeWords(c: ChangeSummary): string {
   return c.kind === 'swap'
-    ? `${c.label} swapped for ${c.swapLabel}, ${whenWords(c.toDate, c.toTime)}`
+    ? `${c.label} swapped for ${c.swapLabel}${swapFor(c)}, ${whenWords(c.toDate, c.toTime)}`
     : `${c.label} moved to ${whenWords(c.toDate, c.toTime)}${countWords(c)}${oneMoreNight(c)}`
 }
 
@@ -259,13 +290,13 @@ export function changeWords(c: ChangeSummary): string {
 export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, brand: BrandNames, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string, /** The same in a few words, for a text */ short: string, what: string } {
   const c = a.change
   const what = a.role === 'stay'
-    ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}${nightWords(c)}`
+    ? `one more night${atStays(c)} for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}${nightWords(c)}`
     : a.role === 'swap'
-      ? `${c.swapLabel} on ${whenWords(c.toDate, c.toTime)}, instead of ${c.label}`
+      ? `${c.swapLabel}${swapFor(c)} on ${whenWords(c.toDate, c.toTime)}, instead of ${c.label}`
       : `${c.label} on ${whenWords(c.toDate, c.toTime)} instead of ${whenWords(c.fromDate, c.fromTime)}${countWords(c)}`
   const subject = `${a.surprise ? 'Surprise · ' : ''}Weather change: ${a.role === 'stay' ? 'one more night' : a.role === 'swap' ? `${c.swapLabel} instead` : `move ${c.label} to the next day`}? (${a.code})`
   const staff = a.staffFor !== undefined
-  const short = a.role === 'stay' ? `One more night${nightWords(c)}` : a.role === 'swap' ? `${c.swapLabel} ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}${countWords(c)}`
+  const short = a.role === 'stay' ? `One more night${atStays(c)}${nightWords(c)}` : a.role === 'swap' ? `${c.swapLabel}${swapFor(c)}, ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}${countWords(c)}`
   return {
     what,
     short,
@@ -392,13 +423,13 @@ export function changePartMessage(a: { change: ChangeSummary, firstName: string 
 }
 
 /** A weather change as the guest's booking page gets it: no partner ids or rates */
-export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, count?: Count | null, nightCount?: Count | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D288) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
+export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, count?: Count | null, nightCount?: Count | null, nightsAt?: string[] | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, /** A booking paid in shares (#642, D288) */ shared?: boolean, group?: { yourPesewas: number, youPaid: boolean, restPesewas: number, paid: number, of: number } | null, suppliers: Array<{ name: string, role: string, answer: string | null }> }
 /** The priced choices for one stop, as the booking page gets them */
 export interface GuestOffers {
   why: string | null
   /** A booking paid in shares (#642, D288): who pays what is more; null for any other */
   shares?: 'organiser' | 'everyone' | null
-  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[] } | null
+  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, /** More than one stay gets the night (#914) */ severalStays?: boolean, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** The stop, or one more night, now takes another number than was booked (#828, D359) */ count?: Count | null, nightCount?: Count | null, suppliers: string[] } | null
   nextDayWhy: string | null
   swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
 }
