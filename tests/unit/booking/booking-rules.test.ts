@@ -80,7 +80,7 @@ describe('same-day bookings close at an hour (#863, D374)', () => {
   })
   it('says why, and what the first day is', () => {
     expect(tooSoonWords(six, at('19:00:00'))).toBe('Bookings for today closed at 18:00. The first day now is tomorrow.')
-    expect(earliestWords(six, at('19:00:00'))).toBe('tomorrow')
+    expect(earliestWords(six, at('19:00:00'))).toBe('tomorrow: same-day bookings closed at 18:00')
     expect(tooSoonWords({ ...D, earliestDays: 1 }, at('19:00:00'))).toBe('Bookings start from tomorrow.')
   })
   it('words that are kept say the rule, not the hour they were made', () => {

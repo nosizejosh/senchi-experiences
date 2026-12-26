@@ -104,8 +104,10 @@ export function endsOn(plan: GroupPlanBody): string {
  * group never holds a plan the planner couldn't (unknown occasion, past
  * date, more than 12 stops, a stop twice, an unpublished stop added).
  * Labels are kept as the planner sent them, cut to 80 characters.
+ * `day` is the day the group's plan has already: keeping it isn't a new
+ * booking, so the first day people can book from doesn't apply (#916, D374).
  */
-export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
+export async function checkPlan(input: unknown, day?: string): Promise<GroupPlanBody> {
   const p = (input ?? {}) as Partial<GroupPlanBody>
   const stops = Array.isArray(p.stops) ? p.stops.slice(0, 12) : []
   const request = {
@@ -117,7 +119,7 @@ export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
   }
   const parsed = planRequest.safeParse(request)
   if (!parsed.success || !stops.length) throw createError({ statusCode: 400, statusMessage: 'Give the plan\'s occasion, date, group size and 1 to 12 different stops.' })
-  await planDay(parsed.data)
+  await planDay(parsed.data, { exists: parsed.data.date === day })
   return {
     theme: parsed.data.theme,
     ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim().slice(0, 60) } : {}),

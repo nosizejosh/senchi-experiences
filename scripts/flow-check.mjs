@@ -323,7 +323,8 @@ try {
     }
     const [today, tomorrow] = [days(0), days(1)]
     const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
-    const some = Array.isArray(await (await fetch(`${base}/api/experiences`)).json()) ? (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night') : null
+    const some = (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night')
+    expect(!!some, 'a published stay to open past midnight (#950 is only proven there)')
     for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
       const p = await open(path)
       const line = p.locator('[data-when-who]')
@@ -335,7 +336,8 @@ try {
       await line.click()
       await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
       if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
-      expect(await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
+      await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).waitFor({ timeout: 8000 }).catch(() => {})
+      expect(await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).count() === 1 && await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
       await p.close()
     }
     // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
@@ -919,6 +921,32 @@ async function offerCode() {
       const pay = (await p.locator('#panel-pay').textContent()).replace(/\s+/g, ' ')
       const lines = `Your trip${cedis(off.pricedTotalPesewas)}Code FLOWCHECK−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
       expect(pay.includes(lines), `booking page: the day, the code and the total add up: ${lines}`)
+    }
+
+    // Midnight passes under the open Book sheet (#863): the sheet keeps its day, so trying again sends the same booking; the plan moves on as it closes
+    {
+      const late = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' })
+      await late.addCookies(cookies)
+      await late.route(/images\.unsplash\.com/, r => r.abort())
+      const q = await late.newPage()
+      q.on('pageerror', e => pageErrors.push(String(e.message).split('\n')[0]))
+      await q.clock.install({ time: new Date(`${inDays(0)}T23:58:00Z`) })
+      await q.goto(`${base}/plan/stay-at-senchi?stay=senchi-f4&date=${inDays(0)}&guests=2&nights=2`, { waitUntil: 'networkidle' })
+      const book = q.getByRole('button', { name: /^Book$/ })
+      for (let k = 0; k < 20 && !await book.count(); k++) { await q.clock.runFor(500); await q.waitForTimeout(200) }
+      await book.click({ timeout: 8000 })
+      await q.getByRole('dialog').waitFor()
+      await q.clock.runFor(1000)
+      const words = async () => (await q.getByRole('dialog').textContent()).replace(/\s+/g, ' ')
+      const was = await words()
+      await q.clock.runFor(4 * 60_000)
+      await q.waitForTimeout(500)
+      const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+      expect(was.includes(day(inDays(0))) && (await words()).includes(day(inDays(0))) && await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(0), `Book sheet, open past midnight: it keeps its day (${day(inDays(0))})`)
+      await q.getByRole('button', { name: 'Close' }).click()
+      await q.clock.runFor(2000)
+      expect(await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(1) && /can't be booked any more, so your trip is now on/.test(await q.locator('.dock').innerText()), `and the plan moves on as it closes, and says so (${await q.locator('[aria-label="Choose the date"]').inputValue()})`)
+      await late.close()
     }
 
     // Another booking took the code's last use between Apply and Book: the server's 409 (D100,
