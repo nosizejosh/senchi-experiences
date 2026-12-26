@@ -35,8 +35,8 @@ Guests on a trip who choose to can see what others in the region are up for, and
 ## The chat
 
 - **After a yes** the two can write to each other, on the page only. Phone numbers, emails and links are taken out and kept nowhere; both are told something was left out.
-- It closes when either trip ends, or either turns People around off, blocks or reports. It can still be read, and reported, after that.
-- **Block or report** is at the top and under every message. A block keeps the two apart on any later trip as well. A report does that too, and hides whoever it is about from everyone at once.
+- It closes when the table does, when either trip ends, or when either turns People around off, blocks or reports. It can still be read, and reported, after that.
+- **Block or report** is at the top and under every message. A block keeps the two apart on any later trip as well, and from the same table. A report does that too, and hides whoever it is about from everyone at once.
 - Whoever is blocked or reported isn't told. They read that the other person isn't around any more, and someone reported, that People around is paused for them.
 
 ## Reports
@@ -46,8 +46,8 @@ For sys-admins: **System → People around**. You're told of each report as you 
 1. **Read the chat.** The message it is about is marked. Opening it is in the audit log.
 2. Choose **Let others see them again** or **Keep them off People around**, and say why in a few words, with no names. It needs two-step sign-in.
 
-Read them soon: until you do, someone may be hidden who did nothing. **Keep them off** covers any trip they book with the same number or email, leaves their bookings alone, and can be put right later. If someone seems to be under 18, keep them off.
+Read them soon: until you do, someone may be hidden who did nothing. A second report by the same guest, after you let someone be seen again, hides nobody; it says so. **Keep them off** covers any trip they book with the same number or email, leaves their bookings alone, and can be put right later. If someone seems to be under 18, keep them off.
 
 ## What we keep
 
-The first name, what they were up for, their tables, asks and chats go 30 days after the trip by default. A chat with a report waiting stays until it is read, and until then that guest's data can't be cleared. Why it was reported and what you decided stay, and so does who blocked whom. The day they said they're 18 or over, and to which words, stays with the booking.
+The first name, what they were up for, their tables, asks and chats go 30 days after the trip by default. A chat with a report waiting stays until it is read, and until then that guest's data can't be cleared. Why it was reported and what you decided stay, and so does who blocked whom, held by a coded form of their numbers and emails that can't be read back. The day they said they're 18 or over, and to which words, stays with the booking.

@@ -34,10 +34,11 @@ Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md)
 - **Everything exact about a table is in `TableCard.told`** and, for where to meet, `MyAsk.meet`: null for anyone but whoever opened it and whoever they said yes to (D388). Four quieter things would tell too: `MyAsk.what` names the thing only after a yes; tables are sorted by the part of the day; a table goes by its part of the day, not its time (`stillTime()`); and a stranger's seats left ignore how full the partner is. A guest's own data copy follows the same rule. `around-check.mjs` searches every answer that a stranger, someone waiting and someone refused were sent.
 - **Nothing is copied from the booking** but the day a table was on when someone asked (`for_date`), to say when it moves. Days, status, occasion, region, the stop's time and partner are read each time, so a move or a cancellation needs no code here.
 - **The live site needs two settings:** `open` and `lawyer` (`aroundOpen()`). It fails shut where the site's name for itself is missing.
-- **A chat is an ask that has had a yes.** It is open while the yes stands and both are around; `sidesOf()` is the one place that says so. Closed, it gives a first name and what was said, never the other's trip or the table, which may have moved since.
+- **A chat is an ask that has had a yes** (`first_yes_at`, never cleared, so asking again takes no chat away). It is open while the yes, the table and its stop stand and both are around; `sidesOf()` is the one place that says so. Closed, it gives a first name and what was said, never the other's trip or the table, which may have moved since.
 - **Everything that takes someone away reads the same to the other:** `gone`. A new reason must not get words of its own, or it tells who blocked or reported whom. The same for `hidden` on their own page.
 - **`cleanChat()` runs before anything is kept.** Never log or store what a guest typed.
-- **Hidden and blocked are by `Trip.contact`,** so another trip of the same person is covered. A block frees the seat between the two (`yesOf()`, `taken()`).
+- **Hidden and blocked are by `keysOf()`,** keyed hashes of the number and the email, kept on the block and the report: a trip by either alone is covered, and being forgotten undoes neither. Counts and a no still go by `Trip.contact`. A block frees the seat between the two, and keeps them from one table (`seated()`, `seatedAt()`).
+- **`hides` is false** on a report by someone whose last one about the same person came to nothing.
 - **An ask with a report waiting isn't deleted:** `forgetOldAround()` leaves it, and `reportWaitingOn()` refuses a request to be forgotten until it is read. The monthly retention, two years on, doesn't look.
 - **A message id is made on the phone,** so a send tried again is one message.
 - **`COUNT_FLOOR` is 3** and not a setting: one or two would say who.
@@ -46,7 +47,7 @@ Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md)
 - **Read settings and hosts before the transaction,** and give `tx` to everything inside it: a second connection there can use up the pool.
 - **`aroundOnBooking()` never throws:** the booking's page must open whatever happens here.
 - In `useAround()` the hooks come before its `await`: after one, Vue never runs them.
-- **Locks:** a guest's own row, then the table's. Opening, asking and answering all take them in that order.
+- **Locks:** a guest's own row, then the table's, then the ask's. Opening, asking and answering take them in that order; the chat takes both people's rows (shared, by id), then the ask's.
 - **Seats** count only people who still have it on, so a cancelled trip gives its seat back without a job.
 - New words in the dialog mean a new `ADULT_VERSION`.
 

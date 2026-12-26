@@ -427,3 +427,11 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## Kept apart by the wrong thing (26 Dec 2026, #982)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Someone kept off People around could come back by booking with their email alone, or by asking to be forgotten | One person was known by "phone, else email", read from the booking each time. Good enough to count people, not to keep somebody away | A ban or a block keeps keyed hashes of both, on its own row (`keysOf()`), as WhatsApp's STOP does | Both fresh reviews; now `around-check.mjs` |
+| One guest could keep another hidden for ever by reporting again each time an admin let them back | Only a waiting report was unique | One more after theirs came to nothing is read, and hides nobody (`hides`) | The fresh review; now `around-check.mjs` |
+| `.around-page`, with a signed link in it, was in the repository though `.gitignore` names it | A file already tracked isn't ignored | Taken out of the repository | The fresh review |

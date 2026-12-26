@@ -59,6 +59,4 @@ CREATE INDEX "around_report_about_idx" ON "around_report" USING btree ("about_pe
 ALTER TABLE "around_message" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "around_block" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "around_report" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-GRANT ALL ON "around_message", "around_block", "around_report" TO postgres;--> statement-breakpoint
--- Every yes given before this one counts as the first
-UPDATE "around_ask" SET "first_yes_at" = "answered_at" WHERE "answer" = 'yes';
+GRANT ALL ON "around_message", "around_block", "around_report" TO postgres;

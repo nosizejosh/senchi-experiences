@@ -127,7 +127,7 @@ Esi and Dela again, with a table of Esi's and a yes to Dela, as in C1 to C3 (tur
 1. On Dela's page tap **Write to Esi**. Send "Hi! First time up there?"
 2. Open Esi's booking, **Group**, and tap the People around card. Tap **Write to Dela** and answer.
 
-**Expected:** 1: Esi's name with her days, the walk with its day and time, and "This chat stays here and closes when either of your trips ends." The message shows on the right, and the box is empty. 2: the card says "1 new message in People around". The answer is on Dela's screen within 10 seconds, with no reload.
+**Expected:** 1: Esi's name with her days, the walk with its day and time, and "This chat stays here and closes when the table does, or either of your trips ends." The message shows on the right, and the box is empty. 2: the card says "1 new message in People around". The answer is on Dela's screen within 10 seconds, with no reload.
 
 ### E2. No numbers · 2 min · guest
 **Steps:**

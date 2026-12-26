@@ -314,7 +314,7 @@ try {
   check(r.status === 200 && r.json.messages.at(-1).left.length === 3 && !/555|example|wa\.me/.test(r.text + JSON.stringify(kept)), `a number, an email and a link: taken out, and kept nowhere (${kept.body})`)
   check((await kojo.say(chat, '   ')).status === 422 && (await kojo.say(chat, 'x'.repeat(501))).status === 422, 'nothing, or too much: refused')
   r = await ama.chat(chat)
-  check(r.json.who.firstName === 'Kojo' && r.json.about.what === 'Zz check walk' && r.json.messages.map(m => m.mine).join() === 'true,false' && Object.keys(r.json).sort().join() === 'about,closed,firstName,id,messages,open,who', 'each reads whose is whose, and what it is about')
+  check(r.json.who.firstName === 'Kojo' && r.json.about.what === 'Zz check walk' && r.json.messages.map(m => m.mine).join() === 'true,false' && Object.keys(r.json).sort().join() === 'about,blocked,closed,firstName,hidden,id,messages,open,who', 'each reads whose is whose, and what it is about')
 
   console.log('== the two messages (D410)')
   const newsOf = async ask => await q(`SELECT kind, channel, status, booking_id FROM message_log WHERE subject = $1 AND kind LIKE 'around_%' ORDER BY kind, channel`, [ask])
