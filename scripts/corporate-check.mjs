@@ -22,7 +22,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -118,7 +118,7 @@ try {
   // The seeds' team-day stops are drafts priced by quote: the cruise has a net rate (so a floor), the others none yet
   check(ps.every(Boolean) && ps[2].floorPesewas > 35000 && ps[0].floorPesewas === null && ps[1].floorPesewas === null, `the team day-out's three products are offered, the cruise with its floor (${ps.map(p => p?.floorPesewas).join(', ')})`)
   const cardPrice = [250000, 30000, ps[2].floorPesewas + 1000]
-  const card = { validFrom: inDays(0), validTo: inDays(364), note: 'Agreed with HR', prices: ps.map((p, i) => ({ productId: p.id, unitPricePesewas: cardPrice[i] })) }
+  const card = { validFrom: inDays(0), validTo: inDays(364), note: 'Agreed with HR', reason: 'Corporate check', prices: ps.map((p, i) => ({ productId: p.id, unitPricePesewas: cardPrice[i] })) }
   r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, validTo: inDays(400) })
   check(r.status === 422 && /year at most/.test(r.text), `more than a year is refused (got ${r.status})`)
   r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, prices: [{ productId: ps[2].id, unitPricePesewas: ps[2].floorPesewas - 100 }] })
@@ -129,7 +129,7 @@ try {
   check(r.status === 422 && /unpublished/.test(r.text), `an unpublished product is refused on a card (got ${r.status})`)
   r = await member('POST', `${B}/companies/${acme}/cards`, card)
   check(r.status === 403, `a member can't add a card (got ${r.status})`)
-  r = await admin('POST', `${B}/companies/${acme}/cards`, card)
+  r = await withTwoStep(db, adminEmails.split(',')[0].trim(), () => admin('POST', `${B}/companies/${acme}/cards`, card))
   const cardId = r.json?.id
   check(r.status === 200 && !!cardId, `saved (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, validFrom: inDays(364), validTo: inDays(500) })
@@ -293,6 +293,7 @@ finally {
   for (const a of accountIds) {
     await db.query(`DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)`, [a])
     await db.query(`DELETE FROM rate_card WHERE account_id = $1`, [a])
+    await db.query(`DELETE FROM setting_change WHERE key = $1`, [`company.prices@${a}`])
     await db.query(`DELETE FROM corporate_account WHERE id = $1`, [a])
   }
   if (hiddenId) await db.query(`DELETE FROM product WHERE id = $1`, [hiddenId])

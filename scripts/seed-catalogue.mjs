@@ -61,7 +61,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, retiredUnits: 0, inStay: 0, testWalks: 0, scenes: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, retiredUnits: 0, inStay: 0, testWalks: 0, scenes: 0, moved: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -134,6 +134,12 @@ try {
   }
 
   // Organisations: create only what is missing
+  // Senchi was seeded 5 km too far north (#975). A saved product moves only if it still has exactly that point: a place set in the back office stays
+  const movePlace = async (hostId, slug, place) => {
+    if (!place) return
+    const res = await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat = 6.2546 AND lng = 0.0839', [place.lat, place.lng, hostId, slug])
+    count.moved += res.rowCount
+  }
   const orgBySlug = async slug => (await client.query('SELECT id, is_host, is_partner FROM organization WHERE slug = $1', [slug])).rows[0]
 
   let host = await orgBySlug(catalogue.host.slug)
@@ -195,6 +201,7 @@ try {
           p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null, p.place?.lat ?? null, p.place?.lng ?? null]
       )
       count.productsCreated += res.rowCount
+      await movePlace(host.id, p.key, p.place)
     }
   }
 
@@ -363,7 +370,10 @@ try {
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.place) continue
       await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat IS NULL AND lng IS NULL', [p.place.lat, p.place.lng, host.id, p.slug])
+      await movePlace(host.id, p.slug, p.place)
     }
+    // The units that came off sale keep their bookings, so they move too
+    for (const slug of testStays.retiredUnits) await movePlace(host.id, slug, testStays.hostUnits[0].place)
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue

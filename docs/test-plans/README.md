@@ -4,7 +4,7 @@ Every Senchi test plan is a file here, one per area; together they are the one m
 
 ## When to write tests
 
-A pull request that gives people something to try adds or changes its tests here, in the same pull request (CLAUDE.md rule 12). A new area is a new file. Its description's **Test plan sections** names the file and its new and changed sections, and its Retest line in `docs/unreleased.md` names the file too:
+A pull request that gives people something to try adds or changes its tests here, in the same pull request (CLAUDE.md rule 12). A new area is a new file. Its description's **Test plan sections** names the file and its new and changed sections, and its Retest line in `docs/unreleased/` names the file too:
 
 ```
 **Retest**
