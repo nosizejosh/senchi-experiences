@@ -378,6 +378,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | `/constructor` answered 500, not 404, and the smoke test found an unhandled error in the server log | `defineCachedFunction` keeps its calls in flight in a plain object keyed by `getKey()`'s value; for the slug `constructor` it found `Object.prototype.constructor` there, "awaited" it and read a value that wasn't one. Any address a visitor types that is an Object property name (`constructor`, `toString`, `__proto__`) did the same | The key is prefixed (`slug-…`); a `getKey` that returns a request value raw is the same bug waiting | The smoke test's own `check $H/constructor` line, red on the first run |
 | Publishing an occasion no longer reached guests for 5 minutes, and every ready pull request failed the smoke test's admin group (#898) | The prefix above changed the key the page is kept under; `clearThemeCaches()` still looked for the old one. The merge chain's checks at the tip didn't include the admin smoke lines | The page's name and key are one constant, `THEME_PAGE` in `themeCache.ts`, that both use. Changing a cache's key means finding what clears it | The smoke test's `the cache was cleared` line; now `theme-cache.test.ts` too, without a build |
 
+## A page at its second address (26 Dec 2026, #863, #950)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Past midnight a stay's page moved its nights on and never said so; any other nights picked there drew the page again at `/experiences/…` | `/stays/:slug` is an alias of the experience's page, and `router.replace({ query })` without a path goes to the page's first address, which Nuxt draws as another page | The path goes with the query. On a page with an alias, never replace the query alone | `scripts/flow-check.mjs` (open past midnight), on its first run |
+
 ## How was it? after a funeral (26 Dec 2026, #885, #893)
 
 | Symptom | Cause | Fix | Caught by |

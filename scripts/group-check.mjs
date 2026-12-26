@@ -27,7 +27,10 @@
  *   group size and each stop's count follow on the server, the parts add up
  *   to the total, the planner can't go below the list, and a stop nobody
  *   would go to is refused; leaving takes a member off the list;
- * - the nightly job forgets everyone 60 days after the trip, the list too;
+ * - wishes for the host (#868, D377) go with the plan: members read them and a reader
+ *   doesn't, organisers alone change them, saving the plan leaves them unless it sends its own,
+ *   and a member who leaves takes theirs;
+ * - the nightly job forgets everyone 60 days after the trip, the list and the wishes too;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
  * - a surprise (#134, D180): organisers only; the plan locked to anyone
@@ -138,7 +141,7 @@ try {
   check(r.status >= 400 && r.status < 500, `a plan the quote engine refuses is never stored (${r.status})`)
   r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', theme: 'lake-day-out' })
   const code2 = lastCode()
-  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099', code: code2 })
+  r = await call('POST', '/api/groups', { plan, wishes: [{ at: '', text: 'Travelling with 2 children' }, { at: '', text: 'A cot, please' }, { at: '15:00', text: 'my card is 4111 1111 1111 1111' }], firstName: 'Ama', phone: '024 000 0099', code: code2 })
   check(r.status === 201 && /^[a-hjkmnp-z2-9]{12}$/.test(r.json?.code ?? '') && r.json?.token?.length >= 40, `the right code shares the plan (${r.status})`)
   groupCode = r.json.code
   const ama = r.json.token
@@ -150,6 +153,7 @@ try {
   check(r.status === 200 && r.json.me === null && r.json.members.length === 1 && r.json.members[0].firstName === 'Ama' && r.json.members[0].organiser, 'a reader sees the plan, one organiser, no "me"')
   check(r.json.stops.length === stops.length && r.json.stops.every(s => /^\d{2}:\d{2}$/.test(s.time)), 'every stop has a time from the layout')
   check(noPhone(r.text), 'no phone number in the plan')
+  check(Array.isArray(r.json.wishes) && !r.json.wishes.length && !r.text.includes('cot'), 'a reader isn\'t shown the group\'s wishes for the host (#868)')
   const v1 = r.json.version
   r = await call('GET', `/api/groups/${groupCode}?since=${v1}`)
   check(r.status === 200 && r.json?.same === true, 'nothing changed: { same: true }')
@@ -236,6 +240,25 @@ try {
   check(r.status === 200 && view.guests === 8, `from the current revision it's saved: 8 people (${r.status})`)
   r = await act(groupCode, ama, { do: 'plan', version: view.planRev, plan: { ...view.plan, theme: 'funeral-weekend' } })
   check(r.status === 400 && r.json?.statusMessage === 'A group plan keeps its occasion.', `a plan can't change its occasion (${r.status} ${r.json?.statusMessage})`)
+
+  console.log('== wishes for the host (#868, D377)')
+  const wishesOf = async token => (await call('GET', `/api/groups/${groupCode}`, undefined, token)).json
+  const said2 = v => v.wishes.map(w => `${w.at}|${w.text}`).join(', ')
+  view = await wishesOf(kwame)
+  check(said2(view) === '|Travelling with 2 children, |A cot, please' && view.wishes.every(w => Object.keys(w).join() === 'at,text'), `the wishes went with the plan and outlived a save that didn't send any; a member reads them, never who wrote them, and the card number was left out (${said2(view)})`)
+  r = await act(groupCode, undefined, { do: 'wishes', wishes: { remove: [{ at: '', text: 'A cot, please' }] } })
+  check(r.status === 401, `changing them needs a token (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'wishes', wishes: { remove: [{ at: '', text: 'A cot, please' }] } })
+  check(r.status === 403 && said2(await wishesOf(ama)) === said2(view), `and an organiser's (${r.status})`)
+  const wasRev = view.planRev
+  r = await act(groupCode, ama, { do: 'wishes', wishes: { add: [{ at: '15:00', text: 'A nap' }], remove: [{ at: '', text: 'Travelling with 2 children' }] } })
+  view = await wishesOf(ama)
+  check(r.status === 200 && said2(view) === '|A cot, please, 15:00|A nap' && view.planRev === wasRev, `an organiser changes them alone, and the plan stays at its revision (${r.status} ${said2(view)})`)
+  r = await act(groupCode, ama, { do: 'wishes', wishes: { add: Array.from({ length: 8 }, (_, i) => ({ at: '', text: `${i} ${'long '.repeat(38)}` })) } })
+  check(r.status === 400 && said2(await wishesOf(ama)) === said2(view), `more than the host's note holds is refused, not cut (${r.status} ${r.json?.statusMessage})`)
+  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, wishes: { remove: [{ at: '15:00', text: 'A nap' }] }, plan: view.plan })
+  view = await wishesOf(ama)
+  check(r.status === 200 && said2(view) === '|A cot, please', `and with the plan, from the planner (${r.status} ${said2(view)})`)
 
   console.log("== who's coming (#100, D176)")
   r = await call('GET', `/api/groups/${groupCode}`)
@@ -341,12 +364,14 @@ try {
   r = await act(groupCode, kwame, { do: 'ask', stop: stops[0].product, kind: 'keep' })
   check(r.status === 200, `Kwame, made an organiser, can ask (${r.status})`)
   await act(groupCode, kwame, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Kwame was here' })
+  await act(groupCode, kwame, { do: 'wishes', wishes: { add: [{ at: '', text: 'Drums for Kwame' }] } })
   await act(groupCode, ama, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Ama stays' })
   r = await act(groupCode, kwame, { do: 'leave' })
   check(r.status === 200, `Kwame leaves (${r.status})`)
   const kwameSaid = (await db.query('SELECT body, deleted_at FROM group_comment WHERE member_id = $1', [kwameId])).rows
   const afterLeave = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
   check(kwameSaid.length >= 1 && kwameSaid.every(x => x.body === '' && x.deleted_at) && !afterLeave.comments.some(x => x.body === 'Kwame was here' || x.firstName === 'Guest') && afterLeave.comments.some(x => x.body === 'Ama stays'), `leaving empties his comments at once; Ama's stays (#603, D260) (${kwameSaid.length})`)
+  check(said2(afterLeave) === '|A cot, please', `and takes his wish for the host off; Ama's stays (#868) (${said2(afterLeave)})`)
   r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 'either' })
   check(r.status === 401, `his token stops working (${r.status})`)
   const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]
@@ -440,7 +465,7 @@ try {
   nightly.on('error', () => {})
   await nightly.start()
   await db.query('UPDATE group_member SET flights = $2 WHERE group_id = (SELECT id FROM group_plan WHERE code = $1)', [groupCode, JSON.stringify({ in: { flight: 'KL 589', at: '08:10', date: day, people: 1, childSeats: 0, bags: 1 } })])
-  await db.query("UPDATE group_plan SET ends_on = current_date - 61 WHERE code = $1", [groupCode])
+  await db.query('UPDATE group_plan SET ends_on = current_date - 61, wishes = $2 WHERE code = $1', [groupCode, JSON.stringify([{ at: '', text: 'A cot, please', by: null }])])
   await nightly.send('groups.forget', {})
   let gone = false
   for (let i = 0; i < 30 && !gone; i++) {
@@ -452,6 +477,7 @@ try {
   const said = (await db.query("SELECT count(*)::int AS n FROM group_comment c JOIN group_plan g ON g.id = c.group_id WHERE g.code = $1 AND c.body <> ''", [groupCode])).rows[0].n
   check(gone && left === 0 && said === 0, `the nightly job forgot everyone and every comment (forgotten ${gone}, names, numbers or flights left ${left}, comments left ${said})`)
   const listed = (await db.query("SELECT count(*)::int AS n FROM group_traveller t JOIN group_plan g ON g.id = t.group_id WHERE g.code = $1 AND (t.first_name <> 'Guest' OR t.note IS NOT NULL OR t.skips <> '[]'::jsonb)", [groupCode])).rows[0].n
+  check((await db.query('SELECT wishes FROM group_plan WHERE code = $1', [groupCode])).rows[0].wishes === null, 'and the wishes for the host (#868)')
   check(listed === 0, `and everyone on the list: no names, notes or choices left (${listed})`)
   r = await call('GET', `/api/groups/${groupCode}`)
   check(r.status === 404, `a forgotten plan's link is 404 (${r.status})`)
@@ -459,7 +485,7 @@ try {
   check(codes.every(x => /^[0-9a-f]{64}$/.test(x.phone_hash) && /^[0-9a-f]{64}$/.test(x.code_hash)), 'codes are kept as hashes only')
 
   // A plan for the axe and Lighthouse steps, with a question, votes and a comment on it (a number outside Ghana needs no code)
-  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '+44 7700 900200' })
+  r = await call('POST', '/api/groups', { plan, wishes: [{ at: '', text: 'A cot, please' }, { at: '15:00', text: 'Somewhere quiet to nap' }], firstName: 'Ama', phone: '+44 7700 900200' })
   pageCode = r.json?.code
   const org = r.json?.token
   await act(pageCode, org, { do: 'ask', stop: cruise, kind: 'time', times: ['10:00', '14:00'] })

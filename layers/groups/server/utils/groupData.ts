@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -23,7 +23,7 @@ import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep, retentionEras, retentionOf } from '../../../booking/server/utils/retentionPeriods'
-import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
+import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind, type PlanWish } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
@@ -104,8 +104,10 @@ export function endsOn(plan: GroupPlanBody): string {
  * group never holds a plan the planner couldn't (unknown occasion, past
  * date, more than 12 stops, a stop twice, an unpublished stop added).
  * Labels are kept as the planner sent them, cut to 80 characters.
+ * `day` is the day the group's plan has already: keeping it isn't a new
+ * booking, so the first day people can book from doesn't apply (#916, D374).
  */
-export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
+export async function checkPlan(input: unknown, day?: string): Promise<GroupPlanBody> {
   const p = (input ?? {}) as Partial<GroupPlanBody>
   const stops = Array.isArray(p.stops) ? p.stops.slice(0, 12) : []
   const request = {
@@ -117,7 +119,7 @@ export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
   }
   const parsed = planRequest.safeParse(request)
   if (!parsed.success || !stops.length) throw createError({ statusCode: 400, statusMessage: 'Give the plan\'s occasion, date, group size and 1 to 12 different stops.' })
-  await planDay(parsed.data)
+  await planDay(parsed.data, {}, { exists: parsed.data.date === day })
   return {
     theme: parsed.data.theme,
     ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim().slice(0, 60) } : {}),
@@ -364,6 +366,8 @@ export interface GroupView {
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
   plannerPlan: GroupPlanBody
+  /** What the group would like from its host (#868, D377): members only, never who wrote it */
+  wishes: PlanWish[]
   /** The stops a person can skip: everything but stays */
   skippable: string[]
   /** I'm on the list (my own entry's id) */
@@ -670,6 +674,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     flights,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
+    wishes: me ? (g.wishes ?? []).map(({ at, text }) => ({ at, text })) : [],
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p) && (!booked || stops.some(s => s.product === p))),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
     booking: await bookingFor(g, me),
@@ -711,6 +716,7 @@ function lockedView(g: GroupRow): GroupView {
     budget: null,
     unnamed: { places: 0, pesewas: null },
     plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
+    wishes: [],
     skippable: [],
     myPlace: null,
     booking: null,
@@ -738,7 +744,7 @@ export const GROUP_FORGET_QUEUE = 'groups.forget'
  * Every group whose trip ended longer ago than the days it was shared under
  * (60 by default, #664, D282): members and the people
  * on the list become "Guest" with no phone, token, flights, choices or note, comments
- * are emptied, codes older than a
+ * are emptied, the wishes for the host cleared (#868), codes older than a
  * day go. The plan's stops stay (no personal data). Counts only.
  */
 export async function forgetOldGroups(today = new Date()): Promise<{ groups: number, members: number, codes: number }> {
@@ -757,13 +763,16 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       // The list too (D176): names, choices and notes go; the stops stay
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
       // The guest of honour's name, the organisers' words and their link go too (D180)
-      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null, wishes: null }).where(eq(groupPlan.id, g.id))
       await endSurpriseInAlbum(tx as never, g.id)
     })
   }
   const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
   return { groups: old.length, members, codes: codes.length }
 }
+
+/** A plan's wishes without the ones these members wrote (#868, D377): on leaving, and on being forgotten. Null when none are left */
+export const wishesWithout = (members: string[]) => sql`(select jsonb_agg(w) from jsonb_array_elements(${groupPlan.wishes}) w where not (coalesce(w->>'by', '') in (${sql.join(members.map(id => sql`${id}`), sql`, `)})))`
 
 /**
  * A member leaving: gone from the group, name and phone forgotten, their
@@ -794,6 +803,8 @@ export async function leaveGroup(groupId: string, memberId: string) {
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
+    // And what they asked the host for (#868): they aren't coming; a booking already made keeps its note
+    await tx.update(groupPlan).set({ wishes: wishesWithout([memberId]) }).where(and(eq(groupPlan.id, groupId), isNotNull(groupPlan.wishes)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
       if (!left) {

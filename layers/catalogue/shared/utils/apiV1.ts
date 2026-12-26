@@ -18,9 +18,9 @@ import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
-import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestWords } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.5.0'
+export const API_V1_VERSION = '1.6.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -94,6 +94,9 @@ interface ExperienceIn {
   maxGuests: number | null
   minNights?: number | null
   noticeHours?: number | null
+  /** Stays: who may stay (#866) */
+  adultsOnly?: boolean
+  cots?: number | null
   bookingMode: string
   included: string[]
   excluded: string[]
@@ -135,7 +138,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     durationMinutes: e.durationMinutes,
     minGuests: e.minGuests,
     maxGuests: e.maxGuests,
-    ...(stay ? { minNights: e.minNights ?? 1, nightRates: v1NightRates(e.rates) } : {}),
+    ...(stay ? { minNights: e.minNights ?? 1, nightRates: v1NightRates(e.rates), adultsOnly: !!e.adultsOnly, cots: e.cots ?? null } : {}),
     noticeHours: e.noticeHours ?? null,
     bookingMode: e.bookingMode,
     included: e.included ?? [],
@@ -380,7 +383,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
           description: 'Day by day for up to 14 days from `date`: whether the product is open, the start times, and the price for the group (and nights, for a stay) from the quote engine. Not a hold: places are only held at checkout.',
           parameters: [
             { name: 'product', in: 'query', required: true, description: 'The experience or stay slug', schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } },
-            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from ${earliestWords(w)} up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
+            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from ${earliestRule(w)} up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
             { name: 'days', in: 'query', required: false, description: 'How many days, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } },
             { name: 'guests', in: 'query', required: false, description: 'Group size, 1 to 200', schema: { type: 'integer', minimum: 1, maximum: 200, default: 2 } },
             { name: 'nights', in: 'query', required: false, description: 'Stays only: nights from each day, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } }
@@ -468,6 +471,8 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
                 peak: { type: ['object', 'null'], properties: { dates: { type: 'array', items: { type: 'object', properties: { from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' }, name: str } }, description: 'First and last night of each run, both included' }, pricePesewas: int, minNights: intN } }
               }
             },
+            adultsOnly: { type: 'boolean', description: 'Stays only: true when it takes no children. Never suggest it for a group with children. Added in 1.6.0' },
+            cots: { type: ['integer', 'null'], description: 'Stays only: cots it has, 0 for none, null when the host hasn\'t said. Added in 1.6.0' },
             noticeHours: intN,
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },

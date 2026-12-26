@@ -87,6 +87,8 @@ export const groupPlan = pgTable('group_plan', {
   surprisePhoneKey: text('surprise_phone_key'),
   /** Split payment (#102, D217): members see each other's amounts only when an organiser shows them; who has paid is always shown */
   showAmounts: boolean('show_amounts').notNull().default(false),
+  /** What the group would like from its host (#868, D377), as an organiser left it in the planner; null when nothing. Cleared when the plan is forgotten */
+  wishes: jsonb('wishes').$type<GroupWish[]>(),
   /** A team budget (#103, D219): the company pays up to an allowance per person; null when none */
   budget: jsonb('budget').$type<GroupBudget>(),
   /** The album's limits as they were when its first photo or clip came (#662, D276); null until then, or for an album filled before, which reads as the defaults */
@@ -97,6 +99,9 @@ export const groupPlan = pgTable('group_plan', {
   index('group_plan_ends_on_idx').on(t.endsOn),
   check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
+
+/** A wish on a shared plan (#868, D377): `at` is the gap it is for (HH:MM), or empty for the whole trip; `by` the organiser who wrote it, never shown, so forgetting them takes it too */
+export interface GroupWish { at: string, text: string, by: string | null }
 
 /** One flight as a member gives it (#644): its own date, so moving the plan never moves the flight */
 export interface MemberFlight { flight: string, at: string, date: string, people: number, childSeats: number, bags: number }

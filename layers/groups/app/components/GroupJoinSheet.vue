@@ -15,6 +15,8 @@ const props = defineProps<{
   tripName: string
   /** The plan to share (start) */
   plan?: Record<string, unknown>
+  /** What they would like from their host, to go with it (start, #868) */
+  wishes?: Array<{ at: string, text: string }>
   /** Who invited them, for the heading (join) */
   invitedBy?: string | null
 }>()
@@ -39,7 +41,7 @@ async function finish(code?: string) {
   try {
     const body = { firstName: firstName.value.trim(), phone: phone.value.trim(), ...(code ? { code } : {}) }
     if (props.mode === 'start') {
-      const r = await $fetch<{ code: string, token: string }>('/api/groups', { method: 'POST', body: { ...body, plan: props.plan } })
+      const r = await $fetch<{ code: string, token: string }>('/api/groups', { method: 'POST', body: { ...body, plan: props.plan, wishes: props.wishes } })
       keepGroupToken(r.code, r.token)
       emit('done', r)
     }

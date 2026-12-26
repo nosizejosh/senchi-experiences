@@ -5,6 +5,7 @@ import { readDepartures, readStaySpace } from '../../../booking/server/utils/sta
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { addDaysIso, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
 import { stayRatesOf } from '../../shared/utils/stayRates'
+import type { StayPlaces } from '../../shared/utils/stayOffers'
 import { stayRateColumns } from './stayRateColumns'
 
 /**
@@ -29,6 +30,7 @@ export async function readOnSale(db: ReturnType<typeof getAdminDB>, o: { kinds: 
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
+    supplierId: product.supplierOrganizationId,
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -66,5 +68,11 @@ export async function readOnSale(db: ReturnType<typeof getAdminDB>, o: { kinds: 
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
-  return { chosen, rules, stopOf }
+  // Which rooms may be put together for a group (#867), as the suggestions read it: one supplier's, by their key (D263), never a whole with its own part (#274)
+  const slugById = new Map(chosen.map(p => [p.id, p.slug]))
+  const places: StayPlaces = new Map(chosen.filter(p => p.kind === 'stay_night').map(p => [p.slug, {
+    together: p.stayFit?.together ? `${p.supplierId}:${p.stayFit.together}` : null,
+    partOf: slugById.get(space.kin.get(p.id)?.whole ?? '') ?? null
+  }]))
+  return { chosen, rules, stopOf, places }
 }

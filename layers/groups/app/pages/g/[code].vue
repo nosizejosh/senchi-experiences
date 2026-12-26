@@ -95,6 +95,10 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
 })
 
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked })
+
 /* Sheets, each loaded only when opened */
 const joining = ref(false)
 const deckOpen = ref(false)
@@ -140,6 +144,8 @@ const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_ca
 const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
+/** A booking that still stands has the wishes already (#868): they can't be changed here */
+const wishesSent = computed(() => !!view.value.booked || (!!view.value.booking && !['cancelled', 'refunded', 'expired'].includes(view.value.booking.status)))
 const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
@@ -155,7 +161,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 </script>
 
 <template>
-  <div class="pb-48 font-sans">
+  <div class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2">
         <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : view.locked ? 'Planning together' : `Planning together · ${view.members.length} in` }}</span>
@@ -237,6 +243,15 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </ol>
       </template>
 
+      <!-- What the group would like from its host (#868, D377): members only, as the server sends it -->
+      <section v-if="view.wishes.length" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm text-ds-ink" aria-labelledby="wishes-h" data-wishes>
+        <h2 id="wishes-h" class="font-bold">{{ wishesSent ? 'What you asked your host for' : 'Your wishes for your host' }}</h2>
+        <ul class="mt-1 space-y-1">
+          <li v-for="w in view.wishes" :key="w.at + w.text"><span v-if="w.at" class="mr-1.5 font-semibold tabular-nums">{{ w.at }}</span>{{ w.text }}</li>
+        </ul>
+        <p v-if="!wishesSent" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">I'll pass these on when the trip is booked. {{ me?.organiser ? 'Change or book opens them.' : 'The organisers can change them.' }}</p>
+      </section>
+
       <!-- Suggestions -->
       <ul v-if="view.suggestions.length" class="mt-4 space-y-2.5">
         <li v-for="sg in view.suggestions" :key="sg.id" class="sugg">
@@ -261,7 +276,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     </div>
 
     <!-- The dock -->
-    <div v-if="!view.locked" class="dock">
+    <div v-if="!view.locked" ref="dock" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
           <p class="text-xl font-extrabold">{{ totalWords ?? (view.booked ? 'Booked' : 'Not priced yet') }}</p>

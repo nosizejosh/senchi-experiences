@@ -97,6 +97,10 @@ export interface StayFit {
   together?: string | null
   /** How many it suits, when fewer than it sleeps: a studio sleeps 2 but suits 1 (#214) */
   comfortableFor?: number
+  /** Adults only (#866, D375): left out when children are coming */
+  adultsOnly?: true
+  /** Cots it has: 0 none; absent, nobody has said */
+  cots?: number
 }
 
 export interface StayCandidate {
@@ -132,6 +136,9 @@ export interface StayPick {
   rooms: number
   guests: number
 }
+
+/** The same rooms in any order are the same option: a link may name them another way round (#867) */
+export const sameRooms = (key: string) => key.split('+').sort().join('+')
 
 export interface StayOption {
   /** Stable key, e.g. "senchi-f1+senchi-f2" */
