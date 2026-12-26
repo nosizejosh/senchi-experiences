@@ -4,7 +4,7 @@
  * and how votes are counted.
  */
 import { describe, expect, it } from 'vitest'
-import { GROUP_CODE, GROUP_CODE_ALPHABET, buildOptions, cleanFirstName, cleanWishes, faceLetters, questionOpen, settlePlan, signWishes, tally, wishLine, type GroupPlanShape } from '../../../layers/groups/shared/utils/groupPlan'
+import { GROUP_CODE, GROUP_CODE_ALPHABET, buildOptions, changeWishes, cleanFirstName, cleanWishes, faceLetters, questionOpen, settlePlan, tally, wishChange, wishLine, type GroupPlanShape } from '../../../layers/groups/shared/utils/groupPlan'
 
 const plan: GroupPlanShape = {
   theme: 'anniversary-birthday',
@@ -123,11 +123,29 @@ describe('wishes for the host (#868, D377)', () => {
   it('leaves out one that holds a card number', () => {
     expect(cleanWishes([{ at: '', text: 'card 4111 1111 1111 1111' }, { at: '', text: 'A cot' }])).toEqual([{ at: '', text: 'A cot' }])
   })
-  it('a wish stays its writer\'s when another organiser saves the plan', () => {
-    const was = signWishes([{ at: '', text: 'A cot' }], null, 'ama')
-    expect(was).toEqual([{ at: '', text: 'A cot', by: 'ama' }])
-    expect(signWishes([{ at: '', text: 'A cot' }, { at: '15:00', text: 'A nap' }], was, 'kwame')).toEqual([{ at: '', text: 'A cot', by: 'ama' }, { at: '15:00', text: 'A nap', by: 'kwame' }])
-    expect(signWishes([], was, 'kwame')).toBeNull()
+  it('an organiser sends what they changed, so an older page undoes nothing', () => {
+    const cot = { at: '', text: 'A cot' }
+    const nap = { at: '15:00', text: 'A nap' }
+    const drums = { at: '', text: 'Drums' }
+    expect(wishChange([cot], [cot])).toBeUndefined()
+    expect(wishChange([cot], [nap])).toEqual({ add: [nap], remove: [cot] })
+    const stored = changeWishes(null, { add: [cot] }, 'ama')
+    expect(stored).toEqual([{ ...cot, by: 'ama' }])
+    // Kwame's page opened with the cot; Ama's phone has added drums since. He adds a nap
+    const more = changeWishes([...stored!, { ...drums, by: 'ama' }], wishChange([cot], [cot, nap]), 'kwame')
+    expect(more).toEqual([{ ...cot, by: 'ama' }, { ...drums, by: 'ama' }, { ...nap, by: 'kwame' }])
+    // One he still has on his page, taken off meanwhile (its writer left), doesn't come back
+    expect(changeWishes(null, wishChange([cot], [cot, nap]), 'kwame')).toEqual([{ ...nap, by: 'kwame' }])
+    expect(changeWishes(stored, { remove: [cot] }, 'kwame')).toBeNull()
+    // Written again by someone else, it stays its first writer's
+    expect(changeWishes(stored, { add: [cot] }, 'kwame')).toEqual(stored)
+    expect(changeWishes(stored, 'nonsense', 'kwame')).toEqual(stored)
+  })
+  it('a very long list is not read to its end', () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => ({ at: '', text: `w${i}` }))
+    const t = performance.now()
+    expect(cleanWishes(many)).toHaveLength(10)
+    expect(performance.now() - t).toBeLessThan(200)
   })
   it('reads as the planner sends it', () => {
     expect([{ at: '', text: 'A cot' }, { at: '15:00', text: 'A nap' }].map(wishLine)).toEqual(['A cot', '15:00 A nap'])

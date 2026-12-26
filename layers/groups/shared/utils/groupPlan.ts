@@ -28,6 +28,8 @@ export function cleanFirstName(raw: unknown): string | null {
 /** A wish for the host, as the planner keeps it (#175) */
 export interface PlanWish { at: string, text: string }
 
+/** As many as the planner keeps */
+const WISHES = 10
 /**
  * The wishes sent with a shared plan (#868, D377): at most 10, each up to 200
  * characters, for a gap in the day (HH:MM) or the whole trip. One holding a
@@ -36,18 +38,33 @@ export interface PlanWish { at: string, text: string }
 export function cleanWishes(raw: unknown): PlanWish[] {
   if (!Array.isArray(raw)) return []
   const out: PlanWish[] = []
-  for (const w of raw as Array<Partial<PlanWish> | null>) {
-    const text = typeof w?.text === 'string' ? w.text.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+  for (const w of raw.slice(0, 5 * WISHES) as Array<Partial<PlanWish> | null>) {
+    if (out.length === WISHES) break
+    const text = typeof w?.text === 'string' ? w.text.slice(0, 1000).replace(/\s+/g, ' ').trim().slice(0, 200) : ''
     const at = typeof w?.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.at) ? w.at : ''
-    if (text && !noteProblem(text) && !out.some(o => o.at === at && o.text === text)) out.push({ at, text })
+    if (text && !noteProblem(text) && !out.some(o => sameWish(o, { at, text }))) out.push({ at, text })
   }
-  return out.slice(0, 10)
+  return out
 }
+const sameWish = (a: PlanWish, b: PlanWish) => a.at === b.at && a.text === b.text
 
-/** Each wish with who wrote it: one that was there already stays its writer's. Null when there are none */
-export function signWishes(now: PlanWish[], was: Array<PlanWish & { by: string | null }> | null, by: string): Array<PlanWish & { by: string | null }> | null {
-  const signed = now.map(w => was?.find(o => o.at === w.at && o.text === w.text) ?? { ...w, by })
-  return signed.length ? signed : null
+/** What an organiser changed: sent instead of their whole list, so a page opened a while ago never undoes what someone else wrote or took back */
+export interface WishChange { add: PlanWish[], remove: PlanWish[] }
+/** The change from the wishes a page opened with to what it has now; undefined when nothing changed */
+export function wishChange(was: PlanWish[], now: PlanWish[]): WishChange | undefined {
+  const pick = ({ at, text }: PlanWish) => ({ at, text })
+  const add = now.filter(n => !was.some(w => sameWish(w, n))).map(pick)
+  const remove = was.filter(w => !now.some(n => sameWish(w, n))).map(pick)
+  return add.length || remove.length ? { add, remove } : undefined
+}
+/** The plan's wishes with a change made, each still its writer's (`by`), in the day's order; null when none are left */
+export function changeWishes(stored: Array<PlanWish & { by: string | null }> | null, raw: unknown, by: string): Array<PlanWish & { by: string | null }> | null {
+  const { add, remove } = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof WishChange, unknown>>
+  const gone = cleanWishes(remove)
+  const kept = (stored ?? []).filter(w => !gone.some(g => sameWish(g, w)))
+  const added = cleanWishes(add).filter(a => !kept.some(k => sameWish(k, a))).map(w => ({ ...w, by }))
+  const all = [...kept, ...added].sort((a, b) => a.at.localeCompare(b.at)).slice(0, WISHES)
+  return all.length ? all : null
 }
 
 /** A wish as one line, as the host reads it: "15:00 A nap" */

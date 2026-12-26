@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { groupMember, groupPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { cleanWishes, signWishes } from '../../../shared/utils/groupPlan'
+import { changeWishes } from '../../../shared/utils/groupPlan'
 import { checkJoiner, checkPlan, endsOn, hashToken, logTag, newGroupCode, newMemberToken } from '../../utils/groupData'
 
 /**
@@ -21,7 +21,6 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{ plan?: unknown, wishes?: unknown, firstName?: unknown, phone?: unknown, code?: unknown }>(event).catch(() => null)
   const plan = await checkPlan(body?.plan)
   const who = await checkJoiner(body)
-  const wishes = cleanWishes(body?.wishes)
   const token = newMemberToken()
   const db = getAdminDB()
   let code = ''
@@ -33,7 +32,8 @@ export default defineEventHandler(async (event) => {
       if (!g) continue
       const [m] = await tx.insert(groupMember).values({ groupId: g.id, firstName: who.firstName, phone: who.phone, phoneChecked: who.checked, role: 'organiser', tokenHash: hashToken(token) }).returning({ id: groupMember.id })
       // What they would like from the host goes with the plan (#868, D377)
-      if (wishes.length) await tx.update(groupPlan).set({ wishes: signWishes(wishes, null, m!.id) }).where(eq(groupPlan.id, g.id))
+      const wishes = changeWishes(null, { add: body?.wishes }, m!.id)
+      if (wishes) await tx.update(groupPlan).set({ wishes }).where(eq(groupPlan.id, g.id))
       code = c
     }
   })

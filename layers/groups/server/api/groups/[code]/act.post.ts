@@ -3,7 +3,8 @@ import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, g
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE, buildOptions, cleanFirstName, cleanWishes, questionOpen, settlePlan, signWishes, wishLine, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { GROUP_CODE, buildOptions, changeWishes, cleanFirstName, questionOpen, settlePlan, wishLine, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { NOTE_MAX, wishesText } from '../../../../../booking/shared/utils/notes'
 import { cleanNote } from '../../../../shared/utils/groupRoster'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -28,7 +29,7 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('decide'), suggestion: ID, add: z.boolean() }),
   z.object({ do: z.literal('organiser'), member: ID }),
   z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown(), wishes: z.unknown().optional() }),
-  // What the group would like from its host (#868, D377), without touching the plan: the planner sends it as the organiser books
+  // What the group would like from its host (#868, D377), as { add, remove }, without touching the plan: the planner sends it as the organiser books
   z.object({ do: z.literal('wishes'), wishes: z.unknown() }),
   // Who is coming (#100, D176)
   // My own flight in or home (#644, D298); null takes it back
@@ -59,12 +60,17 @@ const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organise
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
 
-/** The plan's wishes as sent (#868, D377). Once a booking has taken them, held or paid, a change here would never reach the host, so it's refused */
-async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: string, raw: unknown, was: GroupWish[] | null, by: string) {
-  const now = cleanWishes(raw)
-  const same = now.map(wishLine).join('\n') === (was ?? []).map(wishLine).join('\n')
-  if (!same && await linkedBooking(tx, groupId)) throw conflict('Your host has these wishes with the booking already, so they can\'t be changed here. Ask a person.')
-  return signWishes(now, was, by)
+/**
+ * The plan's wishes with an organiser's change made (#868, D377). Once a booking has taken them, held or paid,
+ * a change here would never reach the host, so it's refused; so is more than the host's note holds
+ */
+async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: string, change: unknown, was: GroupWish[] | null, by: string) {
+  const now = changeWishes(was, change, by)
+  const lines = (now ?? []).map(wishLine)
+  if (lines.join('\n') === (was ?? []).map(wishLine).join('\n')) return was
+  if (await linkedBooking(tx, groupId)) throw conflict('Your host has these wishes with the booking already, so they can\'t be changed here. Ask a person.')
+  if (wishesText(lines).length > NOTE_MAX) throw bad('That\'s more than I can pass on in one note. Shorten a wish, or take one off.')
+  return now
 }
 
 /**
@@ -79,7 +85,7 @@ async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: strin
  *   anyone's comment, make another member an organiser, and replace the plan
  *   from the planner (`plan`, with the `planRev` they started from: 409 when
  *   someone changed the plan meanwhile; votes, comments and the list don't count),
- *   with its wishes for the host (#868; left out, they stay as they are), or the
+ *   with a change to its wishes for the host (#868: `{ add, remove }`; left out, they stay), or the
  *   wishes alone (`wishes`), which leaves the plan and its revision as they are;
  *   surprise mode (#134, D180): turn it on or off and set it (`surprise`),
  *   a clue on a sealed stop (`clue`), open a stop early or all (`open`).

@@ -246,15 +246,17 @@ try {
   const said2 = v => v.wishes.map(w => `${w.at}|${w.text}`).join(', ')
   view = await wishesOf(kwame)
   check(said2(view) === '|Travelling with 2 children, |A cot, please' && view.wishes.every(w => Object.keys(w).join() === 'at,text'), `the wishes went with the plan and outlived a save that didn't send any; a member reads them, never who wrote them, and the card number was left out (${said2(view)})`)
-  r = await act(groupCode, undefined, { do: 'wishes', wishes: [] })
+  r = await act(groupCode, undefined, { do: 'wishes', wishes: { remove: [{ at: '', text: 'A cot, please' }] } })
   check(r.status === 401, `changing them needs a token (${r.status})`)
-  r = await act(groupCode, kwame, { do: 'wishes', wishes: [] })
+  r = await act(groupCode, kwame, { do: 'wishes', wishes: { remove: [{ at: '', text: 'A cot, please' }] } })
   check(r.status === 403 && said2(await wishesOf(ama)) === said2(view), `and an organiser's (${r.status})`)
   const wasRev = view.planRev
-  r = await act(groupCode, ama, { do: 'wishes', wishes: [{ at: '', text: 'A cot, please' }, { at: '15:00', text: 'A nap' }] })
+  r = await act(groupCode, ama, { do: 'wishes', wishes: { add: [{ at: '15:00', text: 'A nap' }], remove: [{ at: '', text: 'Travelling with 2 children' }] } })
   view = await wishesOf(ama)
   check(r.status === 200 && said2(view) === '|A cot, please, 15:00|A nap' && view.planRev === wasRev, `an organiser changes them alone, and the plan stays at its revision (${r.status} ${said2(view)})`)
-  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, wishes: [{ at: '', text: 'A cot, please' }], plan: view.plan })
+  r = await act(groupCode, ama, { do: 'wishes', wishes: { add: Array.from({ length: 8 }, (_, i) => ({ at: '', text: `${i} ${'long '.repeat(38)}` })) } })
+  check(r.status === 400 && said2(await wishesOf(ama)) === said2(view), `more than the host's note holds is refused, not cut (${r.status} ${r.json?.statusMessage})`)
+  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, wishes: { remove: [{ at: '15:00', text: 'A nap' }] }, plan: view.plan })
   view = await wishesOf(ama)
   check(r.status === 200 && said2(view) === '|A cot, please', `and with the plan, from the planner (${r.status} ${said2(view)})`)
 
@@ -362,14 +364,14 @@ try {
   r = await act(groupCode, kwame, { do: 'ask', stop: stops[0].product, kind: 'keep' })
   check(r.status === 200, `Kwame, made an organiser, can ask (${r.status})`)
   await act(groupCode, kwame, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Kwame was here' })
-  await act(groupCode, kwame, { do: 'wishes', wishes: [{ at: '', text: 'A cot, please' }, { at: '', text: 'Drums for Kwame' }] })
+  await act(groupCode, kwame, { do: 'wishes', wishes: { add: [{ at: '', text: 'Drums for Kwame' }] } })
   await act(groupCode, ama, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Ama stays' })
   r = await act(groupCode, kwame, { do: 'leave' })
   check(r.status === 200, `Kwame leaves (${r.status})`)
   const kwameSaid = (await db.query('SELECT body, deleted_at FROM group_comment WHERE member_id = $1', [kwameId])).rows
   const afterLeave = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
   check(kwameSaid.length >= 1 && kwameSaid.every(x => x.body === '' && x.deleted_at) && !afterLeave.comments.some(x => x.body === 'Kwame was here' || x.firstName === 'Guest') && afterLeave.comments.some(x => x.body === 'Ama stays'), `leaving empties his comments at once; Ama's stays (#603, D260) (${kwameSaid.length})`)
-  check(said2(afterLeave) === '|A cot, please', `and takes his wish for the host off; Ama's stays, though he saved them both (#868) (${said2(afterLeave)})`)
+  check(said2(afterLeave) === '|A cot, please', `and takes his wish for the host off; Ama's stays (#868) (${said2(afterLeave)})`)
   r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 'either' })
   check(r.status === 401, `his token stops working (${r.status})`)
   const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]

@@ -331,7 +331,7 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
   const gPlan = r.json?.plans?.[0]
   check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
-  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight or other member in what staff see')
+  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('A cot for Abena') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight, wish or other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
   check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && sp.askedTheHost?.join() === 'A cot for Abena' && !r.text.includes('Drums') && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment, what they asked the host for (#868) and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)

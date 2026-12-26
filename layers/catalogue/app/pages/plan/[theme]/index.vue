@@ -16,6 +16,7 @@ import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
 import type { GroupView } from '../../../../../groups/app/composables/useGroup'
 import { sameRooms } from '../../../../shared/utils/staySuggest'
+import { wishChange } from '../../../../../groups/shared/utils/groupPlan'
 
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -297,7 +298,7 @@ function startingFlights(out: boolean): Arrival[] {
 /** The stops the group's plan has as saved: booking takes those (D177) */
 const groupSaved = ref<string[]>([])
 /** Its wishes for the host as saved (#868, D377), to see whether this page changed them */
-const groupWishes = ref('[]')
+const groupWishes = ref<Array<{ at: string, text: string }>>([])
 /** Everyone's flights on the trip's dates. One the dates no longer take in is the member's to put right: the shared plan tells them and the organisers */
 function flightsGiven(v: { flights: GroupView['flights'] }): { in: Arrival[], out: Arrival[] } {
   const given = (way: 'in' | 'out') => (v.flights?.all ?? []).flatMap((f): Arrival[] => f[way] && f[way]!.day != null ? [{ flight: f[way]!.flight, at: f[way]!.at, day: f[way]!.day!, people: f[way]!.people, childSeats: f[way]!.childSeats, bags: f[way]!.bags, ...(way === 'out' ? { out: true as const } : {}) }] : [])
@@ -315,7 +316,7 @@ async function fromGroup(): Promise<SavedPlan | null> {
   groupFlights.value = flightsGiven(v)
   groupSaved.value = v.plan.stops.map(x => x.product)
   // The planner's own counts, not the list's (D176): the server works those out again on save
-  groupWishes.value = JSON.stringify(v.wishes ?? [])
+  groupWishes.value = v.wishes ?? []
   return { ...(v.plannerPlan ?? v.plan), wishes: v.wishes ?? [], savedAt: '' } as SavedPlan
 }
 async function saveForGroup() {
@@ -323,7 +324,7 @@ async function saveForGroup() {
   groupSaving.value = true
   groupNote.value = null
   try {
-    await useGroupApi(groupCode.value).act({ do: 'plan', version: groupRev.value, wishes: wishes.value, plan: { theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value } })
+    await useGroupApi(groupCode.value).act({ do: 'plan', version: groupRev.value, wishes: wishChange(groupWishes.value, wishes.value), plan: { theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value } })
     await navigateTo(`/g/${groupCode.value}`)
   }
   catch (e) {
@@ -401,7 +402,7 @@ function planRequest(flights = false): Record<string, unknown> {
   const company = groupCode.value ? undefined : companyToken()
   if (company) body.company = company
   // What the guest would like that I can't book reaches the host with the booking (#175, D354). A shared plan keeps its own (#868)
-  if (flights && wishes.value.length) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
+  if (flights && wishes.value.length && !groupCode.value) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
   return flights ? body : withoutFlights(body)
 }
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
@@ -1377,10 +1378,11 @@ async function openBook() {
       groupNote.value ??= 'Someone changed their flight, so I\'ve put everyone\'s in again. Check them, then book.'
     }
     // The booking takes the plan's wishes as saved: any written or taken off here are saved first (#868)
-    if (!groupNote.value && JSON.stringify(wishes.value) !== groupWishes.value) {
+    const changed = wishChange(groupWishes.value, wishes.value)
+    if (!groupNote.value && changed) {
       try {
-        await useGroupApi(groupCode.value).act({ do: 'wishes', wishes: wishes.value })
-        groupWishes.value = JSON.stringify(wishes.value)
+        await useGroupApi(groupCode.value).act({ do: 'wishes', wishes: changed })
+        groupWishes.value = [...wishes.value]
       }
       catch (e) {
         groupNote.value = groupError(e)

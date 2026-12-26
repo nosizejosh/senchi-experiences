@@ -6,7 +6,6 @@ import { BookingError, submitBody, submitBooking } from '../../utils/submitBooki
 import { bookingView } from '../../utils/bookingView'
 import { bookingToken } from '../../utils/bookingLink'
 import { linkKeep } from '../../utils/retentionPeriods'
-import { wishLine } from '../../../../groups/shared/utils/groupPlan'
 import { loadGroup, memberOf } from '../../../../groups/server/utils/groupData'
 
 /**
@@ -61,9 +60,8 @@ export default defineEventHandler(async (event) => {
     // A pick-up's flights never go on the shared plan (D231); the organiser gives them now, on their own booking (#540, D262)
     const arrivalsOf = new Map((body.stops ?? []).flatMap(s => typeof s !== 'string' && s.arrivals ? [[s.product, s.arrivals] as const] : []))
     // A group's plan is priced as the group sees it: never through a company's link (#585, D256)
-    // What the group would like from its host, as the plan keeps it (#868, D377), and anything the page still sends beside it
-    const kept = (g.wishes ?? []).map(wishLine)
-    body = { ...body, wishes: [...kept, ...(body.wishes ?? []).filter(w => !kept.includes(w))].slice(0, 10), company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
+    // Its wishes for the host are the plan's too (#868): submitBooking() reads them as it locks the plan, never the page's
+    body = { ...body, wishes: undefined, company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
     group = { planId: g.id, memberId: me.id }
   }
 

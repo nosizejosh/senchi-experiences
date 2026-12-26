@@ -155,7 +155,7 @@ export async function findGuest(q: string) {
   return {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
-    plans: m.plans.map(({ id: _id, endsOn: _e, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
+    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
@@ -304,7 +304,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   const livePlans = m.plans.filter(p => p.live)
-  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once.', { livePlans: livePlans.length })
+  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number, comments and wishes at once.', { livePlans: livePlans.length })
   const liveSurprises = m.surprises.filter(p => p.live)
   if (liveSurprises.length) throw new GuestDataError(409, 'A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off.', { liveSurprises: liveSurprises.length })
   const albumItems = [...m.plans, ...m.surprises].reduce((n, p) => n + p.albumItems, 0)
@@ -361,6 +361,8 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     // their name, number and link key, their comments' words, and their own place on the list's name and note
     const members = m.plans.map(p => p.id)
     if (members.length) {
+      // Their plans first, in one order, as leaving and joining lock them (#792): the wishes below change them
+      await tx.execute(sql`select id from group_plan where id in (select group_id from group_member where id in (${sql.join(members.map(id => sql`${id}::uuid`), sql`, `)})) order by id for update`)
       await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(inArray(groupMember.id, members))
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
