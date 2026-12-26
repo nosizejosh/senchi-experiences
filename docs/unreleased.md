@@ -35,7 +35,7 @@ How to write it:
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
 
 **Bookings on credit that Finance settles by hand**
-- After a cancellation settled by hand, sys-admins can record on the Company card what Finance paid back by bank and any charge the company paid by bank. Both then count in the monthly totals, so no month needs correcting by hand (#801, D369). Plan: companies and invoices, J11 (new).
+- After a cancellation settled by hand, sys-admins can record on the Company card what Finance paid back by bank and any charge the company paid by bank. Both then count in the monthly totals. The partners' and host's shares of a charge paid only by bank still come off Kept by hand (#801, #921, D369). Plan: companies and invoices, J11 (new).
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).

@@ -32,7 +32,7 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
-    const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds), !!b!.cancelChargePesewas || (b!.cancelChargePesewas != null && await transfersPesewas(tx, b!.id) > 0))
+    const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds), !!b!.cancelChargePesewas || (!!b!.onCreditAt && await transfersPesewas(tx, b!.id) > 0))
     if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
     return { code: b!.code, from: b!.status, to: next }
   })

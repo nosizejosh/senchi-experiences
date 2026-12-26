@@ -156,7 +156,8 @@ async function recordPayback() {
   busy.value = true
   try {
     const r = await $fetch<{ leftPesewas: number }>(`/api/host/${props.slug}/bookings/${props.code}/paybacks`, { method: 'POST', body: { amountPesewas: paybackPesewas.value, sentOn: payback.sentOn, reference: payback.reference, sent: true } })
-    Object.assign(payback, { reference: '', sent: false })
+    // By hand nothing says how much is left to pay back, so the box starts empty again (#801)
+    Object.assign(payback, { reference: '', sent: false, ...(props.credit?.byHand ? { cedis: '' } : {}) })
     toast.add({ title: 'Payback recorded', description: props.credit?.byHand ? 'It counts in the monthly totals on the day it left the account.' : r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
     emit('changed')
   }

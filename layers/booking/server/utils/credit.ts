@@ -148,6 +148,17 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
 }
 
 /**
+ * Settled by hand, no amount left to pay says an entry is there already
+ * (#801, D369): the same money, day and bank reference again is refused, so
+ * a retry after a lost answer, or two people, record it once. Two real ones
+ * alike tell apart by the reference. Under the booking's lock.
+ */
+async function notTwice(tx: Tx, bookingId: string, direction: 'in' | 'out', t: { amountPesewas: number, onDay: string, reference: string }) {
+  const [same] = await tx.select({ id: bankTransfer.id }).from(bankTransfer).where(and(eq(bankTransfer.bookingId, bookingId), eq(bankTransfer.direction, direction), eq(bankTransfer.status, 'received'), eq(bankTransfer.amountPesewas, t.amountPesewas), eq(bankTransfer.receivedOn, t.onDay), sql`lower(${bankTransfer.bankReference}) = lower(${t.reference.trim()})`)).limit(1)
+  if (same) throw new CorporateError(409, 'This is recorded already: the same amount, day and reference. If the bank really moved it twice, add something to the reference to tell them apart.')
+}
+
+/**
  * Records a bank transfer on a booking on credit (D254), by a sys-admin with
  * two-step sign-in who has seen it in the account (the route checks). The
  * amount is checked against what is left under the booking's lock; when
@@ -163,6 +174,7 @@ export async function recordTransfer(orgId: string, code: string, t: { amountPes
     const left = Math.max(0, owedInAll(b!) - got.paystack - got.transfers)
     const why = transferRefusal(t, { onCredit: !!b!.onCreditAt, status: b!.status, leftPesewas: left, chargePesewas: b!.cancelChargePesewas, roomPesewas: Math.max(0, (b!.totalPesewas ?? 0) - got.paystack - got.transfers), byHand: settledByHand(b!) }, today())
     if (why) throw new CorporateError(409, why)
+    if (settledByHand(b!)) await notTwice(tx, b!.id, 'in', { amountPesewas: t.amountPesewas, onDay: t.receivedOn, reference: t.reference })
     const [row] = await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, amountPesewas: t.amountPesewas, receivedOn: t.receivedOn, bankReference: t.reference.trim(), recordedBy: by }).returning({ id: bankTransfer.id })
     const paid = t.amountPesewas >= left && (b!.status === 'confirmed' || b!.status === 'balance_due')
     if (paid) await tx.update(booking).set({ status: 'paid' }).where(eq(booking.id, b!.id))
@@ -203,6 +215,7 @@ export async function recordPayback(orgId: string, code: string, t: { amountPese
     const back = byHand ? byHandRoom({ totalPesewas: b!.totalPesewas, paystackPesewas: got.paystack, transfersPesewas: got.transfers }).backPesewas : backOwed(b!, got)
     const why = paybackRefusal(t, { settled: b!.cancelChargePesewas != null || stands(b!), backPesewas: back, byHand }, today())
     if (why) throw new CorporateError(409, why)
+    if (byHand) await notTwice(tx, b!.id, 'out', { amountPesewas: t.amountPesewas, onDay: t.sentOn, reference: t.reference })
     await tx.insert(bankTransfer).values({ organizationId: orgId, bookingId: b!.id, direction: 'out', amountPesewas: t.amountPesewas, receivedOn: t.sentOn, bankReference: t.reference.trim(), recordedBy: by })
     const refunded = b!.status === 'cancelled' && !b!.cancelChargePesewas && t.amountPesewas >= back && got.paystack <= 0
     if (refunded) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, b!.id))
@@ -232,6 +245,12 @@ export async function reverseTransfer(orgId: string, id: string, reason: string,
     if (got.transfers < 0) throw new CorporateError(409, 'Some of this was paid back to the company. Reverse the payback first.')
     // A payback that didn't happen after all: the booking still holds the company's money
     if (t.direction === 'out' && b!.status === 'refunded') await tx.update(booking).set({ status: 'cancelled' }).where(eq(booking.id, t.bookingId))
+    // A charge that never came, on one settled by hand from which everything else had gone back: refunded again (#801)
+    if (t.direction === 'in' && b!.status === 'cancelled' && settledByHand(b!) && got.paystack + got.transfers <= 0) {
+      const [r] = (await tx.execute(sql`select exists (select 1 from payment_refund r where r.booking_id = ${t.bookingId}::uuid and r.status = 'pending') as waits,
+        exists (select 1 from payment_refund r where r.booking_id = ${t.bookingId}::uuid and r.status = 'processed') or exists (select 1 from bank_transfer x where x.booking_id = ${t.bookingId}::uuid and x.direction = 'out' and x.status = 'received') as went`)).rows as [{ waits: boolean, went: boolean }]
+      if (r.went && !r.waits) await tx.update(booking).set({ status: 'refunded' }).where(eq(booking.id, t.bookingId))
+    }
     const back = b!.status === 'paid' && got.paystack + got.transfers < (b!.totalPesewas ?? 0)
     if (back) await tx.update(booking).set({ status: 'confirmed' }).where(eq(booking.id, t.bookingId))
     return { code: b!.code, amountPesewas: t.amountPesewas, back, direction: t.direction }
