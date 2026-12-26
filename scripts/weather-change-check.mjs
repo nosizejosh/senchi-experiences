@@ -516,7 +516,9 @@ try {
     const rows2 = await changesOf(m2.code)
     check(both.map(x => x.status).sort().join() === '200,409' && rows2.filter(c => c.extra_night).length === 1, `asked at the same moment: one is taken (${both.map(x => x.status)}; ${rows2.length} asked)`)
 
-    // Paid in time, but verified only after the other stop's change had added the night
+    // Paid in time, but verified only after the other stop's change had added the night. Two rooms here, so there is one it could wrongly take
+    await db.query(`UPDATE schedule_rule SET capacity_per_slot = 2 WHERE product_id = $1`, [hut])
+    await db.query(`UPDATE slot SET capacity = 2 WHERE product_id = $1`, [hut])
     const m3 = await twoStops(13)
     await ask(m3, 1, { kind: 'next_day' })
     const slow = await allYes(m3, WX)
