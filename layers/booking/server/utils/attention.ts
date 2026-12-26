@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { moneyAttention } from '~~/server/database/schema'
 import type { ATTENTION_KINDS } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -38,17 +38,37 @@ export async function raiseAttention(a: Attention): Promise<void> {
       detail: a.detail.slice(0, 500)
     }).onConflictDoNothing({ target: moneyAttention.dedupeKey }).returning({ id: moneyAttention.id })
     if (!row) return
-    try {
-      const boss = await usePgBoss()
-      await boss.send(ATTENTION_QUEUE, { id: row.id }, { retryLimit: 5, retryDelay: 60, retryBackoff: true })
-    }
-    catch {
-      await notifyAttention(row.id).catch(() => {})
-    }
+    await tellAttention(row.id)
   }
   catch (err) {
     console.error(`[attention] Could not raise ${a.kind} (${a.key}): ${(err as Error).message}`)
   }
+}
+
+/** Hands an item to the worker that emails it; never throws */
+export async function tellAttention(id: string): Promise<void> {
+  try {
+    const boss = await usePgBoss()
+    await boss.send(ATTENTION_QUEUE, { id }, { retryLimit: 5, retryDelay: 60, retryBackoff: true })
+  }
+  catch {
+    await notifyAttention(id).catch(() => {})
+  }
+}
+
+/**
+ * Open items nobody was sent 10 minutes on (#847, D368): the server stopped
+ * between writing one and queueing its message, or while Paystack was being
+ * asked about a refund that has no booking (its item is written first). One
+ * the email service refused has been tried by its own job. Called by the
+ * payment sweep.
+ */
+export async function tellUntold(): Promise<number> {
+  const rows = await getAdminDB().select({ id: moneyAttention.id }).from(moneyAttention)
+    .where(and(eq(moneyAttention.status, 'open'), isNull(moneyAttention.notifiedAt), isNull(moneyAttention.notifyError), sql`${moneyAttention.createdAt} < now() - interval '10 minutes'`))
+    .orderBy(moneyAttention.createdAt).limit(50)
+  for (const r of rows) await tellAttention(r.id)
+  return rows.length
 }
 
 /** Who is told: NUXT_ATTENTION_EMAILS, or the super admins */
