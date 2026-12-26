@@ -183,7 +183,7 @@ function setWho(said: SaidWho): string | null {
   const kids = Math.min(w.children, guests.value - 1)
   if (kids !== now.children || w.cot !== now.cot) wishes.value = wishesWithWho(wishes.value, { children: kids, cot: w.cot }).slice(0, 10)
   if (guests.value !== w.guests) return `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`
-  return kids || w.cot || now.children || now.cot ? whoWords({ adults: guests.value - kids, children: kids, cot: w.cot }) : `${guests.value} people`
+  return kids || w.cot ? whoWords({ adults: guests.value - kids, children: kids, cot: w.cot }) : `${guests.value} people`
 }
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
