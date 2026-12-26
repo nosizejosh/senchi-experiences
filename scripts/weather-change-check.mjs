@@ -321,6 +321,45 @@ try {
   const gone = (await db.query(`SELECT l.swapped_at::date::text AS d, l.unit_net_pesewas AS net, l.supplier_organization_id AS partner FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [c.code, WX])).rows[0]
   check(gone.d === inDays(0) && gone.net === 20000 && gone.partner === dodi, `the swapped cruise keeps Dodi World's rate and the day of the swap for the payout list (${JSON.stringify(gone)})`)
 
+  console.log('== L: 30 pesewas owed back: GH₵1 goes, and nobody pays the other 70, a later cancellation included (#981, D390)')
+  const staffChange = async code => (await admin('GET', `/api/host/senchi/bookings/${code}`)).json
+  const goesBack = async (code) => {
+    for (const x of (await db.query(`SELECT p.reference, f.amount_pesewas + f.rounded_up_pesewas AS amount FROM payment_refund f JOIN payment p ON p.id = f.payment_id JOIN booking b ON b.id = f.booking_id WHERE b.code = $1 AND f.status = 'pending' AND f.paystack_refund_id IS NOT NULL`, [code])).rows) {
+      eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: x.reference, amount: x.amount })).key)
+    }
+  }
+  await db.query('UPDATE product SET guest_price_pesewas = 26285 WHERE id = $1', [klass])
+  try {
+    r = await book({ theme: 'anniversary-or-birthday', date: inDays(8), guests: 2, stops: [WX], times: { [WX]: '14:00' } })
+    const l = r.json
+    await payInFull(l)
+    if ((await view(l)).status !== 'paid') await payInFull(l)
+    await stormOn(l.code, WX)
+    await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [l.code])
+    r = await ask(l, 0, { kind: 'swap', swap: SWAP })
+    let lch = await change(l.code)
+    if (lch) await record(l, lch, host.id, 'yes')
+    lch = await change(l.code)
+    let sl = await staffChange(l.code)
+    check(lch?.status === 'applied' && lch.back_pesewas === 30 && sl.staffWeatherChanges[0].sends?.sendsPesewas === 100 && sl.staffWeatherChanges[0].sends.byHandPesewas === 0, `0.30 owed back; the button says 1.00 goes (${lch?.status}, ${lch?.back_pesewas}, ${JSON.stringify(sl.staffWeatherChanges?.[0]?.sends)})`)
+    r = await admin('POST', `/api/host/senchi/bookings/${l.code}/weather-changes/${lch.id}/refund`, { confirm: true })
+    sl = await staffChange(l.code)
+    check(r.status === 200 && paystack.state.refunds.at(-1)?.amount === 100 && sl.onItsWayPesewas === 100, `1.00 is sent, and shown on its way (${r.status}, ${paystack.state.refunds.at(-1)?.amount}, ${sl.onItsWayPesewas})`)
+    await goesBack(l.code)
+    v = await view(l)
+    check(v.status === 'paid' && v.netPesewas === 52570 && v.refundedPesewas === 100, `the trip stays paid at 525.70, and the guest sees 1.00 refunded (${v.status}, ${v.netPesewas}, ${v.refundedPesewas})`)
+    const ends = why => admin('GET', `/api/host/senchi/bookings/${l.code}/cancel?why=${why}`)
+    r = await ends('guest')
+    check(r.json?.keptPesewas === 26285 && r.json?.refundPesewas === 26285, `cancelled at half back: half of 525.70, not 0.70 less (${r.json?.keptPesewas}, ${r.json?.refundPesewas})`)
+    r = await ends('full_refund')
+    check(r.json?.refundPesewas === 52500, `a full refund is all that is left at Paystack (${r.json?.refundPesewas})`)
+    r = await admin('POST', `/api/host/senchi/bookings/${l.code}/cancel`, { why: 'full_refund', expectRefundPesewas: 52500, reason: 'Weather check' })
+    await goesBack(l.code)
+    v = await view(l)
+    check(r.status === 200 && v.status === 'refunded' && v.netPesewas === 0 && v.refundedPesewas === 52600, `and it ends refunded, with nothing kept (${r.status}, ${v.status}, ${v.netPesewas}, ${v.refundedPesewas})`)
+  }
+  finally { await db.query('UPDATE product SET guest_price_pesewas = 10000 WHERE id = $1', [klass]) }
+
   console.log('== D: one no ends it; not paid in time ends it, and a payment after that goes back in full')
   const dD = inDays(7)
   stormy.add(inDays(8))

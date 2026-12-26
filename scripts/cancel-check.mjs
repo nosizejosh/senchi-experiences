@@ -246,6 +246,15 @@ try {
   check(rows[0]?.status === 'processed' && v.status === 'cancelled' && v.netPesewas === 25_000 && v.refundedPesewas === 25_070, `Paystack's news of 1.00 settles it: 250.00 kept by the terms, 250.70 went back (${rows[0]?.status}, ${v.netPesewas}, ${v.refundedPesewas})`)
   check(await refundedThisMonth() - month0 === 100, `the month's refunds count what went (${await refundedThisMonth() - month0})`)
 
+  // Paystack refuses it after it was rounded up (its balance is low): sent again from card 3, typed as it was owed
+  const again = await nearly()
+  paystack.state.refundRefused = true
+  try { await cancel(again, 'guest', 30) }
+  finally { paystack.state.refundRefused = false }
+  const typed = await byHand(again.reference, 30)
+  const both = (await db.query(`SELECT r.amount_pesewas AS owed, r.rounded_up_pesewas AS added, r.status FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.rounded_up_pesewas > 0 ORDER BY r.created_at`, [again.code])).rows
+  check(typed.status === 200 && typed.json?.amount === 100 && both.length === 2 && both[0].status === 'failed' && both[1].status === 'pending' && both[1].owed === 30 && both[1].added === 70 && paystack.state.refunds.at(-1).amount === 100, `refused, then sent again by typing 0.30: 1.00 goes, still 0.30 owed (${typed.status} ${typed.json?.message ?? typed.json?.amount}, ${JSON.stringify(both)})`)
+
   const last = await book([PLAIN], { date: inDays(30), guests: 1 })
   const deposit = await payNow(last)
   await byHand(deposit.reference, deposit.amountPesewas - 30)
