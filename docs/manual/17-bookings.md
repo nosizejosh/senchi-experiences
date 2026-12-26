@@ -78,7 +78,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
 - **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds. A paid booking has nothing left to pay, even if you gave some money back as a goodwill: that is never asked for again.
-- **History:** every step, with who did it and when.
+- **History:** every step, newest first by day, with who did it and when: booked, paid, the partner's answer, messages, refunds. The buttons above it show one kind at a time. A partner's answer shows the partner, not the person. **What it belongs to**, under a line, has the payment, Paystack's notice, the job and the request behind it: send those to 82Brands when something looks wrong.
 
 ## Quotes
 

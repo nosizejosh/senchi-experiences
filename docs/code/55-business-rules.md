@@ -152,6 +152,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `START_PLACES` | `layers/catalogue/shared/utils/nearYou.ts` | the places a guest can start from, with their positions: data, changed by pull request with the /near pages (D275) |
 | `PHOTO_LONG_EDGE`, `SMALL_EDGE`, `SMALL_MAX_BYTES`, `QUEUE_MAX_DAYS`, `MEMORY_POLL_MS`, `GROUP_POLL_MS`, `CRC_TABLE`, `ZIP_PART_BYTES` | `layers/memories/shared/utils/memories.ts`, `layers/groups/shared/utils/groupPlan.ts`, `layers/memories/server/utils/zip.ts` | image sizes, offline queue, polling, downloads |
 | `NO_LIMIT`, `RANK` | `layers/booking/server/utils/inStayOrders.ts`, `layers/booking/shared/utils/inStay.ts` | places on a thing with no schedule (it holds none); the order of an item's steps |
+| `MOST_ENTRIES` (500) | `layers/activity/server/utils/bookingTimeline.ts` | the newest entries a booking's history shows; more than any booking has had (technical, #990) |
+| `TESTS` | `layers/activity/shared/utils/activity.ts` | how long a code kept in the event log may be: part of what keeps words out of it (fixed guarantee, D402) |
 
 ## 5. Spans of time written inline
 
