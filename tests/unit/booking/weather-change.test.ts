@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, supplierKey, swapTakes, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, nightCountOf, pickSwaps, statusAfterChange, staysOnLastNight, supplierKey, swapTakes, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -321,6 +321,16 @@ describe('one more night at several stays (#914, D413)', () => {
     expect(nightCountOf([{ label: 'F2', count: null }, { label: 'The cabin', count: null }])).toBeNull()
     expect(nightCountOf([{ label: 'F2', count: null }, { label: 'The cabin', count }])).toEqual({ from: '1 room at The cabin', to: '2 rooms at The cabin' })
     expect(nightCountOf([{ label: 'F2', count }, { label: 'The cabin', count }])?.to).toBe('2 rooms at F2 and 2 rooms at The cabin')
+  })
+  it('a stay that ended before isn\'t lengthened; one lengthened already is, by its first line', () => {
+    const l = (productSlug: string, day: number, unitLabel: string | null) => ({ productSlug, day, unitLabel })
+    const f2 = l('f2', 0, '1 room × 2 nights')
+    const cabin = l('cabin', 0, '1 room × 2 nights')
+    expect(staysOnLastNight([f2, cabin], 2)).toEqual([f2, cabin])
+    // The cabin got the third night alone, before this
+    expect(staysOnLastNight([f2, cabin, l('cabin', 2, '1 room × 1 night')], 3)).toEqual([cabin])
+    // Words that say nothing of nights: it goes on to the end
+    expect(staysOnLastNight([l('f2', 0, null), cabin], 3).map(x => x.productSlug)).toEqual(['f2'])
   })
   it('each supplier has a key of its own; the first of a role keeps the key it always had', () => {
     const s = [{ organizationId: 'dodi', role: 'stop' }, { organizationId: 'senchi', role: 'stay' }, { organizationId: 'lodge', role: 'stay' }]

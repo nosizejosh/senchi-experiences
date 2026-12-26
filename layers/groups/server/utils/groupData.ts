@@ -482,7 +482,7 @@ export async function bookedDay(groupId: string): Promise<BookedDay | null> {
   const [lines, changes] = await Promise.all([
     db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units, unitLabel: bookingLine.unitLabel }).from(bookingLine)
       // What a guest ordered in their flat isn't a stop of the trip (#66)
-      .where(and(eq(bookingLine.bookingId, b.id), notInArray(bookingLine.status, ['cancelled', 'declined']), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder)),
+      .where(and(eq(bookingLine.bookingId, b.id), notInArray(bookingLine.status, ['cancelled', 'declined']), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder), asc(bookingLine.day)),
     db.select({ kind: weatherChange.kind, to: weatherChange.swapProductSlug, difference: weatherChange.differencePesewas, from: bookingLine.productSlug, stays: sql<string[] | null>`(select array_agg(s.product_slug) from booking_line s where s.id = ${weatherChange.stayLineId} or s.id::text in (select n->>'lineId' from jsonb_array_elements(coalesce(${weatherChange.priced}->'nights', '[]'::jsonb)) n))` }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
       .where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'))).orderBy(asc(weatherChange.appliedAt))
   ])

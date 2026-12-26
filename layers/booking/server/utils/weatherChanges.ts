@@ -42,7 +42,7 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, nightCountOf, pickSwaps, supplierKey, SWAP_KINDS, swapRefund, swapTakes, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, nightCountOf, pickSwaps, staysOnLastNight, supplierKey, SWAP_KINDS, swapRefund, swapTakes, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords,
   type ChangeKind, type ChangeSummary, type Count,
   statusAfterChange
 } from '../../shared/utils/weatherChange'
@@ -183,22 +183,13 @@ async function whyNot(db: Db | Tx, s: Loaded, now: Date, rules: WeatherRules): P
 
 /**
  * The stays a last-day move extends (#914, D413): every one the group sleeps in
- * on the trip's last night, by its first line, with those of the group it is
- * for. A stay goes on to the end of the trip, except one left out when another
- * got one more night before this: its own words say how many nights it has.
+ * on the trip's last night (`staysOnLastNight()`), with those of the group it is for.
  */
 async function staysOf(db: Db | Tx, b: BookingRow): Promise<Array<{ line: LineRow, share: number | null }>> {
   const lines = (await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), eq(bookingLine.priceBasis, 'night'), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder), asc(bookingLine.day)))
     .filter(l => l.status !== 'cancelled' && l.status !== 'declined' && l.productId)
   const few = groupShares(lines, b.guests)
-  const last = b.nights ?? 0
-  const until = (l: LineRow) => {
-    const said = Number(/× (\d+) nights?$/.exec(l.unitLabel ?? '')?.[1] ?? 0)
-    return said ? l.day + said : last
-  }
-  const all = lines.filter((l, i) => lines.findIndex(x => x.productSlug === l.productSlug) === i)
-  const there = all.filter(l => lines.some(x => x.productSlug === l.productSlug && until(x) >= last))
-  return (there.length ? there : all).map(line => ({ line, share: few.get(line.productSlug) ?? null }))
+  return staysOnLastNight(lines, b.nights ?? 0).map(line => ({ line, share: few.get(line.productSlug) ?? null }))
 }
 
 /**
@@ -476,6 +467,8 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   const money = changeMoney({ totalBeforePesewas: tripTotal(b) ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
   const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime, rules)
   if (!until) return end('day_started')
+  // Asked before #914 for the first of several stays: the others would have no bed, so it ends and can be asked again
+  if (c.extraNight && !(c.priced as PricedChange).nights && (await staysOf(tx, b)).length > 1) return end('full')
   const needs = changeNeeds(c, b)
   for (const n of needs) await ensureSlots(n.productId, n.date, tx)
   const slotIds: string[] = []

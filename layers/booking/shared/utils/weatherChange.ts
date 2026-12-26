@@ -269,6 +269,22 @@ export function swapTakes(p: { unitLabel: string | null, units: number | null, p
 }
 const swapFor = (c: Pick<ChangeSummary, 'swapFor'>) => c.swapFor ? ` for ${c.swapFor}` : ''
 
+/**
+ * The stays a group sleeps in on the trip's last night (#914, D413), each by
+ * its first line. A stay goes on to the end of the trip, except one left out
+ * when another got one more night before this: its own words say how many
+ * nights it has ("1 room × 2 nights"). Lines in the booking's order, by day.
+ */
+export function staysOnLastNight<T extends { productSlug: string, day: number, unitLabel: string | null }>(lines: T[], nights: number): T[] {
+  const until = (l: T) => {
+    const said = Number(/× (\d+) nights?$/.exec(l.unitLabel ?? '')?.[1] ?? 0)
+    return said ? l.day + said : nights
+  }
+  const first = lines.filter((l, i) => lines.findIndex(x => x.productSlug === l.productSlug) === i)
+  const there = first.filter(l => lines.some(x => x.productSlug === l.productSlug && until(x) >= nights))
+  return there.length ? there : first
+}
+
 /** Each supplier's own key in a change's record and its messages (#914): its role, as always, and its organisation too when another before it has the same role (two stays) */
 export function supplierKey(suppliers: Array<{ organizationId: string, role: string }>, s: { organizationId: string, role: string }): string {
   return suppliers.find(x => x.role === s.role)?.organizationId === s.organizationId ? s.role : `${s.role}:${s.organizationId}`

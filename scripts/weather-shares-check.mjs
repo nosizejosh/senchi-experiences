@@ -403,7 +403,7 @@ try {
   check(told.n === 0, 'no name or number in the history')
 
   console.log('== a group in two flats: one more night at both, or at neither (#914, D413)')
-  const lodge = await one(`SELECT p.id, p.partner_organization_id AS partner, o.name FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'test-weekend-cabins'`, [host])
+  const lodge = await one(`SELECT p.id, p.partner_organization_id AS partner, o.name FROM partnership p JOIN organization o ON o.id = p.partner_organization_id WHERE p.host_organization_id = $1 AND o.slug = 'launch-lodge'`, [host]) // not a test lodge: those go on their stockUntil (#625)
   const make = async (slug, kind, name, basis, price, max, by, places, outdoors = false) => {
     const { id } = await one(`
       INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
@@ -442,7 +442,7 @@ try {
   await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())`, [lodge.partner, ownerId])
   const owner = person(H)
   await owner('POST', '/api/auth/sign-in/email', { email: ownerEmail, password: ownerPassword }, '10.32.0.1')
-  const home = async () => (await owner('GET', '/api/partner/test-weekend-cabins/home', undefined, '10.32.0.1')).json?.changes ?? []
+  const home = async () => (await owner('GET', '/api/partner/launch-lodge/home', undefined, '10.32.0.1')).json?.changes ?? []
 
   const n = await five()
   const N_TOTAL = 2 * 60000 + 2 * 40000 + 5 * 10000
@@ -466,15 +466,22 @@ try {
   const askLog = (await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'partner.change_told' ORDER BY created_at LIMIT 1`, [n.code]))?.details ?? ''
   check(/"stay staff email (held|sent|not_configured)"/.test(askLog) && new RegExp(`"stay:${lodge.partner} email (held|sent|not_configured)"`).test(askLog), `both stays are told, each under a key of its own (${askLog})`)
   // The lodge says no on its own Home: nothing is held anywhere
-  r = await owner('POST', `/api/partner/test-weekend-cabins/weather-changes/${c.id}`, { answer: 'no' }, '10.32.0.1')
+  r = await owner('POST', `/api/partner/launch-lodge/weather-changes/${c.id}`, { answer: 'no' }, '10.32.0.1')
   check(r.status === 200 && (await change(n.code)).status === 'declined' && await nightsHeld(n, 'active') === '', `the lodge says no: nothing changes, nothing is held (${r.status} ${(await change(n.code)).status})`)
+  // One asked before #914 kept the first stay alone: the last yes ends it, rather than leave the cabin's two with no bed
+  await askFor(n, { kind: 'next_day' })
+  c = await change(n.code)
+  await db.query(`UPDATE weather_change SET priced = (priced - 'nights') || jsonb_build_object('stay', priced->'nights'->0->'price') WHERE id = $1`, [c.id])
+  for (const supplier of [deal.partner, host, lodge.partner]) await says(n, supplier, 'yes', c)
+  c = await change(n.code)
+  check(c.status === 'ended' && c.pay_pesewas === 0 && await nightsHeld(n, 'active') === '' && (await booking(n.code)).total === N_TOTAL, `asked before this, for one of the two: ended, nothing held or charged (${c.status} ${c.ended_reason})`)
   // Asked again, and all three say yes
   await askFor(n, { kind: 'next_day' })
   c = await change(n.code)
   await says(n, deal.partner, 'yes', c)
   await says(n, host, 'yes', c)
   check((await change(n.code)).status === 'asked' && await nightsHeld(n, 'active') === '', 'two yeses of three: still waiting, nothing held')
-  r = await owner('POST', `/api/partner/test-weekend-cabins/weather-changes/${c.id}`, { answer: 'yes' }, '10.32.0.1')
+  r = await owner('POST', `/api/partner/launch-lodge/weather-changes/${c.id}`, { answer: 'yes' }, '10.32.0.1')
   c = await change(n.code)
   check(c.status === 'held' && c.pay_pesewas === 100000 && await nightsHeld(n, 'active') === 'flat 1,cabin 1', `the last yes holds both nights (${r.status} ${c.status} ${c.pay_pesewas}, ${await nightsHeld(n, 'active')})`)
   r = await call('POST', `/api/bookings/${n.code}/weather-change/pay`, { token: n.token, change: c.id })

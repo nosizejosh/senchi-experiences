@@ -408,7 +408,7 @@ type PlannedLine = QuoteLine & { pay: ReturnType<typeof netAfterMove> }
  * The new day's price for each line of the booking. The plan has one stop a
  * product, for the whole trip; a stay's line has its own nights (#834, D364).
  * One more night after a weather change (D261) is a second line of the same
- * stay, and leaves any other stay on the trip a night short of its end. So
+ * stay; before #914 it left any other stay on the trip a night short of its end. So
  * each is priced for the nights it holds, else from its day to the same
  * stay's next line, and the lines always add up to the total.
  */
