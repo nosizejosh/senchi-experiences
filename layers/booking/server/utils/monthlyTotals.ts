@@ -68,7 +68,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       ) x group by 1, 2),
     refunded as (
       select month, theme, sum(pesewas)::bigint as pesewas from (
-        select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, r.amount_pesewas as pesewas
+        select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, r.amount_pesewas + r.rounded_up_pesewas as pesewas
         from payment_refund r join booking b on b.id = r.booking_id
         where r.organization_id = ${orgId}::uuid and r.status = 'processed'
         union all select month, theme, amount_pesewas from transfer where direction = 'out'

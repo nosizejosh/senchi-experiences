@@ -8,6 +8,7 @@
  * with two-step sign-in (D104). A payment for a change that bought nothing,
  * left for a person by System → Weather (D268), is refunded here too.
  */
+import { MIN_REFUND_PESEWAS } from '../../shared/utils/refundRules'
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 
 interface Supplier { organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }
@@ -120,7 +121,7 @@ async function refundPay(c: Change, p: LatePay) {
         </div>
       </template>
     </UModal>
-    <UModal :open="!!confirming" title="Send the refund?" :description="confirming ? `${staffCedis(confirming.backPesewas)} goes back to how ${confirming.shared ? 'each of them' : 'the guest'} paid. It can't be undone. Needs two-step sign-in.` : ''" @update:open="v => { if (!v) confirming = null }">
+    <UModal :open="!!confirming" title="Send the refund?" :description="confirming ? `${staffCedis(confirming.backPesewas)} goes back to how ${confirming.shared ? 'each of them' : 'the guest'} paid.${confirming.backPesewas < MIN_REFUND_PESEWAS ? ' Paystack sends nothing under GH₵1, so it is rounded up to GH₵1, or 82Brands pays it by mobile money.' : ''} It can't be undone. Needs two-step sign-in.` : ''" @update:open="v => { if (!v) confirming = null }">
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton color="neutral" variant="ghost" label="Not now" @click="confirming = null" />

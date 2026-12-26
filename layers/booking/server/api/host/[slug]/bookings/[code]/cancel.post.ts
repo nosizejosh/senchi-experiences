@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
     if (parsed.data.why === 'full_refund') {
       await logAuditEvent({ userId: access.user.id, category: 'booking', action: 'booking.refund_override', targetType: 'booking', targetId: code, details: JSON.stringify({ refundPesewas: r.refundPesewas, reason: parsed.data.reason }) })
     }
-    return { ...r, perPayment: r.perPayment.map(({ reference, amountPesewas }) => ({ reference, amountPesewas })) }
+    return { ...r, perPayment: r.perPayment.map(({ reference, amountPesewas, roundedUpPesewas, tooSmall }) => ({ reference, amountPesewas, roundedUpPesewas, tooSmall })) }
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

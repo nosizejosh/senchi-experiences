@@ -135,6 +135,8 @@ export async function bookingView(id: string) {
     inStay: await bookingInStay(b),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    // What reached them, with what was added to a small refund (#981, D390); what is left never counts it
+    refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
     onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,
@@ -151,7 +153,7 @@ export async function bookingView(id: string) {
       paidAt: p.paidAt,
       /** The booker's own attempt (payer 1), so the page waits only for theirs and names no other payer (#624) */
       byBooker: (parseReference(p.reference)?.payer ?? 1) === 1,
-      refundedPesewas: paymentNet(p, refunds).refunded,
+      refundedPesewas: paymentNet(p, refunds).sentBack,
       /** Paid from a gift card (#62, D170) */
       giftCard: p.method === 'gift_card',
       /** By a gift card taxed when it was bought (#568, D215): this part's taxes were on the card's sale */

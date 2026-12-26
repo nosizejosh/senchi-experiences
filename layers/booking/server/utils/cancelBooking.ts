@@ -12,7 +12,8 @@ import { changesOwedBack } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
-import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
+import { addedTo, prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
+import { MIN_REFUND_PESEWAS } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
 import { releasePlaces } from './partnerAnswers'
 import { raiseAttention } from './attention'
@@ -83,7 +84,13 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     credit = { mode, ...money, dueOn: money.leftPesewas > 0 ? chargeDueOn({ onDate: b!.onDate, nights: b!.nights, creditDueOn: b!.creditDueOn }, today) : null }
     if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: money.refundPesewas, perPayment: splitRefund(money.refundPesewas, paid) }
   }
-  return { b: b!, plan, credit }
+  // Under what Paystack sends (#981, D390): what is added so it goes, or that a person pays it. `prepareRefund()` works out the same
+  const perPayment = await Promise.all(plan.perPayment.map(async (x) => {
+    const p = payments.find(p => p.id === x.id)!
+    const roundedUpPesewas = p.method === 'gift_card' ? 0 : await addedTo(db, x.amountPesewas, paymentNet(p, refunds).refundable)
+    return { ...x, roundedUpPesewas, tooSmall: p.method !== 'gift_card' && x.amountPesewas + roundedUpPesewas < MIN_REFUND_PESEWAS }
+  }))
+  return { b: b!, plan: { ...plan, perPayment, /** What goes back in all: the refund, and what rounding adds */ sendsPesewas: perPayment.reduce((n, x) => n + (x.tooSmall ? 0 : x.amountPesewas + x.roundedUpPesewas), 0) }, credit }
 }
 
 async function find(db: Db | Tx, code: string, organizationId?: string) {
@@ -145,7 +152,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%'))))
     // What weather changes still owed back goes with these refunds (#642)
     if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
-    const shares: Array<{ share: CancelPlan['perPayment'][number], prepared: PreparedRefund }> = []
+    const shares: Array<{ share: Awaited<ReturnType<typeof loadPlan>>['plan']['perPayment'][number], prepared: PreparedRefund }> = []
     for (const share of plan.perPayment) {
       shares.push({ share, prepared: await prepareRefund(tx, share.id, { amountPesewas: share.amountPesewas, reason: 'cancelled', userId: opts.userId }) })
     }
@@ -180,7 +187,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       notStarted.push(share.reference)
       console.error(`[bookings] Refund after cancelling ${done.code} did not start: ${(err as Error).message}`)
       await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: done.code, status: 'failure', details: JSON.stringify({ reason: opts.why, reference: share.reference }) })
-      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but Paystack refused the refund of ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
+      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${share.id}`, bookingCode: done.code, reference: share.reference, amountPesewas: share.amountPesewas, detail: `The booking was cancelled (${opts.why}) but ${share.tooSmall ? 'its refund can\'t go by Paystack:' : 'Paystack refused the refund of'} ${(share.amountPesewas / 100).toFixed(2)} cedis on ${share.reference}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
   return { code: done.code, status: 'cancelled' as const, reason: opts.why, ...done.plan, credit: done.credit, invoice: done.settled?.invoice?.number ?? null, refundsStarted: started, refundsNotStarted: notStarted, refundsUnclear: unclear }

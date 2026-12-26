@@ -411,7 +411,8 @@ export async function settleRefund(notice: { id: string, data: PaymentEventData,
 
   // Two notices at once can pick the same refund: the second looks again once the first has settled it
   for (let i = 0; i < 5; i++) {
-    const rows = await db.select({ id: paymentRefund.id, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, paystackRefundId: paymentRefund.paystackRefundId, code: booking.code }).from(paymentRefund)
+    // By what Paystack was asked for, so with what was added to a small one (#981)
+    const rows = await db.select({ id: paymentRefund.id, amountPesewas: sql<number>`(${paymentRefund.amountPesewas} + ${paymentRefund.roundedUpPesewas})::int`, status: paymentRefund.status, paystackRefundId: paymentRefund.paystackRefundId, code: booking.code }).from(paymentRefund)
       .innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).innerJoin(booking, eq(booking.id, paymentRefund.bookingId))
       .where(eq(payment.reference, notice.reference)).orderBy(paymentRefund.createdAt, paymentRefund.id)
     const m = matchRefund({ status, paystackRefundId, amountPesewas: notice.amountPesewas }, rows)

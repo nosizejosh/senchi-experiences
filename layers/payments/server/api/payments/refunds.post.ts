@@ -4,6 +4,7 @@ import { moneyAttention, payment } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { BookingError } from '../../../../booking/server/utils/submitBooking'
 import { refundPayment } from '../../../../booking/server/utils/refundPayment'
+import { MIN_REFUND_PESEWAS } from '../../../../booking/shared/utils/refundRules'
 import { tellAttention } from '../../../../booking/server/utils/attention'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { refundOnce, RefundUnclear, verifyTransaction, type RefundOutcome } from '../../utils/paystack'
@@ -67,6 +68,10 @@ export default defineEventHandler(async (event) => {
   }
   if (body.amountPesewas && body.amountPesewas > tx.amount) {
     throw createError({ statusCode: 400, statusMessage: 'Too much', message: 'Refund is larger than the payment' })
+  }
+
+  if ((body.amountPesewas ?? tx.amount) < MIN_REFUND_PESEWAS) {
+    throw createError({ statusCode: 400, statusMessage: 'Too small', message: 'Paystack sends nothing under 1.00 cedis. Refund 1.00 or more.' })
   }
 
   // On record before Paystack is asked (#847, D368): there is no booking to keep it on, so a stop here would lose it. Its item

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } fr
 import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
+import { sentPesewas } from '../../shared/utils/refundRules'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
 import { moneyIn } from './moneyIn'
 import { todayOrders } from './inStayHost'
@@ -226,10 +227,11 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       channel: p.channel,
       paidAt: p.paidAt,
       createdAt: p.createdAt,
-      refundedPesewas: paymentNet(p, refunds).refunded,
-      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: r.amountPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
+      refundedPesewas: paymentNet(p, refunds).sentBack,
+      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: sentPesewas(r), roundedUpPesewas: r.roundedUpPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
     })),
     ...bookingMoney(payments, refunds),
+    refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
     history: [
       ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
       ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))

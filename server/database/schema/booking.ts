@@ -505,7 +505,10 @@ export const paymentRefund = pgTable('payment_refund', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   paymentId: uuid('payment_id').notNull(),
+  /** What was owed. Paystack was asked for this and `rounded_up_pesewas` */
   amountPesewas: integer('amount_pesewas').notNull(),
+  /** Added so Paystack would take it: it sends nothing under GH₵1 (#981, D390). Out of our money, never owed again by anyone */
+  roundedUpPesewas: integer('rounded_up_pesewas').notNull().default(0),
   /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
   /** The weather change that lowered the payer's share by this much (#642, D288), so it no longer counts toward it; null for any other refund */
@@ -519,6 +522,7 @@ export const paymentRefund = pgTable('payment_refund', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
+  check('payment_refund_rounded_up_check', sql`${t.roundedUpPesewas} >= 0 and ${t.roundedUpPesewas} < 100`),
   foreignKey({
     name: 'payment_refund_payment_same_org_fk',
     columns: [t.paymentId, t.organizationId],

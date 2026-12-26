@@ -1,9 +1,11 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import { booking, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, moneyAttention, payment, paymentRefund, platformSetting } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
+import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
+import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, TOO_SMALL } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
 import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
@@ -12,7 +14,18 @@ import { raiseAttention } from './attention'
 export type RefundReason = 'admin' | 'late_payment' | 'partner_declined' | 'cancelled' | 'overpaid'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
-export interface PreparedRefund { refundId: string, transactionId: number | null, reference: string, amount: number, full: boolean, giftCardId: string | null }
+export interface PreparedRefund { refundId: string, transactionId: number | null, reference: string, /** What goes: what is owed, and what was added so Paystack takes it (#981) */ amount: number, full: boolean, giftCardId: string | null }
+
+/**
+ * What is added to a refund through Paystack so that it can go (#981, D390):
+ * 0 for all but the few under GH₵1. The rule is read by whoever asks, on
+ * their own connection, so a refund never waits for a second one.
+ */
+export async function addedTo(db: Pick<Tx, 'select'>, owedPesewas: number, leftPesewas: number): Promise<number> {
+  if (owedPesewas <= 0 || owedPesewas >= MIN_REFUND_PESEWAS) return 0
+  const [row] = await db.select({ value: platformSetting.value }).from(platformSetting).where(eq(platformSetting.key, rulesKey(REFUND_RULES))).limit(1)
+  return roundedUp(owedPesewas, leftPesewas, rulesFrom(REFUND_RULES, row?.value).small)
+}
 
 /**
  * A refund of this payment that was sent, or is being sent, with no answer
@@ -34,7 +47,10 @@ async function waitsForAnswer(tx: Tx, paymentId: string): Promise<boolean> {
  * what is owed, and the payment sweep raises them for Josh (D83).
  * `byHand` (System → Payments): refused while an earlier refund of the
  * payment has no answer that a person has looked at, since the same part
- * would still fit in what's left (#752, D318).
+ * would still fit in what's left (#752, D318). Under GH₵1 it is refused too:
+ * a person asked for that amount, so it isn't raised behind their back.
+ * Any other refund under GH₵1 is rounded up, as System → Bookings says
+ * (#981, D390): `amount` is what goes, and the row keeps both parts.
  */
 export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }): Promise<PreparedRefund> {
   await tx.execute(sql`select id from payment where id = ${paymentId}::uuid for update`)
@@ -48,6 +64,10 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   const amount = opts.amountPesewas ?? left
   if (!Number.isInteger(amount) || amount <= 0) throw new BookingError(409, 'Nothing left to refund on this payment')
   if (amount > left) throw new BookingError(409, `At most ${(left / 100).toFixed(2)} cedis can still be refunded on this payment`)
+  // Paystack sends nothing under GH₵1 (#981, D390); a gift card's refund is our own ledger's
+  const paystack = p.method !== 'gift_card'
+  if (paystack && opts.byHand && amount < MIN_REFUND_PESEWAS) throw new BookingError(400, left < MIN_REFUND_PESEWAS ? `Only ${(left / 100).toFixed(2)} cedis is left on this payment, and Paystack sends nothing under 1.00. Pay it by mobile money.` : 'Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money.')
+  const added = paystack ? await addedTo(tx, amount, left) : 0
   // Trying again what a weather change gave back and Paystack refused (#642, D288): the new row takes its place, so it comes off the payer's share once
   const refused = refunds.find(r => r.status === 'failed' && r.weatherChangeId && r.amountPesewas === amount)
   if (refused) await tx.update(paymentRefund).set({ weatherChangeId: null }).where(eq(paymentRefund.id, refused.id))
@@ -57,10 +77,11 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
     bookingId: p.bookingId,
     paymentId: p.id,
     amountPesewas: amount,
+    roundedUpPesewas: added,
     reason: opts.reason,
     requestedBy: opts.userId ?? null
   }).returning({ id: paymentRefund.id })
-  return { refundId: r!.id, transactionId: p.paystackTransactionId, reference: p.reference, amount, full: amount === p.amountPesewas, giftCardId: p.method === 'gift_card' ? p.giftCardId : null }
+  return { refundId: r!.id, transactionId: p.paystackTransactionId, reference: p.reference, amount: amount + added, full: amount + added === p.amountPesewas, giftCardId: p.method === 'gift_card' ? p.giftCardId : null }
 }
 
 /**
@@ -94,6 +115,11 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
     const back = await creditCardForRefund(prepared, opts)
     await settleRefundRow(prepared.refundId, 'processed')
     return { refundId: prepared.refundId, paystackRefundId: null, amountPesewas: prepared.amount, status: 'processed', reference: prepared.reference, giftCardBalancePesewas: back.balancePesewas }
+  }
+  // Under what Paystack sends and not rounded up (#981, D390): not asked, so it never goes round again. The caller raises it with these words
+  if (prepared.amount < MIN_REFUND_PESEWAS) {
+    if (!await followRefund(prepared.refundId, true)) throw new RefundUnclear()
+    throw new BookingError(409, TOO_SMALL)
   }
   // On credit the money is owed again from now, so the booking isn't Paid (#899, D342)
   await followRefund(prepared.refundId)
@@ -177,7 +203,7 @@ interface Unanswered { id: string, amount_pesewas: number, payment_amount: numbe
 export async function closeUnansweredRefunds(now = Date.now()): Promise<{ closed: number, raised: number }> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select r.id, r.amount_pesewas, p.amount_pesewas as payment_amount, r.reason, p.reference, p.paystack_transaction_id as transaction_id, b.code,
+    select r.id, r.amount_pesewas + r.rounded_up_pesewas as amount_pesewas, p.amount_pesewas as payment_amount, r.reason, p.reference, p.paystack_transaction_id as transaction_id, b.code,
       exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id) as raised
     from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'pending' and r.paystack_refund_id is null and p.method <> 'gift_card'
@@ -262,7 +288,7 @@ export async function closeConsoleRefunds(now = Date.now()): Promise<number> {
 export async function raiseUntoldFailures(): Promise<number> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select r.id, r.amount_pesewas, p.reference, b.code from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
+    select r.id, r.amount_pesewas, r.amount_pesewas + r.rounded_up_pesewas as sent, p.reference, b.code from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'failed' and r.updated_at < now() - interval '10 minutes' and r.updated_at > now() - interval '30 days'
       and not (r.reason = 'admin' and r.requested_by is not null and r.weather_change_id is null)
       -- A standing booking's in-stay item is owed on Today instead: below, or by whoever read the refusal
@@ -271,9 +297,9 @@ export async function raiseUntoldFailures(): Promise<number> {
       and not exists (select 1 from money_attention a where a.dedupe_key in ('refund_not_started:' || r.id, 'refund_failed:' || r.id, 'refund_failed:' || r.paystack_refund_id, 'gift_return:' || r.id)
         or (a.dedupe_key = 'refund_not_started:' || r.payment_id and a.created_at >= r.created_at)
         or (a.reference = p.reference and a.status = 'open' and a.created_at >= r.created_at and a.kind in ('refund_failed', 'refund_not_started')))
-    order by r.updated_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, reference: string, code: string }>
+    order by r.updated_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, sent: number, reference: string, code: string }>
   for (const r of rows) {
-    await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${r.id}`, bookingCode: r.code, reference: r.reference, amountPesewas: r.amount_pesewas, detail: `Paystack refused a refund of ${(r.amount_pesewas / 100).toFixed(2)} cedis, and the server stopped before saying so. The guest hasn't got this money back yet.` })
+    await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${r.id}`, bookingCode: r.code, reference: r.reference, amountPesewas: r.amount_pesewas, detail: `${r.sent < MIN_REFUND_PESEWAS ? `A refund of ${(r.amount_pesewas / 100).toFixed(2)} cedis can't go. ${TOO_SMALL}` : `Paystack refused a refund of ${(r.amount_pesewas / 100).toFixed(2)} cedis, and the server stopped before saying so. The guest hasn't got this money back yet.`}` })
   }
   const items = (await db.execute(sql`
     update stay_order_item i set refund_id = null from payment_refund r, booking b
