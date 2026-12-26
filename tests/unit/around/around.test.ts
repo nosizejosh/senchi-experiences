@@ -36,8 +36,10 @@ describe('what can be a table', () => {
   ])('not %s', (_n, more) => expect(canBeTable(stop(more))).toBe(false))
   it('only while there is time to book it, with the partner\'s notice', () => {
     const s = { onDate: '2027-03-13', startTime: '07:30', noticeHours: 24 }
-    expect(stillTime(s, Date.parse('2027-03-12T07:00:00Z'))).toBe(true)
-    expect(stillTime(s, Date.parse('2027-03-12T08:00:00Z'))).toBe(false)
+    expect(stillTime(s, Date.parse('2027-03-11T23:59:00Z'))).toBe(true)
+    expect(stillTime(s, Date.parse('2027-03-12T00:01:00Z'))).toBe(false)
+    // Every morning's thing goes at the same moment, so when it goes says nothing about when it is (D388)
+    for (const now of ['2027-03-11T23:59:00Z', '2027-03-12T00:01:00Z', '2027-03-12T09:00:00Z']) expect(new Set(['06:00', '07:30', '11:45'].map(startTime => stillTime({ ...s, startTime }, Date.parse(now)))).size).toBe(1)
   })
   it('guesses what it is for, and only ever something on the list', () => {
     expect(upFor({ kind: 'meal', label: 'Riverside dinner' })).toBe('dinner-out')
@@ -57,8 +59,10 @@ describe('what a table says before the yes (D388)', () => {
     const src = readFileSync('layers/around/server/utils/aroundData.ts', 'utf8')
     const card = src.slice(src.indexOf('const card ='), src.indexOf('/** What a guest sees'))
     // Everything exact is behind `tell`, in one place
-    expect(card.replace(/told: tell \?[^\n]+/, '')).not.toMatch(/l\.what|l\.partner|time: |pricePesewas: /)
+    expect(card.replace(/told: tell \?[^\n]+/, '')).not.toMatch(/l\.what|l\.partner|time: |pricePesewas: |(?<!dayPart\()l\.startTime|meetingPoint/i)
     expect(src).toContain("t.personId === person.id || toldTo.has(t.id)")
+    // The order would tell the time too
+    expect(src).toMatch(/u\.tables\.sort\(\(a, b\) => a\.date\.localeCompare\(b\.date\) \|\| PARTS\.indexOf\(a\.part\) - PARTS\.indexOf\(b\.part\) \|\| a\.id/)
   })
 })
 

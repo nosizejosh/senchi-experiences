@@ -22,7 +22,7 @@ Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md)
 ## Things to keep
 
 - **`seenAs()` and `card()` are all one guest is given of another,** and are built field by field (a unit test reads their source). A new field there is a decision.
-- **Everything exact about a table is in `TableCard.told`,** null for anyone but whoever opened it and whoever they said yes to (D388). The same goes for `MyAsk.what`, and tables are sorted by the part of the day, since an order by time would tell. `around-check.mjs` searches every answer a stranger got for the name, partner, time, price and meeting point.
+- **Everything exact about a table is in `TableCard.told`** and, for where to meet, `MyAsk.meet`: null for anyone but whoever opened it and whoever they said yes to (D388). Four quieter things would tell too: `MyAsk.what` names the thing only after a yes; tables are sorted by the part of the day; a table goes by its part of the day, not its time (`stillTime()`); and a stranger's seats left ignore how full the partner is. A guest's own data copy follows the same rule. `around-check.mjs` searches every answer that a stranger, someone waiting and someone refused were sent.
 - **Nothing is copied from the booking** but the day a table was on when someone asked (`for_date`), to say when it moves. Days, status, occasion, region, the stop's time and partner are read each time, so a move or a cancellation needs no code here.
 - **`REPORTS_BUILT`** keeps the live site off whatever the switch says. Slice 2 turns it on, with Josh's review.
 - **`COUNT_FLOOR` is 3** and not a setting: one or two would say who.

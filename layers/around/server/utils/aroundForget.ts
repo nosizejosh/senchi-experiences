@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { aroundAsk, aroundPerson, aroundTable, booking, bookingLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { UPS } from '../../shared/utils/around'
 import { AROUND_RULES } from '../../shared/utils/aroundRules'
 
 /**
@@ -40,7 +41,8 @@ export async function aroundOfBookings(bookingIds: string[]) {
   if (!people.length) return []
   const ids = people.map(p => p.id)
   const tables = await db.select({ personId: aroundTable.personId, what: bookingLine.label, on: bookingLine.onDate, at: bookingLine.startTime, seats: aroundTable.seats, openedAt: aroundTable.createdAt, closedAt: aroundTable.closedAt }).from(aroundTable).innerJoin(bookingLine, eq(bookingLine.id, aroundTable.lineId)).where(inArray(aroundTable.personId, ids))
-  const asks = await db.select({ personId: aroundAsk.personId, what: bookingLine.label, on: bookingLine.onDate, askedAt: aroundAsk.createdAt, answer: aroundAsk.answer, withdrawnAt: aroundAsk.withdrawnAt }).from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId)).innerJoin(bookingLine, eq(bookingLine.id, aroundTable.lineId)).where(inArray(aroundAsk.personId, ids))
+  // Their copy says no more than their page did (D388): what it was only after a yes, else the kind of thing
+  const asks = await db.select({ personId: aroundAsk.personId, label: bookingLine.label, up: aroundTable.up, on: aroundAsk.forDate, askedAt: aroundAsk.createdAt, answer: aroundAsk.answer, withdrawnAt: aroundAsk.withdrawnAt }).from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId)).innerJoin(bookingLine, eq(bookingLine.id, aroundTable.lineId)).where(inArray(aroundAsk.personId, ids))
   const own = <T extends { personId: string }>(list: T[], id: string) => list.filter(x => x.personId === id).map(({ personId: _p, ...x }) => x)
-  return people.map(p => ({ bookingId: p.bookingId, firstName: p.firstName, upFor: p.ups, turnedOnAt: p.createdAt, turnedOffAt: p.offAt, saidOver18At: p.adultAt, toWording: p.adultVersion, tables: own(tables, p.id), asked: own(asks, p.id) }))
+  return people.map(p => ({ bookingId: p.bookingId, firstName: p.firstName, upFor: p.ups, turnedOnAt: p.createdAt, turnedOffAt: p.offAt, saidOver18At: p.adultAt, toWording: p.adultVersion, tables: own(tables, p.id), asked: own(asks, p.id).map(({ label, up, ...a }) => ({ what: a.answer === 'yes' ? label : UPS.find(u => u.key === up)?.label ?? 'A table', ...a })) }))
 }

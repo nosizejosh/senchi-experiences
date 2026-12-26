@@ -229,7 +229,7 @@ try {
   check(r.status === 200 && r.text.includes('Zz check walk'), 'and that link opens a day with it on')
   await esi.act({ do: 'answer', ask: asks.find(a => a.who.firstName === outOne.name).id, yes: false })
   r = await outOne.look()
-  check(r.json.myAsks[0].answer === 'no' && r.json.myAsks[0].table.told === null && r.json.myAsks[0].what === 'Early hike' && (await outOne.act({ do: 'ask', table: t.id })).status === 409, 'not this time: said once, and not asked again')
+  check(r.json.myAsks[0].answer === 'no' && r.json.myAsks[0].table === null && r.json.myAsks[0].what === 'Early hike' && (await outOne.act({ do: 'ask', table: t.id })).status === 409, 'not this time: said once, and not asked again')
 
   await esi.act({ do: 'close', table: t.id })
   r = await inOne.look()
@@ -255,7 +255,7 @@ try {
   check(r.json.myTables[0].left === 2 && !r.json.myTables[0].asks.length && (await inOne.look()).json.why === 'booking', 'a cancelled trip gives its seat back, and its guest sees nobody')
   await yaa.act({ do: 'ask', table: t2.id })
   await q(`UPDATE booking_line SET start_time = '08:15' WHERE booking_id = $1 AND product_slug = $2`, [esi.id, WALK])
-  check((await yaa.look()).json.myAsks[0].table.told === null && (await esi.look()).json.myTables[0].told.time === '08:15', 'the booking moved: the table says the new time, to its own people')
+  check((await yaa.look()).json.myAsks[0].table.told === null && (await esi.look()).json.myTables[0].told.time === '08:15', 'the booking moved: the table says the new time to whoever opened it, and nothing to someone waiting')
   await esi.act({ do: 'off' })
   r = await yaa.look()
   check(r.json.myAsks[0].table === null && r.json.ups.every(u => !u.tables.length) && !(await esi.look()).json.on, 'turned off: their table is gone at once')
@@ -270,6 +270,16 @@ try {
   await save(RULES, { open: 'on' })
 
   console.log('== what goes, and what never went out')
+  // What people asking were ever sent, their own stops left out (they booked the same walk themselves)
+  const sent = x => x.got.map((g) => { try { return JSON.stringify({ ...JSON.parse(g), stops: [], myTables: [] }) }
+    catch { return g } }).join('\n')
+  for (const x of [outOne, yaa]) {
+    const leaked = exact.filter(w => sent(x).includes(w))
+    check(sent(x).includes('Early hike') && !leaked.length, `${x === yaa ? 'someone left waiting' : 'someone told not this time'}: not one answer said what, when, with whom, the price or where${leaked.length ? ` (${leaked.join(', ')})` : ''}`)
+  }
+  const refused = await withTwoStep(db, adminEmail, () => admin('POST', '/api/admin/guests/export', { q: outOne.phone }))
+  const theirAsks = refused.json?.bookings?.flatMap(b => b.peopleAround.flatMap(p => p.asked)) ?? []
+  check(theirAsks.length > 0 && theirAsks.every(a => a.answer === 'yes' || a.what === 'Early hike'), `nor does their own copy of what we hold (${JSON.stringify(theirAsks.map(a => [a.answer, a.what]))})`)
   const copy = await withTwoStep(db, adminEmail, () => admin('POST', '/api/admin/guests/export', { q: esi.phone }))
   check(copy.status === 200 && JSON.stringify(copy.json).includes('saidOver18At') && !JSON.stringify(copy.json).match(/Dela|Kofi|Yaa/), 'a guest\'s own copy has what they turned on, and nobody else')
   await q('UPDATE booking SET on_date = current_date - 40 WHERE id = $1', [esi.id])

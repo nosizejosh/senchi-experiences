@@ -164,7 +164,8 @@ const card = (t: { id: string, up: string, seats: number }, l: Line, by: Around,
     occasion: who.occasion,
     aboutPesewas: aboutPesewas(l.pricePesewas!),
     seats: t.seats,
-    left: Math.max(0, Math.min(t.seats - yes, free)),
+    // A stranger isn't told how full the partner is: that would match it to one departure
+    left: Math.max(0, tell ? Math.min(t.seats - yes, free) : t.seats - yes),
     told: tell ? { what: l.what, partner: l.partner, time: l.startTime, pricePesewas: l.pricePesewas! } : null
   }
 }
@@ -232,7 +233,7 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
   const no = await saidNoTo(trip.contact)
   for (const { t, l, card: c } of cards.values()) {
     if (t.personId === person.id) view.myTables.push({ ...c, asks: asks.filter(a => a.tableId === t.id && a.answer !== 'no' && byId.has(a.personId)).map((a) => { const w = byId.get(a.personId)!; return { id: a.id, who: seenAs(w.person, w.trip, area), answer: a.answer as 'yes' | null } }) })
-    else if (!asked.has(t.id) && c.left > 0 && others.some(o => o.person.id === t.personId && !no.has(o.trip.contact)) && l.onDate >= mine.first && l.onDate <= mine.until && stillTime(l, now)) view.ups.find(u => u.key === t.up)?.tables.push(c)
+    else if (!asked.has(t.id) && c.left > 0 && free(l) > 0 && others.some(o => o.person.id === t.personId && !no.has(o.trip.contact)) && l.onDate >= mine.first && l.onDate <= mine.until && stillTime(l, now)) view.ups.find(u => u.key === t.up)?.tables.push(c)
   }
   for (const u of view.ups) u.tables.sort((a, b) => a.date.localeCompare(b.date) || PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.id.localeCompare(b.id))
   view.myAsks = myAsks.map((a) => {
@@ -242,8 +243,9 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
     return {
       id: a.id,
       what: a.answer === 'yes' && l ? l.what : kindOf(t?.up ?? ''),
-      table: c?.card ?? null,
-      moved: !!c && c.l.onDate !== a.forDate,
+      // After a no, nothing more of it
+      table: a.answer === 'no' ? null : c?.card ?? null,
+      moved: a.answer !== 'no' && !!c && c.l.onDate !== a.forDate,
       answer: a.answer as 'yes' | 'no' | null,
       meet: a.answer === 'yes' && c ? { point: c.l.meetingPoint, lat: c.l.lat, lng: c.l.lng, book: `${planPath(trip.themeSlug)}?with=${c.l.slug}&date=${c.l.onDate}&guests=1` } : null
     }

@@ -64,8 +64,6 @@ export interface TableStop { kind: string, priceBasis: string, minGuests: number
  */
 export const canBeTable = (s: TableStop) => s.published && s.supplierId !== null && s.supplierId !== s.hostId && !s.staysThere && s.priceBasis === 'per_person' && s.minGuests <= 1 && ['experience', 'meal', 'day_pass'].includes(s.kind) && /^\d\d:\d\d$/.test(s.startTime) && s.pricePesewas !== null
 
-/** Still time to book it, with the partner's notice */
-export const stillTime = (s: { onDate: string, startTime: string, noticeHours: number | null }, now: number) => Date.parse(`${s.onDate}T${s.startTime}:00Z`) - (s.noticeHours ?? 0) * 3_600_000 > now
 /** Its own people see it until its day ends: someone running late still needs where to meet */
 export const notOver = (s: { onDate: string }, now: number) => s.onDate >= new Date(now).toISOString().slice(0, 10)
 
@@ -82,6 +80,13 @@ export const otherPeople = (keys: string[], mine: string) => new Set(keys.filter
  */
 export type DayPart = 'morning' | 'afternoon' | 'evening'
 export const dayPart = (time: string): DayPart => time < '12:00' ? 'morning' : time < '17:00' ? 'afternoon' : 'evening'
+const PART_STARTS: Record<DayPart, string> = { morning: '00:00', afternoon: '12:00', evening: '17:00' }
+/**
+ * Still time to ask and to book, with the partner's notice. Counted from the
+ * start of its part of the day: a table that went at 07:30 the day before
+ * would say it is at 07:30.
+ */
+export const stillTime = (s: { onDate: string, startTime: string, noticeHours: number | null }, now: number) => Date.parse(`${s.onDate}T${PART_STARTS[dayPart(s.startTime)]}:00Z`) - (s.noticeHours ?? 0) * 3_600_000 > now
 /** To the nearest GH₵20: an exact price is on the partner's page, and would name it */
 export const ABOUT_PESEWAS = 2000
 export const aboutPesewas = (pesewas: number) => Math.max(ABOUT_PESEWAS, Math.round(pesewas / ABOUT_PESEWAS) * ABOUT_PESEWAS)
