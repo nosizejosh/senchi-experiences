@@ -33,7 +33,7 @@ How to write it:
 
 **Keeping your day dry** <!-- for: everyone -->
 - Moving a stop to the next day, or swapping it for one indoors, now books as many cars, tables or places as you pay for. If a car now takes fewer people, you see "now 2 cars (1 car booked)" before you ask, and so does whoever runs it (#828, D359). Plan: weather, F7 (new).
-- A paid stay stays paid when a stop moves because of the weather, even if some money was given back to you as a goodwill. What you ordered in your flat still comes (#846, D360).
+- A paid stay stays paid when a stop moves because of the weather, even if some money was given back to you as a goodwill. What you ordered in your flat still comes (#846, D360). Plan: weather, F8 (new).
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).

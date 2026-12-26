@@ -249,6 +249,16 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 
 **Expected:** 3: under "Test open car on <the next weekday> at 14:00" it says "Dry, wind … km/h · now 2 cars (1 car booked)" and "GH₵400 more · you pay it once they say yes". 4: the **Weather changes** card says "Test open car moved to <date> 14:00, now 2 cars (1 car booked)" and GH₵400.00 more. 5: under Stops it says "2 cars" at GH₵800.00, and the next day has room for one car.
 
+### F8. A paid stay with a goodwill refund and orders from the flat · 15 min · sysadmin
+**Steps:**
+1. Book a flat with a card for 2 nights from today, with the cruise tomorrow, and pay in full. From the flat's card order two things and pay for them.
+2. In System → Payments, refund GH₵50 of the stay's own payment.
+3. Once the cruise shows its forecast over the line (0, 01), ask for the next day, and record the partner's yes.
+4. Open the booking page, then the booking in the back office.
+5. In the host's app mark one thing seen, then say you can't do it.
+
+**Expected:** 3: it applies at once, at the same price. 4: the booking is still **Paid**; the page has no **Left to pay**, and the back office says **Left to pay** GH₵0.00. 5: both work; with two-step sign-in on, exactly what was paid for it goes back.
+
 ## G. Paying, the deadline and money back (#590, D261)
 
 ### G1. Held for you · 3 min · guest
