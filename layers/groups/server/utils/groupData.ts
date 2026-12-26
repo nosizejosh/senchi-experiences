@@ -26,6 +26,7 @@ import { linkKeep, retentionEras, retentionOf } from '../../../booking/server/ut
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server/utils/huntPeople'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
@@ -407,6 +408,8 @@ export interface GroupView {
     added: number
     all: Array<{ memberId: string, firstName: string } & MemberFlightsView> | null
   } | null
+  /** The group's hunt (#934), for members: its page is /hunt/<code> */
+  hunt: Awaited<ReturnType<typeof huntOnPlan>>
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -675,6 +678,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     booking: await bookingFor(g, me),
     surprise: g.surprise ? { ...g.surprise, openBefore: g.surprise.openBefore ?? GROUP_RULES.defaults.surpriseOpenBeforeMinutes, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
+    hunt: me ? await huntOnPlan(g.id) : null,
     locked: false
   }
 }
@@ -717,6 +721,7 @@ function lockedView(g: GroupRow): GroupView {
     surprise: null,
     surpriseOpensBefore: 0,
     flights: null,
+    hunt: null,
     locked: true
   }
 }
@@ -751,6 +756,7 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   let members = 0
   for (const g of old) {
     await db.transaction(async (tx) => {
+      await forgetHunts(tx, g.id)
       const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
       members += m.length
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
@@ -791,6 +797,7 @@ export async function leaveGroup(groupId: string, memberId: string) {
       if ('error' in next) next = applyRoster(g.plan, after, stays)
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
+    await dropHuntPlayers(tx, [memberId])
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
