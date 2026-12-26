@@ -14,7 +14,11 @@ A card offers it on phones at two moments (#980): on the booking page once booke
 
 **Get the app**, at the bottom of any guest page, is always there except inside the app.
 
-The app opens on the trip or the plan the guest put on the home screen, until its last day, and on the home page after that. Added from anywhere else, it opens on the home page until they book in it. Someone who added it before this change needs to add it again.
+**What it opens on:**
+- **Android:** the guest's next trip, once they have opened its booking page on that phone; before that, the plan they added it from. After the last day, the home page.
+- **iPhone:** the page it was added from, for as long as the icon is there: that booking, or that plan (with changes they make in the app). A plan's icon goes to the booking once they book in the app. For another trip, they add its page too. Added from any other page, it opens on the home page until they book in it.
+
+A plan on an iPhone starts with its stops, date and group; times they chose, flights and wishes stay in Safari. Someone who added the app before 27 December 2026 needs to add it again for any of this.
 
 **Android (Chrome, Edge, Samsung Internet)**
 1. Tap **Add to home screen** on the card, or **Get the app**, then **Install**.

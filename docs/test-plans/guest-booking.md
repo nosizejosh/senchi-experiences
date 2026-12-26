@@ -557,9 +557,10 @@ You need a phone. The card shows only on phones, only when the app isn't on it y
 1. In Chrome on the phone, book and pay a deposit as in section B, and stay on the booking page.
 2. Read the page for half a minute, then tap **Add to home screen** on the card.
 3. Open ShowUpGo from the home screen.
-4. Turn on flight mode, close the app and open it again.
+4. Close the app, turn on flight mode and open it again.
+5. Signal back on: in Chrome, open an older booking's page if you have one, then the app.
 
-**Expected:** 1: under **Next up**, a card "Your trip, one tap away" with the icon in a yellow pocket. Nothing jumps as the page loads. 2: Chrome asks to install; say yes, and it says "Done. ShowUpGo is on your home screen." and the card goes. (Tapped sooner, it may show "Two taps in your browser" instead: follow them.) 3: it opens on the booking, full screen, with no card and no **Get the app**. 4: the booking again, with a line saying there is no signal.
+**Expected:** 1: under **Next up**, a card "Your trip, one tap away" with the icon in a yellow pocket. Nothing jumps as the page loads. 2: Chrome asks to install; say yes, and it says "Done. ShowUpGo is on your home screen." and the card goes. (Tapped sooner, it may show "Two taps in your browser" instead: follow them.) 3: it opens on the booking, full screen, with no card and no **Get the app**. 4: the booking again, with a line saying there is no signal. 5: still the trip to come, not the old one.
 
 ### N2. A plan you come back to · 6 min · guest
 **Steps:**
@@ -571,11 +572,12 @@ You need a phone. The card shows only on phones, only when the app isn't on it y
 
 ### N3. On an iPhone · 10 min · guest
 **Steps:**
-1. In Safari, do N2's first two steps, then tap **Add to home screen**. Follow the three steps with the sheet open.
+1. In Safari, start at the home page and tap through to Lake day-out and its planner. Do the rest of N2's first two steps, then tap **Add to home screen**. Follow the three steps with the sheet open.
 2. Open ShowUpGo from the home screen. Change how many of you there are, close it and open it again.
 3. In Safari, open a paid booking's page, tap **Add to home screen** on its card and follow the steps. Open the new icon.
+4. Close it, turn on flight mode and open both icons again.
 
-**Expected:** 1: "Three taps on iPhone": the three dots, Share, Add to Home Screen. 2: your plan, with your change kept. 3: it opens on the booking.
+**Expected:** 1: "Three taps on iPhone": the three dots, Share, Add to Home Screen. 2: your plan, with your change kept. 3: it opens on the booking. 4: the booking and the plan open again; the plan shows no price until the signal is back.
 
 ### N4. Not now · 3 min · guest
 **Steps:** On a booking's page tap **Not now**. Reload. Then open a plan you have come back to (N2).
