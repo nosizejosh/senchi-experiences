@@ -188,6 +188,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
+| | Name a guest's spot by a town within; say how far out from; counts as Accra within (#889) | 25 km; 5 km; 15 km | 5 to 60; 1 to 30; 5 to 40 km |
 | Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
 | | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
 | | Flights that can share cars land within (#737; 0 never offers it) | 60 minutes | 0 to 180 minutes |

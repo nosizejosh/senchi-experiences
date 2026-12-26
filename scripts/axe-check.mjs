@@ -85,8 +85,8 @@ async function catalogPages() {
  * What a guest landing at Kotoka sees (#540, D262): the planner opening with
  * the seeded airport pick-up's arrival card, a flight number that isn't one,
  * and a second arrival. It renders only after the phone's own storage is
- * read, so the page list above never shows it. (The starting-place sheet
- * opens from Home's Near you, which CI's catalogue leaves empty.)
+ * read, so the page list above never shows it. (The starting-place sheet is
+ * checked where it's walked, in scripts/flow-check.mjs, #889.)
  */
 async function landingAtKotoka(width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })

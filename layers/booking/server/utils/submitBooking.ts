@@ -269,6 +269,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
+            // For part of the group (#207): kept, so a move or a weather change prices and counts the same few (#829, D363)
+            guests: !a && stop?.guests && stop.guests < quote.guests ? stop.guests : null,
             // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
             startTime: a?.carAt ?? a?.at ?? '',
             arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}), ...(a.share ? { share: true as const } : {}), ...(l.ride ? { ride: l.ride } : {}) } : null,

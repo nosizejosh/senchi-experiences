@@ -2,7 +2,7 @@
 /**
  * Lighthouse numbers in the smoke test's log (#243): each page's runs
  * (performance, FCP, LCP, TBT, CLS), and for its middle run the scripts and
- * main-thread work that cost most, so a failing page can be read without
+ * main-thread work that cost most and what its largest paint was, so a failing page can be read without
  * downloading the reports. Usage: node scripts/lhci-summary.mjs [.lighthouseci/reports]
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -35,6 +35,10 @@ for (const [url, runs] of byUrl) {
   const boot = (a['bootup-time']?.details?.items ?? []).slice(0, 5).map(i => `${String(i.url).replace(/^https?:\/\/[^/]+/, '')} ${ms(i.total)}ms`)
   const work = (a['mainthread-work-breakdown']?.details?.items ?? []).slice(0, 5).map(i => `${i.groupLabel ?? i.group} ${ms(i.duration)}ms`)
   const tasks = (a['long-tasks']?.details?.items ?? []).slice(0, 5).map(i => `${String(i.url).replace(/^https?:\/\/[^/]+/, '')} @${ms(i.startTime)} ${ms(i.duration)}ms`)
+  // What the largest paint was: a late one is something the page draws after it arrives (#853)
+  const node = (o) => { if (!o || typeof o !== 'object') return null; if (o.type === 'node' && (o.nodeLabel || o.snippet)) return o; for (const v of Object.values(o)) { const n = node(v); if (n) return n } return null }
+  const big = node(Object.entries(a).filter(([k]) => /lcp|largest-contentful/.test(k)).map(([, v]) => v.details))
+  if (big) console.log(`  largest paint: ${big.selector ?? ''} "${String(big.nodeLabel ?? big.snippet).replace(/\s+/g, ' ').slice(0, 100)}"`)
   console.log(`  scripts: ${boot.join(', ')}`)
   console.log(`  main thread: ${work.join(', ')}`)
   if (tasks.length) console.log(`  long tasks: ${tasks.join(', ')}`)

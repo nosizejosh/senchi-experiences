@@ -1,5 +1,5 @@
 {
-  "id": "2dee902d-0905-4791-b271-7cc42c0b2474",
+  "id": "d739555d-ab50-4423-804f-950ccc8a0040",
   "prevId": "63217a3b-4c83-4d8f-a567-3351143c209a",
   "version": "7",
   "dialect": "postgresql",
@@ -7154,6 +7154,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "guests": {
+          "name": "guests",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "start_time": {
           "name": "start_time",
           "type": "text",
@@ -7505,6 +7511,10 @@
         "booking_line_money_check": {
           "name": "booking_line_money_check",
           "value": "coalesce(\"booking_line\".\"unit_price_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"amount_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"units\", 0) >= 0"
+        },
+        "booking_line_guests_check": {
+          "name": "booking_line_guests_check",
+          "value": "\"booking_line\".\"guests\" is null or \"booking_line\".\"guests\" >= 1"
         },
         "booking_line_net_check": {
           "name": "booking_line_net_check",
@@ -16307,6 +16317,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "stay_moved_at": {
+          "name": "stay_moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -16457,6 +16473,10 @@
         "stay_order_item_guest_cancel_check": {
           "name": "stay_order_item_guest_cancel_check",
           "value": "\"stay_order_item\".\"guest_cancelled_at\" is null or \"stay_order_item\".\"status\" = 'cant'"
+        },
+        "stay_order_item_stay_moved_check": {
+          "name": "stay_order_item_stay_moved_check",
+          "value": "\"stay_order_item\".\"stay_moved_at\" is null or (\"stay_order_item\".\"status\" = 'cant' and \"stay_order_item\".\"guest_cancelled_at\" is null)"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",
