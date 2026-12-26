@@ -23,7 +23,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
-import { checker, inDays, person } from './lib/money-test.mjs'
+import { checker, inDays, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -92,7 +92,7 @@ try {
   const name = `Link Company ${suffix} Ltd`
   r = await admin('POST', `${B}/companies`, { name })
   accountId = r.json?.id
-  r = await admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), prices: [0, 2, 3].map(i => ({ productId: productIds[i], unitPricePesewas: CARD })) })
+  r = await withTwoStep(db, adminEmails.split(',')[0].trim(), () => admin('POST', `${B}/companies/${accountId}/cards`, { validFrom: inDays(0), validTo: inDays(200), reason: 'Company link check', prices: [0, 2, 3].map(i => ({ productId: productIds[i], unitPricePesewas: CARD })) }))
   check(r.status === 200, `a card prices the cruise at GH₵300 a person (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== making a link')
@@ -241,6 +241,7 @@ finally {
     await db.query('DELETE FROM company_link WHERE account_id = $1', [accountId])
     await db.query('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [accountId])
     await db.query('DELETE FROM rate_card WHERE account_id = $1', [accountId])
+    await db.query('DELETE FROM setting_change WHERE key = $1', [`company.prices@${accountId}`])
     await db.query('DELETE FROM corporate_account WHERE id = $1', [accountId])
   }
   await db.query('DELETE FROM promo_code WHERE code = $1', [CODE]).catch(() => {})

@@ -20,8 +20,9 @@
  *   Fresh review (D89, #330): a ready feature or one-way-door pull request
  *   reports its fresh review in Proof.
  *   What's new (D93, #357): a ready pull request that changes pages,
- *   components or server routes and names a test plan adds its line to
- *   docs/unreleased.md, or says "no person-facing change".
+ *   components or server routes and names a test plan adds its own file to
+ *   docs/unreleased/, or says "no person-facing change". Each file there is
+ *   named and shaped as the app reads it, and a release leaves none (D379).
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
  * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
@@ -197,12 +198,12 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|hostStops|hostCharges|splitCheckout|payoutDetails|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges|changesOwedBack|inStayOrders|inStayHost|cancelBooking|transferBack)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/partner\/\[slug\]\/payout-details|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers|paybacks|cancel)|transfers\/))/, /^layers\/booking\/shared\/utils\/(codes|splitCheckout|partnerPayoutRules|hostPay|hostPayRules)\.ts$/, /^layers\/themes\/server\/(utils\/hostBrand(Route)?\.ts|api\/host\/\[slug\]\/brand\/invoices\/)/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/, /^server\/(utils\/rule(Settings|Groups)\.ts|api\/admin\/rules\/)/, /^layers\/(shared\/shared\/utils\/ruleSettings|booking\/shared\/utils\/(weatherRules|catalogue\/shared\/utils\/plannerRules|manual\/shared\/utils\/askHelp(Rules)?|termsFeesRules|companyRules))\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|hostStops|hostCharges|splitCheckout|payoutDetails|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges|changesOwedBack|inStayOrders|inStayHost|cancelBooking|transferBack)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/partner\/\[slug\]\/payout-details|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers|paybacks|cancel)|transfers\/))/, /^layers\/booking\/shared\/utils\/(codes|splitCheckout|partnerPayoutRules|hostPay|hostPayRules)\.ts$/, /^layers\/themes\/server\/(utils\/hostBrand(Route)?\.ts|api\/host\/\[slug\]\/brand\/invoices\/)/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/, /^server\/(utils\/rule(Settings|Groups)\.ts|api\/admin\/rules\/)/, /^layers\/(shared\/shared\/utils\/ruleSettings|catalogue\/shared\/utils\/plannerRules|manual\/shared\/utils\/askHelp(Rules)?|booking\/shared\/utils\/(weatherRules|termsFeesRules|companyRules|refundNotice|weatherChange))\.ts$/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders)\.ts$/, /^layers\/booking\/shared\/utils\/reminderRules\.ts$/],
-    lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders)\.ts$/, /^layers\/booking\/shared\/utils\/reminderRules\.ts$/],
+    lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {
@@ -234,7 +235,7 @@ export const DOORS = [
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
+    paths: [/^server\/utils\/(auth|changeEmail|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },
@@ -289,22 +290,57 @@ export function checkFreshReview ({ body, files, draft, doors, labels }) {
 /** Pages, components, layouts and server routes: what a person can see or do (tests and docs are never these) */
 export const PERSON_FACING = /^(app|layers\/[^/]+\/app)\/(pages|components|layouts)\/.+\.vue$|^(server|layers\/[^/]+\/server)\/(api|routes)\//
 
+/** One pull request's What's new: docs/unreleased/<issue>-<short-title>.md (D379) */
+export const UNRELEASED_FILE = /^docs\/unreleased\/\d+-[a-z0-9][a-z0-9-]*\.md$/
+
 /**
  * D93, #357: a ready pull request that changes pages, components or server
- * routes and names a test plan (testers have something to try) changes
- * docs/unreleased.md too, so What's new tells them. A chore says "no
- * person-facing change" in the template's What's new line.
+ * routes and names a test plan (testers have something to try) adds its file
+ * to docs/unreleased/ too, so What's new tells them. A chore says "no
+ * person-facing change" in the template's What's new line. A line in
+ * docs/unreleased.md still counts until the next release takes that file away
+ * (D379): pull requests were open when the folder came.
  */
 export function checkUnreleased ({ body, files, draft }) {
   if (draft || isDocsOnly(files)) return []
   const changed = files.filter(f => PERSON_FACING.test(f))
-  if (!changed.length || files.includes('docs/unreleased.md')) return []
+  if (!changed.length || files.some(f => f === 'docs/unreleased.md' || UNRELEASED_FILE.test(f))) return []
   const text = section(body, 'Test plan sections')
   if (text == null) return []
   const { labels, other } = fields(text, [...PLAN_LABELS, "What's new"])
   if (!labels.Plan || /^none\b/i.test(labels.Plan)) return []
   if (/no person-facing change/i.test(`${labels["What's new"] ?? ''} ${other}`)) return []
-  return [`This pull request changes ${changed[0]}${changed.length > 1 ? ` and ${changed.length - 1} more` : ''} and names a test plan, but docs/unreleased.md is unchanged (D93, #357). Add its line there, with the plan under Retest; or, if no person can tell, write "no person-facing change" in the What's new line of Test plan sections.`]
+  return [`This pull request changes ${changed[0]}${changed.length > 1 ? ` and ${changed.length - 1} more` : ''} and names a test plan, but adds nothing to docs/unreleased/ (D93, D379). Add docs/unreleased/<issue>-<short-title>.md, with the plan under Retest (docs/unreleased/README.md); or, if no person can tell, write "no person-facing change" in the What's new line of Test plan sections.`]
+}
+
+const READERS = ['everyone', 'tester', 'host', 'partner', 'sys-admin']
+
+/**
+ * D379: the files in docs/unreleased/ are named and written as the app reads
+ * them, checked here because a docs-only pull request skips the unit tests.
+ * A release folds them all into docs/releases.md (scripts/fold-unreleased.mjs).
+ */
+export function checkUnreleasedFiles ({ unreleased = {}, base, head }) {
+  const names = Object.keys(unreleased)
+  if (base === 'master' && /^release\//.test(head ?? '')) {
+    return names.length ? [`This release leaves ${names.length} in docs/unreleased/ (${names[0]}${names.length > 1 ? ', …' : ''}). Run node scripts/fold-unreleased.mjs "<version> — <date> — <title>" on the release branch (D379).`] : []
+  }
+  const errors = []
+  for (const name of names) {
+    const file = `docs/unreleased/${name}`
+    if (!UNRELEASED_FILE.test(file)) { errors.push(`${file}: name it <issue>-<short-title>.md, lower case with hyphens (D379).`); continue }
+    const lines = String(unreleased[name]).replace(/\r\n?/g, '\n').split('\n')
+    const first = lines.find(l => l.trim()) ?? ''
+    if (!/^\*\*.+?\*\*\s*(<!--.*-->)?\s*$/.test(first)) errors.push(`${file}: start with a group, a bold label on a line of its own, or the app shows nothing of what is above it (docs/unreleased/README.md).`)
+    else if (/^\*\*Retest\*\*/i.test(first)) errors.push(`${file}: say what changed first; Retest comes after it.`)
+    if (lines.some(l => /^#{1,6}\s/.test(l))) errors.push(`${file}: no headings; a heading would end the section it is folded into.`)
+    for (const l of lines) {
+      const tag = l.match(/^\*\*.+?\*\*\s*<!--(.*?)-->/)?.[1]
+      const who = tag?.match(/^\s*for:\s*(.+?)\s*$/)?.[1].split(',').map(s => s.trim())
+      if (tag != null && !who?.every(a => READERS.includes(a))) errors.push(`${file}: "<!--${tag}-->" names no reader the app knows. Write <!-- for: tester, host, partner -->, or everyone.`)
+    }
+  }
+  return errors
 }
 
 /**
@@ -322,7 +358,8 @@ export function checkPullRequest (pr) {
   return [
     ...checkBase(pr),
     ...body,
-    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles))
+    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles)),
+    ...checkUnreleasedFiles(pr)
   ]
 }
 
@@ -358,12 +395,14 @@ function main (argv) {
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const decisionFiles = {}
   if (existsSync('docs/decisions')) for (const f of readdirSync('docs/decisions')) if (f !== 'README.md') decisionFiles[f] = readFileSync(join('docs/decisions', f), 'utf8')
+  const unreleased = {}
+  if (existsSync('docs/unreleased')) for (const f of readdirSync('docs/unreleased')) if (f !== 'README.md') unreleased[f] = readFileSync(join('docs/unreleased', f), 'utf8')
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
   let labels = []
   try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, doors, labels })
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, unreleased, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
