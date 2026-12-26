@@ -163,7 +163,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
         <button type="button" class="wx-quiet mt-2" :disabled="busy" @click="choose(l, { keep: true })">OK, keep {{ time(l) }}</button>
       </template>
       <template v-else-if="l.weather && !l.move">
-        <p v-if="changeEnded(l)" class="wx-note mb-2 text-sm"><b>{{ changeEnded(l)!.status === 'declined' ? 'They can\'t do it' : changeEnded(l)!.endedReason === 'unpaid' ? 'The time to pay ran out' : 'Not changed' }}:</b> {{ l.label }} stays at {{ time(l) }}, and {{ changeEnded(l)!.group ? 'every part paid goes back in full' : 'nothing was charged' }}.</p>
+        <p v-if="changeEnded(l)" class="wx-note mb-2 text-sm"><b>{{ changeEnded(l)!.status === 'declined' ? 'They can\'t do it' : changeEnded(l)!.endedReason === 'unpaid' ? 'The time to pay ran out' : 'Not changed' }}:</b> {{ l.label }} stays at {{ time(l) }}, and {{ changeEnded(l)!.group ? 'every part paid goes back in full' : changeEnded(l)!.endedReason === 'night_added' ? 'anything paid for it goes back in full. Your trip has the extra night already, so you can ask again without one' : 'nothing was charged' }}.</p>
         <p class="wx-label">Weather on {{ l.label }}</p>
         <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">
           {{ capital(words(l.weather)) }} forecast at {{ time(l) }}.<template v-if="l.weather.askable && l.weather.better"> I'd move it to {{ l.weather.better.time }}.</template>

@@ -25,7 +25,8 @@
  *   (#901, D397): while the first asks for it the second waits, two asked at
  *   the same moment leave one, and once it is there the second moves inside the
  *   longer trip; one paid in time and verified after another added the night
- *   doesn't add a second, and is refunded in full;
+ *   doesn't add a second, and is refunded in full; and the other way round, the
+ *   change still waiting to be paid ends at once, with its places back;
  * - on a stay with orders from the flat (#846, D360): a paid trip stays paid,
  *   so its orders can still be done, refused and refunded; a trip never drops
  *   below a cedi of its own; a company's bank transfers above the new total
@@ -492,7 +493,7 @@ try {
     r = await ask(m1, 1, { kind: 'next_day' })
     check(r.status === 200 && r.json.differencePesewas === 60000, `the cruise asks for the next day, with one more night (${r.status} ${r.json?.differencePesewas})`)
     r = await offers(m1, 1, WALK)
-    check(r.status === 200 && r.json.nextDay === null && r.json.nextDayWaits === true && r.json.nextDayWhy === 'One more night is already asked for with Weather check cruise. Once that\'s settled, I can ask to move this one too.', `the walk isn't offered a second one, and the page says why (${JSON.stringify(r.json?.nextDay)?.slice(0, 90)} ${r.json?.nextDayWhy})`)
+    check(r.status === 200 && r.json.nextDay === null && r.json.nextDayWaits === true && r.json.nextDayWhy === 'One more night is already asked for with Weather check cruise. Once that\'s settled, I can ask to move this one too, if there\'s still time.', `the walk isn't offered a second one, and the page says why (${JSON.stringify(r.json?.nextDay)?.slice(0, 90)} ${r.json?.nextDayWhy})`)
     r = await ask(m1, 1, { kind: 'next_day' }, m1.token, WALK)
     check(r.status === 409 && (await changesOf(m1.code)).length === 1, `nor can it be asked for (${r.status} ${r.json?.statusMessage ?? r.text.slice(0, 80)})`)
     const c1 = await allYes(m1, WX)
@@ -538,6 +539,32 @@ try {
     const back3 = (await db.query(`SELECT p.reference, f.amount_pesewas FROM payment_refund f JOIN payment p ON p.id = f.payment_id JOIN booking b ON b.id = f.booking_id WHERE b.code = $1`, [m3.code])).rows
     check(r.status === 200 && vm.nights === 2 && vm.totalPesewas === total3 + 60000 && await nightsSold(m3.code) === `${inDays(13)}:1,${inDays(14)}:1`, `the walk added the night; the cruise's late notice adds no second one (${vm.nights} nights; +${vm.totalPesewas - total3}; ${await nightsSold(m3.code)}; ${st3?.note})`)
     check(back3.length === 1 && back3[0].reference === slowPay.reference && back3[0].amount_pesewas === 60000 && (await changeOf(m3.code, WX)).status === 'ended', `and its GH₵600 goes back in full (${JSON.stringify(back3)})`)
+
+    // The other way round: the late notice adds the night while the other stop's change is held and its guest at Paystack
+    const m4 = await twoStops(17)
+    await ask(m4, 1, { kind: 'next_day' })
+    const first4 = await allYes(m4, WX)
+    const firstPay = (await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: first4.id })).json
+    const paidAt4 = new Date(Date.now() - 60_000).toISOString()
+    await db.query(`UPDATE weather_change SET hold_until = now() - interval '30 seconds' WHERE id = $1`, [first4.id])
+    await db.query(`UPDATE hold SET expires_at = now() - interval '30 seconds' WHERE weather_change_id = $1`, [first4.id])
+    await minuteJob()
+    const total4 = (await view(m4)).totalPesewas
+    await ask(m4, 1, { kind: 'next_day' }, m4.token, WALK)
+    const second4 = await allYes(m4, WALK)
+    const secondPay = (await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: second4.id })).json
+    await settle(firstPay.reference, 60000, paidAt4)
+    vm = await view(m4)
+    const ended4 = await changeOf(m4.code, WALK)
+    check(second4.status === 'held' && vm.nights === 2 && ended4.status === 'ended' && ended4.events.at(-1).why === 'night_added' && await nightsSold(m4.code) === `${inDays(17)}:1,${inDays(18)}:1`, `the cruise's late notice adds the night, and the walk's change, held for one of its own, ends with its room back (${second4.status}, then ${ended4.status} ${ended4.events.at(-1).why}; ${vm.nights} nights; ${await nightsSold(m4.code)})`)
+    r = await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: second4.id })
+    check(r.status === 409, `nothing more is charged for it (${r.status})`)
+    await settle(secondPay.reference, 60000)
+    vm = await view(m4)
+    const back4 = (await db.query(`SELECT p.reference, f.amount_pesewas FROM payment_refund f JOIN payment p ON p.id = f.payment_id JOIN booking b ON b.id = f.booking_id WHERE b.code = $1`, [m4.code])).rows
+    check(vm.nights === 2 && vm.totalPesewas === total4 + 60000 && back4.length === 1 && back4[0].reference === secondPay.reference && back4[0].amount_pesewas === 60000, `the guest who was at Paystack for it gets it all back (${vm.nights} nights; +${vm.totalPesewas - total4}; ${JSON.stringify(back4)})`)
+    r = await offers(m4, 1, WALK)
+    check(r.json?.nextDay?.extraNight === false && r.json.nextDay.differencePesewas === 0, `and the walk can follow at no cost (${JSON.stringify(r.json?.nextDay)?.slice(0, 120)} ${r.json?.nextDayWhy})`)
   }
 
   console.log('== F: money owed back isn\'t sent after a cancellation; the cancellation keeps the swapped stop\'s share')
