@@ -43,8 +43,11 @@ const admin = person(H)
 const anon = person(H)
 const adminEmail = adminEmails.split(',')[0].trim()
 const STOP = `test-rules-boat-${randomUUID().slice(0, 6)}`
+/** A second stop, for a host to add to a request (#916) */
+const EXTRA = `${STOP}-extra`
 const codes = new Set()
 let productId = null
+let extraId = null
 let twoStepWas = null
 let rulesWere = null
 
@@ -62,6 +65,9 @@ try {
     VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Rules check boat', 'per_person', 30000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, STOP])).rows[0].id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
     VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 40, current_date)`, [host, productId])
+  extraId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Rules check drumming', 'per_person', 10000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, EXTRA])).rows[0].id
   // A closed day 70 days out: listed under the default 90 days, not under 60
   await db.query(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES (gen_random_uuid(), $1, $2, $3, true)`, [host, productId, inDays(70)])
 
@@ -73,13 +79,13 @@ try {
   r = await admin('GET', '/api/admin/rules/booking')
   const R0 = r.json
   rulesWere = R0?.settings ?? null
-  const D = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0, weekendNights: '5,6', midweekNights: '2,3', cheapestWeeks: 6 }
-  check(r.status === 200 && JSON.stringify(R0.defaults) === JSON.stringify(D) && R0.fields.length === 9, `the defaults are the code's old numbers (${r.status} ${JSON.stringify(R0?.defaults)})`)
+  const D = { holdMinutes: 15, holdsPerContact: 3, horizonDays: 548, slotDays: 120, listDays: 90, earliestDays: 0, sameDayUntil: 'none', weekendNights: '5,6', midweekNights: '2,3', cheapestWeeks: 6 }
+  check(r.status === 200 && JSON.stringify(R0.defaults) === JSON.stringify(D) && R0.fields.length === 10, `the defaults are the code's old numbers (${r.status} ${JSON.stringify(R0?.defaults)})`)
   check((await anon('GET', '/api/admin/rules/booking')).status === 401 && (await anon('PUT', '/api/admin/rules/booking', { settings: D, reason: 'x', basedOn: null })).status === 401, 'signed out: 401')
 
   r = await anon('GET', '/api/booking-rules')
   const W0 = r.json
-  check(r.status === 200 && Object.keys(W0).sort().join() === 'cheapestWeeks,earliestDays,holdMinutes,holdsPerContact,horizonDays,launchTerms,listDays,midweekNights,partnerAnswer,quoteAboveGuests,termsVersion,weekendNights' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
+  check(r.status === 200 && Object.keys(W0).sort().join() === 'cheapestWeeks,earliestDays,holdMinutes,holdsPerContact,horizonDays,launchTerms,listDays,midweekNights,partnerAnswer,quoteAboveGuests,sameDayUntil,termsVersion,weekendNights' && /^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(W0.termsVersion), `GET /api/booking-rules: public, the guest numbers and the terms version only (${r.text.slice(0, 160)})`)
 
   r = await anon('GET', `/api/v1/experiences/${STOP}`, undefined, '10.86.0.10')
   check(r.status === 200 && r.json?.schedule?.closedDates?.includes(inDays(70)), `a closed day 70 days out is listed under 90 days (${r.status} ${JSON.stringify(r.json?.schedule?.closedDates)})`)
@@ -102,6 +108,8 @@ try {
   check(r.status === 422, `31 minutes, longer than a checkout link is reused → 422 (${r.status})`)
   r = await put({ ...want, earliestDays: 15 })
   check(r.status === 422 && /0 days to 14 days/.test(r.text), `15 days before the first day → 422 (${r.status}) (#858)`)
+  r = await put({ ...want, sameDayUntil: '24' })
+  check(r.status === 422, `same-day bookings closing at 24 → 422 (${r.status}) (#863)`)
   r = await put({ ...want, midweekNights: '3,4' })
   check(r.status === 422 && /can't be on a weekend night/.test(r.json?.statusMessage ?? ''), `a midweek escape on a weekend night → 422 (${r.status} ${r.json?.statusMessage}) (#827)`)
   r = await put({ ...want, horizonDays: 100 })
@@ -166,6 +174,44 @@ try {
   check(r.status === 200, `a day inside 365 days → 200 (${r.status})`)
   r = await admin('GET', '/api/admin/rules/booking')
   check(r.json?.history?.[0]?.reason === 'Rules check' && r.json.settings.holdMinutes === 20, 'the history keeps who and why')
+
+  // The hour same-day bookings close (#863, D374). Before 06:00 no cut-off there is has come yet, so today must still be open then
+  console.log('== same-day bookings close at an hour')
+  const hour = new Date().getUTCHours()
+  const cut = String(Math.max(hour, 6))
+  const todayNow = new Date().toISOString().slice(0, 10)
+  r = await put({ ...rulesWere, earliestDays: 0, sameDayUntil: 'none' }, 'Rules check: no cut-off', r.json.updatedAt)
+  await settle()
+  const asked = (await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: todayNow, guests: 12, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Rules check guest', phone: '024 000 0056' }, acceptTerms: true }, '10.86.0.19')).json
+  if (asked?.code) codes.add(asked.code)
+  check(asked?.status === 'requested', `with no cut-off, a group of 12 asks for today (${asked?.status} ${asked?.statusMessage ?? ''})`)
+  r = await admin('GET', '/api/admin/rules/booking')
+  r = await put({ ...rulesWere, earliestDays: 0, sameDayUntil: cut }, 'Rules check: cut-off', r.json.updatedAt)
+  check(r.status === 200, `the cut-off is saved (${r.status} ${r.json?.statusMessage ?? ''})`)
+  await settle()
+  const closed = hour >= 6
+  const says = `Bookings for today closed at ${cut.padStart(2, '0')}:00. The first day now is tomorrow.`
+  const asks = [
+    ['stays', await anon('GET', `/api/stays?date=${todayNow}&nights=1&guests=2`, undefined, '10.86.0.13')],
+    ['suggestions', await anon('GET', `/api/stays/suggest?date=${todayNow}&nights=1&guests=2`, undefined, '10.86.0.14')],
+    ['the public API', await anon('GET', `/api/v1/availability?product=${STOP}&date=${todayNow}&guests=2`, undefined, '10.86.0.15')],
+    ['the planner\'s quote', await anon('POST', '/api/plan/quote', { theme: 'lake-day-out', date: todayNow, guests: 2, stops: [STOP] }, '10.86.0.16')]
+  ]
+  for (const [what, a] of asks) check(closed ? a.status === 400 && a.text.includes(says) : a.status === 200, `${what} for today at ${hour}:00, closing at ${cut}:00 → ${closed ? 'refused, saying when it closed' : 'still open'} (${a.status} ${a.json?.statusMessage ?? ''})`)
+  if (closed) {
+    const late = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: todayNow, guests: 2, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Rules check guest', phone: '024 000 0057' }, acceptTerms: true }, '10.86.0.17')
+    if (late.json?.code) codes.add(late.json.code)
+    check(late.status === 400 && late.text.includes(says), `a booking for today after it → 400 (${late.status} ${late.json?.statusMessage})`)
+  }
+  r = await anon('GET', `/api/stays/nights?guests=2&from=${todayNow}&to=${inDays(1)}`, undefined, '10.86.0.18')
+  check(r.json?.nights?.[0]?.date === (closed ? inDays(1) : todayNow), `the calendar's first night is ${closed ? 'tomorrow' : 'today'} (${r.json?.nights?.[0]?.date})`)
+  r = await anon('GET', `/?start=stays&date=${todayNow}&nights=1`)
+  check(shows('date') === todayNow ? !closed : closed, `the Stays door, asked for today, opens on ${shows('date')}`)
+  r = await anon('GET', '/api/v1/openapi.json')
+  check(r.text.includes(`from today (until ${cut.padStart(2, '0')}:00, then tomorrow) up to`), 'the API description says the rule, not the hour it was read')
+  // What was asked for before it carries on (#916): its host still adds a stop and sends the quote
+  r = await admin('POST', `/api/host/senchi/bookings/${asked.code}/quote`, { validUntil: todayNow, lines: [STOP, EXTRA].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: EXTRA }] })
+  check(r.status === 200, `a request for today, made before it closed: its host adds a stop and sends the quote (${r.status} ${r.json?.statusMessage ?? ''})`)
 }
 catch (err) {
   console.error(err)
@@ -182,6 +228,7 @@ finally {
   if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const ids = [...codes]
   if (ids.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  if (extraId) await db.query(`DELETE FROM product WHERE id = $1`, [extraId])
   if (productId) {
     await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])

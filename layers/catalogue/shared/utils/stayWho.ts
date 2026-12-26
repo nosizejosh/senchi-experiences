@@ -22,6 +22,9 @@ export function whoWishes(w: Pick<StayWho, 'children' | 'cot'>): string[] {
   return [w.children ? `Travelling with ${w.children} ${w.children === 1 ? 'child' : 'children'}` : null, w.cot ? 'A cot, please' : null].filter((x): x is string => !!x)
 }
 
+/** How many children a plan's wishes say are coming: `whoWishes()` read back, so a wish taken off the plan takes them off too (#866) */
+export const childrenIn = (wishes: string[]): number => Math.max(0, ...wishes.map(w => Number(/^Travelling with (\d{1,2}) child(?:ren)?$/.exec(w.trim())?.[1] ?? 0)))
+
 /** Who, from an address: `guests` is everyone, `children` how many of them; anything odd falls back */
 export function whoFrom(q: { guests?: unknown, children?: unknown, cot?: unknown }): StayWho {
   const int = (v: unknown, lo: number, hi: number, d: number) => typeof v === 'string' && /^\d{1,2}$/.test(v) && Number(v) >= lo && Number(v) <= hi ? Number(v) : d

@@ -2495,3 +2495,56 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
 
 **Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.
+
+### AS31. A page left open past midnight · 5 min · guest
+**Steps:** Just before midnight (Ghana time), open the Stays door, tap the line and choose tonight for two nights. In another tab open the Lake day-out planner and set the day to today. Leave both open until after midnight, then look at them again.
+
+**Expected:** The Stays door's line starts on the new day, still 2 nights, and under it: "Fri 1 can't be booked any more, so your nights now start on Sat 2." (with your days). The planner's day is the new day, and it says "Friday 1 January can't be booked any more, so your day is now on Saturday 2 January." Neither calendar offers the day that has gone.
+
+## AT. Stays for adults only, and cots (#866, D375)
+
+Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On the test site, set F2 and F3 to **Adults only** first (AT1); leave them so afterwards, they are for couples.
+
+### AT1. Say who may stay · 4 min · backoffice
+**Steps:** Catalogue → Products → **F2, a flat for two** → **Who it suits**. Set **Who may stay** to **Adults only** and save. Reload. Do the same for F3.
+
+**Expected:** With **Adults only** the **Cots** box is greyed out: "None: it takes adults only". After the reload it still says Adults only, and the occasions, feel and the rest are as they were.
+
+### AT2. A child coming, on the Stays door · 4 min · guest
+**Steps:** Open the Stays door, tap the line, **Children, or a cot?**, one adult and one child, and **Show stays**. Then the same line with two adults.
+
+**Expected:** With the child, F2 and F3 aren't in the list, and above it: "I've left out 2 stays: they're for adults only." With two adults they are back and the line is gone. The prices in the sheet follow: with a child, none is F2's.
+
+### AT3. F2's own page, with a child · 3 min · guest
+**Steps:** Open F2's page (**Guests** says "1 to 2, adults only"). Tap the line in the booking box and choose one adult and one child.
+
+**Expected:** The sheet says "for adults only" and **Use these nights** is greyed out. Open the page with `?guests=2&children=1` in its address: "F2, a flat for two is for adults only, so it can't take your child." with **See stays that take children**, which opens the Stays door with the same nights and people. There is no **Book this stay**.
+
+### AT4. A cot · 5 min · guest
+**Steps:** With a cot asked for, open **Hilltop chalet for four**, **Family room for three** and **F1, the big flat** on nights they are open.
+
+**Expected:** The chalet: "There's no cot here, so bring your own." The family room: "It has a cot. I'll ask your host to put it in your room." F1 says nothing about it, as nobody has said; the wish still goes with the booking.
+
+### AT5. The planner finds another stay · 4 min · guest
+**Steps:** Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2&children=1` with a date a month away. Then take **Travelling with 1 child** off **Your wishes for your host**.
+
+**Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.
+
+## AU. Rooms put together when no one stay fits (#867, D376)
+
+Worked out with `scripts/room-inventory-check.mjs`. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **F1** and **F5, the garden suite** off sale first (Catalogue → Unpublish), and put them back after AU3.
+
+### AU1. The price for five · 4 min · sysadmin
+**Steps:** On the Stays door ask for five people on two weekday nights with F5a and F5b free. Look at the summary at the foot of the sheet, then **Pick dates**.
+
+**Expected:** The quick answers have prices, not "Nothing big enough". The summary says the price and under it "Sleeps 6 · F5a, the garden studio + F5b, the deck studio" (or two other flats, if they cost less together). The calendar has a price on those nights.
+
+### AU2. Show stays, and plan it · 4 min · sysadmin
+**Steps:** Tap **Show stays**, then **Plan a stay in these**.
+
+**Expected:** Above the cards: "No one stay fits all 5 of you, but these do together", the flats' names, the same price, "They sleep 6." The planner opens with both flats in the plan, each with its share of the five, at that price.
+
+### AU3. One of them sold · 5 min · sysadmin
+**Steps:** Book the deck studio alone on one of those nights (System → Payments, card 6), then ask for five again on the same nights.
+
+**Expected:** Other flats together, if any are free; otherwise "All taken", never "Nothing big enough". Cancel the booking and publish the stays again.

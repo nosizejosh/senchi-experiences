@@ -119,12 +119,15 @@ const { data: options, execute: loadOptions } = useFetch<Option[]>('/api/experie
 if (import.meta.client && linked.value.read) onNuxtReady(() => { void loadOptions() })
 
 /* The plan: when, how many, and which stops */
-const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Today and the first and last days people can book, true while the page stays open: past midnight, or the hour same-day bookings close (#863, D374) */
+const { today, earliest, latest } = useBookableDays()
+const todayIso = () => today.value
 /** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
-const bookingWords = useBookingWords()
-const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
+const latestIso = () => latest.value
 /** The first day people can book from (#858, D350): today by default; the tiles, the calendar and a day from the address or a shared plan all keep to it */
-const earliestIso = () => new Date(Date.now() + (bookingWords.value.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
+const earliestIso = () => earliest.value
+/** Days from today to it, as the When tiles count */
+const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(today.value)) / 86_400_000)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
@@ -163,6 +166,8 @@ const feel = ref<Feel | null>(null)
 const wishes = ref<Array<{ at: string, text: string }>>([])
 /** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
 const fromDoor = whoWishes(whoFrom(route.query))
+/** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
+const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
@@ -364,6 +369,8 @@ onMounted(async () => {
       reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
     }
   }
+  // A day kept on this phone for today, once today has closed (#863)
+  dayGone()
   ready.value = true
   try {
     hintOpen.value = !localStorage.getItem(HINT_KEY)
@@ -762,6 +769,8 @@ const suggestions = ref<StayOptionOut[]>([])
 const tooShort = ref<Array<{ slug: string, minNights: number }>>([])
 /** Stays that would fit but are sold those nights (#274) */
 const taken = ref<string[]>([])
+/** Stays left out because children are coming (#866) */
+const forAdults = ref<string[]>([])
 const suggested = ref(false)
 let suggestTimer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
@@ -769,8 +778,8 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
-    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[] }
+    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, ...(children.value ? { children: children.value } : {}), occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
+    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[], adultsOnly?: string[] }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
     // Through a company's link (#641, D285): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
     const company = groupCode.value ? undefined : companyToken()
@@ -782,6 +791,7 @@ async function suggest() {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
       taken.value = res.taken ?? []
+      forAdults.value = res.adultsOnly ?? []
     }
   }
   catch {
@@ -791,7 +801,7 @@ async function suggest() {
     if (n === asked) suggested.value = true
   }
 }
-watch([date, guests, nights, spend, feel, ready, hasStay], () => {
+watch([date, guests, children, nights, spend, feel, ready, hasStay], () => {
   if (!ready.value) return
   clearTimeout(suggestTimer)
   suggestTimer = setTimeout(suggest, 200)
@@ -825,6 +835,9 @@ const shareOf = (o: StayOptionOut, slugOf: string) => o.picks.length > 1 ? o.pic
 // Keep my pick in step with the trip; a guest's own pick changes only when it no longer sleeps everyone
 watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 0}:${s.guests ?? ''}`).join()], () => {
   const top = suggestions.value[0]
+  const adults = stayStops.value.find(s => forAdults.value.includes(s.product))
+  // Nowhere else to put them: it stays, and I say so (#866)
+  if (ready.value && suggested.value && !top && adults) reply.value = `${labelOf(adults.product)} is for adults only, and I can't find another stay for all of you then. Try other dates, or Ask a person at the top.`
   if (!ready.value || !suggested.value || !top || !stayStops.value.length) return
   const mine = stayStops.value.every(s => s.auto)
   if (!mine) {
@@ -841,7 +854,7 @@ watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 
       return
     }
     const gone = stayStops.value.find(s => taken.value.includes(s.product))
-    const sorry = gone ? `${labelOf(gone.product)} is taken ${nights.value > 1 ? 'on those nights' : 'that night'}` : `That stay can't sleep all ${guests.value} of you then`
+    const sorry = adults ? `${labelOf(adults.product)} is for adults only` : gone ? `${labelOf(gone.product)} is taken ${nights.value > 1 ? 'on those nights' : 'that night'}` : `That stay can't sleep all ${guests.value} of you then`
     stops.value = placeStay(top, true)
     reply.value = `${sorry}, so I picked ${names(top)}: ${why(top)}.`
     return
@@ -894,7 +907,7 @@ const said = ref('')
 const reply = ref<string | null>(null)
 if (linked.value.read && !route.query.g) openLink(linked.value.list)
 /* The night I'd offer after a link's day comes with the page as well: it would push down what's under a short day (#808). Asked on the server only; `suggest` asks again on the phone */
-const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
+const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, ...(fromDoor.length ? { children: childrenIn(fromDoor) } : {}), occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
 function applyChange(text: string) {
   const parts: string[] = []
   const stopChange = parseStopChange(text, stops.value)
@@ -1011,7 +1024,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: occasionNoun(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, earliestIn()).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -1023,6 +1036,16 @@ function meSay(text: string) {
 function buddySay(text: string) {
   thread.value = [...thread.value, { from: 'buddy', text }]
 }
+/** The plan's day can't be booked any more (#863): it moves to the first that can, and I say so. A group's own plan stays as the group has it */
+function dayGone() {
+  if (groupCode.value || date.value >= earliest.value) return
+  const was = longDate.value
+  date.value = earliest.value
+  const words = `${was} can't be booked any more, so your ${hasStay.value ? 'trip' : 'day'} is now on ${longDate.value}.`
+  if (!chatting.value) reply.value = words
+  else if (answered.value.includes('when')) buddySay(words)
+}
+watch(earliest, dayGone)
 /** On to the next question nobody has answered yet, after a moment of typing */
 function nextQuestion(done: ChatStep) {
   if (!answered.value.includes(done)) answered.value = [...answered.value, done]
@@ -1074,7 +1097,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay, earliestIn())[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()

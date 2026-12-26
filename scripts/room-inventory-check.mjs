@@ -13,7 +13,9 @@
  * - closing a studio leaves the suite on sale;
  * - a payment after the hold ran out is refunded when a studio went meanwhile;
  * - moving a booking checks the shared rooms, and not its own nights;
- * - a paid quote takes its nights, though a quote held nothing.
+ * - a paid quote takes its nights, though a quote held nothing;
+ * - with the suite off sale, four are priced in the two studios together, by name, on the
+ *   Stays door, the calendar and the ranges, and one studio sold makes it taken (#867).
  *
  * Usage: node scripts/room-inventory-check.mjs http://localhost:3000
  * Needs the same variables and seeds as scripts/quote-check.mjs. Removes
@@ -52,6 +54,8 @@ const THEME = 'stay-by-the-volta'
 const codes = new Set()
 const eventKeys = []
 const productIds = []
+/** Stays taken off sale while the rooms are looked at alone (#867) */
+const offSale = []
 let ip = 0
 const from = () => `10.76.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 
@@ -162,6 +166,30 @@ try {
   same(await shown(B), [FULL, FULL, FULL], 'the suite sold: both studios are full')
   await db.query(`UPDATE hold SET expires_at = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [whole.code])
   same(await shown(B), [OPEN, OPEN, OPEN], 'its hold run out: all three open again')
+
+  console.log('== no one stay fits: rooms put together (#867, D376)')
+  {
+    // Every other stay is off sale while this looks, so nothing else sleeps four; put back in finally
+    offSale.push(...(await db.query(`UPDATE product SET status = 'unpublished' WHERE kind = 'stay_night' AND status = 'published' AND id <> ALL($1) RETURNING id`, [[garden, deck]])).rows.map(x => x.id))
+    const N = inDays(90)
+    const ask = async () => [
+      (await guest('GET', `/api/stays/nights?guests=4&from=${N}&to=${N}&ranges=${N}:2`, undefined, from())).json,
+      (await guest('GET', `/api/stays?date=${N}&nights=2&guests=4`, undefined, from())).json,
+      (await guest('GET', `/api/stays/suggest?date=${N}&nights=2&guests=4`, undefined, from())).json
+    ]
+    const [prices, list, suggested] = await ask()
+    const both = [GARDEN, DECK].sort()
+    same([prices.ranges[0].free, prices.ranges[0].pricePesewas, prices.ranges[0].together?.map(t => t.slug).sort(), prices.ranges[0].sleeps], [true, 2 * (1600 + 1700), both, 4], 'two nights for four: the two studios, named, at both their prices')
+    same([prices.nights[0].free, prices.nights[0].pricePesewas], [true, 1600 + 1700], 'the calendar has the night at the same')
+    same([list.together?.amountPesewas, list.together?.rooms.map(t => t.slug).sort(), list.stays.every(s => s.tooSmall)], [6600, both, true], 'the Stays door has them too, where every stay alone is too small')
+    same(suggested.options.map(o => [o.key.split('+').sort().join(), o.totalPesewas]), [[both.join(), 6600]], 'which is what the planner suggests, at its price')
+    const alone = (await guest('GET', `/api/stays/nights?guests=2&ranges=${N}:2`, undefined, from())).json.ranges[0]
+    same([alone.pricePesewas, alone.together], [3200, undefined], 'two people still get the one studio')
+    r = await book([DECK], N)
+    const [sold, door] = await ask()
+    same([r.status, sold.ranges[0].why, sold.nights[0].why, door.together], [201, 'taken', 'taken', null], 'one studio sold: taken, not too small')
+    await db.query(`UPDATE product SET status = 'published' WHERE id = ANY($1)`, [offSale])
+  }
 
   console.log('== one booking')
   const C = inDays(76)
@@ -279,6 +307,7 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  if (offSale.length) await db.query(`UPDATE product SET status = 'published' WHERE id = ANY($1)`, [offSale])
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
