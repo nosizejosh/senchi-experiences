@@ -22,7 +22,8 @@
  *   ask they were sent, and no late text once answered (#715);
  * - a shared plan's code: the second by text, and in no table or log;
  * - a split bill: a payer reached by WhatsApp alone gets the first reminder once
- *   and the last one, and an organiser's Remind keeps its gap (#830);
+ *   and the last one, and an organiser's Remind keeps its gap; one abroad who
+ *   isn't on WhatsApp is said to be out of reach, never "sent" (#830);
  * - an occasion that opens: only after the wait, only those who asked before,
  *   not after a STOP or being forgotten, once, and never while something in
  *   it is off sale;
@@ -78,6 +79,8 @@ const HELD = '+233240000095'
 const TEAM = '+233240000096'
 const WAITING = '+233240000097'
 const CODE_PHONE = '+233240000098'
+/* Abroad, so no text can reach it */
+const ABROAD = '+447700900195'
 const suffix = randomUUID().slice(0, 6)
 
 /* Meta: every call kept; a number can be made to refuse */
@@ -159,7 +162,7 @@ const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false',
-    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE].join(','),
+    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE, ABROAD].join(','),
     NUXT_ATTENTION_PHONES: TEAM, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_GROUP_JOIN_CODE: 'true',
     NUXT_SMS_PROVIDER: 'arkesel', NUXT_SMS_API_KEY: 'ci-sms-dummy', NUXT_SMS_SENDER_ID: 'SenchiCI', NUXT_SMS_API_BASE: 'http://localhost:4011',
     NUXT_CONCIERGE_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: 'ci-concierge-dummy', NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_CONCIERGE_WHATSAPP_ENABLED: 'true',
@@ -643,12 +646,13 @@ try {
     noText.add(WAITING.slice(1))
     await run()
     const tried = await rows()
+    const refused = handled('last')
     busy.clear()
     noText.clear()
     await run()
     await run()
     check(tried === 'start:whatsapp:sent,last:sms:failed' && reminders().length === 2 && values(reminders()[1])[3].startsWith('3 hours left.'), `the last one goes too, once WhatsApp takes it (${tried}; ${reminders().length} sent)`)
-    check(await rows() === 'start:whatsapp:sent,last:whatsapp:sent' && handled('last') === 2 && texts(WAITING).length === 0, `and the refused text isn't tried again (${await rows()}; handled ${handled('last')} times; ${texts(WAITING).length} texts)`)
+    check(await rows() === 'start:whatsapp:sent,last:whatsapp:sent' && handled('last') === refused + 1 && texts(WAITING).length === 0, `and the refused text isn't tried again (${await rows()}; handled ${handled('last') - refused} times since; ${texts(WAITING).length} texts)`)
 
     r = await split({ do: 'remind', payer: 2 })
     check(r.status === 200 && r.json.sent === 1 && reminders().length === 3, `an organiser's Remind goes (${r.status}, ${reminders().length})`)
@@ -657,6 +661,22 @@ try {
     await ago(7)
     r = await split({ do: 'remind', payer: 2 })
     check(r.status === 200 && r.json.sent === 1 && reminders().length === 4 && (await rows()).endsWith('nudge:1:whatsapp:sent,nudge:2:whatsapp:sent'), `after the gap a second one really goes (${r.status}, ${reminders().length}; ${await rows()})`)
+
+    // A number abroad: Meta takes it, then says it isn't on WhatsApp, and no text can stand in for it
+    const him = async () => (await view()).booking.payers.find(p => p.number === 2)
+    await db.query(`DELETE FROM payer_reminder WHERE payer_id = $1`, [payer])
+    await db.query(`DELETE FROM message_log WHERE kind = 'split_reminder' AND subject LIKE $1`, [`${payer}:%`])
+    await db.query(`UPDATE booking_payer SET phone = $2 WHERE id = $1`, [payer, ABROAD])
+    await run()
+    const abroad = sent(ABROAD, 'split_reminder')
+    const told = await him()
+    await status(abroad[0], 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+    await waitFor(async () => (await db.query(`SELECT cover FROM message_log WHERE subject = $1`, [`${payer}:start`])).rows[0]?.cover === 'not_configured', 15_000)
+    const after = await him()
+    check(abroad.length === 1 && !!told.remindedAt && !told.unreachable && !after.remindedAt && after.unreachable, `WhatsApp didn't deliver it and no text can go: the organisers see that nothing reached him (${JSON.stringify([told.remindedAt && 'reminded', after.remindedAt, after.unreachable])})`)
+    refuse.set(ABROAD.slice(1), { code: 131026, message: 'Message undeliverable' })
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 409 && /couldn't be reached/.test(r.json?.statusMessage ?? ''), `and Remind says so when WhatsApp refuses the number, not "sent" (${r.status}, ${r.json?.statusMessage ?? r.json?.sent})`)
   }
 
   console.log('== an occasion opens')

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, groupMember, groupPlan, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingPayer, groupMember, groupPlan, messageLog, payerReminder, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
@@ -56,20 +56,28 @@ export function reminderLedger(organizationId: string, bookingId: string, payerI
     /**
      * Else the round looks as if it never went: taken up again every run, the
      * last one never due, and Remind's gap not kept (#830, D373). A text
-     * refused before isn't tried again, so its row goes. Nothing is noted for a
-     * payer whose share went meanwhile (dropped out, or split again).
+     * refused before isn't tried again, so its row goes.
      */
     async noteWhatsApp(status) {
       await db.transaction(async (tx) => {
-        await tx.execute(sql`
-          insert into payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status, sent_at)
-          select gen_random_uuid(), ${organizationId}::uuid, ${bookingId}::uuid, p.id, ${round}::text, 'whatsapp', ${status}::text, ${status === 'sent' ? sql`now()` : sql`null`}
-          from booking_payer p where p.id = ${payerId}::uuid
-          on conflict (payer_id, round, channel) do nothing`)
+        await tx.insert(payerReminder).values({ organizationId, bookingId, payerId, round, channel: 'whatsapp', status, sentAt: status === 'sent' ? new Date() : null })
+          .onConflictDoNothing({ target: [payerReminder.payerId, payerReminder.round, payerReminder.channel] })
         await tx.delete(payerReminder).where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round), eq(payerReminder.channel, 'sms'), eq(payerReminder.status, 'failed')))
       })
     }
   }
+}
+
+/**
+ * The reminders WhatsApp took and then didn't deliver, with no way to text
+ * them instead (a number outside Ghana that isn't on WhatsApp): nobody has
+ * them, though payer_reminder says they went. As `<payer>:<round>`.
+ */
+async function undelivered(bookingId: string): Promise<Set<string>> {
+  const rows = await getAdminDB().select({ subject: messageLog.subject }).from(messageLog).where(and(
+    eq(messageLog.bookingId, bookingId), eq(messageLog.kind, 'split_reminder'), eq(messageLog.channel, 'whatsapp'), eq(messageLog.status, 'failed'),
+    sql`(${messageLog.cover} in ('not_configured', 'no_address') or (${messageLog.cover} is null and ${messageLog.coverText} is null))`))
+  return new Set(rows.map(r => r.subject))
 }
 
 interface Context {
@@ -113,9 +121,10 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
       whatsapp: () => msg ? template('split_reminder', [msg.whatsapp.trip, msg.whatsapp.amount, msg.whatsapp.by, msg.whatsapp.note], { link: ctx.groupCode }) : null
     }
   }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: null }))
-  // Unreachable only when every channel had no route or address; a refusal or a send in progress is retried, not "can't be texted"
-  const tried = r.outcomes ? Object.values(r.outcomes).filter(o => o !== 'skipped') : null
-  return { line: `P${p.number} ${round}: ${r.summary}`, reached: !tried || !tried.every(o => o === 'not_configured' || o === 'no_address') }
+  // Unreachable only when every channel had no route or address, or WhatsApp refused the number and nothing stood in for it;
+  // a refusal of a text or email, or a send in progress, is retried, not "can't be texted"
+  const tried = r.outcomes ? Object.entries(r.outcomes).filter(([, o]) => o !== 'skipped') : null
+  return { line: `P${p.number} ${round}: ${r.summary}`, reached: !tried || !tried.every(([c, o]) => o === 'not_configured' || o === 'no_address' || (c === 'whatsapp' && o === 'failed')) }
 }
 
 async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
@@ -194,10 +203,11 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   const sent: number[] = []
   const later: string[] = []
   const unreachable: string[] = []
+  const lost = await undelivered(b.id)
   for (const p of targets) {
-    const rows = await db.select({ round: payerReminder.round, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
+    const rows = await db.select({ round: payerReminder.round, channel: payerReminder.channel, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
     // Only a reminder that went (or the outbox held) counts towards the gap (six hours by default)
-    const last = rows.filter(r => r.round.startsWith('nudge:') && ['sent', 'held', 'sending'].includes(r.status)).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
+    const last = rows.filter(r => r.round.startsWith('nudge:') && !(r.channel === 'whatsapp' && lost.has(`${p.id}:${r.round}`)) && ['sent', 'held', 'sending'].includes(r.status)).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
     const ok = nudgeAllowed(last, now, timings)
     if (!ok.ok) {
       if (who !== 'all') throw new BookingError(409, `${p.name ?? 'They'} had a reminder from the organisers in the last ${timings.splitNudgeGapHours === 1 ? 'hour' : `${timings.splitNudgeGapHours} hours`}. You can remind them again after ${ok.at.toISOString().slice(11, 16)}.`, { at: ok.at.toISOString() })
@@ -219,11 +229,14 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
 /**
  * For the organisers' view: when each payer was last reminded (any round, a
  * channel that went or was held), and the payers no reminder can reach
- * (every row had no route or address: a number outside Ghana until WhatsApp)
+ * (every row had no route or address, or WhatsApp didn't deliver it and no
+ * text could go: a number outside Ghana that isn't on WhatsApp)
  */
 export async function lastReminded(bookingId: string): Promise<{ at: Map<string, Date>, unreachable: Set<string> }> {
-  const rows = await getAdminDB().select({ payerId: payerReminder.payerId, status: payerReminder.status, createdAt: payerReminder.createdAt }).from(payerReminder)
+  const all = await getAdminDB().select({ payerId: payerReminder.payerId, round: payerReminder.round, channel: payerReminder.channel, status: payerReminder.status, createdAt: payerReminder.createdAt }).from(payerReminder)
     .where(eq(payerReminder.bookingId, bookingId))
+  const lost = all.some(r => r.channel === 'whatsapp') ? await undelivered(bookingId) : new Set<string>()
+  const rows = all.map(r => r.channel === 'whatsapp' && lost.has(`${r.payerId}:${r.round}`) ? { ...r, status: 'no_address' } : r)
   const at = new Map<string, Date>()
   const reached = new Set<string>()
   for (const r of rows) {
