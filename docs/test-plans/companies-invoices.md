@@ -6,7 +6,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 | What | Value |
 | --- | --- |
-| Host | **Senchi Retreat**, signed in as its owner; a second account that is a **member** of it |
+| Host | **Senchi Retreat**, signed in as its owner, with two-step sign-in on; a second account that is a **member** of it |
 | Company | **Test Company Ltd**, address "12 Ring Road, Accra", TIN **C0012345678**, billing email your own test address |
 | Products | The seeds' team-day stops, all drafts priced by quote: **Group transfer from Accra** (a group), **Resort day pass with lunch** (a person) and **Island cruise on the Volta** (a person, net rate GH₵350). On a booking they read Group transfer from Accra, Resort day pass with lunch and Volta cruise for the group |
 | Rate card | From today for a year: transfer **GH₵2,500**, day pass **GH₵300**, cruise **GH₵367** |
@@ -60,12 +60,12 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Expected:** The field says "A year at most: to …" with the last allowed day, and **Save the card** stays off.
 
 ### B3. Save it · 2 min · backoffice
-**Steps:** Prices from the test data (2500, 300, 367), the dates back to a year, the note "Agreed with HR". **Save the card**.
+**Steps:** Prices from the test data (2500, 300, 367), the dates back to a year, the note "Agreed with HR". **Save the card**. Then type "Agreed for the year" under **Why these prices?** and save again.
 
-**Expected:** "Rate card saved". The card shows today to a year on, **In force**, the note, and each product with **Their price** (GH₵2,500.00, GH₵300.00, GH₵367.00), the guest price, and **Lowest** (GH₵357.00 for the cruise). **Companies** shows "Rate card to" its last day.
+**Expected:** The first save says "Say why, in a few words" and nothing is saved. The second: "Rate card saved". The card shows today to a year on, **In force**, the note, and each product with **Their price** (GH₵2,500.00, GH₵300.00, GH₵367.00), the guest price, and **Lowest** (GH₵357.00 for the cruise). **Companies** shows "Rate card to" its last day.
 
 ### B4. One card at a time · 2 min · backoffice
-**Steps:** **Add a card** starting on the first card's last day, ending six months later, with any one price.
+**Steps:** **Add a card** starting on the first card's last day, ending six months later, with any one price and a reason.
 
 **Expected:** Not saved: "It overlaps the card from … to …; one card at a time".
 
@@ -73,6 +73,24 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Steps:** In System → Taxes switch on VAT, NHIL, GETFund and the tourism levy with TIN C0012345678 (a reason "test round"). Wait 15 seconds, then reload the test company. Switch them off again afterwards.
 
 **Expected:** With taxes on, the cruise's **Lowest** is higher than GH₵357.00, since prices include taxes, and shows in red: the card's GH₵367 is now below it. Off again, it's GH₵357.00 and not red.
+
+### B6. A new price asks why · 3 min · backoffice
+**Steps:**
+1. On the test company's card, **Change**. Change only the note to "Agreed with HR and Finance" and look for a reason box. **Save the card**.
+2. **Change** again: the cruise from 367 to **370**. **Save the card** with the reason empty, then type "Test B6" and save.
+3. Open **Price history** under the cards. Then put the cruise back to 367 with the reason "Back again".
+
+**Expected:** 1: no box asks why, and it saves. 2: a box **Why do these prices change?** appears as soon as the price differs. The first save says "Say why these prices change" and saves nothing; the second saves. 3: the newest line has today's date and time, your name, “Test B6” and "Island cruise on the Volta: GH₵367 → GH₵370"; the oldest starts "New card". The note isn't in it.
+
+### B7. Without two-step sign-in · 2 min · backoffice
+**Steps:** Turn two-step sign-in off in **Settings → Security**. On the card, change the cruise to **371** with a reason and save. Cancel, and turn two-step sign-in on again.
+
+**Expected:** "Rate card not saved: Two-step sign-in required". The card still says GH₵367.00 and the price history has nothing new.
+
+### B8. Two people at once · 3 min · backoffice
+**Steps:** Open the test company in two browser tabs and press **Change** on the card in both. In the first, change the day pass to **301**, with a reason, and save. In the second, change it to **302**, with a reason, and save.
+
+**Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." and the card says GH₵301.00. Put it back to 300.
 
 ## C. A booking for a company
 
@@ -371,7 +389,7 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Expected:** In the card's dates the cruise says "GH₵367 a person (your company's price)" in both places; a stop not on the card has its usual price and no mark. After the card's last day, and once the link is no longer used: the usual price, no mark. The total agrees with the list each time.
 
 ### H9. A stay on the card · 5 min · sysadmin
-**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
+**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654, with a reason. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
 
 **Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
 
@@ -401,7 +419,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 
 ### I5. A shorter rate card · 4 min · backoffice
 **Steps:**
-1. On the test company, open its rate card from section 0 (a year), change one price by a cedi and save.
+1. On the test company, open its rate card from section 0 (a year), change one price by a cedi, with a reason, and save.
 2. Add a company **Bounds Test Ltd** (no allowance) and open it. Read the Rate cards card, then **Add a card** from today and look at the last day it fills in.
 3. Change that last day to a year on less a day.
 
@@ -423,7 +441,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 **Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
 
 ### I9. Raise them · 6 min · sysadmin
-**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029.
+**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029, with a reason.
 
 **Expected:** The review lists the four changes. Everything saves: 120 days after the trip, up to GH₵1,500,000.00; GH₵2,000,000 a person; the two-year card. The credit hint says "1 to 120".
 
