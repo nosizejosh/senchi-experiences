@@ -97,9 +97,10 @@ try {
       expect(await nn.evaluate(() => document.activeElement?.id) === 'n-h', 'Near you: after Near me, focus is on the sheet\'s heading')
       const k = await kept()
       expect(await chipSays() === 'Near Tema' && k?.lat === 5.67 && k?.lng === -0.02 && k?.found === true, `Near you: Near me names the place, keeps it to a kilometre and stays open to be checked (${await chipSays()}, ${JSON.stringify(k)})`)
-      const stop = (await sheet.locator('ol li').first().innerText()).split('\n')
-      const card = await nn.locator('section[aria-labelledby="exp-heading"] li', { hasText: 'by road' }).first().innerText()
-      expect(stop[0] === 'Atimpoku' && card.includes(stop[1]), `Near you: the road says the town and the card's own time (${stop.join(', ')})`)
+      // Every stop but the guest's own: its thing's card says the same time, whatever is published
+      const road = (await sheet.locator('ol li').allInnerTexts()).slice(0, -1).map(t => t.split('\n').filter(Boolean))
+      const cards = await nn.locator('section[aria-labelledby="exp-heading"] li', { hasText: 'by road' }).allInnerTexts()
+      expect(road.length > 0 && road.every(([, time, what]) => cards.some(c => c.includes(what.replace(/ and \d+ more$/, '')) && c.includes(time))), `Near you: each town on the road has its card's own time (${road.map(r => r.join(', ')).join(' | ')})`)
       await axeOn(nn, 'Near you, the road')
       const names = await sheet.locator('[data-town]').allInnerTexts()
       await sheet.locator('[data-town]', { hasText: 'Ashaiman' }).tap()
