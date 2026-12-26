@@ -365,7 +365,7 @@ export function dropShare(payers: SplitPayer[], all: SplitPayment[], refunds: Re
   const p = payers.find(x => x.number === number)
   if (!p || number === 1) return { error: 'That isn\'t someone else\'s share.' }
   if (p.status !== 'due') return { error: 'That share is settled already.' }
-  if (paidBy(payments, p.id) > 0) return { error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' }
+  if (paidBy(payments, p.id) > 0) return { error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask us to refund them.' }
   const share = p.sharePesewas ?? 0
   // Only people who still owe something take it on: someone who has paid in full is never asked again. Nobody: the booker
   const others = payers.filter(x => x.status === 'due' && x.id !== p.id && paidBy(payments, x.id) < (x.sharePesewas ?? 0)).sort((a, b) => a.number - b.number)

@@ -491,11 +491,11 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
                 type: ['object', 'null'],
                 description: 'What is on file about who runs it',
                 properties: {
-                  triedIn: { type: ['string', 'null'], description: 'The month Senchi tried it, YYYY-MM' },
+                  triedIn: { type: ['string', 'null'], description: 'The month our team tried it, YYYY-MM' },
                   licence: { type: ['string', 'null'], enum: ['valid', 'on_file', 'expired', null], description: 'Only for products that need a licence' },
                   licenceUntil: { type: ['string', 'null'], format: 'date' },
                   insuranceUntil: { type: ['string', 'null'], format: 'date' },
-                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day Senchi tried it in person' },
+                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day our team tried it in person' },
                   checks: {
                     type: 'array',
                     description: 'The partner\'s licences, certificates and safety checks on file and in date, as a guest reads them',

@@ -473,6 +473,15 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
+  // The logo (#870, D355): with its exclamation, except on a quiet occasion, and never read out
+  const logo = async (path) => {
+    await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
+    const link = page.locator('header [data-site-brand]')
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+  }
+  const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
+  expect(home.loud === 2 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
+  expect(home.says !== '' && !home.says.includes('!') && home.says === funeral.says, `the logo's link is read as the name, without the exclamation ("${home.says}")`)
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {

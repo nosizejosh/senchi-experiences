@@ -32,6 +32,11 @@ concurrency:
   group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
+# The platform's name (D355), for the build (the manifest is made then) and the server. Not the
+# code's defaults, so a page or the manifest that ignores the settings fails here (#870, #878)
+env:
+  NUXT_PUBLIC_BRAND_NAME: Smoke Days Out
+  NUXT_PUBLIC_BRAND_SHORT: SmokeDays
 
 jobs:
   # One production build for every group, packed so its files arrive as they were made
@@ -39,7 +44,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The build reads no other setting: nuxt.config reads no environment, and the rest is read when the server starts
+    # The build reads this and the name above; the rest is read when the server starts
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
@@ -104,8 +109,6 @@ jobs:
       # time it would make npm skip devDependencies (drizzle-kit)
       NUXT_NITRO_PRESET: node-server
       NUXT_APP_URL: http://localhost:3000
-      NUXT_PUBLIC_BRAND_NAME: Show Up And Go
-      NUXT_PUBLIC_BRAND_SHORT: ShowUpGo
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
@@ -245,7 +248,7 @@ jobs:
           check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body; grep -q '"version":"[0-9]' /tmp/body; grep -q '"commit":"' /tmp/body
           # Which environment and key kind, never the key (D132): CI is off Railway, with a test key
           grep -q '"env":"local"' /tmp/body; grep -q '"payments":"test"' /tmp/body; nogrep -q 'sk_test_' /tmp/body
-          grep -q '"seller":"set"' /tmp/body; nogrep -q '82Brands (CI)' /tmp/body
+          grep -q '"seller":"set"' /tmp/body; grep -q '"brand":"set"' /tmp/body; nogrep -q '82Brands (CI)' /tmp/body
 
           echo "== session check, signed out"
           check $H/api/auth/get-session; [ "$code" = 200 ]
@@ -394,7 +397,7 @@ jobs:
           i18njs() { n=0; for j in $(curl -s "$H$1" | grep -oE '/_nuxt/[A-Za-z0-9_.-]+\.js' | sort -u); do c=$(curl -s "$H$j" | grep -c '__VUE_I18N_SYMBOL__' || true); n=$((n + c)); done; echo "$n"; }
           for p in / /stay-by-the-volta /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
           n=$(i18njs /signin); echo "/signin: vue-i18n in $n of its scripts"; [ "$n" -ge 1 ]
-          check $H/signin; [ "$code" = 200 ]; grep -q 'Welcome to' /tmp/body  # back-office text still rendered on the server
+          check $H/signin; [ "$code" = 200 ]; grep -q "Welcome to $NUXT_PUBLIC_BRAND_NAME" /tmp/body  # back-office text still rendered on the server
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
           check $H/; [ "$code" = 200 ]; nogrep -q 'BackofficeShell' /tmp/body
           check $H/lake-day-out; nogrep -q 'BackofficeShell' /tmp/body
@@ -642,7 +645,7 @@ jobs:
           check "$H/api/stays/suggest?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays/suggest?date=$sat&spend=lots"; [ "$code" = 400 ]
           echo "== the installable app (#33, #96, D50): manifest, a service worker never cached on the way, and the page links them"
-          check $H/manifest.webmanifest; [ "$code" = 200 ]; node -e "const m=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(m.short_name!=='Senchi'||m.display!=='standalone'||!m.icons.some(i=>i.purpose==='maskable'))process.exit(1)"
+          check $H/manifest.webmanifest; [ "$code" = 200 ]; node -e "const m=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(m.name!==process.env.NUXT_PUBLIC_BRAND_NAME||m.short_name!==process.env.NUXT_PUBLIC_BRAND_SHORT||m.display!=='standalone'||!m.icons.some(i=>i.purpose==='maskable'))process.exit(1)"
           curl -sI --max-time 10 $H/sw.js | tee /tmp/headers | grep -qi '^cache-control: no-cache, no-store'; grep -q ' 200' /tmp/headers
           check $H/sw.js; grep -q 'senchi-pages' /tmp/body; nogrep -q 'selfDestroying' /tmp/body
           check $H/icons/icon-512.png; [ "$code" = 200 ]

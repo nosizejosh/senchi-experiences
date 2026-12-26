@@ -101,11 +101,31 @@ export function brandSource(values: BrandValues = brandValues()): 'set' | 'retir
 /** An email's last line: the name, with the tagline beside it when there is one */
 export const brandSignOff = (brand: Pick<BrandNames, 'name' | 'tagline'>) => brand.tagline ? `${brand.name}: ${brand.tagline}` : brand.name
 
-/** A text's first words: the short form, capped so a long name can't push a text into another part */
-export const brandLead = (brand: Pick<BrandNames, 'short'>) => brand.short.slice(0, 30)
+/** The most a text's first words may take, so a long name can't push it into another part */
+export const LEAD_MAX = 30
+
+/** A text's first words: the short form; a longer one keeps the whole words that fit */
+export function brandLead(brand: Pick<BrandNames, 'short'>): string {
+  const { short } = brand
+  if (short.length <= LEAD_MAX) return short
+  const fits = short.slice(0, LEAD_MAX + 1).lastIndexOf(' ')
+  return short.slice(0, fits > 0 ? fits : LEAD_MAX)
+}
 
 /** The program that wrote a calendar file (iCal PRODID): letters, digits and spaces only, so no name can break the line */
 export const calendarProgram = (brand: Pick<BrandNames, 'name'>, part = '') => `-//82Brands//${[brand.name.replace(/[^\p{L}\p{N} ]/gu, ''), part].filter(Boolean).join(' ')}//EN`
 
 /** An alert to our own team: whose it is, then what happened */
 export const brandSubject = (subject: string, brand: Pick<BrandNames, 'name'> = siteBrand()) => `${brand.name}: ${subject}`
+
+/** The name on two lines for the header, broken where the lines come out most even; a one-word name stays on one */
+export function nameLines(name: string): string[] {
+  const words = name.split(' ')
+  if (words.length < 2) return [name]
+  let best = 1
+  for (let i = 1; i < words.length; i++) {
+    const longest = (k: number) => Math.max(words.slice(0, k).join(' ').length, words.slice(k).join(' ').length)
+    if (longest(i) < longest(best)) best = i
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')]
+}

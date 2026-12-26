@@ -8,7 +8,7 @@
  * site's name does, over a small Booked through mark (#142, D304).
  */
 // The platform's own name (D355), with its tagline beside it when one is set
-const { name: appName, tagline } = useSiteBrand()
+const { short: shortName, tagline } = useSiteBrand()
 const year = new Date().getFullYear()
 const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
@@ -54,15 +54,16 @@ onNuxtReady(() => { toastWanted.value = true })
   <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
       <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-        <NuxtLink v-if="!brand" to="/" class="flex min-w-0 flex-col justify-center">
-          <span class="font-heading truncate text-base font-semibold sm:text-lg">{{ appName }}</span>
-          <span v-if="tagline" class="truncate text-[0.8125rem] leading-tight text-theme-muted">{{ tagline }}</span>
+        <NuxtLink v-if="!brand" to="/" class="flex min-w-0 items-center gap-4" data-site-brand>
+          <SiteWordmark class="max-w-full shrink-0" />
+          <!-- Room for it beside the two lines only on wide screens; phones have the page's own line under the header -->
+          <span v-if="tagline" class="hidden min-w-0 truncate border-l border-theme-border pl-4 text-sm text-theme-muted lg:block">{{ tagline }}</span>
         </NuxtLink>
         <NuxtLink v-else to="/" class="flex min-w-0 flex-col justify-center leading-none" data-host-brand>
           <!-- A set box, so the header doesn't move when the logo arrives -->
           <img v-if="brand.logo" :src="brand.logo" :alt="brand.name" referrerpolicy="no-referrer" width="128" height="28" class="h-6 w-32 object-contain object-left sm:h-7">
           <span v-else class="font-heading truncate text-base font-semibold sm:text-lg">{{ brand.name }}</span>
-          <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ appName }}</span>
+          <span class="mt-0.5 max-w-36 text-[0.6875rem] leading-tight text-theme-muted sm:max-w-none">Booked through {{ shortName }}</span>
         </NuxtLink>
         <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
         <div class="hidden md:block">

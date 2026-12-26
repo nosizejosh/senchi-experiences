@@ -99,6 +99,8 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `EVENTS_MAX` | `layers/booking/shared/utils/ical.ts` | 3,000 events is more than one room's calendar |
 | `BYTES_MAX`, `REDIRECTS_MAX` | `layers/booking/server/utils/channelFetch.ts` | a calendar is at most 1 MB and three redirects away (security) |
 | `LABEL_MAX` | `layers/themes/shared/utils/siteBrand.ts` | a phone cuts a home-screen label longer than 12 characters (technical, D355) |
+| `LEAD_MAX` | `layers/themes/shared/utils/siteBrand.ts` | a text starts with at most 30 characters of the name, whole words, to stay in one part (technical, D355) |
+| `BRAND_MARK` | `layers/themes/shared/utils/brandMark.ts` | the logo's drawing: angles and radii on a 512 grid (technical, D355) |
 | `CEDI` | `layers/booking/shared/utils/codes.ts` | 100 pesewas |
 | `SIGNATURES` | `layers/themes/shared/utils/signature.ts` | how the signature moments are drawn: sizes, places and starts in pixels and milliseconds (design, D297) |
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
