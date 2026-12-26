@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bandOf, DEFAULT_WEIGHTS, mergeWeights, splitGuests, suggestStays, type StayCandidate } from '../../../layers/catalogue/shared/utils/staySuggest'
+import { sameRooms, bandOf, DEFAULT_WEIGHTS, mergeWeights, splitGuests, suggestStays, type StayCandidate } from '../../../layers/catalogue/shared/utils/staySuggest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { minNightsOn, quoteDay, roomsFree, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 
@@ -207,4 +207,10 @@ describe('tunable weights (#216)', () => {
     const [f1f2] = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 })
     expect(f1f2!.breakdown).toEqual([{ label: '1 more unit put together', points: -1 }, { label: 'The host\'s own stay', points: 1 }])
   })
+})
+
+it('the same rooms in another order are the same option (#867)', () => {
+  expect(sameRooms('f5b+f5a')).toBe(sameRooms('f5a+f5b'))
+  expect(sameRooms('f5a+f5b')).not.toBe(sameRooms('f5a+f2'))
+  expect(sameRooms('f5')).toBe('f5')
 })

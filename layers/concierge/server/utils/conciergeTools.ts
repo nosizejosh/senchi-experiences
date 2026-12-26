@@ -145,6 +145,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
           ...(e.durationMinutes ? { minutes: e.durationMinutes } : {}),
           ...(e.maxGuests ? { maxGuests: e.maxGuests } : {}),
+          ...(e.adultsOnly != null ? { adultsOnly: e.adultsOnly, cots: e.cots } : {}),
           about: short(e.description, 160)
         })))
       }
@@ -156,6 +157,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           by: e.partner.name,
           price: e.guestPricePesewas != null ? `${e.priceFrom ? 'from ' : ''}${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
+          ...(e.adultsOnly != null ? { adultsOnly: e.adultsOnly, cots: e.cots } : {}),
           included: e.included,
           notIncluded: e.excluded,
           meetingPoint: e.meetingPoint,

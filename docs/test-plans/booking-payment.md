@@ -940,7 +940,7 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with six settings (from #858: **The first day people can book from**, today, 0 to 14 days), each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with its settings (from #858: **The first day people can book from**, today, 0 to 14 days; from #863: **Same-day bookings close at**, No cut-off, or 06:00 to 23:00), each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
@@ -999,6 +999,16 @@ The group size and Today's two numbers are a card of their own since #674: back 
 3. Open a stay's page with today in the address (`?date=` and today). Put the setting back to 0.
 
 **Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday this weekend starts that night. With 1 the first day is tomorrow, both calendars grey today out, and the stay's page with today in its address shows this weekend instead; the planner's When tiles start with next Saturday and an AI agent asking /api/v1 for today is told "Bookings start from tomorrow." (#858, D350). T9 comes after T8 because T8 is the reset the other tests rely on.
+
+### T10. Same-day bookings close at an hour · 6 min · sysadmin
+**Steps:**
+1. Open a plan for Lake day-out for today and a stay's page with today in its address, and leave both open.
+2. In **System → Bookings**, set **Same-day bookings close at** to the hour it is now (Ghana time; between 06:00 and 23:59) and save with a reason. Wait 15 seconds.
+3. Open the Stays door, tap the line, **Pick dates**. Then try to book the plan from step 1.
+4. As the host, open a request for today made before step 2, **Quote it**, and add a stop.
+5. Set it back to **No cut-off**.
+
+**Expected:** 3: today is grey and tomorrow is the first day. The plan can't be booked: "Bookings for today closed at …:00. The first day now is tomorrow." 4: the stop is added and the quote goes. 5: today can be booked again.
 
 ## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
 

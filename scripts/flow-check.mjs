@@ -19,6 +19,7 @@
  * instead (and whether the field had been drawn yet, #292).
  */
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -443,6 +444,169 @@ try {
     expect(await sheet.count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-when-who')), 'Stays door, laptop: a tap on the page behind closes it, and focus goes back to the line')
   }
 
+  // Children, and stays for adults only (#866, D375): left out and said, on the door, a stay's page and the planner. F2 and F3 are for couples in the seeds
+  {
+    const kids = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await kids.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await kids.newPage()
+    p.on('pageerror', e => errors.push(e.message))
+    const at = `date=${days(44)}&nights=1&guests=2`
+    const list = (await (await fetch(`${base}/api/stays?${at}`)).json()).stays
+    const adults = list.filter(s => s.adultsOnly).map(s => s.slug)
+    expect(adults.includes('senchi-f2') && list.some(s => !s.adultsOnly), `Stays: the list says which are for adults only (${adults.join(', ')})`)
+    const cards = async () => {
+      await p.locator('ul.stay-grid:not([aria-hidden]) .card-link').first().waitFor({ timeout: 8000 }).catch(() => {})
+      const all = p.getByRole('button', { name: /^Show all/ })
+      await all.click({ timeout: 1500 }).catch(() => {})
+      await all.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
+      return p.locator('ul.stay-grid:not([aria-hidden]) .card-link').evaluateAll(els => els.map(e => new URL(e.href).pathname.split('/').at(-1)))
+    }
+    await p.goto(`${base}/?start=stays&${at}`, { waitUntil: 'networkidle' })
+    const two = await cards()
+    await p.goto(`${base}/?start=stays&${at}&children=1`, { waitUntil: 'networkidle' })
+    const family = await cards()
+    const said = await p.locator('[data-left-out]').innerText().catch(() => '')
+    expect(adults.every(s => two.includes(s)) && family.length > 0 && !family.some(s => adults.includes(s)) && family.length + adults.length === two.length && said === (adults.length > 1 ? `I've left out ${adults.length} stays: they're for adults only.` : `I've left out ${list.find(s => s.adultsOnly).name}: it's for adults only.`), `Stays door: with a child coming, only the stays for adults only are left out, and it says so (${two.length} to ${family.length}: "${said}")`)
+    // The calendar's price is one of the stays that are left
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.locator('[data-pick-dates]').click()
+    await p.waitForFunction(() => document.querySelectorAll('.day .price:not(:empty)').length > 20, null, { timeout: 8000 }).catch(() => {})
+    const low = Math.min(...list.filter(s => !s.adultsOnly && ['open', 'on_request'].includes(s.availability) && s.amountPesewas != null).map(s => s.amountPesewas))
+    const cell = (await p.locator(`[data-day="${days(44)}"] .price`).textContent()).trim()
+    expect(cell === Math.round(low / 100).toLocaleString('en-GB'), `Stays door: the calendar's price is the lowest of the stays that take children (${cell})`)
+    await p.keyboard.press('Escape')
+    // F2's own page
+    await p.goto(`${base}/stays/senchi-f2?${at}&children=1`, { waitUntil: 'networkidle' })
+    const why = await p.locator('[data-adults-only]').innerText().catch(() => '')
+    const on = await p.getByRole('link', { name: 'See stays that take children' }).getAttribute('href').catch(() => '')
+    expect(/is for adults only, so it can't take your child\.$/.test(why) && /children=1/.test(on ?? '') && await p.getByRole('link', { name: 'Book this stay' }).count() === 0, `Stay page (F2): says why it can't take a child, with a way on and no Book ("${why}")`)
+    await axeOn(p, 'Stay page (F2), with a child')
+    // Asked for in its own sheet: the way on is a tap away, not a dead end; a cot alone is a baby
+    await p.goto(`${base}/stays/senchi-f2?${at.replace(/guests=\d+/, 'guests=2')}&cot=1`, { waitUntil: 'networkidle' })
+    const baby = await p.locator('[data-adults-only]').innerText().catch(() => '')
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(/can't take a baby\.$/.test(baby) && await p.locator('dialog.slide-sheet .use:not([aria-disabled])').count() === 1, `Stay page (F2), a cot and no children said: for adults only too, and its sheet can be used ("${baby}")`)
+    await p.keyboard.press('Escape')
+    // A cot: a stay that has said none, one that has some, one that hasn't said
+    for (const [slug, words] of [['test-hilltop-chalet', 'There\'s no cot here, so bring your own.'], ['test-lakeside-family-room', 'It has a cot. I\'ll ask your host to put it in your room.'], ['senchi-f1', '']]) {
+      let got = null
+      // Any night it is open: which are is its own schedule
+      for (let d = 40; d < 54; d++) {
+        const s = (await (await fetch(`${base}/api/stays?date=${days(d)}&nights=1&guests=2`)).json()).stays.find(x => x.slug === slug)
+        if (!['open', 'on_request'].includes(s?.availability)) continue
+        await p.goto(`${base}/stays/${slug}?date=${days(d)}&nights=1&guests=2&cot=1`, { waitUntil: 'networkidle' })
+        await p.getByRole('link', { name: 'Book this stay' }).waitFor({ timeout: 8000 }).catch(() => {})
+        // Only a page that has drawn its booking box says anything by saying nothing
+        if (await p.getByRole('link', { name: 'Book this stay' }).count()) got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
+        break
+      }
+      expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
+    }
+    // The planner, sent there with a child and F2: another stay, and why; the wish taken off, nothing is left out
+    await p.goto(`${base}/plan/stay-at-senchi?stay=senchi-f2&${at}&children=1`, { waitUntil: 'networkidle' })
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    const reply = (await p.locator('.dock').innerText()).split('\n').find(l => /adults only/.test(l)) ?? ''
+    expect(/^F2.* is for adults only, so I picked (?!F2|F3)/.test(reply), `Planner: F2 with a child coming gives way, and it says why ("${reply}")`)
+    const offered = p.waitForResponse(r => /\/api\/stays\/suggest\?/.test(r.url()) && !/children=/.test(r.url()), { timeout: 8000 }).then(r => r.json(), () => null)
+    await p.getByRole('button', { name: 'Remove: Travelling with 1 child' }).click({ timeout: 4000 }).catch(() => {})
+    const again = await offered
+    expect(!!again?.options.some(o => o.key === 'senchi-f2'), 'Planner: with the wish for the child taken off, F2 is offered again')
+    await kids.close()
+  }
+
+  // No one stay fits, but rooms of one place do together (#867, D376): the sheet names them, and the door has a way on.
+  // The answers are made here (the seeds have a room that takes any number); the server's own are proven in room-inventory-check
+  {
+    const five = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await five.route(/images\.unsplash\.com/, r => r.abort())
+    const pair = [{ slug: 'senchi-f5a', name: 'F5a, the garden studio', rooms: 1 }, { slug: 'senchi-f5b', name: 'F5b, the deck studio', rooms: 1 }]
+    await five.route(/\/api\/stays\/nights\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      await r.fulfill({ response: res, json: { ...body, ranges: body.ranges.map(x => ({ date: x.date, nights: x.nights, free: true, pricePesewas: 123400, rooms: 2, sleeps: 6, together: pair })) } })
+    })
+    await five.route(/\/api\/stays\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      await r.fulfill({ response: res, json: { ...body, together: { rooms: pair, amountPesewas: 123400, sleeps: 6 }, stays: body.stays.map(s => ({ ...s, availability: 'full', tooSmall: true, sleepsUpTo: 2 })) } })
+    })
+    // The planner's suggestions are the server's, with this pair last and the other way round: it is still the guest's own
+    await five.route(/\/api\/stays\/suggest\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      const own = body.options.find(o => o.key === 'senchi-f5a+senchi-f5b')
+      await r.fulfill({ response: res, json: { ...body, options: [...body.options.filter(o => o !== own), ...(own ? [{ ...own, key: 'senchi-f5b+senchi-f5a', picks: [...own.picks].reverse() }] : [])] } })
+    })
+    const p = await five.newPage()
+    p.on('pageerror', e => errors.push(e.message))
+    await p.goto(`${base}/?start=stays&date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
+    const panel = p.locator('[data-together]')
+    await panel.waitFor({ timeout: 8000 }).catch(() => {})
+    const words = (await panel.innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(/^No one stay is free for all 5 of you, but these are together F5a, the garden studio F5b, the deck studio GH₵1,234 for 2 nights\. They sleep 6\./.test(words), `Stays door: rooms put together are named with their price ("${words}")`)
+    await axeOn(p, 'Stays door, rooms put together')
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /Sleeps/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(/Sleeps 6 · F5a, the garden studio \+ F5b, the deck studio/.test(await p.locator('[data-summary]').innerText()), 'Stays door: the sheet says the rooms its price is for')
+    await p.keyboard.press('Escape')
+    await p.locator('dialog.slide-sheet[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    await panel.getByRole('link', { name: 'Plan a stay in these' }).click()
+    await p.waitForURL(/\/plan\/stay-at-senchi/, { timeout: 8000 }).catch(() => {})
+    // Settled: the suggestions are in, and each room has its share of the five
+    await p.waitForFunction(() => [...document.querySelectorAll('.card')].filter(c => /, for \d/.test(c.textContent)).length === 2, null, { timeout: 10_000 }).catch(() => {})
+    const cards = (await p.locator('.card').allInnerTexts()).map(c => c.replace(/\s+/g, ' '))
+    const share = name => Number(cards.find(c => c.includes(name))?.match(/, for (\d)/)?.[1] ?? 0)
+    expect(share('F5a') + share('F5b') === 5 && share('F5a') > 0 && share('F5b') > 0 && !/can't sleep/.test(await p.locator('.dock').innerText()), `Planner: both rooms stay in the plan, sharing the five (${share('F5a')} and ${share('F5b')})`)
+    await five.close()
+  }
+
+  // A tab left open past midnight (#863): the day that has gone isn't offered, and the nights the guest had move on and say so.
+  // Only the browser's clock is moved; the hour same-day bookings close is the server's, proven in booking-rules-check
+  {
+    const late = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await late.route(/images\.unsplash\.com/, r => r.abort())
+    const open = async (path) => {
+      const p = await late.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.clock.install({ time: new Date(`${days(0)}T23:58:00Z`) })
+      await p.goto(`${base}${path}`, { waitUntil: 'networkidle' })
+      return p
+    }
+    const [today, tomorrow] = [days(0), days(1)]
+    const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+    const some = (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night')
+    expect(!!some, 'a published stay to open past midnight (#950 is only proven there)')
+    for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
+      const p = await open(path)
+      const line = p.locator('[data-when-who]')
+      const before = await line.innerText()
+      await p.clock.runFor(4 * 60_000)
+      await p.waitForFunction(t => document.querySelector('[data-when-who]')?.innerText.startsWith(t), word(tomorrow), { timeout: 5000 }).catch(() => {})
+      const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
+      expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
+      await line.click()
+      await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+      if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
+      await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).waitFor({ timeout: 8000 }).catch(() => {})
+      expect(await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).count() === 1 && await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
+      await p.close()
+    }
+    // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
+    const door = await open('/?start=stays')
+    await door.clock.runFor(4 * 60_000)
+    expect(!(await door.locator('[data-day-gone]').innerText().catch(() => 'none')), 'Stays door, open past midnight with nothing picked: nothing to say')
+    await door.close()
+    const plan = await open(`/plan/lake-day-out?with=test-gorge-walk&date=${today}&guests=2`)
+    await plan.clock.runFor(4 * 60_000)
+    await plan.waitForFunction(d => document.querySelector('[aria-label="Choose the date"]')?.value === d, tomorrow, { timeout: 5000 }).catch(() => {})
+    expect(await plan.locator('[aria-label="Choose the date"]').inputValue() === tomorrow && /can't be booked any more, so your day is now on/.test(await plan.locator('.dock').innerText()), `Planner, open past midnight: the day moves on and it says so (${await plan.locator('[aria-label="Choose the date"]').inputValue()})`)
+    await late.close()
+  }
+
   // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
   {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
@@ -521,6 +685,42 @@ try {
     await chatCtx.close()
   }
 
+  // Scrolled to the very end, the footer's links are above the page's fixed bar and a tap lands on them (#841)
+  const footerClear = async (on, what) => {
+    await on.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    // The room kept is the bar's own height, once it is measured
+    await on.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock')) - document.querySelector('.dock')?.getBoundingClientRect().height) < 2, null, { timeout: 3000 }).catch(() => {})
+    const m = await on.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const links = [...document.querySelectorAll('footer nav a, footer nav button')].filter(e => e.offsetHeight)
+      const under = links.filter((e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !hit || !e.contains(hit) })
+      return { dock: Math.round(document.querySelector('.dock')?.getBoundingClientRect().top), last: Math.round(Math.max(...links.map(e => e.getBoundingClientRect().bottom))), links: links.length, under: under.map(e => e.textContent.trim()) }
+    })
+    expect(m.links >= 5 && m.under.length === 0 && m.last <= m.dock, `${what}: at the end of the page the footer's ${m.links} links (to ${m.last}) are above the bar (${m.dock})${m.under.length ? `; out of reach: ${m.under.join(', ')}` : ''}`)
+  }
+  // Every page with a fixed bar: the planner, keep or skip, and, when an earlier check kept one, a group's plan
+  {
+    const group = (existsSync('.group-page') ? readFileSync('.group-page', 'utf8').split(/\s+/) : []).filter(x => x.startsWith('/g/')).slice(0, 1)
+    if (!group.length) console.log(process.env.CI ? 'FAIL no group page kept by the group check (.group-page)' : 'skip no .group-page: run scripts/group-check.mjs with KEEP_GROUP=1 to check a group\'s page')
+    if (!group.length && process.env.CI) fails.push('no .group-page')
+    for (const [width, height] of [[390, 844], [1280, 800]]) {
+      const c = await browser.newContext({ viewport: { width, height } })
+      await c.route(/images\.unsplash\.com/, r => r.abort())
+      const p = await c.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      for (const path of ['/plan/lake-day-out', '/plan/lake-day-out/ideas', ...group]) {
+        await p.goto(`${base}${path}`, { waitUntil: 'networkidle' })
+        await footerClear(p, `${path.replace(/^\/g\/.*/, 'A group\'s plan')}, ${width} × ${height}`)
+      }
+      // A page with no bar keeps no room for one, after leaving one that has
+      await p.locator('footer a[href="/help"]').click({ timeout: 5000 }).catch(() => p.goto(`${base}/help`))
+      await p.waitForURL('**/help')
+      const none = await p.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('footer')).paddingBottom) === 0, null, { timeout: 5000 }).then(() => true, () => false)
+      expect(none, `Help, ${width} × ${height}: no room kept for a bar it hasn't got`)
+      await c.close()
+    }
+  }
+
   // The chat above the dock (#826): the dock grows as the day does (a flight to add, the line about the AI helper), and the newest
   // bubble stays whole between the pass and the dock, on a tall phone and with a browser's bars taking their share
   for (const height of [844, 664]) {
@@ -550,11 +750,10 @@ try {
     await seen('with a flight to add')
     await say('continuing my testing of the chat')
     await seen('after the guest\'s own words')
-    // Out of the chat, the page ends above the dock too
+    // Out of the chat, the page and the footer after it end above the dock too (#841)
     await p.locator('.chat .tile', { hasText: 'That\'s it' }).tap()
     await p.waitForTimeout(800)
-    const end = await p.evaluate(() => ({ space: parseFloat(getComputedStyle(document.querySelector('.dock').parentElement).paddingBottom), dock: document.querySelector('.dock').offsetHeight }))
-    expect(end.space >= end.dock, `Planner, 390 × ${height}: the page keeps ${end.space} px under the day for a dock of ${end.dock} px`)
+    await footerClear(p, `Planner, 390 × ${height}, with a reply and a flight to add`)
     await dockCtx.close()
   }
 
@@ -1011,6 +1210,31 @@ async function offerCode() {
       const pay = (await p.locator('#panel-pay').textContent()).replace(/\s+/g, ' ')
       const lines = `Your trip${cedis(off.pricedTotalPesewas)}Code FLOWCHECK−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
       expect(pay.includes(lines), `booking page: the day, the code and the total add up: ${lines}`)
+    }
+
+    // Midnight passes under the open Book sheet (#863): the sheet keeps its day, so trying again sends the same booking; the plan moves on as it closes
+    {
+      const late = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' })
+      await late.addCookies(cookies)
+      await late.route(/images\.unsplash\.com/, r => r.abort())
+      const q = await late.newPage()
+      q.on('pageerror', e => pageErrors.push(String(e.message).split('\n')[0]))
+      await q.clock.install({ time: new Date(`${inDays(0)}T23:58:00Z`) })
+      await q.goto(`${base}/plan/stay-at-senchi?stay=senchi-f4&date=${inDays(0)}&guests=2&nights=2`, { waitUntil: 'networkidle' })
+      const book = q.getByRole('button', { name: /^Book$/ })
+      for (let k = 0; k < 20 && !await book.count(); k++) { await q.clock.runFor(500); await book.waitFor({ timeout: 300 }).catch(() => {}) }
+      await book.click({ timeout: 8000 })
+      await q.getByRole('dialog').waitFor()
+      await q.clock.runFor(1000)
+      const words = async () => (await q.getByRole('dialog').textContent()).replace(/\s+/g, ' ')
+      const was = await words()
+      await q.clock.runFor(4 * 60_000)
+      const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
+      expect(was.includes(day(inDays(0))) && (await words()).includes(day(inDays(0))) && await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(0), `Book sheet, open past midnight: it keeps its day (${day(inDays(0))})`)
+      await q.getByRole('button', { name: 'Close' }).click()
+      await q.clock.runFor(2000)
+      expect(await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(1) && /can't be booked any more, so your trip is now on/.test(await q.locator('.dock').innerText()), `and the plan moves on as it closes, and says so (${await q.locator('[aria-label="Choose the date"]').inputValue()})`)
+      await late.close()
     }
 
     // Another booking took the code's last use between Apply and Book: the server's 409 (D100,
