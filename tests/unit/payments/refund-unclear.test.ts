@@ -121,6 +121,16 @@ describe('a lost answer, asked for by our own reference (#778, D368)', () => {
     expect(await refundOnce(R, SECRET)).toMatchObject({ id: 3018284, how: 'found' })
     expect(asked()).toBe('POST,GET,POST,GET')
   })
+  it('a no to the second send may be because the first got there: never taken for a no', async () => {
+    script(gone, list(), answered(400), list(mine))
+    expect(await refundOnce(R, SECRET)).toMatchObject({ id: 3018284, how: 'found' })
+    const asked = script(gone, list(), answered(400), list())
+    expect(await outcome(refundOnce(R, SECRET))).toBe('unclear')
+    expect(asked()).toBe('POST,GET,POST,GET')
+    // Ten minutes on, after a stop, nothing can still be landing: a no is a no
+    script(list(), answered(400), list())
+    expect(await outcome(refundOnce(R, SECRET, { askFirst: true }))).toBe('no')
+  })
   it('never more than two sends, whatever comes back', async () => {
     let asked = script(gone, list(), gone, list())
     expect(await outcome(refundOnce(R, SECRET))).toBe('unclear')

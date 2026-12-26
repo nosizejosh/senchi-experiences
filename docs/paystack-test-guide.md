@@ -48,16 +48,22 @@ Run it once more: a new reference every time (`TEST-…-1`), and still one row p
 Optional:
 - **Partial refund:** refund GH₵0.50 of a new GH₵1 payment.
 - **Failed refund:** pay with card `4084 0800 0067 1803` (CVV `180`), then refund it. Expect a `refund.failed` row.
-- **What Paystack says about a refund it doesn't have** (#778, D368): the site sends a lost refund again only when Paystack answers with an empty list. In PowerShell, paste these lines one at a time, and the **test** secret key (`sk_test_…`) when asked. It isn't shown or saved.
+- **Our own reference on a refund** (#778, D368). The site asks Paystack for a lost refund by our reference, sends it again only when Paystack answers with an empty list, and relies on Paystack refusing the same reference twice. First pay a new GH₵1 test payment (step 2) and copy its `TEST-…` reference. Then, in PowerShell, paste these lines one at a time, with the **test** secret key (`sk_test_…`) when asked. It isn't shown or saved.
 
   ```powershell
   $s = Read-Host "Paystack test secret key" -AsSecureString
+  $pay = Read-Host "The payment's TEST- reference"
   $h = @{ Authorization = "Bearer " + [Net.NetworkCredential]::new("", $s).Password }
-  Invoke-RestMethod "https://api.paystack.co/refund?reference=nothing-here-0001" -Headers $h | ConvertTo-Json -Depth 5
+  $ref = "try-" + [guid]::NewGuid()
+  $body = @{ transaction = $pay; amount = 50; reference = $ref } | ConvertTo-Json
+  Invoke-RestMethod "https://api.paystack.co/refund?reference=$ref" -Headers $h | ConvertTo-Json -Depth 5
+  Invoke-RestMethod "https://api.paystack.co/refund" -Method Post -Headers $h -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 5
+  Invoke-RestMethod "https://api.paystack.co/refund?reference=$ref" -Headers $h | ConvertTo-Json -Depth 5
+  Invoke-RestMethod "https://api.paystack.co/refund" -Method Post -Headers $h -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 5
   Remove-Variable s, h
   ```
 
-  **Pass:** `"status": true` and an empty `"data"`. Anything else is worth reporting: refunds stay safe, but every lost one waits for a person.
+  **Pass:** the first answer has `"status": true` and an empty `"data"`; the second makes a refund of 50; the third lists that one refund, with its `transaction` and `amount`; the fourth is refused with an error that says 409.
 
 ## 4. Pay a partner (payouts)
 

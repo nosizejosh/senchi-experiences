@@ -325,8 +325,9 @@ try {
   // It is a person's now: they may refund it in Paystack, so the sweep looks for it and never sends it
   const back11 = id => db.query(`UPDATE payment_refund SET created_at = now() - interval '11 minutes', updated_at = now() - interval '11 minutes' WHERE id = $1`, [id])
   await back11(part[2].id)
+  const lookedBefore = looked.length
   await sweep()
-  check(looked.at(-1) === part[2].id && asked(kp.id) === 2 && (await rows(kc.reference))[2].paystack === null, `the sweep looks for one already raised, and doesn't send it (${asked(kp.id)} there)`)
+  check(looked.slice(lookedBefore).includes(part[2].id) && asked(kp.id) === 2 && (await rows(kc.reference))[2].paystack === null, `the sweep looks for one already raised, and doesn't send it (${asked(kp.id)} there)`)
 
   console.log('== the sweep closes what a stop cut off')
   const m = await book([SLUG], 2, inDays(40))
@@ -340,7 +341,7 @@ try {
   check(part[0].id === never && part[0].paystack !== null && asked(mp.id) === 1 && paystack.state.refunds.at(-1).reference === never && !(await items(mc.reference)).length, `never sent: sent, with its own reference, and nobody bothered (${asked(mp.id)} there)`)
   // Stopped before the answer was kept, and Paystack has paid it back since: found, and settled without its notice
   await db.query('UPDATE payment_refund SET paystack_refund_id = NULL WHERE id = $1', [never])
-  statusOf.set(part[0].paystack, 'processed')
+  statusOf.set(Number(part[0].paystack), 'processed')
   await sweep()
   part = await rows(mc.reference)
   check(asked(mp.id) === 1 && part[0].status === 'processed' && part[0].paystack !== null, `sent before the stop: found, not sent again, and paid back as Paystack says (${asked(mp.id)} there, ${part[0].status})`)
@@ -371,6 +372,7 @@ try {
   check(part.find(x => x.id === slow).paystack !== null && one[0]?.status === 'resolved', `raised, then found: its id kept and the item closed (${one[0]?.status})`)
 
   console.log('== what a stop kept from Josh (#847)')
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE reference = $1`, [mc.reference])
   // Paystack said no and the server stopped before raising it
   const quiet = await owe(300, 'cancelled', 'failed')
   await db.query('UPDATE payment_refund SET created_at = now() - interval \'10 minutes 30 seconds\' WHERE id = $1', [quiet])
@@ -384,6 +386,12 @@ try {
   await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE reference = $1`, [mc.reference])
   await sweep()
   check(!(await items(mc.reference)).some(x => x.key === `refund_failed:${zc2}`), 'one a person sent by hand and read the refusal of isn\'t')
+  // A refund with no booking that a person was told about: found by its item's id, and the item closed (#778)
+  const lostOne = (await db.query(`INSERT INTO money_attention (id, kind, dedupe_key, reference, amount_pesewas, detail, notified_at, created_at) VALUES (gen_random_uuid(), 'refund_not_started', $1, $2, 700, 'A check: no clear answer', now(), now() - interval '11 minutes') RETURNING id`, [`console_refund_unclear:${TEST_REF}:lost`, TEST_REF])).rows[0].id
+  const wasAsked = asked(tid)
+  paystack.state.refunds.push({ id: paystack.state.nextId++, transaction: tid, amount: 700, reference: lostOne })
+  await sweep()
+  check((await db.query('SELECT status FROM money_attention WHERE id = $1', [lostOne])).rows[0].status === 'resolved' && asked(tid) === wasAsked + 1, `one with no booking is found and its item closed, nothing sent (${asked(tid) - wasAsked} there)`)
   // An item written and never sent (the server stopped before queueing it)
   const mute = (await db.query(`INSERT INTO money_attention (id, kind, dedupe_key, reference, detail, created_at) VALUES (gen_random_uuid(), 'refund_not_started', $1, $2, 'A check: never sent', now() - interval '11 minutes') RETURNING id`, [`console_refund_unclear:${TEST_REF}:mute`, TEST_REF])).rows[0].id
   await sweep()

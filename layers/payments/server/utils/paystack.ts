@@ -281,7 +281,8 @@ export type RefundOutcome = CreateRefundResult & { how: 'sent' | 'found' | 'sent
  * Sends a refund and closes a lost answer by itself (#778, D368). With no
  * clear answer it asks Paystack for our reference: there, so that is the
  * answer; clearly not there, so it is sent once more with the same reference,
- * which Paystack refuses (409) if the first got through after all. Throws
+ * which Paystack refuses (409) if the first got through after all; after any
+ * trouble with that one it is asked for again before anything is believed. Throws
  * `RefundUnclear` only when it is still not known, and any other error when
  * Paystack said no. `askFirst`: it may have been sent before (the server
  * stopped), so Paystack is asked before anything is sent.
@@ -302,10 +303,11 @@ export async function refundOnce(r: OwnRefund, secretKey: string, opts: { askFir
     return { ...await send(), how: 'sent_again' }
   }
   catch (err) {
-    if (!(err instanceof RefundUnclear)) throw err
-    // A 409 says the first one got there meanwhile
+    // Whatever it says, the first one may have got there meanwhile: a 409, or a no because it did (nothing left to give back)
     const now = await findRefund(r, secretKey)
     if (now) return { ...now, how: 'found' }
+    // A no to the second send is a no only when nothing was sent moments ago that may still land
+    if (!opts.askFirst && !(err instanceof RefundUnclear)) throw new RefundUnclear({ cause: err })
     throw err
   }
 }

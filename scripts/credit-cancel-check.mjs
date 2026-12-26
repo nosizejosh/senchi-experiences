@@ -160,6 +160,12 @@ try {
   r = await admin('POST', `${B}/bookings/${q.code}/lines/dodi-island-cruise/answer`, { answer: 'decline' })
   const said = (await one('SELECT detail FROM money_attention WHERE dedupe_key = $1', [`partner_declined:${q.code}`]))?.detail ?? ''
   check(r.status === 200 && /GH₵3000\.00 had come by bank transfer/.test(said) && !/Nothing had been paid/.test(said), `a partner's no on one settled by hand says what came by bank (${r.status}: ${said.slice(-110)})`)
+  // The server stopped before saying so: the sweep says it, once, with that money
+  await db.query(`UPDATE booking SET cancelled_at = now() - interval '11 minutes' WHERE code = $1`, [q.code])
+  await db.query('DELETE FROM money_attention WHERE dedupe_key = $1', [`partner_declined:${q.code}`])
+  await sweep()
+  const later = (await db.query('SELECT kind, detail FROM money_attention WHERE booking_code = $1 AND status = $2', [q.code, 'open'])).rows
+  check(later.length === 1 && later[0].kind === 'partner_declined' && /GH₵3000\.00 had come by bank transfer/.test(later[0].detail), `and when a stop kept it from Josh, the sweep says it (${later.map(x => x.kind)})`)
 
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
   await sleep(16_000)

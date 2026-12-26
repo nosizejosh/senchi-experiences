@@ -37,18 +37,19 @@ export async function overPaid(b: Pick<typeof booking.$inferSelect, 'id' | 'onCr
  * joins the bill or comes off it, and once it is paid back: raised, its
  * amount changed, or cleared, so nobody pays back money a later order used.
  */
-export async function settleStayOver(code: string) {
+export async function settleStayOver(code: string): Promise<boolean> {
   const db = getAdminDB()
   const [b] = await db.select().from(booking).where(eq(booking.code, code)).limit(1)
   const over = b ? await overPaid(b) : 0
   const [had] = await db.select({ id: moneyAttention.id, status: moneyAttention.status, amount: moneyAttention.amountPesewas }).from(moneyAttention).where(eq(moneyAttention.dedupeKey, overKey(code))).limit(1)
-  if (had?.status === 'open' && had.amount === over) return
+  if (had?.status === 'open' && had.amount === over) return false
   if (!over) {
     if (had?.status === 'open') await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(eq(moneyAttention.id, had.id))
-    return
+    return false
   }
   if (had) await db.delete(moneyAttention).where(eq(moneyAttention.id, had.id))
   await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'Something the guest had ordered came off this stay after the company had paid its bill. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
+  return true
 }
 
 /**
@@ -56,7 +57,8 @@ export async function settleStayOver(code: string) {
  * alerts above are raised after the change that owes them is saved, so a stop
  * in between lost them. Ten minutes on, a booking on credit that owes some by
  * bank and has no item, or only one resolved before the last change to its
- * transfers, gets one. Not one Finance settles by hand: the app doesn't know
+ * transfers or its orders, gets one; a standing stay's open item is kept to
+ * what is owed now. Not one Finance settles by hand: the app doesn't know
  * what it owes. Called by the payment sweep.
  */
 export async function raiseTransfersOwed(): Promise<number> {
@@ -67,7 +69,8 @@ export async function raiseTransfersOwed(): Promise<number> {
       and exists (select 1 from bank_transfer t where t.booking_id = b.id and t.status = 'received' and t.direction = 'in')
       and (b.cancel_charge_pesewas is not null or b.status in ('confirmed', 'balance_due', 'paid', 'completed'))
       and not exists (select 1 from money_attention a where a.dedupe_key = (case when b.cancel_charge_pesewas is null then ${overKey('')}::text else ${key('')}::text end) || b.code
-        and (a.status = 'open' or a.resolved_at >= greatest(b.cancelled_at, (select max(greatest(t.recorded_at, t.reversed_at)) from bank_transfer t where t.booking_id = b.id))))
+        and ((a.status = 'open' and b.cancel_charge_pesewas is not null)
+          or a.resolved_at >= greatest(b.cancelled_at, (select max(greatest(t.recorded_at, t.reversed_at)) from bank_transfer t where t.booking_id = b.id), (select max(i.status_at) from stay_order_item i where i.booking_id = b.id and i.status = 'cant'))))
     order by b.updated_at desc limit 200`)).rows as Array<{ id: string, code: string }>
   let raised = 0
   for (const r of rows) {
@@ -75,8 +78,7 @@ export async function raiseTransfersOwed(): Promise<number> {
     if (!b) continue
     if (b.cancelChargePesewas == null) {
       if (await overPaid(b) <= 0) continue
-      await settleStayOver(b.code)
-      raised++
+      if (await settleStayOver(b.code)) raised++
       continue
     }
     const transfers = await transfersPesewas(db, b.id)

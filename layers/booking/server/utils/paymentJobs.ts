@@ -8,7 +8,8 @@ import { raiseAttention, tellUntold } from './attention'
 import { sweepStuckPayouts } from './payoutList'
 import { sweepUnearnedShares } from './splitCheckout'
 import { closeUnansweredBuyerRefunds } from './giftCards'
-import { closeUnansweredRefunds, finishCardRefund, raiseUntoldFailures, type RefundReason } from './refundPayment'
+import { raiseUntoldEndings } from './partnerAnswers'
+import { closeConsoleRefunds, closeUnansweredRefunds, finishCardRefund, raiseUntoldFailures, type RefundReason } from './refundPayment'
 import { raiseTransfersOwed } from './transferBack'
 
 /** One job per stored Paystack notice (#37) */
@@ -67,8 +68,9 @@ export async function sweepPaymentEvents() {
   const unanswered = await step('refunds with no answer', () => closeUnansweredRefunds())
   // Gift cards on hold for their buyer's refund with no answer kept, the same way (#792)
   const unsentCards = await step('gift card buyers\' refunds', closeUnansweredBuyerRefunds)
-  // What a stop kept Josh from hearing (#847): refused refunds, company transfers to pay back, items never sent
-  const untold = [await step('refused refunds', raiseUntoldFailures), await step('company transfers', raiseTransfersOwed), await step('unsent alerts', tellUntold)].reduce<number>((n, x) => n + (x ?? 0), 0)
+  await step('refunds with no booking', () => closeConsoleRefunds())
+  // What a stop kept Josh from hearing (#847): refused refunds, bookings a partner ended, company transfers to pay back, items never sent
+  const untold = [await step('refused refunds', raiseUntoldFailures), await step('bookings a partner ended', raiseUntoldEndings), await step('company transfers', raiseTransfersOwed), await step('unsent alerts', tellUntold)].reduce<number>((n, x) => n + (x ?? 0), 0)
   // Pay-now transfers with no answer for 30 minutes (#46)
   const stuckPayouts = await sweepStuckPayouts()
   await sweepUnearnedShares()

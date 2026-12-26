@@ -135,7 +135,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       await raiseAttention({ kind: 'refund_not_started', key: prepared?.giftCardId ? `gift_return:${prepared.refundId}` : `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but ${prepared?.giftCardId ? 'its refund couldn\'t be put back onto the gift card' : 'Paystack refused the refund'}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.byHand > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}${result.byHand > 0 ? ` GH₵${(result.byHand / 100).toFixed(2)} had come by bank transfer: Finance pays it back by hand (System → Bookings).` : ''}` })
+  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${ENDED[result.reason]}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.byHand > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}${result.byHand > 0 ? byHandWords(result.byHand) : ''}` })
   return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}`, ...(unclear && !by?.supplierOrganizationId ? { refundsUnclear: unclear } : {}) }
 }
 
@@ -176,3 +176,26 @@ export async function sweepPartnerTimeouts() {
   }
   return done
 }
+
+/**
+ * Bookings a partner's no, or no answer, ended that nobody was told about
+ * (#847, D368): `answerLine()` raises its item last, so a stop while the
+ * refunds went out lost it, and with it the only word of a company's
+ * transfers Finance pays back by hand. Called by the payment sweep.
+ */
+export async function raiseUntoldEndings(): Promise<number> {
+  const db = getAdminDB()
+  const rows = (await db.execute(sql`
+    select b.id, b.code, b.cancel_reason as reason, (b.on_credit_at is not null and b.cancel_charge_pesewas is null) as by_hand from booking b
+    where b.cancel_reason in ('partner_declined', 'partner_timeout') and b.cancelled_at < now() - interval '10 minutes' and b.cancelled_at > now() - interval '30 days'
+      and not exists (select 1 from money_attention a where a.dedupe_key = b.cancel_reason || ':' || b.code)
+    order by b.cancelled_at limit 50`)).rows as Array<{ id: string, code: string, reason: 'partner_declined' | 'partner_timeout', by_hand: boolean }>
+  for (const r of rows) {
+    const byHand = r.by_hand ? await transfersPesewas(db, r.id) : 0
+    await raiseAttention({ kind: r.reason, key: `${r.reason}:${r.code}`, bookingCode: r.code, detail: `${ENDED[r.reason]}, so the booking was cancelled and its places given back. The server stopped before saying so: the booking shows what is on its way back.${byHand > 0 ? byHandWords(byHand) : ''}` })
+  }
+  return rows.length
+}
+
+const ENDED = { partner_timeout: 'The partner didn\'t answer by the deadline', partner_declined: 'The partner said no' }
+const byHandWords = (pesewas: number) => ` GH₵${(pesewas / 100).toFixed(2)} had come by bank transfer: Finance pays it back by hand (System → Bookings).`

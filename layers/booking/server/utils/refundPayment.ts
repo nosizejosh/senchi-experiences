@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { booking, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { findRefund, refundOnce, RefundUnclear, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
+import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { BookingError } from './submitBooking'
 import { settleRefundRow } from './refundSettle'
@@ -106,7 +106,9 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   }
   catch (err) {
     if (err instanceof RefundUnclear) throw await leaveUnclear(prepared, opts, err.cause ?? err)
-    await db.update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))
+    // Only while it still waits: news of it may have settled it meanwhile
+    const [said] = await db.update(paymentRefund).set({ status: 'failed' }).where(and(eq(paymentRefund.id, prepared.refundId), eq(paymentRefund.status, 'pending'))).returning({ id: paymentRefund.id })
+    if (!said) throw new RefundUnclear({ cause: err })
     throw err
   }
   // Paystack has taken it: a problem on our side from here never makes it failed
@@ -123,7 +125,18 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
 
 /** Found by our own reference and already over at Paystack: its notice may have come while nobody knew the refund, so it is settled here */
 async function settleFound(refundId: string, res: CreateRefundResult & { how?: string }) {
-  if (res.how === 'found' && (res.status === 'processed' || res.status === 'failed')) await settleRefundRow(refundId, res.status, { paystackRefundId: res.id, onlyPending: true })
+  if (res.how !== 'found' || (res.status !== 'processed' && res.status !== 'failed')) return
+  // Paystack has it, so trouble on our side is never a refusal: it stays pending with its id, for its notice or a person
+  await settleRefundRow(refundId, res.status, { paystackRefundId: res.id, onlyPending: true })
+    .catch((err: unknown) => console.error(`[refunds] ${refundId} is ${res.status} at Paystack and couldn't be settled: ${String((err as Error)?.message ?? err).slice(0, 160)}`))
+}
+
+/** Still waiting, with no answer and nobody told: read again just before it is sent, as another server's sweep, or a person, may have got to it */
+async function stillUnasked(refundId: string): Promise<boolean> {
+  const r = await getAdminDB().execute(sql`
+    select 1 from payment_refund r where r.id = ${refundId}::uuid and r.status = 'pending' and r.paystack_refund_id is null
+      and not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id)`)
+  return r.rows.length > 0
 }
 
 /** At most this many refunds with no answer are asked about in one sweep: each can take over a minute when Paystack is slow */
@@ -152,7 +165,9 @@ export async function closeUnansweredRefunds(now = Date.now()): Promise<{ closed
       exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id) as raised
     from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'pending' and r.paystack_refund_id is null and p.method <> 'gift_card'
-      and r.created_at < now() - interval '10 minutes' and r.created_at > now() - interval '30 days'
+      and r.created_at < now() - interval '10 minutes'
+      -- A person's for a month: no longer asked about
+      and (r.created_at > now() - interval '30 days' or not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id))
     order by raised, r.created_at limit 200`)).rows as unknown as Unanswered[]
   for (const [id, at] of lastAsked) if (now - at >= ASKED_EVERY_MS) lastAsked.delete(id)
   let closed = 0
@@ -165,7 +180,7 @@ export async function closeUnansweredRefunds(now = Date.now()): Promise<{ closed
         lastAsked.set(u.id, now)
         if (prepared.transactionId && await closeRaised(prepared, u.code)) closed++
       }
-      else {
+      else if (await stillUnasked(u.id)) {
         await sendRefund(prepared, { reason: u.reason, askFirst: true })
         closed++
       }
@@ -193,12 +208,40 @@ async function closeRaised(prepared: PreparedRefund, code: string): Promise<bool
 }
 
 /**
+ * A refund of a payment with no booking (a console test charge, a gift card's
+ * purchase from card 3) that a person was told about: looked for by its
+ * item's id, which was its reference (#847), once an hour for 30 days, and its
+ * item closed when Paystack has it. Never sent. Called by the payment sweep.
+ */
+export async function closeConsoleRefunds(now = Date.now()): Promise<number> {
+  const db = getAdminDB()
+  const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
+  const rows = (await db.execute(sql`
+    select id, reference, amount_pesewas from money_attention
+    where status = 'open' and dedupe_key like 'console\_refund\_unclear:%' and reference is not null and amount_pesewas is not null
+      and created_at < now() - interval '10 minutes' and created_at > now() - interval '30 days'
+    order by created_at desc limit 50`)).rows as Array<{ id: string, reference: string, amount_pesewas: number }>
+  let closed = 0
+  for (const r of rows.filter(r => !lastAsked.has(r.id)).slice(0, ASK_AT_ONCE)) {
+    lastAsked.set(r.id, now)
+    const tx = await verifyTransaction(r.reference, secretKey).catch(() => null)
+    const there = tx?.transactionId ? await findRefund({ transactionId: tx.transactionId, amountPesewas: Number(r.amount_pesewas), reference: r.id }, secretKey).catch(() => null) : null
+    if (!there) continue
+    await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.id, r.id), eq(moneyAttention.status, 'open')))
+    await logAuditEvent({ category: 'payment', action: 'payment.refund_found', targetType: 'payment', targetId: r.reference, details: JSON.stringify({ amountPesewas: Number(r.amount_pesewas), paystackRefundId: there.id }) })
+    closed++
+  }
+  return closed
+}
+
+/**
  * Refunds Paystack refused that nobody was told about (#847, D368): the
  * server stopped between marking one failed and raising it. The latest try of
  * each payment, 10 minutes on. Not one a person sent from System → Payments
- * (they read the refusal), nor one with an item about its payment already. An
- * in-stay item whose refund failed that way is owed again, as when its
- * refusal is read (D312). Called by the payment sweep.
+ * (they read the refusal), nor one whose payment has an open item since. An
+ * in-stay item whose refund failed that way is owed again on Today, as when
+ * its refusal is read (D312), while the booking stands; one that ended is
+ * raised like any other. Called by the payment sweep.
  */
 export async function raiseUntoldFailures(): Promise<number> {
   const db = getAdminDB()
@@ -206,18 +249,19 @@ export async function raiseUntoldFailures(): Promise<number> {
     select r.id, r.amount_pesewas, p.reference, b.code from payment_refund r join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
     where r.status = 'failed' and r.updated_at < now() - interval '10 minutes' and r.updated_at > now() - interval '30 days'
       and not (r.reason = 'admin' and r.requested_by is not null and r.weather_change_id is null)
-      and (p.stay_order_id is null or r.reason = 'late_payment')
+      -- A standing booking's in-stay item is owed on Today instead: below, or by whoever read the refusal
+      and (p.stay_order_id is null or r.reason = 'late_payment' or b.status in ('cancelled', 'refunded'))
       and not exists (select 1 from payment_refund x where x.payment_id = r.payment_id and x.created_at > r.created_at)
       and not exists (select 1 from money_attention a where a.dedupe_key in ('refund_not_started:' || r.id, 'refund_failed:' || r.id, 'refund_failed:' || r.paystack_refund_id, 'gift_return:' || r.id)
         or (a.dedupe_key = 'refund_not_started:' || r.payment_id and a.created_at >= r.created_at)
-        or (a.reference = p.reference and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started')))
+        or (a.reference = p.reference and a.status = 'open' and a.created_at >= r.created_at and a.kind in ('refund_failed', 'refund_not_started')))
     order by r.updated_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, reference: string, code: string }>
   for (const r of rows) {
     await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${r.id}`, bookingCode: r.code, reference: r.reference, amountPesewas: r.amount_pesewas, detail: `Paystack refused a refund of ${(r.amount_pesewas / 100).toFixed(2)} cedis, and the server stopped before saying so. The guest hasn't got this money back yet.` })
   }
   const items = (await db.execute(sql`
     update stay_order_item i set refund_id = null from payment_refund r, booking b
-    where r.id = i.refund_id and b.id = r.booking_id and r.status = 'failed' and r.updated_at < now() - interval '10 minutes'
+    where r.id = i.refund_id and b.id = r.booking_id and b.status not in ('cancelled', 'refunded') and r.status = 'failed' and r.updated_at < now() - interval '10 minutes'
     returning i.id, i.label, i.amount_pesewas, b.code`)).rows as Array<{ id: string, label: string, amount_pesewas: number, code: string }>
   for (const i of items) {
     await db.delete(moneyAttention).where(and(eq(moneyAttention.dedupeKey, `in_stay_cant:${i.id}`), eq(moneyAttention.status, 'resolved')))

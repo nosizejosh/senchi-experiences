@@ -391,7 +391,8 @@ async function sendBuyerRefund(c: BuyerRefund, opts: { userId?: string, reason: 
       // Paystack said no: nothing went out, so the card is usable again with its balance
       await db.transaction(async (tx) => {
         const card = (await lockCard(tx, { id: c.id }))!
-        if (card.status !== 'refunding' || (await lastBuyerRefund(tx, c.id))?.id !== c.entryId) return
+        // News of it may have settled it meanwhile
+        if (card.status !== 'refunding' || (await lastBuyerRefund(tx, c.id))?.id !== c.entryId) throw new RefundUnclear({ cause: err })
         await moveBalance(tx, card, { kind: 'refund_back', amountPesewas: c.amountPesewas, reason: 'Paystack refused the buyer refund', byUser: opts.userId, set: { status: 'active' } })
       })
       throw err
@@ -410,8 +411,14 @@ async function sendBuyerRefund(c: BuyerRefund, opts: { userId?: string, reason: 
 
 /** Keeps Paystack's id on the card while this try is still its latest; one found already over is settled as its notice would */
 async function keepBuyerRefund(c: BuyerRefund, res: { id: number, status: string, how?: string }) {
-  await getAdminDB().update(giftCard).set({ buyerRefundPaystackId: res.id }).where(and(eq(giftCard.id, c.id), eq(giftCard.status, 'refunding')))
-  if (res.how === 'found' && (res.status === 'processed' || res.status === 'failed')) await settleBuyerRefund({ paystackRefundId: res.id, ours: c.entryId, reference: c.purchaseReference, amountPesewas: c.amountPesewas }, res.status)
+  // Paystack has it, so trouble on our side is never a refusal: the card stays on hold, and the sweep looks for the refund again
+  try {
+    await getAdminDB().update(giftCard).set({ buyerRefundPaystackId: res.id }).where(and(eq(giftCard.id, c.id), eq(giftCard.status, 'refunding')))
+    if (res.how === 'found' && (res.status === 'processed' || res.status === 'failed')) await settleBuyerRefund({ paystackRefundId: res.id, ours: c.entryId, reference: c.purchaseReference, amountPesewas: c.amountPesewas }, res.status)
+  }
+  catch (err) {
+    console.error(`[gift cards] Paystack has the buyer refund of ****${c.last4} and it couldn't be kept: ${String((err as Error)?.message ?? err).slice(0, 160)}`)
+  }
 }
 
 /**
@@ -472,6 +479,7 @@ export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<num
       exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id) as raised from gift_card c
     join lateral (select id, created_at, reason from gift_card_entry where gift_card_id = c.id and kind = 'buyer_refund' order by created_at desc, id desc limit 1) e on true
     where c.status = 'refunding' and c.buyer_refund_paystack_id is null and e.created_at < now() - interval '10 minutes'
+      and (e.created_at > now() - interval '30 days' or not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id))
     order by raised, e.created_at limit 50
   `)).rows as Array<{ id: string, entry_id: string, code_last4: string, purchase_reference: string | null, amount_pesewas: number, transaction_id: string | number, reason: string | null, raised: boolean }>
   for (const [id, at] of buyerAsked) if (now - at >= 60 * 60_000) buyerAsked.delete(id)
@@ -479,6 +487,9 @@ export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<num
   for (const r of todo) {
     const c: BuyerRefund = { id: r.id, transactionId: Number(r.transaction_id), amountPesewas: Number(r.amount_pesewas), last4: r.code_last4, purchaseReference: r.purchase_reference, entryId: r.entry_id }
     if (!r.raised) {
+      // Read again just before it is sent: another server's sweep, or a person, may have got to it
+      const [now] = (await db.execute(sql`select 1 as ok from gift_card c where c.id = ${c.id}::uuid and c.status = 'refunding' and c.buyer_refund_paystack_id is null and not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || ${c.entryId}::text)`)).rows
+      if (!now) continue
       // Raised, or its balance put back and raised, by itself
       await sendBuyerRefund(c, { reason: r.reason ?? 'buyer refund', askFirst: true }).catch(async (err: unknown) => {
         if (!(err instanceof RefundUnclear)) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${c.entryId}`, reference: c.purchaseReference, amountPesewas: c.amountPesewas, detail: `The buyer refund of gift card ****${c.last4} hadn't gone, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}. The card is usable again; the buyer hasn't got their money back.` })
