@@ -529,7 +529,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:**
 1. On Phone A look at the same card.
 
-**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours."
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. If I can't reach someone, it says so beside their name. You can remind someone yourself every 6 hours."
 
 ### K3. Showing the amounts · 3 min · sysadmin
 **Steps:**
@@ -596,7 +596,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
 2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
 
-**Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+**Expected:** after 2: under the friend "I can't reach them: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached by message or email. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "I can't reach <friend>: tell them yourself."
 
 ### K12. With WhatsApp on · 20 min · sysadmin
 **Steps:** WhatsApp has to be on for staging (the WhatsApp plan, 01), and Phone B on the allowlist with WhatsApp.
@@ -604,7 +604,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 2. On Phone A tap **Remind Kwame**, then tap it again.
 3. Look at Phone B 3 hours before the deadline (by default; System → Reminders).
 
-**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours (by default), and nothing comes. After 3: another message, "3 hours left."
+**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame, and below the list the words are as in K2. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours (by default), and nothing comes. After 3: another message, "3 hours left."
 
 
 ## L. A team budget
