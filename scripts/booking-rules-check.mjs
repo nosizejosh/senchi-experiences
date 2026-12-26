@@ -210,7 +210,7 @@ try {
   r = await anon('GET', '/api/v1/openapi.json')
   check(r.text.includes(`from today (until ${cut.padStart(2, '0')}:00, then tomorrow) up to`), 'the API description says the rule, not the hour it was read')
   // What was asked for before it carries on (#916): its host still adds a stop and sends the quote
-  r = await admin('POST', `/api/host/senchi/bookings/${asked.code}/quote`, { validUntil: todayNow, lines: [STOP, EXTRA].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: EXTRA }] })
+  r = await admin('POST', `/api/host/senchi/bookings/${asked.code}/quote`, { validUntil: todayNow, lines: [STOP, EXTRA].map(p => ({ product: p, amountPesewas: 100000, reason: 'Rules check' })), add: [{ product: EXTRA }] })
   check(r.status === 200, `a request for today, made before it closed: its host adds a stop and sends the quote (${r.status} ${r.json?.statusMessage ?? ''})`)
 }
 catch (err) {
