@@ -541,7 +541,10 @@ try {
     check(back3.length === 1 && back3[0].reference === slowPay.reference && back3[0].amount_pesewas === 60000 && (await changeOf(m3.code, WX)).status === 'ended', `and its GH₵600 goes back in full (${JSON.stringify(back3)})`)
 
     // The other way round: the late notice adds the night while the other stop's change is held and its guest at Paystack
-    const m4 = await twoStops(10)
+    // On the same dates as the one before, so a third room
+    await db.query(`UPDATE schedule_rule SET capacity_per_slot = 3 WHERE product_id = $1`, [hut])
+    await db.query(`UPDATE slot SET capacity = 3 WHERE product_id = $1`, [hut])
+    const m4 = await twoStops(13)
     const asks4 = async (...with_) => {
       const got = await ask(m4, 1, { kind: 'next_day' }, ...with_)
       if (got.status !== 200) throw new Error(`asking for the next day returned ${got.status}: ${got.text.slice(0, 160)}`)
@@ -560,7 +563,7 @@ try {
     await settle(firstPay.reference, 60000, paidAt4)
     vm = await view(m4)
     const ended4 = await changeOf(m4.code, WALK)
-    check(second4.status === 'held' && vm.nights === 2 && ended4.status === 'ended' && ended4.events.at(-1).why === 'night_added' && await nightsSold(m4.code) === `${inDays(10)}:1,${inDays(11)}:1`, `the cruise's late notice adds the night, and the walk's change, held for one of its own, ends with its room back (${second4.status}, then ${ended4.status} ${ended4.events.at(-1).why}; ${vm.nights} nights; ${await nightsSold(m4.code)})`)
+    check(second4.status === 'held' && vm.nights === 2 && ended4.status === 'ended' && ended4.events.at(-1).why === 'night_added' && await nightsSold(m4.code) === `${inDays(13)}:1,${inDays(14)}:1`, `the cruise's late notice adds the night, and the walk's change, held for one of its own, ends with its room back (${second4.status}, then ${ended4.status} ${ended4.events.at(-1).why}; ${vm.nights} nights; ${await nightsSold(m4.code)})`)
     r = await payStart(`/api/bookings/${m4.code}/weather-change/pay`, { token: m4.token, change: second4.id })
     check(r.status === 409, `nothing more is charged for it (${r.status})`)
     await settle(secondPay.reference, 60000)
