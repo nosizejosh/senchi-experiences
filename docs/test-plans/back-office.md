@@ -938,32 +938,32 @@ Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if the
 
 ## T. The email you sign in with (#711)
 
-Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
+Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. **Send the link** works five times an hour from one place, wrong passwords included: T1 uses two and T5 up to three, so do T6 an hour later or from another connection. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
 
 ### T1. Ask for it · 4 min · backoffice
 **Steps:** In **Settings → Profile**, under **Change your email**, type the second address and a wrong password, and tap **Send the link**. Then type the right password and tap it again.
 
 **Expected:** First: "Not sent: That isn't your password." and no email. Then "Look in that inbox" names the address, and one email comes to it: "Confirm your new email". The **Email** field still shows the old address.
 
-### T2. Open it signed out · 4 min · backoffice
-**Steps:** Open T1's link in a private window. Sign in there with your old email.
+### T2. Open it signed out, and say no · 4 min · backoffice
+**Steps:** Open T1's link in a private window. Sign in there with your old email. Tap **Not now**.
 
-**Expected:** The sign-in page, then Settings → Profile with "One more step: You're signed in now. Open the link in the email again to change your address." The **Email** field still shows the old address.
+**Expected:** The sign-in page, then Settings → Profile asking "Sign in with (the new address) from now on, instead of (the old one)?". After **Not now** the form is back and the **Email** field still shows the old address.
 
-### T3. Open it signed in · 4 min · backoffice
-**Steps:** Open the same link in the browser where you're signed in. Then look in the old address's inbox. Sign out, try the old email, then the new one.
+### T3. Open it, and say yes · 4 min · backoffice
+**Steps:** Open the same link in the browser where you're signed in and tap **Use this email**. Then look in the old address's inbox. Sign out, try the old email, then the new one.
 
-**Expected:** Settings → Profile says "Email changed: You sign in with (the new address) from now on." The old address gets one email, "Your sign-in email was changed", which doesn't name the new one. The old email no longer signs in; the new one does, with the same password.
+**Expected:** Opening it changes nothing by itself. After the tap: "Email changed: You sign in with (the new address) from now on." The old address gets one email, "Your sign-in email was changed", which doesn't name the new one. The old email no longer signs in; the new one does, with the same password.
 
 ### T4. The link again · 2 min · backoffice
-**Steps:** Open T1's link once more, signed in.
+**Steps:** Open T1's link once more, signed in, and tap **Use this email**.
 
-**Expected:** "That link doesn't work any more: It may have been used already. Your sign-in email is the one shown below." Nothing changes and no email comes.
+**Expected:** "Not changed: That link doesn't work any more. It may have been used already: your sign-in email is the one shown above." Nothing changes and no email comes.
 
 ### T5. An address somebody uses · 3 min · backoffice
-**Steps:** Ask to change to a colleague's sign-in address, with your password.
+**Steps:** Ask to change to a colleague's sign-in address, with your password. Then change your own email back, as in T1 and T3.
 
-**Expected:** The same "Look in that inbox" as in T1. Neither of you gets an email, and nothing changes. Change your own email back afterwards (T1, T3).
+**Expected:** The same "Look in that inbox" as in T1, but neither of you gets an email and nothing changes. Changing back works as before.
 
 ### T6. A server administrator · 2 min · sysadmin
 **Steps:** Signed in as Josh, ask to change the email, with the right password.
