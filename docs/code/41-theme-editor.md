@@ -9,7 +9,7 @@ System → Themes → a theme: edit a platform theme in the back office, preview
 | List of themes | `layers/themes/app/pages/admin/[tenant_slug]/system/themes/index.vue` |
 | The editor | `layers/themes/app/pages/admin/[tenant_slug]/system/themes/[slug].vue` |
 | Rules (shared by page and server) | `layers/themes/shared/utils/themeRules.ts`: `themeRecordSchema`, `themeProblems()`, `contrastPairs()`, `bookableBlockers()`, `statusOrBundleChanged()`, `themeChanges()`, `canonical()`, `THEME_FONTS` |
-| Server helpers | `layers/themes/server/utils/themeAdmin.ts` (guard, row ↔ record, loading, bundle states, cache clearing); `themePage.ts` (`buildThemePage()`, also used by the public theme API) |
+| Server helpers | `layers/themes/server/utils/themeAdmin.ts` (guard, row ↔ record, loading, bundle states); `themeCache.ts` (`THEME_PAGE`, how the page is kept, and `clearThemeCaches()`, #898); `themePage.ts` (`buildThemePage()`, also used by the public theme API) |
 | Tables | `theme_draft`, `theme_version` (`server/database/schema/catalogue.ts`, migration 0041) |
 
 ## The record
