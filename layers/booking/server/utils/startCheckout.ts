@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { changesGaveBack } from './changesOwedBack'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
@@ -20,7 +21,7 @@ import { owedInAll } from '../../shared/utils/credit'
  * Null when there is nothing to pay.
  */
 export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof splitDueNow>[4]) {
-  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds)
+  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds, await changesGaveBack(tx, b.id))
   const now = await splitDueNow(tx, b, payer.number, payments, refunds)
   return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
 }

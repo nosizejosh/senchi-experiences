@@ -85,7 +85,7 @@ describe('templates, as Meta approves them (D299)', () => {
 })
 
 describe('guests\' messages', () => {
-  const receipt = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({ kind: 'payment', brand: { name: 'Site', short: 'Site', tagline: '' }, sellerName: '82Brands', link: LINK, code: 'SNCH-7KQ2MD', tripDate: '2027-02-13', amountPesewas: 60000, reference: 'SNCH-7KQ2MD-1', at: new Date('2027-01-01'), paidPesewas: 60000, refundedPesewas: 0, totalPesewas: 200000, balanceDueDate: '2027-02-06', ...o })
+  const receipt = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({ kind: 'payment', brand: { name: 'Site', short: 'Site', tagline: '' }, sellerName: '82Brands', link: LINK, code: 'SNCH-7KQ2MD', tripDate: '2027-02-13', amountPesewas: 60000, reference: 'SNCH-7KQ2MD-1', at: new Date('2027-01-01'), paidPesewas: 60000, refundedPesewas: 0, towardPesewas: 60000, leftPesewas: 140000, totalPesewas: 200000, balanceDueDate: '2027-02-06', ...o })
   it('a receipt says what was paid, what is left and when; the button is the booking\'s own link', () => {
     const t = receiptWhatsApp(receipt())
     expect(own(t)).toEqual(['GH₵600.00', 'SNCH-7KQ2MD', 'SNCH-7KQ2MD-1', 'Paid GH₵600.00 of GH₵2,000.00. GH₵1,400.00 due by 6 Feb 2027.', '82Brands'])

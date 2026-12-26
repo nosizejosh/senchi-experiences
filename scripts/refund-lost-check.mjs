@@ -31,15 +31,24 @@
  * raises what a stop kept from Josh: a refused refund, a company's transfer to
  * pay back, an item never sent (#847).
  *
+ * And money given back as a goodwill (#918, D391): the booking page, the back
+ * office, Today, "Send their booking", the receipt and checkout ask for the same
+ * amount; paid and completed owe nothing; a second payment still goes back; a
+ * paid booking an earlier change had put back to booked is paid again by its
+ * migration; a refund for a cheaper weather change is off the price instead.
+ *
  * Weather changes are in weather-change-check.mjs and weather-shares-check.mjs,
  * the split's deadline in split-check.mjs, in-stay orders in in-stay-check.mjs.
  *
  * Usage: node scripts/refund-lost-check.mjs http://localhost:3000
- * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SMS_API_BASE
+ * (localhost), NUXT_SMS_API_KEY, +233240000099 on NUXT_MESSAGES_ALLOWLIST,
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
@@ -51,9 +60,9 @@ if (process.env.NODE_ENV === 'production') {
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(H)
-const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
-if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
-  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_SMS_API_BASE: smsBase, NUXT_MESSAGES_ALLOWLIST: allowlist } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword || !smsBase?.startsWith('http://localhost:') || !allowlist?.includes('+233240000099')) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD, NUXT_SMS_API_BASE (localhost) and +233240000099 on NUXT_MESSAGES_ALLOWLIST must be set')
   process.exit(2)
 }
 
@@ -76,8 +85,21 @@ const productIds = []
 let twoStepWas = null
 let ip = 0
 
-async function book(stops, guests = 2, date = inDays(30)) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops, idempotencyKey: randomUUID(), contact: { name: 'Lost refund guest', phone: '024 000 0005' }, acceptTerms: true }, `10.97.0.${++ip}`)
+/** The stand-in Arkesel, for what a guest on the allowlist is texted */
+const texts = []
+const arkesel = createServer((req, res) => {
+  let body = ''
+  req.on('data', d => (body += d))
+  req.on('end', () => {
+    texts.push(JSON.parse(body || '{}'))
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ status: 'success', data: [{ recipient: '233240000099', id: `ark-${texts.length}` }] }))
+  })
+})
+await new Promise(ok => arkesel.listen(Number(new URL(smsBase).port), ok))
+
+async function book(stops, guests = 2, date = inDays(30), phone = '024 000 0005') {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops, idempotencyKey: randomUUID(), contact: { name: 'Lost refund guest', phone }, acceptTerms: true }, `10.97.0.${++ip}`)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   codes.add(r.json.code)
   return r.json
@@ -484,6 +506,103 @@ try {
   check(await states(ac.reference) === 'failed' && failedItem === 1, `failed, with our own reference: failed, and raised (${n.row?.note}, ${failedItem} raised)`)
   r = await refund(ac.reference)
   check(r.status === 200 && await states(ac.reference) === 'failed,pending', `so it can be sent again (${r.status} ${await states(ac.reference)})`)
+
+  console.log('== money given back as a goodwill is not asked for again, anywhere (#918, D391)')
+  {
+    const viewOf = async x => (await admin('GET', `/api/bookings/${x.code}?token=${encodeURIComponent(x.token)}`)).json
+    const pageOf = async x => (await admin('GET', `/booking/${x.code}?token=${encodeURIComponent(x.token)}`)).text
+    const staffLeft = async x => (await admin('GET', `/api/host/senchi/bookings/${x.code}`)).json?.leftPesewas
+    const asksFor = async x => admin('POST', `/api/bookings/${x.code}/pay`, { token: x.token }, `10.98.0.${++ip}`)
+    const back = async (reference, amount) => {
+      const sent = await refund(reference, amount)
+      await news('refund.processed', { reference, amount })
+      return sent.status
+    }
+    /** The next text about this booking: a receipt is sent by a job */
+    const textFor = async (x, from, words) => {
+      for (let i = 0; i < 60; i++) {
+        const t = texts.slice(from).find(m => m.message?.includes(x.code) && m.message.includes(words))
+        if (t) return t.message
+        await sleep(250)
+      }
+      return ''
+    }
+    const gh = n => (n / 100).toFixed(2)
+    const g = await book([SLUG], 2, inDays(44), '024 000 0099')
+    const gDeposit = await checkout(g)
+    await paid(gDeposit)
+    let v = await viewOf(g)
+    const balance = v.totalPesewas - gDeposit.amountPesewas
+    check(v.status === 'confirmed' && balance > 0, `GH₵${gh(v.totalPesewas)}, its deposit of GH₵${gh(gDeposit.amountPesewas)} paid (${v.status})`)
+    let gave = await back(gDeposit.reference, 5000)
+    v = await viewOf(g)
+    let asks = await asksFor(g)
+    check(gave === 200 && asks.json?.amountPesewas === balance, `GH₵50 given back: checkout still asks for GH₵${gh(balance)} (${gave}, ${asks.json?.amountPesewas})`)
+    check(v.leftPesewas === balance && await staffLeft(g) === balance, `the booking page and the back office say the same is left (${v.leftPesewas}, ${await staffLeft(g)})`)
+    const html = await pageOf(g)
+    check(html.includes('Left to pay') && html.includes(`GH₵${(balance / 100).toLocaleString('en-GB')}`), 'in the page\'s own words')
+    await db.query(`UPDATE booking SET balance_due_date = $2 WHERE code = $1`, [g.code, inDays(3)])
+    const onToday = (await admin('GET', '/api/host/senchi/today')).json?.balances?.find(i => i.code === g.code)?.title
+    check(onToday === `GH₵${gh(balance)} left`, `Today too (${onToday})`)
+    let from = texts.length
+    r = await admin('POST', `/api/host/senchi/bookings/${g.code}/messages`, { kind: 'booking' })
+    let said = await textFor(g, from, 'to pay')
+    check(r.status === 200 && said.includes(`GHS ${gh(balance)} to pay`), `and the text with their booking (${r.status}, ${said.slice(0, 110)})`)
+    // Moved to another day at the same price: the box says what checkout will ask for
+    const box = (await admin('GET', `/api/host/senchi/bookings/${g.code}/move?date=${inDays(47)}`)).json
+    check(box?.leftPesewas === balance, `and the box that changes the date (${box?.leftPesewas})`)
+
+    from = texts.length
+    const twice = asks.json
+    await paid(twice)
+    v = await viewOf(g)
+    said = await textFor(g, from, 'paid for')
+    check(v.status === 'paid' && v.leftPesewas === 0, `the rest paid: paid, nothing left (${v.status}, ${v.leftPesewas})`)
+    check(said.includes(`Paid GHS ${gh(v.totalPesewas)} of GHS ${gh(v.totalPesewas)}.`) && !said.includes('due by'), `its receipt asks for nothing (${said.slice(0, 160)})`)
+    await db.query(`UPDATE audit_log SET created_at = created_at - interval '10 minutes' WHERE target_id = $1 AND action = 'booking.message_sent'`, [g.code])
+    from = texts.length
+    await admin('POST', `/api/host/senchi/bookings/${g.code}/messages`, { kind: 'booking' })
+    said = await textFor(g, from, 'booking')
+    check(said.includes('Paid in full.'), `nor does the text with their booking (${said.slice(0, 90)})`)
+    const samePrice = (await admin('GET', `/api/host/senchi/bookings/${g.code}/move?date=${inDays(47)}`)).json
+    check(samePrice?.status === 'paid' && samePrice?.leftPesewas === 0, `a new date at the same price leaves it paid (${samePrice?.status}, ${samePrice?.leftPesewas})`)
+    await db.query(`UPDATE booking SET status = 'completed' WHERE code = $1`, [g.code])
+    v = await viewOf(g)
+    check(v.leftPesewas === 0 && !(await pageOf(g)).includes('Left to pay'), `once it's over the page asks for nothing (${v.leftPesewas})`)
+
+    // Two checkouts were open, and both went through: the second still goes back, though GH₵50 was given back before
+    const h = await book([SLUG], 2, inDays(45))
+    await paid(await checkout(h))
+    const first = await checkout(h)
+    await db.query(`UPDATE payment SET created_at = created_at - interval '1 hour' WHERE reference = $1`, [first.reference])
+    const second = await checkout(h)
+    await paid(first)
+    await back(first.reference, 5000)
+    const extra = await paid(second)
+    check(first.reference !== second.reference && (await rows(second.reference)).map(x => x.amount).join() === String(second.amountPesewas), `paid twice after a goodwill: the second payment goes back in full (${extra.row?.note}; ${(await rows(second.reference)).map(x => x.amount)})`)
+
+    // One a change put back to booked before D360: the migration finds it, once, and nothing else
+    const again = readFileSync(new URL('../supabase/migrations/0123_paid_again_after_a_goodwill.sql', import.meta.url), 'utf8')
+    const k = await book([SLUG], 2, inDays(46))
+    await paid(await checkout(k))
+    await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [h.code])
+    await db.query(again)
+    const now = async x => (await db.query('SELECT status FROM booking WHERE code = $1', [x.code])).rows[0].status
+    check(await now(h) === 'paid' && await now(k) === 'confirmed', `a paid one put back to booked is paid again; one with its balance to come isn't (${await now(h)}, ${await now(k)})`)
+    await db.query(again)
+    const told = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%#918%'`, [h.code])).rows[0].n
+    check(told === 1, `in its history once, however often it runs (${told})`)
+
+    // A cheaper weather change came off the price: a dearer date later is owed in full. The change's row as applyChange() leaves it
+    await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 4000 WHERE code = $1`, [h.code])
+    await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, refund_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers, applied_at)
+      SELECT gen_random_uuid(), b.organization_id, b.id, l.id, 'next_day', 'applied', b.on_date, '10:00', b.on_date, '14:00', 0, 1, 0, 4000, -4000, b.total_pesewas + 4000, b.total_pesewas, 4000, '{}', '[]', now()
+      FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1`, [h.code])
+    check((await viewOf(h)).leftPesewas === 0, 'GH₵40 cheaper, still to be sent back: nothing left to pay')
+    await db.query(`UPDATE booking SET status = 'confirmed', total_pesewas = total_pesewas + 3000 WHERE code = $1`, [h.code])
+    asks = await asksFor(h)
+    check(asks.json?.amountPesewas === 3000 && (await viewOf(h)).leftPesewas === 3000, `then GH₵30 dearer: GH₵30 is asked for, not taken from the GH₵40 going back (${asks.json?.amountPesewas ?? asks.status})`)
+  }
 }
 catch (err) {
   console.error(err)
@@ -493,6 +612,7 @@ finally {
   const ids = [...codes]
   await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1) OR reference = $2`, [ids, TEST_REF])
   if (ids.length) {
+    await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
@@ -503,6 +623,7 @@ finally {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
     await db.query(`DELETE FROM product WHERE id = $1`, [id])
   }
+  arkesel.close()
   await boss.stop({ graceful: false })
   await db.end()
   paystack.close()

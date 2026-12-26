@@ -19,6 +19,10 @@
  *   booking page, the invoice and the company's Trips (#844); a refund of a
  *   Paid one makes it owed again: confirmed until the company pays it, Paid
  *   again if Paystack refuses or fails it (#899);
+ * - a cheaper weather change's refund nobody has sent yet has left the booking
+ *   already (#925): the pay link, the card, the invoice and the credit left
+ *   count it out, an order on credit can't use it, and paying the rest isn't
+ *   sent back as a second payment;
  * - overdue: the company's page says so, and Today lists the booking late;
  * - reminders (#633, D286): once before the due day and once after, through
  *   the outbox, to the billing email; none on the day it went on credit, none
@@ -293,6 +297,24 @@ try {
   await payIt(await asks())
   const moves = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action IN ('booking.confirmed', 'booking.paid') AND created_at >= $2 ORDER BY created_at`, [a.code, from])).rows.map(x => x.action.split('.')[1])
   check(moves.slice(0, 5).join() === 'confirmed,paid,confirmed,paid,confirmed' && moves.at(-1) === 'paid' && await status() === 'paid', `each change is audited (${moves})`)
+  // A weather change made it GH₵1,000 cheaper and its refund waits for an owner (#925); then something for GH₵1,000 is added on credit. The rows as applyChange() and placeOrder() leave them
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 100000 WHERE code = $1`, [a.code])
+  const change = randomUUID()
+  await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, refund_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers, applied_at)
+    SELECT $2, b.organization_id, b.id, l.id, 'next_day', 'applied', b.on_date, '10:00', b.on_date, '14:00', 0, 1, 0, 100000, -100000, b.total_pesewas + 100000, b.total_pesewas, 100000, '{}', '[]', now()
+    FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1`, [a.code, change])
+  now = await credit()
+  check(now.owedPesewas === 0 && (await asks()).status === 409, `GH₵1,000 cheaper, its refund not sent yet: nothing owed (${now.owedPesewas})`)
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas + 100000, status = 'confirmed' WHERE code = $1`, [a.code])
+  now = await credit()
+  s = await admin('GET', `${B}/bookings/${a.code}`)
+  ask = await asks()
+  check(now.owedPesewas === 100_000 && s.json?.credit?.leftPesewas === 100_000 && s.json?.credit?.backPesewas === 0 && ask.json?.amountPesewas === 100_000, `then GH₵1,000 dearer: owed on the company's page, the card and the pay link, not covered by what is going back (${now.owedPesewas}, ${s.json?.credit?.leftPesewas}, ${s.json?.credit?.backPesewas}, ${ask.json?.amountPesewas ?? ask.status})`)
+  await payIt(ask)
+  const kept = (await db.query(`SELECT count(*)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [ask.json?.reference])).rows[0].n
+  check(await status() === 'paid' && kept === 0, `the company pays it: Paid, and that payment is kept (${await status()}, ${kept} sent back)`)
+  const sendIt = await admin('POST', `${B}/bookings/${a.code}/weather-changes/${change}/refund`, { confirm: true })
+  check(sendIt.status === 200 && await status() === 'paid' && (await asks()).status === 409, `the change's refund is sent: still Paid, nothing more to pay (${sendIt.status}, ${await status()})`)
   const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
   check(audits.filter(x => x === 'booking.transfer_recorded').length === 3 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
 
@@ -370,7 +392,7 @@ finally {
   else if (rulesWas) await db.query(`UPDATE platform_setting SET value = $1 WHERE key = 'rules.reminders'`, [rulesWas])
   const ids = [...codes]
   if (ids.length) {
-    for (const t of ['invoice', 'bank_transfer', 'receipt', 'payment_refund', 'hold', 'payment', 'booking_line', 'booking_payer']) {
+    for (const t of ['invoice', 'weather_change', 'bank_transfer', 'receipt', 'payment_refund', 'hold', 'payment', 'booking_line', 'booking_payer']) {
       await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
     }
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])

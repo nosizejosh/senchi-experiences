@@ -14,6 +14,7 @@ import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { cardPricesFor, invoicesOf } from './corporate'
 import { creditOffer, creditView } from './credit'
+import { leftForMany } from './owed'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 
@@ -137,7 +138,10 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     guests: booking.guests,
     contactName: booking.contactName,
     totalPesewas: booking.totalPesewas,
-    netPesewas: netSql,
+    inStayPesewas: booking.inStayPesewas,
+    split: booking.split,
+    onCreditAt: booking.onCreditAt,
+    cancelChargePesewas: booking.cancelChargePesewas,
     balanceDueDate: booking.balanceDueDate,
     holdExpiresAt: booking.holdExpiresAt,
     quoteValidUntil: booking.quoteValidUntil,
@@ -158,7 +162,9 @@ export async function todayForHost(organizationId: string, now = new Date()) {
   for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
   // The host's own, else System → Bookings' (#657, #674): when a quote request is late, and how soon a balance shows
   const { quoteLateHours, balanceAheadDays } = await rulesNow(HOST_BOOKING_RULES, organizationId)
-  return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
+  // Only the balances Today can list (#918)
+  const left = await leftForMany(db, rows.filter(r => (r.status === 'confirmed' || r.status === 'balance_due') && r.balanceDueDate))
+  return todayLists(rows.map(r => ({ ...r, leftPesewas: left.get(r.id)?.leftPesewas ?? 0, lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
 }
 
 /**

@@ -1,17 +1,17 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, bookingPayer, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { bookingMoney, paymentNet } from '../../shared/utils/payments'
-import { splitPaidInFull } from '../../shared/utils/split'
+import { paymentNet } from '../../shared/utils/payments'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
 import { raiseTransferBack } from './transferBack'
-import { receivedFor, transfersPesewas } from './transfers'
+import { transfersPesewas } from './transfers'
+import { leftFor } from './owed'
 import { auditCreditCancel, settleCreditCancel } from './corporate'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -70,13 +70,8 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       await tx.update(bookingLine).set({ status: 'accepted', answeredAt: now, answeredBy }).where(eq(bookingLine.id, line.id))
       const waiting = lines.some(l => l.id !== line.id && l.status === 'requested')
       if (b!.status !== 'awaiting_partner' || waiting) return { kind: 'accepted' as const, code: b!.code, steps: [] as BookingStatus[], from: b!.status, lineId: line.id }
-      const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
-      const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-      // A booking on credit counts the bank transfers recorded on it too (#583, D254), and what went or is going back as owed again (#899, D342)
-      // A split booking is paid once every share is in, each payer counted up to theirs (#690, D283)
-      const full = b!.split
-        ? splitPaidInFull(b!, await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments, refunds)
-        : b!.totalPesewas != null && (b!.onCreditAt ? await receivedFor(tx, b!.id) : bookingMoney(payments, refunds).paidPesewas) >= b!.totalPesewas
+      // Paid when checkout has nothing left to ask for (#918, D391): on credit with its bank transfers (D254), in shares with each payer up to theirs (D283)
+      const full = (await leftFor(tx, b!)).leftPesewas === 0
       const steps: BookingStatus[] = full ? ['confirmed', 'paid'] : ['confirmed']
       await tx.update(booking).set({ status: steps.at(-1)! }).where(eq(booking.id, b!.id))
       return { kind: 'accepted' as const, code: b!.code, steps, from: b!.status, lineId: line.id }

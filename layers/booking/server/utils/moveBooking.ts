@@ -18,6 +18,7 @@ import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
+import { leftFor } from './owed'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -104,6 +105,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   ])
   // The trip's own money: orders were paid by themselves, at the price they keep (#793, D310)
   const netPaid = tripPaid(payments, refunds)
+  // …and as checkout counts it, so the box and the page say what the guest will be asked for (#918, D391)
+  const countsPesewas = (await leftFor(db, b)).towardPesewas - b.inStayPesewas
   const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
   const inStay = b.inStayPesewas - orders.off.reduce((n, i) => n + i.amountPesewas, 0)
   const result = moveMoney({
@@ -113,6 +116,7 @@ export async function planMove(organizationId: string, code: string, input: { da
     newEnginePesewas: plan ? lines.reduce<number | null>((n, l) => { const p = planned.get(l.id)?.amountPesewas; return n == null || p == null ? null : n + p }, 0) : null,
     keepPrice,
     netPaidPesewas: netPaid,
+    countsPesewas,
     policy: b.policy ? { depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore } : null,
     newDate: input.date,
     today,
@@ -138,7 +142,7 @@ export async function planMove(organizationId: string, code: string, input: { da
       totalPesewas: result.totalPesewas == null ? null : result.totalPesewas + inStay,
       changePesewas: result.totalPesewas == null ? 0 : result.totalPesewas + inStay - (b.totalPesewas ?? 0),
       paidPesewas: netPaid + inStay,
-      leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - netPaid),
+      leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - countsPesewas),
       /** Prices stay: staff priced this booking (a quote), or chose to keep them */
       priceKept: keepPrice,
       /** Staff must confirm the partners agreed the new day */

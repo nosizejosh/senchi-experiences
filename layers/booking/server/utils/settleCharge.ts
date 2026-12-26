@@ -8,7 +8,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { bookingMoney, towardTotal, tripMoney, ownedPayments } from '../../shared/utils/payments'
+import { bookingMoney, paidForTrip, towardTotal, tripMoney, ownedPayments } from '../../shared/utils/payments'
 import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
@@ -24,7 +24,7 @@ import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentExtra, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStayOrders'
-import { changesOwedBack } from './changesOwedBack'
+import { changesGaveBack, changesOwedBack, changesUnsent } from './changesOwedBack'
 import { receivedFor, transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
 
@@ -254,7 +254,8 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const trip = tripMoney(payments, refunds)
   const money = bookingMoney(trip.payments, trip.refunds)
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
-  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
+  // …less what a cheaper weather change owes back and nobody has sent yet (#925): that goes by itself
+  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) - await changesUnsent(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
   // Cancelled on credit (#632, D287): the booking keeps its charge, and what this payment brought above it goes back, even when that is only part of it
   if (['cancelled', 'refunded'].includes(b!.status) && b!.cancelChargePesewas != null) {
@@ -272,8 +273,11 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
   const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
   const ownExtra = payer ? overpaidBy(payer, kept(payments, [...refunds, ...await changesOwedBack(db, b!.id)], payer.id)) : 0
+  // What it has towards `keep`, as checkout counts it (#918, D391): a goodwill given back earlier never makes a second payment look needed.
+  // Ended, or on credit, every refund counts
+  const has = ended || b!.onCreditAt ? money.netPesewas - money.refundPendingPesewas : paidForTrip(payments, refunds, await changesGaveBack(db, b!.id))
   // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
-  if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
+  if (payer ? ownExtra <= 0 : has - keep < pay.amountPesewas) return null
   let partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
   if (partial) {
@@ -351,7 +355,8 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   const shareRefunds = b.split ? [...refunds, ...await changesOwedBack(tx, b.id)] : refunds
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
   // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254), and what went or is going back as owed again (#899, D342)
-  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : b.onCreditAt ? await receivedFor(tx, b.id) : money.paidPesewas
+  // Any other counts what checkout counted when it asked (#918, D391)
+  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : b.onCreditAt ? await receivedFor(tx, b.id) : paidForTrip(payments, refunds, await changesGaveBack(tx, b.id)) + b.inStayPesewas
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
   const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, shareRefunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places

@@ -6,12 +6,14 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
 import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, chargeInvoice, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
-import { bookingMoney } from '../../shared/utils/payments'
+import { ownedAmounts, paidForTrip, tripMoney } from '../../shared/utils/payments'
+import { paidBy } from '../../shared/utils/split'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
-import { transfersPesewas } from './transfers'
+import { receivedFor } from './transfers'
+import { changesGaveBack, changesOwedBack } from './changesOwedBack'
 import { keepCardChange, type CardSaid } from './rateCards'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
@@ -501,21 +503,26 @@ export async function voidInvoice(orgId: string, number: string, reason: string,
   return { number, status: 'void' as const }
 }
 
-/** What a booking has received, less refunds; on credit less those on their way too, as its pay link asks for them again (#844, D342); with `payer`, only that payer's payments (a company's share, #614, D253) */
+/**
+ * What counts as paid on an invoice, as checkout counts it (#918, D391): what
+ * was paid for the trip, a goodwill given back since included, never an order
+ * from the flat (#66); with `payer`, that payer's payments towards their share
+ * (a company's, #614, D253); on credit what is in by Paystack and by bank
+ * after every refund, sent or on its way, as its pay link asks for it (D342).
+ */
 async function received(bookingId: string, payer: number | null = null) {
   const db = getAdminDB()
-  const [all, refunds, payers, [b]] = await Promise.all([
+  const [b] = await db.select({ at: booking.onCreditAt, inStay: booking.inStayPesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  // Orders the guest paid for themselves aren't on the company's invoice, nor in its total
+  if (b?.at && payer == null) return await receivedFor(db, bookingId) - b.inStay
+  const [payments, refunds] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
-    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))),
-    db.select({ at: booking.onCreditAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  // What a guest ordered in their flat is their own (#66), never the company's
-  const payments = (payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))).filter(p => !p.stayOrderId)
-  // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
-  const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
-  const m = bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId)))
-  return m.netPesewas - (b?.at ? m.refundPendingPesewas : 0) + transfers
+  if (payer == null) return paidForTrip(payments, refunds, await changesGaveBack(db, bookingId))
+  const [p] = await db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))).limit(1)
+  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db, bookingId)])
+  return p ? paidBy(ownedAmounts(trip.payments, trip.refunds), p.id) : 0
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
