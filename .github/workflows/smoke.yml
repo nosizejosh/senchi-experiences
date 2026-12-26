@@ -1719,6 +1719,11 @@ jobs:
           for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done
           SERVER_LOG=server.log NODE_ENV=test node scripts/whatsapp-check.mjs
 
+      - name: Weather news WhatsApp still owes a guest abroad (#831, D362)
+        if: matrix.group == 'admin'
+        # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
+
       - name: No unhandled server errors
         if: ${{ !cancelled() }}
         run: |

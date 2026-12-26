@@ -9,7 +9,7 @@
  * email. Off until NUXT_WEATHER_USER_AGENT is set: MET Norway's terms need an
  * identifying User-Agent with a contact.
  */
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, hold, member, partnerProfile, product, scheduleException, scheduleRule, slot, user as userTable } from '~~/server/database/schema'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -20,9 +20,11 @@ import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
 import { safeSubject } from '~~/server/utils/outbox'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { whatsappOn } from '~~/server/utils/whatsapp'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
+import { TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { attentionRecipients } from './attention'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
@@ -155,6 +157,88 @@ function lineLedger(lineId: string, at: { date: string, time: string }, column: 
 }
 
 /**
+ * A weather message WhatsApp still owes the guest (#831, D362): Meta said to
+ * wait and no text covered it (a number outside Ghana has no text to fall
+ * back on), or the send crashed. The jobs find their work in their own
+ * record, which has nothing left to do, so they look here too, 10 minutes
+ * after the last try as `toTell()` does. Not to a number that replied STOP.
+ */
+export const whatsappOwes = (kind: 'weather_alert' | 'weather_move_answer' | 'weather_change', subject: SQL): SQL => whatsappOn()
+  ? sql`exists (select 1 from message_log m where ${left(kind, subject)})`
+  : sql`false`
+
+const left = (kind: string, subject: SQL) => sql`m.kind = ${kind} and m.channel = 'whatsapp' and m.subject = ${subject} and m.cover is null
+  and m.updated_at < now() - make_interval(mins => ${TRY_AGAIN_MINUTES}) and (m.status = 'sending' or (m.status = 'failed' and m.retry))
+  and not exists (select 1 from whatsapp_stop w where w.contact_hash = m.to_hash)`
+
+/**
+ * Takes such a message for this run, once in 10 minutes whatever comes of it
+ * and however many servers run the job. A crashed send becomes one Meta put
+ * off, which `sendTemplate()` may claim again.
+ */
+export async function takeOwed(kind: Parameters<typeof whatsappOwes>[0], subject: string): Promise<boolean> {
+  if (!whatsappOn()) return false
+  return !!(await getAdminDB().execute(sql`update message_log m set status = 'failed', retry = true, updated_at = now() where ${left(kind, sql`${subject}`)} returning m.id`)).rows[0]
+}
+
+type Warned = Pick<DueRow, 'line_id' | 'booking_id' | 'code' | 'on_date' | 'start_time' | 'label' | 'contact_email' | 'contact_phone' | 'booking_date'>
+const warningSubject = (r: Pick<DueRow, 'line_id' | 'on_date' | 'start_time'>) => `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`
+
+/** The warning (D181), on the channels it hasn't gone by; the job log's words */
+async function warnGuest(r: Warned, w: Parameters<typeof weatherWords>[0] & { better: { time: string } | null, askable: boolean }, lines: Parameters<typeof weatherWords>[1], s: ReturnType<typeof receiptSettings>): Promise<string> {
+  const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
+  const msg = weatherWarning({
+    label: r.label,
+    day: shortDay(r.on_date),
+    time: r.start_time.slice(0, 5),
+    words: weatherWords(w, lines),
+    better: w.better?.time ?? null,
+    askable: w.askable,
+    link: bookingLink,
+    brand: s.brand
+  })
+  const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
+  const { summary } = await notifyGuest({
+    kind: 'weather_alert',
+    // The day and time too: a stop that moved is warned about afresh
+    subject: warningSubject(r),
+    booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
+    payer: { isOrganiser: true, email: null, phone: null },
+    ledger: lineLedger(r.line_id, { date: r.on_date, time: r.start_time }),
+    content: {
+      email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}-${r.on_date}-${r.start_time}` },
+      sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
+      whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
+    }
+  }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
+  return summary
+}
+
+/**
+ * Every minute (#831, D362): a warning WhatsApp still owes the guest, since
+ * the hourly job looks at a stop only once a day. From the forecast on the
+ * stop, and only while it still says so: before the stop starts, on a booking
+ * going ahead, and not once the guest kept the time or asked to move.
+ */
+export async function tellWarningsAgain(now = new Date()): Promise<string[]> {
+  if (!whatsappOn() || !weatherConfig().on) return []
+  const rows = (await getAdminDB().execute(sql`
+    select l.id as line_id, l.booking_id, b.code, l.on_date::text as on_date, l.start_time, l.label, l.weather, p.weather_rain_mm as rain, p.weather_wind_kmh as wind, b.contact_email, b.contact_phone, b.on_date::text as booking_date
+    from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
+    where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined') and l.weather_told is not null
+      and (l.weather->>'over')::boolean and l.weather_kept_at is null and l.move_asked_at is null and l.start_time <> '' and l.on_date + l.start_time::time > now() at time zone 'UTC'
+      and ${whatsappOwes('weather_alert', sql`l.id::text || ':' || l.on_date::text || ':' || l.start_time`)}
+    order by l.on_date, l.start_time limit 50`)).rows as unknown as Array<Warned & { weather: Parameters<typeof warnGuest>[1] & { askable?: boolean }, rain: number | null, wind: number | null }>
+  const s = receiptSettings()
+  const out: string[] = []
+  for (const r of rows) {
+    if (!await takeOwed('weather_alert', warningSubject(r))) continue
+    out.push(`${r.code}: ${await warnGuest(r, { ...r.weather, askable: !!r.weather.askable && r.on_date > today(now) }, { rainMm: r.rain == null ? null : Number(r.rain), windKmh: r.wind }, s)}`)
+  }
+  return out
+}
+
+/**
  * The hourly job: every outdoor stop with a place and a line set, on a
  * booking that is going ahead, within 7 days, due a look. Saves the forecast
  * on the line; when it crosses a line and the guest hasn't kept the time or
@@ -208,32 +292,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
     // Told once: only a channel that failed is tried again on the next run (the ledger keeps the rest)
     const sent = Object.values(r.weather_told ?? {})
     if (w.over && !r.weather_kept_at && !r.move_asked_at && (!sent.length || sent.includes('failed'))) {
-      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
-      const msg = weatherWarning({
-        label: r.label,
-        day: shortDay(r.on_date),
-        time: r.start_time.slice(0, 5),
-        words: weatherWords(w, lines),
-        better: w.better?.time ?? null,
-        askable,
-        link: bookingLink,
-        brand: s.brand
-      })
-      const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
-      const { summary } = await notifyGuest({
-        kind: 'weather_alert',
-        // The day and time too: a stop that moved is warned about afresh
-        subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
-        booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
-        payer: { isOrganiser: true, email: null, phone: null },
-        ledger: lineLedger(r.line_id, { date: r.on_date, time: r.start_time }),
-        content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}-${r.on_date}-${r.start_time}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
-          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
-        }
-      }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
-      told = `; ${summary}`
+      told = `; ${await warnGuest(r, w, lines, s)}`
     }
     out.push(`${r.code} ${r.product_slug}: ${w.over ? 'over' : 'fine'}${w.better ? `, better ${w.better.time}` : ''}${told}`)
   }
@@ -442,7 +501,8 @@ async function tellStaffOfMove(r: { id: string, label: string, on_date: string, 
  * asked for is answered (#536, D229), each channel claimed on
  * `move_answer_told`, where WhatsApp is noted once it has it (#817, D349);
  * only a channel that failed is tried again (one that
- * can't be sent, such as SMS outside Ghana, isn't, every minute). Answers
+ * can't be sent, such as SMS outside Ghana, isn't, every minute), and one
+ * WhatsApp still owes, every 10 minutes (`whatsappOwes()`, #831, D362). Answers
  * from the last two days, before the stop's day has passed, on a booking
  * still going ahead; one log line per stop, no contacts.
  */
@@ -454,11 +514,13 @@ export async function tellMoveAnswers(): Promise<string[]> {
     from booking_line l join booking b on b.id = l.booking_id
     where l.move_answer is not null and l.move_answered_at > now() - interval '2 days' and l.on_date >= current_date
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
-      and (l.move_answer_told is null or exists (select 1 from jsonb_each_text(l.move_answer_told) t where t.value = 'failed'))
+      and (l.move_answer_told is null or exists (select 1 from jsonb_each_text(l.move_answer_told) t where t.value = 'failed')
+        or ${whatsappOwes('weather_move_answer', sql`l.id::text || ':' || extract(epoch from l.move_asked_at)::bigint::text`)})
     order by l.move_answered_at limit 50`)).rows as Array<{ id: string, label: string, on_date: string, start_time: string, move_to: string, move_answer: 'yes' | 'no', product_slug: string, move_answer_told: Record<string, string> | null, asked: string, booking_id: string, code: string, contact_email: string | null, contact_phone: string | null, booking_date: string }>
   const s = receiptSettings()
   const out: string[] = []
   for (const r of rows) {
+    if (r.move_answer_told && !Object.values(r.move_answer_told).includes('failed') && !await takeOwed('weather_move_answer', `${r.id}:${r.asked}`)) continue
     // After a yes the line's start is already the new departure, so a yes names only that
     const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({

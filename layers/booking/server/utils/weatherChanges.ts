@@ -55,7 +55,7 @@ import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { changeTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
-import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain } from './weatherPlans'
+import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain, takeOwed, whatsappOwes } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
@@ -1109,7 +1109,8 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'app
 /**
  * Every minute: the guest is told each step of their change once per channel
  * (D261): the ask sent, each yes, a no, the hold with its pay-by time,
- * applied, ended, and the refund sent; a failed channel is tried again. When
+ * applied, ended, and the refund sent; a failed channel is tried again, and
+ * the latest step WhatsApp still owes every 10 minutes (#831, D362). When
  * it applies or ends, its suppliers are told by email too, on a later run if
  * the server stopped after the guest's (#817), each with its own outcome
  * (`tellOutcome()`, #839, D361). Through `notifyGuest()`.
@@ -1121,6 +1122,7 @@ export async function tellChangeEvents(): Promise<string[]> {
     where c.updated_at > now() - interval '3 days' and exists (
       select 1 from jsonb_array_elements(c.events) e
       where c.told->(e->>'key') is null or exists (select 1 from jsonb_each_text(c.told->(e->>'key')) t where t.value = 'failed')
+        or (e->>'key' = c.events->-1->>'key' and ${whatsappOwes('weather_change', sql`c.id::text || ':' || (e->>'key')`)})
         or (e->>'kind' = c.status and c.status in ('applied', 'ended') and ${suppliersDue(sql`c.told->('suppliers:' || (e->>'kind'))`)}))
     order by c.updated_at limit 50`)).rows as Array<{ id: string }>
   const s = receiptSettings()
@@ -1134,7 +1136,8 @@ export async function tellChangeEvents(): Promise<string[]> {
     const link = `${s.base}/booking/${b!.code}?token=${encodeURIComponent(bookingToken(b!.id, b!.onDate, await linkKeep()))}`
     for (const e of c.events) {
       const told = c.told[e.key]
-      if (!told || Object.values(told).includes('failed')) {
+      // WhatsApp's own (#831, D362): only the latest step, so nobody hears "pay by six" once it has ended
+      if (!told || Object.values(told).includes('failed') || (e === c.events.at(-1) && await takeOwed('weather_change', `${c.id}:${e.key}`))) {
         const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, brand: s.brand })
         const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
         const { summary } = await notifyGuest({
