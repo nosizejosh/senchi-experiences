@@ -561,14 +561,13 @@ try {
     const l = await late.newPage()
     l.on('pageerror', e => errors.push(e.message))
     await l.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day on 13 March')}`, { waitUntil: 'networkidle' })
-    const says = async (t) => {
+    const says = async (t, answer) => {
       await l.locator('#plan-talk').fill(t)
       await l.locator('#plan-talk').press('Enter')
-      await l.waitForTimeout(1500)
+      return await l.getByText(answer).first().waitFor({ timeout: 8000 }).then(() => 1, () => 0)
     }
-    await says('three kids')
-    const again2 = await l.getByText('And how many of you in all?').count()
-    await says('5 of us')
+    const again2 = await says('three kids', 'And how many of you in all?')
+    await says('5 of us', /What should the day have\?|Anything to add\?/)
     expect(again2 === 1 && !/family room/i.test(await l.locator('main').innerText()) && await l.locator('.stub-value').nth(1).innerText() === '5' && await l.getByText('What should the day have?').or(l.getByText('Anything to add?')).count() > 0, 'Planner\'s chat: children alone don\'t answer how many; the number that follows is everyone')
     await late.close()
     // Planned together, what they asked the host for goes with the plan (#868, D377): sent as the plan is shared (answered here; group-check proves the server)
