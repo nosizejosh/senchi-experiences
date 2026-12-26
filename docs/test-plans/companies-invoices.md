@@ -297,6 +297,11 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** Each says the same: the Company card and the invoice GH₵11,840.00 left, the PDF "Received so far: GHS 4,000.00", the booking page's Pay asks for GH₵11,840.00, and the company's Trips says GH₵4,000.00 paid.
 
+### F15. A refund on a Paid booking is owed again · 8 min · sysadmin
+**Steps:** On a booking on credit that is **Paid**, with GH₵5,000 of it paid by card, refund GH₵1,000 of the card payment in System → Payments, card 3. Open the booking and its pay link. Pay what it asks with Paystack's test card.
+
+**Expected:** The booking goes from Paid to confirmed at once, and the pay link asks for GH₵1,000.00. Once that is paid it is Paid again, and nothing is sent back.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).

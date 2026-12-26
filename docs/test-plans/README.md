@@ -57,7 +57,7 @@ As the owner, the day after P1's trip.
 | `back-office.md` | Senchi test plan: back office | 141 |
 | `booking-payment.md` | Senchi test plan: booking and payment | 177 |
 | `channels.md` | Senchi test plan: channels | 23 |
-| `companies-invoices.md` | Senchi test plan: companies and invoices | 84 |
+| `companies-invoices.md` | Senchi test plan: companies and invoices | 85 |
 | `concierge.md` | Senchi test plan: concierge | 30 |
 | `files-and-trust.md` | Senchi test plan: files and trust | 50 |
 | `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 42 |
