@@ -592,7 +592,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Expected:** **Paid in full**, every row "Paid", "3 of 3 have paid". No more reminders come.
 
 ### K11. A number from abroad · 5 min · sysadmin
-**Steps:**
+**Steps:** With WhatsApp off.
 1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
 2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
 
@@ -602,9 +602,9 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:** WhatsApp has to be on for staging (the WhatsApp plan, 01), and Phone B on the allowlist with WhatsApp.
 1. Book and split a new plan between Ama and Kwame. Wait 11 minutes and look at Phone B.
 2. On Phone A tap **Remind Kwame**, then tap it again.
-3. Look at Phone B 3 hours before the deadline.
+3. Look at Phone B 3 hours before the deadline (by default; System → Reminders).
 
-**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours, and nothing comes. After 3: another message, "3 hours left."
+**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours (by default), and nothing comes. After 3: another message, "3 hours left."
 
 
 ## L. A team budget
