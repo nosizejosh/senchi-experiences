@@ -1,6 +1,6 @@
 /**
- * Weather news WhatsApp still owes a guest (#831, D362), with stand-ins for
- * Meta, Paystack and MET Norway. Starts its own copy of the production build
+ * Weather news a refusal or a stop left unsent (#831, D362; #949, D398), with
+ * stand-ins for Meta, Resend, Paystack and MET Norway. Starts its own copy of the production build
  * with WhatsApp on, as whatsapp-check.mjs does: no other server may run on
  * this database. Most guests are on numbers outside Ghana, which no text of
  * ours reaches, and gave no email.
@@ -15,6 +15,10 @@
  *   to keep;
  * - on a number in Ghana, a text or WhatsApp, never both, and Meta isn't
  *   asked every minute because a text was refused;
+ * - an ask, a move and the notice of a refund to send, by email to the host's
+ *   staff (#949, D398): each goes later, once, when the server was killed while
+ *   sending it or the email service refused it; not within 10 minutes; and one
+ *   refused for a day is raised for a person, once;
  * - no number in the log.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
@@ -95,6 +99,26 @@ const arkesel = createServer((req, res) => {
   })
 })
 await new Promise(ok => arkesel.listen(4011, '127.0.0.1', ok))
+/* Resend: a repeat of a key it took answers as the first did and sends nothing (https://resend.com/docs/dashboard/emails/idempotency-keys); a refusal is a 422 with a name and a message (https://resend.com/docs/api-reference/errors) */
+const mails = { tries: [], went: new Map(), refuse: false, killOn: null }
+const resend = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => { raw += c })
+  req.on('end', () => {
+    const { subject, text } = JSON.parse(raw)
+    const key = req.headers['idempotency-key']
+    mails.tries.push({ key, subject })
+    // Killed before Resend had it: nothing went
+    if (mails.killOn && subject.includes(mails.killOn)) {
+      mails.killOn = null
+      return server.kill('SIGKILL')
+    }
+    if (!mails.refuse && !mails.went.has(key)) mails.went.set(key, { subject, text })
+    res.writeHead(mails.refuse ? 422 : 200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(mails.refuse ? { statusCode: 422, name: 'validation_error', message: 'The sender is not verified' } : { id: randomUUID() }))
+  })
+})
+await new Promise(ok => resend.listen(4015, '127.0.0.1', ok))
 const met = createServer((_req, res) => {
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ properties: { timeseries: Array.from({ length: 24 }, (_, h) => ({ time: `${DAY}T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 3, air_temperature: 30 } }, next_1_hours: { details: { precipitation_amount: 4.2 } } } })) } }))
@@ -112,7 +136,9 @@ const start = () => spawn(process.execPath, [`${process.env.BUILD_OUTPUT ?? '.ou
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false', NUXT_MESSAGES_ALLOWLIST: PHONES.join(','), NUXT_WEATHER_USER_AGENT: 'SenchiCI/1.0 ci@example.com',
     NUXT_WHATSAPP_ENABLED: 'true', NUXT_WHATSAPP_ACCESS_TOKEN: TOKEN, NUXT_WHATSAPP_PHONE_NUMBER_ID: '100200300400501', NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID: '900800700601', NUXT_WHATSAPP_APP_SECRET: 'ci-weather-whatsapp-secret',
-    NUXT_WHATSAPP_VERIFY_TOKEN: 'ci-weather-whatsapp-verify', NUXT_WHATSAPP_API_BASE: 'http://localhost:4014'
+    NUXT_WHATSAPP_VERIFY_TOKEN: 'ci-weather-whatsapp-verify', NUXT_WHATSAPP_API_BASE: 'http://localhost:4014',
+    // Resend's own SDK reads its address here
+    NUXT_RESEND_API_KEY: 're_ci_dummy', RESEND_BASE_URL: 'http://localhost:4015'
   },
   stdio: ['ignore', log, log]
 })
@@ -132,6 +158,9 @@ const admin = person(H)
 const codes = []
 const products = []
 const eventKeys = []
+/** Senchi's other owners and admins, members while its emails are counted, and the membership made for the sys-admin */
+let steppedDown = []
+let madeMember = null
 let ip = 0
 const from = () => `10.98.0.${++ip}`
 const one = async (text, args) => (await db.query(text, args)).rows[0]
@@ -294,8 +323,82 @@ try {
   const went = news(CHANGED, true).slice(had)
   check(went.length === 1 && /can't do it/.test(went[0].words), `the no goes, once; "asked, nothing changes until they say yes" never follows it (${went.length}: ${went[0]?.words.slice(0, 160)})`)
 
+  console.log('== emails to staff about the weather: refused, or the server killed while sending (#949, D398)')
+  {
+    // The host's emails go to the sys-admin alone, whom the outbox lets through
+    const adminId = (await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).id
+    steppedDown = (await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') AND user_id <> $2 RETURNING id, (SELECT m.role FROM member m WHERE m.id = member.id) AS was`, [host, adminId])).rows
+    const mine = await one(`SELECT id, role FROM member WHERE organization_id = $1 AND user_id = $2`, [host, adminId])
+    madeMember = mine ? null : (await one(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now()) RETURNING id`, [host, adminId])).id
+    // The class now costs less than the cruise, whose terms give all of it back: a swap owes money back
+    await db.query(`UPDATE product SET guest_price_pesewas = 10000 WHERE slug = $1`, [IN])
+    const m = {}
+    for (const [i, k] of ['killed', 'refused', 'move', 'refund', 'day'].entries()) m[k] = await trip(`+44770090061${i}`)
+    await db.query(`UPDATE booking_line SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [m.refund.code])
+    await job('booking.weather')
+    const swap = async (x) => {
+      const got = await admin('POST', `/api/bookings/${x.code}/weather-change`, { token: x.token, product: WX, day: 0, kind: 'swap', swap: IN }, from())
+      if (got.status !== 200) throw new Error(`asking for the swap returned ${got.status}: ${got.text.slice(0, 160)}`)
+    }
+    const changeOf = x => one('SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1', [x.code])
+    const tried = x => mails.tries.filter(t => t.subject.includes(x.code)).length
+    const sentTo = (x, about = '') => [...mails.went.values()].filter(t => t.subject.includes(x.code) && t.subject.includes(about)).length
+    const kept = async x => (await db.query(`SELECT m.status FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.channel = 'email' AND m.audience = 'staff'`, [x.code])).rows.map(t => t.status).join()
+    /** As if the last try of every email to staff was 11 minutes ago */
+    const elevenLater = () => db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE channel = 'email' AND audience = 'staff' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+
+    await swap(m.killed)
+    mails.killOn = m.killed.code
+    await boss.send('bookings.partner-timeouts', {})
+    await restart()
+    const leftBy = { row: await kept(m.killed), marked: !!(await changeOf(m.killed)).notified_at }
+    await minute()
+    const soonAfter = tried(m.killed)
+    await elevenLater()
+    await minute()
+    await minute()
+    check(leftBy.row === 'sending' && !leftBy.marked && soonAfter === 1 && sentTo(m.killed, 'Weather change') === 1 && tried(m.killed) === 2 && !!(await changeOf(m.killed)).notified_at, `an ask the server was killed while sending: not within 10 minutes, then once (${JSON.stringify(leftBy)}; ${soonAfter}, ${tried(m.killed)} tries, ${sentTo(m.killed, 'Weather change')} went)`)
+
+    mails.refuse = true
+    await swap(m.refused)
+    r = await admin('POST', `/api/bookings/${m.move.code}/weather`, { token: m.move.token, product: WX, day: 0, to: '10:00' }, from())
+    if (r.status !== 200) throw new Error(`asking for the move returned ${r.status}: ${r.text.slice(0, 160)}`)
+    await swap(m.refund)
+    r = await admin('POST', `/api/host/senchi/bookings/${m.refund.code}/weather-changes/${(await changeOf(m.refund)).id}/answer`, { answer: 'yes', supplier: host })
+    const back = (await changeOf(m.refund)).back_pesewas
+    if (r.status !== 200 || back !== 32600) throw new Error(`the swap owes ${back} back, not 32600 (${r.status} ${r.text.slice(0, 160)})`)
+    for (let i = 0; i < 3; i++) await minute()
+    const three = [m.refused, m.move, m.refund]
+    const once = three.map(tried)
+    const moveMarked = !!(await line(m.move)).move_notified_at
+    mails.refuse = false
+    await minute()
+    const early = three.map(tried)
+    await elevenLater()
+    await minute()
+    await minute()
+    check(once[0] === 1 && early[0] === 1 && sentTo(m.refused, 'Weather change') === 1, `an ask Resend refused: tried once in three runs, not within 10 minutes, then it goes once (${once[0]}, ${early[0]}, ${sentTo(m.refused, 'Weather change')})`)
+    check(once[1] === 1 && early[1] === 1 && !moveMarked && sentTo(m.move) === 1 && !!(await line(m.move)).move_notified_at, `a move the same, and it is marked as told only then (${once[1]}, ${early[1]}, ${sentTo(m.move)})`)
+    check(sentTo(m.refund, 'Send a refund of GH₵326.00') === 1, `the notice of a refund to send the same (${sentTo(m.refund, 'Send a refund of GH₵326.00')} of ${tried(m.refund)} tries)`)
+    await elevenLater()
+    await minute()
+    check([m.killed, ...three].map(x => sentTo(x)).join() === [1, 1, 1, sentTo(m.refund)].join() && [m.killed, m.refused].every(x => tried(x) === 2), `and never again (${[m.killed, ...three].map(tried)})`)
+
+    // Refused for a day: a person is told, once, and it is left alone
+    mails.refuse = true
+    await swap(m.day)
+    await minute()
+    await db.query(`UPDATE message_log SET created_at = now() - interval '23 hours', updated_at = now() - interval '7 hours' WHERE channel = 'email' AND audience = 'staff' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [m.day.code])
+    const triedBy = tried(m.day)
+    await minute()
+    await minute()
+    mails.refuse = false
+    const raised = (await db.query(`SELECT dedupe_key, detail FROM money_attention WHERE booking_code = $1`, [m.day.code])).rows
+    check(raised.length === 1 && raised[0].dedupe_key.startsWith('untold:ask:') && /couldn't be told/.test(raised[0].detail) && tried(m.day) === triedBy && !!(await changeOf(m.day)).notified_at, `refused for a day: raised once for a person to call them, and not tried again (${raised.map(x => x.detail)}; ${tried(m.day) - triedBy} more tries)`)
+  }
+
   const kept = readFileSync(LOG, 'utf8').slice(logFrom)
-  check(!/44 ?7700 ?90051|24 ?000 ?007[123]/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
+  check(!/44 ?7700 ?900[56]1|24 ?000 ?007[123]/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
 }
 catch (err) {
   console.error(err)
@@ -307,6 +410,9 @@ finally {
     await new Promise(resolve => server.once('exit', resolve))
   }
   closeSync(log)
+  for (const x of steppedDown) await db.query('UPDATE member SET role = $2 WHERE id = $1', [x.id, x.was])
+  if (madeMember) await db.query('DELETE FROM member WHERE id = $1', [madeMember])
+  await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [codes])
   await db.query(`DELETE FROM whatsapp_stop WHERE contact_hash IN (SELECT to_hash FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = ANY($1))`, [codes])
   const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
   for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
@@ -319,6 +425,7 @@ finally {
   paystack.close()
   meta.close()
   arkesel.close()
+  resend.close()
   met.close()
 }
 if (failures.length) {
