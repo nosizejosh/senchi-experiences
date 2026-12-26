@@ -69,4 +69,4 @@ A guest who changes their mind too late to do it themselves asks a person; use *
 
 - Orders are on the booking's bill and in your reports. They never show on the trip card guests share.
 - Something whose partner's payout is already made up can't be refused in the app: ask 82Brands.
-- A stay with orders can't be moved to other dates.
+- You can change the date of a stay that has orders ([Changing the date](17-bookings.md#changing-the-date)). They move by the same number of days, at the price paid. Anything the menu doesn't offer then is cancelled and refunded, and the box lists it before you move. Not once something is on its way or done. To keep such a stay on its days, set it in **Settings → Booking rules → In-stay ordering**.

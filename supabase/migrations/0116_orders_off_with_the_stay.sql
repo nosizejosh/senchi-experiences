@@ -1,0 +1,2 @@
+ALTER TABLE "stay_order_item" ADD COLUMN "stay_moved_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "stay_order_item" ADD CONSTRAINT "stay_order_item_stay_moved_check" CHECK ("stay_order_item"."stay_moved_at" is null or ("stay_order_item"."status" = 'cant' and "stay_order_item"."guest_cancelled_at" is null));

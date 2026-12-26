@@ -74,7 +74,7 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
 /* ---------------------------------------------------------------- pricing */
 
 /**
- * A stop's price on one day for the group, from the quote engine; null when
+ * A stop's price on one day for the group, or its `share` of it (#829), from the quote engine; null when
  * it can't be priced or isn't open that day. `nights` is one more night on a
  * stay already booked: its fewest nights are for arrivals (#215, D313), so
  * one night is never too short. The booking's own places (the change's hold
@@ -84,9 +84,9 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
  * what is priced is what is looked for, held and written on the stop (#828,
  * D359).
  */
-async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests'>, slug: string, date: string, nights?: number) {
+async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests'>, slug: string, date: string, share: number | null, nights?: number) {
   try {
-    const plan = await planDay({ theme: b.themeSlug, date, guests: b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', nights ? 'full' : 'too_short'].includes(line.availability)) return null
@@ -216,7 +216,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   }
   else {
     const toDate = addDaysIso(l.onDate, 1)
-    const newStop = await priceStop(b, l.productSlug, toDate)
+    const newStop = await priceStop(b, l.productSlug, toDate, l.guests)
     // Room for as many as the new day is priced for (#828, D359); one it can't be priced for has none, or isn't open
     const booked = await lineQuantity(db, l.id, l.units)
     const dep = (await departuresWithRoom(l.productId!, toDate, newStop?.places ?? booked, NO_LINE)).find(d => d.time === time)
@@ -234,7 +234,8 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
       let nightCount: Count | null = null
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
       if (nd.kind === 'extend' && stay) {
-        night = await priceStop(b, stay.productSlug, nightDate, 1)
+        // A group in two stays (#829): one more night at one of them would leave the others without a bed (#914)
+        night = stay.guests ? null : await priceStop(b, stay.productSlug, nightDate, null, 1)
         if (night) await ensureSlots(stay.productId!, nightDate)
         const room = night ? await nightSlot(db, stay.productId!, nightDate) : null
         if (!night || !room || !await placesFit(db, [{ slotId: room, quantity: night.places }])) night = null
@@ -242,7 +243,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
         if (night && night.places !== had) nightCount = { from: rooms(had), to: rooms(night.places) }
       }
       if (!newStop) nextDayWhy = 'It can\'t be priced for the next day.'
-      else if (nd.kind === 'extend' && !night) nextDayWhy = 'The stay has no room for one more night.'
+      else if (nd.kind === 'extend' && !night) nextDayWhy = stay?.guests ? 'Your group is in more than one place to stay, so ask us to change the date.' : 'The stay has no room for one more night.'
       else {
         const added = newStop.amountPesewas + (night?.amountPesewas ?? 0)
         // The old day's price comes off in full: it's the same stop, a day later
@@ -274,7 +275,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
     // Full ones are left out before pricing; the rest need room for as many as the swap is priced for (#828, D359)
     const dep = (await departuresWithRoom(c.id, l.onDate, 1, NO_LINE)).find(d => d.time === time)
     if (!dep?.room) continue
-    const p = await priceStop(b, c.slug, l.onDate)
+    const p = await priceStop(b, c.slug, l.onDate, l.guests)
     if (p && dep.free < p.places) continue
     found.push({ slug: c.slug, name: p?.label ?? c.name, pricePesewas: p?.amountPesewas ?? null, room: true, supplierId: c.supplierId, priced: p })
   }
@@ -503,8 +504,8 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
     await tx.update(hold).set({ status: 'released' }).where(eq(hold.id, h.id))
   }
   const pr = c.priced as PricedChange
-  const rateToday = async (slug: string | null | undefined, date: string, stored: Priced, nights?: number) => {
-    const fresh = slug ? await priceStop(b, slug, date, nights) : null
+  const rateToday = async (slug: string | null | undefined, date: string, stored: Priced, share: number | null, nights?: number) => {
+    const fresh = slug ? await priceStop(b, slug, date, share, nights) : null
     return fresh ? { unitNetPesewas: fresh.unitNetPesewas, partnerTerms: fresh.partnerTerms } : { unitNetPesewas: stored.unitNetPesewas, partnerTerms: stored.partnerTerms }
   }
   const clearWeather = { weather: null, weatherTold: null, weatherKeptAt: null, moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, moveAnswerTold: null }
@@ -515,7 +516,7 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
     if (c.extraNight && pr.stay && c.stayLineId) {
       const [stay] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.stayLineId)).limit(1)
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
-      const rate = await rateToday(stay!.productSlug, nightDate, pr.stay, 1)
+      const rate = await rateToday(stay!.productSlug, nightDate, pr.stay, null, 1)
       const [night] = await tx.insert(bookingLine).values({
         organizationId: b.organizationId, bookingId: b.id, productId: pr.stay.productId, supplierOrganizationId: stay!.supplierOrganizationId, productSlug: stay!.productSlug,
         label: `${stay!.label} · one more night`, priceBasis: stay!.priceBasis, bookingMode: stay!.bookingMode, sortOrder: stay!.sortOrder, day: b.nights ?? 0, onDate: nightDate, startTime: '',
@@ -529,9 +530,9 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   else {
     await tx.update(bookingLine).set({ status: 'cancelled', swappedAt: now }).where(eq(bookingLine.id, c.lineId))
     const sw = pr.swap!
-    const rate = await rateToday(c.swapProductSlug, c.toDate, sw)
+    const rate = await rateToday(c.swapProductSlug, c.toDate, sw, l!.guests)
     const [line] = await tx.insert(bookingLine).values({
-      organizationId: b.organizationId, bookingId: b.id, productId: sw.productId, supplierOrganizationId: sw.supplierId, productSlug: c.swapProductSlug!, label: c.swapLabel!, priceBasis: sw.priceBasis,
+      organizationId: b.organizationId, bookingId: b.id, productId: sw.productId, supplierOrganizationId: sw.supplierId, productSlug: c.swapProductSlug!, label: c.swapLabel!, guests: l!.guests, priceBasis: sw.priceBasis,
       bookingMode: sw.bookingMode, sortOrder: l!.sortOrder, day: c.toDay, onDate: c.toDate, startTime: c.toTime,
       units: sw.units, unitLabel: sw.unitLabel, unitPricePesewas: sw.unitPricePesewas, amountPesewas: sw.amountPesewas,
       // The swap's partner already said yes

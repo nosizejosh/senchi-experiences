@@ -249,6 +249,11 @@ export const bookingLine = pgTable('booking_line', {
   /** Day of the trip (0 = arrival) and its date */
   day: smallint('day').notNull().default(0),
   onDate: date('on_date').notNull(),
+  /**
+   * How many of the group this stop is for, when it isn't everyone (#207, #829, D363): two of eight take a car, or
+   * each flat its own few. Null: everyone, a flight (`arrival` has its people), or a line made before it was kept
+   */
+  guests: smallint('guests'),
   /** 'HH:MM' of the departure held, '' for all day or none */
   startTime: text('start_time').notNull().default(''),
   units: integer('units'),
@@ -336,6 +341,7 @@ export const bookingLine = pgTable('booking_line', {
   index('booking_line_supplier_idx').on(t.supplierOrganizationId, t.onDate),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
+  check('booking_line_guests_check', sql`${t.guests} is null or ${t.guests} >= 1`),
   check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`),
   check('booking_line_nights_net_check', sql`${t.netPesewas} is null or (${t.netPesewas} >= 0 and ${t.unitNetPesewas} is not null)`)
 ])
