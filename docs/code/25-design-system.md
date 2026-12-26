@@ -61,6 +61,13 @@ An organisation that is both host and partner is shown in back office mode.
 - Nothing smaller than the label style, 13 px; sentences at 16 px (#190). In guest mode `main.css` sets Tailwind's `--text-xs` to 13 px, so `text-xs` is safe there; the back office keeps 12 px for dense tables. Write scoped CSS sizes as `0.8125rem` or more.
 - Hosts don't re-brand guest pages until the paid host brand add-on is built (D38, #142).
 
+## Before showing Josh a mark or a picture
+
+No check can judge a drawing, so do these two things first (#870):
+
+- Give the picture alone, with no name or brief, to a fresh reader (a subagent) and ask what it is. If the answer isn't what it is meant to be, draw it again. A ring of seven people read as petals.
+- Show options that differ in idea, not only in style, and say which one you would pick and what is weak about it.
+
 ## Changing a token
 
 1. Change it in the design system (a design change, reviewed there).

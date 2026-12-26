@@ -340,3 +340,12 @@ A check that has to wait waits for the thing it reads, with a ceiling that fails
 | The planner went over 200 KB of JavaScript and nothing failed | The bar was a warning in `lighthouserc.cjs`, though CLAUDE.md calls it hard | It fails now | Reading the Lighthouse log by hand |
 | A new check for an early Enter passed with the fix taken out | The app's own worker handed over the scripts the check was holding back | A visitor of its own, with the worker blocked, and the check first asserts the page is asleep | Red first (D86) |
 | A hairline in the ticket's colour under the planner's day so far, at some phones' pixel densities only | The browser repeats a sticky block's top row at its bottom when its height isn't whole; the old filled box hid it | An edge in the page's own colour round the block | Screenshots at 1.5 and 2.625 pixels a point, not only 1 and 2 |
+
+## The new name and logo (25 Dec 2026, #870)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Every ready pull request into `develop` failed the smoke test after #874 (#878) | One line expected the app to be called "Senchi". #874 was merged while its smoke test was still running, as the split-payment merge was (#771), and nothing on GitHub makes a merge wait | The line reads the setting (#879) | The smoke test itself; making a merge wait for it: #881 |
+| A page that ignored the brand's settings would have passed CI (found by the fresh review) | CI set them to the code's own defaults | CI uses a name of its own, "Smoke Days Out" (#879). A new setting gets a CI value that isn't its default | The smoke test's manifest, sign-in and health lines |
+| A family following a funeral trip would have seen the lively logo (found by the fresh review) | The calm look hangs on `data-motion`, which only pages that call `useThemeSkin()` set | The link's answer says `quiet` (#879) | `scripts/trip-companion-check.mjs` |
+| The trail page's check read the logo instead of the ring (#870, found by CI) | The wordmark, on every guest page, had a class called `line`, and `trail-flow-check.mjs` looks for `.line` | The wordmark's classes start with `wm-` (#879). A part of the layout gets class names of its own | `scripts/trail-flow-check.mjs` |
