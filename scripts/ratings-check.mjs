@@ -25,7 +25,7 @@
 import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import pg from 'pg'
-import { checker, inDays, person } from './lib/money-test.mjs'
+import { checker, inDays, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -56,6 +56,9 @@ const from = () => `10.78.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 const codes = []
 let productId = null
 let twoStepWas = false
+/** Settings this check changes, as they were */
+const had = {}
+let set = async () => {}
 
 /** A booking of the experience, moved into the past as a trip that went ahead `ago` days ago */
 async function went(ago = 1, status = 'paid', phone = PHONE, theme = 'lake-day-out') {
@@ -97,6 +100,19 @@ try {
     const s = await see(b)
     check(s.json?.open === false && s.json.stops.length === 0 && (await rate(b, 1)).status === 409, `${label} can't be rated (got ${JSON.stringify(s.json)})`)
   }
+  // Asked a week after the trip, and rating set to close a week after it: the message's button still finds the stars (#904)
+  const late = await went(8)
+  set = (group, patch) => withTwoStep(db, adminEmail, async () => {
+    const now = (await admin('GET', `/api/admin/rules/${group}`)).json
+    had[group] ??= now.settings
+    const x = await admin('PUT', `/api/admin/rules/${group}`, { settings: { ...now.settings, ...patch }, reason: 'Ratings check', basedOn: now.updatedAt })
+    if (x.status !== 200) throw new Error(`${group} returned ${x.status} ${x.text.slice(0, 160)}`)
+  })
+  await set('ratings', { openDays: 7 })
+  await set('whatsapp_messages', { reviewDays: 7 })
+  r = await see(late)
+  check(r.json?.open === true && r.json.until === inDays(6), `asked on the last day to rate: open for 7 days after it, to ${inDays(6)} (got ${r.json?.open} ${r.json?.until})`)
+  for (const [group, was] of Object.entries(had)) await set(group, was)
 
   console.log('== nothing shows until enough have rated it')
   r = await rate(first, 5, `Lovely, the captain waited. Call ${PHONE} or ama@example.com`)
@@ -170,6 +186,8 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  // Again here, for a run that stopped between
+  for (const [group, was] of Object.entries(had)) await set(group, was).catch(e => check(false, `${group} put back: ${e.message}`))
   await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const keep = process.env.KEEP_RATINGS === '1'
   if (codes.length && !keep) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])

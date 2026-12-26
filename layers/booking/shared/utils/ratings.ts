@@ -21,6 +21,8 @@ export interface RatingRules {
   minRatings: number
   /** Days after the trip a guest can rate it, and change their mind */
   openDays: number
+  /** Days it stays open after How was it? goes, however long after the trip that is (#904) */
+  askedDays: number
   /** Guests' own words a product's page shows, newest first; 0 for none */
   wordsShown: number
 }
@@ -34,9 +36,10 @@ export const RATING_RULES: RuleGroup<RatingRules> = {
   fields: [
     { key: 'minRatings', kind: 'number', label: 'Ratings a product needs before its page shows them', help: 'Fewer could point to one guest, and say little. Never under 3.', unit: 'count', min: 3, max: 50 },
     { key: 'openDays', kind: 'number', label: 'A guest can rate a trip for', help: 'After it ends. They can change their rating until then.', unit: 'days', min: 7, max: 60 },
+    { key: 'askedDays', kind: 'number', label: '…and for at least', help: 'After How was it? goes, so its button always finds the stars. Matters only when that goes late (System → Reminders) and rating closes early.', unit: 'days', min: 3, max: 14 },
     { key: 'wordsShown', kind: 'number', label: 'Guests\' words on a product\'s page, at most', help: 'Newest first; 0 shows only the stars.', unit: 'count', min: 0, max: 12 }
   ],
-  defaults: { minRatings: 5, openDays: 30, wordsShown: 6 }
+  defaults: { minRatings: 5, openDays: 30, askedDays: 7, wordsShown: 6 }
 }
 
 export const MAX_WORDS = 400
@@ -62,10 +65,11 @@ export const lastDayOf = (b: { onDate: string, nights: number | null }, lineDate
 
 /**
  * Whether a trip can be rated today, and until when. `ask` and `askDays` are
- * How was it?'s own settings, so the page asks when the message would.
+ * How was it?'s own settings, so the page asks when the message would, and
+ * stays open `askedDays` after it even where `openDays` ends sooner (#904).
  */
-export function ratingWindow(o: { status: string, lastDay: string, today: string, ask: boolean, askDays: number, openDays: number }): { open: boolean, until: string } {
-  const until = addDaysIso(o.lastDay, o.openDays)
+export function ratingWindow(o: { status: string, lastDay: string, today: string, ask: boolean, askDays: number, openDays: number, askedDays: number }): { open: boolean, until: string } {
+  const until = addDaysIso(o.lastDay, Math.max(o.openDays, o.askDays + o.askedDays))
   return { open: o.ask && (WENT as readonly string[]).includes(o.status) && o.today >= addDaysIso(o.lastDay, o.askDays) && o.today <= until, until }
 }
 
