@@ -40,6 +40,7 @@ How to write it:
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+- News about the weather that WhatsApp puts off is tried again every 10 minutes while it still matters. Before, a guest outside Ghana with no email never got it (#831, D362).
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).

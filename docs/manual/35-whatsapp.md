@@ -41,7 +41,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
 | Your team | Alerts, to the numbers 82Brands sets |
 
-When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+News about the weather that WhatsApp says to send later is tried again every 10 minutes while it still matters, since no text of ours reaches a number outside Ghana. When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
 
 ## When an occasion opens <!-- for: sys-admin -->
 
