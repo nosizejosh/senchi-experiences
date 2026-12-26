@@ -485,3 +485,8 @@ What a company owes when a booking on credit is cancelled (#632, D287). As Josh,
 **Steps:** With the setting on, cancel a fresh booking as the guest asked, with nothing recorded. Then record a transfer of GH₵15,840 that reached the account the day before.
 
 **Expected:** Recorded. The charge's invoice is **Paid**, and GH₵7,920.00 is to pay back by bank.
+
+### J11. What Finance did by hand · 8 min · sysadmin
+**Steps:** With the setting on **Finance invoices the charge and pays transfers back by hand**, record a transfer of GH₵10,000 on a fresh booking, note this month's **Takings** and **Refunds** in Reports, and cancel it as the guest asked. On its Company card, under **Paid back to the company**, record GH₵10,001; then GH₵2,080, today, "GCB OUT 2", ticked. Under **Received from the company** record GH₵7,921, then GH₵100, today, "GCB CHG 1", ticked. Open Reports.
+
+**Expected:** The card says "On credit, settled by hand" and "Test Company Ltd has GH₵10,000.00 in by bank.", and never how much is owed. The first: "That is more than the company has in by bank (GH₵10,000.00)." The second is listed with −GH₵2,080.00. The third: "That is more than the trip had left to pay (GH₵7,920.00)."; the fourth is listed. Reports: Takings GH₵100.00 more than before the cancellation, Refunds GH₵2,080.00 more, and no Paystack fee on either. As Senchi Retreat's owner there are no forms.
