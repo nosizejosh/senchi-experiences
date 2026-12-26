@@ -29,6 +29,17 @@ Run nothing else while Lighthouse runs. A type check beside it took both cores a
 
 `LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience, and the signed pages its checks leave: `.group-page`, `.live-page`, `.booking-page`). For a booking page locally: `KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs`, then `LHCI_EXTRA="$(cat .booking-page)"` (and `AXE_EXTRA` the same). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
 
+**Measure with a phone's font.** Guest body text is the phone's own font (D54), so which line is the largest paint depends on the machine. Set to Roboto, this sandbox gave CI's 3.4 s for a booking's page; with its own font, 0.9 s (#853). Before Lighthouse:
+
+```bash
+cat > /tmp/fonts.conf <<'X'
+<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig><dir>/usr/share/fonts</dir><cachedir>/tmp/fccache</cachedir>
+<match target="pattern"><edit name="family" mode="prepend_first" binding="strong"><string>Roboto</string></edit></match></fontconfig>
+X
+export FONTCONFIG_FILE=/tmp/fonts.conf   # fc-match system-ui says Roboto
+```
+
 ## Compression
 
 - Build files are stored brotli and gzip next to the originals (`nitro.compressPublicAssets`) and served compressed to browsers that ask.
@@ -63,7 +74,7 @@ What took every page from 69–87 to 90 or more, and what keeps it there:
 | Only the theme variables guest utilities use (#259) | `app/assets/css/main.css` imports Tailwind without `theme(static)`; unit test `guest-weight.test.ts` | `theme(static)` wrote Tailwind's whole palette, about 400 variables on `:root`, into every guest page: entry CSS 51.5 KB to 37.8 KB, each page about 3.3 KB smaller with Brotli (13 %). Screenshots of 13 guest pages at phone and laptop size unchanged. Use a palette colour through its utility (`bg-amber-500`) or `var(--color-…)` in a CSS file Tailwind reads; a `var(--color-…)` written only in a script string isn't seen |
 | Stylesheets inside the page (#252) | `server/plugins/guest-styles.ts` (Nitro `render:html`, guest pages only) | The main stylesheet was a separate request before the first paint, one more round trip on a phone connection. It and any other stylesheet a guest page links to now go in a `<style data-css=…>`. Nuxt's own markers for component styles it already inlined (`<link rel="stylesheet" … disabled>`, kept so Vite's preload helper doesn't fetch the file again) also get `media="not all"`: Chrome's preload scanner ignores `disabled` and fetched every one at the highest priority. First paint came 200–350 ms sooner on every page measured, with no visual change. Staff pages keep the linked file, which the browser caches between pages. The smoke test checks guest pages have no stylesheet the browser would fetch |
 
-Reading a failure: the smoke log's **Lighthouse numbers per page** step (`scripts/lhci-summary.mjs`) prints each page's three runs (performance, FCP, LCP, TBT, CLS), its costliest scripts and main-thread work, its long tasks, and the runner's **machine benchmark**. GitHub's runners vary: the same build scored the stay page 87–90 on one run and 95–96 on another (benchmark about 3,400) on 4 December. A failure on a low benchmark still has to be fixed in the page, but it says where the margin went.
+Reading a failure: the smoke log's **Lighthouse numbers per page** step (`scripts/lhci-summary.mjs`) prints each page's three runs (performance, FCP, LCP, TBT, CLS), what its largest paint was, its costliest scripts and main-thread work, its long tasks, and the runner's **machine benchmark**. GitHub's runners vary: the same build scored the stay page 87–90 on one run and 95–96 on another (benchmark about 3,400) on 4 December. A failure on a low benchmark still has to be fixed in the page, but it says where the margin went.
 
 Leave headroom: in CI the same build scores a few points either side of a run in this sandbox, so a page that measures 90–91 here will fail some pull requests. Keep every guest page at about 93 or more locally (`RUNS=3`, median), and watch layout shift on pages that draw content after loading: the Stays door shifted 0.12 until placeholders held the first row (#243).
 
