@@ -9,6 +9,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { reminderMessage, remindersFor, type CheckTimings, type DueCheck } from '../../shared/utils/checkReminders'
 import { checksDue } from './partnerChecks'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export const CHECK_REMINDER_QUEUE = 'checks.remind'
 
@@ -108,13 +109,13 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
   const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today, t.checkWarnDays)
   const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
-  await alertTeam({ key: `check:${key}`, title: msg.subject.replace(/^Senchi: /, ''), what: '', path: h.slug, base })
+  await alertTeam({ key: `check:${key}`, title: msg.subject, what: '', path: h.slug, base })
   if (!to.length || !from) {
     await mark(ids, { notifiedVia: 'none', notifiedAt: now, notifyError: 'No address to send from or to' })
     return { told: 0, notSent: stale.length + ids.length }
   }
   const res = await resendInstance.emails.send(
-    { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
+    { from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(msg.subject), text: msg.text },
     { idempotencyKey: `check-${key}` }
   )
   if (res.error) {

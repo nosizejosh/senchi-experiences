@@ -100,7 +100,7 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
     content: {
       email: () => s.missing.length || !input
         ? { missing: s.missing }
-        : { ...receiptMessage(input), from: `${s.appName} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
+        : { ...receiptMessage(input), from: `${s.brand.name} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
       sms: () => smsMissing.length || !input
         ? { missing: smsMissing }
         : { text: gsmText(receiptSms(input)), label },
@@ -154,7 +154,7 @@ async function receiptInput(
   const transfers = b.onCreditAt ? await transfersPesewas(db, b.id) : 0
   return {
     kind,
-    appName: s.appName,
+    brand: s.brand,
     sellerName: s.sellerName,
     link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,

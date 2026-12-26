@@ -1,6 +1,6 @@
-# CLAUDE.md — Senchi Experiences
+# CLAUDE.md — Show Up And Go (repository `senchi-experiences`)
 
-Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 live by 28 Feb 2027.
+Themed booking and experiences platform; Senchi Retreat in Ghana is its first host and keeps its own name. Phase 0 live by 28 Feb 2027.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run db:migrate   # apply drizzle migrations
 1. Read `docs/decisions.md` (D1 to D213) and `docs/decisions/` (D214 onward, one file each; `ls` it) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md` (approved in D14; the Claude Doc drafts are superseded). Before touching auth, the database connection, deployment or payments, also read `docs/learnings.md`.
 2. If the code needs to differ from a decision or doc, add a dated entry in the same pull request: a new file `docs/decisions/D<n>-<short-title>.md` (D214; `docs/decisions.md` stops at D213) (decision, why, what it replaces). Never change course silently. Numbers are unique and in order; one reserved by a pull request that merges late goes in its place by number (docs guard, D87).
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
-4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop` (the docs guard fails anything else into `master`); releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges on GitHub. This session cannot merge, tag, publish releases or change repository settings (GitHub refuses them); those are Josh's clicks or GitHub Actions. Releases: open `release/X.Y.Z` → `master` with the version bump and a `docs/releases.md` section; `release.yml` tags, publishes and back-merges (D29). A pull request that changes something a person can do adds its line to `docs/unreleased.md`, in a group whose `<!-- for: … -->` names its readers, and the test-plan sections testers can run under **Retest**; the release pull request moves them into `releases.md` (D93: the app's What's new). The docs guard fails a ready pull request that changes pages, components or server routes, names a test plan and leaves `docs/unreleased.md` alone, unless its What's new line says "no person-facing change" (D142).
+4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop` (the docs guard fails anything else into `master`); releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges on GitHub, once the status **All checks passed** is green (D357, `scripts/merge-gate.mjs`). This session cannot merge, tag, publish releases or change repository settings (GitHub refuses them); those are Josh's clicks or GitHub Actions. Releases: open `release/X.Y.Z` → `master` with the version bump and a `docs/releases.md` section; `release.yml` tags, publishes and back-merges (D29). A pull request that changes something a person can do adds its line to `docs/unreleased.md`, in a group whose `<!-- for: … -->` names its readers, and the test-plan sections testers can run under **Retest**; the release pull request moves them into `releases.md` (D93: the app's What's new). The docs guard fails a ready pull request that changes pages, components or server routes, names a test plan and leaves `docs/unreleased.md` alone, unless its What's new line says "no person-facing change" (D142).
 5. CI runs these checks on pull requests: lint, build and unit tests, the docs guard, the migration guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart; one build, then five groups in parallel, D233: a new step names its group in its `if`, and runs where any file it reads is written). **GitHub minutes are limited (D68):** open each pull request as a draft (`-F draft=true`) while you are still pushing, and mark it ready only when it's done and your local checks pass (`POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`). The smoke test runs only on ready pull requests that change more than docs; a newer push cancels the older run. Push fixes in one go, not one commit at a time. When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
    **Done means proven (D86).** Mark a pull request ready only with the template's **Proof** filled in: the commands you ran with their result lines, red-first evidence, phone and laptop screenshots for UI, and the test-plan sections run on the production build with the pass count. "Tests pass" is not proof. **Red first:** when a fix adds a check, revert the fix, run the check, paste its failing line into Proof, then restore. The docs guard fails a ready pull request whose Proof is empty or the placeholder (docs-only pull requests are exempt).
    **A second pair of eyes (D89).** Before marking a feature or one-way-door pull request ready, run `.claude/skills/verify` (production build, each role, screenshots) and `.claude/skills/fresh-review` (a reviewer that sees only the diff, the issue, this file and the decisions); fix or answer its findings and report them in Proof's "Fresh review" line (the docs guard checks it). Skip both for chores and docs-only pull requests. Hard bugs: `.claude/skills/diagnosing-bugs`.
@@ -56,6 +56,8 @@ If you need to know which env vars exist, read `.env.example`.
 **Amounts come from the server, never the request.** Guest unit prices come only from `guestPricePesewas()` (D35). Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
 
 **The content security policy forbids eval and other sites' scripts** (D109; `csp-check.mjs` in the smoke test). Import `z` from the shared util, never `zod`.
+
+**The platform's name comes from `siteBrand()` (server) or `useSiteBrand()` (pages), never written in code** (D355, `site-brand.test.ts`): `name` where there is room, `short` in texts and tight places; never test which brand it is.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
@@ -144,7 +146,7 @@ server/services/payouts/         types, index (routing, master switch), adapters
 **Currency:** `GHS`. **Channels:** `['mobile_money', 'card']`.
 
 Webhook dual-signature: `Paystack-Signature` (new, 300 s window) → `X-Paystack-Signature` (legacy fallback).
-Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
+Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refund notice may have no id, D341), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
 
 ## Runtime config keys
 
@@ -155,6 +157,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
 | `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |
+| `NUXT_PUBLIC_BRAND_NAME` (required), `NUXT_PUBLIC_BRAND_SHORT`, `_URL`, `_CAMPAIGN_URL`, `_TAGLINE` | The platform's brand (D355); receipts wait for the name. `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME` are retired |
 | `NUXT_MESSAGES_LIVE`, `NUXT_MESSAGES_ALLOWLIST` | Email to anyone only when live; otherwise super-admins and the allowlist, the rest held in the outbox (D88) |
 | `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |

@@ -24,6 +24,16 @@ describe('what Paystack said to a refund (#752, D318)', () => {
     for (const s of [408, 500, 502, 503, 504, 520]) expect(await said(answered(s)), String(s)).toBe('unclear')
   })
 
+  it('goes with our own reference, and one Paystack has already is there, not refused (#777)', async () => {
+    vi.mocked($fetch).mockResolvedValue({ status: true, data: { id: 1, transaction: 1, amount: 100, currency: 'GHS', status: 'pending' } })
+    await createRefund(1, SECRET, 100, 'ours-0001')
+    expect(vi.mocked($fetch).mock.calls[0]![1]!.body).toEqual({ transaction: 1, amount: 100, reference: 'ours-0001' })
+    vi.mocked($fetch).mockRejectedValue(answered(409))
+    await expect(createRefund(1, SECRET, 100, 'ours-0001')).rejects.toBeInstanceOf(RefundUnclear)
+    // Without one of ours, a 409 is Paystack's no as before
+    expect(await said(answered(409))).toBe('no')
+  })
+
   it('an answer that can\'t be read is no clear answer; status false is a no', async () => {
     for (const body of ['<html>', '', null, {}, { status: true, message: 'queued' }, { status: true, data: {} }]) {
       vi.mocked($fetch).mockResolvedValue(body)
@@ -53,8 +63,6 @@ describe('what Paystack said to a refund (#752, D318)', () => {
 
 describe('every path that sends a refund knows about no clear answer (#752)', () => {
   const root = join(__dirname, '../../..')
-  // The in-stay order's own handling (#66) goes by "not a 4xx", which RefundUnclear is; gift card payments never reach Paystack
-  const OWN_WAY = ['layers/booking/server/utils/inStayHost.ts']
   const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
     if (n === 'node_modules' || n.startsWith('.')) return []
     const p = join(dir, n)
@@ -66,7 +74,7 @@ describe('every path that sends a refund knows about no clear answer (#752)', ()
       .map(p => ({ name: relative(root, p).replace(/\\/g, '/'), text: readFileSync(p, 'utf8') }))
       .filter(f => /\b(await|return) (sendRefund|refundPayment|createRefund)\(/.test(f.text))
     expect(asking.length).toBeGreaterThan(7)
-    expect(asking.filter(f => !/instanceof RefundUnclear/.test(f.text)).map(f => f.name)).toEqual(OWN_WAY)
+    expect(asking.filter(f => !/instanceof RefundUnclear/.test(f.text)).map(f => f.name)).toEqual([])
   })
 })
 
@@ -80,6 +88,12 @@ describe('the message about it', () => {
       expect(m.text).toContain('Look for the refund in Paystack')
       expect(m.text).not.toContain('card 3')
     }
+  })
+
+  it('news that could be about either of two says to look, never to send (#777)', () => {
+    const m = say('notice_mismatch', 'refund_unmatched:1:processed')
+    expect(m.subject).toContain('could be about more than one')
+    expect(m.text).toContain('Don\'t send it again from the site')
   })
 
   it('a refund Paystack refused still says to refund it', () => {

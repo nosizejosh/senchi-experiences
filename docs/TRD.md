@@ -232,7 +232,8 @@ NUXT_NITRO_PRESET=node-server
 PORT=3000
 
 NUXT_APP_URL=https://<railway-domain>
-NUXT_APP_NAME=Senchi Experiences
+NUXT_PUBLIC_BRAND_NAME=Show Up And Go
+NUXT_PUBLIC_BRAND_SHORT=ShowUpGo
 NUXT_APP_REPO=nosizejosh/senchi-experiences
 # your own email until the brand domain exists (we don't own senchi.com)
 NUXT_APP_NOTIFY_EMAIL=<your-email>

@@ -70,7 +70,7 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
   const msg = s.base
     ? splitReminderMessage({
         round,
-        appName: s.appName || 'Senchi Experiences',
+        brand: s.brand,
         firstName: p.isOrganiser ? ctx.organiserName : p.name,
         organiserName: from ?? ctx.organiserName,
         code: ctx.b.code,
@@ -92,7 +92,7 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
     payer: { isOrganiser: p.isOrganiser, email: p.email, phone: p.phone },
     ledger: reminderLedger(ctx.b.organizationId, ctx.b.id, p.id, round),
     content: {
-      email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
+      email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
       sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` },
       whatsapp: () => msg ? template('split_reminder', [msg.whatsapp.trip, msg.whatsapp.amount, msg.whatsapp.by, msg.whatsapp.note], { link: ctx.groupCode }) : null
     }

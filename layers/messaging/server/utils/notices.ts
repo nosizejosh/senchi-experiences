@@ -83,7 +83,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
   if (b.forgottenAt || !(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
   const [t] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const m = guestNotice({ kind, appName: s.appName || 'Senchi Experiences', code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...await more() })
+  const m = guestNotice({ kind, brand: s.brand, code: b.code, link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, occasion: t?.name ?? 'Your day', date: b.onDate, guests: b.guests, today: now.toISOString().slice(0, 10), ...await more() })
   const target: LogTarget = { bookingId: b.id, code: b.code, audience: 'guest', kind, subject }
   const onlyWhatsApp = kind === 'review_request'
   if (onlyWhatsApp) {
@@ -102,7 +102,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
       content: {
         whatsapp: () => m.template,
         sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(m.sms), label: `${kind} for ${b.code}` },
-        email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `${kind}-${subject}` }
+        email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `${kind}-${subject}` }
       }
     })
     return summary
@@ -120,7 +120,7 @@ async function tellPartner(r: PartnerRow, kind: PartnerNoticeKind, subject: stri
   const s = receiptSettings()
   const stop: PartnerStopWords = { lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: r.surprise, slug: r.slug }
   const support = `+${String(useRuntimeConfig().public.supportWhatsapp || '').replace(/\D/g, '')}`
-  const m = partnerNotice(kind, stop, { appName: s.appName || 'Senchi Experiences', support, base: s.base })
+  const m = partnerNotice(kind, stop, { brand: s.brand, support, base: s.base })
   const target: LogTarget = { bookingId: r.booking_id, code: r.code, audience: 'partner', kind, subject, lineId: r.id }
   const got = await sendToPhone(target, r.phone, m.template, m.sms)
   return `${kind} for ${r.code}: ${got.channel} ${got.outcome}`

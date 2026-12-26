@@ -70,7 +70,7 @@ async function settle(c) {
   eventKeys.push(`charge.success:${id}`)
   return handled(db, `charge.success:${id}`)
 }
-/** What a guest sees of the three on a night: the planner's quote, the Stays door, suggestions and the public API */
+/** What a guest sees of the three on a night: the planner's quote, the public API, the calendar in When and who, the Stays door and suggestions */
 async function shown(date, nights = 1) {
   const out = {}
   for (const slug of [SUITE, GARDEN, DECK]) {
@@ -80,14 +80,20 @@ async function shown(date, nights = 1) {
   }
   const door = await guest('GET', `/api/stays?date=${date}&nights=${nights}&guests=2`, undefined, from())
   const s = await guest('GET', `/api/stays/suggest?date=${date}&nights=${nights}&guests=2&occasion=${THEME}`, undefined, from())
+  // The calendar in When and who (#827): the night itself, and the range
+  for (const slug of [SUITE, GARDEN, DECK]) {
+    const c = await guest('GET', `/api/stays/nights?stay=${slug}&guests=2&from=${date}&to=${date}&ranges=${date}:${nights}`, undefined, from())
+    const word = x => !x ? 'none' : x.free ? 'open' : x.why === 'taken' ? 'full' : x.why
+    out[slug].push(`${word(c.json?.nights?.[0])}/${word(c.json?.ranges?.[0])}`)
+  }
   for (const slug of [SUITE, GARDEN, DECK]) {
     out[slug].push(door.json?.stays.find(x => x.slug === slug)?.availability)
     out[slug].push(!!s.json?.options.some(o => o.key === slug))
   }
   return [SUITE, GARDEN, DECK].map(slug => out[slug].map(x => x === true ? 'suggested' : x === false ? '-' : x).join(' '))
 }
-const OPEN = 'open open open suggested'
-const FULL = 'full full full -'
+const OPEN = 'open open open/open open suggested'
+const FULL = 'full full full/full full -'
 
 try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
@@ -188,7 +194,7 @@ try {
   const D = inDays(90)
   r = await admin('POST', `/api/host/senchi/products/${garden}/exceptions`, { onDate: D, closed: true, capacity: null, note: null })
   check(r.status === 200 || r.status === 201, `the garden studio closed for a night (${r.status} ${r.text.slice(0, 80)})`)
-  same(await shown(D), [OPEN, 'closed closed closed -', OPEN], 'the suite and the deck studio stay on sale')
+  same(await shown(D), [OPEN, 'closed closed closed/closed closed -', OPEN], 'the suite and the deck studio stay on sale')
 
   console.log('== paid after the hold ran out')
   const E = inDays(92)
