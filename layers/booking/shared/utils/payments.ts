@@ -80,6 +80,17 @@ export function tripMoney<P extends { id: string, stayOrderId?: string | null },
   const orders = new Set(payments.filter(p => p.stayOrderId).map(p => p.id))
   return { payments: payments.filter(p => !orders.has(p.id)), refunds: refunds.filter(r => !orders.has(r.paymentId)) }
 }
+/**
+ * What counts toward a booking's whole total: the trip's own money, and the
+ * in-stay orders on it, each paid by itself (#793, D366). An order that came
+ * off counts for nothing from that moment, its refund sent or not, so its
+ * money never hides, or pays, what the trip still owes.
+ */
+export function towardTotal(b: { inStayPesewas?: number | null }, payments: Parameters<typeof bookingMoney>[0], refunds: RefundRow[]) {
+  const trip = tripMoney(payments, refunds)
+  const m = bookingMoney(trip.payments, trip.refunds)
+  return { paidPesewas: m.paidPesewas + (b.inStayPesewas ?? 0), netPesewas: m.netPesewas + (b.inStayPesewas ?? 0) }
+}
 /** A booking's total without its in-stay orders */
 export const tripTotal = (b: { totalPesewas: number | null, inStayPesewas?: number | null }) => b.totalPesewas == null ? null : b.totalPesewas - (b.inStayPesewas ?? 0)
 

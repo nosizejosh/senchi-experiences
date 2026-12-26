@@ -1,6 +1,6 @@
 {
   "id": "63217a3b-4c83-4d8f-a567-3351143c209a",
-  "prevId": "6811a59e-4206-4766-85c7-7a8434860819",
+  "prevId": "91fb443e-492c-460b-9465-85eeec93b20b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -16311,6 +16311,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "stay_moved_at": {
+          "name": "stay_moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -16461,6 +16467,10 @@
         "stay_order_item_guest_cancel_check": {
           "name": "stay_order_item_guest_cancel_check",
           "value": "\"stay_order_item\".\"guest_cancelled_at\" is null or \"stay_order_item\".\"status\" = 'cant'"
+        },
+        "stay_order_item_stay_moved_check": {
+          "name": "stay_order_item_stay_moved_check",
+          "value": "\"stay_order_item\".\"stay_moved_at\" is null or (\"stay_order_item\".\"status\" = 'cant' and \"stay_order_item\".\"guest_cancelled_at\" is null)"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",

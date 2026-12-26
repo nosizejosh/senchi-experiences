@@ -16,7 +16,8 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, holdNeeds, type HoldNeed } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
+import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -32,7 +33,9 @@ export const moveBody = z.object({
   /** Why the day changes, kept in the history (3 to 200 characters) */
   reason: z.string().trim().min(3).max(200),
   /** Staff have agreed the new day with every partner on the booking (needed when a booked day has partner stops) */
-  partnersAgreed: z.boolean().optional()
+  partnersAgreed: z.boolean().optional(),
+  /** The in-stay orders the box said will be cancelled and refunded (#793, D366), by id: any others, and nothing moves */
+  ordersOff: z.array(z.string().uuid()).max(200).optional()
 })
 export type MoveBody = z.infer<typeof moveBody>
 
@@ -61,13 +64,13 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (input.date > latestBookable(ahead)) throw new BookingError(400, `Bookings open up to ${aheadWords(ahead.horizonDays)} ahead.`)
   if (input.date < earliestBookable(ahead)) throw new BookingError(400, `Bookings start from ${earliestWords(ahead)}.`) // #858, D350
 
-  const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled').sort(inOrder)
-  const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []
+  const all = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled').sort(inOrder)
+  // The trip's own stops; what the guest ordered in the flat moves by its own rules (D310)
+  const lines = all.filter(l => !l.stayOrderId)
+  const paidOut = all.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, all.map(l => l.id))).limit(1) : []
   // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
-  const atCheckout = lines.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, lines.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
+  const atCheckout = all.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, all.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
   if (paidOut.length || atCheckout.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
-  // Orders from the flat (#66, D310) are for the days they were ordered for
-  if (lines.some(l => l.stayOrderId)) throw new BookingError(409, 'This guest has ordered in the flat, so the stay\'s day can\'t change.')
   // A weather change waiting for answers or payment (#590, D261) holds places for the old days: it ends first
   const changing = await db.select({ id: weatherChange.id }).from(weatherChange).where(and(eq(weatherChange.bookingId, b.id), inArray(weatherChange.status, ['asked', 'held']))).limit(1)
   if (changing.length) throw new BookingError(409, 'A weather change is waiting on this booking. Record the partners\' answers, or let it run out, before changing the date.')
@@ -99,11 +102,13 @@ export async function planMove(organizationId: string, code: string, input: { da
     db.select().from(payment).where(eq(payment.bookingId, b.id)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   ])
-  const money = bookingMoney(payments, refunds)
-  const netPaid = Math.max(0, money.netPesewas - money.refundPendingPesewas)
+  // The trip's own money: orders were paid by themselves, at the price they keep (#793, D310)
+  const netPaid = tripPaid(payments, refunds)
+  const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
+  const inStay = b.inStayPesewas - orders.off.reduce((n, i) => n + i.amountPesewas, 0)
   const result = moveMoney({
     status: b.status as BookingStatus,
-    totalPesewas: b.totalPesewas,
+    totalPesewas: tripTotal(b),
     discountPesewas: b.discountPesewas ?? 0,
     newEnginePesewas: plan ? lines.reduce<number | null>((n, l) => { const p = planned.get(l.id)?.amountPesewas; return n == null || p == null ? null : n + p }, 0) : null,
     keepPrice,
@@ -114,25 +119,33 @@ export async function planMove(organizationId: string, code: string, input: { da
     quoteValidUntil: b.quoteValidUntil
   })
   if (!result.ok) throw new BookingError(409, result.reason)
-  const partners = lines.some(l => l.supplierOrganizationId && l.supplierOrganizationId !== b.organizationId)
+  const withPartner = (id: string | null) => !!id && id !== b.organizationId
+  const partners = lines.some(l => withPartner(l.supplierOrganizationId)) || [...orders.going.map(g => g.item), ...orders.off].some(i => withPartner(i.supplierOrganizationId))
   return {
     booking: b,
     lines,
     plan,
     planned,
+    orders,
+    inStay,
+    tripPaidPesewas: netPaid,
     keepPrice,
     preview: {
       from: b.onDate,
       to: input.date,
       totalBeforePesewas: b.totalPesewas,
       ...result,
-      paidPesewas: netPaid,
+      totalPesewas: result.totalPesewas == null ? null : result.totalPesewas + inStay,
+      changePesewas: result.totalPesewas == null ? 0 : result.totalPesewas + inStay - (b.totalPesewas ?? 0),
+      paidPesewas: netPaid + inStay,
       leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - netPaid),
       /** Prices stay: staff priced this booking (a quote), or chose to keep them */
       priceKept: keepPrice,
       /** Staff must confirm the partners agreed the new day */
       needsPartners: booked && partners,
       stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) })),
+      /** What the guest ordered in the flat (#793, D366): what moves with the stay, and what is cancelled and refunded */
+      orders: ordersPreview(orders),
       /** Stops that now need another number of cars, groups or rooms (#809, D348): booked and priced with the new day's, or left as sold when the price is kept */
       counts: countChanges(lines, planned).map(({ label, from, to }) => ({ label, from, to })),
       /** Partners paid more or less on the new day (#835, D364), for staff to agree with them */
@@ -157,9 +170,11 @@ export async function planMove(organizationId: string, code: string, input: { da
  * stays; nothing is charged or refunded here. Audited as
  * `booking.date_changed` with the reason.
  */
-export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string }) {
-  const { booking: b0, lines: lines0, plan, planned, preview } = await planMove(organizationId, code, input)
+export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string, /** Owner or admin with two-step sign-in: refunds go at once (D312) */ mayRefund: boolean }, now = new Date()) {
+  const { booking: b0, lines: lines0, plan, planned, orders, inStay, tripPaidPesewas, preview } = await planMove(organizationId, code, input)
   if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
+  // Money goes back only for what the box said would
+  if ([...input.ordersOff ?? []].sort().join() !== orders.off.map(i => i.id).sort().join()) throw new BookingError(409, 'What happens to the guest\'s orders changed since you looked. Look at the box again, then move it.', { orders: true })
   const delta = daysBetween(b0.onDate, input.date)
   const db = getAdminDB()
   await db.transaction(async (tx) => {
@@ -174,13 +189,13 @@ export async function moveBooking(organizationId: string, code: string, input: M
       tx.select().from(payment).where(eq(payment.bookingId, b!.id)),
       tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     ])
-    const m = bookingMoney(pays, refs)
-    if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
-    const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
+    if (tripPaid(pays, refs) !== tripPaidPesewas || b!.inStayPesewas !== b0.inStayPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
+    const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled' && !l.stayOrderId)
     // Its stops too: a weather change that cost nothing leaves the total as it was
     const stopsNow = (list: LineRow[]) => list.map(l => `${l.id} ${l.day} ${l.units}`).sort().join()
     if (stopsNow(lines) !== stopsNow(lines0)) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
-    if (plan) await movePlaces(tx, b!.id, lines, plan, planned, delta, { priceKept: preview.priceKept, staffPriced: staffPriced(b!) })
+    await lockOrders(tx, b!.id, orders)
+    if (plan) await movePlaces(tx, b!.id, lines, plan, planned, orders, delta, { priceKept: preview.priceKept, staffPriced: staffPriced(b!) })
     for (const l of lines) {
       const p = preview.priceKept ? undefined : planned.get(l.id)
       await tx.update(bookingLine).set({
@@ -190,10 +205,12 @@ export async function moveBooking(organizationId: string, code: string, input: M
         ...(p ? { units: p.units, unitLabel: p.unitLabel || null, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null, ...p.pay } : {})
       }).where(eq(bookingLine.id, l.id))
     }
+    await saveOrders(tx, orders, now)
     await tx.update(booking).set({
       onDate: input.date,
       status: preview.status,
       totalPesewas: preview.totalPesewas,
+      inStayPesewas: inStay,
       depositPesewas: preview.depositPesewas,
       balancePesewas: preview.balancePesewas,
       balanceDueDate: preview.balanceDueDate,
@@ -210,9 +227,10 @@ export async function moveBooking(organizationId: string, code: string, input: M
     action: 'booking.date_changed',
     targetType: 'booking',
     targetId: code,
-    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
   })
-  return { ...preview, result: 'moved' as const }
+  const refunds = await settleOrders(orders, { organizationId, code, ...by }, now)
+  return { ...preview, result: 'moved' as const, /** What came off the guest's orders: none, sent, owed (an owner or admin sends it from Today) or unclear (82Brands checks) */ refunds }
 }
 
 /**
@@ -231,7 +249,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
  * it has one; but a departure on a booking staff priced holds none, as when it
  * was paid: the host arranged it (#836, D365).
  */
-async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: PlannedDay, planned: Map<string, PlannedLine>, delta: number, how: { priceKept: boolean, staffPriced: boolean }) {
+async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: PlannedDay, planned: Map<string, PlannedLine>, orders: OrdersMove, delta: number, how: { priceKept: boolean, staffPriced: boolean }) {
   const old = (await tx.execute(sql`
     select h.id, h.booking_line_id, h.slot_id, h.quantity, s.product_id, s.on_date::text as on_date, s.start_time, h.organization_id
     from hold h join slot s on s.id = h.slot_id
@@ -276,6 +294,13 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
       if (made.length) await tx.insert(slot).values(made.map(m => ({ organizationId: orgId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
     }
   }
+  // What the guest ordered in the flat goes too (#793): after the stops, on the same locks. `planOrders()` read its menu and made its slots
+  const goes = orders.going.filter(g => g.scheduled)
+  for (const [n, g] of goes.entries()) {
+    productIds.set(g.item.productSlug, g.item.productId)
+    runs.add(runKey(g.item.productId, g.to, g.item.startTime))
+    wanted.push({ line: lines.length + n, product: g.item.productSlug, dates: [g.to], startTime: g.item.startTime, quantity: g.item.units, night: false })
+  }
   const dates = [...new Set(wanted.flatMap(n => n.dates))].sort()
   const pids = [...new Set(productIds.values())]
   const fresh = wanted.length ? await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates))) : []
@@ -292,12 +317,12 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     if (!n.startTime || !now.length || now.includes(n.startTime)) return [n.startTime === '' && now.length && !now.includes('') ? { ...n, startTime: null } : n]
     // Any time that day now, so the time it was booked for still stands
     if (now.includes('')) return [{ ...n, startTime: '' }]
-    throw new BookingError(409, `${lines[n.line]!.label} doesn't run at ${n.startTime} on the new day. Pick another day, or cancel and book again at another time.`)
+    throw new BookingError(409, `${lines[n.line]?.label ?? goes[n.line - lines.length]!.item.label} doesn't run at ${n.startTime} on the new day. Pick another day, or cancel and book again at another time.`)
   })
   const fit = allocate(needs, productIds, running, await readStaySpace(tx, needs.length ? pids : [], dates[0] ?? '', dates.at(-1) ?? '', { bookingId }))
   if (!fit.ok) {
     const counts = how.priceKept ? [] : countChanges(lines, planned)
-    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.find(c => c.line === l.id)))
+    const labels = [...lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.find(c => c.line === l.id))), ...goes.filter(g => fit.full.includes(g.item.productSlug)).map(g => g.item.label)]
     throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: [...new Set(fit.full)] })
   }
   for (const h of old) {
@@ -305,8 +330,9 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     await tx.update(hold).set({ status: 'released' }).where(eq(hold.id, h.id))
   }
   for (const h of fit.holds) {
-    const line = lines[h.line]!
-    await tx.insert(hold).values({ organizationId: line.organizationId, bookingId, bookingLineId: line.id, slotId: h.slotId, quantity: h.quantity, expiresAt: new Date(), status: 'converted' })
+    const line = lines[h.line]
+    const g = goes[h.line - lines.length]
+    await tx.insert(hold).values({ organizationId: lines[0]!.organizationId, bookingId, bookingLineId: line?.id ?? g!.item.bookingLineId!, stayOrderItemId: g?.item.id ?? null, slotId: h.slotId, quantity: h.quantity, expiresAt: new Date(), status: 'converted' })
     await tx.execute(sql`update slot set booked = booked + ${h.quantity}, updated_at = now() where id = ${h.slotId}::uuid`)
   }
   for (const [i, line] of lines.entries()) {
@@ -314,6 +340,25 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     // A pick-up keeps its landing time (#540); a stay arrives at its first night's check-in time
     if (first && !line.arrival && (first.startTime || line.priceBasis === 'night')) await tx.update(bookingLine).set({ startTime: first.startTime }).where(eq(bookingLine.id, line.id))
   }
+}
+
+/** Where the trip's own departures go on the new day, and how many places each takes there, as `movePlaces()` gives them */
+async function stopPlaces(b: typeof booking.$inferSelect, lines: LineRow[], plan: PlannedDay, priceKept: boolean): Promise<StopPlaces> {
+  const held = new Map((await getAdminDB().select({ line: hold.bookingLineId, n: hold.quantity }).from(hold).where(and(eq(hold.bookingId, b.id), eq(hold.status, 'converted')))).map(h => [h.line, h.n]))
+  const count = placesPlanned(plan)
+  return lines.flatMap((l) => {
+    const now = count.get(l.productSlug)
+    const sold = held.get(l.id)
+    if (!l.productId || l.priceBasis === 'night' || now == null || (sold == null && staffPriced(b))) return []
+    return [{ productId: l.productId, date: addDaysIso(plan.quote.date, l.day), time: l.startTime, quantity: priceKept ? sold ?? l.units ?? 1 : now }]
+  })
+}
+
+/** What has been paid for the trip itself, less refunds sent or on their way (D310) */
+function tripPaid(payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>): number {
+  const trip = tripMoney(payments, refunds)
+  const m = bookingMoney(trip.payments, trip.refunds)
+  return Math.max(0, m.netPesewas - m.refundPendingPesewas)
 }
 
 type LineRow = typeof bookingLine.$inferSelect

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Change a booking's date (#377, D145): pick the new day, see what the
+ * Change a booking's date (#377, D145, D366): pick the new day, see what the
  * server works out (the new total, what's paid and left, the balance date,
  * each stop's new date), say why, and move it. Places, prices and the
- * balance date all come from the server; nothing is charged or refunded.
+ * balance date all come from the server. Nothing is charged; what the guest
+ * ordered in the flat moves too, or is refunded as the box says (#793).
  */
 import { staffCedis, fetchProblem } from '../../shared/utils/staff'
 
@@ -12,7 +13,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
 const toast = useToast()
 
-interface Preview { from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[] }
+interface Preview { from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
 
 const today = new Date().toISOString().slice(0, 10)
 const to = ref('')
@@ -34,7 +35,8 @@ watch(open, (v) => {
   problem.value = null
 })
 
-watch([to, keepPrice], async () => {
+watch([to, keepPrice], look)
+async function look() {
   preview.value = null
   problem.value = null
   if (!/^\d{4}-\d{2}-\d{2}$/.test(to.value)) return
@@ -48,21 +50,28 @@ watch([to, keepPrice], async () => {
   finally {
     loading.value = false
   }
-})
+}
 
+const off = computed(() => preview.value?.orders?.off ?? [])
+const goingBack = computed(() => off.value.reduce((n, i) => n + i.amountPesewas, 0))
 const ready = computed(() => !!preview.value && reason.value.trim().length >= 3 && (!preview.value.needsPartners || partnersAgreed.value))
+
+/** What became of the money for orders that couldn't move (D312) */
+const REFUNDS = { none: '', sent: 'The refund for the cancelled orders is on its way. ', owed: 'The cancelled orders are still to refund: an owner or admin with two-step sign-in sends it from Today. ', unclear: 'Paystack gave no clear answer to a refund. 82Brands is checking; don\'t send it again. ' }
 
 async function save() {
   if (!ready.value) return
   saving.value = true
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined } })
-    toast.add({ title: `Moved to ${to.value}`, description: 'Tell the guest: WhatsApp them or send their link. Their page already shows the new day.', color: 'success' })
+    const r = await $fetch<{ refunds: 'none' | 'sent' | 'owed' | 'unclear' }>(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined, ordersOff: off.value.length ? off.value.map(i => i.id) : undefined } })
+    toast.add({ title: `Moved to ${to.value}`, description: `${REFUNDS[r.refunds]}Tell the guest: WhatsApp them or send their link. Their page already shows the new day.`, color: r.refunds === 'owed' || r.refunds === 'unclear' ? 'warning' : 'success' })
     open.value = false
     emit('done')
   }
   catch (e) {
     toast.add({ title: 'Not moved', description: fetchProblem(e).message, color: 'error' })
+    // The guest's orders changed meanwhile: the box says what would happen now
+    if ((e as { data?: { data?: { orders?: boolean } } }).data?.data?.orders) await look()
   }
   finally {
     saving.value = false
@@ -104,6 +113,18 @@ async function save() {
             <b>{{ c.label }} now takes {{ c.to }}, not {{ c.from }}.</b>
             {{ preview.priceKept ? `The price stays, so ${c.from} stays booked: check that's enough, or cancel and book again.` : 'The new number is booked and in the total. Agree it with whoever runs it.' }}
           </p>
+          <div v-if="preview.orders?.going.length" class="text-sm">
+            <b>Ordered in the flat, moves with the stay:</b>
+            <ul class="text-xs text-muted">
+              <li v-for="(o, i) in preview.orders.going" :key="`going:${i}`">{{ o.label }}{{ o.time ? `, ${o.time}` : '' }}: {{ o.from }} → {{ o.to }}</li>
+            </ul>
+          </div>
+          <div v-if="off.length" class="text-sm">
+            <b>Not offered on the new days, so cancelled and refunded, {{ staffCedis(goingBack) }}:</b>
+            <ul class="text-xs text-muted">
+              <li v-for="o in off" :key="o.id">{{ o.label }}, {{ o.date }}{{ o.time ? ` ${o.time}` : '' }}: {{ staffCedis(o.amountPesewas) }}</li>
+            </ul>
+          </div>
           <p v-for="(p, i) in preview.partnerPay" :key="`pay:${i}`" class="text-sm"><b>{{ p.label }}: the partner is paid {{ staffCedis(p.toPesewas) }}, not {{ staffCedis(p.fromPesewas) }}.</b></p>
           <p v-if="preview.flights?.length" class="text-sm">
             <b>Check the flights for the new day.</b> The booking keeps {{ preview.flights.length === 1 ? 'this one' : 'these' }} as {{ preview.flights.length === 1 ? 'it is' : 'they are' }}: {{ preview.flights.join('; ') }}. If one changes, cancel and book again, or tell the driver.

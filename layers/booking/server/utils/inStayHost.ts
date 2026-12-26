@@ -64,7 +64,8 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
     : []
   const lineIds = lines.map(l => l.id)
   const inOut = lineIds.length ? await db.select({ line: stayTap.lineId, kind: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.lineId, lineIds), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)) : []
-  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind)?.at.toISOString() ?? null
+  // Since the stay's first day as it is now: one tapped before staff moved the stay is about the old days (#954)
+  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind && isoDay(t.at) >= lines.find(l => l.id === line)!.onDate)?.at.toISOString() ?? null
   const stays: HostStay[] = []
   const stops: HostStop[] = []
   for (const t of trips) {
@@ -80,7 +81,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   }
   return {
     user: user.id, at: now.toISOString(), today, keepDays: rules.phoneDays, unseenMinutes: rules.unseenMinutes, canRefund,
-    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i.label, r.i.priceBasis, r.i.people), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt })),
+    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i.label, r.i.priceBasis, r.i.people), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt, stayMoved: !!r.i.stayMovedAt })),
     stays, stops
   }
 }
@@ -120,7 +121,7 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
       const [l] = await tx.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, status: bookingLine.status, onDate: bookingLine.onDate, trip: booking.status }).from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId))
         .innerJoin(stayUnit, and(eq(stayUnit.productId, bookingLine.productId), eq(stayUnit.organizationId, organizationId))).where(and(eq(bookingLine.id, t.line!), eq(bookingLine.organizationId, organizationId))).limit(1)
       if (!l) return { id: t.id, result: 'gone' }
-      const on = l.status === 'accepted' && (GOING as readonly string[]).includes(l.trip) && l.onDate <= isoDay(now)
+      const on = l.status === 'accepted' && (GOING as readonly string[]).includes(l.trip) && l.onDate <= isoDay(now) && Date.parse(t.at) >= Date.parse(l.onDate) // tapped with no signal before staff moved the stay (#954)
       await tx.insert(stayTap).values({ id: t.id, organizationId, bookingId: l.bookingId, lineId: l.id, kind: t.kind, tappedAt: clampTap(t.at, new Date(`${l.onDate}T00:00:00Z`), now), result: on ? 'applied' : 'too_late', byUserId: userId })
       return { id: t.id, result: on ? 'ok' : 'too_late' }
     }))
@@ -233,7 +234,7 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
     const [o] = await tx.select({ paid: stayOrder.appliedPaymentId, onCredit: stayOrder.onCredit, code: booking.code, status: booking.status }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
     if (o!.onCredit) throw new BookingError(409, 'This was on the company\'s bill, so there is nothing to send back.')
     if (!(OWES as readonly string[]).includes(o!.status)) throw new BookingError(409, 'This booking was cancelled, which already decided what goes back, this included.')
-    const reason = i.guestCancelledAt ? 'cancelled' as const : 'partner_declined' as const
+    const reason = i.guestCancelledAt || i.stayMovedAt ? 'cancelled' as const : 'partner_declined' as const
     const prepared = await prepareRefund(tx, o!.paid!, { amountPesewas: i.amountPesewas, reason, userId: by.userId })
     await tx.update(stayOrderItem).set({ refundId: prepared.refundId }).where(eq(stayOrderItem.id, i.id))
     return { prepared, reason, code: o!.code }
@@ -381,7 +382,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
     const due = `${r.i.onDate}T${r.i.startTime || '23:59'}:00.000Z`
     const late = owed || (r.i.status === 'new' && (r.i.movedAt ?? r.paidAt!).getTime() + unseenMinutes * 60_000 <= now.getTime()) || Date.parse(due) < now.getTime()
     const day = r.i.onDate === today ? 'today' : r.i.onDate === addDaysIso(today, 1) ? 'tomorrow' : r.i.onDate
-    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i.label, r.i.priceBasis, r.i.people)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
+    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i.label, r.i.priceBasis, r.i.people)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : r.i.stayMovedAt ? 'came off when the stay moved' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
   })
 }
 

@@ -357,7 +357,8 @@ try {
   back = await refundsOf(first.reference); check(back.length === 1 && back[0].amount_pesewas === 30000, `exactly the breakfasts' GH₵300 (got ${JSON.stringify(back)})`)
   r = await staff.owner('POST', `${HD}/items/${cakeId}/cant`, { reason: 'stock', confirm: true }); check(r.json?.refund === 'sent', `an owner with two-step sign-in: no, and sent at once (got ${r.status} ${r.text.slice(0, 100)})`)
   b = await bk(stay.code); check(b.total_pesewas === start.total_pesewas + 15000, `one breakfast left on the booking (got ${JSON.stringify(b)})`)
-  r = await staff.owner('POST', `/api/host/senchi/bookings/${stay.code}/move`, { date: plus(9), reason: 'In-stay check', keepPrice: true }); check(r.status === 409, `a stay with orders can't change its day (got ${r.status})`)
+  // The move itself is move-check.mjs's; here, that what was refused above is no part of it (#793, D366)
+  r = await staff.owner('GET', `/api/host/senchi/bookings/${stay.code}/move?date=${plus(9)}&keepPrice=true`); check(r.status === 200 && r.json.orders.going.length + r.json.orders.off.length === 1, `changing its day would move the one order still to do, and says so (got ${r.status} ${JSON.stringify(r.json?.orders ?? r.json?.message)})`)
 
   if (!keep) {
     // No notice and two sittings, tomorrow, so it works at any hour the check runs
