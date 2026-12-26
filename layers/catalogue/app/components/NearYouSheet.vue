@@ -14,6 +14,7 @@ import type { Foreign } from '../../shared/utils/fx'
 import type { NearFrom } from '../../shared/utils/nearYou'
 import type { RoadRules } from '../../shared/utils/plannerDefaults'
 import { fromTown, nameSpot, searchTowns, townsAround } from '../lib/ghanaTowns'
+import { MAP_TILES } from '../lib/nearMap'
 import { roadPath, roadStops, roadX } from '../lib/nearRoad'
 
 const props = defineProps<{ from: NearFrom | null, items: Array<{ name: string, place?: { lat: number, lng: number } | null }>, road: RoadRules }>()
@@ -44,11 +45,16 @@ onMounted(() => {
 })
 
 const NEARBY = 4
-const nearby = computed(() => props.from ? townsAround(props.from, NEARBY).map(fromTown) : START_PLACES.map((p): NearFrom => ({ slug: p.slug, name: p.name, lat: p.lat, lng: p.lng })))
+const airport = startPlace(AIRPORT_SLUG)!
+const toPlace = (p: { slug: string, name: string, lat: number, lng: number }): NearFrom => ({ slug: p.slug, name: p.name, lat: p.lat, lng: p.lng })
+/* Someone in Accra may have just landed: Kotoka is never a guess (it puts a pick-up on the plan), so it is offered */
+const nearby = computed(() => props.from ? [...townsAround(props.from, NEARBY).map(fromTown), ...(props.from.slug !== AIRPORT_SLUG && inAccra(props.from, props.road.accraKm) ? [toPlace(airport)] : [])] : START_PLACES.map(toPlace))
 const typed = ref('')
 const found = computed(() => searchTowns(typed.value, 6, props.from))
 
-/* A guess from the phone stays open, so the guest sees where I put them */
+const head = ref<HTMLElement | null>(null)
+const abroadOpen = ref(false)
+/* A guess from the phone stays open, so the guest sees where I put them; asking again asks the phone afresh */
 function nearMe() {
   problem.value = null
   if (!('geolocation' in navigator)) {
@@ -64,8 +70,15 @@ function nearMe() {
     const spot = roundSpot(pos.coords.latitude, pos.coords.longitude)
     if (!spot) return none()
     finding.value = false
+    if (!roadReaches(spot)) {
+      problem.value = 'You look too far away to come by road. Under Planning from abroad, choose your money and I\'ll start you at Kotoka airport.'
+      abroadOpen.value = true
+      return
+    }
     emit('chose', nameSpot(spot, props.road.nameWithinKm))
-  }, none, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 })
+    // The button that was tapped may have gone with the answer
+    nextTick(() => head.value?.focus())
+  }, none, { enableHighAccuracy: false, timeout: 10_000, maximumAge: props.from ? 0 : 600_000 })
 }
 
 /* The map, in the same sheet */
@@ -94,7 +107,7 @@ function keepMoney(c: string) {
 function abroad(c: Foreign) {
   currency.value = c
   keepMoney(c)
-  choose(startPlace(AIRPORT_SLUG) as NearFrom)
+  choose(toPlace(airport))
 }
 /** Back to cedis alone, whatever the browser's region says; the starting place stays */
 function cedisOnly() {
@@ -108,14 +121,14 @@ function cedisOnly() {
   <SlideSheet ref="sheet" labelledby="n-h" class="near-sheet" @close="emit('close')">
     <template #top>
       <h2 v-if="mapping" id="n-h" ref="mapHead" tabindex="-1" class="font-heading text-xl font-extrabold outline-none">Set it on the map</h2>
-      <h2 v-else id="n-h" class="font-heading text-xl font-extrabold">{{ heading }}</h2>
+      <h2 v-else id="n-h" ref="head" tabindex="-1" class="font-heading text-xl font-extrabold outline-none">{{ heading }}</h2>
     </template>
 
     <template v-if="mapping">
       <p class="px-5 pb-3 text-sm text-ds-ink-muted">Tap where you are, or drag the pin.</p>
       <LazyNearYouMap v-model="pinned" :start="from" :within="road.nameWithinKm" />
       <p class="px-5 py-4 font-heading text-lg font-extrabold" role="status">{{ pinned ? placeWords(pinned, road.outKm) : 'No pin yet' }}</p>
-      <p class="px-5 pb-4 text-[0.8125rem] text-ds-ink-muted">The map is my own drawing, and roughly right. Shapes: <a class="underline" href="https://www.naturalearthdata.com" rel="noopener">Natural Earth</a>. Towns: <a class="underline" href="https://www.geonames.org" rel="noopener">GeoNames</a>.</p>
+      <p v-if="!MAP_TILES" class="px-5 pb-4 text-[0.8125rem] text-ds-ink-muted">The map is my own drawing, and roughly right. Shapes: <a class="underline" href="https://www.naturalearthdata.com" rel="noopener">Natural Earth</a>. Towns: <a class="underline" href="https://www.geonames.org" rel="noopener">GeoNames</a>.</p>
     </template>
 
     <div v-else class="px-5 pb-5">
@@ -142,7 +155,7 @@ function cedisOnly() {
       <div v-else-if="!from" class="n-home mt-4">
         <p class="text-sm font-bold">Coming home for Homecoming? I'll start you at Kotoka</p>
         <p class="text-[0.8125rem] text-ds-ink-muted">and plan from the moment you land.</p>
-        <button type="button" class="n-chip mt-2" @click="choose(startPlace(AIRPORT_SLUG) as NearFrom)">Start at Kotoka airport</button>
+        <button type="button" class="n-chip mt-2" @click="choose(toPlace(airport))">Start at Kotoka airport</button>
       </div>
 
       <button v-if="!from" type="button" class="n-wide mt-4" :disabled="finding" @click="nearMe">
@@ -170,7 +183,7 @@ function cedisOnly() {
         <button v-if="from" type="button" class="n-chip" :disabled="finding" @click="nearMe">{{ finding ? 'Asking your phone…' : 'Near me' }}</button>
       </div>
 
-      <details class="n-abroad mt-4">
+      <details class="n-abroad mt-4" :open="abroadOpen">
         <summary>Planning from abroad?</summary>
         <p class="text-[0.8125rem] text-ds-ink-muted">I'll show prices in your money beside the cedis, and times from the airport. You pay in cedis.</p>
         <div class="mt-2 flex flex-wrap gap-2">

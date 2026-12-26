@@ -1207,7 +1207,7 @@ onMounted(() => {
   catch { /* nothing kept */ }
   atAirport.value = startsAtAirport(typeof chosen?.slug === 'string' ? chosen.slug : null, !!chosen, slug.value)
 })
-const elsewhere = computed(() => startsFrom.value && startsFrom.value.name !== UNNAMED && !['Accra', startPlace(AIRPORT_SLUG)?.name].includes(startsFrom.value.name) ? startsFrom.value : null)
+const elsewhere = computed(() => startsFrom.value && !inAccra(startsFrom.value, plannerRules.value.road.accraKm) ? startsFrom.value : null)
 /** Landing at Kotoka with no pick-up yet: offer one */
 const offerPickup = computed(() => (atAirport.value || groupFlights.value.in.length > 0) && bookable.value && !!pickupOption.value && !pickupStop.value && !chatting.value)
 /** Someone who flew in may fly home: offered, never added, since not everyone leaves when the trip ends */
@@ -1572,7 +1572,7 @@ useHead({ titleTemplate: null })
                       <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
                       <template v-if="stops.find(x => x.product === item.product)?.guests">, for {{ stops.find(x => x.product === item.product)!.guests }}</template>
                     </p>
-                    <p v-if="elsewhere && fromAccraStop(item)" class="mt-1 text-[0.8125rem]" data-starts-from>You start {{ startWords(elsewhere) }}. This car leaves from Accra: to be collected closer, use Ask a person at the top.</p>
+                    <p v-if="elsewhere && fromAccraStop(item)" class="mt-1 text-[0.8125rem]" data-starts-from><template v-if="elsewhere.name !== UNNAMED">You start {{ startWords(elsewhere) }}. </template>This car leaves from Accra: to be collected closer, use Ask a person at the top.</p>
                     <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]">I picked it: {{ stayWhy(item.product) }}.</p>
                     <p v-if="item.kind === 'stay_night' && stayStops[0]?.product === item.product && roomierLine(currentStay)" class="mt-1 text-[0.8125rem]">{{ roomierLine(currentStay) }} <button type="button" class="relative z-[1] font-semibold underline" @click.stop="chooseStay(roomierOption(currentStay)!)">Take it</button></p>
                   </div>

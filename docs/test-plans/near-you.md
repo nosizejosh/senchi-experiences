@@ -286,7 +286,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 2. Tap somewhere else, drag the map, then drag the pin. Tap **+** and **−**.
 3. Tap **Use this place**. Then open the map again, move the pin and tap **Back**.
 
-**Expected:** 1: a map with the coast, the lake, main roads and town names, and a pin on your place. 2: a tap moves the pin, and the name under the map changes with it ("Near Tema"); dragging the map moves only the map. **−** goes out to most of Ghana and then greys out; **+** stops at about 25 km across. 3: the chip says the name that was under the map. **Back** changes nothing.
+**Expected:** 1: a map with the coast, the lake, main roads and town names, and a pin on your place. 2: a tap moves the pin, and the name under the map changes with it ("Near Tema"); dragging the map moves only the map. taking the pin by its head moves it as far as your finger goes, and a tap on it moves nothing. **−** goes out to most of Ghana and then greys out; **+** stops at about 25 km across. 3: the chip says the name that was under the map. **Back** changes nothing.
 
 ### G6. Forget it · 1 min · guest
 **Steps:**
@@ -308,3 +308,16 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 3. Put both back (25 km and 5 km).
 
 **Expected:** 1: the chip says "Near Ashaiman, 2 km out" (with 5 km, "Near Ashaiman"). 2: both say "From your area"; with 25 km the second says "Near Somanya, 17 km out".
+
+### G9. In Accra, and at the airport · 3 min · guest
+**Steps:**
+1. Pretend to be at `5.572, -0.211` (Circle, in Accra), tap the chip, then **Near me**. Open `/plan/lake-day-out` in a window with no plan saved.
+2. Go back to the home page, tap the chip, then **Kotoka airport** beside the towns.
+
+**Expected:** 1: "Your road from Osu", and the line under Near you mentions Friday evenings. In the planner nothing under **Return transfer from Accra** says the car leaves from Accra. 2: the sheet closes; "From Kotoka airport", with "Landing at Kotoka? When you plan, I'll put your airport pick-up first."
+
+### G10. Near me from abroad · 1 min · guest
+**Steps:**
+1. In a new private window pretend to be at `51.5, -0.12` (London), tap the chip, then **Near me**.
+
+**Expected:** "You look too far away to come by road. Under Planning from abroad, choose your money and I'll start you at Kotoka airport.", and **Planning from abroad?** opens. The chip still says "Where are you starting from?".

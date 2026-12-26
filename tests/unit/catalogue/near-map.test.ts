@@ -9,7 +9,7 @@ import { GHANA_MAP } from '../../../layers/catalogue/app/lib/ghanaMap'
 import { CLOSEST, FURTHEST, fromUnits, keepView, labelsFor, MAP_TILES, pixelsOf, placeAt, tilesFor, toUnits } from '../../../layers/catalogue/app/lib/nearMap'
 import { roadStops, roadX } from '../../../layers/catalogue/app/lib/nearRoad'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
-import { AIRPORT_SLUG, keptPlace, placeWords, START_PLACES, startPlace, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
+import { AIRPORT_SLUG, inAccra, keptPlace, leavesAccra, placeWords, roadReaches, START_PLACES, startPlace, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
 
 /** Rings of an SVG path made of absolute M and relative l */
 const rings = (d: string) => d.split('M').filter(Boolean).map((part) => {
@@ -82,14 +82,34 @@ describe('what a spot is called', () => {
 })
 
 describe('what the phone kept', () => {
-  it('comes back as it was, rounded; rubbish is nothing kept', () => {
+  it('comes back as it was, so a reload changes no times; rubbish is nothing kept', () => {
     const f = nameSpot({ lat: 5.88, lng: -0.1 }, 25)
     expect(keptPlace(JSON.stringify(f))).toEqual(f)
-    expect(keptPlace(JSON.stringify(startPlace('ho')))).toEqual({ slug: 'ho', name: 'Ho', lat: 6.6, lng: 0.47 })
+    expect(keptPlace(JSON.stringify(startPlace('ho')))).toEqual({ slug: 'ho', name: 'Ho', lat: 6.6008, lng: 0.4713 })
     for (const bad of [null, '', '{', '7', '"x"', '[]', '{"lat":"x","lng":1}', '{"slug":"tema"}']) expect(keptPlace(bad), String(bad)).toBeNull()
   })
   it('a spot kept before places had names is your area until the sheet names it', () => {
     expect(keptPlace('{"slug":null,"name":"where you are","lat":5.67,"lng":-0.02}')).toEqual({ slug: null, name: 'your area', lat: 5.67, lng: -0.02, found: true, km: null })
+  })
+})
+
+describe('Accra, and too far to drive (D382)', () => {
+  const town = (n: string) => TOWNS.find(t => t.name === n)!
+  const km = ROAD_DEFAULTS.accraKm
+  it('every part of Accra is Accra, whatever Near me calls it; Tema, Kasoa and Dodowa are not', () => {
+    for (const n of ['Accra', 'Osu', 'Legon', 'East Legon', 'Dome', 'Awoshie', 'Madina', 'Teshie', 'Adenta']) expect(inAccra(town(n), km), n).toBe(true)
+    expect(inAccra(startPlace(AIRPORT_SLUG)!, km)).toBe(true)
+    for (const n of ['Tema', 'Kasoa', 'Dodowa', 'Ashaiman', 'Kumasi']) expect(inAccra(town(n), km), n).toBe(false)
+  })
+  it('Friday evenings are mentioned leaving Accra or Tema, by name or by Near me, and nowhere else', () => {
+    for (const p of [startPlace('accra')!, startPlace('tema')!, startPlace(AIRPORT_SLUG)!, town('Madina'), nameSpot({ lat: 5.67, lng: -0.02 }, 25)]) expect(leavesAccra(p, km)).toBe(true)
+    for (const n of ['Koforidua', 'Ho', 'Kumasi', 'Akosombo']) expect(leavesAccra(town(n), km), n).toBe(false)
+  })
+  it('a road reaches from Ghana and next door, not from London, New York or Lagos; one kept from there is dropped', () => {
+    for (const t of TOWNS) expect(roadReaches(t), t.name).toBe(true)
+    expect([{ lat: 6.13, lng: 1.22 }, { lat: 5.35, lng: -4.0 }, { lat: 12.37, lng: -1.52 }].map(roadReaches)).toEqual([true, true, true])
+    for (const p of [{ lat: 51.5, lng: -0.12 }, { lat: 40.7, lng: -74 }, { lat: 6.5, lng: 3.4 }]) expect(roadReaches(p)).toBe(false)
+    expect(keptPlace('{"slug":null,"name":"where you are","lat":51.5,"lng":-0.12}')).toBeNull()
   })
 })
 
@@ -176,6 +196,9 @@ describe('swapping in a map company (D382)', () => {
     const p = pixelsOf(v, tema, w, h)
     expect(Math.abs(tile.left + (fx % 1) * tile.size - p.x)).toBeLessThan(0.5)
     expect(Math.abs(tile.top + (fy % 1) * tile.size - p.y)).toBeLessThan(0.5)
+  })
+  it('the sheet calls the map our own drawing only while it is', () => {
+    expect(readFileSync('layers/catalogue/app/components/NearYouSheet.vue', 'utf8')).toMatch(/<p v-if="!MAP_TILES"[^>]*>The map is my own drawing/)
   })
   it('the privacy notice says whose map it is', () => {
     const notice = readFileSync('app/pages/privacy.vue', 'utf8')

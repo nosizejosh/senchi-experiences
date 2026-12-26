@@ -33,11 +33,16 @@ export function keptPlace(raw: string | null): NearFrom | null {
   const spot = v && typeof v === 'object' ? roundSpot(v.lat, v.lng) : null
   if (!v || !spot) return null
   const at = startPlace(typeof v.slug === 'string' ? v.slug : null)
-  if (at) return { slug: at.slug, name: at.name, ...spot }
+  // A place they chose is on a public list, so it comes back exact, and so do its times
+  if (at) return { slug: at.slug, name: at.name, lat: at.lat, lng: at.lng }
+  if (!roadReaches(spot)) return null
   // Kept before places had names (#889): "where you are"
   const old = typeof v.name !== 'string' || v.name === 'where you are'
-  return { slug: null, name: old ? UNNAMED : (v.name as string).slice(0, 40), ...spot, ...(old || v.found === true ? { found: true as const, km: typeof v.km === 'number' && v.km >= 0 ? Math.round(v.km) : null } : {}) }
+  if (!old && v.found !== true) return { slug: null, name: (v.name as string).slice(0, 40), lat: Number(v.lat), lng: Number(v.lng) }
+  return { slug: null, name: old ? UNNAMED : (v.name as string).slice(0, 40), ...spot, found: true, km: typeof v.km === 'number' && v.km >= 0 ? Math.round(v.km) : null }
 }
+/** Close enough to drive from: Ghana and its neighbours' near sides (Abidjan to Cotonou, up to Ouagadougou). From London a time by road means nothing */
+export const roadReaches = (p: { lat: number, lng: number }) => p.lat > 4 && p.lat < 12.6 && p.lng > -4.5 && p.lng < 2.6
 
 /** The regions the starting places are in (#540, D262) */
 export type Region = 'Greater Accra' | 'Eastern' | 'Ashanti' | 'Volta'
@@ -71,11 +76,11 @@ export const startsAtAirport = (chosenSlug: string | null | undefined, chosen: b
 
 /** What the /near pages list: things to go to, not add-ons or transfers (they come with a booking) */
 export const NEAR_KINDS = ['experience', 'meal', 'day_pass', 'stay_night']
-/** The Friday line only where it's true: leaving Accra (Tema and the airport too) */
-export const leavesAccra = (slug: string | null | undefined) => slug === 'accra' || slug === 'tema' || slug === 'kotoka-airport'
-
 export const startPlace = (slug: string | null | undefined) => START_PLACES.find(p => p.slug === slug) ?? null
-
+/** In Accra or close by, whatever the town is called (Osu, Legon, Madina): `accraKm` in System → Planner */
+export const inAccra = (p: { lat: number, lng: number }, accraKm: number) => straightKm(p, startPlace('accra')!) <= accraKm
+/** The Friday line only where it's true: leaving Accra, or Tema */
+export const leavesAccra = (p: { lat: number, lng: number }, accraKm: number) => inAccra(p, accraKm) || straightKm(p, startPlace('tema')!) <= accraKm
 
 /** Kilometres between two points on the earth (haversine) */
 export function straightKm(a: { lat: number, lng: number }, b: { lat: number, lng: number }): number {

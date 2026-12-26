@@ -84,9 +84,11 @@ export interface RoadRules {
   nameWithinKm: number
   /** …and from this far, the name says how far out they are */
   outKm: number
+  /** This close to Accra counts as leaving from there: no word about being collected closer */
+  accraKm: number
 }
 
-export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10, nameWithinKm: 25, outKm: 5 }
+export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10, nameWithinKm: 25, outKm: 5, accraKm: 15 }
 
 /** Airport pick-ups (`pickup.ts`, #540, D262) */
 export interface PickupRules {

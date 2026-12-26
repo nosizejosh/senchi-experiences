@@ -10,10 +10,25 @@ const TOP = mercator(12)
 export const toUnits = (p: { lat: number, lng: number }) => ({ x: (p.lng + 4) * 100, y: (TOP - mercator(p.lat)) * 100 })
 export const fromUnits = (u: { x: number, y: number }) => ({ lng: u.x / 100 - 4, lat: (Math.atan(Math.exp((TOP - u.y / 100) * Math.PI / 180)) * 360 / Math.PI) - 90 })
 
+/**
+ * A map company's pictures, in place of our own drawing. `url` has {z}, {x}
+ * and {y}; `credit` is what its licence asks to be shown on the map.
+ */
+export interface MapTiles { url: string, credit: string, company: string, size: number, maxZoom: number }
+/**
+ * Whose map it is: null is our own drawing, which asks nobody and costs
+ * nothing. To change it, set it here (the company's key goes in the url: it is
+ * public, so lock it to our address in its dashboard), and name the company in
+ * the privacy notice's Near me paragraph: it then sees each guest's IP address
+ * and the part of the map they look at, and near-map.test.ts fails until the
+ * notice says so. What was compared: docs/code/47-near-you.md.
+ */
+export const MAP_TILES: MapTiles | null = null
+
 /** What the map shows: its middle, in units, and how many units fit across */
 export interface MapView { x: number, y: number, across: number }
-/** Closest and furthest: our lines are rough, so no closer than about 25 km across; all of Ghana at the far end */
-export const CLOSEST = 22
+/** Closest and furthest: our lines are rough, so no closer than about 25 km across (a company's streets go to 2 km); all of Ghana at the far end */
+export const CLOSEST = MAP_TILES ? 2 : 22
 export const FURTHEST = 520
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 /** Keeps the middle over Ghana and the zoom in bounds */
@@ -39,21 +54,6 @@ export function labelsFor<T extends { name: string, lat: number, lng: number, ra
   }
   return out
 }
-
-/**
- * A map company's pictures, in place of our own drawing. `url` has {z}, {x}
- * and {y}; `credit` is what its licence asks to be shown on the map.
- */
-export interface MapTiles { url: string, credit: string, company: string, size: number, maxZoom: number }
-/**
- * Whose map it is: null is our own drawing, which asks nobody and costs
- * nothing. To change it, set it here (the company's key goes in the url: it is
- * public, so lock it to our address in its dashboard), and name the company in
- * the privacy notice's Near me paragraph: it then sees each guest's IP address
- * and the part of the map they look at, and near-map.test.ts fails until the
- * notice says so. What was compared: docs/code/47-near-you.md.
- */
-export const MAP_TILES: MapTiles | null = null
 
 /** The pictures that cover a view, and where each goes, in pixels */
 export function tilesFor(v: MapView, width: number, height: number, t: MapTiles): Array<{ key: string, src: string, left: number, top: number, size: number }> {

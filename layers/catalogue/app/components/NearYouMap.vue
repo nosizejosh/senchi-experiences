@@ -14,40 +14,47 @@ import { CLOSEST, FURTHEST, keepView, labelsFor, MAP_TILES, pixelsOf, placeAt, t
 const props = defineProps<{ start: { lat: number, lng: number } | null, within: number }>()
 const spot = defineModel<NearFrom | null>({ required: true })
 
-const HEIGHT = 340
+/** Shorter on a phone on its side, so there is sheet to scroll by around it; measured, like the width */
+const height = ref(340)
 const box = ref<HTMLElement | null>(null)
 const width = ref(390)
 const accra = { lat: 5.8, lng: -0.05 }
 const view = ref<MapView>(keepView({ ...toUnits(props.start ?? accra), across: props.start ? 70 : 130 }))
 let ro: ResizeObserver | null = null
 onMounted(() => {
-  ro = new ResizeObserver(([e]) => { if (e) width.value = e.contentRect.width || width.value })
+  ro = new ResizeObserver(([e]) => {
+    if (!e) return
+    width.value = e.contentRect.width || width.value
+    height.value = e.contentRect.height || height.value
+  })
   if (box.value) ro.observe(box.value)
 })
 onBeforeUnmount(() => ro?.disconnect())
 
 const viewBox = computed(() => {
-  const h = view.value.across * HEIGHT / width.value
+  const h = view.value.across * height.value / width.value
   return `${view.value.x - view.value.across / 2} ${view.value.y - h / 2} ${view.value.across} ${h}`
 })
-const tiles = computed(() => MAP_TILES ? tilesFor(view.value, width.value, HEIGHT, MAP_TILES) : [])
-const pin = computed(() => spot.value ? pixelsOf(view.value, spot.value, width.value, HEIGHT) : null)
-const labels = computed(() => MAP_TILES ? [] : labelsFor(TOWNS, view.value, width.value, HEIGHT, pin.value))
+const tiles = computed(() => MAP_TILES ? tilesFor(view.value, width.value, height.value, MAP_TILES) : [])
+const pin = computed(() => spot.value ? pixelsOf(view.value, spot.value, width.value, height.value) : null)
+const labels = computed(() => MAP_TILES ? [] : labelsFor(TOWNS, view.value, width.value, height.value, pin.value))
 
 const zoom = (by: number) => { view.value = keepView({ ...view.value, across: view.value.across * by }) }
 function put(px: number, py: number) {
-  const p = placeAt(view.value, px, py, width.value, HEIGHT)
+  const p = placeAt(view.value, px, py, width.value, height.value)
   const kept = roundSpot(p.lat, p.lng)
-  if (kept) spot.value = nameSpot(kept, props.within)
+  if (kept && roadReaches(kept)) spot.value = nameSpot(kept, props.within)
 }
 
 /* One finger: on the pin it moves the pin, on the map it moves the map, and a tap puts the pin there */
-let held: { id: number, x: number, y: number, view: MapView, pin: boolean, moved: boolean } | null = null
+let held: { id: number, x: number, y: number, view: MapView, /** From the finger to the pin's foot, when it's the pin: it moves with the finger, never jumps to it */ pin: { x: number, y: number } | null, moved: boolean } | null = null
 const local = (e: PointerEvent) => { const r = box.value!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
 function down(e: PointerEvent) {
-  if (held || (e.target as Element).closest('button')) return
+  if (held || e.button !== 0 || (e.target as Element).closest('button')) return
   const p = local(e)
-  held = { id: e.pointerId, ...p, view: { ...view.value }, pin: !!pin.value && Math.abs(p.x - pin.value.x) < 24 && p.y - pin.value.y < 12 && pin.value.y - p.y < 52, moved: false }
+  const foot = pin.value
+  const on = !!foot && Math.abs(p.x - foot.x) < 24 && p.y - foot.y < 12 && foot.y - p.y < 52
+  held = { id: e.pointerId, ...p, view: { ...view.value }, pin: on ? { x: foot!.x - p.x, y: foot!.y - p.y } : null, moved: false }
   box.value!.setPointerCapture(e.pointerId)
 }
 function move(e: PointerEvent) {
@@ -55,18 +62,18 @@ function move(e: PointerEvent) {
   const p = local(e)
   if (!held.moved && Math.hypot(p.x - held.x, p.y - held.y) < 6) return
   held.moved = true
-  if (held.pin) put(p.x, p.y)
+  if (held.pin) put(p.x + held.pin.x, p.y + held.pin.y)
   else view.value = keepView({ ...held.view, x: held.view.x - (p.x - held.x) * held.view.across / width.value, y: held.view.y - (p.y - held.y) * held.view.across / width.value })
 }
 function up(e: PointerEvent) {
   if (held?.id !== e.pointerId) return
-  if (e.type === 'pointerup' && !held.moved) { const p = local(e); put(p.x, p.y) }
+  if (e.type === 'pointerup' && !held.moved && !held.pin) { const p = local(e); put(p.x, p.y) }
   held = null
 }
 </script>
 
 <template>
-  <div ref="box" class="nm" :style="{ height: `${HEIGHT}px` }" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
+  <div ref="box" class="nm" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up">
     <svg v-if="!MAP_TILES" class="nm-draw" :viewBox="viewBox" role="img" aria-label="A map of Ghana. To choose without it, type a town.">
       <path :d="GHANA_MAP.neighbours" class="nm-far" />
       <path :d="GHANA_MAP.ghana" class="nm-land" />
@@ -87,7 +94,7 @@ function up(e: PointerEvent) {
 </template>
 
 <style scoped>
-.nm { position: relative; overflow: hidden; background: #cfe9ec; touch-action: none; cursor: crosshair; user-select: none; }
+.nm { position: relative; height: min(340px, 45dvh); overflow: hidden; background: #cfe9ec; touch-action: none; cursor: crosshair; user-select: none; }
 .nm-draw { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nm-draw path { vector-effect: non-scaling-stroke; }
 .nm-far { fill: #e6e6e2; }
