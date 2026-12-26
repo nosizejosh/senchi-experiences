@@ -178,6 +178,8 @@ describe('one-way doors (D88, #329)', () => {
   it('finds each door from the files a pull request changes', () => {
     expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
+    // Moving a booking writes what a partner is paid (#835, D364) and refunds in-stay orders that can't move (#793, D366; #932)
+    for (const f of ['layers/booking/server/utils/moveBooking.ts', 'layers/booking/server/utils/moveOrders.ts', 'layers/booking/shared/utils/move.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
     // Gift cards are money 82Brands holds (#62, D170)
     for (const f of ['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/giftCardLedger.ts', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/codeSettings.ts', 'layers/booking/server/api/bookings/[code]/gift-card.post.ts', 'layers/booking/server/api/gift/index.post.ts', 'layers/booking/server/api/admin/gift-cards/[id]/action.post.ts', 'layers/booking/server/api/admin/affiliates/[id]/paid.post.ts', 'layers/booking/shared/utils/codes.ts']) {
       expect(doorsOpened([f])).toEqual(['Money moving'])
