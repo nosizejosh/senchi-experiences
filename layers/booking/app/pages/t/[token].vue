@@ -89,7 +89,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </ul>
       </template>
       <p class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
-      <NuxtLink :to="`/${trip.theme}`" class="own mt-6">Plan your own day at Senchi</NuxtLink>
+      <NuxtLink :to="occasionPath(trip.theme)" class="own mt-6">Plan your own day at Senchi</NuxtLink>
     </div>
   </div>
 </template>

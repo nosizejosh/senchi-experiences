@@ -774,7 +774,7 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 
 ## O. Flights on the plan (#644, D298)
 
-Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Volta**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
+Use a plan for 4 with a stay and one night, as in A1 but from **A stay at Senchi**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
 
 ### O1. Add my flight · 4 min · guest
 **Steps:**

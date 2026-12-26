@@ -39,7 +39,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
@@ -122,14 +122,16 @@ async function buyCard(amount, paid = amount) {
 const cardRow = id => db.query('SELECT * FROM gift_card WHERE id = $1', [id]).then(r => r.rows[0])
 const bookingRow = code => db.query('SELECT * FROM booking WHERE code = $1', [code]).then(r => r.rows[0])
 const payCard = (b, code, at = `10.83.0.${++ip}`) => guest('POST', `/api/bookings/${b.code}/gift-card`, { token: b.token, code }, at)
+/** A refund of each payment of a booking, in full or this much of it, with Paystack still working on it; the refunds' ids */
+const onItsWay = async (code, part = null) => (await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.id, coalesce($2::int, p.amount_pesewas), 'admin', 'pending' FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success' RETURNING id`, [code, part])).rows.map(x => x.id)
 /** The trip happened: its days move to last week */
 async function happened(b) {
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
 }
-/** Runs the hourly code job now and waits for it */
-async function runCodeJobs() {
-  const id = await boss.send('codes.hourly', {})
+/** Runs a job now and waits for it: the hourly code job, or the five-minute payment sweep */
+async function runCodeJobs(queue = 'codes.hourly') {
+  const id = await boss.send(queue, {})
   for (let i = 0; i < 60; i++) {
     const j = (await db.query(`SELECT state FROM pgboss.job WHERE id = $1`, [id])).rows[0]
     if (j && ['completed', 'failed'].includes(j.state)) return j.state
@@ -278,6 +280,14 @@ try {
   const floor = new Date(Date.now() + 29 * 86_400_000).toISOString().slice(0, 10)
   check(card.balance_pesewas === 10000 && String(card.valid_until).slice(0, 10) >= floor && paystack.state.refunds.length === paystackRefundsBefore, `back on the card, not to Paystack; use-by at least 30 days out (${card.balance_pesewas}, ${card.valid_until})`)
 
+  // As a stop between the two leaves it (#792, D343): the refund is on record, the card has nothing yet
+  const reserved = randomUUID()
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, created_at) SELECT $1, organization_id, booking_id, id, 5000, 'partner_declined', 'pending', now() - interval '11 minutes' FROM payment WHERE reference = $2`, [reserved, gcPay.reference])
+  for (let i = 0; i < 2; i++) await runCodeJobs('payments.event-sweep')
+  card = await cardRow(c1.card.id)
+  const finished = (await db.query('SELECT status FROM payment_refund WHERE id = $1', [reserved])).rows[0].status
+  check(card.balance_pesewas === 15000 && finished === 'processed' && paystack.state.refunds.length === paystackRefundsBefore, `one the server stopped before finishing: the sweep puts 50.00 back on the card, once (${finished}, ${card.balance_pesewas})`)
+
   console.log('== a hold that runs out after a card paid part gives the card its money back')
   const c2 = await buyCard(30000)
   r = await book({ guests: 6 })
@@ -322,12 +332,48 @@ try {
   check(r.status === 200 && r.json.status === 'refunding' && !!back, `Paystack is asked to refund the purchase (${r.status} ${r.json?.status})`)
   check((await payCard(b3, c3.card.code)).status === 409, 'a card being refunded can\'t pay')
   if (back) {
-    await notify(H, sk, 'refund.processed', { id: back.id, amount: 20000, currency: 'GHS', status: 'processed' })
-    eventKeys.push(`refund.processed:${back.id}`)
-    await handled(db, `refund.processed:${back.id}`, 60)
+    eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: c3.card.purchase_reference, amount: 20000 }, 60)).key)
   }
   card = await cardRow(c3.card.id)
   check(card.status === 'refunded' && card.balance_pesewas === 0, `Paystack confirms: refunded (${card.status})`)
+  // Its answer lost, then news that it failed (#777, D341): freed only when the news says which try
+  const cLost = await buyCard(20000)
+  const back2 = () => admin('POST', `/api/admin/gift-cards/${cLost.card.id}/action`, { action: 'refund', reason: 'buyer asked', confirm: true })
+  const news = async (status, refundReference) => eventKeys.push((await refundNotice(H, sk, db, `refund.${status}`, { reference: cLost.card.purchase_reference, amount: 20000, refundReference }, 60)).key)
+  const raisedOn = async () => (await db.query('SELECT dedupe_key AS key FROM money_attention WHERE reference = $1', [cLost.card.purchase_reference])).rows.length
+  const tryIds = async () => (await db.query(`SELECT id FROM gift_card_entry WHERE gift_card_id = $1 AND kind = 'buyer_refund' ORDER BY created_at`, [cLost.card.id])).rows.map(x => x.id)
+  paystack.state.refundLost = true
+  await back2()
+  paystack.state.refundLost = false
+  const raised1 = await raisedOn()
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE reference = $1`, [cLost.card.purchase_reference])
+  await news('failed')
+  card = await cardRow(cLost.card.id)
+  check(raised1 === 1 && card.status === 'refunding' && card.balance_pesewas === 0 && await raisedOn() === 2, `failed, but not which try: the card stays on hold and it is raised again, though the lost answer was marked resolved (${card.status}, ${await raisedOn()} raised)`)
+  const [first] = await tryIds()
+  await news('failed', first)
+  card = await cardRow(cLost.card.id)
+  check(card.status === 'active' && card.balance_pesewas === 20000, `failed, with our own reference: the card is usable again with its balance (${card.status}, ${card.balance_pesewas})`)
+  await back2()
+  const [, second] = await tryIds()
+  await news('processed', first)
+  check((await cardRow(cLost.card.id)).status === 'refunding', 'news of the first try says nothing about the second')
+  await news('processed', second)
+  check((await cardRow(cLost.card.id)).status === 'refunded', 'news of the second closes it')
+  // The server stopped before Paystack's answer was saved (#792, D343): raised once, not sent again, and Paystack's news closes it
+  const cStop = await buyCard(20000)
+  await admin('POST', `/api/admin/gift-cards/${cStop.card.id}/action`, { action: 'refund', reason: 'buyer asked', confirm: true })
+  await db.query('UPDATE gift_card SET buyer_refund_paystack_id = NULL WHERE id = $1', [cStop.card.id])
+  const itemsOf = async () => (await db.query('SELECT kind, detail FROM money_attention WHERE reference = $1', [cStop.card.purchase_reference])).rows
+  await runCodeJobs('payments.event-sweep')
+  check((await itemsOf()).length === 0, 'a card just put on hold isn\'t raised: its answer may be on its way')
+  await db.query(`UPDATE gift_card_entry SET created_at = now() - interval '11 minutes' WHERE gift_card_id = $1 AND kind = 'buyer_refund'`, [cStop.card.id])
+  const askedPaystack = paystack.state.refunds.length
+  for (let i = 0; i < 2; i++) await runCodeJobs('payments.event-sweep')
+  const held = await itemsOf()
+  check(held.length === 1 && held[0].detail.includes(cStop.card.code_last4) && !held[0].detail.includes(cStop.card.code) && paystack.state.refunds.length === askedPaystack, `on hold with no answer kept for 10 minutes: raised once by its last four, nothing sent again (${held.length} raised)`)
+  eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: cStop.card.purchase_reference, amount: 20000 }, 60)).key)
+  check((await cardRow(cStop.card.id)).status === 'refunded', 'and Paystack\'s news of it closes the card')
   r = await admin('GET', '/api/admin/gift-cards')
   check(r.status === 200 && !r.text.includes(c1.card.code) && !r.text.includes(BUYER) && r.json.cards.some(c => c.last4 === c1.card.code_last4), 'the back office lists cards by their last four, never the code or the buyer')
 
@@ -387,6 +433,18 @@ try {
   await runCodeJobs()
   check(!(await bookingRow(friend.code)).referral_settled_at, 'no reward before the friend\'s trip')
   await happened(friend)
+  // All of it on its way back (#791, D342): nothing yet, and not settled either, since that refund may fail
+  const friendBack = await onItsWay(friend.code)
+  await runCodeJobs()
+  check(!(await bookingRow(friend.code)).referral_settled_at && (await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 0, 'the trip done but its money on its way back: no reward, and it waits')
+  // It failed, so the guest is still owed it: the reward waits until someone has dealt with it
+  await db.query(`UPDATE payment_refund SET status = 'failed' WHERE id = ANY($1)`, [friendBack])
+  const owed = (await db.query(`INSERT INTO money_attention (id, kind, dedupe_key, booking_code, detail) VALUES (gen_random_uuid(), 'refund_failed', $1, $2, 'gift card check') RETURNING id`, [`refund_failed:check-${suffix}`, friend.code])).rows[0].id
+  await runCodeJobs()
+  check(!(await bookingRow(friend.code)).referral_settled_at, 'that refund failed and nobody has dealt with it: still no reward')
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE id = $1`, [owed])
+  // A part on its way beside money that stays doesn't hold a fixed reward back
+  await onItsWay(friend.code, 1000)
   await runCodeJobs()
   const reward = (await db.query(`SELECT * FROM gift_card WHERE referral_code = $1 AND source = 'referral'`, [ref])).rows
   for (const c of reward) cardIds.add(c.id)
@@ -429,6 +487,13 @@ try {
   check(r.status === 201 && row.affiliate_id === affiliateId && row.medium === 'affiliate' && row.code_terms?.shareValue === 1000 && row.total_pesewas === 45000, `the booking is theirs, with the terms copied (${row.medium} ${JSON.stringify(row.code_terms)})`)
   await payInFull(linked)
   await happened(linked)
+  // Part of its money on its way back (#791, D342): nothing earned until Paystack says how that ends. This one fails, so it earns below
+  const linkedBack = await onItsWay(linked.code, 10000)
+  await runCodeJobs()
+  check((await db.query(`SELECT count(*)::int AS n FROM affiliate_earning WHERE booking_id = $1`, [row.id])).rows[0].n === 0, 'the trip done but GH₵100 of it on its way back: nothing earned yet')
+  await db.query(`UPDATE payment_refund SET status = 'failed' WHERE id = ANY($1)`, [linkedBack])
+  // A second payment held to be sent back isn't kept money either (D268): Paystack's fee below is on GH₵450, not GH₵550
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id, paid_at, refund_held_at) SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'balance', 9, $2, 10000, 'success', $3, now(), now() FROM payment WHERE booking_id = $1 LIMIT 1`, [row.id, `${linked.code}-9`, paystack.state.nextId++])
   await runCodeJobs()
   const earned = (await db.query(`SELECT * FROM affiliate_earning WHERE booking_id = $1`, [row.id])).rows[0]
   // Kept: 2 × 50.00 = 100.00, less 50.00 off, less 1.95% of 450.00 (8.78) = 41.22; 10% = 4.12

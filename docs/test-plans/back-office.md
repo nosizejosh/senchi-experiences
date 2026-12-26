@@ -580,6 +580,11 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 
 **Expected:** No Change the date.
 
+### I12. A car that now takes fewer people · 8 min · backoffice
+**Steps:** In the Catalogue, open a product of your own priced per car with a schedule and at least 2 places a day, note its **Max guests**, and set it to 4. Book it for 4 people, 30 days from today, and pay the deposit. Set **Max guests** to 2. On the booking tap **Change the date** and pick a day 7 days later. Read the box, tick **Keep today's price** and read it again, then untick it, say why and move it. Put **Max guests** back.
+
+**Expected:** The total doubles, and the box says "… now takes 2 cars, not 1 car. The new number is booked and in the total. Agree it with whoever runs it." With the price kept, the total is as before and it says "The price stays, so 1 car stays booked: check that's enough, or cancel and book again." After moving without keeping the price, the stop says 2 cars at the new price.
+
 ## J. Sending the quote or the booking again (#378)
 
 Use H0 (a quote) and I0 (booked). On staging, messages aren't live: only the team's addresses and the allowlist get them.

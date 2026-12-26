@@ -116,6 +116,12 @@ describe('docs/test-plans (#484, D156)', () => {
     expect(problems).toEqual([])
   })
 
+  it('names each plan once in numbers.json: JSON keeps only the last of two, so a merge that repeats one hides what the others say', () => {
+    const areas = [...readFileSync(join(dir, 'numbers.json'), 'utf8').matchAll(/^ {2}"([^"]+)": \{/gm)].map(m => m[1])
+    expect(areas.length).toBe(parsed.length)
+    expect(areas.filter((a, i) => areas.indexOf(a) !== i)).toEqual([])
+  })
+
   it('names only sections that exist in the Retest lines of docs/unreleased.md', () => {
     const plans = parsed.map(p => ({ area: p.area, name: p.plan.name, sections: p.plan.sections.map(s => s.letter) }))
     const md = readFileSync(join(dir, '../unreleased.md'), 'utf8')

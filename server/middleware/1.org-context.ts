@@ -15,7 +15,8 @@
  *
  * API routes enforce their own checks; this covers pages and payloads.
  */
-import { and, eq, notExists } from 'drizzle-orm'
+import { and, eq, inArray, notExists } from 'drizzle-orm'
+import { occasionAt } from '../../layers/themes/shared/utils/occasionAddress'
 import { organization, theme } from '../database/schema'
 import { getAdminDB } from '../utils/db-admin'
 import { getAuthSession, useServerAuth } from '../utils/auth'
@@ -41,7 +42,7 @@ export default defineEventHandler(async (event) => {
       .from(organization)
       .where(and(
         eq(organization.slug, first),
-        notExists(getAdminDB().select({ id: theme.id }).from(theme).where(eq(theme.slug, first)))
+        notExists(getAdminDB().select({ id: theme.id }).from(theme).where(inArray(theme.slug, [first, occasionAt(first)])))
       ))
       .limit(1)
     if (org) return sendRedirect(event, `/admin${event.path}`, 302)

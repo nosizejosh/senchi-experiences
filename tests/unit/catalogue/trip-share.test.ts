@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
-import { buildIcs, calendarEvents, planShareUrl } from '../../../layers/catalogue/shared/utils/tripShare'
+import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
@@ -76,5 +76,28 @@ describe('planShareUrl and mapsLink', () => {
   it('directions to a place in Ghana', () => {
     expect(mapsLink('Akosombo port')).toBe('https://www.google.com/maps/search/?api=1&query=Akosombo%20port%2C%20Ghana')
     expect(mapsLink('Senchi, Ghana')).toBe('https://www.google.com/maps/search/?api=1&query=Senchi%2C%20Ghana')
+  })
+})
+
+describe('readPlanLink (#808): the address a shared plan opens from', () => {
+  const read = (url: string) => readPlanLink(Object.fromEntries(new URL(url).searchParams))
+  it('reads back what planShareUrl writes', () => {
+    const url = planShareUrl('https://x.test', 'lake-day-out', [
+      { product: 'transfer-accra-return', kind: 'transfer' },
+      { product: 'senchi-f2', kind: 'stay_night' },
+      { product: 'dodi-island-cruise', day: 1, kind: 'experience' }
+    ], { date: '2026-12-12', guests: 4, nights: 2 })
+    expect(read(url)).toEqual({ stay: 'senchi-f2', stops: [{ product: 'transfer-accra-return', day: 0 }, { product: 'dodi-island-cruise', day: 1 }], date: '2026-12-12', guests: 4, nights: 2 })
+  })
+  it('names no stop: not a plan link, so the occasion opens as it is or as saved', () => {
+    expect(readPlanLink({})).toBeNull()
+    expect(readPlanLink({ chat: '1', date: '2026-12-12' })).toBeNull()
+    expect(readPlanLink({ stay: '../admin' })).toBeNull()
+  })
+  it('drops what is not a slug, a repeat and anything past ten, and numbers that are not numbers', () => {
+    const l = readPlanLink({ with: `a cruise,lunch,lunch@2,<b>,${Array.from({ length: 12 }, (_, i) => `stop-${i}`).join()}`, guests: '4x', nights: '-1' })!
+    expect(l.stops[0]).toEqual({ product: 'lunch', day: 2 })
+    expect(l.stops).toHaveLength(9)
+    expect([l.guests, l.nights, l.date]).toEqual([null, null, null])
   })
 })

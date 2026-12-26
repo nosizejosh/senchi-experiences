@@ -8,6 +8,9 @@
  * - keeping the price, a cheaper day than what's paid (refused), a full new day
  *   (refused, nothing changes), a booking being paid, a past day, no reason;
  * - partner stops need staff to say the partners agreed;
+ * - a product that now takes fewer people a car (or a group): the new number is
+ *   priced, held and written on the stop, or the move is refused; a kept price
+ *   keeps the number it was sold with (#809, D348);
  * - a quote keeps its prices and its last day to pay is never after the trip;
  * - signed out and a member can't move.
  *
@@ -149,6 +152,80 @@ try {
   r = await move(st, { date: inDays(61), reason: 'Arriving a day later', keepPrice: true })
   const nights = (await db.query(`SELECT s.on_date::text AS d, s.booked FROM slot s WHERE s.product_id = $1 AND s.booked > 0 ORDER BY s.on_date`, [stayId])).rows.map(x => `${x.d}:${x.booked}`).join()
   check(r.status === 200 && nights === [61, 62, 63].map(n => `${inDays(n)}:1`).join(), `moved a day: two of its nights are its own, so it fits (${r.status}; ${nights})`)
+
+  console.log('== a car or a group that now takes fewer people: the new number is held, as it is priced (#809, D348)')
+  const counted = async (code) => {
+    const rows = (await db.query(`SELECT l.on_date::text AS d, l.units, l.unit_label AS label, l.amount_pesewas AS amount, (SELECT coalesce(sum(h.quantity), 0)::int FROM hold h WHERE h.booking_line_id = l.id AND h.status = 'converted') AS held FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order`, [code])).rows
+    return rows.map(l => `${l.units}/${l.held}/${l.label}/${l.amount}`).join()
+  }
+  const perCar = async (slug, basis, stock, extra = {}) => {
+    const id = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on, airport_pickup)
+      VALUES (gen_random_uuid(), $1, $1, $2, $3, $4, $5, 20000, 4, 'instant', 'published', true, true, current_date, $6) RETURNING id`, [host, slug, extra.kind ?? 'experience', `Move check ${basis}`, basis, !!extra.pickup])).rows[0].id
+    productIds.push(id)
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+      VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host, id, extra.pickup || extra.allDay ? '{}' : '{10:00}', stock])
+    return id
+  }
+  for (const [basis, one, two] of [['car', '1 car', '2 cars'], ['group', '1 group', '2 groups']]) {
+    const id = await perCar(`${SLUG}-${basis}`, basis, 3)
+    r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 4, stops: [`${SLUG}-${basis}`] })
+    const c = r.json
+    await payNow(c)
+    check(await counted(c.code) === `1/1/${one}/20000` && await slotBooked(id, d1) === 1, `${basis}: 4 people booked in one (${await counted(c.code)})`)
+    await db.query(`UPDATE product SET max_guests = 2 WHERE id = $1`, [id])
+    r = await preview(c, d2)
+    check(r.json?.totalPesewas === 40000 && JSON.stringify(r.json?.counts) === JSON.stringify([{ label: `Move check ${basis}`, from: one, to: two }]), `${basis}: the preview prices two and says so (${r.json?.totalPesewas}, ${JSON.stringify(r.json?.counts)})`)
+    r = await move(c, { date: d2, reason: 'Guest asked' })
+    check(r.status === 200 && await counted(c.code) === `2/2/${two}/40000` && await slotBooked(id, d2) === 2 && await slotBooked(id, d1) === 0, `${basis}: moved, two priced, two held, and the stop says two (${r.status}; units/held/label/price ${await counted(c.code)}; the day has ${await slotBooked(id, d2)})`)
+    // One left on the next day, where the old number would fit and the new one doesn't
+    const d4 = inDays(65)
+    await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, '10:00', 3, 2)`, [host, id, d4])
+    await db.query(`UPDATE product SET max_guests = 4 WHERE id = $1`, [id])
+    r = await move(c, { date: inDays(44), reason: 'Roomier now' })
+    check(r.status === 200 && await counted(c.code) === `1/1/${one}/20000` && await slotBooked(id, inDays(44)) === 1, `${basis}: one is enough again, so one is held and the other goes back (${r.status}; ${await counted(c.code)})`)
+    await db.query(`UPDATE product SET max_guests = 2 WHERE id = $1`, [id])
+    r = await move(c, { date: d4, reason: 'Guest asked' })
+    check(r.status === 409 && r.json?.message?.includes(`No room on the new day for Move check ${basis}, which now needs ${two} (${one} booked).`) && await counted(c.code) === `1/1/${one}/20000` && await slotBooked(id, d4) === 2, `${basis}: room for one but not two is refused, saying why, and nothing changes (${r.status} ${r.json?.message})`)
+    r = await preview(c, d4, true)
+    check(r.json?.priceKept === true && r.json?.counts?.[0]?.to === two, `${basis}: keeping the price, the preview still says it needs two (${JSON.stringify(r.json?.counts)})`)
+    r = await move(c, { date: d4, reason: 'Kept as sold', keepPrice: true })
+    check(r.status === 200 && await counted(c.code) === `1/1/${one}/20000` && await slotBooked(id, d4) === 3, `${basis}: a kept price keeps the number it was sold with, priced and held alike (${r.status}; ${await counted(c.code)})`)
+  }
+  // A partner with one car, a stay with one room: the new number never fits, the old one still does
+  for (const [slug, basis, one, two] of [[`${SLUG}-one-car`, 'car', '1 car', '2 cars'], [`${SLUG}-one-room`, 'night', '1 room × 1 night', '2 rooms × 1 night']]) {
+    const id = await perCar(slug, basis, 1, basis === 'night' ? { kind: 'stay_night', pickup: false, allDay: true } : {})
+    r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 4, ...(basis === 'night' ? { nights: 1 } : {}), stops: [slug] })
+    const c = r.json
+    await payNow(c)
+    await db.query(`UPDATE product SET max_guests = 2 WHERE id = $1`, [id])
+    r = await move(c, { date: d2, reason: 'Guest asked' })
+    check(r.status === 409 && r.json?.message?.includes(`Move check ${basis}, which now needs ${two} (${one} booked).`) && await counted(c.code) === `1/1/${one}/20000`, `only one ${basis === 'night' ? 'room' : 'car'} to have: refused, saying why (${r.status} ${r.json?.message})`)
+    r = await preview(c, d2, true)
+    check(r.status === 200 && r.json?.counts?.[0]?.to === two, `with the price kept it can move, and says it needs two (${r.status} ${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+    r = await move(c, { date: d2, reason: 'Kept as sold', keepPrice: true })
+    check(r.status === 200 && await counted(c.code) === `1/1/${one}/20000` && await slotBooked(id, d2) === 1, `and moves with the one it was sold with (${r.status}; ${await counted(c.code)})`)
+    if (basis !== 'night') continue
+    await db.query(`UPDATE product SET min_nights = 2 WHERE id = $1`, [id])
+    r = await move(c, { date: inDays(44), reason: 'Too few nights', keepPrice: true })
+    check(r.status === 409 && /Not open on the new day/.test(r.text), `a kept price doesn't skip the stay's fewest nights (${r.status} ${r.json?.message ?? ''})`)
+    await db.query(`UPDATE product SET min_nights = 1 WHERE id = $1`, [id])
+    // One more night after a weather change (D261) is a second line on the same stay: no false "now takes"
+    await db.query(`UPDATE product SET max_guests = 4 WHERE id = $1`, [id])
+    await db.query(`UPDATE booking SET nights = 2 WHERE code = $1`, [c.code])
+    await db.query(`INSERT INTO booking_line SELECT (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid(), 'day', 1, 'on_date', l.on_date + 1, 'sort_order', l.sort_order + 1))).* FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [c.code])
+    r = await preview(c, d1)
+    check(r.status === 200 && r.json?.counts?.length === 0, `a stay with one more night, on two lines, isn't said to need more (${r.status} ${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+  }
+  // Two flights on one pick-up: each line holds its own cars
+  const pickId = await perCar(`${SLUG}-pickup`, 'car', 9, { pickup: true, kind: 'transfer' })
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 4, stops: [{ product: `${SLUG}-pickup`, arrivals: [{ flight: 'KL 589', at: '09:00', people: 3, childSeats: 0, bags: 0 }, { flight: 'BA 78', at: '20:00', people: 1, childSeats: 0, bags: 0 }] }] })
+  const f = r.json
+  await payNow(f)
+  check(await counted(f.code) === '1/1/1 car/20000,1/1/1 car/20000', `two flights, a car each (${r.status}; ${await counted(f.code)})`)
+  await db.query(`UPDATE product SET max_guests = 2 WHERE id = $1`, [pickId])
+  r = await move(f, { date: d2, reason: 'Guest asked' })
+  check(r.status === 200 && await counted(f.code) === '2/2/2 cars/40000,1/1/1 car/20000' && await slotBooked(pickId, d2) === 3, `moved: two cars for the three, still one for the other (${r.status}; ${await counted(f.code)})`)
 
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })

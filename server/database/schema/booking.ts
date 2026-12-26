@@ -278,7 +278,7 @@ export const bookingLine = pgTable('booking_line', {
    * a better departure the same day if there is one. Null until checked
    */
   weather: jsonb('weather').$type<LineWeather>(),
-  /** The guest's weather warning, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#135, D181) */
+  /** The guest's weather warning, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#135, D181); whatsapp sent | held once it has it (#817, D349) */
   weatherTold: jsonb('weather_told').$type<Record<string, string>>(),
   /** The guest kept the time after a warning (#135): no more suggestions for it */
   weatherKeptAt: timestamp('weather_kept_at', { withTimezone: true }),
@@ -288,7 +288,7 @@ export const bookingLine = pgTable('booking_line', {
   moveNotifiedAt: timestamp('move_notified_at', { withTimezone: true }),
   moveAnswer: text('move_answer'),
   moveAnsweredAt: timestamp('move_answered_at', { withTimezone: true }),
-  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229) */
+  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229); whatsapp as in `weatherTold` */
   moveAnswerTold: jsonb('move_answer_told').$type<Record<string, string>>(),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
@@ -1290,7 +1290,7 @@ export const weatherChange = pgTable('weather_change', {
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
-  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending) */
+  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349) */
   events: jsonb('events').$type<WeatherChangeEvent[]>().notNull().default(sql`'[]'::jsonb`),
   told: jsonb('told').$type<Record<string, Record<string, string>>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
