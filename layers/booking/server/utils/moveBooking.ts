@@ -19,6 +19,7 @@ import { freshenFeeds } from './channelSync'
 import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
 import { leftFor } from './owed'
+import { changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -104,7 +105,8 @@ export async function planMove(organizationId: string, code: string, input: { da
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   ])
   // The trip's own money: orders were paid by themselves, at the price they keep (#793, D310)
-  const netPaid = tripPaid(payments, refunds)
+  // …less what a weather change still owes back: it is no longer theirs to have paid (#999)
+  const netPaid = Math.max(0, tripPaid(payments, refunds) - await changesStillOwed(db, b.id))
   // …and as checkout counts it, so the box and the page say what the guest will be asked for (#918, D391)
   const countsPesewas = (await leftFor(db, b)).towardPesewas - b.inStayPesewas
   const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
@@ -193,7 +195,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
       tx.select().from(payment).where(eq(payment.bookingId, b!.id)),
       tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     ])
-    if (tripPaid(pays, refs) !== tripPaidPesewas || b!.inStayPesewas !== b0.inStayPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
+    if (Math.max(0, tripPaid(pays, refs) - await changesStillOwed(tx, b!.id)) !== tripPaidPesewas || b!.inStayPesewas !== b0.inStayPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled' && !l.stayOrderId)
     // Its stops too: a weather change that cost nothing leaves the total as it was
     const stopsNow = (list: LineRow[]) => list.map(l => `${l.id} ${l.day} ${l.units}`).sort().join()
@@ -357,6 +359,9 @@ async function stopPlaces(b: typeof booking.$inferSelect, lines: LineRow[], plan
     return [{ productId: l.productId, date: addDaysIso(plan.quote.date, l.day), time: l.startTime, quantity: priceKept ? sold ?? l.units ?? 1 : now }]
   })
 }
+
+/** What weather changes still owe back, however the booking is paid */
+const changesStillOwed = async (db: Parameters<typeof changesUnsent>[0], id: string) => await changesUnsent(db, id) + await owedBackPesewas(db, id)
 
 /** What has been paid for the trip itself, less refunds sent or on their way (D310) */
 function tripPaid(payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>): number {

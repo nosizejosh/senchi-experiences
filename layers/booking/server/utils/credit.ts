@@ -11,7 +11,7 @@ import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
 import { clearTransferBack, raiseTransferBack, settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
-import { changesUnsent } from './changesOwedBack'
+import { changesUnsent, unsentSql } from './changesOwedBack'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { companyReminderDue, companyReminderWords } from '../../shared/utils/companyReminder'
@@ -67,7 +67,7 @@ export async function creditOwed(db: Db | Tx, accountId: string, exceptBookingId
     select case when b.status in ('cancelled', 'refunded', 'expired') then b.cancel_charge_pesewas else b.total_pesewas end as total_pesewas, b.credit_due_on::text as due,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status in ('processed', 'pending')), 0)) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
       + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)
-      - case when b.status in ('cancelled', 'refunded', 'expired') then 0 else coalesce((select sum(w.back_pesewas) from weather_change w where w.booking_id = b.id and w.status = 'applied' and w.backs is null and w.refund_sent_at is null), 0) end as got
+      - ${unsentSql(sql`b.id`)} as got
     from booking b
     where b.corporate_account_id = ${accountId}::uuid and b.on_credit_at is not null
       and (b.status not in ('cancelled', 'refunded', 'expired') or b.cancel_charge_pesewas > 0) ${exceptBookingId ? sql`and b.id <> ${exceptBookingId}::uuid` : sql``}`)

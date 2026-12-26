@@ -315,6 +315,13 @@ try {
   check(await status() === 'paid' && kept === 0, `the company pays it: Paid, and that payment is kept (${await status()}, ${kept} sent back)`)
   const sendIt = await admin('POST', `${B}/bookings/${a.code}/weather-changes/${change}/refund`, { confirm: true })
   check(sendIt.status === 200 && await status() === 'paid' && (await asks()).status === 409, `the change's refund is sent: still Paid, nothing more to pay (${sendIt.status}, ${await status()})`)
+  // Paystack couldn't send it after all: it is still owed back, so it covers nothing
+  const failedBack = (await db.query(`UPDATE payment_refund SET status = 'failed' WHERE weather_change_id = $1 RETURNING amount_pesewas`, [change])).rows
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas + 50000, status = 'confirmed' WHERE code = $1`, [a.code])
+  ask = await asks()
+  check(failedBack.length > 0 && ask.json?.amountPesewas === 50_000 && (await credit()).owedPesewas === 50_000, `its refund fails at Paystack, then GH₵500 more: owed, not covered by it (${failedBack.length}, ${ask.json?.amountPesewas ?? ask.status})`)
+  await db.query(`UPDATE payment_refund SET status = 'processed' WHERE weather_change_id = $1`, [change])
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 50000, status = 'paid' WHERE code = $1`, [a.code])
   const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
   check(audits.filter(x => x === 'booking.transfer_recorded').length === 3 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
 

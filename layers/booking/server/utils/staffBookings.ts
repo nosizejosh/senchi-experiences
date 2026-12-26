@@ -15,6 +15,7 @@ import { linkKeep } from './retentionPeriods'
 import { cardPricesFor, invoicesOf } from './corporate'
 import { creditOffer, creditView } from './credit'
 import { leftForMany } from './owed'
+import { unsentSql } from './changesOwedBack'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 
@@ -35,6 +36,7 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success' and p.refund_held_at is null), 0)
   - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and (r.status = 'processed' or (r.status = 'pending' and "booking"."on_credit_at" is not null))), 0)
   - coalesce((select sum((x->>'amountPesewas')::int) from weather_change w cross join lateral jsonb_array_elements(w.backs) x where w.booking_id = "booking"."id" and w.status = 'applied' and w.refund_sent_at is null and jsonb_typeof(w.backs) = 'array'), 0)
+  - case when "booking"."on_credit_at" is null then 0 else ${unsentSql(sql`"booking"."id"`)} end
   + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */

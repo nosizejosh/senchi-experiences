@@ -554,7 +554,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 3. As a member of the host's team (no two-step sign-in), say you can't do the order.
 4. As the owner open the booking → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
 
-**Expected:** The window's refund is exactly what the order cost, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
+**Expected:** The window's refund is exactly what the order cost, the line under it says that much was owed back already, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
 
 ## K. An assistant books through the public API (#119)
 
