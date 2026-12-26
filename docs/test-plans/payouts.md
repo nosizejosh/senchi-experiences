@@ -396,3 +396,8 @@ After H, with the same host switched on (H1), its experience at GH₵250.00 a pe
 **Steps:** After I8, open Payouts as the host's owner.
 
 **Expected:** The month says "GH₵200.00 written off", without the reason and without a **Write off** button.
+
+### I11. A payout Paystack refused gives the month back · 6 min · sysadmin
+**Steps:** As I6, with payouts on, **Pay now** on the payout with an account Paystack refuses, so it says "Paystack said no". Then **Write off** its month.
+
+**Expected:** The payout is still to pay, without the "Subscription to 82Brands" line, and GH₵200.00 more.

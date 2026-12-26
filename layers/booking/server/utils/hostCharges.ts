@@ -1,7 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { hostCharge, hostChargeTake, payout } from '~~/server/database/schema'
+import { auditLog, hostCharge, hostChargeTake, payout } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { hostRulesOverTime } from '~~/server/utils/ruleSettings'
 import { HOST_CHARGE_RULES } from '../../shared/utils/hostPayRules'
 import { subscriptionFor, takeCharges } from '../../shared/utils/hostPay'
@@ -73,7 +72,7 @@ export interface ChargeMonth {
   /** YYYY-MM */
   month: string
   amountPesewas: number
-  /** Taken for good: by a payout sent, paid, or failed after it was sent (it keeps what it took) */
+  /** Taken for good: by a payout being sent, or paid */
   takenPesewas: number
   writtenOffPesewas: number
   /** Not taken for good yet: still to come off, and what a write-off would cover */
@@ -86,7 +85,7 @@ export async function chargeMonths(db: Tx | Db, orgId: string): Promise<ChargeMo
   const r = await db.execute(sql`
     select * from (
       select to_char(c.month, 'YYYY-MM') as month, c.amount_pesewas, c.written_off_pesewas, c.write_off_reason,
-        coalesce((select sum(t.amount_pesewas) from host_charge_take t join payout p on p.id = t.payout_id where t.host_charge_id = c.id and p.status <> 'owed'), 0)::int as taken
+        coalesce((select sum(t.amount_pesewas) from host_charge_take t join payout p on p.id = t.payout_id where t.host_charge_id = c.id and ${TAKEN}), 0)::int as taken
       from host_charge c where c.organization_id = ${orgId}::uuid) x
     where written_off_pesewas > 0 or amount_pesewas - written_off_pesewas - taken > 0 order by month desc limit 24`)
   return (r.rows as Array<{ month: string, amount_pesewas: number, written_off_pesewas: number, write_off_reason: string | null, taken: number }>).map(x => ({
@@ -99,29 +98,35 @@ export class ChargeError extends Error {
   constructor(public statusCode: number, message: string) { super(message) }
 }
 
+/** Taken for good: a payout being sent, or paid. One still owed gives a month back, and so does one that failed: nothing went */
+const TAKEN = sql`p.status not in ('owed', 'failed')`
+
 /**
  * Writes off what is left of a month a host was charged by mistake (#806,
  * D371): a sys-admin with two-step sign-in, a reason, and the amount they saw
- * (409 if it moved). Never what a payout has taken for good. Under the list's
- * lock, then the host's payout still to pay: one being paid or sent now
- * finishes first and what it took counts as taken; otherwise that payout
- * gives the month back at once and is worked out again. No money moves.
+ * (409 if it moved). Never what a payout being sent or paid has taken. Under
+ * the list's lock, then the host's payouts still to pay: one being paid or
+ * sent now finishes first and what it took counts as taken; otherwise it
+ * gives the month back at once. No money moves. Audited in the same
+ * transaction, as it can't be undone.
  */
 export async function writeOffMonth(org: { id: string, slug: string }, month: string, o: { expectPesewas: number, reason: string, by: string }) {
-  const out = await getAdminDB().transaction(async (tx) => {
+  return await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     await tx.execute(sql`select id from payout where organization_id = ${org.id}::uuid and partner_organization_id = ${org.id}::uuid and status in ('owed', 'failed') order by id for update`)
     const [c] = await tx.select().from(hostCharge).where(and(eq(hostCharge.organizationId, org.id), eq(hostCharge.month, `${month}-01`))).for('update').limit(1)
     if (!c) throw new ChargeError(404, 'This host wasn\'t charged a subscription for that month.')
-    const [t] = (await tx.execute(sql`select coalesce(sum(t.amount_pesewas), 0)::int as n from host_charge_take t join payout p on p.id = t.payout_id where t.host_charge_id = ${c.id}::uuid and p.status <> 'owed'`)).rows as [{ n: number }]
+    const [t] = (await tx.execute(sql`select coalesce(sum(t.amount_pesewas), 0)::int as n from host_charge_take t join payout p on p.id = t.payout_id where t.host_charge_id = ${c.id}::uuid and ${TAKEN}`)).rows as [{ n: number }]
     const left = c.amountPesewas - c.writtenOffPesewas - Number(t.n)
     if (left <= 0) throw new ChargeError(409, c.writtenOffPesewas ? 'What was left of this month is written off already.' : 'A payout that was sent has taken this month, so it can\'t be written off. Pay the host the difference by hand.')
     if (left !== o.expectPesewas) throw new ChargeError(409, 'What is left of this month changed since you looked. Look again before writing it off.')
     await tx.update(hostCharge).set({ writtenOffPesewas: c.writtenOffPesewas + left, writtenOffAt: new Date(), writtenOffBy: o.by, writeOffReason: o.reason }).where(eq(hostCharge.id, c.id))
+    // One that failed only gives back: it never takes another month (#731). Its amount is checked again before it is paid
+    const failed = (await tx.execute(sql`delete from host_charge_take t using payout p where p.id = t.payout_id and t.host_charge_id = ${c.id}::uuid and p.status = 'failed' returning p.id`)).rows as { id: string }[]
+    for (const p of failed) await tx.execute(sql`update payout set charge_pesewas = (select coalesce(sum(amount_pesewas), 0) from host_charge_take where payout_id = ${p.id}::uuid) where id = ${p.id}::uuid`)
     const open = await tx.select({ id: payout.id }).from(payout).where(and(eq(payout.organizationId, org.id), eq(payout.partnerOrganizationId, org.id), eq(payout.status, 'owed'))).orderBy(payout.weekOf, payout.code)
     for (const p of open) await takeSubscription(tx, p.id)
+    await tx.insert(auditLog).values({ userId: o.by, category: 'payment', action: 'host_charge.written_off', targetType: 'organization', targetId: org.slug, status: 'success', details: JSON.stringify({ month, amountPesewas: left, takenPesewas: Number(t.n), reason: o.reason }) })
     return { month, writtenOffPesewas: left, takenPesewas: Number(t.n) }
   })
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'host_charge.written_off', targetType: 'organization', targetId: org.slug, details: JSON.stringify({ month, amountPesewas: out.writtenOffPesewas, takenPesewas: out.takenPesewas, reason: o.reason }) })
-  return out
 }

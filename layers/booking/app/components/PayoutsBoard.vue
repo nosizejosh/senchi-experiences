@@ -230,7 +230,7 @@ async function register() {
     <ul v-if="data.own.months?.length" class="mb-4 max-w-3xl divide-y divide-default rounded-lg border border-default text-sm" aria-label="Months of subscription" data-own-months>
       <li v-for="m in data.own.months" :key="m.month" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <span class="min-w-0">
-          <span class="font-medium text-highlighted">Subscription, {{ monthWord(m.month) }}</span>: {{ staffCedis(m.amountPesewas) }}<span class="block text-xs text-muted">{{ [m.leftPesewas ? `${staffCedis(m.leftPesewas)} still to come off` : '', m.writtenOffPesewas ? `${staffCedis(m.writtenOffPesewas)} written off${m.writeOffReason ? `: ${m.writeOffReason}` : ''}` : ''].filter(Boolean).join(' · ') }}</span>
+          <span class="font-medium text-highlighted">Subscription, {{ monthWord(m.month) }}</span>: {{ staffCedis(m.amountPesewas) }}<span class="block text-xs text-muted">{{ [m.leftPesewas ? `${staffCedis(m.leftPesewas)} not paid yet` : '', m.writtenOffPesewas ? `${staffCedis(m.writtenOffPesewas)} written off${m.writeOffReason ? `: ${m.writeOffReason}` : ''}` : ''].filter(Boolean).join(' · ') }}</span>
         </span>
         <UButton v-if="own && data.canTransfer && m.leftPesewas" size="sm" color="error" variant="outline" label="Write off" :aria-label="`Write off ${monthWord(m.month)}`" :disabled="busy === `month:${m.month}`" @click="startWriteOff(m)" />
       </li>
@@ -533,7 +533,7 @@ async function register() {
       <p class="mb-3 text-sm">
         The host is never charged it, and it leaves Reports and Our margin for that month. No money moves now, and this can't be undone.
       </p>
-      <UFormField label="Why" name="write-off-reason" help="Kept in the audit log" class="mb-3">
+      <UFormField label="Why" name="write-off-reason" help="Kept with the month and in the audit log" class="mb-3">
         <UInput v-model="writeWhy" autocomplete="off" maxlength="300" class="w-full" />
       </UFormField>
       <UCheckbox v-model="writeSure" label="This month was charged by mistake" />

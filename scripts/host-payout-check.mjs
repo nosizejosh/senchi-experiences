@@ -521,6 +521,34 @@ try {
     check(logged.length === 2 && logged[0].details.includes('"reason":"Charged by mistake"') && logged[0].details.includes('900000'), `the audit log has each once, with why (${logged.length})`)
     r = await paid(admin, now, 'MOMO-OWN-7')
     check(r.status === 200, `the payout is paid whole (${r.status})`)
+    // Which payouts keep a month: one being sent does; one Paystack refused gives it back, and nothing else changes on it
+    const owedMonth = async (m, n = 10000) => {
+      await q(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, $3)`, [host, `${m}-01`, n])
+      const b = await book([slugs.own])
+      await pay(b)
+      await move(b, yesterday)
+      await build()
+      return await own()
+    }
+    const one5 = await owedMonth('2020-05')
+    const may = { month: '2020-05', expectPesewas: 10000, reason: 'Charged by mistake', confirm: true }
+    for (const status of ['sending', 'awaiting_otp']) {
+      await q(`UPDATE payout SET status = $2 WHERE id = $1`, [one5.id, status])
+      r = await off(admin, may)
+      check(one5.charge_pesewas === 10000 && r.status === 409, `a month on a payout that is ${status} stays (409, got ${r.status})`)
+    }
+    await q(`UPDATE payout SET status = 'failed', failure = 'x' WHERE id = $1`, [one5.id])
+    r = await off(admin, may)
+    now = await one(`SELECT * FROM payout WHERE id = $1`, [one5.id])
+    check(r.status === 200 && now.status === 'failed' && now.charge_pesewas === 0 && now.amount_pesewas === one5.amount_pesewas && left(now) === left(one5) + 10000, `on one Paystack refused it comes back, and the payout is still to pay (${r.status}, ${left(one5)} → ${left(now)})`)
+    r = await paid(admin, now, 'MOMO-OWN-8')
+    check(r.status === 200, `and it is paid whole (${r.status})`)
+    // Paid and written off at once: only one of them, and the books say which
+    const cross = await owedMonth('2020-06')
+    const [p6, w6] = await Promise.all([paid(admin, cross, 'MOMO-OWN-9'), off(admin, { ...may, month: '2020-06' })])
+    now = await one(`SELECT * FROM payout WHERE id = $1`, [cross.id])
+    const june = await one(`SELECT written_off_pesewas AS n FROM host_charge WHERE organization_id = $1 AND month = '2020-06-01'`, [host])
+    check(cross.charge_pesewas === 10000 && [p6.status, w6.status].sort().join() === '200,409' && (p6.status === 200 ? now.status === 'paid' && now.charge_pesewas === 10000 && june.n === 0 : now.status === 'owed' && now.charge_pesewas === 0 && june.n === 10000), `paid and written off at once: one of the two (${p6.status}, ${w6.status}; ${now.status}, ${now.charge_pesewas}, ${june.n})`)
 
     console.log('== the statement and the monthly totals')
     const month = yesterday.slice(0, 7)

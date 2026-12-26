@@ -29,7 +29,7 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 | Affiliates paid | Affiliates' earnings paid that month, by the day their payout was paid (or the day they were marked paid by hand). In the CSV, `affiliates_paid_ghs` comes after `affiliates_owed_ghs` |
 | Host paid | The host's own stops on payouts paid that month. In the CSV, `host_paid_ghs` comes after `host_owed_ghs` |
 | Commission | 82Brands' share of the host's own stops that month, already off Host owed. 0 unless 82Brands charges one. In the CSV, `commission_ghs` comes after `host_paid_ghs` |
-| Subscription | What 82Brands charged the host for that month, on the All occasions row only. In the CSV, `subscription_ghs` comes after `commission_ghs` |
+| Subscription | What 82Brands charged the host for that month, less anything written off since (copy the month again after one), on the All occasions row only. In the CSV, `subscription_ghs` comes after `commission_ghs` |
 
 Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner and affiliate cost in April. Kept is that cash view, not a margin per trip. A bank transfer counts on the bank's day, not the day someone recorded it, so record a month's transfers, and reverse any that were wrong, before copying that month into Money OS. When Finance settles a cancelled booking on credit by hand (the setting's default, [31 Companies](31-companies-and-invoices.md)), the site can't record the money paid back or a charge paid by bank, so neither is in these totals: adjust that month by hand (#801).
 
