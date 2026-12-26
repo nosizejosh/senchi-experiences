@@ -29,12 +29,12 @@ interface ThemePage {
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null }
 
 const route = useRoute()
-const slug = computed(() => String(route.params.theme))
+const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): ideas for an own day, kept apart from the occasion's own deck and plan */
 const ownMood = readOwn(route.query.own)
 const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
-const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : planPath(slug.value))
+const appName = useSiteBrand().name
 
 /* With System → Planner's deck size (#661, D275), in one wait */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
@@ -230,7 +230,7 @@ const toPlan = computed(() => {
   return ownMood ? `${link}&own=${ownMood}` : link
 })
 
-useSeoMeta({ title: () => `Build your own ${midSentence(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for a ${midSentence(t.value.name)} at Senchi and the Volta, then see your day.` })
+useSeoMeta({ title: () => `Build your own ${occasionNoun(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for ${anOccasion(t.value.name)}, then see your day.` })
 useHead({ titleTemplate: null })
 </script>
 
@@ -249,7 +249,7 @@ useHead({ titleTemplate: null })
 
     <template v-if="!bookable">
       <h1 class="mt-6 font-heading text-3xl font-extrabold">{{ t.name }}</h1>
-      <p class="mt-3">I can't plan this one yet. <NuxtLink :to="`/${t.slug}`" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
+      <p class="mt-3">I can't plan this one yet. <NuxtLink :to="occasionPath(t.slug)" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
     </template>
 
     <template v-else>
@@ -289,7 +289,7 @@ useHead({ titleTemplate: null })
               <div class="face front" :aria-hidden="flipped">
                 <div class="photo">
                   <ProductPhoto :photo="top.photo" sizes="(min-width: 640px) 34rem, 100vw" decorative eager><div class="photo-fallback" /></ProductPhoto>
-                  <span v-if="top.fromOccasion" class="tag">In my {{ midSentence(t.name) }} plan</span>
+                  <span v-if="top.fromOccasion" class="tag">In my {{ occasionNoun(t.name) }} plan</span>
                   <span class="stamp is-keep" :style="{ opacity: Math.max(0, lean) }" aria-hidden="true">Keep</span>
                   <span class="stamp is-skip" :style="{ opacity: Math.max(0, -lean) }" aria-hidden="true">Skip</span>
                 </div>
@@ -395,7 +395,7 @@ useHead({ titleTemplate: null })
           </template>
           <template v-else>
             <p class="font-bold">Keep an idea to start your day</p>
-            <NuxtLink v-if="!ownMood" :to="`/plan/${t.slug}`" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
+            <NuxtLink v-if="!ownMood" :to="planPath(t.slug)" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
           </template>
         </div>
         <NuxtLink v-if="keptCards.length" :to="toPlan" class="btn is-main shrink-0">See my day</NuxtLink>

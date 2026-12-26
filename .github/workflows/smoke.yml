@@ -8,14 +8,14 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# Runs on pull requests that are ready for review (not drafts) and change
-# more than docs, and on releases to master; not again when a pull request
+# Runs on pull requests that are ready for review (not drafts), and on releases to master; one that
+# changes only docs gets its status and nothing else (#881); not again when a pull request
 # merges into develop (D68). A newer push cancels the run it replaces.
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
 # a second earlier, so the smoke test silently never ran.
 
-# One build job, then four groups in parallel (#572, D233), each with its own
+# One build job, then six groups in parallel (#572, D233, D286, D344), each with its own
 # database and server from that build: about 40 minutes as one job became about
 # 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
@@ -24,7 +24,6 @@ on:
   pull_request:
     branches: [master, develop]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['docs/**', '**/*.md']
   push:
     branches: [master]
 
@@ -32,14 +31,46 @@ concurrency:
   group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
+# The platform's name (D355), for the build (the manifest is made then) and the server. Not the
+# code's defaults, so a page or the manifest that ignores the settings fails here (#870, #878)
+env:
+  NUXT_PUBLIC_BRAND_NAME: Smoke Days Out
+  NUXT_PUBLIC_BRAND_SHORT: SmokeDays
 
 jobs:
-  # One production build for every group, packed so its files arrive as they were made
-  build:
+  # The status a merge waits for, "All checks passed" (#881, docs/code/18-git-flow.md): pending from
+  # here, answered by the last job. A pull request that changes only docs skips everything between (D68).
+  # A draft gets no status, and the rule reads none as "not yet"
+  gate:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      docs: ${{ steps.start.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: start
+        name: Say the checks have started, and whether only docs changed
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/merge-gate.mjs start
+
+  # One production build for every group, packed so its files arrive as they were made
+  build:
+    needs: gate
+    if: needs.gate.outputs.docs != 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The build reads no other setting: nuxt.config reads no environment, and the rest is read when the server starts
+    # The build reads this and the name above; the rest is read when the server starts
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
@@ -77,12 +108,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # admin: smoke lines, security, back office, partners and the restart
-        # money: bookings, payments, quotes, receipts, payouts, gift cards, splits
-        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633)
+        # admin: smoke lines, security, back office, partners and the restart (partner logins are in company)
+        # money: bookings, holds, rates, channels, quotes, partner answers and the settings that govern them
+        # payments: weather changes paid and refunded, the daily check, receipts, payouts, gift cards, split payment (out of money when it ran past 25 minutes, #796, D344)
+        # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
         # guest: public API and agents, axe, and every real-browser check
         # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
-        group: [admin, money, company, guest, lighthouse]
+        group: [admin, money, payments, company, guest, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
     services:
@@ -104,7 +136,6 @@ jobs:
       # time it would make npm skip devDependencies (drizzle-kit)
       NUXT_NITRO_PRESET: node-server
       NUXT_APP_URL: http://localhost:3000
-      NUXT_APP_NAME: Senchi Experiences
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
       # Named on receipts (#41, D101); receipts aren't sent without it
       NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
@@ -222,7 +253,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["money", "company", "guest", "lighthouse"]'), matrix.group)
+        if: contains(fromJSON('["money", "payments", "company", "guest", "lighthouse"]'), matrix.group)
         run: |
           q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -244,7 +275,7 @@ jobs:
           check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body; grep -q '"version":"[0-9]' /tmp/body; grep -q '"commit":"' /tmp/body
           # Which environment and key kind, never the key (D132): CI is off Railway, with a test key
           grep -q '"env":"local"' /tmp/body; grep -q '"payments":"test"' /tmp/body; nogrep -q 'sk_test_' /tmp/body
-          grep -q '"seller":"set"' /tmp/body; nogrep -q '82Brands (CI)' /tmp/body
+          grep -q '"seller":"set"' /tmp/body; grep -q '"brand":"set"' /tmp/body; nogrep -q '82Brands (CI)' /tmp/body
 
           echo "== session check, signed out"
           check $H/api/auth/get-session; [ "$code" = 200 ]
@@ -383,7 +414,7 @@ jobs:
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
           grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
-          for p in / /stay-by-the-volta /lake-day-out; do
+          for p in / /stay-at-senchi /lake-day-out; do
             check $H$p; [ "$code" = 200 ]; grep -q '<style data-css="/_nuxt/entry\.' /tmp/body
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css"( crossorigin(="")?)?>' /tmp/body)" = 0 ]
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css" disabled>' /tmp/body)" = 0 ]
@@ -391,9 +422,9 @@ jobs:
           check $H/signin; grep -qE '<link rel="stylesheet" href="/_nuxt/entry\.[^"]+\.css"' /tmp/body  # staff pages keep the cached file
           echo "== guest pages leave out vue-i18n; the back office loads it (D58, #259)"
           i18njs() { n=0; for j in $(curl -s "$H$1" | grep -oE '/_nuxt/[A-Za-z0-9_.-]+\.js' | sort -u); do c=$(curl -s "$H$j" | grep -c '__VUE_I18N_SYMBOL__' || true); n=$((n + c)); done; echo "$n"; }
-          for p in / /stay-by-the-volta /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
+          for p in / /stay-at-senchi /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
           n=$(i18njs /signin); echo "/signin: vue-i18n in $n of its scripts"; [ "$n" -ge 1 ]
-          check $H/signin; [ "$code" = 200 ]; grep -q 'Welcome to' /tmp/body  # back-office text still rendered on the server
+          check $H/signin; [ "$code" = 200 ]; grep -q "Welcome to $NUXT_PUBLIC_BRAND_NAME" /tmp/body  # back-office text still rendered on the server
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
           check $H/; [ "$code" = 200 ]; nogrep -q 'BackofficeShell' /tmp/body
           check $H/lake-day-out; nogrep -q 'BackofficeShell' /tmp/body
@@ -404,9 +435,20 @@ jobs:
           grep -q 'class="postcard' /tmp/body  # occasions as postcards in one look (#149)
           grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-events"' /tmp/body  # occasion tabs, every panel server-rendered (#152); Family became Events (#182)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
-          for t in lake-day-out romantic-weekend stay-by-the-volta team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
+          for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
           done
+          # One with an address of its own (#880, D356): the page at the new one; the old ones go on to it, with what followed
+          check $H/stay-at-senchi; [ "$code" = 200 ]; grep -q 'data-theme="stay-by-the-volta"' /tmp/body; grep -q 'A stay at Senchi' /tmp/body; grep -q '"url":"[^"]*/stay-at-senchi"' /tmp/body; grep -q 'href="/plan/stay-at-senchi' /tmp/body; nogrep -q 'by the Volta\|href="/plan/stay-by-the-volta\|href="/stay-by-the-volta' /tmp/body
+          moved() { got=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$H$1"); echo "$1 -> $got"; [ "$got" = "301 $H$2" ]; }
+          moved '/stay-by-the-volta?utm_source=wa' '/stay-at-senchi?utm_source=wa'
+          moved '/plan/stay-by-the-volta?stay=senchi-f2&guests=2' '/plan/stay-at-senchi?stay=senchi-f2&guests=2'
+          moved '/plan/stay-by-the-volta/ideas' '/plan/stay-at-senchi/ideas'
+          curl -sI "$H/stay-by-the-volta" | grep -q '^HTTP/1.1 301'
+          check $H/constructor; [ "$code" = 404 ]
+          # No organisation can take an occasion's address
+          check -b /tmp/cj "$H/api/org/check-slug?slug=stay-at-senchi"; [ "$code" = 200 ]; grep -q '"isAvailable":false' /tmp/body
+          check $H/sitemap.xml; grep -q '/stay-at-senchi<' /tmp/body; nogrep -q 'stay-by-the-volta' /tmp/body
           check $H/no-such-occasion; [ "$code" = 404 ]
           check $H/privacy; [ "$code" = 200 ]
           # The seller named in the footer comes from NUXT_PUBLIC_SELLER_NAME alone, with no default in code (#389, D141)
@@ -587,7 +629,11 @@ jobs:
           check "$H/api/stays?date=2020-01-01"; [ "$code" = 400 ]
           check "$H/api/stays?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays?date=$d&nights=99"; [ "$code" = 400 ]
-          check $H/plan/stay-by-the-volta; [ "$code" = 200 ]
+          # The nights in When and who (#827): prices only, one question's size at most
+          check "$H/api/stays/nights?guests=2&from=$d&to=$d&ranges=$d:2"; [ "$code" = 200 ]; grep -q '"pricePesewas":[1-9]' /tmp/body; grep -q '"ranges":\[{' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup\|whatsappContact\|partnerName' /tmp/body
+          check "$H/api/stays/nights?from=2027-01-01&to=2027-12-31"; [ "$code" = 400 ]
+          check "$H/api/stays/nights?ranges=$d:99"; [ "$code" = 400 ]
+          check $H/plan/stay-at-senchi; [ "$code" = 200 ]
           sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
           echo "== day by day: a stop on day 1 of a trip is quoted on its own date; a negative day is refused (#201)"
           check -X POST -H 'content-type: application/json' -d "{\"theme\":\"stay-by-the-volta\",\"date\":\"$sat\",\"guests\":2,\"nights\":2,\"stops\":[\"lodge-night-breakfast\",{\"product\":\"transfer-accra-return\",\"day\":1}]}" $H/api/plan/quote; [ "$code" = 200 ]
@@ -637,7 +683,7 @@ jobs:
           check "$H/api/stays/suggest?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays/suggest?date=$sat&spend=lots"; [ "$code" = 400 ]
           echo "== the installable app (#33, #96, D50): manifest, a service worker never cached on the way, and the page links them"
-          check $H/manifest.webmanifest; [ "$code" = 200 ]; node -e "const m=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(m.short_name!=='Senchi'||m.display!=='standalone'||!m.icons.some(i=>i.purpose==='maskable'))process.exit(1)"
+          check $H/manifest.webmanifest; [ "$code" = 200 ]; node -e "const m=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(m.name!==process.env.NUXT_PUBLIC_BRAND_NAME||m.short_name!==process.env.NUXT_PUBLIC_BRAND_SHORT||m.display!=='standalone'||!m.icons.some(i=>i.purpose==='maskable'))process.exit(1)"
           curl -sI --max-time 10 $H/sw.js | tee /tmp/headers | grep -qi '^cache-control: no-cache, no-store'; grep -q ' 200' /tmp/headers
           check $H/sw.js; grep -q 'senchi-pages' /tmp/body; nogrep -q 'selfDestroying' /tmp/body
           check $H/icons/icon-512.png; [ "$code" = 200 ]
@@ -1104,8 +1150,9 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
+      # In company since 25 Dec 2026: at 6 minutes it took admin past its 25 (#854)
       - name: Partner logins, tap to confirm, the partner's notice, trips and money (#64)
-        if: matrix.group == 'admin'
+        if: matrix.group == 'company'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== partner logins: answer your own stops"
@@ -1187,13 +1234,13 @@ jobs:
           NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
 
       - name: Weather changes to the next day or an indoor swap, held, paid and refunded (#590)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/weather-change-check.mjs http://localhost:3000
 
       - name: Weather changes on a booking paid in shares (#642)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/weather-shares-check.mjs http://localhost:3000
@@ -1222,24 +1269,24 @@ jobs:
           if grep -q 'Reminder Note Zq' server.log; then echo 'a check reminder logged the staff note'; exit 1; fi
 
       - name: Daily check with Paystack (#312)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/reconcile-check.mjs http://localhost:3000
 
       - name: Money that needs attention is raised once and listed (#313)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/attention-check.mjs http://localhost:3000
 
       - name: Cancelling and own terms (#323)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
-      - name: A refund whose answer from Paystack is lost stays pending, once (#752)
+      - name: A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)
         if: matrix.group == 'company'  # the money group is close to its time limit (#796)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1268,31 +1315,31 @@ jobs:
         run: node scripts/session-limit-check.mjs http://localhost:3000
 
       - name: Offer codes and where guests came from (#275)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/promo-check.mjs http://localhost:3000
 
       - name: Founding guests' invitations, one booking each and a cap on stays (#65, D315)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/founding-check.mjs http://localhost:3000
 
       - name: Receipts by email and SMS after each payment and refund (#41, #44)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
 
       - name: Sending a booking's quote or booking again, through the outbox (#378)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/message-check.mjs http://localhost:3000
 
       - name: The payout list, paying partners and their statements (#46)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           echo "== the payout list, paying partners and their statements"
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1306,14 +1353,14 @@ jobs:
           NODE_ENV=test node scripts/host-payout-check.mjs http://localhost:3000
 
       - name: Partners paid at checkout, and their own payout accounts (#67)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           echo "== partners paid at checkout, and their own payout accounts"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/split-payout-check.mjs http://localhost:3000
 
       - name: Gift cards, referral codes, affiliates and offer codes in the dashboard (#62)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           echo "== gift cards, referral codes, affiliates and offer codes"
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1428,7 +1475,7 @@ jobs:
           KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
 
       - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
-        if: matrix.group == 'money'
+        if: matrix.group == 'payments'
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
@@ -1704,3 +1751,25 @@ jobs:
       - name: Server log
         if: always()
         run: tail -100 server.log || echo 'no server log (server never started)'
+
+  # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
+  verdict:
+    needs: [gate, build, smoke]
+    if: always() && github.event_name == 'pull_request' && needs.gate.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke test, CI and the guards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/merge-gate.mjs finish

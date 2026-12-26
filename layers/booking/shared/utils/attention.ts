@@ -45,14 +45,28 @@ const UNCLEAR_WORDS = {
   next: 'Look for the refund in Paystack, by the payment\'s reference. If it\'s there, nothing more goes out. If it isn\'t, refund it in Paystack, not from the site.'
 }
 
+/** Paystack's news of a refund that could be about more than one of ours (#777, D341): raised as `notice_mismatch`, known by its key */
+const UNMATCHED = /^refund_unmatched:/
+const UNMATCHED_WORDS = {
+  title: 'Paystack\'s news of a refund could be about more than one',
+  next: 'Look for this payment\'s refunds in Paystack and see how each one stands. Don\'t send it again from the site.'
+}
+
+/** Money that goes back onto a gift card, not to Paystack (#792, D343): the sweeps try again by themselves */
+const CARD_RETURN = /^gift_return:/
+const CARD_RETURN_WORDS = {
+  title: 'A refund onto a gift card didn\'t go through',
+  next: 'Nothing yet: the site tries again every few minutes. If it\'s still open tomorrow, open the card in System → Gift cards and codes.'
+}
+
 export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : null
+  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : null
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
     title,
     what: what ? `${what.replaceAll(' · ', ', ')}.` : '',
-    subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
+    subject: `${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
       what ? `\n${what}` : '',

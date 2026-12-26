@@ -21,7 +21,7 @@ Run each page through the Schema Markup Validator (0.2). Every test also expects
 ### A1. Home page: agency with logo and address; no phone · 3 min · guest
 **Steps:** The home page `/`.
 
-**Expected:** Three items: **Organization** (82Brands), **TravelAgency** (Senchi Experiences, a logo ending `/icons/icon-512.png`, address Accra GH) and **WebSite**. No telephone or ContactPoint anywhere: the WhatsApp number waits for the business line (#189).
+**Expected:** Three items: **Organization** (82Brands), **TravelAgency** (Show Up And Go, a logo ending `/icons/icon-512.png`, address Accra GH) and **WebSite**. No telephone or ContactPoint anywhere: the WhatsApp number waits for the business line (#189).
 
 ### A2. Lake day-out: trip with its stops; FAQ and breadcrumbs · 3 min · guest
 **Steps:** `/lake-day-out`.

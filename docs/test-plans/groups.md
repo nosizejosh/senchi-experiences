@@ -516,7 +516,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 
 ## K. Who has paid and reminders
 
-The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's name (`NUXT_APP_NAME`); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
+The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's short name (`NUXT_PUBLIC_BRAND_SHORT`, or the name when it isn't set); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
 
 ### K1. What a member sees · 3 min · guest
 **Steps:**
@@ -774,7 +774,7 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 
 ## O. Flights on the plan (#644, D298)
 
-Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Volta**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
+Use a plan for 4 with a stay and one night, as in A1 but from **A stay at Senchi**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
 
 ### O1. Add my flight · 4 min · guest
 **Steps:**

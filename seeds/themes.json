@@ -90,7 +90,7 @@
       "status": "bookable",
       "order": 2,
       "nights": 2,
-      "tagline": "Two quiet nights by the Volta, planned for two.",
+      "tagline": "Two quiet nights at Senchi, planned for two.",
       "summary": "A weekend for two at Senchi: two nights at a partner lodge with breakfast, a riverside dinner and a cruise on the lake, with an Accra transfer if you want one.",
       "intro": "Slow mornings, an evening by the river and an afternoon on the water. Choose the dates, add the transfer if you'd rather not drive, and everything else is arranged.",
       "booking": "mixed",
@@ -172,7 +172,7 @@
       ],
       "seo": {
         "title": "Romantic weekend at Senchi: lodge, riverside dinner, Volta cruise",
-        "description": "Two nights for two by the Volta at Senchi: partner lodge with breakfast, riverside dinner and a lake cruise, with an optional transfer from Accra."
+        "description": "Two nights for two at Senchi, near the Volta: partner lodge with breakfast, riverside dinner and a lake cruise, with an optional transfer from Accra."
       }
     },
     {
@@ -606,7 +606,7 @@
       "name": "Honeymoon",
       "status": "interest",
       "order": 8,
-      "tagline": "A private honeymoon on the Volta. Coming soon.",
+      "tagline": "A private honeymoon near the Volta. Coming soon.",
       "summary": "Honeymoon stays at Senchi with a private boat and in-room massage are coming soon. Leave your details and I'll tell you when they open.",
       "intro": "I'm lining up a private boat and a massage therapist so the honeymoon can be as private as you'd like. Join the list to hear first.",
       "needs": [
@@ -637,7 +637,7 @@
       ],
       "seo": {
         "title": "Honeymoon at Senchi and the Volta (coming soon)",
-        "description": "Private honeymoon stays by the Volta at Senchi are coming soon. Join the list to hear when they open."
+        "description": "Private honeymoon stays at Senchi, near the Volta, are coming soon. Join the list to hear when they open."
       }
     },
     {
@@ -645,9 +645,9 @@
       "name": "Wellness reset",
       "status": "interest",
       "order": 9,
-      "tagline": "Rest, quiet and a massage by the lake. Coming soon.",
-      "summary": "Wellness weekends at Senchi with massage and quiet time by the Volta are coming soon. Leave your details to hear when they open.",
-      "intro": "A slower weekend with massage, simple food and time by the water. I'm signing up a massage therapist first; join the list to hear when it opens.",
+      "tagline": "Rest, quiet and a massage. Coming soon.",
+      "summary": "Wellness weekends at Senchi with massage and quiet time are coming soon. Leave your details to hear when they open.",
+      "intro": "A slower weekend with massage, simple food and time to do nothing. I'm signing up a massage therapist first; join the list to hear when it opens.",
       "needs": [
         "massage therapist"
       ],
@@ -674,8 +674,8 @@
         }
       ],
       "seo": {
-        "title": "Wellness reset weekends at the Volta (coming soon)",
-        "description": "Wellness weekends with massage and quiet time by the Volta at Senchi are coming soon. Join the list to hear when they open."
+        "title": "Wellness reset weekends at Senchi (coming soon)",
+        "description": "Wellness weekends with massage and quiet time at Senchi, near the Volta, are coming soon. Join the list to hear when they open."
       }
     },
     {
@@ -719,12 +719,12 @@
     },
     {
       "slug": "stay-by-the-volta",
-      "name": "A stay by the Volta",
+      "name": "A stay at Senchi",
       "status": "bookable",
       "order": 11,
       "nights": 1,
-      "tagline": "Sleep by the lake and plan the days around it.",
-      "summary": "A night or more at a partner lodge by the Volta with breakfast, and the cruises, meals and day passes that fit your dates, with an Accra transfer if you want one.",
+      "tagline": "Choose your nights and plan the days around them.",
+      "summary": "A night or more at a partner lodge near the Volta with breakfast, and the cruises, meals and day passes that fit your dates, with an Accra transfer if you want one.",
       "intro": "Pick your dates and your stay, then keep what you'd like to do while you're there. I check each partner's days and times so everything fits.",
       "booking": "mixed",
       "groupSize": {
@@ -786,8 +786,8 @@
         }
       ],
       "seo": {
-        "title": "A stay by the Volta at Senchi: lodge nights and what to do",
-        "description": "Nights at a partner lodge by the Volta at Senchi with breakfast, plus the cruises, meals and day passes that fit your dates."
+        "title": "A stay at Senchi: lodge nights and what to do nearby",
+        "description": "Nights at a partner lodge at Senchi, near the Volta, with breakfast, plus the cruises, meals and day passes that fit your dates."
       }
     }
   ]

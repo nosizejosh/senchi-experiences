@@ -8,6 +8,7 @@ import { stayRateColumns } from './stayRateColumns'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -138,7 +139,7 @@ export function geoSite(event: H3Event): GeoSite {
   const pub = useRuntimeConfig(event).public
   return {
     origin: trimOrigin((pub.baseURL as string | undefined) || getRequestURL(event).origin),
-    appName: (pub.appName as string | undefined) || 'Senchi Experiences',
+    ...geoBrand(siteBrand(pub)),
     bookingOpen: !!pub.bookingOpen,
     bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027',
     sellerName: (pub.sellerName as string | undefined) ?? ''

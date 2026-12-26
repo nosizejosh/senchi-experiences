@@ -19,7 +19,7 @@ definePageMeta({ layout: 'guest', auth: false })
 
 const route = useRoute()
 const code = String(route.params.code ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 if (!GROUP_CODE.test(code)) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })
 const { data, error } = await useFetch<GroupView>(`/api/groups/${code}`, { key: `group-${code}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })
@@ -140,7 +140,7 @@ const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_ca
 const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
-const plannerLink = computed(() => `/plan/${view.value.theme}?g=${code}`)
+const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
 

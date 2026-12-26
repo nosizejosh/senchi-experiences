@@ -12,7 +12,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
 const toast = useToast()
 
-interface Preview { from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, flights?: string[] }
+interface Preview { from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, flights?: string[] }
 
 const today = new Date().toISOString().slice(0, 10)
 const to = ref('')
@@ -100,6 +100,10 @@ async function save() {
           <ul class="border-t border-default pt-2 text-xs text-muted">
             <li v-for="s in preview.stops" :key="s.label">{{ s.label }}: {{ s.from }} → {{ s.to }}</li>
           </ul>
+          <p v-for="(c, i) in preview.counts" :key="`count:${i}`" class="text-sm">
+            <b>{{ c.label }} now takes {{ c.to }}, not {{ c.from }}.</b>
+            {{ preview.priceKept ? `The price stays, so ${c.from} stays booked: check that's enough, or cancel and book again.` : 'The new number is booked and in the total. Agree it with whoever runs it.' }}
+          </p>
           <p v-if="preview.flights?.length" class="text-sm">
             <b>Check the flights for the new day.</b> The booking keeps {{ preview.flights.length === 1 ? 'this one' : 'these' }} as {{ preview.flights.length === 1 ? 'it is' : 'they are' }}: {{ preview.flights.join('; ') }}. If one changes, cancel and book again, or tell the driver.
           </p>

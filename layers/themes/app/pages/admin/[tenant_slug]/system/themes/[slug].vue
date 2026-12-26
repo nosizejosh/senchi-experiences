@@ -660,7 +660,7 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
           </div>
           <p class="text-xs text-muted text-center">
             A quick sketch of the page from the {{ previewMode }}.
-            <a :href="`/${slug}${previewMode === 'draft' ? '?preview=draft' : ''}`" target="_blank" rel="noopener" class="underline">Open the full {{ previewMode }} page</a>{{ previewMode === 'draft' && !hasDraft ? ' (no draft: shows live)' : '' }}.
+            <a :href="`${occasionPath(slug)}${previewMode === 'draft' ? '?preview=draft' : ''}`" target="_blank" rel="noopener" class="underline">Open the full {{ previewMode }} page</a>{{ previewMode === 'draft' && !hasDraft ? ' (no draft: shows live)' : '' }}.
           </p>
         </aside>
       </div>

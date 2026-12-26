@@ -33,7 +33,11 @@ export function checker() {
  * split object, unless the charge says `split: null` (the record shows none).
  * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
  * Refunds: `refundLost` takes one and drops the connection before answering
- * (#66, #752); `refundRefused` answers a clear no (a 400).
+ * (#66, #752); `refundRefused` answers a clear no (a 400); `refundWait`, a
+ * promise, holds every answer until it settles, so a check can read what is
+ * on record while Paystack is being asked (#792). A reference of ours
+ * is kept, and one used twice is a 409, as Paystack documents (#777); its
+ * notices are sent with `refundNotice()`, in the shape Paystack documents.
  */
 export async function fakePaystack(sk) {
   const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, refuseSplits: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
@@ -70,11 +74,14 @@ export async function fakePaystack(sk) {
       if (url.pathname === '/refund' && req.method === 'POST') {
         const b = JSON.parse(body)
         if (state.refundRefused) return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
+        if (b.reference !== undefined && !/^[\w-]{8,64}$/.test(b.reference)) return send(400, { status: false, message: 'Invalid refund reference' })
+        if (b.reference && state.refunds.some(x => x.reference?.toLowerCase() === b.reference.toLowerCase())) return send(409, { status: false, message: 'Duplicate refund reference' })
         const id = state.nextId++
-        state.refunds.push({ id, transaction: b.transaction, amount: b.amount })
+        state.refunds.push({ id, transaction: b.transaction, amount: b.amount, reference: b.reference ?? null })
         // Taken, but the answer never arrives (#66)
         if (state.refundLost) return req.socket.destroy()
-        return send(200, { status: true, message: 'Refund has been queued', data: { id, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
+        if (state.refundWait) return void state.refundWait.then(() => send(200, { status: true, message: 'Refund has been queued', data: { id, reference: b.reference ?? null, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } }))
+        return send(200, { status: true, message: 'Refund has been queued', data: { id, reference: b.reference ?? null, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {
         const b = JSON.parse(body)
@@ -98,11 +105,11 @@ export async function fakePaystack(sk) {
       if (url.pathname === '/transfer' && req.method === 'POST') {
         const b = JSON.parse(body)
         if (state.transferMode === 'silent') {
-          state.transfers.set(b.reference, { amount: b.amount, status: 'success', code: `TRF_${state.nextId++}`, recipient: b.recipient })
+          state.transfers.set(b.reference, { amount: b.amount, status: 'success', code: `TRF_${state.nextId++}`, recipient: b.recipient, reason: b.reason })
           return req.socket.destroy()
         }
         if (state.transferMode === 'refuse') return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
-        const t = { amount: b.amount, status: state.transferMode, code: `TRF_${state.nextId++}`, recipient: b.recipient }
+        const t = { amount: b.amount, status: state.transferMode, code: `TRF_${state.nextId++}`, recipient: b.recipient, reason: b.reason }
         state.transfers.set(b.reference, t)
         return send(200, { status: true, message: 'Transfer requires OTP to continue', data: { transfer_code: t.code, status: t.status, amount: b.amount, reference: b.reference } })
       }
@@ -129,6 +136,23 @@ export async function fakePaystack(sk) {
   })
   await new Promise(r => server.listen(4010, '127.0.0.1', r))
   return { state, close: () => server.close() }
+}
+
+/**
+ * A paid order from the flat on a booking, its money as `settleOrderPayment()`
+ * leaves it (#66, D310): the order paid by payer 1's own payment, and the
+ * booking's total and in-stay part raised by it. Without its items and lines.
+ * Returns the payment's reference. The caller deletes `stay_order` rows.
+ */
+export async function paidOrder(db, code, amountPesewas, transactionId) {
+  const reference = `${code}-99`
+  const o = (await db.query(`INSERT INTO stay_order (id, organization_id, booking_id, unit_id, idempotency_key, request_hash, status, ended_reason, total_pesewas, hold_until)
+    SELECT gen_random_uuid(), b.organization_id, b.id, (SELECT id FROM stay_unit u WHERE u.organization_id = b.organization_id LIMIT 1), gen_random_uuid(), 'a-check', 'ended', 'unpaid', $2, now() FROM booking b WHERE b.code = $1 RETURNING id`, [code, amountPesewas])).rows[0].id
+  const p = (await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, stay_order_id, paystack_transaction_id)
+    SELECT gen_random_uuid(), b.organization_id, b.id, y.id, 'balance', 99, $2, $3, 'success', now(), $4, $5 FROM booking b JOIN booking_payer y ON y.booking_id = b.id AND y.number = 1 WHERE b.code = $1 RETURNING id`, [code, reference, amountPesewas, o, transactionId])).rows[0].id
+  await db.query(`UPDATE stay_order SET status = 'paid', ended_reason = NULL, paid_at = now(), applied_payment_id = $2 WHERE id = $1`, [o, p])
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas + $2, in_stay_pesewas = in_stay_pesewas + $2 WHERE code = $1', [code, amountPesewas])
+  return reference
 }
 
 /** Sends a Paystack notice signed the legacy way (no signing secret set, as in CI) */
@@ -160,6 +184,22 @@ export function person(H) {
   }
 }
 
+/**
+ * Paystack's news of a refund, in the shape its docs show for refund.pending
+ * (https://paystack.com/docs/payments/refunds/, #777): no id, the amount as
+ * text, `refund_reference` null unless given, and the customer. Waits for the
+ * job; returns the webhook's status, its key (for clearing up) and its row.
+ */
+export async function refundNotice(H, sk, db, event, { reference, amount, refundReference = null }, tries = 80) {
+  const seen = (await db.query('SELECT event_key FROM payment_event WHERE event_type = $1', [event])).rows.map(x => x.event_key)
+  const r = await notify(H, sk, event, {
+    status: event.split('.')[1], transaction_reference: reference, refund_reference: refundReference, amount: String(amount), currency: 'GHS', processor: 'mobile-money',
+    customer: { first_name: 'Refunded', last_name: 'Payer', email: 'refunded.payer@example.com' }, integration: 412829, domain: 'test'
+  })
+  const key = (await db.query('SELECT event_key FROM payment_event WHERE event_type = $1 AND event_key <> ALL($2) ORDER BY received_at DESC LIMIT 1', [event, seen])).rows[0]?.event_key ?? null
+  return { ...r, key, row: key ? await handled(db, key, tries) : null }
+}
+
 /** Waits until the notice job has handled a notice; returns its row */
 export async function handled(db, key, tries = 40) {
   for (let i = 0; i < tries; i++) {
@@ -168,6 +208,22 @@ export async function handled(db, key, tries = 40) {
     await sleep(500)
   }
   return (await db.query(`SELECT state, note FROM payment_event WHERE event_key = $1`, [key])).rows[0] ?? null
+}
+
+/**
+ * Waits for what a check needs to be true, never for a fixed time (#797, #805, #823): reads
+ * again every `everyMs` until `ok(value)` holds, and gives the last value read after `ceilingMs`,
+ * so the check that follows fails with what was there instead of hanging. A slow runner only
+ * makes it wait longer; the ceiling is where "slow" becomes "wrong".
+ */
+export async function waitFor(read, ok, { ceilingMs = 30_000, everyMs = 250 } = {}) {
+  const end = Date.now() + ceilingMs
+  let value = await read()
+  while (!ok(value) && Date.now() < end) {
+    await sleep(everyMs)
+    value = await read()
+  }
+  return value
 }
 
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)

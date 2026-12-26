@@ -34,7 +34,8 @@ const noArrivals = <T extends { stops?: Array<string | { product: string, arriva
 
 // Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
 // A company's booking link (#585, D256) is for its people on the guest site, not for agents
-const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true, company: true }).extend({
+// Wishes (#865, D354) are the planner's: the v1 spec doesn't carry them either
+const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true, company: true, wishes: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })

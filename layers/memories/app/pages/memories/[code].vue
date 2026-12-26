@@ -17,7 +17,7 @@ definePageMeta({ path: '/g/:code/memories', layout: 'guest', auth: false })
 
 const route = useRoute()
 const code = String(route.params.code ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 // The server reads the album's cookie: a member's wall comes in the first paint. Anyone else gets nothing here
 const { data } = await useFetch<AlbumView>(`/api/memories/${code}`, { key: `album-${code}`, retry: false })
 const view = ref<AlbumView | null>(data.value && 'items' in data.value ? data.value : null)
@@ -163,7 +163,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <template v-if="view && state === 'album'">
         <h1 class="font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ view.title }}</h1>
         <p class="note mt-0.5">{{ shortDay(view.date) }} · {{ view.people === 1 ? 'just you' : `${view.people} of you` }} · {{ countWords }}</p>
-        <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can see this' : `Only the ${view.people} of you can see this` }}. Not Senchi, not our partners.</p>
+        <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can open this' : `Only the ${view.people} of you can open this` }}. Not our team, the host or our partners.</p>
         <p v-if="view.honour" class="waiting mt-3">{{ view.honour.inAlbum ? `${view.honour.name} has opened the album.` : `${view.honour.name} isn't in the group's plan, so they can't see this yet.` }} <button type="button" class="inline-link" @click="inviting = true">{{ view.honour.inAlbum ? 'Invite them on another phone' : `Invite ${view.honour.name}` }}</button></p>
         <OfflineNote text="No signal. This is the album as it was when you last opened it." class="mt-3" @back="refresh()" />
         <p v-if="waiting" class="waiting mt-3" role="status">{{ waiting === 1 ? '1 photo is' : `${waiting} photos are` }} waiting on this phone. I'll send {{ waiting === 1 ? 'it' : 'them' }} when the signal returns.</p>

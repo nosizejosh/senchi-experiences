@@ -1,19 +1,20 @@
 /**
  * Lighthouse gate (#115, D52), run by the smoke test against the production
  * build: a mobile profile (Lighthouse's default: a mid-range phone on a slow
- * 4G connection) on the home page, both doors, the planner, a stay and an
+ * 4G connection) on the home page, both doors, the planner (and one opened from a shared link, #808), a stay and an
  * experience, Saved and every occasion page.
  *
  * Fails a pull request when, on the median of three runs, performance is
  * under 90, accessibility under 95, or SEO under 100 on a page search
  * engines should index (D52, D53: these bars are hard and never lowered to
- * get a pull request through; fix the page instead).
+ * get a pull request through; fix the page instead), or when the first page
+ * downloads more than 200 KB of compressed JavaScript (#827).
  */
 const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
-const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug}`)
+const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug === 'stay-by-the-volta' ? 'stay-at-senchi' : t.slug}`) // its address isn't its id (D356)
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
-const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
+const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
 // nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66)
 const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+)(\\?.*)?$'
@@ -51,7 +52,7 @@ module.exports = {
           matchingUrlPattern: '.*',
           assertions: {
             'performance-budget-warning': 'off',
-            'resource-summary:script:size': ['warn', { maxNumericValue: 204800, aggregationMethod: 'median' }],
+            'resource-summary:script:size': ['error', { maxNumericValue: 204800, aggregationMethod: 'median' }],
             'largest-contentful-paint': ['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }],
             'total-blocking-time': ['warn', { maxNumericValue: 300, aggregationMethod: 'median' }],
             'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }]

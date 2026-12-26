@@ -11,6 +11,29 @@ How to write it:
 
 ## Unreleased
 
+**A new name: Show Up And Go** <!-- for: everyone -->
+- The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
+- A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
+- Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
+- A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
+- When WhatsApp is on, every message says it's from Show Up And Go (#884).
+- Two-step sign-in: a new entry in your authenticator app is called ShowUpGo; the one you have keeps working (#870).
+- **Retest:**
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): M (new)
+  - [Senchi test plan: planner](test-plans/planner.md): X (X1 changed)
+  - [Senchi test plan: back office](test-plans/back-office.md): S (S1, S2 new)
+  - [Senchi test plan: memories](test-plans/memories.md): A (A1), G (G1), H (H2)
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B1 to B3, B8, B9), D (D5)
+
+**The platform's name is a setting**
+- Railway: set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT`, and delete `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME`, which work for one more release. Receipts and booking messages wait if no name is set; `/api/health` says `brand` (#870, D355). Plan: back office, S3, S4 (new, sys-admin).
+
+**Changing a booking's date** <!-- for: tester, host -->
+- When a car, a group or a room now takes fewer people than when it was booked, moving the booking books the new number as well as pricing it, and tells you before you move it. If the new day hasn't room for that many, it says so and nothing changes (#809, D348).
+
+**Weather messages on WhatsApp**
+- With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
@@ -38,6 +61,7 @@ How to write it:
 
 **Splitting a booking** <!-- for: tester, host -->
 - Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+- In a group paying in shares, an order from the flat is no part of anyone's share when a weather change makes the day cheaper or dearer, so each gets back, or pays, the right amount. Only where System → Weather lets such a group keep its day dry (#776).
 
 **System → Concierge**
 - **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
@@ -59,11 +83,20 @@ How to write it:
 **System → Gift cards and codes: affiliates**
 - **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
 
+**Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
+- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits only while all of that trip's money may be going back, or a failed refund is still owed. A company's credit left counts that money as owed again at once (#791, D342).
+
 **Reports** <!-- for: host -->
 - The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).
 
 **Refunds Paystack doesn't answer** <!-- for: host -->
 - When Paystack doesn't answer clearly about a refund, the page says it may have gone and that 82Brands is checking, and the site never sends it again by itself. Before, it was marked failed and could go twice (#752, D318).
+
+**Refunds are marked paid back whatever Paystack's news of them carries**
+- Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
+
+**A refund owed is never lost to a restart** <!-- for: host -->
+- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, 82Brands is told about each within about 15 minutes, and money for a gift card goes back onto it by itself (#792, D343).
 
 **System → Payments: a refund with no clear answer**
 - It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
@@ -89,6 +122,10 @@ How to write it:
 - A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
 - Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
 
+**A stay at Senchi** <!-- for: everyone -->
+- The occasion called "A stay by the Volta" is now **A stay at Senchi**, at `/stay-at-senchi`. Its old address goes on to the new one, so links already shared keep working (#880).
+- Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are (#875).
+
 **Sold out, before you try** <!-- for: everyone -->
 - A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
 - An experience with set days and times no longer says its partner confirms them when you ask (#780).
@@ -102,20 +139,37 @@ How to write it:
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
 
+**The planner on a phone** <!-- for: tester -->
+- While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).
+- A shared plan's link opens straight on the plan it names, without showing the occasion's own day first (#808).
+- The planner and the home page's **Make it a night?** no longer say a night or free time is "by the lake" (#782).
+
 **System → Planner and Bookings** <!-- for: sys-admin -->
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
 
+**Tell me, and when and who** <!-- for: tester, sys-admin -->
+- **Tell me** answers in a sheet that slides up over the page: your words, my reply and every way on in one list. Pull it down, Close or Escape and the page is as you left it. An occasion there opens its planner with your words (#827).
+- On the **Stays door** and a stay's page, one line says when and who. Tapping it opens the same kind of sheet: this weekend, next weekend or midweek with prices, **Cheapest weekend** when they differ, **Pick dates** for a calendar with a price on every night, or say it in words. Who is adults, children and a cot (#827).
+- In the planner's chat the ticket stands alone, and your day so far is in an outlined box under it (#827).
+- What a guest would like, a cot included, now reaches the host: it's a note in the booking's history (#865).
+- **System → Bookings** has the nights a weekend is, the nights a midweek escape is, and how many weekends Cheapest weekend compares.
+
 **Stays door** <!-- for: tester -->
-- The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
 
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
+
 **Retest** <!-- for: tester -->
+- [Senchi test plan: back office](test-plans/back-office.md): I (I12 new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17, O18 new)
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; AS (new); O (O5, O7, O8, O10 changed), AG (AG1 to AG5, AG7 to AG11), AJ and W changed for the new sheet
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17 to O19 new); AR (new); AK (AK6 changed; AK21 new); C (C13 changed)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new)

@@ -23,7 +23,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -82,9 +82,7 @@ const slotUse = async (productId, date) => (await db.query(`SELECT booked, held 
 async function processRefunds(code) {
   const rows = (await db.query(`SELECT r.paystack_refund_id, r.amount_pesewas, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending'`, [code])).rows
   for (const x of rows) {
-    await notify(H, sk, 'refund.processed', { id: Number(x.paystack_refund_id), transaction_reference: x.reference, amount: x.amount_pesewas, currency: 'GHS', status: 'processed' })
-    eventKeys.push(`refund.processed:${x.paystack_refund_id}`)
-    await handled(db, `refund.processed:${x.paystack_refund_id}`, 80)
+    eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: x.reference, amount: x.amount_pesewas })).key)
   }
 }
 

@@ -8,6 +8,7 @@ Run these on the live site once PR #163 is merged and deployed. Tick each test t
 - **Device:** your phone (Chrome on Android or Safari on iPhone) unless a test says laptop.
 - **The lake day** means `/plan/lake-day-out`. Unless a test says otherwise, start from **Sat 12 Dec, 2 people** with the occasion's own day: tap **Start over** if the boarding pass says "Your version of".
 - **Prices:** meals below assume the seeded rates (GH₵350, 450, 500 net, 15% markup). **P** is the cruise's guest price a person, which you note in 0.5.
+- **When and who** on the Stays door and a stay's page is one line; tapping it opens a sheet (section AS). Where a test says to pick a date, set Nights or change Who there, do it in the sheet, then tap **Show stays** or **Use these nights**. Typing it is quickest: `two nights from 25 march for 3 people`.
 - Public lists refresh every 10 minutes and occasion pages every 5, so after a back office change wait 10 minutes before testing what guests see.
 
 **Reporting back**
@@ -79,7 +80,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### A8. Search engines · 3 min · guest
 **Steps:** Search engines: open `/plan/lake-day-out`, then view the page source (laptop) or share the link to a chat that shows previews.
 
-**Expected:** The page title is "Plan your lake day-out · Senchi Experiences" and the source has `noindex` (planners stay out of search).
+**Expected:** The page title is "Plan your lake day-out · Show Up And Go" and the source has `noindex` (planners stay out of search).
 
 ## B. The day against the sky
 
@@ -219,7 +220,7 @@ Lake day, Sat 12 Dec, 2 people, starting from the occasion's own day each time (
 ### C13. Pick a weekday (Wed 16 Dec), Start over, and tap the free time after… · 3 min · guest
 **Steps:** Pick a weekday (Wed 16 Dec), Start over, and tap the free time after lunch ("An hour free", 15:45).
 
-**Expected:** "Nothing I can book fits an hour yet. Keep it for doing nothing by the water, or tell me below what you'd like and I'll look into it."
+**Expected:** "Nothing I can book fits an hour yet. Keep it for doing nothing, or tell me what you'd like and I'll pass it to your host when you book."
 
 **Drag**
 
@@ -959,7 +960,7 @@ After the approximate prices pull request is merged and live. On a laptop in Chr
 
 ## O. Two doors: Experiences and Stays (#196)
 
-After the two doors pull request is merged and live. "This weekend" means the next Saturday from tomorrow; check the dates against your calendar. Prices below come from running the code with the test data in O0.
+After the two doors pull request is merged and live. "This weekend" is the coming Friday and Saturday nights, or what is left of them; check the dates against your calendar. Prices below come from running the code with the test data in O0.
 
 **Test data**
 
@@ -985,8 +986,8 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 
 **Expected:** Near you does **not** list Night with breakfast; a green **Make it a night?** card shows Night with breakfast, Volta Test Lodge, **GH₵939 a night**, and **See stays for your dates**, which opens the Stays door.
 
-### O4. The Escaping occasions now include A stay by the Volta · 2 min · guest
-**Steps:** The Escaping occasions now include **A stay by the Volta**.
+### O4. The Escaping occasions now include A stay at Senchi · 2 min · guest
+**Steps:** The Escaping occasions now include **A stay at Senchi**.
 
 **Expected:** Its page opens, and the button reads **Plan your trip**.
 
@@ -995,44 +996,40 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 ### O5. Open the Stays door · 3 min · guest
 **Steps:** Open the Stays door.
 
-**Expected:** "When are you coming?", **This weekend** pressed, Nights 1, Who 2, the heading "Sat \<date> to Sun \<date+1>", and the card **Night with breakfast**, Volta Test Lodge, **GH₵939 for 1 night, 2 of you**.
+**Expected:** "When are you coming?", one line with this weekend's days, "2 nights, 2 guests" and **Change**, the heading "Fri \<date> to Sun \<date+2>", and the card **Night with breakfast**, Volta Test Lodge, **GH₵1,878 for 2 nights, 2 of you**. On a Saturday the weekend has one night left: "1 night", GH₵939.
 
 ### O6. Under the card · 2 min · guest
 **Steps:** Under the card.
 
 **Expected:** "Open on Saturday" lists **Island cruise on the Volta, 10:00**, the published meals (Riverside lunch, Celebratory riverside lunch, Riverside dinner) and any other published day out, each with a +.
 
-### O7. Nights + to 2 · 3 min · guest
-**Steps:** Nights **+** to 2.
+### O7. Two nights, then three people · 3 min · guest
+**Steps:** Tap the line, type `two nights from saturday`, **Show stays**. Open it again, tap **+** beside Who's coming, **Show stays**. Then the same for one night and 2 people.
 
-**Expected:** The heading becomes "Sat … to Mon …" and the price **GH₵1,878 for 2 nights, 2 of you**. Who **+** to 3: **GH₵3,756 for 2 nights, 3 of you** (two rooms). Back to 1 night and 2 people: GH₵939.
+**Expected:** The heading becomes "Sat … to Mon …" and the price **GH₵1,878 for 2 nights, 2 of you**; with three, **GH₵3,756 for 2 nights, 3 of you** (two rooms); then GH₵939.
 
-### O8. Tap Midweek: a Tuesday · 2 min · guest
-**Steps:** Tap **Midweek**: a Tuesday.
+### O8. A midweek escape · 2 min · guest
+**Steps:** Tap the line, then the answer under **Midweek escape**, then **Show stays**.
 
-**Expected:** The cruise is gone from the list (it runs at weekends); the meals stay.
+**Expected:** Tuesday to Thursday, 2 nights. The cruise is gone from the list (it runs at weekends); the meals stay.
 
-### O9. Pick a date: 26/12/2026 (the cruise is closed that day, from 0.4) · 2 min · guest
-**Steps:** **Pick a date**: 26/12/2026 (the cruise is closed that day, from 0.4).
+### O9. Pick a date: 26/12/2026 (the cruise is closed that day, from 0.4) · retired
+The date chip went with the sheet (#827): AS15 to AS19 take its place.
 
-**Expected:** The calendar opens on the tap and nothing else appears. Once the day is chosen, the **Pick a date** chip itself reads **Arriving on Sat 26 Dec** and is filled; there is no second field. No cruise. Tap the chip again: the calendar opens on 26 December; 27/12/2026 (3 places): with Who 2 the cruise is there; Who 4: it's gone (full). Tap **This weekend**: the chip reads **Pick a date** again (#824).
+### O10. A day already gone · 2 min · guest
+**Steps:** Open the sheet, tap **Pick dates**, scroll up to a grey day and tap it. Then type an old date in the address: `/?start=stays&date=2020-01-01`.
 
-### O10. Pick a date in the past · 2 min · guest
-**Steps:** Pick a date in the past.
-
-**Expected:** In red: "Pick a day from tomorrow, up to 18 months ahead." and the list doesn't change.
-
-**Make it a trip**
+**Expected:** Nothing changes in the sheet; the grey days can't be picked. The address with an old date shows this weekend.
 
 ### O11. This weekend, 1 night, 2 of you · 2 min · guest
-**Steps:** This weekend, 1 night, 2 of you. Tap **Island cruise** and **Riverside dinner** (each gets a tick).
+**Steps:** This weekend's Saturday night alone (the second answer), 2 of you. Tap **Island cruise** and **Riverside dinner** (each gets a tick).
 
 **Expected:** The button reads **Make it a trip with 2 things**. Tap it.
 
-### O12. The planner for A stay by the Volta, the address with no ?… on the… · 4 min · guest
+### O12. The planner for A stay at Senchi, the address with no ?… on the… · 4 min · guest
 **Steps:** Carry on from O11.
 
-**Expected:** The planner for **A stay by the Volta**, the address with no ?… on the end, When = that Saturday, Who 2, Nights 1, and "Here's your trip: night with breakfast, plus island cruise on the Volta and riverside dinner. Shape it however you like." The day: cruise **10:00**, **3.5 hours free** at 15:00, Riverside dinner **18:30**, Night with breakfast **20:00**, the night row, then the next day **Check out 11:00**. Total **GH₵2,817 for 2, GH₵1,409 each** (704 + 1,174 + 939).
+**Expected:** The planner for **A stay at Senchi**, the address with no ?… on the end, When = that Saturday, Who 2, Nights 1, and "Here's your trip: night with breakfast, plus island cruise on the Volta and riverside dinner. Shape it however you like." The day: cruise **10:00**, **3.5 hours free** at 15:00, Riverside dinner **18:30**, Night with breakfast **20:00**, the night row, then the next day **Check out 11:00**. Total **GH₵2,817 for 2, GH₵1,409 each** (704 + 1,174 + 939).
 
 ### O13. Reload the planner · 2 min · guest
 **Steps:** Reload the planner.
@@ -1058,22 +1055,23 @@ After the two doors pull request is merged and live. "This weekend" means the ne
 
 **Expected:** The Stays door says "I'm still signing lodges up." with Ask a person and a link to experiences; the home has no Make it a night; the lake day planner offers no night. Publish it again afterwards.
 
-### O17. Three When chips on a phone · 2 min · guest
-**Steps:** On a phone (or a window under 640 px wide), open the Stays door and look at the When row.
+### O17. Three When chips on a phone · retired
+The When chips went with the sheet (#827): AS11.
 
-**Expected:** Three chips on one row: **This weekend**, **Next weekend**, **Pick a date**; no Midweek (it shows from 640 px up). Nothing wraps onto a second row.
+### O18. Cancel the calendar · retired
+The date chip went with the sheet (#827): AS10.
 
-### O18. Cancel the calendar · 1 min · guest
-**Steps:** Tap **Pick a date**, then close the calendar without choosing (Escape, or the phone's Cancel).
+### O19. Make it a night, without the lake · 2 min · guest
+**Steps:** On the home page find the green **Make it a night?** card. Then open `/plan/lake-day-out` and read the green card under the day, and any free time in it.
 
-**Expected:** The chip still reads **Pick a date**, not filled; the stays shown are still This weekend's (#824).
+**Expected:** Home: "Days out end late. Stay over, and take the next morning slowly." Planner: "Stay over and go back after breakfast.", or "Sleep nearby instead of driving home in the dark, and go back after breakfast." when the day ends late. Free time says "Time to slow down, or tap to add something." None of them says "by the lake" or "by the water".
 
 ## P. More stays (#203)
 
 After #202 (two doors) and #204 (test lodges) are merged and live. The deploy adds three made-up lodges, each with a published stay: Test lodge: Riverside Rooms, Hilltop Chalets and Lakeside Guesthouse. Prices below come from running the quote engine; GH₵939 is the stay you published in O0.
 
-### P1. Stays door, Pick a date Fri 11 Dec 2026, Nights 2, Who 2 · 3 min · guest
-**Steps:** Stays door, Pick a date **Fri 11 Dec 2026**, Nights **2**, Who **2**.
+### P1. Stays door, Fri 11 Dec 2026, 2 nights, 2 people · 3 min · guest
+**Steps:** Stays door, in the sheet choose **Fri 11 Dec 2026** (any Friday once that has passed), 2 nights, 2 people.
 
 **Expected:** Four stays, all free: Night with breakfast **GH₵1,878**, Riverside room with breakfast **GH₵1,526**, Hilltop chalet for four **GH₵3,286**, Family room for three **GH₵2,112**, each "for 2 nights, 2 of you".
 
@@ -1118,8 +1116,8 @@ After #204 (test lodges) and the day-by-day pull request are merged and live. Th
 
 **The Stays door, by day**
 
-### Q1. Stays door, Pick a date Fri 11 Dec 2026, Nights 2, Who 2 · 3 min · guest
-**Steps:** Stays door, Pick a date **Fri 11 Dec 2026**, Nights **2**, Who **2**.
+### Q1. Stays door, Fri 11 Dec 2026, 2 nights, 2 people · 3 min · guest
+**Steps:** Stays door, in the sheet choose **Fri 11 Dec 2026** (any Friday once that has passed), 2 nights, 2 people.
 
 **Expected:** On the Hilltop chalet card expect three groups: "Open on Friday", "Open on Saturday", "Open on Sunday, the day you leave". **Island cruise on the Volta, 10:00** shows under Saturday and Sunday only (it runs at weekends); the meals show under all three.
 
@@ -1312,7 +1310,7 @@ A stay can suit fewer than it sleeps (F5b, the deck studio, sleeps four with its
 **Expected:** In the back office, Catalogue → **Cabin for two**: Max guests 2, **Min nights 1**, and two schedule rules, "Mon, Tue, Wed, Thu, Sun · 14:00 · 3 places" and "Fri, Sat · 14:00 · 3 places · at least 2 nights from these days". Catalogue → **F5b, the deck studio**: Max guests 4, **Best for** 2.
 
 ### T1. Stays door, This weekend, 1 night, 4 people · 2 min · guest
-**Steps:** Stays door, **This weekend**, 1 night, 4 people.
+**Steps:** Stays door, this weekend's Saturday night alone (the second answer), 4 people.
 
 **Expected:** **F5b, the deck studio**, GH₵880 for 1 night, 4 of you, with "Best for two, tight for four." and Make it a trip (it can be booked).
 
@@ -1324,7 +1322,7 @@ A stay can suit fewer than it sleeps (F5b, the deck studio, sleeps four with its
 ### T3. Tap Make it 2 nights · 2 min · guest
 **Steps:** Tap **Make it 2 nights**.
 
-**Expected:** The Nights control goes to 2 and the cabin shows GH₵1,878 for 2 nights, 2 of you, with Make it a trip.
+**Expected:** The line says 2 nights and the cabin shows GH₵1,878 for 2 nights, 2 of you, with Make it a trip.
 
 ### T4. Change to 3 people · 2 min · guest
 **Steps:** Change to **3** people.
@@ -1388,7 +1386,7 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 ### U2. Try a trip · 4 min · guest
 **Steps:** Try a trip.
 
-**Expected:** A stay by the Volta, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2 to 5. F3, F4, F5a and F5b, +4 each; 6. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 7. F5, the garden suite, +2, GH₵1,525 ("2 empty beds −2").
+**Expected:** A stay at Senchi, 1 night, 2 people, Spend Any, Feel Any. The list reads: 1. F2, a flat for two, +4 points, GH₵880 (a Saturday night; badges "Made for the occasion +3" and "The host's own stay +1"); 2 to 5. F3, F4, F5a and F5b, +4 each; 6. Riverside room with breakfast, +2, GH₵763 ("Confirms on request −1"); 7. F5, the garden suite, +2, GH₵1,525 ("2 empty beds −2").
 
 ### U3. Set Spend to Light · 3 min · guest
 **Steps:** Set Spend to **Light**. 1.
@@ -1461,20 +1459,20 @@ The points the planner gives when it picks a stay are now a setting. Sign in as 
 
 After the pull request for #226 to #228 is merged and on staging. Use a laptop (at least 1280 wide) unless a test says phone. "This weekend" is the coming Saturday; the dates below are for Saturday 5 December, so read them for your own weekend. Prices are the test data's from section 0; the extra photos arrive with the seed that runs on deploy (F1 has 5, F2 4, F3 3, F5a 2).
 
-- [ ] W1 Stays door, This weekend, 1 night, 2 people: the stays sit four to a row (9 stays: two full rows and one on the third). Each card is a square photo with the price on it (F2: "GH₵880 · 1 night", a Saturday night, #209), then the name, who runs it, and "1 night, 2 of you". No Make it a trip and no things to do on the cards.
+- [ ] W1 Stays door, this weekend's Saturday night alone, 2 people: the stays sit four to a row (9 stays: two full rows and one on the third). Each card is a square photo with the price on it (F2: "GH₵880 · 1 night", a Saturday night, #209), then the name, who runs it, and "1 night, 2 of you". No Make it a trip and no things to do on the cards.
 - [ ] W2 Hover over F2's photo: arrows appear; the right arrow moves to photo 2 (the second dot fills) and the page stays on the Stays door.
-- [ ] W3 Click F2's name: the address is /stays/senchi-f2?date=2026-12-05&nights=1&guests=2. Photos: one large on the left, two small in the middle, one tall on the right, and **Show all 4 photos**. The box on the right says Book F2, a flat for two; Arriving 5 Dec; Nights 1; Who 2; Sat 5 to Sun 6 Dec; GH₵880, "1 weekend night × GH₵880", 1 room × 1 night; **Book this stay**; "Nothing to pay yet. You see the whole stay before anything is booked." Scroll down: the box stays in view.
+- [ ] W3 Click F2's name: the address is /stays/senchi-f2?date=2026-12-05&nights=1&guests=2. Photos: one large on the left, two small in the middle, one tall on the right, and **Show all 4 photos**. The box on the right says Book F2, a flat for two; one line, "Sat 5 → Sun 6 Dec, 1 night, 2 guests", with **Change**; GH₵880, "1 weekend night × GH₵880", 1 room × 1 night; **Book this stay**; "Nothing to pay yet. You see the whole stay before anything is booked." Scroll down: the box stays in view.
 - [ ] W4 Tap Show all 4 photos: full screen, "1 / 4". Right arrow key: "2 / 4". Esc: it closes and the focus is back on Show all 4 photos.
-- [ ] W5 Nights +: GH₵1,584, "1 weekday night × GH₵704 + 1 weekend night × GH₵880" (Saturday, then Sunday night), and the address says nights=2. Reload: the same.
+- [ ] W5 Change to 2 nights: GH₵1,584, "1 weekday night × GH₵704 + 1 weekend night × GH₵880" (Saturday, then Sunday night), and the address says nights=2. Reload: the same.
 - [ ] W6 Under Things to do while you're here, each day lists what's open. Tap one: the button reads **Book with 1 thing to do**. Tap it again: back to **Book this stay**.
 - [ ] W7 With nothing kept and 2 nights, tap Book this stay: the planner shows F2 alone at GH₵1,584 (no transfer, no extras), and I say "Here's your trip: F2, a flat for two. Shape it however you like." with a capital F.
 - [ ] W8 Open /stays/senchi-f3?nights=2&guests=2, keep **Island cruise on the Volta** in the second day's group, tap Book with 1 thing to do: the planner shows F3 and the island cruise, and I say "Here's your trip: F3, a flat for two, plus island cruise on the Volta. Shape it however you like." Reload: both are still there.
 - [ ] W9 In that planner, tap F3: the sheet shows a strip of its photos with "1 / 3". Tap the second photo: full screen at "2 / 3". Esc closes the photo only; the sheet stays open.
-- [ ] W10 /stays/senchi-f5a?guests=3: "Sleeps up to 2, so it can't take 3 of you." and no Book button. Who − to 2: GH₵880, Book this stay. /stays/senchi-f5b?guests=4: "Best for two, tight for four."
+- [ ] W10 /stays/senchi-f5a?guests=3: "Sleeps up to 2, so it can't take 3 of you." and no Book button. Change who to 2: Book this stay. /stays/senchi-f5b?guests=4: "Best for two, tight for four."
 - [ ] W11 Open Cabin for two (Weekend Cabins) for a Friday arrival, 1 night: "At least 2 nights when you arrive on a Friday." with **Make it 2 nights**. Tap it: GH₵1,878, 1 room × 2 nights, Book this stay.
 - [ ] W12 /stays/dodi-island-cruise: page not found (only stays live under /stays). /experiences/resort-day-pass-lunch: the photo grid with 4 photos and no booking box.
 - [ ] W13 Phone: the Stays door shows one card per row with no arrows; swiping a card's photo moves its dots. /stays/senchi-f1: a strip of photos with "1 / 5"; swipe twice: "3 / 5". The page never scrolls sideways, and the booking box sits under the details.
-- [ ] W14 /stays/senchi-f3?nights=99&guests=abc&date=1999-01-01: the box falls back to this weekend, 1 night, 2 people, GH₵880.
+- [ ] W14 /stays/senchi-f3?nights=99&guests=abc&date=1999-01-01: the box falls back to this weekend, Friday to Sunday, 2 guests, GH₵1,760 (GH₵880 when only Saturday is left).
 
 **Changes to earlier tests.** O's "Make it a trip" and T's Stays door steps now go through the stay's page: tap the stay's name on the Stays door, then the booking button on its page. Everything after that is unchanged.
 
@@ -1482,9 +1480,9 @@ After the pull request for #226 to #228 is merged and on staging. Use a laptop (
 
 After the pull request for #33 is merged and on staging. You need an Android phone with Chrome and, if you have one, an iPhone. Steps for guests and the rollback are in docs/manual/10-guest-app.md.
 
-- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the sun-over-the-lake icon, "Senchi on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
-- [ ] X2 Tap Install, confirm: the icon is on the home screen as **Senchi**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
-- [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: Senchi opens from the home screen full screen.
+- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the ShowUpGo icon (white people around a yellow exclamation mark, on green), "ShowUpGo on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
+- [ ] X2 Tap Install, confirm: the icon is on the home screen as **ShowUpGo**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
+- [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: ShowUpGo opens from the home screen full screen.
 - [ ] X4 In the installed app, open the home page, an occasion, its planner (change something), and an experience page. Turn on flight mode and close the app. Open it again: those pages open as you left them, and the planner shows your change. A page you never opened shows the phone's own "no internet" page.
 - [ ] X5 Still offline, in the planner: the plan shows but the price can't update. Turn flight mode off: the price comes back on the next change.
 - [ ] X6 Leave the app open on the planner. Ask me for any small release (or merge any pull request to staging) and wait for Railway to finish. Switch to another app for 15 minutes, then back: a dark card says "A new version is ready. Your plan is saved, so nothing is lost." with Refresh and Later.
@@ -1661,30 +1659,30 @@ After #256 is on staging. Use your phone. Before you start, with a signal, open 
 
 After #258 is on staging. Try each on your phone and on your laptop. On an iPhone, note if any of them needs a second tap: older iPhones may only put the cursor in the field.
 
-### AG1. Pick a date · 3 min · guest
-**Steps:** Open the home page, tap **Stays**, then tap **Pick a date**.
+### AG1. Pick dates · 3 min · guest
+**Steps:** Open the home page, tap **Stays**, tap the When and who line, then **Pick dates**.
 
-**Expected:** The calendar opens straight away, with no second tap. "Arriving on" shows under the chips. On a laptop the calendar is the site's own, drawn under the "Arriving on" field (above it if there is no room below), with the days before tomorrow greyed out and struck through, and not the browser's plain one or in the window's top-left corner (#292, #297). On a phone it is the phone's own calendar.
+**Expected:** The calendar opens in the same sheet on that tap, on the days chosen, with a price under every free night. The phone's own calendar doesn't open here any more (#827).
 
-### AG2. Choose a day · 2 min · guest
-**Steps:** In the calendar from AG1, pick a day 3 weeks away.
+### AG2. Choose the nights · 2 min · guest
+**Steps:** Tap a day 3 weeks away, then the day two after it, then **Show stays**.
 
-**Expected:** The calendar closes, "Arriving on" shows that day, and the stay cards update for that arrival.
+**Expected:** The sheet closes, the line shows those days and "2 nights", and the stay cards update.
 
 ### AG3. Change it · 2 min · guest
-**Steps:** Tap the "Arriving on" field anywhere (on the laptop, on the date text, not only the calendar icon).
+**Steps:** Tap the line again, then **Pick dates**.
 
-**Expected:** The calendar opens again (on a laptop the designed one, on the chosen day).
+**Expected:** The calendar opens on the nights chosen, marked from the day you arrive to the day you leave.
 
-### AG4. Back to a chip · 2 min · guest
-**Steps:** Tap **This weekend**, then **Pick a date** again.
+### AG4. Back to the answers · 2 min · guest
+**Steps:** Tap **Quick answers**, then this weekend's first answer, then **Pick dates**.
 
-**Expected:** The calendar opens straight away again, starting from this weekend's date.
+**Expected:** The answers come back with their prices; the calendar then opens on this weekend.
 
 ### AG5. A stay's page · 2 min · guest
-**Steps:** Open any stay card. In its booking box, tap the date (anywhere on it, on the laptop too).
+**Steps:** Open any stay card. In its booking box, tap the line (on the laptop too).
 
-**Expected:** The calendar opens on that tap.
+**Expected:** The sheet opens on the calendar, with that stay's own prices.
 
 ### AG6. The planner · 2 min · guest
 **Steps:** On the Lake day-out planner, tap **When** on the pass.
@@ -1692,27 +1690,27 @@ After #258 is on staging. Try each on your phone and on your laptop. On an iPhon
 **Expected:** The calendar opens on that tap (on a laptop the designed one under the pass's When, and choosing a day changes the date on the pass).
 
 ### AG7. The laptop calendar · 5 min · guest
-**Steps:** On a laptop (Chrome, Edge or Firefox with a mouse): Stays → **Pick a date**. Look at the calendar. Go forward two months with the **›** button and back with **‹**. Pick a day.
+**Steps:** On a laptop (Chrome, Edge or Firefox with a mouse): open the Lake day-out planner and click **When** on the pass. Go forward two months with the **›** button and back with **‹**. Pick a day.
 
-**Expected:** The calendar is in the site's own look: a month with Monday first, today ringed, days before tomorrow greyed and struck through and not pickable, the chosen day filled orange. **‹** and **›** change the month. Picking a day closes it, "Arriving on" shows that day and the stay cards update. The browser's own calendar never shows as well.
+**Expected:** The calendar is in the site's own look: a month with Monday first, today ringed, days before the first bookable day greyed and struck through and not pickable, the chosen day filled. **‹** and **›** change the month. Picking a day closes it and the pass shows that day. The browser's own calendar never shows as well.
 
 ### AG8. Closing it · 3 min · guest
-**Steps:** On the laptop, open the calendar from "Arriving on". Tap the field again. Open it again and press Escape. Open it again and click on the page outside it.
+**Steps:** On the laptop, open the calendar from the planner's When. Click the field again. Open it again and press Escape. Open it again and click on the page outside it.
 
-**Expected:** Each of the three closes it. After Escape or a tap on the field the cursor is back in the "Arriving on" field. The date is unchanged by closing.
+**Expected:** Each of the three closes it. After Escape or a click on the field the cursor is back in the field. The date is unchanged by closing.
 
 ### AG9. Keyboard · 4 min · guest
-**Steps:** On the laptop, click the "Arriving on" field's date text so the calendar opens. Use the arrow keys, then Enter on a day. Then Tab to the field and type a date with the number keys.
+**Steps:** On the laptop, click the planner's When so the calendar opens. Use the arrow keys, then Enter on a day. Then Tab to the field and type a date with the number keys.
 
-**Expected:** The arrow keys move between days (Page Up and Page Down by month); Enter picks the day and closes the calendar. Typing a date into the field still works and the stay cards follow it.
+**Expected:** The arrow keys move between days (Page Up and Page Down by month); Enter picks the day and closes the calendar. Typing a date into the field still works and the pass follows it.
 
-### AG10. Phones keep their own · 3 min · guest
-**Steps:** On a phone (Android Chrome or iPhone): Stays → **Pick a date**; then open a stay and tap its booking box's date; then the planner's **When**.
+### AG10. Phones keep their own in the planner · 3 min · guest
+**Steps:** On a phone (Android Chrome or iPhone): tap the planner's **When**.
 
-**Expected:** Each opens the phone's own date picker, as before. No calendar of the site's appears.
+**Expected:** The phone's own date picker opens, as before. The Stays door and a stay's page use the sheet's calendar instead (AS).
 
 ### AG11. Edges of the range · 3 min · guest
-**Steps:** On the laptop open the calendar from a stay's booking box and go forward month by month as far as it goes.
+**Steps:** On the laptop open the calendar from the planner's When and go forward month by month as far as it goes.
 
 **Expected:** Days past the last bookable day (18 months ahead) are greyed and can't be picked; no day outside the range can end up in the field.
 
@@ -1732,7 +1730,7 @@ Once #309 is on staging, every address in this section opens the chat start firs
 
 **Expected:** The pass title and the plans offered under the panel.
 
-- `/plan?mood=escaping` → `/plan/lake-day-out?own=escaping`, "A getaway": Lake day-out, Romantic weekend, A stay by the Volta.
+- `/plan?mood=escaping` → `/plan/lake-day-out?own=escaping`, "A getaway": Lake day-out, Romantic weekend, A stay at Senchi.
 - `/plan?mood=work` → `/plan/team-day-out?own=work`, "A team day": Team day-out, Business trip.
 - `/plan?mood=events` → `/plan/funeral-weekend?own=events`, "A family gathering": Funeral weekend.
 - `/plan` → `/plan/lake-day-out?own=day`, "Your own day": Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday.
@@ -1814,12 +1812,12 @@ After #303 and #304 are on staging. On your phone, then a laptop.
 
 ## AJ. Tell me builds your own (#111, #305, PR #306)
 
-After #303, #304 and #306 are on staging. Use the Tell me box on the home page: type each phrase and press Enter.
+After #303, #304 and #306 are on staging. Use the Tell me box on the home page: type each phrase and press Enter. The answer slides up over the page (#827, section AS): one list, each way on a row.
 
 ### AJ1. Nothing fits · 4 min · guest
 **Steps:** Type `Something different for my mum's retirement`.
 
-**Expected:** "I don't have a ready plan for that yet, but I'd love to build one with you. Is it more a celebration or a getaway?" Under it are two cards: "A celebration" on a warm ground and "A getaway" on a pale teal ground, each saying "Build it with me". Under them: "Either opens an empty day for you to fill. Or ask a person on WhatsApp."
+**Expected:** "I don't have a ready plan for that, so let's build one. Which is it closer to?" Under it: **A celebration** and **A getaway**, each "Build it with me", then **Ask a person**, "On WhatsApp".
 
 ### AJ2. The two cards · 2 min · guest
 **Steps:** Tap A celebration.
@@ -1827,34 +1825,34 @@ After #303, #304 and #306 are on staging. Use the Tell me box on the home page: 
 **Expected:** The empty day "A celebration" (section AH1). Go back, ask again and tap A getaway. Expected: the empty day "A getaway" on Lake day-out.
 
 ### AJ3. Ask a person · 2 min · guest
-**Steps:** After AJ1, tap "ask a person on WhatsApp".
+**Steps:** After AJ1, tap **Ask a person**.
 
 **Expected:** WhatsApp opens a chat with the support number, with a message that names the page you were on.
 
 ### AJ4. A birthday on a boat (#305) · 2 min · guest
 **Steps:** Type `A boat day for my brother's 40th`.
 
-**Expected:** "Sounds like a celebration. Here's where I'd start:", then Anniversary or birthday, then Lake day-out, then Make it yours. Make it yours opens "A celebration".
+**Expected:** "Sounds like a celebration. Pick one and we'll plan it.", then Anniversary or birthday, Lake day-out, **Make it yours** and **Ask a person**. Make it yours opens "A celebration".
 
 ### AJ5. Still a boat trip · 2 min · guest
 **Steps:** Type `a boat trip`.
 
-**Expected:** Lake day-out comes first, and the reply is "Sounds like a proper break. Here's where I'd start:".
+**Expected:** Lake day-out comes first, and the reply is "Sounds like a proper break. Pick one and we'll plan it."
 
 ### AJ6. A team · 2 min · guest
 **Steps:** Type `a day out for my team of 25 colleagues`.
 
-**Expected:** "Sounds like a work trip. Here's where I'd start:", Team day-out, Lake day-out, then Make it yours, which opens "A team day".
+**Expected:** "Sounds like a work trip. Pick one and we'll plan it.", Team day-out, Lake day-out, then Make it yours, which opens "A team day".
 
 ### AJ7. On an occasion page · 2 min · guest
 **Steps:** On Lake day-out's page, open Tell me in your own words and type `Something different for my mum's retirement`.
 
-**Expected:** The same answer as AJ1, right there on the page.
+**Expected:** The same answer as AJ1, over that page.
 
 ### AJ8. Laptop · 2 min · guest
 **Steps:** On a laptop, repeat AJ4.
 
-**Expected:** The cards sit two across, with Make it yours under Anniversary or birthday.
+**Expected:** The sheet sits in the middle of the window, about as wide as a phone, with the same list.
 
 ## AK. The chat start (#111, PR #309)
 
@@ -1888,7 +1886,7 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 ### AK6. The pass stays in view · 2 min · guest
 **Steps:** Scroll the conversation.
 
-**Expected:** The pass and its strip stay at the top under the site header, and each new line comes into view above the talk box.
+**Expected:** The pass and its strip stay at the top under the site header, and each new line comes into view above the bar at the bottom. On a short screen the pass slides up under the header to make room, and its last stops stay in view.
 
 ### AK7. That's it · 3 min · guest
 **Steps:** Tap That's it.
@@ -1960,6 +1958,11 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 
 **Expected:** Romantic weekend offers "This Friday" and "Next Friday". Lake day-out still offers "This Saturday" and "Next Saturday".
 
+### AK21. Nothing hides under the bar · 5 min · guest
+**Steps:** On a phone, in a private tab, open `/plan/lake-day-out?chat=1`. Tap **This Saturday**, then **Two of us**. Type `add the kotoka pick-up` and send, then type `continuing my testing` and send. Then tap **That's it** and scroll to the end of the day.
+
+**Expected:** After every step the newest bubble shows whole, under the blue pass and above the bar at the bottom, with the first tiles under it. That holds when the bar grows to ask "Add each flight's number and time to book." At the end of the day, "Nothing to pay yet. The price you see has no booking fee on top." sits above the bar.
+
 ## AL. Who a stay suits, set in the back office (#208)
 
 A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast** unless a test names another product. Put the room back as each test says, so other sections keep their results.
@@ -1967,7 +1970,7 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 ### AL1. What the riverside room suits · 3 min · backoffice
 **Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
 
-**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay by the Volta. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Nothing under "Keys your other stays use" (the flats belong to another supplier). Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
+**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay at Senchi. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Nothing under "Keys your other stays use" (the flats belong to another supplier). Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
 
 ### AL2. Only stays have it · 1 min · backoffice
 **Steps:** Open **Island cruise on the Volta**.
@@ -1990,9 +1993,9 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 **Expected:** Before (a Saturday night): 1. F5a, the garden studio +7, GH₵880; 2. F2, a flat for two +4, GH₵880; 3. F3, a flat for two +4. After: 1. Riverside room with breakfast +8, GH₵763 (badges "Made for the occasion +3", "The feel asked for +3", "The spend asked for +3", "Confirms on request −1"); 2. F5a +7; 3. F2 +4. Put the room's band back to **Middle** and save.
 
 ### AL6. Taking an occasion off · 4 min · sysadmin
-**Steps:** System → Suggestions, the default trip (A stay by the Volta, 1 night, 2 people). Then on the riverside room untick **A stay by the Volta**, **Save**, and try the trip again.
+**Steps:** System → Suggestions, the default trip (A stay at Senchi, 1 night, 2 people). Then on the riverside room untick **A stay at Senchi**, **Save**, and try the trip again.
 
-**Expected:** Before: the room is sixth, +2 (U2). After: F2, F3, F4, F5a, F5b and F5 come first, and the room is lower, at −1, with no "Made for the occasion". Tick A stay by the Volta again and save; it's sixth again.
+**Expected:** Before: the room is sixth, +2 (U2). After: F2, F3, F4, F5a, F5b and F5 come first, and the room is lower, at −1, with no "Made for the occasion". Tick A stay at Senchi again and save; it's sixth again.
 
 ### AL7. Emptied on purpose stays empty · 4 min · backoffice
 **Steps:** On the riverside room, untick every occasion and feel, set Price band to **Let the price decide**, and **Save**. Reload. After the next deploy of the test site (ask Josh when it has run), reload again.
@@ -2111,7 +2114,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 **Expected:** **GH₵4,753**: "2 weekday nights × GH₵704 + 3 peak nights × GH₵1,115" (Thursday and Monday are weekday nights; Friday, Saturday and Sunday are peak).
 
 ### AN5. The Stays door and the planner agree · 4 min · guest
-**Steps:** On the Stays door pick the Thursday, 3 nights, 2 people and read F2's price. Open F2 and tap **Book this stay**.
+**Steps:** On the Stays door choose the Thursday, 3 nights, 2 people and read F2's price. Open F2 and tap **Book this stay**.
 
 **Expected:** GH₵2,464 on the card, and GH₵2,464 for F2 in the planner with the same line of nights under it. A stay with one price (F1, the big flat) shows no line of nights.
 
@@ -2157,7 +2160,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 
 ## AO. A suite and its rooms (#274, D314)
 
-F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay by the Volta, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
+F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are the same rooms. Booking the suite takes both studios for those nights; booking a studio takes the suite; the studios don't take each other. Use Tuesdays at least three weeks ahead that nobody has booked (call them T1, T2, T3), 2 guests, 1 night. Until booking opens to guests, "book" means System → Payments, card 6 (booking and payment test plan, section A): A stay at Senchi, the date, guests, nights, and the stay's name in the address (`senchi-f5`, `senchi-f5a`, `senchi-f5b`).
 
 ### AO1. All three on a free night · 2 min · guest
 **Steps:** Stays door, T1, 1 night, 2 people.
@@ -2170,7 +2173,7 @@ F5, the garden suite, is sold whole or as two studios, F5a and F5b, which are th
 **Expected:** F5 and F5a are full; F5b is still GH₵704 with Make it a trip.
 
 ### AO3. The planner says so too · 3 min · guest
-**Steps:** Open `/plan/stay-by-the-volta?stay=senchi-f5&date=<T1>&guests=2&nights=1`.
+**Steps:** Open `/plan/stay-at-senchi?stay=senchi-f5&date=<T1>&guests=2&nights=1`.
 
 **Expected:** "F5, the garden suite is taken that night, so I picked F2, a flat for two: sleeps 2, the lowest price that fits, made for this kind of trip." Tap F2: **Other places that sleep all of you** has F5b, the deck studio, and neither F5 nor F5a.
 
@@ -2323,3 +2326,172 @@ People on one trip who land on different flights can share cars when that takes 
 3. Put it back to 60.
 
 **Expected:** 1: no offer at 16:45; at 16:40 the offer says "waits about 20 minutes for the last one". 2: no offer. AQ7's booking still shares: it keeps the 60 minutes it was made with.
+
+## AR. A shared link opens as the plan it names (#808, D346)
+
+### AR1. An airport pick-up for three · 3 min · guest
+**Steps:** Open `/plan/lake-day-out?with=test-kotoka-pickup&guests=3` in a private tab, and watch the page as it opens. Then reload it.
+
+**Expected:** The airport pick-up is there from the first moment: the lake day's cruise and lunch never show, and the page doesn't jump. Who is 3, the bar says "Here's your day: kotoka arrivals to Senchi. Shape it however you like.", and the address ends `/plan/lake-day-out`. The reload keeps the pick-up and the 3 people.
+
+### AR2. A link to something that isn't there · 2 min · guest
+**Steps:** In a private tab, open `/plan/lake-day-out?with=no-such-thing`.
+
+**Expected:** The lake day-out opens as laid out, with its own stops, and nothing says a stop is missing.
+
+## AS. The slide-up sheet: Tell me, and when and who (#827, D351 to D354)
+
+One sheet, two uses. Prices are the seeds' and the test lodges', worked out by running the code: a weekday night for two starts from GH₵704, a Friday, Saturday or peak night from GH₵763 (Riverside room with breakfast); F2 is GH₵704, GH₵880 at weekends and GH₵1,115 at Easter. If someone has booked the cheapest stay on a night, "from" goes up.
+
+### AS1. Tell me, on a phone · 3 min · guest
+**Steps:** On a phone, home page, type `a boat day for eight` in Tell me and send it.
+
+**Expected:** A sheet slides up over the page, which stays behind it, dimmed. At the top, "You told me" and your words in a box; then "Sounds like a proper break. Pick one and we'll plan it."; then a list you scroll down, never sideways, starting with **Lake day-out**. The keyboard doesn't come up by itself.
+
+### AS2. An occasion opens its planner · 3 min · guest
+**Steps:** From AS1, tap **Lake day-out**.
+
+**Expected:** The planner for the lake day-out, not its page. Your words show first, eight people are set, and I ask only "Which day?".
+
+### AS3. An occasion that is coming soon · 2 min · guest
+**Steps:** Tell me `honeymoon`, then tap **Honeymoon**.
+
+**Expected:** Its row says "Coming soon. Ask to be told when it opens", and it opens the Honeymoon page with the box to be told.
+
+### AS4. Make it yours, with your words · 2 min · guest
+**Steps:** Tell me `a boat day for eight`, then tap **Make it yours**.
+
+**Expected:** An empty day, "A getaway", with your words first and eight people set.
+
+### AS5. Change your words in the sheet · 2 min · guest
+**Steps:** From AS1, change the words in the sheet to `my team retreat` and send. Then clear the box and send.
+
+**Expected:** The reply and the list change in place ("Sounds like a work trip…", Team day-out first). Sending an empty box changes nothing.
+
+### AS6. Close it every way · 4 min · guest
+**Steps:** Open the sheet from Tell me and close it each way: **Close**; pull the handle down; tap the page behind; on a laptop, Escape; on Android, the Back button. Also pull the handle down a little and let go.
+
+**Expected:** Each closes it and the page is where you left it, with your words still in the box. A little pull springs back.
+
+### AS7. Back from the planner · 2 min · guest
+**Steps:** From AS2, use the browser's Back.
+
+**Expected:** The home page, with no sheet stuck over it and the page scrolls.
+
+### AS8. On an occasion's page and the lost page · 3 min · guest
+**Steps:** On `/lake-day-out`, open **Tell me in your own words** and type `dinner for our anniversary`. Do the same on `/no-such-page`.
+
+**Expected:** The same sheet over each. On Lake day-out's page the list leaves out Lake day-out.
+
+### AS9. Say it · 3 min · guest
+**Steps:** In Tell me tap the mic, allow it, and say "a birthday by the river". In the sheet tap its mic and say something else.
+
+**Expected:** The sheet answers the words it heard, and answers again after the second. With the mic refused, typing still works.
+
+### AS10. When and who opens over the page · 3 min · guest
+**Steps:** Phone, Stays door. Tap the line under "When are you coming?". Tap another answer, then **Close**.
+
+**Expected:** "When suits you?", a box to say it, this weekend, next weekend and a midweek escape, **Pick dates**, Who's coming, and at the bottom the nights chosen and **Show stays**. After Close, the page still shows what it did before.
+
+### AS11. The quick answers · 4 min · guest
+**Steps:** Read the answers for two people. Tap next weekend's first answer, then **Show stays**.
+
+**Expected:** Each weekend offers "Fri to Sun" at **from GH₵1,526** and "Sat to Sun" at **from GH₵763**; the midweek escape "Tue to Thu" at **from GH₵1,408**. The bottom line changes with each tap. The page then shows next weekend's days, the address has them, and Riverside room with breakfast is GH₵1,526.
+
+### AS12. When today is in a weekend · 3 min · guest
+**Steps:** On a Saturday, open the sheet.
+
+**Expected:** This weekend is that night alone, "Sat to Sun"; next weekend is the Friday after. On a Friday both nights are offered, from today.
+
+### AS13. Cheapest weekend · 6 min · backoffice
+**Steps:** On the Stays door's sheet look for **Cheapest weekend**. Then, in Catalogue → F3 → **Weekend and peak nights**, add peak dates "Test peak" from next weekend's Friday to its Saturday, and save. Open `/stays/senchi-f3`, tap the line, **Quick answers**, then **Cheapest weekend**. Take "Test peak" off again.
+
+**Expected:** On the door every weekend costs the same, so the button isn't there. On F3, next weekend says GH₵2,230 and this weekend GH₵1,760 (GH₵880 with one night left). The button is there; tapping it picks the soonest whole weekend at GH₵1,760 and says "Fri … to Sun … is the lowest price of the next 6 weekends."
+
+### AS14. Reload, Back and a shared link · 3 min · guest
+**Steps:** After AS11, reload. Then open a stay, and go Back. Then open the address in a private tab.
+
+**Expected:** The same nights and people each time.
+
+### AS15. Pick dates · 4 min · guest
+**Steps:** Type `25 march 2027` and send, then **Pick dates**. Read the prices. Tap Fri 26, then Sun 28, then **Show stays**.
+
+**Expected:** The calendar opens on March 2027. Wed 24 and Thu 25 say 704; Fri 26 and Sat 27 say 763; a line says "GH₵ a night, for the cheapest stay free". After the first tap, "Fri 26, leaving…" and "Tap the day you leave"; after the second, "Fri 26 → Sun 28 Mar" and "2 nights · 2 guests · from GH₵1,526".
+
+### AS16. A stay's page starts on the calendar · 4 min · guest
+**Steps:** Open `/stays/senchi-f2?date=2027-03-25&nights=1&guests=2` and tap the line in its booking box. Tap Thu 25, then Tue 30.
+
+**Expected:** "Your nights at F2, a flat for two", with the calendar open. Fri 26, Sat 27 and Sun 28 say 1,115 in red with "Easter in red" below. The bottom says "5 nights · 2 guests · GH₵4,753" and the button is **Use these nights**; the booking box then says GH₵4,753 too.
+
+### AS17. A night that is taken · 6 min · guest
+**Steps:** Book F2 for one night (a hold is enough). In a private tab open F2's page and its calendar. Tap that night. Then tap the day before it, and the taken night. Then tap the day before it, and the day after it.
+
+**Expected:** The night is struck through and says "taken". Tapping it to arrive: "… is taken. The nearest free nights are … and …." and nothing changes. The day before, then the taken night, is one night: you leave that day. Across it: "… is taken. Leave by then, or arrive after it."
+
+### AS18. The fewest nights · 3 min · guest
+**Steps:** On Cabin for two's page (`/stays/test-weekend-cabin`), open the calendar, tap a Friday, then the Saturday after it. Then tap the Sunday.
+
+**Expected:** "At least 2 nights when you arrive on a Friday." after the first tap, and again after the Saturday, which isn't taken as leaving. The Sunday gives 2 nights at GH₵1,878.
+
+### AS19. More than two weeks · 2 min · guest
+**Steps:** In the calendar tap a day, then one 15 nights later.
+
+**Expected:** "I book up to 14 nights at a time." and the day you arrive stays chosen.
+
+### AS20. Children and a cot · 4 min · guest
+**Steps:** On the Stays door's sheet tap **Children, or a cot?**, add 1 child, switch **A cot** on, **Show stays**.
+
+**Expected:** "They count towards the beds" under Children. The bottom says "2 adults, 1 child and a cot"; the stays shown sleep three, and F2 says "Sleeps up to 2, so it can't take 3 of you."
+
+### AS21. The cot reaches the host · 8 min · backoffice
+**Steps:** From AS20 open F1, tap **Book this stay**, look at the plan, then book it with a test payment. Open the booking in the back office.
+
+**Expected:** The plan has "Travelling with 1 child" and "A cot, please" as things for the host, each of which can be taken off. The booking's History has a note, "From the guest's plan: Travelling with 1 child; A cot, please" The guest's own booking page doesn't show it.
+
+### AS22. Too many for one stay · 3 min · guest
+**Steps:** On F2's page open the sheet and add a third person. Then on the Stays door ask for 10 people.
+
+**Expected:** On F2: "too small for all of you", and **Use these nights** is grey and does nothing. On the door, the lowest price for ten is several rooms of one stay, and the line under it says so: "Sleeps 10 · 5 rooms". Nobody can add an eleventh.
+
+### AS23. Say when and who · 4 min · guest
+**Steps:** In the sheet type each and send: `two nights from friday for four of us`; `next weekend, 2 adults and a baby`; `midweek`; `26 to 28 march`; `a weekend in march`; `no cot`; `10 adults and 3 kids`; `hello`.
+
+**Expected:** "Got it: …" with the days, the nights and the people each time: 2 nights and 4 guests; next weekend, 2 adults and a cot; Tuesday to Thursday; Fri 26 to Sun 28 March; the first whole weekend of March; no cot. `10 adults and 3 kids`: "I can take up to 10 of you here…" and nothing changes. `hello`: "I didn't catch a day or how many of you. Try "two nights from Friday for four of us"."
+
+### AS24. The keyboard alone · 5 min · guest
+**Steps:** On a laptop, Tab to the line and press Enter. Tab through the sheet. In the calendar use the arrow keys and Enter. Press Escape.
+
+**Expected:** Focus stays in the sheet and shows a ring. In the calendar one Tab reaches the days and the arrows move by day and by week. Escape closes the sheet and focus is back on the line.
+
+### AS25. Prices that don't come · 3 min · guest
+**Steps:** Open the Stays door, turn the phone's data off, then open the sheet and tap **Pick dates**. Turn data on and tap **Try again**.
+
+**Expected:** The answers say "Price not in yet" and the calendar "I couldn't check the prices just now."; the days can still be read. Trying again brings the prices. (If the sheet had never been opened before the signal went, it may not open; the page still works.)
+
+### AS26. What a weekend is · 6 min · sysadmin
+**Steps:**
+1. System → Bookings: set **The nights a weekend is** to Thursday to Saturday, with a reason. Reload the Stays door and open the sheet; open F2's page and its sheet's **Quick answers**.
+2. Set **The nights a midweek escape is** to Wednesday and Thursday, and save.
+3. Put both back.
+
+**Expected:** 1: the door offers "Thu to Sun" and "Sat to Sun"; F2's page keeps "Fri to Sun", its own weekend nights. 2: refused, "A midweek escape can't be on a weekend night." 3: Friday and Saturday again.
+
+### AS27. Less motion · 2 min · guest
+**Steps:** Turn on **Less motion** at the foot of the page (or the phone's reduce motion) and open both sheets.
+
+**Expected:** They appear and go without sliding.
+
+### AS28. A day already started · 4 min · guest
+**Steps:** On the Lake day-out planner swap a stop, so the pass says "Your version of". Go home, tell me `a boat day for eight`, and tap **Lake day-out**.
+
+**Expected:** Your own day opens, not a new one, now for 8, and it says "You told me "a boat day for eight". This is the day you already started, now for … and 8 of you. Shape it, or tap Start over for a fresh one." If you had only looked at that planner and changed nothing, the chat starts as in AS2.
+
+### AS29. The ticket stands alone · 2 min · guest
+**Steps:** From AS2, look at the top of the planner. Then the same from **Make it yours**.
+
+**Expected:** The coloured ticket has all four round corners and both notches, with a gap under it. The day so far is in its own box below: an outline and no fill, one stop to a line. On an empty day it says "Nothing yet: your answers fill it".
+
+### AS30. A stay at Senchi, and its old links · 3 min · guest
+**Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
+
+**Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.

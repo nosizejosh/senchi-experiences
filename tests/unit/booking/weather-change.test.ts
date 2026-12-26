@@ -142,24 +142,24 @@ describe('words', () => {
 
 describe('changeAskNotice', () => {
   it('tells each supplier what they\'re asked, with the link and no guest details', () => {
-    const stay = changeAskNotice({ role: 'stay', change: next, code: 'SNCH-ABC234', link: 'https://x/admin/senchi/partner', appName: 'Senchi' })
+    const stay = changeAskNotice({ role: 'stay', change: next, code: 'SNCH-ABC234', link: 'https://x/admin/senchi/partner', brand: { name: 'Senchi', short: 'Senchi', tagline: '' } })
     expect(stay.subject).toBe('Weather change: one more night? (SNCH-ABC234)')
     expect(stay.text).toContain('one more night for the booking, the night of Sun 14 Mar')
     expect(stay.text).toContain('nothing is charged until everyone involved says yes')
-    const stop = changeAskNotice({ role: 'stop', change: next, code: 'SNCH-ABC234', link: 'L', appName: 'Senchi' })
+    const stop = changeAskNotice({ role: 'stop', change: next, code: 'SNCH-ABC234', link: 'L', brand: { name: 'Senchi', short: 'Senchi', tagline: '' } })
     expect(stop.text).toContain('Island cruise on Mon 15 Mar 14:00 instead of Sun 14 Mar 14:00')
-    const sw = changeAskNotice({ role: 'swap', change: swap, code: 'SNCH-ABC234', link: 'L', appName: 'Senchi', surprise: true })
+    const sw = changeAskNotice({ role: 'swap', change: swap, code: 'SNCH-ABC234', link: 'L', brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, surprise: true })
     expect(sw.subject).toBe('Surprise · Weather change: Chef\'s cooking class instead? (SNCH-ABC234)')
     expect(sw.text.startsWith('It\'s a SURPRISE')).toBe(true)
   })
   it('asks staff to call a partner with no login, or to answer for their own stop', () => {
-    expect(changeAskNotice({ role: 'stop', change: next, code: 'C', link: 'L', appName: 'S', staffFor: 'Dodi World' }).text).toContain('Dodi World can\'t answer here yet: call them')
-    expect(changeAskNotice({ role: 'stay', change: next, code: 'C', link: 'L', appName: 'S', staffFor: null }).text).toContain('You run this: record your yes or no')
+    expect(changeAskNotice({ role: 'stop', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: 'Dodi World' }).text).toContain('Dodi World can\'t answer here yet: call them')
+    expect(changeAskNotice({ role: 'stay', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: null }).text).toContain('You run this: record your yes or no')
   })
 })
 
 describe('changeGuestMessage', () => {
-  const m = (o: Partial<Parameters<typeof changeGuestMessage>[0]>) => changeGuestMessage({ kind: 'asked', change: next, suppliers: ['Dodi World', 'Senchi Retreat'], payPesewas: 70_400, backPesewas: 0, link: 'https://x/booking/C', appName: 'Senchi', ...o })
+  const m = (o: Partial<Parameters<typeof changeGuestMessage>[0]>) => changeGuestMessage({ kind: 'asked', change: next, suppliers: ['Dodi World', 'Senchi Retreat'], payPesewas: 70_400, backPesewas: 0, link: 'https://x/booking/C', brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, ...o })
   it('each step in plain words with the link', () => {
     expect(m({}).text).toContain('I\'ve asked Dodi World and Senchi Retreat for this: Island cruise moved to Mon 15 Mar 14:00, with one more night. Nothing moves or is charged until they all say yes')
     expect(m({ kind: 'answer', supplier: 'Dodi World', answer: 'yes' }).subject).toBe('Dodi World said yes: Island cruise')

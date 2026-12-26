@@ -21,6 +21,11 @@ concurrency:
 jobs:
   migration-guard:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,3 +67,15 @@ jobs:
             exit 1
           fi
           echo "Migration guard passed."
+
+      - name: Answer again under "All checks passed" (#881), since this can run after the smoke test has
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SELF: migration-guard
+          RESULT: ${{ job.status }}
+        run: node scripts/merge-gate.mjs again

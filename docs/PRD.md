@@ -384,7 +384,7 @@ Goal: a guest can keep anything they like with one tap, come back to it later, a
 | --- | --- |
 | A heart on everything bookable | Every stay card, Near you card, occasion card and planner option, and the top of every experience and stay page, has a heart. One tap fills it with a short pop and shows "Saved. See your saved list" with **Undo**. Tapping a filled heart takes it off. No sign-in, no pop-up, no form. |
 | The Saved page | `/saved`, from a heart with a count in the header on laptops and in the menu on phones. Stays, things to do and occasions in their own rows, as the same cards as elsewhere, with today's prices from the server. Something no longer published says "No longer available" with **Remove**. Empty: "Tap the heart on anything you like and I'll keep it here." |
-| Plan from what you saved | **Plan a trip with these** opens the planner on A stay by the Volta with the saved stay and things to do (the same address the stay page uses, D49). With no stay saved, it opens the planner for a day trip. |
+| Plan from what you saved | **Plan a trip with these** opens the planner on A stay at Senchi with the saved stay and things to do (the same address the stay page uses, D49). With no stay saved, it opens the planner for a day trip. |
 | Share on WhatsApp | **Share** sends a link that opens a read-only copy of the list (`/saved?items=…`, product and occasion slugs only). Whoever opens it can tap hearts to keep any of them in their own list. Groups then plan together in the shared plan (#99). |
 | Keep it across phones | Phase 0 keeps the list on the phone. Once guests can sign in (slice 3), signing in moves it to their account and merges it with anything saved on another phone. |
 

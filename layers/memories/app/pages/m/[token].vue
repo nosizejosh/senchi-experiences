@@ -14,7 +14,7 @@ definePageMeta({ layout: 'guest', auth: false })
 interface Invite { forName: string, title: string, theme: string, tokens: Record<string, unknown> | null }
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data } = await useFetch<Invite>(`/api/album-invites/${token}`, { key: `album-invite-${token}`, retry: false })
 const invite = computed(() => data.value ?? null)
 useThemeSkin(computed(() => invite.value?.tokens ? { slug: invite.value.theme, tokens: invite.value.tokens as Partial<ThemeTokens> } : null))
@@ -60,7 +60,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <template v-if="invite && !spent">
       <p class="note">Memories</p>
       <h1 class="mt-1 font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ invite.forName }}, your trip's album is waiting</h1>
-      <p class="mt-2">Your friends are keeping the photos and clips from <b>{{ invite.title }}</b> in one private album, and they've invited you in. Only the people on the trip can see it. Not Senchi, not our partners.</p>
+      <p class="mt-2">Your friends are keeping the photos and clips from <b>{{ invite.title }}</b> in one private album, and they've invited you in. Only the people on the trip can open it. Not our team, the host or our partners.</p>
       <button type="button" class="btn mt-6 w-full" :disabled="busy" @click="open">{{ busy ? 'Opening…' : 'Open the album' }}</button>
       <p class="note mt-2">This link works once, on the phone you tap it on. For another phone, ask whoever sent it for a new link.</p>
       <p class="note mt-2" role="status">{{ note }}</p>

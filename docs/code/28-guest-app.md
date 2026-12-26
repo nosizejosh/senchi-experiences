@@ -8,7 +8,7 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 | --- | --- |
 | `pwa-options.ts` | All PWA options: manifest, caching rules, update checks, the kill switch flag. Not named `pwa.config.ts`, because the module loads a file with that name by itself and fails on a named export |
 | `nuxt.config.ts` | Adds the module, the manifest and Apple meta tags, `no-cache` headers on `/sw.js` and the manifest, and the kill-switch handler |
-| `public/icons/` | 192 and 512 icons, a maskable 512, and the 180 px Apple touch icon (sun over the lake, `--ds-lagoon-deep` ground). Placeholder until the brand mark (#142) |
+| `public/icons/` | 192 and 512 icons, a maskable 512, and the 180 px Apple touch icon (the brand's mark on `--ds-lagoon-deep`, D355). Drawn by `scripts/brand-icons.mjs`, with `public/favicon.ico`: never edit them by hand (docs/code/25) |
 | `layers/themes/app/components/AppUpdate.vue` | "A new version is ready" with Refresh and Later, in `app/app.vue` on every page |
 | `layers/themes/app/components/InstallApp.vue` | **Get the app** in the guest footer: the browser's install prompt where there is one, the iPhone steps on iOS, otherwise where to look |
 | `server/sw-self-destroy.ts` | The kill switch's `/sw.js` (only registered when `NUXT_PWA_SELF_DESTROY=true`) |

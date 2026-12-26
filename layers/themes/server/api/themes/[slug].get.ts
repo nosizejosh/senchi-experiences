@@ -33,7 +33,10 @@ const themePage = defineCachedFunction(async (slug: string) => {
   name: 'theme-by-slug',
   maxAge: 300,
   swr: true,
-  getKey: (slug: string) => slug
+  // Prefixed: Nitro keeps the calls in flight in a plain object, so a slug
+  // that is an Object property name (`/constructor`) found a "pending" call
+  // that was never made and threw (#880, docs/learnings.md)
+  getKey: (slug: string) => `slug-${slug}`
 })
 
 export default defineEventHandler(async (event) => {

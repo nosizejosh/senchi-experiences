@@ -133,7 +133,7 @@ As a sys-admin with two-step sign-in, on staging with `NUXT_PAYOUTS_ENABLED=true
 ### C7. The transfer in Paystack · 2 min · sysadmin
 **Steps:** In Paystack's test dashboard → Transfers, find the transfer.
 
-**Expected:** Its amount equals the payout's, and its reason reads "Senchi payout PO-…".
+**Expected:** Its amount equals the payout's, and its reason reads "ShowUpGo payout PO-…".
 
 ### C8. An owner can't pay now · 2 min · sysadmin
 **Steps:** As the owner from 0.1 (not a sys-admin), open Payouts.

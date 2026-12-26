@@ -13,7 +13,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 | Paystack | Test keys only, for good | Test key until go-live, then the live key (#53) |
 | Messages | Held by the outbox; super-admins and `NUXT_MESSAGES_ALLOWLIST` only | `NUXT_MESSAGES_LIVE=true` from go-live |
 | Auth secret | Its own `NUXT_BETTER_AUTH_SECRET` | A different one: a staging session never works on production |
-| Address | https://senchi-experiences-production.up.railway.app | Railway's generated address until the brand domain (#21), then the brand domain |
+| Address | https://senchi-experiences-production.up.railway.app | Railway's generated address until section I, then https://showupandgo.com |
 | Test Lab | Testers sign in here | No tester accounts |
 
 ## How the code tells them apart
@@ -65,7 +65,7 @@ Production starts on Supabase's free plan, which keeps no backups (D244), so Git
 8a. Install age: `winget install FiloSottile.age`, then close and reopen PowerShell.
 8b. Make the key pair: `age-keygen -o senchi-backup-key.txt`. It prints `Public key: age1…`.
 8c. Open `senchi-backup-key.txt` in Notepad, copy all of it into your password manager as "Senchi backup key (age)", then delete the file: `Remove-Item senchi-backup-key.txt`. Without this key no backup can be read; nobody else has it.
-8d. On https://github.com/nosizejosh/senchi-experiences/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails, the same as production's `NUXT_ATTENTION_EMAILS`, comma separated (change both together); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Senchi Experiences <hello@…>` (an address on your Resend domain).
+8d. On https://github.com/nosizejosh/senchi-experiences/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails, the same as production's `NUXT_ATTENTION_EMAILS`, comma separated (change both together); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Show Up And Go <hello@…>` (an address on your Resend domain).
 8e. In Resend (https://resend.com/api-keys) choose **Create API key**: name `GitHub backup alerts`, permission **Sending access**, domain the one the server sends from. On the GitHub **Secrets** tab add it as `RESEND_API_KEY`. A key of its own, so it can be revoked without touching Railway's.
 8f. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml, choose **Run workflow** on `develop`. The run must be green, its log must say `Backed up … tables, … bookings`, and it must have one artifact, `senchi-production-backup`. From then on it runs every night at 02:17 GMT; a failure, or a run stopped at its time limit, emails the addresses in 8d. GitHub turns scheduled runs off in a repository with no pushes for 60 days and emails you first: if that happens, open that page and choose **Enable workflow**.
 8g. Once, try a restore of that first backup on your laptop (below, "Restoring the nightly backup", into a local database), so you know the key and the steps work before you need them.
@@ -81,7 +81,13 @@ Production starts on Supabase's free plan, which keeps no backups (D244), so Git
 | `NUXT_SITE_ENV` | `production` (new variable) |
 | `NUXT_DATABASE_URL` | the connection string from step 5 |
 | `NUXT_BETTER_AUTH_SECRET` | a new secret, made with the PowerShell line below |
-| `NUXT_APP_URL` | `https://` and the address from step 10 (the brand domain later, #21) |
+| `NUXT_APP_URL` | `https://` and the address from step 10; `https://showupandgo.com` once section I is done |
+| `NUXT_PUBLIC_BRAND_NAME` | `Show Up And Go` (required, D355: receipts wait for it) |
+| `NUXT_PUBLIC_BRAND_SHORT` | `ShowUpGo` |
+| `NUXT_PUBLIC_BRAND_URL` | `https://showupandgo.com` |
+| `NUXT_PUBLIC_BRAND_CAMPAIGN_URL` | `https://wedeygo.com` |
+| `NUXT_PUBLIC_BRAND_TAGLINE` | Growth's line, when there is one; missing until then |
+| `NUXT_APP_NAME`, `NUXT_PUBLIC_APP_NAME` | delete both: retired (D355). A change to the brand needs the latest commit deployed again: the installed app's name is fixed when the site is built |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | a new password from your password manager; delete this variable after your first sign-in |
 | `NUXT_PAYSTACK_SECRET_KEY` | leave the test key until G |
 | `NUXT_PAYOUTS_ENABLED` | `false` |
@@ -123,6 +129,35 @@ The email (Resend) and SMS (Arkesel) keys stay the same: they belong to 82Brands
 22. Make a secret: in PowerShell, `-join ((1..40) | % { '{0:x}' -f (Get-Random -Max 16) })`. Put it in production's Railway variables as `NUXT_CF_EDGE_SECRET`, and nowhere else.
 23. In Cloudflare, for the site's domain: **Rules → Overview → Create rule → Request Header Transform Rule**. Name it "Senchi edge key", apply it to **All incoming requests**, choose **Set static**, header name `X-Senchi-Edge`, value the same secret. Deploy.
 24. Until both are set, rate limits count Cloudflare's own address rather than the guest's (guests at one Cloudflare edge share a limit). Nothing can be bypassed either way.
+
+**I. The brand's domains (#870, D355)**
+
+The four domains were bought at Bluehost on 25 December 2026. Cloudflare runs their DNS (free plan). Nothing here touches staging: it keeps its Railway address.
+
+| Domain | What it does |
+| --- | --- |
+| `showupandgo.com` | the site: production on Railway |
+| `showupgo.com` | 301 to the site, same page |
+| `showupngo.com` | 301 to the site, same page; never printed |
+| `wedeygo.com` | 301 to the site's home page, marked as the campaign so Growth can count it; never on receipts, quotes, corporate, family or funeral material |
+
+Steps 25 and 26 can be done now, so all four addresses are held by us and not by a parking page. Step 27 waits for production (D). Do step 28 with 27: before that there is nothing to redirect to.
+
+25. In Cloudflare, choose **Add a domain** for each of the four, plan **Free**. It shows two nameservers for each.
+26. In Bluehost, open each domain's **DNS** or **Nameservers** page, choose custom nameservers and enter Cloudflare's two. Turn DNSSEC off there first if it is on. Cloudflare emails when each is active, usually within a day.
+27. The site, `showupandgo.com`:
+    - In Railway's **production** environment: the web service → **Settings → Networking → Custom Domain**, add `showupandgo.com`. It shows a CNAME value and a TXT record; both are needed.
+    - In Cloudflare → `showupandgo.com` → **DNS**: add the CNAME (name `@`, target Railway's value, **Proxied**), the TXT exactly as shown, and a CNAME `www` → `showupandgo.com`, **Proxied**.
+    - **SSL/TLS → Overview**: **Full**. Not Flexible (it loops) and not Full (strict), which Railway says won't work.
+    - **Rules → Redirect Rules**: hostname equals `www.showupandgo.com`, **Dynamic**, `concat("https://showupandgo.com", http.request.uri.path)`, 301, **Preserve query string** on.
+    - When Railway shows the domain verified, set `NUXT_APP_URL` to `https://showupandgo.com` in production's variables. The sitemap, robots, canonical links, emails and receipts all follow it. If Google sign-in is on, add the new callback address (step 11).
+    - Do section H now: Cloudflare is in front from here.
+28. The three others, in each one's own zone: two **A** records, `@` and `www`, to `192.0.2.1`, both **Proxied** (an address that goes nowhere; Cloudflare answers first), then one redirect rule for **All incoming requests**, **Dynamic**, 301:
+    - `showupgo.com` and `showupngo.com`: `concat("https://showupandgo.com", http.request.uri.path)`, **Preserve query string** on.
+    - `wedeygo.com`: **Static**, `https://showupandgo.com/?utm_source=wedeygo&utm_medium=redirect&utm_campaign=wedeygo`, **Preserve query string** off.
+29. Check in a private window: each of the three lands on `https://showupandgo.com`, `wedeygo.com` with its `utm_` words; `https://showupandgo.com/robots.txt` names `https://showupandgo.com/sitemap.xml`; `/api/health` says `"brand":"set"`.
+
+Sources: Railway's [custom domains](https://docs.railway.com/networking/domains/working-with-domains) and Cloudflare's [redirect one domain to another](https://developers.cloudflare.com/fundamentals/manage-domains/redirect-domain/) (read 25 Dec 2026). Sending email from the new domain (Resend's records) is go-live's (#53).
 
 ## Restoring the nightly backup (D245)
 

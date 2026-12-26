@@ -17,6 +17,7 @@ import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { brandLead, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * The payout list (#46, D124). Each Monday the job adds to each partner's
@@ -568,7 +569,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   })
   if (!claimed) throw new PayoutError(409, leftToPay(p) !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
   // The partner gets what's due less withholding tax (D216), kept for GRA, and less what it had at checkout (#67)
-  const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: leftToPay(p), currency: 'GHS', reference, reason: `Senchi payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })
+  const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: leftToPay(p), currency: 'GHS', reference, reason: `${brandLead(siteBrand())} payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })
   let status: 'sending' | 'awaiting_otp' | 'failed'
   let failure: string | null = null
   if (r.success) status = r.status === 'otp' ? 'awaiting_otp' : 'sending'

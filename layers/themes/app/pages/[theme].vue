@@ -50,9 +50,9 @@ interface ThemePage {
 }
 
 const route = useRoute()
-const slug = computed(() => String(route.params.theme))
+const slug = computed(() => occasionAt(String(route.params.theme)))
 const config = useRuntimeConfig().public
-const appName = config.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 
 // System → Themes opens /<slug>?preview=draft to see unpublished edits (#124): a sys-admin-only API, never indexed
 const draftPreview = route.query.preview === 'draft'
@@ -109,7 +109,7 @@ useSeoMeta({
 // The occasion as a trip, with its questions and answers, for search and AI assistants (#117)
 const site = useGeoSite()
 // The occasion's own address, without anything the visitor added to it (#96)
-const shareUrl = () => `${location.origin}/${t.value.slug}`
+const shareUrl = () => `${location.origin}${occasionPath(t.value.slug)}`
 useHead(() => ({
   titleTemplate: null,
   // The hero photo is the first thing drawn: open its host's connection early (#113)
@@ -194,12 +194,12 @@ function tapWater(e: MouseEvent) {
         <span class="font-heading text-2xl font-extrabold tracking-[-0.02em]">{{ formatCedis(total) }}</span>
         <span class="text-theme-muted"> a person for the whole day, fees included</span>
       </p>
-      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`/plan/${t.slug}?chat=1`" class="plan-link mt-4">
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`${planPath(t.slug)}?chat=1`" class="plan-link mt-4">
         <span class="font-bold">Plan your {{ isTrip ? 'trip' : 'day' }}</span>
         <span class="text-sm text-theme-muted">{{ isTrip ? "Pick your dates and your group, and I'll lay out the trip and the price." : "Pick a date and your group, and I'll lay out the day and the price." }}</span>
       </NuxtLink>
       <!-- Keep or skip (#111): start from my plan, or build your own from the ideas -->
-      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`/plan/${t.slug}/ideas`" class="mt-2 inline-block text-sm font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink>
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`${planPath(t.slug)}/ideas`" class="mt-2 inline-block text-sm font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink>
     </header>
 
     <section class="mt-8" aria-labelledby="signup-h">
@@ -218,8 +218,8 @@ function tapWater(e: MouseEvent) {
           Plan this {{ isTrip ? 'trip' : 'day' }}
         </h2>
         <!-- A plain link styled as Nuxt UI's xl button: no component code or Nuxt UI styles on the occasion page (#239, #243) -->
-        <NuxtLink :to="`/plan/${t.slug}?chat=1`" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
-        <p class="mt-3 text-center text-sm"><NuxtLink :to="`/plan/${t.slug}/ideas`" class="font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink></p>
+        <NuxtLink :to="`${planPath(t.slug)}?chat=1`" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
+        <p class="mt-3 text-center text-sm"><NuxtLink :to="`${planPath(t.slug)}/ideas`" class="font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink></p>
       </template>
     </section>
 

@@ -5,11 +5,13 @@
  * tests/unit/catalogue/geo.test.ts. Nothing here may carry a draft, a net
  * rate, a placeholder partner or any guest data.
  */
+import { occasionPath } from '../../../themes/shared/utils/occasionAddress'
 import { bookingModeLabel, unitPriceWords } from './money'
 import { rateRows, type StayRates } from './stayRates'
 import { productFaqs, type FaqFacts } from './productFaqs'
 import { START_PLACES } from './nearYou'
 import type { RefundTier } from './cancellation'
+import type { SiteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export interface GeoTheme {
   slug: string
@@ -82,7 +84,11 @@ export interface GeoRecords {
 
 export interface GeoSite {
   origin: string
+  /** The platform's name (D355) */
   appName: string
+  /** Its short form when it has one of its own, and its own address: for the JSON-LD */
+  shortName?: string
+  brandUrl?: string
   bookingOpen: boolean
   bookingOpensText: string
   /** The seller of record the product pages name (D6, D62); llms-full.txt's answers use it as the pages do */
@@ -90,6 +96,9 @@ export interface GeoSite {
   /** The launch cancellation terms now (System → Themes, #659): the product answers say them as the pages do */
   launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }>
 }
+
+/** The brand as the structured data and llms.txt name it */
+export const geoBrand = (b: Pick<SiteBrand, 'name' | 'short' | 'url'>): Pick<GeoSite, 'appName' | 'shortName' | 'brandUrl'> => ({ appName: b.name, shortName: b.short, brandUrl: b.url })
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
 export const AI_CRAWLERS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended'] as const
@@ -101,7 +110,7 @@ export const trimOrigin = (origin: string) => origin.replace(/\/+$/, '')
 
 const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.origin)}${path}`
 
-export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
+export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, occasionPath(slug))
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
 /** Guest help (#334, D183): /help, and one page per question */
 export const helpUrl = (site: Pick<GeoSite, 'origin'>, slug?: string) => url(site, slug ? `/help/${slug}` : '/help')
@@ -260,7 +269,8 @@ export function organizationLd(site: GeoSite): Ld[] {
     '@type': 'TravelAgency',
     '@id': `${home}#agency`,
     'name': site.appName,
-    'url': home,
+    ...(site.shortName && site.shortName !== site.appName ? { alternateName: site.shortName } : {}),
+    'url': site.brandUrl || home,
     'logo': url(site, '/icons/icon-512.png'),
     'description': `Experiences at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
     'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' },
@@ -308,7 +318,7 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
       'itemListElement': stops.map((x, i) => ({ '@type': 'ListItem', 'position': i + 1, 'name': x.name, ...(x.published ? { url: experienceUrl(site, x.slug) } : {}) }))
     }
   }
-  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: `/${t.slug}` }])].filter(Boolean) as Ld[]
+  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: occasionPath(t.slug) }])].filter(Boolean) as Ld[]
 }
 
 const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }
