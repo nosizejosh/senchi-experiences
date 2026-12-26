@@ -64,7 +64,11 @@ Design: the "Near you says where you are (#889)" row of the canvas, B.
 
 **Adding a town.** One line in `ghanaTowns.ts`: name, latitude, longitude, and a rank if it should show on the map before you are close up. Compare two sources. Wikipedia has Dodowa and Atimpoku on the wrong side of the meridian, and GeoNames has an "Odumase Krobo" about 100 km from the real one, so that one is left out. The test finds a town outside Ghana, not one in the wrong part of it. Akosombo and Senchi are where our catalogue puts them, or the road would name a stop at Senchi "Atimpoku"; Wikipedia has Senchi town about 4 km further south.
 
-**Never the airport.** `nameSpot()` can't return Kotoka: its slug puts an airport pick-up on a plan (`startsAtAirport()`).
+**Never the airport.** `nameSpot()` can't return Kotoka: its slug puts an airport pick-up on a plan (`startsAtAirport()`). A guest in Accra gets it as one more button instead.
+
+**In Accra.** `inAccra()` goes by distance (`accraKm`), not by name: Near me calls central Accra Osu, Dome or Awoshie. The planner's line and the Friday line both use it.
+
+**Abroad.** `roadReaches()` is the box a drive to here makes sense from; a spot outside it is never kept.
 
 **Using a map company instead.** Set `MAP_TILES` in `nearMap.ts`: the address of its pictures with `{z}`, `{x}` and `{y}`, the credit its licence asks for, its name, the picture size and the closest zoom. Our lines and names go and its pictures take their place; the pin, taps and names of places stay. The security policy already allows pictures from any https address. The privacy notice must then name the company, which `near-map.test.ts` checks, and `PRIVACY_VERSION` moves. Lock the key to our address in the company's dashboard. What was compared on 26 December 2026:
 
