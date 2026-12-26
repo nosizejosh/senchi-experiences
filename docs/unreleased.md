@@ -13,7 +13,7 @@ How to write it:
 
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
-- A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
+- A new logo in the header, and a new icon for the app on your phone: a G, and a location pin landing beside it like an exclamation mark. A phone that already has the app may keep the old icon until you add it again (#917, D385).
 - Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
 - A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
 - When WhatsApp is on, every message says it's from Show Up And Go (#884).
@@ -33,6 +33,10 @@ How to write it:
 - A stop for part of the group, such as a second flat or a car for two of you, is moved for those people, not for everyone. A group in two flats can now change its date (#829, D363). Plan: back office, I13 (new).
 - A partner's stay moved to other nights is paid for those: its weekend rate when it moves to a weekend, and every room when it now needs two (#835, D364). A stay with one more night after a weather change now moves at the right price (#834, #905). Plan: back office, I14 (new).
 - A stop booked before it had a schedule now takes its places when the booking moves (#836). One that doesn't run at its time on the new day is refused, saying so (D365). A stay whose check-in time changed can move again (#939). Plan: back office, I15 to I17 (new).
+
+**Keeping your day dry** <!-- for: everyone -->
+- Moving a stop to the next day, or swapping it for one indoors, now books as many cars, tables or places as you pay for. If a car now takes fewer people, you see "now 2 cars (1 car booked)" before you ask, and so does whoever runs it (#828, D359). Plan: weather, F7 (new).
+- A paid stay stays paid when a stop moves because of the weather, even if some money was given back to you as a goodwill. What you ordered in your flat still comes (#846, D360). Plan: weather, F8 (new).
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
@@ -60,7 +64,8 @@ How to write it:
 - An order a guest moves comes back as New at its new time; one they cancel is listed on Today, so nobody makes it. Your phone gets a notification for both (#724).
 - Guests on a company's credit can order: Today says it's on the company's bill, and the company's invoice is replaced with the orders on it the morning after they leave. Settings → Booking rules sets how much a stay can put on it, GH₵1,000 by default (#723).
 - A company's booking with orders its guest paid for no longer says its invoice is out of date (#723).
-- A weather change on a stay with orders no longer marks it paid while something is still owed (#772).
+- A weather change on a stay with orders no longer marks it paid while something is still owed (#772), nor puts a paid one back to booked. While the stay is going ahead you can always mark, refuse and refund an order already paid for (#846, D360).
+- When a weather change makes a company's stay cheaper after it paid by bank, 82Brands is told what to pay back (#846).
 
 **Splitting a booking** <!-- for: tester, host -->
 - Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).

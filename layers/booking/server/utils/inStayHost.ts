@@ -14,7 +14,7 @@ import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, t
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { raiseAttention } from './attention'
 import { refreshBookingTaxes } from './bookingTaxes'
-import { offeredSlots, ordersOpen, tellHostChange, tellPartnerMoved, tellPartnerRefused, type Stay } from './inStayOrders'
+import { offeredSlots, tellHostChange, tellPartnerMoved, tellPartnerRefused, type Stay } from './inStayOrders'
 import { newUnitCode } from './inStayPass'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund } from './refundPayment'
@@ -28,6 +28,13 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const firstName = (n: string) => n.split(' ')[0] ?? n
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
 const GOING = ['awaiting_partner', 'confirmed', 'balance_due', 'paid'] as const
+/**
+ * An order already paid for is done, refused, moved or refunded while its
+ * booking goes ahead, whatever the trip itself still owes (#846, D360). Only
+ * a new order needs the trip paid (`ordersOpen()`).
+ */
+const STANDS = ['confirmed', 'balance_due', 'paid'] as const
+const stands = (b: { status: string }) => (STANDS as readonly string[]).includes(b.status)
 
 /**
  * Today and tomorrow for one host, as its app keeps them on the phone (D311):
@@ -101,11 +108,11 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
         await tx.execute(sql`select b.id from booking b join stay_order_item i on i.booking_id = b.id where i.id = ${t.item}::uuid and i.organization_id = ${organizationId}::uuid for update of b`)
         const [i] = await tx.select().from(stayOrderItem).where(and(eq(stayOrderItem.id, t.item), eq(stayOrderItem.organizationId, organizationId))).for('update')
         if (!i) return { id: t.id, result: 'gone' }
-        const [o] = await tx.select({ paidAt: stayOrder.paidAt, status: booking.status, onCreditAt: booking.onCreditAt }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
+        const [o] = await tx.select({ paidAt: stayOrder.paidAt, status: booking.status }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
         const at = clampTap(t.at, o!.paidAt ?? now, now)
         // Made looking at its old time, before the guest moved it: it says nothing of the new one (#724). By what the phone showed, since its clock can be wrong
         const before = !!i.movedAt && (t.moved !== undefined ? t.moved !== i.movedAt.toISOString() : Date.parse(t.at) < i.movedAt.getTime())
-        const r = ordersOpen(o!) && !before ? tapItem(i.status as ItemStatus, t.kind as ItemTap) : { status: i.status as ItemStatus, result: 'too_late' as const, moved: false }
+        const r = stands(o!) && !before ? tapItem(i.status as ItemStatus, t.kind as ItemTap) : { status: i.status as ItemStatus, result: 'too_late' as const, moved: false }
         await tx.insert(stayTap).values({ id: t.id, organizationId, bookingId: i.bookingId, itemId: i.id, kind: t.kind, tappedAt: at, result: r.result, byUserId: userId })
         if (r.moved) await tx.update(stayOrderItem).set({ status: r.status, statusAt: at }).where(eq(stayOrderItem.id, i.id))
         return { id: t.id, result: r.result === 'applied' ? 'ok' : 'too_late' }
@@ -129,7 +136,7 @@ interface TakenOff { code: string, amount: number, label: string, line: string, 
  * on a company's credit nothing was, and the company owes that much less.
  */
 async function takeOff(tx: Tx, b: typeof booking.$inferSelect, i: typeof stayOrderItem.$inferSelect, by: { reason: CantReason, guest: boolean }, now: Date): Promise<TakenOff> {
-  if (!ordersOpen(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
+  if (!stands(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
   // Its partner has been paid for it: the money is settled between people, not by a tap weeks later
   const [settled] = await tx.select({ id: payoutItem.id }).from(payoutItem).where(eq(payoutItem.bookingLineId, i.bookingLineId!)).limit(1)
   if (settled) throw new BookingError(409, by.guest ? 'This one is already settled, so ask a person.' : 'Its partner\'s payout has been made up, so ask 82Brands to refund it.')
@@ -204,7 +211,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
 }
 
 /** A booking still owes a refused item's money while it stands or is over; once cancelled, the cancellation sent it (`planCancel()`) */
-const OWES = ['paid', 'completed'] as const
+const OWES = [...STANDS, 'completed'] as const
 
 /**
  * Sends an item's money back (D312): exactly what was paid for it, from the
@@ -273,7 +280,7 @@ async function mine(tx: Tx, stay: Stay, unitId: string, itemId: string, now: Dat
   const [o] = i ? await tx.select().from(stayOrder).where(and(eq(stayOrder.id, i.orderId), eq(stayOrder.unitId, unitId))).limit(1) : []
   if (!b || !i || !o || i.status === 'waiting') throw new BookingError(404, 'Order not found')
   return { b, i, o, check: () => {
-    if (!ordersOpen(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
+    if (!stands(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
     if (i.status === 'cant') throw new BookingError(409, 'This one isn\'t coming any more.')
     const can = guestChange({ status: i.status as ItemStatus, date: i.onDate, time: i.startTime, partner: i.supplierOrganizationId !== i.organizationId, partnerTerms: i.partnerTerms }, { changeHours: o.changeHours, now })
     if ('why' in can) throw new BookingError(409, CHANGE_WHY[can.why])
@@ -365,7 +372,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, organizationId)
   const rows = await getAdminDB().select({ i: stayOrderItem, paidAt: stayOrder.paidAt, unit: stayUnit.label, code: booking.code, who: booking.contactName }).from(stayOrderItem)
     .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId))
-    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`(((${booking.status} = 'paid' or (${booking.onCreditAt} is not null and ${booking.status} in ('confirmed', 'balance_due'))) and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
+    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`((${booking.status} in ('confirmed', 'balance_due', 'paid') and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('confirmed', 'balance_due', 'paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
     .orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime)).limit(100)
   const today = isoDay(now)
   const STATE: Record<string, string> = { new: 'not seen yet', seen: 'seen', on_way: 'on its way' }
