@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, statusAfterChange, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, emailOutcome, nextDayOf, pickSwaps, statusAfterChange, swapRefund, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
 import { checkRules, rulesAsMade } from '../../../layers/shared/shared/utils/ruleSettings'
 
@@ -271,5 +271,18 @@ describe('the booking\'s status once a change applied (#772)', () => {
   })
   it('a booking paid in shares goes by its shares', () => {
     expect([statusAfterChange({ ...o, sharesIn: true }), statusAfterChange({ ...o, sharesIn: false, paidPesewas: 100_000 })]).toEqual(['paid', 'confirmed'])
+  })
+})
+
+describe('what an email came to (#839, D361)', () => {
+  it('tries again only what was refused, never one that has gone', () => {
+    expect(emailOutcome({ data: { id: 're_1' }, error: null })).toBe('sent')
+    expect(emailOutcome({ data: { id: 'outbox' }, error: null })).toBe('held')
+    expect(emailOutcome({ data: null, error: { name: 'missing_api_key' } })).toBe('not_configured')
+    expect(emailOutcome({ data: null, error: { name: 'validation_error' } })).toBe('failed')
+    expect(emailOutcome({ data: null, error: { name: 'thrown' } })).toBe('failed')
+    // https://resend.com/docs/dashboard/emails/idempotency-keys: another try is running, or the key already went with another payload
+    expect(emailOutcome({ data: null, error: { name: 'concurrent_idempotent_requests' } })).toBe('failed')
+    expect(emailOutcome({ data: null, error: { name: 'invalid_idempotent_request' } })).toBe('repeat')
   })
 })

@@ -163,7 +163,8 @@ async function receiptInput(
     reference: pay.reference,
     at: kind === 'payment' ? (pay.paidAt ?? new Date()) : (refund!.updatedAt ?? new Date()),
     channel: pay.channel,
-    paidPesewas: money.paidPesewas + transfers,
+    // On credit, money on its way back is owed again, so a payment's receipt doesn't call it paid so far (#844, D342)
+    paidPesewas: money.paidPesewas + transfers - (kind === 'payment' && b.onCreditAt ? money.refundPendingPesewas : 0),
     refundedPesewas: money.refundedPesewas,
     totalPesewas: charged ? b.cancelChargePesewas : b.totalPesewas,
     cancellationCharge: charged,
