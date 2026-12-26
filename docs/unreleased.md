@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**The foot of the page** <!-- for: everyone -->
+- In the planner, keep or skip, a group's plan and a trip's album, the links at the foot of the page (Help, Privacy, Terms, Staff sign in) now end above the bar instead of under it (#841). Plan: planner, H12 (new).
+
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
 - A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
