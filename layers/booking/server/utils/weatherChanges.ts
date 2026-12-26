@@ -17,7 +17,7 @@
  * short of one at the deadline, nothing changes and every part goes back. A
  * cheaper change shrinks every share and gives each payer back their own.
  */
-import { and, asc, desc, eq, inArray, sql, ne, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql, ne, isNull, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, groupPlan, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeBack, WeatherChangeEvent, WeatherChangePart, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -41,7 +41,7 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, whenWords,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, whenWords,
   type ChangeKind, type ChangeSummary, type Count,
   statusAfterChange
 } from '../../shared/utils/weatherChange'
@@ -943,14 +943,16 @@ function changeLedger(changeId: string, key: string, again: string[] = ['failed'
 async function emailOwners(orgId: string, msg: { subject: string, text: string }, key: string, fallback: boolean): Promise<string> {
   const db = getAdminDB()
   const s = receiptSettings()
+  // In one order, so a repeat is the same message to Resend, which drops it by its key
   const staff = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-    .where(and(eq(member.organizationId, orgId), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
+    .where(and(eq(member.organizationId, orgId), inArray(member.role, ['owner', 'admin']))).orderBy(asc(userTable.email))).map(e => e.email).filter(Boolean)
   const to = staff.length ? staff : fallback ? attentionRecipients() : []
   if (!to.length) return 'no_address'
   if (s.missing.length) return 'not_configured'
   const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: msg.subject, text: msg.text }, { idempotencyKey: key })
     .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-  return res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
+  const outcome = emailOutcome(res)
+  return outcome === 'failed' ? `failed: ${safeSubject(String(res.error!.message)).slice(0, 80)}` : outcome
 }
 
 /**
@@ -1027,11 +1029,63 @@ export async function notifyChangeAsks(): Promise<string[]> {
 }
 
 /**
+ * Whether a change's suppliers still have to hear its outcome (#839, D361),
+ * by what `told['suppliers:<applied|ended>']` says of the round: never begun;
+ * or `sending` (the server stopped part way) or `failed` (an email was
+ * refused), tried again after 10 minutes and then less and less often, for 23
+ * hours. Resend drops a repeat by its key for 24, so nobody is told twice.
+ */
+const suppliersDue = (round: SQL) => {
+  const since = sql`coalesce((${round}->>'since')::timestamptz, c.updated_at)`
+  return sql`(${round} is null or (${round}->>'email' in ('sending', 'failed') and ${since} > now() - interval '23 hours'
+    and coalesce((${round}->>'at')::timestamptz, c.updated_at) < now() - greatest(interval '10 minutes', (now() - ${since}) / 4)))`
+}
+
+/**
+ * Tells a change's suppliers what came of it (D261): applied, or ended; on a
+ * swap, the partner whose stop goes as well. One run at a time takes the round
+ * (`suppliersDue()`), and each supplier's own outcome is kept as it is known
+ * (`told['supplier:<applied|ended>:<role>']`), so a later run tells only those
+ * a crash or a refusal left out (#839, D361). Null when there is nothing to do.
+ */
+async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'applied' | 'ended', brand: ReturnType<typeof receiptSettings>['brand']): Promise<string | null> {
+  const db = getAdminDB()
+  const key = `suppliers:${kind}`
+  const round = sql`c.told->${key}::text`
+  const [mine] = (await db.execute(sql`
+    update weather_change c set told = c.told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending', 'at', now(), 'since', case when ${round} is null then now() else coalesce((${round}->>'since')::timestamptz, c.updated_at) end))
+    where c.id = ${c.id}::uuid and ${suppliersDue(round)} returning c.told`)).rows as Array<{ told: ChangeRow['told'] }>
+  if (!mine) return null
+  const change = summaryOf(c, label)
+  const word = kind === 'applied' ? `Confirmed: ${changeWords(change)}.` : `Not going ahead: ${changeWords(change)}. Everything stays as it was.`
+  const to: Array<{ organizationId: string, name: string, key: string, text: string }> = c.suppliers.map(sup => ({ organizationId: sup.organizationId, name: sup.name, key: sup.role, text: word }))
+  if (kind === 'applied' && c.kind === 'swap') {
+    const [gone] = (await db.execute(sql`select l.supplier_organization_id as id, o.name from booking_line l left join organization o on o.id = l.supplier_organization_id where l.id = ${c.lineId}::uuid`)).rows as Array<{ id: string | null, name: string | null }>
+    to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${label || 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
+  }
+  const results: string[] = []
+  for (const t of to) {
+    const own = `supplier:${kind}:${t.key}`
+    const had = mine.told[own]?.email
+    if (had && had !== 'failed') continue
+    const result = await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${code})`, text: [t.text, '', `Booking ${code}.`, brandSignOff(brand)].join('\n') }, `change-${kind}-${c.id}-${t.key}`)
+    results.push(`${t.key} ${result}`)
+    const outcome = result.includes('failed') ? 'failed' : result.replace(/^staff /, '')
+    await db.execute(sql`update weather_change set told = told || jsonb_build_object(${own}::text, jsonb_build_object('email', ${outcome}::text)) where id = ${c.id}::uuid`)
+  }
+  const refused = results.some(x => x.includes('failed'))
+  await db.execute(sql`update weather_change set told = jsonb_set(told, array[${key}::text, 'email'], to_jsonb(${refused ? 'failed' : 'done'}::text)) where id = ${c.id}::uuid`)
+  await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: c.id, outcome: kind, told: results }) })
+  return `${code} suppliers told ${kind}: ${results.join('; ')}`
+}
+
+/**
  * Every minute: the guest is told each step of their change once per channel
  * (D261): the ask sent, each yes, a no, the hold with its pay-by time,
  * applied, ended, and the refund sent; a failed channel is tried again. When
- * it applies or ends, its suppliers are told by email too, once, on a later
- * run if the server stopped after the guest's (#817). Through `notifyGuest()`.
+ * it applies or ends, its suppliers are told by email too, on a later run if
+ * the server stopped after the guest's (#817), each with its own outcome
+ * (`tellOutcome()`, #839, D361). Through `notifyGuest()`.
  */
 export async function tellChangeEvents(): Promise<string[]> {
   const db = getAdminDB()
@@ -1040,7 +1094,7 @@ export async function tellChangeEvents(): Promise<string[]> {
     where c.updated_at > now() - interval '3 days' and exists (
       select 1 from jsonb_array_elements(c.events) e
       where c.told->(e->>'key') is null or exists (select 1 from jsonb_each_text(c.told->(e->>'key')) t where t.value = 'failed')
-        or (e->>'kind' in ('applied', 'ended') and c.told->('suppliers:' || (e->>'kind')) is null))
+        or (e->>'kind' = c.status and c.status in ('applied', 'ended') and ${suppliersDue(sql`c.told->('suppliers:' || (e->>'kind'))`)}))
     order by c.updated_at limit 50`)).rows as Array<{ id: string }>
   const s = receiptSettings()
   const out: string[] = []
@@ -1071,19 +1125,10 @@ export async function tellChangeEvents(): Promise<string[]> {
         out.push(`${b!.code} ${e.key}: ${summary}`)
       }
       // The suppliers hear the outcome too (D261): applied, or ended; on a swap, the partner whose stop goes as well
-      if ((e.kind === 'applied' || e.kind === 'ended') && !c.told[`suppliers:${e.kind}`]) {
-        const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'sending')) where id = ${c.id}::uuid and told->${`suppliers:${e.kind}`}::text is null returning id`)).rows
-        if (!claimed) continue
-        const word = e.kind === 'applied' ? `Confirmed: ${changeWords(change)}.` : `Not going ahead: ${changeWords(change)}. Everything stays as it was.`
-        const to: Array<{ organizationId: string, name: string, key: string, text: string }> = c.suppliers.map(sup => ({ organizationId: sup.organizationId, name: sup.name, key: sup.role, text: word }))
-        if (e.kind === 'applied' && c.kind === 'swap') {
-          const [gone] = (await db.execute(sql`select l.supplier_organization_id as id, o.name from booking_line l left join organization o on o.id = l.supplier_organization_id where l.id = ${c.lineId}::uuid`)).rows as Array<{ id: string | null, name: string | null }>
-          to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${l?.label ?? 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
-        }
-        const results: string[] = []
-        for (const t of to) results.push(`${t.key} ${await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${e.kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${b!.code})`, text: [t.text, '', `Booking ${b!.code}.`, brandSignOff(s.brand)].join('\n') }, `change-${e.kind}-${c.id}-${t.key}`)}`)
-        await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'done')) where id = ${c.id}::uuid`)
-        await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ change: c.id, outcome: e.kind, told: results }) })
+      // What stands: one that ended unpaid and then applied (its payment verified late) is never told as ended after it was confirmed
+      if ((e.kind === 'applied' || e.kind === 'ended') && e.kind === c.status) {
+        const told = await tellOutcome(c, b!.code, l?.label ?? '', e.kind, s.brand)
+        if (told) out.push(told)
       }
     }
   }
