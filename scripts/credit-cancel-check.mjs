@@ -107,7 +107,7 @@ async function paid(reference, amount, paidAt) {
 }
 /** The stand-in's refunds of this payment, told back to the server as processed */
 async function refundsDone(code) {
-  const rows = (await db.query(`SELECT r.paystack_refund_id AS id, r.amount_pesewas AS amount, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending' AND r.paystack_refund_id IS NOT NULL`, [code])).rows
+  const rows = (await db.query(`SELECT r.paystack_refund_id AS id, r.amount_pesewas + r.rounded_up_pesewas AS amount, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending' AND r.paystack_refund_id IS NOT NULL`, [code])).rows
   for (const r of rows) {
     eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: r.reference, amount: r.amount })).key)
   }
@@ -350,6 +350,20 @@ try {
   const header = r.text.split('\r\n')[0].split(','), bankCol = header.indexOf('by_bank_transfer_ghs')
   const teamRow = r.text.split('\r\n').find(l => l.includes(',team-day-out,'))?.split(',') ?? []
   check(bankCol > header.indexOf('affiliates_paid_ghs') && teamRow[bankCol] === '10000.00', 'the CSV has it in its by_bank_transfer_ghs column, after the affiliates\' two')
+
+  // 30 pesewas above the charge came by card: GH₵1 goes back, as Paystack sends nothing smaller, and the company is never asked for the other 70 (#981, D390)
+  const over = await onCredit()
+  const overPay = await admin('POST', `/api/bookings/${over.code}/pay`, { token: over.token }, `10.95.2.${++ip}`)
+  await paid(overPay.json.reference, TOTAL)
+  await admin('POST', '/api/payments/refunds', { reference: overPay.json.reference, amountPesewas: TOTAL - HALF - 30 })
+  await refundsDone(over.code)
+  p = await preview(over.code)
+  r = await cancel(over.code, { expectRefundPesewas: p.refundPesewas, expectChargePesewas: HALF })
+  const went = await refundsDone(over.code)
+  s = await view(over.code)
+  const overPage = (await admin('GET', `/api/bookings/${over.code}?token=${encodeURIComponent(over.token)}`)).json
+  check(p.refundPesewas === 30 && p.sendsPesewas === 100 && r.status === 200 && went.join() === '100', `30 pesewas above the charge by card: GH₵1 goes back (${p.refundPesewas}, ${p.sendsPesewas}, ${r.status}, ${went})`)
+  check(s.status === 'cancelled' && s.credit.leftPesewas === 0 && overPage.cancelCharge?.leftPesewas === 0, `and the company has nothing left to pay (${s.credit?.leftPesewas}, ${overPage.cancelCharge?.leftPesewas})`)
 
   console.log('== a full refund')
   const d = await onCredit()
