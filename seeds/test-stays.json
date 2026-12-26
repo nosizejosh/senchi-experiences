@@ -39,7 +39,7 @@
       "product": {
         "slug": "test-hilltop-chalet",
         "place": { "lat": 6.2959, "lng": 0.051, "note": "Akosombo, made up for the test lodge" },
-        "fit": { "suits": ["graduation", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["lively", "family", "group"], "band": "treat" },
+        "fit": { "suits": ["graduation", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["lively", "family", "group"], "band": "treat", "cots": 0 },
         "name": "Hilltop chalet for four",
         "description": "A chalet that sleeps four, open on Friday and Saturday nights. Two chalets. Test data.",
         "priceBasis": "night",
@@ -68,7 +68,7 @@
       "product": {
         "slug": "test-lakeside-family-room",
         "place": { "lat": 6.2959, "lng": 0.051, "note": "Akosombo, made up for the test lodge" },
-        "fit": { "suits": ["funeral-weekend", "diaspora-homecoming", "stay-by-the-volta"], "feel": ["family"], "band": "middle" },
+        "fit": { "suits": ["funeral-weekend", "diaspora-homecoming", "stay-by-the-volta"], "feel": ["family"], "band": "middle", "cots": 2 },
         "name": "Family room for three",
         "description": "A room for three by the lake, every night except 31 December. Four rooms. Test data.",
         "priceBasis": "night",
@@ -152,7 +152,7 @@
       "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F2, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
-      "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
+      "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat", "adultsOnly": true },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
       "rates": {
@@ -180,7 +180,7 @@
       "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F3, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
-      "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
+      "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat", "adultsOnly": true },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 60000, "markupPercent": 15, "guestPricePesewas": 70400,
       "rates": {

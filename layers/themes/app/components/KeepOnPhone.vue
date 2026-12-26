@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Your trip, one tap away" (#980, D387, chosen 26 Dec on the canvas: A): a
+ * "Your trip, one tap away" (#980, D389, chosen 26 Dec on the canvas: A): a
  * card in the page that offers the app, once booked and on a plan the guest
  * comes back to. Only on a phone that can do it, never inside the app or where
  * the app is still on the phone, and not again after Not now (System →

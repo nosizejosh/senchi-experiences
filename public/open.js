@@ -1,5 +1,5 @@
 /*
- * Where the app on the home screen starts (#980, D387, docs/code/28-guest-app.md): straight on to
+ * Where the app on the home screen starts (#980, D389, docs/code/28-guest-app.md): straight on to
  * the booking or the plan the guest put there, while it lasts, else the home page. A static file the
  * service worker precaches, so it opens with no signal. It reads one note kept on this phone
  * (`senchi:pocket`, usePocket) and only ever goes to a plan or a booking of ours: the pattern is

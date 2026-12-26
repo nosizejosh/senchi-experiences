@@ -1,7 +1,7 @@
 import { POCKET_KEY, POCKET_TO, readPocket, type Pocket } from '../../shared/utils/keepOnPhone'
 
 /**
- * What the app on this phone opens on (#980, D387): the plan or the booking
+ * What the app on this phone opens on (#980, D389): the plan or the booking
  * the guest put on the home screen, kept in localStorage and read by
  * public/open.js before anything else loads. It never leaves the phone.
  */

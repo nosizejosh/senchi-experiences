@@ -128,7 +128,7 @@ const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
 const remindable = computed(() => !!v.value && TRIP_STATUSES.has(v.value.status) && v.value.status !== 'completed' && v.value.date >= new Date().toISOString().slice(0, 10))
 /*
- * The app on this phone (#980, D387): offered once booked, until the trip is over, and not on the day itself, when the Now card leads.
+ * The app on this phone (#980, D389): offered once booked, until the trip is over, and not on the day itself, when the Now card leads.
  * Added any way, before or after, it opens on this trip: the soonest one whose page was opened here; not on one called off or over.
  */
 const pocket = usePocket()

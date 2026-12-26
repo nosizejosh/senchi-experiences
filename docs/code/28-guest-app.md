@@ -38,7 +38,7 @@ Never cached: prices and plans (`/api/stays`, `/api/plan/quote`), anything signe
 
 Adding a guest page needs nothing here. Adding a top-level path that is **not** a guest page (a new sign-in or account route) means adding it to the exclusion in `pwa-options.ts` and to the test.
 
-## Offered in the page, and what it opens on (#980, D387)
+## Offered in the page, and what it opens on (#980, D389)
 
 **The card** (`KeepOnPhone`) is drawn by the server: a phone whose browser can add the app (`canKeep`, from the user agent), the setting (`rules.keep_on_phone`, in `/api/planner-rules` and the booking's view) and what this phone answered (the `senchi_keep` cookie: Not now by kind, and `app` while the app is there). The script then hides it inside the app, or where Chrome says the app is still installed (`getInstalledRelatedApps`, from the manifest's own `related_applications` entry). It needs no install prompt to show: Chrome waits for a tap and 30 seconds on the site before it offers one, and every phone's browser menu can add the app.
 

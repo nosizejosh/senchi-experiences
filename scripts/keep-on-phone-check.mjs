@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * "Keep it on your phone" (#980, D387) in a real browser: the card on a booking
+ * "Keep it on your phone" (#980, D389) in a real browser: the card on a booking
  * and on a plan the guest came back to, on Android and on iPhone; Not now; what
  * the app opens on, with and without a signal; and that a booking's link is in
  * no manifest. Chrome's own install prompt can't be driven here, so a stand-in
@@ -75,6 +75,21 @@ const planKept = (page, want) => waitFor(() => page.evaluate(async ({ guests, sh
   })
   return !!plan && (!guests || plan.guests === guests) && (!shaped || plan.stops?.length > 0)
 }, want), ok => ok, { ceilingMs: 10_000, everyMs: 200 })
+/** The wishes a kept plan has, once `add` is among them */
+const wishesKept = (page, add) => page.evaluate(add => new Promise((resolve, reject) => {
+  const req = indexedDB.open('senchi-planner')
+  req.onerror = () => reject(req.error)
+  req.onsuccess = () => {
+    const db = req.result
+    const plans = db.transaction('plans', 'readwrite').objectStore('plans')
+    const get = plans.get('lake-day-out')
+    get.onsuccess = () => {
+      const plan = get.result
+      if (add) plans.put({ ...plan, wishes: add.map(text => ({ at: '', text })) }, 'lake-day-out')
+      plans.transaction.oncomplete = () => { db.close(); resolve(add ?? (plan.wishes ?? []).map(w => w.text)) }
+    }
+  }
+}), add)
 const axeOn = async (page, what) => {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.length === 0, `${what}: no axe problems${violations.length ? `: ${violations.map(v => `${v.id} ${v.nodes[0]?.target?.join(' ')}`).join('; ')}` : ''}`)
@@ -270,6 +285,7 @@ try {
     await planKept(page, { shaped: true })
     const stops = p => p.locator('.sky-wrap .card').allInnerTexts().then(l => l.map(t => t.split('\n').find(x => /[a-z]{3}/i.test(x))))
     const mine = await stops(page)
+    await wishesKept(page, ['Travelling with 2 children', 'A cot, please'])
     await page.reload({ waitUntil: 'networkidle' })
     await settle(page)
     expect(await firstManifest(page) === '/page.webmanifest', 'an iPhone gets the manifest with no start address on the planner')
@@ -290,6 +306,9 @@ try {
     await app.page.goto(base + link, { waitUntil: 'networkidle' })
     await planKept(app.page, { guests: 5 })
     expect(JSON.stringify(await stops(app.page)) === JSON.stringify(mine), `the iPhone's app opens on the same plan (${mine.join(', ')})`)
+    // A stay for adults only isn't offered to them there either (#866)
+    const told = await wishesKept(app.page)
+    expect(told.join() === 'Travelling with 2 children,A cot, please', `and knows that children are coming (${told.join('; ') || 'no wishes'})`)
     await app.page.locator('#plan-talk').fill('we are 7')
     await app.page.keyboard.press('Enter')
     await planKept(app.page, { guests: 7 })

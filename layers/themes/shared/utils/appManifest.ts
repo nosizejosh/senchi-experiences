@@ -1,5 +1,5 @@
 /**
- * The guest app's manifest (#33, #980, D387), one object for two files:
+ * The guest app's manifest (#33, #980, D389), one object for two files:
  *
  * - `/manifest.webmanifest`, made with the build (pwa-options.ts): the app
  *   starts at /open.htm, a small page kept on the phone that goes to the trip

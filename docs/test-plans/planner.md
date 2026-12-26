@@ -593,6 +593,11 @@ Each is one guest's path from start to finish, to catch breaks between screens. 
 
 **Expected:** Sent to sign in; no catalogue shown.
 
+### H12. The foot of the page, with a bar in the way · 4 min · guest
+**Steps:** On a phone open `/plan/lake-day-out` and scroll to the very end. Do the same on `/plan/lake-day-out/ideas`, then on a plan you share with a group. Repeat the first on a laptop.
+
+**Expected:** Every link at the foot (Get the app, Help, Privacy, Terms, Data and motion, Staff sign in) shows whole, above the bar at the bottom, and opens when tapped. On `/help`, which has no bar, there is no extra empty room at the foot.
+
 ## I. Fixes from your 1 Dec report (PRs #184, #185, #186)
 
 Run these once all three are merged and deployed. B7 and B10 change: trips now show their nights and the day you leave (I4, I6).
@@ -2495,3 +2500,56 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
 
 **Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.
+
+### AS31. A page left open past midnight · 5 min · guest
+**Steps:** Just before midnight (Ghana time), open the Stays door, tap the line and choose tonight for two nights. In another tab open the Lake day-out planner and set the day to today. Leave both open until after midnight, then look at them again.
+
+**Expected:** The Stays door's line starts on the new day, still 2 nights, and under it: "Fri 1 can't be booked any more, so your nights now start on Sat 2." (with your days). The planner's day is the new day, and it says "Friday 1 January can't be booked any more, so your day is now on Saturday 2 January." Neither calendar offers the day that has gone.
+
+## AT. Stays for adults only, and cots (#866, D375)
+
+Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On the test site, set F2 and F3 to **Adults only** first (AT1); leave them so afterwards, they are for couples.
+
+### AT1. Say who may stay · 4 min · backoffice
+**Steps:** Catalogue → Products → **F2, a flat for two** → **Who it suits**. Set **Who may stay** to **Adults only** and save. Reload. Do the same for F3.
+
+**Expected:** With **Adults only** the **Cots** box is greyed out: "None: it takes adults only". After the reload it still says Adults only, and the occasions, feel and the rest are as they were.
+
+### AT2. A child coming, on the Stays door · 4 min · guest
+**Steps:** Open the Stays door, tap the line, **Children, or a cot?**, one adult and one child, and **Show stays**. Then the same line with two adults.
+
+**Expected:** With the child, F2 and F3 aren't in the list, and above it: "I've left out 2 stays: they're for adults only." With two adults they are back and the line is gone. The prices in the sheet follow: with a child, none is F2's.
+
+### AT3. F2's own page, with a child · 3 min · guest
+**Steps:** Open F2's page (**Guests** says "1 to 2, adults only"). Tap the line in the booking box and choose one adult and one child.
+
+**Expected:** The sheet says "for adults only". Tap **Use these nights**: "F2, a flat for two is for adults only, so it can't take your child." with **See stays that take children**, which opens the Stays door with the same nights and people. There is no **Book this stay**. The same with two adults and only **A cot**: "it can't take a baby".
+
+### AT4. A cot · 5 min · guest
+**Steps:** With a cot asked for, open **Hilltop chalet for four**, **Family room for three** and **F1, the big flat** on nights they are open.
+
+**Expected:** The chalet: "There's no cot here, so bring your own." The family room: "It has a cot. I'll ask your host to put it in your room." F1 says nothing about it, as nobody has said; the wish still goes with the booking.
+
+### AT5. The planner finds another stay · 4 min · guest
+**Steps:** Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2&children=1` with a date a month away. Then take **Travelling with 1 child** off **Your wishes for your host**.
+
+**Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.
+
+## AU. Rooms put together when no one stay fits (#867, D376)
+
+Worked out by running the test site's stays. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **Cabin for two**, **Hilltop chalet for four**, **F1, the big flat** and **F5, the garden suite** off sale first (Catalogue → the stay → Unpublish), and publish them again after AU3.
+
+### AU1. The price for five · 4 min · sysadmin
+**Steps:** On the Stays door tap **Change** and ask for five people, Tuesday to Thursday, about six weeks away. Look at the words above **Show stays**, then at the calendar.
+
+**Expected:** "2 nights · 5 guests · from GH₵2,816", and under it "Sleeps 6 · F2, a flat for two + F5b, the deck studio" (another flat for two in F2's place if F2 is sold). Those nights have a price in the calendar, and the line under it says "or rooms together".
+
+### AU2. Show stays, and plan it · 4 min · sysadmin
+**Steps:** Tap **Show stays**, then **Plan a stay in these**.
+
+**Expected:** Above the cards: "No one stay is free for all 5 of you, but these are together", the two flats' names, "GH₵2,816 for 2 nights. They sleep 6." The planner opens with both in the plan, "for 1" on F2 and "for 4" on F5b, at GH₵2,816.
+
+### AU3. One of them sold · 5 min · sysadmin
+**Steps:** Book F5b alone on the first of those nights and pay (test card), then ask for five on the same nights again.
+
+**Expected:** Three flats for two instead, GH₵4,224, "Sleeps 6". Never "Nothing big enough". Cancel the booking and publish the stays again.

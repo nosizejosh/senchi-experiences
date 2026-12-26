@@ -1,5 +1,5 @@
 /**
- * "Keep it on your phone" (#980, D387): the card that offers the app on a
+ * "Keep it on your phone" (#980, D389): the card that offers the app on a
  * booking and on a saved plan, and the note on the phone that says what the
  * app opens on. Pure; the card is KeepOnPhone.vue, the page that reads the
  * note is public/open.js (tests/unit/themes/keep-on-phone.test.ts runs it).

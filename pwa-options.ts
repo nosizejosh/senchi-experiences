@@ -47,7 +47,7 @@ export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
 export const pwaOptions = {
   registerType: 'prompt' as const,
   disable: pwaOff,
-  // What it holds, and why it starts at /open.htm: layers/themes/shared/utils/appManifest.ts (#980, D387)
+  // What it holds, and why it starts at /open.htm: layers/themes/shared/utils/appManifest.ts (#980, D389)
   manifest: appManifest(brand),
   client: {
     // Look for a new service worker every hour while the app is open (AppUpdate also looks when it comes back to the front)
