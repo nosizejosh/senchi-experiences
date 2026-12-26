@@ -390,7 +390,7 @@ try {
       await p.clock.runFor(4 * 60_000)
       await p.waitForTimeout(500)
       const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
-      expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
+      expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
       await line.click()
       await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
       if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
