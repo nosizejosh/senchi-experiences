@@ -112,7 +112,10 @@ try {
   await set('whatsapp_messages', { reviewDays: 7 })
   r = await see(late)
   check(r.json?.open === true && r.json.until === inDays(6), `asked on the last day to rate: open for 7 days after it, to ${inDays(6)} (got ${r.json?.open} ${r.json?.until})`)
-  for (const [group, was] of Object.entries(had)) await set(group, was)
+  for (const [group, was] of Object.entries(had)) {
+    await set(group, was)
+    delete had[group]
+  }
 
   console.log('== nothing shows until enough have rated it')
   r = await rate(first, 5, `Lovely, the captain waited. Call ${PHONE} or ama@example.com`)
