@@ -1,11 +1,13 @@
 /**
  * Reads a change to the plan from what the guest typed or said (#111, D40):
- * the group size and the date, for now. "Make it 6 people", "we're eight",
+ * who is coming and the date. "Make it 6 people", "we're eight",
  * "next Sunday", "on the 14th", "13 March", "tomorrow". Pure and
  * unit-tested; never books or prices anything. Anything it can't read is
  * left alone, and the planner says what it can change.
  */
-export interface PlanChange { guests?: number, date?: string }
+export interface PlanChange extends SaidWho { date?: string }
+/** Who was said to be coming, and only what was said: `guests` is everyone. `whoAfter()` puts it on what is known already */
+export interface SaidWho { guests?: number, adults?: number, children?: number, cot?: boolean }
 
 const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40 }
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
@@ -18,15 +20,7 @@ const num = (s: string) => /^\d+$/.test(s) ? Number(s) : WORDS[s]
 export function parsePlanChange(text: string, todayIso: string): PlanChange {
   const t = ` ${text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `
   const today = new Date(`${todayIso}T00:00:00Z`)
-  const out: PlanChange = {}
-
-  const n = '(\\d{1,3}|' + Object.keys(WORDS).join('|') + ')'
-  const g = t.match(new RegExp(` ${n} (people|persons|guests|adults|of us|pax)\\b`))
-    ?? t.match(new RegExp(` (?:make it|for|we re|we are|were) ${n}\\b(?! (?:am|pm|th|st|nd|rd|hours?|nights?|days?))`))
-  if (g) {
-    const v = num(g[1]!)
-    if (v && v >= 1 && v <= 200) out.guests = v
-  }
+  const out: PlanChange = parseWho(t)
 
   if (/ today /.test(t)) out.date = iso(today)
   else if (/ tomorrow /.test(t)) out.date = iso(addDays(today, 1))
@@ -58,6 +52,36 @@ export function parsePlanChange(text: string, todayIso: string): PlanChange {
       if (d.getUTCDate() === dayN) out.date = iso(d)
     }
   }
+  return out
+}
+
+const LITTLE = '(?:(?:small|little|young) )?'
+/**
+ * Who is coming, from words (#111, #827, #957): "6 of us", "2 adults and 2
+ * children", "four of us, two kids and a cot", "no children". The planner and
+ * When and who both read it here. A child's party, a child-friendly place
+ * and a baby shower say what the day is, not who comes.
+ */
+export function parseWho(text: string): SaidWho {
+  const t = ` ${text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `
+  const out: SaidWho = {}
+  const n = `(\\d{1,3}|${Object.keys(WORDS).join('|')})`
+  const read = (m: RegExpMatchArray | null) => {
+    const v = m ? num(m[1]!) : undefined
+    return v && v >= 1 && v <= 200 ? v : undefined
+  }
+  const all = read(t.match(new RegExp(` ${n} (?:people|persons|guests|of us|pax)\\b`))
+    ?? t.match(new RegExp(` (?:make it|for|we re|we are|were) ${n}\\b(?! (?:am|pm|th|st|nd|rd|hours?|nights?|days?|adults?|${LITTLE}(?:child|children|kids?|baby|babies|infants?))\\b)`)))
+  const adults = read(t.match(new RegExp(` ${n} adults?\\b`))) ?? (/ (?:an|a) adult /.test(t) ? 1 : undefined)
+  const kids = read(t.match(new RegExp(` ${n} ${LITTLE}(?:child|children|kids?)\\b(?! (?:s|friendly|to friendly|party|birthday|menu)\\b)`)))
+    ?? (new RegExp(` a ${LITTLE}(?:child|kid) (?!(?:s|friendly|to friendly|party|birthday) )`).test(t) ? 1 : undefined)
+  const no = (what: string) => new RegExp(` (?:no|without|dont need|don t need|dont want|don t want|not) (?:(?:a|an|the|any|our) )?(?:${what}) `).test(t)
+  if (all) out.guests = all
+  if (adults) out.adults = adults
+  if (no('child|children|kids?')) out.children = 0
+  else if (kids) out.children = kids
+  if (no('cot|baby|babies|infants?')) out.cot = false
+  else if (/ (?:cot|cots|baby|babies|infants?) (?!(?:s|shower|showers|moon|bump|naming|birthday) )/.test(t)) out.cot = true
   return out
 }
 

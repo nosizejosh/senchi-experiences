@@ -174,6 +174,17 @@ const wishes = ref<Array<{ at: string, text: string }>>([])
 const fromDoor = whoWishes(whoFrom(route.query, 99))
 /** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
 const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
+/** Who was said to be coming (#957): everyone in the group, and the children and a cot among the wishes, as When and who does. Gives back how I say it, or null when nobody was named */
+function setWho(said: SaidWho): string | null {
+  if (!said.guests && !said.adults && said.children == null && said.cot == null) return null
+  const now = whoOnPlan(guests.value, wishes.value.map(w => w.text))
+  const w = whoAfter(now, said)
+  setGuests(w.guests)
+  const kids = Math.min(w.children, guests.value - 1)
+  if (kids !== now.children || w.cot !== now.cot) wishes.value = wishesWithWho(wishes.value, { children: kids, cot: w.cot }).slice(0, 10)
+  if (guests.value !== w.guests) return `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`
+  return kids || w.cot || now.children || now.cot ? whoWords({ adults: guests.value - kids, children: kids, cot: w.cot }) : `${guests.value} people`
+}
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
@@ -395,8 +406,8 @@ onMounted(async () => {
     const moved = dayGone()
     if (told) {
       if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
-      if (told.guests) setGuests(told.guests)
-      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
+      const who = setWho(told)
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || who ? `, now for ${niceDate.value} and ${who && children.value ? who : `${guests.value} of you`}` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
     }
   }
   dayGone()
@@ -968,10 +979,8 @@ function applyChange(text: string) {
     feel.value = sleepWish.feel
     parts.push(`somewhere ${sleepWish.feel}`)
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    parts.push(guests.value === change.guests ? `${guests.value} people` : `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`)
-  }
+  const who = setWho(change)
+  if (who) parts.push(who)
   if (change.date) {
     if (change.date < todayIso()) parts.push('not a past date')
     else if (change.date < earliestIso()) parts.push(`not that day, the first I can book is ${formatDate(new Date(`${earliestIso()}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)
@@ -1188,20 +1197,21 @@ function chatText(text: string) {
     date.value = change.date
     got.push('when')
   }
-  if (change.guests) {
-    setGuests(change.guests)
-    got.push('who')
-  }
+  const who = setWho(change)
+  if (who && (change.guests || change.adults)) got.push('who')
   const added = addStops(parseAddStops(text, options.value ?? [], inPlan.value))
   if (s === 'what') {
-    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?\d+\s+(of us|people)\b.*$/i, '')) ?? ownName.value
+    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?\d+\s+(of us|people|adults?|children|kids)\b.*$/i, '')) ?? ownName.value
     got.push('what')
   }
+  // Children and a cot don't show on the pass: I say what I caught
+  if (who && (change.children != null || change.cot != null)) buddySay(`Got it: ${who}.`)
   if (added) buddySay(`Done: ${added}.`)
   for (const g of got.filter(x => x !== s)) if (!answered.value.includes(g)) answered.value = [...answered.value, g]
   if (got.includes(s) || (s === 'feel' && added)) return nextQuestion(s)
   if (s === 'when') buddySay('Which day? Try "Saturday", "next Sunday" or "13 March", or tap one.')
-  else if (s === 'who') buddySay('How many? Try "6 of us", or tap one.')
+  else if (s === 'who') buddySay(who ? 'And how many of you in all?' : 'How many? Try "6 of us", or tap one.')
+  else if (who) buddySay(ask(s))
   else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
@@ -1223,10 +1233,9 @@ if (chatting.value) {
       date.value = change.date
       answered.value = [...answered.value, 'when']
     }
-    if (change.guests && steps.includes('who')) {
-      setGuests(change.guests)
-      answered.value = [...answered.value, 'who']
-    }
+    const who = setWho(change)
+    if (who && (change.guests || change.adults) && steps.includes('who')) answered.value = [...answered.value, 'who']
+    if (who && (change.children != null || change.cot != null)) buddySay(`Got it: ${who}.`)
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
     buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: occasionNoun(t.value.name), first: true }) : ask(step.value))
   }

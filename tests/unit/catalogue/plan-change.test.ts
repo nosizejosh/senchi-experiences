@@ -1,6 +1,6 @@
 /** Reading a change to the plan from words (#111) */
 import { describe, expect, it } from 'vitest'
-import { parsePlanChange, parseStayWish, parseStopChange } from '../../../layers/catalogue/shared/utils/planChange'
+import { parsePlanChange, parseStayWish, parseStopChange, parseWho } from '../../../layers/catalogue/shared/utils/planChange'
 
 const TODAY = '2026-11-30' // a Monday
 
@@ -34,6 +34,27 @@ describe('parsePlanChange', () => {
   })
   it('leaves anything else alone', () => {
     expect(parsePlanChange('add a cake', TODAY)).toEqual({})
+  })
+})
+
+describe('who is coming, children and a cot among them (#957)', () => {
+  it('reads adults, children and a cot, in digits and words', () => {
+    expect(parsePlanChange('2 adults and 2 children on Sunday', TODAY)).toEqual({ adults: 2, children: 2, date: '2026-12-06' })
+    expect(parseWho('four of us, two little kids and we need a cot')).toEqual({ guests: 4, children: 2, cot: true })
+    expect(parseWho('we\'re two adults with a baby')).toEqual({ adults: 2, cot: true })
+    expect(parseWho('one adult and a child')).toEqual({ adults: 1, children: 1 })
+    expect(parseWho('no kids after all, and we don\'t need a cot')).toEqual({ children: 0, cot: false })
+  })
+  it('never counts "for 8 kids" as eight people and eight children too', () => {
+    expect(parseWho('for 8 kids')).toEqual({ children: 8 })
+    expect(parseWho('make it 3 young children')).toEqual({ children: 3 })
+  })
+  it('a party for a child, a child-friendly place or a baby shower says nothing of who comes', () => {
+    for (const w of ['a kids party for 12', 'a child-friendly day', 'my child\'s birthday', 'a baby shower', 'our baby\'s naming ceremony', 'a kid\'s birthday']) {
+      const { children, cot } = parseWho(w)
+      expect({ children, cot }, w).toEqual({ children: undefined, cot: undefined })
+    }
+    expect(parseWho('a kids party for 12').guests).toBe(12)
   })
 })
 

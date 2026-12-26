@@ -1,11 +1,42 @@
 import { describe, expect, it } from 'vitest'
 import { cheapestOf, movedOn, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
-import { childrenIn, littleOnes, whoFrom, whoQuery, whoWishes, whoWords, wishesQuery } from '../../../layers/catalogue/shared/utils/stayWho'
+import { childrenIn, littleOnes, whoAfter, whoFrom, whoOnPlan, whoQuery, whoWishes, whoWords, wishesQuery, wishesWithWho } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
 /* When and who (#827, D352, D353). 25 December 2026 is a Friday */
 const base = { earliest: '2026-12-25', latest: '2028-06-25', weekend: [5, 6], midweek: [2, 3] }
 const quick = (o: Partial<typeof base> = {}) => Object.fromEntries(quickAnswers({ ...base, ...o }).map(a => [a.key, a.options.map(r => `${r.date}:${r.nights}`)]))
+
+describe('who is coming once more is said (#957, D408)', () => {
+  const two = { guests: 2, children: 0, cot: false }
+  const four = { guests: 4, children: 2, cot: false }
+  it('counts everyone', () => {
+    expect(whoAfter(two, { adults: 2, children: 2 })).toEqual({ guests: 4, children: 2, cot: false })
+    expect(whoAfter(two, { guests: 4, children: 2 }), 'four of us, two of them children').toEqual({ guests: 4, children: 2, cot: false })
+    expect(whoAfter(two, { guests: 2, children: 2 }), 'two of us and two children').toEqual({ guests: 4, children: 2, cot: false })
+    expect(whoAfter(two, { guests: 6, adults: 4 }), 'six people, four adults').toEqual({ guests: 6, children: 0, cot: false })
+  })
+  it('children alone join the adults, and are put right by saying it again', () => {
+    expect(whoAfter(two, { children: 2 })).toEqual({ guests: 4, children: 2, cot: false })
+    expect(whoAfter(four, { children: 3 })).toEqual({ guests: 5, children: 3, cot: false })
+    expect(whoAfter(four, { children: 0 })).toEqual({ guests: 2, children: 0, cot: false })
+  })
+  it('a new number of people keeps the children, with a grown-up left', () => {
+    expect(whoAfter(four, { guests: 6 })).toEqual({ guests: 6, children: 2, cot: false })
+    expect(whoAfter(four, { adults: 3 })).toEqual({ guests: 5, children: 2, cot: false })
+    expect(whoAfter(four, { guests: 2 })).toEqual({ guests: 2, children: 1, cot: false })
+    expect(whoAfter(four, { cot: true }), 'a baby takes no bed').toEqual({ guests: 4, children: 2, cot: true })
+  })
+  it('on the plan they are the wishes the host reads, said once', () => {
+    const cake = { at: '12:00', text: 'A cake' }
+    const once = wishesWithWho([cake], { children: 2, cot: true })
+    expect(once.map(w => w.text)).toEqual(['Travelling with 2 children', 'A cot, please', 'A cake'])
+    expect(wishesWithWho(once, { children: 1, cot: false }).map(w => w.text)).toEqual(['Travelling with 1 child', 'A cake'])
+    expect(wishesWithWho(once, { children: 0, cot: false })).toEqual([cake])
+    expect(whoOnPlan(4, once.map(w => w.text))).toEqual({ guests: 4, children: 2, cot: true })
+    expect(whoOnPlan(2, ['A cot, please']), 'a baby is in nobody\'s count').toEqual({ guests: 2, children: 0, cot: true })
+  })
+})
 
 describe('children and a stay for adults only (#866, D375)', () => {
   it('a tap on its calendar says so, with no nearest free night to send them to', () => {
