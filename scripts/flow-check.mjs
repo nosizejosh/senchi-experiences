@@ -19,6 +19,7 @@
  * instead (and whether the field had been drawn yet, #292).
  */
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -431,6 +432,41 @@ try {
     await chatCtx.close()
   }
 
+  // Scrolled to the very end, the footer's links are above the page's fixed bar and a tap lands on them (#841)
+  const footerClear = async (on, what) => {
+    await on.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await on.waitForTimeout(400) // the bar's own height, and the scroll
+    const m = await on.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const links = [...document.querySelectorAll('footer nav a, footer nav button')].filter(e => e.offsetHeight)
+      const under = links.filter((e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !hit || !e.contains(hit) })
+      return { dock: Math.round(document.querySelector('.dock')?.getBoundingClientRect().top), last: Math.round(Math.max(...links.map(e => e.getBoundingClientRect().bottom))), links: links.length, under: under.map(e => e.textContent.trim()) }
+    })
+    expect(m.links >= 5 && m.under.length === 0 && m.last <= m.dock, `${what}: at the end of the page the footer's ${m.links} links (to ${m.last}) are above the bar (${m.dock})${m.under.length ? `; out of reach: ${m.under.join(', ')}` : ''}`)
+  }
+  // Every page with a fixed bar: the planner, keep or skip, and, when an earlier check kept one, a group's plan
+  {
+    const group = (existsSync('.group-page') ? readFileSync('.group-page', 'utf8').split(/\s+/) : []).filter(x => x.startsWith('/g/')).slice(0, 1)
+    if (!group.length) console.log(process.env.CI ? 'FAIL no group page kept by the group check (.group-page)' : 'skip no .group-page: run scripts/group-check.mjs with KEEP_GROUP=1 to check a group\'s page')
+    if (!group.length && process.env.CI) fails.push('no .group-page')
+    for (const [width, height] of [[390, 844], [1280, 800]]) {
+      const c = await browser.newContext({ viewport: { width, height } })
+      await c.route(/images\.unsplash\.com/, r => r.abort())
+      const p = await c.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      for (const path of ['/plan/lake-day-out', '/plan/lake-day-out/ideas', ...group]) {
+        await p.goto(`${base}${path}`, { waitUntil: 'networkidle' })
+        await footerClear(p, `${path.replace(/^\/g\/.*/, 'A group\'s plan')}, ${width} × ${height}`)
+      }
+      // A page with no bar keeps no room for one, after leaving one that has
+      await p.locator('footer a[href="/help"]').click({ timeout: 5000 }).catch(() => p.goto(`${base}/help`))
+      await p.waitForURL('**/help')
+      await p.waitForTimeout(300)
+      expect(await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('footer')).paddingBottom)) === 0, `Help, ${width} × ${height}: no room kept for a bar it hasn't got`)
+      await c.close()
+    }
+  }
+
   // The chat above the dock (#826): the dock grows as the day does (a flight to add, the line about the AI helper), and the newest
   // bubble stays whole between the pass and the dock, on a tall phone and with a browser's bars taking their share
   for (const height of [844, 664]) {
@@ -460,11 +496,10 @@ try {
     await seen('with a flight to add')
     await say('continuing my testing of the chat')
     await seen('after the guest\'s own words')
-    // Out of the chat, the page ends above the dock too
+    // Out of the chat, the page and the footer after it end above the dock too (#841)
     await p.locator('.chat .tile', { hasText: 'That\'s it' }).tap()
     await p.waitForTimeout(800)
-    const end = await p.evaluate(() => ({ space: parseFloat(getComputedStyle(document.querySelector('.dock').parentElement).paddingBottom), dock: document.querySelector('.dock').offsetHeight }))
-    expect(end.space >= end.dock, `Planner, 390 × ${height}: the page keeps ${end.space} px under the day for a dock of ${end.dock} px`)
+    await footerClear(p, `Planner, 390 × ${height}, with a reply and a flight to add`)
     await dockCtx.close()
   }
 
