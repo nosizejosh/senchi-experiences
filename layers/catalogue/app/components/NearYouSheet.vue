@@ -1,27 +1,54 @@
 <script setup lang="ts">
 /**
- * Where are you starting from? (#131, D182; canvas "Near you · A", the mix
- * chosen 16 Dec). Near me asks the phone for its place only when tapped and
- * keeps it to about a kilometre, on this phone only; or a named place; or
- * "I'm abroad", which shows prices in pounds, dollars or euros beside the
- * cedis. The places are listed under their regions, with Homecoming's
- * "start at Kotoka" at the top (#540, D262). Loaded only when opened.
- * Guest page: no Nuxt UI.
+ * Where are you starting from? (#131, D182; #889, D382, canvas "Near you says
+ * where you are", B). Opens on the place it has: a road from there to what's
+ * on, with the time to each, so a wrong guess shows. One tap on a town nearby
+ * puts it right; typing finds any other, and the map takes a tap or a pin.
+ *
+ * Near me asks the phone for its place only when tapped, keeps it to about a
+ * kilometre and names it from our own list, all on this phone: no place is
+ * sent anywhere. Planning from abroad shows prices in pounds, dollars or euros
+ * beside the cedis. Loaded only when opened. Guest page: no Nuxt UI.
  */
 import type { Foreign } from '../../shared/utils/fx'
 import type { NearFrom } from '../../shared/utils/nearYou'
+import type { RoadRules } from '../../shared/utils/plannerDefaults'
+import { fromTown, nameSpot, searchTowns, townsAround } from '../lib/ghanaTowns'
+import { roadPath, roadStops, roadX } from '../lib/nearRoad'
 
+const props = defineProps<{ from: NearFrom | null, items: Array<{ name: string, place?: { lat: number, lng: number } | null }>, road: RoadRules }>()
 const emit = defineEmits<{ chose: [NearFrom | null], close: [] }>()
-const dlg = ref<HTMLDialogElement | null>(null)
-onMounted(() => dlg.value?.showModal())
+const sheet = ref<{ close: () => void } | null>(null)
 const problem = ref<string | null>(null)
 const finding = ref(false)
 const currency = useState<Foreign | null>('fx-currency', () => null)
 
+/** Chosen in words or by a tap on a name: the guest has told me, so the sheet goes */
 function choose(f: NearFrom | null) {
   emit('chose', f)
-  dlg.value?.close()
+  sheet.value?.close()
 }
+const heading = computed(() => !props.from ? 'Where are you starting from?' : props.from.name === UNNAMED ? 'Your road from here' : `Your road from ${props.from.name}`)
+const under = computed(() => {
+  const f = props.from
+  if (!f) return 'I sort things by how long they take to get to by road.'
+  if (!f.found) return 'The closest things are first.'
+  if (f.km == null) return 'I have no name for your area, but I can still work out the times.'
+  return f.km < 1 ? `I think you're in ${f.name}.` : `I think you're about ${f.km} km from ${f.name}.`
+})
+const stops = computed(() => props.from ? roadStops(props.items, props.from, props.road) : [])
+
+/* A place kept before places had names gets one now (#889) */
+onMounted(() => {
+  if (props.from?.found && props.from.name === UNNAMED) emit('chose', nameSpot(props.from, props.road.nameWithinKm))
+})
+
+const NEARBY = 4
+const nearby = computed(() => props.from ? townsAround(props.from, NEARBY).map(fromTown) : START_PLACES.map((p): NearFrom => ({ slug: p.slug, name: p.name, lat: p.lat, lng: p.lng })))
+const typed = ref('')
+const found = computed(() => searchTowns(typed.value, 6, props.from))
+
+/* A guess from the phone stays open, so the guest sees where I put them */
 function nearMe() {
   problem.value = null
   if (!('geolocation' in navigator)) {
@@ -29,86 +56,160 @@ function nearMe() {
     return
   }
   finding.value = true
-  navigator.geolocation.getCurrentPosition((pos) => {
-    finding.value = false
-    const spot = roundSpot(pos.coords.latitude, pos.coords.longitude)
-    if (spot) choose({ slug: null, name: 'where you are', ...spot })
-    else problem.value = 'No place came back (perhaps it was turned off). Pick a place instead.'
-  }, () => {
+  const none = () => {
     finding.value = false
     problem.value = 'No place came back (perhaps it was turned off). Pick a place instead.'
-  }, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 })
+  }
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const spot = roundSpot(pos.coords.latitude, pos.coords.longitude)
+    if (!spot) return none()
+    finding.value = false
+    emit('chose', nameSpot(spot, props.road.nameWithinKm))
+  }, none, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 })
 }
-function abroad(c: Foreign) {
-  currency.value = c
+
+/* The map, in the same sheet */
+const mapping = ref(false)
+const pinned = ref<NearFrom | null>(null)
+const mapHead = ref<HTMLElement | null>(null)
+const mapButton = ref<HTMLElement | null>(null)
+async function openMap() {
+  pinned.value = props.from
+  mapping.value = true
+  await nextTick()
+  mapHead.value?.focus()
+}
+async function leaveMap() {
+  mapping.value = false
+  await nextTick()
+  mapButton.value?.focus()
+}
+
+function keepMoney(c: string) {
   try {
     localStorage.setItem(FX_CHOICE_KEY, c)
   }
   catch { /* storage off: for this visit only */ }
-  choose(startPlace('kotoka-airport') as NearFrom)
+}
+function abroad(c: Foreign) {
+  currency.value = c
+  keepMoney(c)
+  choose(startPlace(AIRPORT_SLUG) as NearFrom)
 }
 /** Back to cedis alone, whatever the browser's region says; the starting place stays */
 function cedisOnly() {
   currency.value = null
-  try {
-    localStorage.setItem(FX_CHOICE_KEY, FX_CEDIS_ONLY)
-  }
-  catch { /* storage off: for this visit only */ }
-  dlg.value?.close()
+  keepMoney(FX_CEDIS_ONLY)
+  sheet.value?.close()
 }
 </script>
 
 <template>
-  <dialog ref="dlg" class="n-sheet" aria-labelledby="n-h" @close="emit('close')" @click.self="dlg?.close()">
-    <div class="p-5">
-      <div class="flex items-start justify-between gap-2">
-        <h2 id="n-h" class="font-heading text-xl font-extrabold">Where are you starting from?</h2>
-        <button type="button" class="n-x" aria-label="Close" @click="dlg?.close()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
+  <SlideSheet ref="sheet" labelledby="n-h" class="near-sheet" @close="emit('close')">
+    <template #top>
+      <h2 v-if="mapping" id="n-h" ref="mapHead" tabindex="-1" class="font-heading text-xl font-extrabold outline-none">Set it on the map</h2>
+      <h2 v-else id="n-h" class="font-heading text-xl font-extrabold">{{ heading }}</h2>
+    </template>
+
+    <template v-if="mapping">
+      <p class="px-5 pb-3 text-sm text-ds-ink-muted">Tap where you are, or drag the pin.</p>
+      <LazyNearYouMap v-model="pinned" :start="from" :within="road.nameWithinKm" />
+      <p class="px-5 py-4 font-heading text-lg font-extrabold" role="status">{{ pinned ? placeWords(pinned, road.outKm) : 'No pin yet' }}</p>
+      <p class="px-5 pb-4 text-[0.8125rem] text-ds-ink-muted">The map is my own drawing, and roughly right. Shapes: <a class="underline" href="https://www.naturalearthdata.com" rel="noopener">Natural Earth</a>. Towns: <a class="underline" href="https://www.geonames.org" rel="noopener">GeoNames</a>.</p>
+    </template>
+
+    <div v-else class="px-5 pb-5">
+      <p class="text-sm text-ds-ink-muted" role="status">{{ under }}</p>
+      <div v-if="from && stops.length" class="n-road" :style="{ height: `${stops.length * 78 + 66}px` }">
+        <svg class="n-line" :viewBox="`0 0 150 ${stops.length * 78 + 66}`" width="150" :height="stops.length * 78 + 66" aria-hidden="true">
+          <path v-for="k in 2" :key="k" :d="roadPath(stops.length)" :class="k === 1 ? 'is-road' : 'is-dash'" />
+        </svg>
+        <ol aria-label="What's up the road, the furthest first">
+          <li v-for="(s, i) in stops" :key="s.name" class="n-stop" :style="{ top: `${i * 78}px`, paddingLeft: `${roadX(i, stops.length) + 26}px` }">
+            <span class="n-dot" :style="{ left: `${roadX(i, stops.length) - 11}px` }" aria-hidden="true" />
+            <span class="block font-bold">{{ s.name }}</span>
+            <span class="block text-sm">{{ travelWords(s.minutes) }}<template v-if="s.minutes >= 5"> by road</template></span>
+            <span class="block truncate text-sm text-ds-ink-muted">{{ s.what }}</span>
+          </li>
+          <li class="n-stop" :style="{ top: `${stops.length * 78}px`, paddingLeft: `${roadX(stops.length, stops.length) + 32}px` }">
+            <span class="n-dot is-you" :style="{ left: `${roadX(stops.length, stops.length) - 15}px` }" aria-hidden="true" />
+            <span class="block font-bold">{{ from.name === UNNAMED ? 'You are here' : `You, ${startWords(from)}` }}</span>
+            <span v-if="from.found" class="block text-sm text-ds-ink-muted">To about a kilometre</span>
+          </li>
+        </ol>
       </div>
-      <p class="mt-1 text-sm text-ds-ink-muted">I sort things by how long they take to get to by road.</p>
-      <div class="n-home mt-4">
+
+      <div v-else-if="!from" class="n-home mt-4">
         <p class="text-sm font-bold">Coming home for Homecoming? I'll start you at Kotoka</p>
         <p class="text-[0.8125rem] text-ds-ink-muted">and plan from the moment you land.</p>
         <button type="button" class="n-chip mt-2" @click="choose(startPlace(AIRPORT_SLUG) as NearFrom)">Start at Kotoka airport</button>
       </div>
-      <button type="button" class="n-wide mt-4" :disabled="finding" @click="nearMe">
+
+      <button v-if="!from" type="button" class="n-wide mt-4" :disabled="finding" @click="nearMe">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
         {{ finding ? 'Asking your phone…' : 'Near me' }}
       </button>
-      <p class="mt-1 text-center text-[0.8125rem] text-ds-ink-muted">Your phone asks first. I keep only the area, on this phone.</p>
+      <p v-if="!from" class="mt-1 text-center text-[0.8125rem] text-ds-ink-muted">Your phone asks first. I keep only the area, on this phone.</p>
       <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
-      <p class="mt-4 text-sm font-bold">Or a place</p>
-      <div v-for="g in placesByRegion()" :key="g.region" class="mt-2" role="group" :aria-labelledby="`n-r-${g.region.replace(/\s/g, '')}`">
-        <p :id="`n-r-${g.region.replace(/\s/g, '')}`" class="n-region">{{ g.region }}</p>
-        <div class="mt-1 flex flex-wrap gap-2">
-          <button v-for="p in g.places" :key="p.slug" type="button" class="n-chip" @click="choose(p)">{{ p.name }}</button>
+
+      <h3 id="n-near" class="mt-4 font-bold">{{ from ? 'Not where you are? Tap your town' : 'Or a place' }}</h3>
+      <div class="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="n-near">
+        <button v-for="p in nearby" :key="p.name" type="button" class="n-chip" data-town @click="choose(p)">{{ p.name }}</button>
+      </div>
+      <label class="sr-only" for="n-type">Another town</label>
+      <input id="n-type" v-model="typed" type="search" class="n-type mt-3" placeholder="Another town" autocomplete="off" enterkeyhint="search" maxlength="40" @keydown.enter.prevent="found[0] && choose(fromTown(found[0]))">
+      <div v-if="typed.trim()" class="mt-1" role="group" aria-label="Towns found">
+        <button v-for="t in found" :key="t.name" type="button" class="n-found" data-found @click="choose(fromTown(t))"><b>{{ t.name }}</b> <span class="text-ds-ink-muted">{{ t.region }}</span></button>
+        <p v-if="!found.length" class="py-3 text-sm" role="status">I don't know that town yet. Try a bigger one nearby, or set it on the map.</p>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button ref="mapButton" type="button" class="n-chip" @click="openMap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg>
+          Set it on the map
+        </button>
+        <button v-if="from" type="button" class="n-chip" :disabled="finding" @click="nearMe">{{ finding ? 'Asking your phone…' : 'Near me' }}</button>
+      </div>
+
+      <details class="n-abroad mt-4">
+        <summary>Planning from abroad?</summary>
+        <p class="text-[0.8125rem] text-ds-ink-muted">I'll show prices in your money beside the cedis, and times from the airport. You pay in cedis.</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button type="button" class="n-chip" :aria-pressed="currency === 'GBP'" @click="abroad('GBP')">Pounds (£)</button>
+          <button type="button" class="n-chip" :aria-pressed="currency === 'USD'" @click="abroad('USD')">Dollars ($)</button>
+          <button type="button" class="n-chip" :aria-pressed="currency === 'EUR'" @click="abroad('EUR')">Euros (€)</button>
+          <button type="button" class="n-chip" :aria-pressed="currency === null" @click="cedisOnly">Cedis only</button>
         </div>
-      </div>
-      <p class="mt-4 text-sm font-bold">Planning from abroad?</p>
-      <p class="text-[0.8125rem] text-ds-ink-muted">I'll show prices in your money beside the cedis, and times from the airport. You pay in cedis.</p>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <button type="button" class="n-chip" :aria-pressed="currency === 'GBP'" @click="abroad('GBP')">Pounds (£)</button>
-        <button type="button" class="n-chip" :aria-pressed="currency === 'USD'" @click="abroad('USD')">Dollars ($)</button>
-        <button type="button" class="n-chip" :aria-pressed="currency === 'EUR'" @click="abroad('EUR')">Euros (€)</button>
-        <button type="button" class="n-chip" :aria-pressed="currency === null" @click="cedisOnly">Cedis only</button>
-      </div>
-      <button type="button" class="mt-5 w-full text-sm font-semibold text-ds-ink-muted underline" @click="choose(null)">Don't sort by place</button>
+      </details>
+      <button v-if="from" type="button" class="n-forget" @click="choose(null)">Forget my place</button>
     </div>
-  </dialog>
+
+    <template v-if="mapping" #foot>
+      <button type="button" class="n-use" :disabled="!pinned" @click="choose(pinned)">Use this place</button>
+      <button type="button" class="n-forget" @click="leaveMap">Back</button>
+    </template>
+  </SlideSheet>
 </template>
 
 <style scoped>
-.n-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -10px -10px 0 0; border-radius: 999px; color: var(--ds-ink); }
-.n-x:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
-.n-sheet { width: 100%; max-width: 28rem; max-height: 92vh; margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: var(--ds-ink); overflow-y: auto; }
-@media (min-width: 640px) { .n-sheet { margin: auto; border-radius: 24px; } }
-.n-sheet::backdrop { background: rgb(34 34 34 / 0.4); }
 .n-wide { display: flex; width: 100%; align-items: center; justify-content: center; gap: 0.5rem; min-height: 48px; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-weight: 800; }
-.n-chip { min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
-.n-home { padding: 0.75rem 1rem; border-radius: 16px; background: var(--ds-surface-tint); }
-.n-region { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ds-ink-muted); }
+.n-chip { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
 .n-chip[aria-pressed='true'] { border-color: var(--ds-ink); background: var(--ds-surface-tint); }
-button:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
+.n-home { padding: 0.75rem 1rem; border-radius: 16px; background: var(--ds-surface-tint); }
+.n-type { width: 100%; height: 48px; padding: 0 1.125rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 1rem; color: var(--ds-ink); }
+.n-type::placeholder { color: var(--ds-ink-muted); opacity: 1; }
+.n-found { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 48px; border-bottom: 1px solid var(--ds-line); text-align: left; font-size: 0.9375rem; }
+.n-abroad summary { display: flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
+.n-forget { display: block; min-height: 44px; width: 100%; font-size: 0.875rem; font-weight: 600; color: var(--ds-ink-muted); text-decoration: underline; }
+.n-use { width: 100%; min-height: 52px; border-radius: 999px; background: var(--ds-primary); color: var(--ds-on-primary); font-weight: 800; }
+.n-use:disabled { background: var(--ds-surface-muted); color: var(--ds-ink-muted); }
+/* The road, from you at the foot to the furthest thing at the top */
+.n-road { position: relative; margin-top: 1rem; }
+.n-line { position: absolute; left: 0; top: 0; }
+.n-line path { fill: none; stroke-linecap: round; }
+.n-line .is-road { stroke: #e3e3e3; stroke-width: 24; }
+.n-line .is-dash { stroke: var(--ds-line-strong); stroke-width: 2; stroke-dasharray: 7 9; }
+.n-stop { position: absolute; left: 0; right: 0; line-height: 1.3; }
+.n-dot { position: absolute; top: 3px; width: 22px; height: 22px; border: 4px solid #fff; border-radius: 50%; background: var(--ds-lagoon-deep); box-shadow: 0 0 0 2px var(--ds-lagoon-deep); }
+.n-dot.is-you { top: 0; width: 30px; height: 30px; background: var(--ds-primary); box-shadow: 0 0 0 2px var(--ds-primary); }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 </style>

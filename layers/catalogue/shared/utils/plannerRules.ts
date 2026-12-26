@@ -47,7 +47,9 @@ export const ROAD_RULES: RuleGroup<RoadRules> = {
   fields: [
     { key: 'roadFactorPercent', kind: 'number', label: 'Road distance over the straight line', help: '130% means the road is 1.3 times the straight line.', unit: 'percent', min: 100, max: 200 },
     { key: 'roadKmh', kind: 'number', label: 'Average speed on the way', unit: 'kmh', min: 20, max: 100 },
-    { key: 'startMinutes', kind: 'number', label: 'Minutes to get going', help: 'Traffic out of town, added to every trip of a kilometre or more.', unit: 'minutes', min: 0, max: 60 }
+    { key: 'startMinutes', kind: 'number', label: 'Minutes to get going', help: 'Traffic out of town, added to every trip of a kilometre or more.', unit: 'minutes', min: 0, max: 60 },
+    { key: 'nameWithinKm', kind: 'number', label: 'Name a guest\'s spot by a town within', help: 'After Near me, or a pin on the map: "Near Tema". With no town this close, it says "your area".', unit: 'km', min: 5, max: 60 },
+    { key: 'outKm', kind: 'number', label: 'Say how far out from', help: '"Near Dodowa, 7 km out".', unit: 'km', min: 1, max: 30 }
   ],
   defaults: ROAD_DEFAULTS
 }

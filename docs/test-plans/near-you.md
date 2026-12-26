@@ -1,6 +1,6 @@
 # Senchi test plan: near you
 
-Tests for near you and planning from abroad (#131, D182) and near you, next (#540, D262): where a guest starts from, travel times on Home, the /near pages, prices and clocks from abroad, the airport pick-up and the starting places by region. Run them on staging on a phone. Report failures by number (A2, B3). Expected results were worked out by running the code, not by hand: A to C with `tests/unit/catalogue/near-you.test.ts` and the production build (16 Dec 2026); D and E with `tests/unit/catalogue/pickup.test.ts`, `scripts/pickup-check.mjs` and the production build in Chrome at phone and laptop sizes (19 Dec 2026).
+Tests for near you and planning from abroad (#131, D182) and near you, next (#540, D262), and near you says where you are (#889, D382): where a guest starts from, travel times on Home, the /near pages, prices and clocks from abroad, the airport pick-up and the starting places by region. G was worked out with `tests/unit/catalogue/near-map.test.ts`, `scripts/flow-check.mjs` and the production build in Chrome at phone and laptop sizes (26 Dec 2026). Run them on staging on a phone. Report failures by number (A2, B3). Expected results were worked out by running the code, not by hand: A to C with `tests/unit/catalogue/near-you.test.ts` and the production build (16 Dec 2026); D and E with `tests/unit/catalogue/pickup.test.ts`, `scripts/pickup-check.mjs` and the production build in Chrome at phone and laptop sizes (19 Dec 2026).
 
 ## 0. Test data
 
@@ -22,7 +22,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 **Steps:**
 1. Tap the chip, then **Near me**, and allow your phone to share its place.
 
-**Expected:** the chip says "From where you are"; times change to yours. If you refuse, the sheet says "No place came back (perhaps it was turned off). Pick a place instead." and nothing changes.
+**Expected:** the chip names the nearest town ("Near …") and the times change to yours. The sheet stays open on "Your road from …" (G1). If you refuse, the sheet says "No place came back (perhaps it was turned off). Pick a place instead." and nothing changes.
 
 ### A3. Kept on this phone · 2 min · guest
 **Steps:**
@@ -38,7 +38,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### A4. Not sorting · 1 min · guest
 **Steps:**
-1. Tap the chip, then **Don't sort by place**.
+1. Tap the chip, then **Forget my place** at the bottom.
 
 **Expected:** the usual order, no travel times, and "Where are you starting from?".
 
@@ -72,7 +72,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### C1. Your money · 3 min · guest
 **Steps:**
-1. On the home page tap the chip, then **Pounds (£)** under "Planning from abroad?".
+1. On the home page tap the chip, open **Planning from abroad?** and tap **Pounds (£)**.
 
 **Expected:** the chip says "From Kotoka airport", with "Landing at Kotoka? When you plan, I'll put your airport pick-up first." (while no airport pick-up is published: "Landing at Kotoka? Use Ask a person at the top to arrange a pick-up."); prices on the cards show "(about £…)" beside the cedis, and so do experience pages and `/near` pages.
 
@@ -84,7 +84,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### C3. Back to cedis · 2 min · guest
 **Steps:**
-1. After C1, tap the chip, then **Cedis only**. Reload.
+1. After C1, tap the chip, open **Planning from abroad?** and tap **Cedis only**. Reload.
 
 **Expected:** the sheet closes, the chip still says "From Kotoka airport", and no "(about £…)" shows beside any price, after the reload too, even on a browser set to the UK.
 
@@ -100,7 +100,7 @@ Run these in a new private window each time (D1 needs a phone with no plan saved
 
 ### D1. Landing at Kotoka, the pick-up comes first · 5 min · guest
 **Steps:**
-1. On the home page tap **Where are you starting from?**, then **Kotoka airport** under Greater Accra.
+1. On the home page tap **Where are you starting from?**, then **Kotoka airport** under Or a place.
 2. Open `/plan/lake-day-out`.
 
 **Expected:** the day opens at 12:00 with a card "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS", **Kotoka arrivals to Senchi**, "Your driver tracks the flight and meets you at arrivals.", an empty **Flight number** and **Lands, Ghana time**, People 2, Children's seats 0, Big bags 2, "GH₵1,408 · A car for up to 4 and 4 big bags" and "Add the flight number and when it lands to book.". Under it "+ Someone else lands at another time", then "About 1 h 50 by road from the airport". The return transfer from Accra is gone, and I say: "You're landing at Kotoka, so your airport pick-up is first. I took out return transfer from Accra, since you're starting from the airport. Add your flight number and when it lands." Under the total: "Add each flight's number and time to book." and no Book button.
@@ -184,11 +184,11 @@ Run these in a new private window each time (D1 needs a phone with no plan saved
 
 ## E. Starting places by region, and Homecoming
 
-### E1. Places under their regions · 2 min · guest
+### E1. The starting places · 2 min · guest
 **Steps:**
 1. On the home page tap **Where are you starting from?**.
 
-**Expected:** at the top, "Coming home for Homecoming? I'll start you at Kotoka" with "and plan from the moment you land." and **Start at Kotoka airport**; then Near me; then **Or a place** with GREATER ACCRA (Accra, Tema, Kotoka airport), EASTERN (Koforidua), ASHANTI (Kumasi) and VOLTA (Ho); then Planning from abroad.
+**Expected:** at the top, "Coming home for Homecoming? I'll start you at Kotoka" with "and plan from the moment you land." and **Start at Kotoka airport**; then Near me; then **Or a place** with Accra, Tema, Kotoka airport, Kumasi, Koforidua and Ho, a box **Another town** and **Set it on the map**; then Planning from abroad?. Once a place is chosen, the Homecoming card and these six give way to your road and the towns near you.
 
 ### E2. Start at Kotoka · 1 min · guest
 **Steps:**
@@ -248,3 +248,63 @@ Use a new private window, start at Kotoka airport as in D1, and open `/plan/lake
 **Steps:** Book F2's plan with the pick-up's flight filled in too, then open the booking page, and the driver's Trips.
 
 **Expected:** the booking page has **Your drive to the airport**: "The car leaves at 17:10. Flight KL 590, leaves 21:40 · 2 people, 2 big bags". The driver's stop is at 17:10 with the same flight. The trip card you share shows 17:10 and no flight.
+
+## G. Near you says where you are
+
+Use a phone, or a laptop whose browser can say where it is. Expected times are for the products placed as in 0. In Chrome on a laptop you can pretend to be somewhere: press F12, then Ctrl+Shift+P, type "sensors", choose **Show Sensors**, and under Location choose **Other** and type the numbers.
+
+### G1. Near me names the place · 3 min · guest
+**Steps:**
+1. In a new private window open the home page, tap **Where are you starting from?**, then **Near me**, and allow it. (Pretending: `5.6712, -0.0213`, which is Tema.)
+
+**Expected:** the sheet stays open: "Your road from Tema", "I think you're in Tema.", and a road from "You, near Tema" up to the nearest three towns with things on, the furthest at the top, each with its time by road and what is there. The chip behind it says "Near Tema", and each card has the same time as its town on the road.
+
+### G2. Further out · 2 min · guest
+**Steps:**
+1. Pretend to be at `5.93, -0.03`, tap the chip, then **Near me**.
+2. The same at `8.6, -1.2`.
+
+**Expected:** 1: "Your road from Larteh", "I think you're about 5 km from Larteh.", and the chip says "Near Larteh, 5 km out". 2: "Your road from here", "I have no name for your area, but I can still work out the times.", and the chip says "From your area".
+
+### G3. One tap puts it right · 1 min · guest
+**Steps:**
+1. After G1, look under **Not where you are? Tap your town** and tap **Ashaiman**.
+
+**Expected:** the towns are Lashibi, Ashaiman, Tema New Town and Sakumono. The sheet closes with that one tap and the chip says "From Ashaiman".
+
+### G4. Typing a town · 2 min · guest
+**Steps:**
+1. Tap the chip and type `dodo` in **Another town**, then tap the answer.
+2. Tap the chip and type `kotoka`, then `zzz`.
+3. Reload the page.
+
+**Expected:** 1: "Dodowa, Greater Accra"; the chip says "From Dodowa". 2: "Kotoka airport, Greater Accra"; then "I don't know that town yet. Try a bigger one nearby, or set it on the map." 3: still "From Dodowa".
+
+### G5. On the map · 4 min · guest
+**Steps:**
+1. Tap the chip, then **Set it on the map**.
+2. Tap somewhere else, drag the map, then drag the pin. Tap **+** and **−**.
+3. Tap **Use this place**. Then open the map again, move the pin and tap **Back**.
+
+**Expected:** 1: a map with the coast, the lake, main roads and town names, and a pin on your place. 2: a tap moves the pin, and the name under the map changes with it ("Near Tema"); dragging the map moves only the map. **−** goes out to most of Ghana and then greys out; **+** stops at about 25 km across. 3: the chip says the name that was under the map. **Back** changes nothing.
+
+### G6. Forget it · 1 min · guest
+**Steps:**
+1. Tap the chip, then **Forget my place**. Reload.
+
+**Expected:** "Where are you starting from?", the usual order and no travel times, after the reload too.
+
+### G7. In the planner · 2 min · guest
+**Steps:**
+1. After G1, open `/plan/lake-day-out` in a window with no plan saved.
+2. Choose **Accra** on the home page and open it again.
+
+**Expected:** 1: under **Return transfer from Accra**, "You start near Tema. This car leaves from Accra: to be collected closer, use Ask a person at the top." 2: no such line.
+
+### G8. The two distances · 4 min · sysadmin
+**Steps:**
+1. In System → Planner, **Travel estimates**, set **Say how far out from** to 1 km and save. On the home page pretend to be at `5.70, -0.05` and tap **Near me**.
+2. Set **Name a guest's spot by a town within** to 5 km, save, and do G2's second step, then pretend to be at `6.0, 0.1`.
+3. Put both back (25 km and 5 km).
+
+**Expected:** 1: the chip says "Near Ashaiman, 2 km out" (with 5 km, "Near Ashaiman"). 2: both say "From your area"; with 25 km the second says "Near Somanya, 17 km out".

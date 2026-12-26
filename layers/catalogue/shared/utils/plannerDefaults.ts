@@ -80,9 +80,13 @@ export interface RoadRules {
   roadKmh: number
   /** Minutes to get going (traffic out of town) */
   startMinutes: number
+  /** A guest's spot is named by the nearest town within this, in kilometres (#889, D382) */
+  nameWithinKm: number
+  /** …and from this far, the name says how far out they are */
+  outKm: number
 }
 
-export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10 }
+export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10, nameWithinKm: 25, outKm: 5 }
 
 /** Airport pick-ups (`pickup.ts`, #540, D262) */
 export interface PickupRules {
