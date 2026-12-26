@@ -246,6 +246,21 @@ onMounted(async () => {
 
 const bookingLink = (a: BookingAnswer) => `/booking/${a.code}?token=${encodeURIComponent(a.token)}`
 
+/**
+ * A booking whose time ran out while its payment was on its way (#958, D396): the server asks Paystack, and money that
+ * got there brings the booking back, so the guest isn't sold the same day twice. Up to 6 seconds, only when a checkout was opened.
+ */
+async function asItStands(a: BookingAnswer): Promise<BookingAnswer> {
+  if (a.status !== 'expired') return a
+  for (let i = 0; i < 4; i++) {
+    if (i) await new Promise(r => setTimeout(r, 2_000))
+    const v = await $fetch<{ status: string, payments: Array<{ status: string }> }>(`/api/bookings/${a.code}`, { query: { token: a.token, check: '1' } })
+    if (!BOOKING_ENDED.has(v.status)) return { ...a, status: v.status }
+    if (!v.payments.some(p => p.status === 'initialized')) break
+  }
+  return a
+}
+
 async function submit() {
   problem.value = contactProblem({ name: name.value, phone: phone.value, email: email.value })
   if (!problem.value && !agreed.value) problem.value = 'Tick the box to agree to the booking terms.'
@@ -261,8 +276,11 @@ async function submit() {
   }
   // Where the guest came from: tags only, and never part of what makes a retry the same booking
   const attribution = cameFromNow()
-  // The same submission keeps its key, here and after a reload; anything changed gets a new one
-  sheetKey = keyFor(sheetKey ?? readKey(), submissionSig(trip), () => crypto.randomUUID())
+  // The same submission keeps its key, here and after a reload; anything changed gets a new one. The phone's own copy
+  // comes first: another tab may have booked this trip anew since this sheet last sent it (#958)
+  const sig = submissionSig(trip)
+  const kept = readKey()
+  sheetKey = keyFor(kept?.sig === sig ? kept : sheetKey, sig, () => crypto.randomUUID())
   writeKey(sheetKey)
   // No signal (#52): say so at once rather than wait for the request to fail
   if (!navigator.onLine) {
@@ -273,7 +291,7 @@ async function submit() {
   try {
     const groupToken = props.group ? readGroupToken(props.group) : null
     const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
-    let a = await send(sheetKey.key)
+    let a = await asItStands(await send(sheetKey.key))
     // The kept key's booking has ended (its time to pay ran out, or it was cancelled), so this is a new one (#958, D396).
     // The new key is kept before it goes: no signal from here on still books once
     if (BOOKING_ENDED.has(a.status)) {

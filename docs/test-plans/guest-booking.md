@@ -354,7 +354,7 @@ After #342, #345 and #351 are on staging. The booking page from section B is now
 1. In the planner put back the same day, people and stops as the booking that was let go. Tap **Book**, give the same name and phone, tick the terms and hold the places.
 2. At Paystack go back without paying, and do step 1 once more.
 
-**Expected:** after 1: Paystack opens, and the booking has a new code (System → Payments shows it beside the one that was let go). After 2: the same new code again, not a third booking.
+**Expected:** after 1: Paystack opens, and Senchi Retreat's **Bookings** has a new booking beside the one that was let go. After 2, within 15 minutes of step 1: the same new booking, not a third.
 
 ## J. No signal and slow 3G (#52, PR #353)
 

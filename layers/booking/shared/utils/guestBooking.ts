@@ -93,7 +93,7 @@ export function keyFor(saved: { sig: string, key: string } | null, sig: string, 
   return saved && saved.sig === sig && /^[0-9a-f-]{36}$/i.test(saved.key) ? saved : { sig, key: make() }
 }
 
-/** A booking that has ended for good: its places are gone, so it is no answer to someone booking now */
+/** A booking that has ended: its places are gone, so it is no answer to someone booking now. Only a late payment brings an expired one back, and the Book sheet asks first */
 export const BOOKING_ENDED: ReadonlySet<string> = new Set(['expired', 'cancelled', 'refunded'])
 
 /**

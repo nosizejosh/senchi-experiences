@@ -13,7 +13,9 @@
  *   while booking is closed;
  * - a quote-only occasion makes a request with nothing held;
  * - in the Book sheet, the same trip sent twice from one phone is one booking
- *   while its hold runs, and a new one once it has run out (#958, D396).
+ *   while its hold runs, and a new one once it has run out (#958, D396); a tab
+ *   still holding the old key joins the new one, and a payment that got there
+ *   as the time ran out brings its booking back instead.
  *
  * Usage: node scripts/booking-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -25,7 +27,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { waitFor } from './lib/money-test.mjs'
+import { fakePaystack, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -80,6 +82,7 @@ const submit = (extra = {}) => ({ theme: 'lake-day-out', date: DATE, guests: 1, 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 let chrome = null
+let paystack = null
 /** A phone in the browser, signed in as the sys-admin: Book shows before booking opens to guests */
 async function phone() {
   const signIn = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
@@ -194,36 +197,65 @@ try {
   {
     const tue = new Date(`${inDays(43)}T00:00:00Z`)
     tue.setUTCDate(tue.getUTCDate() + ((2 - tue.getUTCDay() + 7) % 7))
+    paystack = await fakePaystack(process.env.NUXT_PAYSTACK_SECRET_KEY)
     const page = await phone()
-    /** Opens the planner, fills the sheet in as before and books: the booking's page or Paystack opens. The code this phone kept */
-    const book = async () => {
-      await page.goto(`${H}/plan/lake-day-out?stay=test-weekend-cabin&date=${iso(tue)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
-      await page.evaluate(() => localStorage.removeItem('senchi:last-booking'))
-      await page.getByRole('button', { name: /^Book$/ }).click({ timeout: 15_000 })
-      await page.getByLabel('Your name').fill(contact.name)
-      await page.getByLabel('Phone (WhatsApp)').fill('024 000 0044')
-      await page.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
-      await page.getByRole('button', { name: /^Hold my places and pay/ }).click()
-      const last = await waitFor(() => page.evaluate(() => JSON.parse(localStorage.getItem('senchi:last-booking') ?? 'null')).catch(() => null), v => !!v)
+    /** Opens the planner and fills the sheet in as before */
+    const fill = async (tab) => {
+      await tab.goto(`${H}/plan/lake-day-out?stay=test-weekend-cabin&date=${iso(tue)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
+      await tab.evaluate(() => localStorage.removeItem('senchi:last-booking'))
+      await tab.getByRole('button', { name: /^Book$/ }).click({ timeout: 15_000 })
+      await tab.getByLabel('Your name').fill(contact.name)
+      await tab.getByLabel('Phone (WhatsApp)').fill('024 000 0044')
+      await tab.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
+    }
+    /** The booking this phone says it made: its page or Paystack has opened */
+    const made = async (tab) => {
+      const last = await waitFor(() => tab.evaluate(() => JSON.parse(localStorage.getItem('senchi:last-booking') ?? 'null')).catch(() => null), v => !!v)
       if (last?.code) codes.add(last.code)
       return last?.code ?? null
+    }
+    const book = async () => {
+      await fill(page)
+      await page.getByRole('button', { name: /^Hold my places and pay/ }).click()
+      return made(page)
+    }
+    /** Its time runs out, and the server's own sweep lets it go (up to a minute) */
+    const runOut = async (code) => {
+      await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+      await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [code])
+      return waitFor(() => statusOf(code), v => v === 'expired', { ceilingMs: 90_000 })
     }
     const statusOf = async code => (await db.query(`SELECT status FROM booking WHERE code = $1`, [code])).rows[0]?.status
     const one = await book()
     check(!!one && await statusOf(one) === 'awaiting_payment', `booked and held (got ${one}, ${await statusOf(one)})`)
     const two = await book()
     check(!!two && two === one, `while the hold runs, the same trip again is the same booking (got ${two}, not ${one})`)
-    // Its time runs out, and the server's own sweep lets it go (up to a minute)
-    await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [one])
-    await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [one])
-    const gone = await waitFor(() => statusOf(one), v => v === 'expired', { ceilingMs: 90_000 })
+    // Another tab sends the same trip and never hears back: it keeps that key in hand
+    const tab = await page.context().newPage()
+    await fill(tab)
+    await tab.route('**/api/bookings', async (r) => { await r.fetch(); await r.abort() })
+    await tab.getByRole('button', { name: /^Hold my places and pay/ }).click()
+    const again = tab.getByRole('button', { name: 'Try again' })
+    await again.waitFor({ timeout: 15_000 })
+    await tab.unroute('**/api/bookings')
+    const gone = await runOut(one)
     check(gone === 'expired', `its hold ran out (got ${gone})`)
     const three = await book()
     check(!!three && three !== one && await statusOf(three) === 'awaiting_payment' && await statusOf(one) === 'expired', `the same trip again is a new booking, held, not the one that ran out (got ${three}, ${await statusOf(three)}; the first was ${one})`)
     const four = await book()
     check(four === three, `and that one is the booking from then on (got ${four}, not ${three})`)
-    const rows = (await db.query(`SELECT count(*)::int AS n FROM booking WHERE contact_phone = '+233240000044'`)).rows[0].n
-    check(rows === 2, `two bookings in all for four taps (got ${rows})`)
+    await tab.evaluate(() => localStorage.removeItem('senchi:last-booking'))
+    await again.click()
+    const five = await made(tab)
+    check(five === three, `Try again in a tab left open since before gives the new one too (got ${five}, not ${three})`)
+    const made2 = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE contact_phone = '+233240000044' AND contact_name = $1`, [contact.name])).rows[0].n
+    check(await made2() === 2, `two bookings in all for six taps (got ${await made2()})`)
+    // The guest paid as the time ran out, and Paystack's notice hasn't come: the same trip again finds that out, and sells nothing twice
+    const pay = (await db.query(`SELECT reference, amount_pesewas FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY created_at DESC LIMIT 1`, [three])).rows[0]
+    const over = await runOut(three)
+    paystack.charges.set(pay?.reference, { status: 'success', amount: Number(pay?.amount_pesewas), id: 95_800_001 })
+    const six = await book()
+    check(over === 'expired' && six === three && !['expired', 'awaiting_payment'].includes(await statusOf(three)) && await made2() === 2, `one paid as its time ran out comes back, and no second is made (got ${six}, ${await statusOf(three)}, ${await made2()} bookings)`)
   }
 
   console.log('== bad input')
@@ -253,6 +285,7 @@ catch (err) {
 }
 finally {
   await chrome?.close()
+  paystack?.server.close()
   if (codes.size) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [[...codes].filter(Boolean)])
   await db.query(`DELETE FROM booking WHERE contact_name = 'Booking check guest'`)
   if (productId) {
