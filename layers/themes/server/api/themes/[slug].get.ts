@@ -1,6 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { THEME_PAGE } from '../../utils/themeCache'
 import { buildThemePage } from '../../utils/themePage'
 import { consentToken } from '../../utils/consentToken'
 import { groupSizeOf } from '../../../../catalogue/server/utils/planQuote'
@@ -29,15 +30,7 @@ const themePage = defineCachedFunction(async (slug: string) => {
     .where(and(eq(theme.slug, slug), ne(theme.status, 'hidden')))
     .limit(1)
   return row ? { ...await buildThemePage(row), quoteAboveGuests: await groupSizeOf((row.defaultBundle ?? []).map(i => i.product)), sentence: interestConsentSentence(row) } : null
-}, {
-  name: 'theme-by-slug',
-  maxAge: 300,
-  swr: true,
-  // Prefixed: Nitro keeps the calls in flight in a plain object, so a slug
-  // that is an Object property name (`/constructor`) found a "pending" call
-  // that was never made and threw (#880, docs/learnings.md)
-  getKey: (slug: string) => `slug-${slug}`
-})
+}, THEME_PAGE)
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
