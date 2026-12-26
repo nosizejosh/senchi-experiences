@@ -6,6 +6,8 @@
  */
 import { lineNetPesewas } from './payouts'
 import { cedis, ghanaDate, ghs } from './receipt'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 /** Why a partner said no (D168). Kept for 82Brands; the guest isn't told */
 export const PARTNER_REASONS = {
@@ -99,7 +101,7 @@ export interface AskNotice {
   toPartnerPesewas: number | null
   dueAt: Date | string
   link: string
-  appName: string
+  brand: BrandNames
   /** Booked from a surprise plan (#134, D180) */
   surprise?: boolean
 }
@@ -128,8 +130,8 @@ export function askNotice(a: AskNotice, now: Date = new Date()): { subject: stri
       'No answer by then counts as no: the guest\'s booking is cancelled and refunded.',
       '',
       `Booking ${a.code}, for ${a.partnerName}.`,
-      a.appName
+      brandSignOff(a.brand)
     ].join('\n'),
-    sms: `${a.appName}: please answer by ${by}.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${what}${a.toPartnerPesewas != null ? `, ${ghs(a.toPartnerPesewas)} to you` : ''}. ${a.code}. ${a.link}`
+    sms: `${brandLead(a.brand)}: please answer by ${by}.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${what}${a.toPartnerPesewas != null ? `, ${ghs(a.toPartnerPesewas)} to you` : ''}. ${a.code}. ${a.link}`
   }
 }

@@ -6,6 +6,7 @@ import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { ghanaToday } from '../../shared/utils/cancel'
 import { CHANNEL_RULES, ECHO_MINUTES, HORIZON_DAYS, nightsOf } from '../../shared/utils/channels'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { buildCalendar, CalendarError, parseCalendar } from '../../shared/utils/ical'
 import { takenOn } from '../../shared/utils/staySpace'
 import { fetchCalendar } from './channelFetch'
@@ -147,7 +148,7 @@ export async function nightsForChannel(feed: Pick<Feed, 'id' | 'organizationId' 
  * and nothing is noted, because the channel still hasn't heard.
  */
 export async function calendarFor(feed: Feed, host: string, look = false): Promise<string> {
-  if (look) return buildCalendar(await nightsForChannel(feed), { uid: feed.id, host, now: new Date() })
+  if (look) return buildCalendar(await nightsForChannel(feed), { uid: feed.id, host, now: new Date(), brand: siteBrand() })
   const db = getAdminDB()
   const known = feed.lastReadAt && Date.now() - feed.lastReadAt.getTime() < 10_000 && !feed.lastError ? true : await readFeed(feed, 5000).catch(() => false)
   const now = new Date()
@@ -170,5 +171,5 @@ export async function calendarFor(feed: Feed, host: string, look = false): Promi
     }
     await tx.update(channelFeed).set({ exportedAt: now, exportAlertedAt: null }).where(eq(channelFeed.id, feed.id))
   })
-  return buildCalendar(nights, { uid: feed.id, host, now })
+  return buildCalendar(nights, { uid: feed.id, host, now, brand: siteBrand() })
 }

@@ -22,7 +22,7 @@ export async function emailAboutOrg(to: string[], subject: string, lines: string
   let status = 'no_address'
   if (to.length && s.missing.length) status = 'not_configured'
   else if (to.length) {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to, subject: subject.slice(0, 150), text: lines.join('\n').replaceAll('{base}', s.base) })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: subject.slice(0, 150), text: lines.join('\n').replaceAll('{base}', s.base) })
       .catch((err: Error) => ({ data: null, error: { message: err.message } }))
     status = sendStatus(res as { data?: unknown, error?: unknown })
     if (status === 'failure') console.error(`[org-email] ${o.action} refused: ${safeSubject(String((res.error as { message?: string } | null)?.message ?? ''))}`)

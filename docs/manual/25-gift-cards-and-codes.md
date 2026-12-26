@@ -39,7 +39,7 @@ After booking, the guest taps **Pay with a gift card** on their booking page and
 
 - A guest gets their own code after their first completed trip (or first paid booking, a setting). It shows on their booking page with **Share on WhatsApp** and **Copy code**. It starts with their first name: `AKO-7K2Q`.
 - A friend types it on the Book sheet and gets GH₵100 off a first booking of GH₵500 or more. It can't be used on the owner's own phone or email, or for a friend's second booking.
-- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing.
+- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing. While all of its money may be on its way back, the card waits.
 
 Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a person is GH₵500; with the code it's **GH₵400**.
 
@@ -58,7 +58,7 @@ Example (from `scripts/founding-check.mjs`): two nights at GH₵704.01 are GH₵
 An affiliate is a partner organisation or a person (a creator, an HR contact) with a link: `https://<site>/?ref=<their-name>`.
 
 - A booking that came by the link within the window (30 days after the first click) is theirs. Settings can give the guest money off on the link too (none at first).
-- Once the trip is done and not refunded, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
+- Once the trip is done and not refunded, and no refund of it is still on its way, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
 - What they're owed is listed under **Affiliates**. Pay them by Paystack transfer or by hand, then **Mark paid** with the transfer's reference. Less than GH₵50 carries to next month.
 
 Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**.

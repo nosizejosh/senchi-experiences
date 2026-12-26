@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/server/database/schema'
+import { booking, bookingLine, bookingNote, bookingPayer, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -19,6 +19,7 @@ import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
 import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../shared/utils/termsFeesRules'
 import { requestHash } from './bookingLink'
+import { wishesNote } from '../../shared/utils/notes'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
@@ -50,6 +51,8 @@ export const submitBody = planRequest.extend({
   /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused.
    * `days`: how long ago the link was first clicked; older than the link window setting, the tags aren't kept (#62, D171) */
   attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional(),
+  /** What the guest would like that can't be booked (#175, D354): kept as a note on the booking for the host's staff, never part of what makes a retry the same booking */
+  wishes: z.array(z.string().max(220)).max(10).optional(),
   /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps.
    * A surprise plan's booking says so because of this link (#134, D180) */
   group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
@@ -87,7 +90,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, wishes, group: _g, ...trip } = body as SubmitBody
   // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
@@ -106,7 +109,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
-  if (existing) return replay(existing, hash)
+  if (existing) return replay(existing, hash, wishes)
 
   // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
   if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
@@ -240,6 +243,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
+        // Staff read it in the booking's history; with no author it is the guest's own (D354)
+        const wished = wishesNote(wishes)
+        if (wished) await tx.insert(bookingNote).values({ organizationId: hostId, bookingId: b.id, body: wished })
         // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
         await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true, groupMemberId: who.group?.memberId ?? null })
 
@@ -333,7 +339,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     catch (err) {
       if (err instanceof KeyTaken) {
         const row = await findByKey(idempotencyKey)
-        if (row) return replay(row, hash)
+        if (row) return replay(row, hash, wishes)
       }
       // A code already in use: draw another (about 1 in a billion per booking)
       if (attempt < 3 && (err as { code?: string, constraint?: string }).code === '23505' && String((err as { constraint?: string }).constraint).includes('code')) continue
@@ -343,12 +349,19 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 }
 
 async function findByKey(key: string) {
-  const [row] = await getAdminDB().select({ id: booking.id, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
+  const [row] = await getAdminDB().select({ id: booking.id, organizationId: booking.organizationId, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
   return row
 }
 
-function replay(row: { id: string, requestHash: string }, hash: string): SubmitResult {
+async function replay(row: { id: string, organizationId: string, requestHash: string }, hash: string, wishes?: string[]): Promise<SubmitResult> {
   if (row.requestHash !== hash) throw new BookingError(409, 'That booking was already sent with different details. Start a new booking to change it.')
+  // Something they thought of since (a cot, #865): one more note, so the host has what they last asked for
+  const wished = wishesNote(wishes)
+  if (wished) {
+    const db = getAdminDB()
+    const [last] = await db.select({ body: bookingNote.body }).from(bookingNote).where(and(eq(bookingNote.bookingId, row.id), isNull(bookingNote.authorId))).orderBy(desc(bookingNote.createdAt)).limit(1)
+    if (last?.body !== wished) await db.insert(bookingNote).values({ organizationId: row.organizationId, bookingId: row.id, body: wished })
+  }
   return { bookingId: row.id, created: false, priceChanged: false }
 }
 

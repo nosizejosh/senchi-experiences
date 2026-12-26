@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { PARTNER_REASONS, answerBy, askNotice, isPartnerReason, partnerTripState, shortDay, toPartnerPesewas, unitsText } from '../../../layers/booking/shared/utils/partnerPortal'
 import { gsmText } from '../../../server/utils/sms'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const line = (status: string, declineReason: string | null = null, asked = true) => ({ status, asked, declineReason })
 const bk = (status: string, cancelReason: string | null = null) => ({ status, cancelReason })
 
@@ -82,7 +84,7 @@ describe('the partner\'s notice of an ask (D168)', () => {
     toPartnerPesewas: 210000,
     dueAt: '2027-01-18T14:30:00Z',
     link: 'https://example.test/admin/afrikiko-riverfront',
-    appName: 'Senchi Experiences'
+    brand: BRAND
   }, new Date('2027-01-18T10:30:00Z'))
   it('says what, when, how many, what they are paid, by when, and the link', () => {
     expect(n.subject).toBe('Please answer by 14:30 today: Riverside lunch, Sat 23 Jan, 12:30 (SNCH-K7Q2)')
@@ -98,7 +100,7 @@ describe('the partner\'s notice of an ask (D168)', () => {
     expect(sms.length).toBeLessThanOrEqual(306)
   })
   it('a surprise booking says so first, in the subject, the email and the SMS, and names nobody (D180)', () => {
-    const base = { partnerName: 'Dodi World', code: 'SNCH-K7Q2', label: 'Island cruise', onDate: '2027-03-13', startTime: '14:00', units: 6, unitLabel: '6 people', toPartnerPesewas: 210000, dueAt: '2027-03-10T14:30:00Z', link: 'https://example.test/admin/dodi-world', appName: 'Senchi Experiences' }
+    const base = { partnerName: 'Dodi World', code: 'SNCH-K7Q2', label: 'Island cruise', onDate: '2027-03-13', startTime: '14:00', units: 6, unitLabel: '6 people', toPartnerPesewas: 210000, dueAt: '2027-03-10T14:30:00Z', link: 'https://example.test/admin/dodi-world', brand: BRAND }
     const s = askNotice({ ...base, surprise: true }, new Date('2027-03-10T10:30:00Z'))
     expect(s.subject.startsWith('Surprise · Please answer by 14:30 today')).toBe(true)
     expect(s.text.split('\n')[0]).toBe('It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.')
@@ -108,7 +110,7 @@ describe('the partner\'s notice of an ask (D168)', () => {
     expect(`${plain.subject}${plain.text}${plain.sms}`).not.toMatch(/surprise/i)
   })
   it('says the rate is still to confirm when there is none', () => {
-    const m = askNotice({ partnerName: 'P', code: 'SNCH-1', label: 'Cake', onDate: '2027-01-23', startTime: '', units: 1, unitLabel: '1 group', toPartnerPesewas: null, dueAt: '2027-01-19T10:00:00Z', link: 'l', appName: 'A' }, new Date('2027-01-18T21:00:00Z'))
+    const m = askNotice({ partnerName: 'P', code: 'SNCH-1', label: 'Cake', onDate: '2027-01-23', startTime: '', units: 1, unitLabel: '1 group', toPartnerPesewas: null, dueAt: '2027-01-19T10:00:00Z', link: 'l', brand: { name: 'A', short: 'A', tagline: '' } }, new Date('2027-01-18T21:00:00Z'))
     expect(m.text).toContain('still to be confirmed')
     expect(m.sms).not.toContain('to you')
     expect(m.subject).toContain('10:00 tomorrow')

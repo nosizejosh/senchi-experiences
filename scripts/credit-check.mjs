@@ -205,6 +205,19 @@ try {
   bk = await row(a.code)
   s = await admin('GET', `${B}/bookings/${a.code}`)
   check(left.json.amountPesewas === 500_000 && bk.status === 'paid' && s.json.invoices.find(i => i.number === inv)?.paid?.state === 'paid', `GH₵5,000 by card makes it paid: transfers and Paystack together (${left.json?.amountPesewas}, ${bk.status})`)
+  // Money going back isn't kept, so the company owes it again at once (#791, D342)
+  const credit = async () => (await admin('GET', `${B}/companies/${accountId}`)).json.credit
+  const card = (await db.query('SELECT id, organization_id, booking_id FROM payment WHERE reference = $1', [left.json.reference])).rows[0]
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) VALUES ($1, $2, $3, $4, 100000, 'admin', 'pending')`, [randomUUID(), card.organization_id, card.booking_id, card.id])
+  let now = await credit()
+  check(now.owedPesewas === 100_000 && now.leftPesewas === 1_900_000, `GH₵1,000 of it on its way back: the company owes that, and has GH₵19,000 of credit left (${now.owedPesewas}, ${now.leftPesewas})`)
+  await db.query(`UPDATE payment_refund SET status = 'failed' WHERE payment_id = $1`, [card.id])
+  now = await credit()
+  check(now.owedPesewas === 0 && now.leftPesewas === 2_000_000, `Paystack couldn't send it: kept after all, and nothing owed (${now.owedPesewas})`)
+  await db.query('UPDATE payment SET refund_held_at = now() WHERE id = $1', [card.id])
+  now = await credit()
+  check(now.owedPesewas === 500_000, `a payment held to be sent back counts as nothing: GH₵5,000 owed (${now.owedPesewas})`)
+  await db.query('UPDATE payment SET refund_held_at = NULL WHERE id = $1', [card.id])
   const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
   check(audits.filter(x => x === 'booking.transfer_recorded').length === 2 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
 

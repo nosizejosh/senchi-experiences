@@ -33,14 +33,14 @@ describe('Today items that turn red are told once (#397, D129)', () => {
   it('emails codes and what is late, never the guest', () => {
     const items = lateAlerts(today)
     const m = lateAlertMessage({ name: 'Senchi Retreat', slug: 'senchi' }, items, 'https://staging.example')
-    expect(m.subject).toBe('Senchi: 3 items turned red on Today at Senchi Retreat')
+    expect(m.subject).toBe('3 items turned red on Today at Senchi Retreat')
     expect(m.text).toContain('- SNCH-BALDUE · A balance is overdue: GH₵985.60 left · due 2026-12-14\n  https://staging.example/admin/senchi/bookings/SNCH-BALDUE')
     expect(m.text).not.toContain('SNCH-PARTNR')
     expect(m.text).toContain('- SNCH-REQOLD · A quote request is waiting: Team day out · asked 2026-12-13 09:00 GMT')
     expect(m.text).toContain('Today: https://staging.example/admin/senchi')
     expect(m.text).not.toMatch(/Ama|Owusu|guests/)
     const one = lateAlertMessage({ name: 'Senchi Retreat', slug: 'senchi' }, items.slice(2), 'https://staging.example')
-    expect(one.subject).toBe('Senchi: A balance is overdue (SNCH-BALDUE) at Senchi Retreat')
+    expect(one.subject).toBe('A balance is overdue (SNCH-BALDUE) at Senchi Retreat')
   })
 
   it('a balance given a new due date is a new alert; the same date is the same one', () => {

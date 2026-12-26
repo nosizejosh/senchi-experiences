@@ -18,6 +18,7 @@ import { getRules } from '~~/server/utils/ruleSettings'
 import { askHelpSections } from '../lib/askHelpSections'
 import { loadManual } from './manualStore'
 import type { Audience } from '../lib/manualDoc'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Ask Help on the server (#666, D269): the switch, the settings and the
@@ -110,7 +111,7 @@ export async function askHelp(event: H3Event, readers: Set<Audience>, rawQuestio
     try {
       const a = await modelCall({ provider: env.provider, apiKey: env.key, baseUrl: env.baseUrl })({
         model: env.model,
-        system: askHelpSystemPrompt(String(useRuntimeConfig().public.appName || 'Senchi Experiences')),
+        system: askHelpSystemPrompt(siteBrand().name),
         messages: [{ role: 'user', text: askHelpMessage(question, sections) }],
         tools: [],
         maxOutputTokens: ASK_HELP_LIMITS.maxOutputTokens,
@@ -177,7 +178,7 @@ async function alertIfNeeded(spend: typeof helpSpend.$inferSelect, settings: Ask
   if (!claimed) return
   const spent = cedisText(microUsdToPesewas(spend.costMicroUsd, rates))
   const cap = cedisText(settings.capCedis * 100)
-  const subject = state === 'over' ? `Senchi: Ask Help reached this month's cap (${cap})` : `Senchi: Ask Help has used ${settings.alertPercent}% of this month's cap`
+  const subject = state === 'over' ? `Ask Help reached this month's cap (${cap})` : `Ask Help has used ${settings.alertPercent}% of this month's cap`
   const text = [
     state === 'over'
       ? `Ask Help has spent ${spent} this month, the cap of ${cap}. Help's search still works; Ask Help is off until the 1st.`
@@ -186,7 +187,7 @@ async function alertIfNeeded(spend: typeof helpSpend.$inferSelect, settings: Ask
     `\nTo raise the cap or see the questions: ${base}/admin/82brands/system/concierge`
   ].join('\n')
   try {
-    const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject, text })
+    const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(subject), text })
     if (res.error) console.error(`[ask-help] cap email not sent: ${res.error.name ?? 'refused'}`)
   }
   catch (e) {

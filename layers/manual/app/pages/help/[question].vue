@@ -19,7 +19,7 @@ const slug = String(route.params.question ?? '')
 const { data, error } = await useFetch<HelpAnswer>(`/api/help/${encodeURIComponent(slug)}`)
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'No such question', fatal: true })
 const help = data.value
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const site = useGeoSite()
 const ask = useAskPerson()
 

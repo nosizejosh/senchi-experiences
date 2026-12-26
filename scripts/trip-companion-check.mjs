@@ -384,6 +384,14 @@ try {
   r = await share(true)
   r = await anon('GET', r.json.path)
   check(r.status === 200 && /Efua(&#39;|')s trip/.test(r.text), `the family page renders (got ${r.status})`)
+  check(!/<html[^>]*data-motion="still"/.test(r.text), 'and it isn\'t still on a day out')
+  // A funeral: the family's page is still, with the calm logo (#870, D355), and says so without naming the occasion
+  const was = (await db.query(`SELECT theme_slug FROM booking WHERE code = $1`, [b.code])).rows[0].theme_slug
+  await db.query(`UPDATE booking SET theme_slug = 'funeral-weekend' WHERE code = $1`, [b.code])
+  const kin = (await share(true)).json.path
+  const [calm, says] = [await anon('GET', kin), await fam(kin, '?poll=1')]
+  await db.query(`UPDATE booking SET theme_slug = $2 WHERE code = $1`, [b.code, was])
+  check(/<html[^>]*data-motion="still"/.test(calm.text) && says.json?.quiet === true && !/funeral/i.test(says.text), `a funeral's family page is still, and its answer doesn't say why (got ${says.text.slice(0, 80)})`)
   check(r.text.includes('noindex') && !r.text.includes(PHONE_E164) && !r.text.includes(b.code), 'noindex, with no number or code')
   r = await owner('GET', `/admin/${PSLUG}`)
   check(r.status === 200 && r.text.includes('Today, 2 trips'), `the partner Home shows Today (got ${r.status})`)

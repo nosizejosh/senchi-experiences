@@ -57,96 +57,256 @@ page.on('pageerror', e => errors.push(e.message))
 const pickers = () => page.evaluate(() => window.__pickers.slice())
 
 try {
-  // Stays door, laptop: one tap on "Pick a date" opens the designed calendar under the field, not the browser's (#257, #297)
-  const scripts = []
-  page.on('response', (r) => { if (/\.js(\?|$)/.test(r.url()) && r.url().startsWith(base)) scripts.push(r.url()) })
-  await page.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
   const dialog = () => page.locator('[role="dialog"][aria-label^="Choose the date"]')
-  expect(await dialog().count() === 0, 'Stays door: no calendar is loaded or open until a date field is tapped')
-  // The calendar's code (reka-ui's Calendar and the date library) is in no script the page loaded by itself (D52, D53)
-  const withCalendar = async urls => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes('data-reka-calendar-cell-trigger') ? u : null))).filter(Boolean)
-  const pageScripts = scripts.length
-  expect((await withCalendar(scripts)).length === 0, `Stays door: none of the ${pageScripts} scripts the page loads holds the calendar's code`)
-  // The date field is the "Pick a date" chip itself (#824): one tap, nothing else appears
-  const whenRow = page.getByRole('group', { name: 'When' })
-  expect(await whenRow.locator('label.chip-date').textContent() === 'Pick a date' && (await whenRow.locator('label[for="stay-date"], .mt-3 label').count()) === 0, 'Stays door: the fourth chip reads "Pick a date" and there is no separate "Arriving on" field')
-  await page.locator('#stay-date').click()
-  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-  expect((await withCalendar(scripts.slice(pageScripts))).length === 1, 'Stays door, laptop: the calendar\'s code arrives with the tap, in one script')
-  {
-    // Accessible while open (WCAG 2.1 A and AA, as scripts/axe-check.mjs)
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.length === 0, `Stays door, laptop: the open calendar has no axe problems${violations.length ? `: ${violations.map(v => `${v.id} ${v.nodes[0]?.target?.join(' ')}`).join('; ')}` : ''}`)
+  const axeOn = async (on, what) => {
+    // WCAG 2.1 A and AA, as scripts/axe-check.mjs, with the sheet open
+    const { violations } = await new AxeBuilder({ page: on }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    expect(violations.length === 0, `${what}: no axe problems${violations.length ? `: ${violations.map(v => `${v.id} ${v.nodes[0]?.target?.join(' ')}`).join('; ')}` : ''}`)
   }
-  expect(await dialog().count() === 1, 'Stays door, laptop: tapping "Pick a date" opens the designed calendar on the same tap')
-  expect((await pickers()).length === 0, 'Stays door, laptop: the browser\'s own calendar does not open as well')
-  expect((await dialog().getAttribute('aria-label')) === 'Choose the date: Arriving on', 'Stays door, laptop: the calendar is named for its field')
-  {
-    const f = await page.locator('#stay-date').boundingBox()
-    const d = await dialog().boundingBox()
-    expect(!!f && !!d && d.y >= f.y + f.height && Math.abs(d.x - f.x) < 40, `Stays door, laptop: the calendar sits under the "Arriving on" field (field bottom ${f?.y + f?.height}, calendar top ${d?.y}, lefts ${f?.x} and ${d?.x})`)
-  }
-  expect(await dialog().locator('[role="button"][data-disabled], [role="button"][data-unavailable]').count() > 0, 'Stays door, laptop: days before tomorrow are greyed out')
-  const free = dialog().locator('[data-reka-calendar-cell-trigger]:not([data-disabled]):not([data-unavailable]):not([data-outside-view])')
-  const target = free.nth(4)
-  const wanted = await target.getAttribute('data-value')
-  const before = await page.locator('#stay-date').inputValue()
-  await target.click()
-  expect(await dialog().count() === 0 && (await page.locator('#stay-date').inputValue()) === wanted && wanted !== before, `Stays door, laptop: choosing a day sets the field (${before} to ${wanted}) and closes the calendar`)
-  expect(await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: focus goes back to the date field')
-  {
-    // The chip is now the day picked, pressed, and "Pick a date" is gone; a preset puts it back (#824)
-    const chip = whenRow.locator('label.chip-date')
-    const words = (await chip.innerText()).replace(/\s+/g, ' ').trim()
-    expect(/^Arriving on \w{3} \d{1,2} \w{3}$/.test(words) && (await chip.evaluate(e => e.classList.contains('chip-date-on'))), `Stays door: after choosing, the chip reads "Arriving on <day>" and shows as chosen (reads "${words}")`)
-    expect((await whenRow.getByText('Pick a date').count()) === 0, 'Stays door: "Pick a date" is gone once a day is chosen')
-    await whenRow.getByRole('button', { name: 'This weekend' }).click()
-    expect((await chip.textContent() ?? '').trim() === 'Pick a date' && !(await chip.evaluate(e => e.classList.contains('chip-date-on'))), 'Stays door: a preset tapped again puts "Pick a date" back')
-    await page.locator('#stay-date').click()
-    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-    await page.keyboard.press('Escape')
-    expect((await chip.textContent() ?? '').trim() === 'Pick a date', 'Stays door: cancelling the calendar leaves "Pick a date" alone')
-    await page.locator('#stay-date').click()
-    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-    await free.nth(4).click()
-  }
-  await page.locator('#stay-date').click()
-  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-  expect(await dialog().count() === 1 && await dialog().locator('[data-selected]').getAttribute('data-value') === wanted, 'Stays door, laptop: tapping the field opens the calendar again, on the chosen day')
-  await page.locator('#stay-date').click()
-  await page.waitForTimeout(500)
-  expect(await dialog().count() === 0, 'Stays door, laptop: a second tap on the field closes it')
-  await page.locator('#stay-date').click()
-  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-  await page.keyboard.press('Escape')
-  expect(await dialog().count() === 0 && await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: Escape closes it and returns to the field')
-  await page.locator('#stay-date').click()
-  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-  await page.mouse.click(5, 5)
-  expect(await dialog().count() === 0, 'Stays door, laptop: a tap anywhere else closes it')
-  expect((await pickers()).length === 0, 'Stays door, laptop: the browser\'s own calendar never opened')
+  const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
-  // Stays door, phone: the phone's own picker, no calendar of ours (#297)
+  // One slide-up sheet, two uses (#827, D351, D352): on a phone, by touch
   {
     const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     await touch.route(/images\.unsplash\.com/, r => r.abort())
+    // A stand-in for the browser's speech-to-text, which a script can't speak to: it hears what the check says next
     await touch.addInitScript(() => {
-      window.__pickers = []
-      HTMLInputElement.prototype.showPicker = function () { window.__pickers.push(this.id || this.getAttribute('aria-label') || this.type) }
+      window.SpeechRecognition = class { start() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: window.__say ?? '' }]] }); this.onend?.() }, 50) } stop() {} }
     })
     const ph = await touch.newPage()
-    await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    ph.on('pageerror', e => errors.push(e.message))
+    const phoneScripts = []
+    ph.on('response', (r) => { if (/\.js(\?|$)/.test(r.url()) && r.url().startsWith(base)) phoneScripts.push(r.url()) })
+    const holding = async (urls, what) => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes(what) ? u : null))).filter(Boolean)
+    const sheet = ph.locator('dialog.slide-sheet')
+    const settled = () => ph.waitForTimeout(500)
+
+    // Tell me
+    await ph.goto(`${base}/`, { waitUntil: 'networkidle' })
+    const loaded = phoneScripts.length
+    expect((await holding(phoneScripts, 'slide-sheet')).length === 0, `Tell me: none of the ${loaded} scripts the home page loads holds the sheet's code`)
+    await ph.locator('#tell-me').scrollIntoViewIfNeeded()
+    const wasAt = await ph.evaluate(() => scrollY)
+    await ph.locator('#tell-me').fill('A quiet weekend for two in March')
+    await ph.keyboard.press('Enter')
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    expect(await sheet.count() === 1 && await ph.locator('#tell-again').inputValue() === 'A quiet weekend for two in March', 'Tell me: Enter opens the sheet over the page, with the words in it')
+    expect(await sheet.evaluate(e => e.matches(':modal') && e.getAttribute('aria-modal') === 'true' && document.getElementById(e.getAttribute('aria-labelledby'))?.textContent.trim().length > 0), 'Tell me: a modal sheet, named by the reply')
+    await axeOn(ph, 'Tell me, sheet open')
+    const tiles = await sheet.locator('[data-tile]').evaluateAll(els => els.map(e => ({ tile: e.dataset.tile, href: e.getAttribute('href'), left: Math.round(e.getBoundingClientRect().left), right: Math.round(e.getBoundingClientRect().right) })))
+    expect(tiles.length >= 3 && tiles.every(t => t.left >= 0 && t.right <= 390), `Tell me: every answer is on the screen, none off to the side (${tiles.map(t => t.tile).join(', ')})`)
     {
-      // Three chips on one row on a phone: two presets and Pick a date; Midweek waits for wider screens (#824)
-      const chips = ph.getByRole('group', { name: 'When' }).locator('.chip:visible')
-      const boxes = await chips.evaluateAll(els => els.map(e => ({ text: e.textContent.trim(), top: Math.round(e.getBoundingClientRect().top), right: Math.round(e.getBoundingClientRect().right) })))
-      expect(boxes.length === 3 && boxes.map(b => b.text).join('|') === 'This weekend|Next weekend|Pick a date' && new Set(boxes.map(b => b.top)).size === 1 && Math.max(...boxes.map(b => b.right)) <= 390, `Stays door, phone: three When chips on one row (${JSON.stringify(boxes)})`)
+      const open = await (await fetch(`${base}/api/themes`)).json()
+      const wrong = tiles.filter(t => open.some(o => o.slug === t.tile)).filter(t => open.find(o => o.slug === t.tile).status === 'bookable' ? !t.href.startsWith(`/plan/${t.tile}?chat=1&said=A%20quiet`) : t.href !== `/${t.tile}`)
+      expect(wrong.length === 0 && tiles.find(t => t.tile === 'own')?.href.startsWith('/plan?mood='), `Tell me: a tile goes to the planner with the words, one coming soon to its page${wrong.length ? ` (${JSON.stringify(wrong)})` : ''}`)
     }
-    await ph.locator('#stay-date').tap()
-    await ph.waitForTimeout(500)
-    expect((await ph.evaluate(() => window.__pickers.slice())).includes('stay-date'), 'Stays door, phone: "Pick a date" opens the phone\'s own picker')
-    expect(await ph.locator('[role="dialog"][aria-label^="Choose the date"]').count() === 0, 'Stays door, phone: no calendar of ours')
+    // Focus stays in the sheet, whichever way Tab goes
+    let outside = 0
+    for (let i = 0; i < 24; i++) {
+      await ph.keyboard.press(i < 12 ? 'Tab' : 'Shift+Tab')
+      if (await ph.evaluate(() => document.activeElement !== document.body && !document.activeElement.closest('dialog.slide-sheet'))) outside++
+    }
+    expect(outside === 0, `Tell me: Tab never reaches the page behind (${outside} times)`)
+    await ph.locator('#tell-again').fill('Something different for my mum\'s retirement')
+    await ph.keyboard.press('Enter')
+    await settled()
+    expect((await sheet.locator('[data-tile]').evaluateAll(els => els.map(e => e.dataset.tile))).slice(0, 2).join() === 'celebrating,escaping', 'Tell me: other words, another answer: nothing fits, so a celebration or a getaway')
+    await axeOn(ph, 'Tell me, nothing fits')
+    await ph.keyboard.press('Escape')
+    await settled()
+    expect(await sheet.count() === 0 && await ph.evaluate(() => document.activeElement?.id) === 'tell-me' && await ph.evaluate(() => scrollY) === wasAt && new URL(ph.url()).pathname === '/', 'Tell me: Escape closes it, back in the box, the page where it was')
+    // The mic: what was heard opens the sheet too
+    await ph.locator('#tell-me').fill('')
+    await ph.evaluate(() => { window.__say = 'a birthday for my wife' })
+    await ph.getByRole('button', { name: 'Say it instead of typing' }).first().tap()
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    expect(await sheet.count() === 1 && await ph.locator('#tell-again').inputValue() === 'a birthday for my wife', 'Tell me: said into the mic, the sheet opens with what was heard')
+    // The handle: a short pull springs back, a long one closes
+    const pull = async (by) => {
+      const g = await sheet.locator('.sheet-grab').boundingBox()
+      await ph.mouse.move(g.x + 20, g.y + 3)
+      await ph.mouse.down()
+      for (let i = 1; i <= 8; i++) { await ph.mouse.move(g.x + 20, g.y + 3 + by * i / 8); await ph.waitForTimeout(40) }
+      await ph.mouse.up()
+      await settled()
+    }
+    await pull(40)
+    expect(await sheet.count() === 1 && Math.abs((await sheet.boundingBox()).y + (await sheet.boundingBox()).height - 844) < 2, 'Tell me: a short pull on the handle springs back')
+    await pull(260)
+    expect(await sheet.count() === 0, 'Tell me: pulling the handle down closes it')
+    await ph.locator('#tell-me').fill('A quiet weekend for two in March')
+    await ph.keyboard.press('Enter')
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    await sheet.locator('[data-tile="romantic-weekend"]').tap()
+    await ph.waitForURL(/\/plan\/romantic-weekend/, { timeout: 8000 }).catch(() => {})
+    await ph.getByText('Which day?').first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await ph.getByText('A quiet weekend for two in March').count() > 0 && await ph.getByText('Which day?').count() > 0, 'Tell me: the first tile hands over to the planner, which has the words and asks which day')
+    {
+      // The ticket stands alone: the day so far sits clear of it, in an outline and not the ticket's own colour
+      const look = await ph.evaluate(() => {
+        const [t, d] = [document.querySelector('.pass'), document.querySelector('.pass-tail')]
+        return t && d && { gap: Math.round(d.getBoundingClientRect().top - t.getBoundingClientRect().bottom), fill: getComputedStyle(d).backgroundColor, line: getComputedStyle(d).borderTopStyle, rows: [...d.children].map(e => getComputedStyle(e).backgroundColor) }
+      })
+      const clear = c => c === 'rgba(0, 0, 0, 0)'
+      expect(look && look.gap >= 6 && clear(look.fill) && look.line === 'solid' && look.rows.every(clear), `Planner: the ticket stands clear of the day under it (${JSON.stringify(look)})`)
+    }
+    // The same sheet on an occasion's page, without that occasion among the answers
+    await ph.goto(`${base}/romantic-weekend`, { waitUntil: 'networkidle' })
+    await ph.getByRole('button', { name: 'Tell me in your own words' }).tap()
+    await ph.locator('#tell-me-here').fill('A quiet weekend for two in March')
+    await ph.keyboard.press('Enter')
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    expect(await sheet.count() === 1 && await sheet.locator('[data-tile="romantic-weekend"]').count() === 0 && await sheet.locator('[data-tile]').count() > 1, 'Occasion page: the same sheet, leaving that occasion out')
+    await axeOn(ph, 'Occasion page, sheet open')
+
+    // When and who, on the Stays door. One night is made taken on its way to the page: which nights are is the server's, proven in room-inventory-check
+    const gone = days(16)
+    await touch.route(/\/api\/stays\/nights\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      await r.fulfill({ response: res, json: { ...body, nights: body.nights.map(n => n.date === gone ? { date: n.date, free: false, pricePesewas: null, why: 'taken', minNights: 1 } : n) } })
+    })
+    phoneScripts.length = 0
+    await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    expect((await holding(phoneScripts, 'data-pick-dates')).length === 0, `Stays door: none of the ${phoneScripts.length} scripts the page loads holds the sheet's code`)
+    const line = ph.locator('[data-when-who]')
+    expect(await line.count() === 1 && await ph.locator('input[type="date"]').count() === 0, 'Stays door: one line says when and who, and no date field or stepper is on the page')
+    await line.tap()
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    const summary = async () => (await sheet.locator('[data-summary]').innerText()).replace(/\s+/g, ' ').trim()
+    const priced = () => ph.waitForFunction(() => !/checking/i.test(document.querySelector('[data-summary]')?.textContent ?? 'checking') && !/Checking/.test(document.querySelector('.answers')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    await priced()
+    const quick = await sheet.locator('.answer').evaluateAll(els => els.map(e => ({ range: e.dataset.range, words: e.innerText.replace(/\s+/g, ' ').trim(), on: e.getAttribute('aria-pressed') === 'true' })))
+    expect(quick.length >= 4 && quick.filter(q => q.on).length === 1, `Stays door: quick answers, one chosen (${quick.map(q => q.words).join(' | ')})`)
+    {
+      // Each price is what the door lists as its lowest for those nights
+      const wrong = []
+      for (const q of quick) {
+        const [date, nights] = q.range.split(':')
+        const { stays } = await (await fetch(`${base}/api/stays?date=${date}&nights=${nights}&guests=2`)).json()
+        const low = Math.min(...stays.filter(s => ['open', 'on_request'].includes(s.availability) && s.amountPesewas != null).map(s => s.amountPesewas))
+        const says = Number.isFinite(low) ? `from GH₵${(low / 100).toLocaleString('en-GB')}` : null
+        if (says && !q.words.includes(says)) wrong.push(`${q.range}: "${q.words}", the list says ${says}`)
+      }
+      expect(wrong.length === 0, `Stays door: each quick answer's price is the lowest in the list for those nights${wrong.length ? ` (${wrong.join('; ')})` : ''}`)
+    }
+    await axeOn(ph, 'Stays door, sheet open')
+    await sheet.locator('[data-pick-dates]').tap()
+    await ph.waitForFunction(() => document.querySelectorAll('.day .price:not(:empty)').length > 20, null, { timeout: 8000 }).catch(() => {})
+    const day = d => sheet.locator(`[data-day="${d}"]`)
+    const today = days(0)
+    expect(await day(today).getAttribute('aria-disabled') === null && /GH₵/.test(await day(today).innerText()), 'Stays door: today can be picked, with its price (#858, D350)')
+    await axeOn(ph, 'Stays door, calendar open')
+    await day(days(9)).tap()
+    expect(/leaving…/.test(await summary()) && await sheet.locator('.use').getAttribute('aria-disabled') === 'true', `Stays door: the first tap is the day you arrive ("${await summary()}")`)
+    await day(days(12)).tap()
+    await priced()
+    expect(/3 nights · 2 guests · from GH₵/.test(await summary()), `Stays door: the second is the day you leave, and the nights follow ("${await summary()}")`)
+    const kept = await summary()
+    await day(gone).tap()
+    expect(/is taken\. The nearest free nights are/.test(await sheet.locator('.note').innerText()) && await summary() === kept, `Stays door: a taken night says so and changes nothing ("${await sheet.locator('.note').innerText()}")`)
+    await sheet.locator('#ww-say').fill('two nights from Friday for four of us, two children and a cot')
+    await ph.keyboard.press('Enter')
+    await priced()
+    expect(/2 nights · 2 adults, 2 children and a cot/.test(await summary()) && /^Fri /.test(await summary()), `Stays door: said in words, the sheet is filled ("${await summary()}")`)
+    await sheet.locator('.use').tap()
+    await settled()
+    expect(await sheet.count() === 0 && /2 adults, 2 children and a cot/.test(await line.innerText()) && /guests=4/.test(ph.url()) && /children=2/.test(ph.url()), `Stays door: Show stays puts it on the page and in the address (${new URL(ph.url()).search})`)
+    const chosen = await line.innerText()
+    await line.tap()
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await settled()
+    // One that isn't chosen, whatever the day of the week
+    const before = await summary()
+    await sheet.locator('.answer[aria-pressed="false"]').last().tap()
+    expect(await summary() !== before, 'Stays door: another answer changes what the sheet says')
+    await sheet.getByRole('button', { name: 'Close' }).tap()
+    await settled()
+    expect(await sheet.count() === 0 && await line.innerText() === chosen, 'Stays door: Close changes nothing')
+    await ph.reload({ waitUntil: 'networkidle' })
+    expect(await line.innerText() === chosen, 'Stays door: a reload keeps it')
+    // A day far off, said before the calendar was opened, is there when it opens
+    await line.tap()
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    const far = days(200)
+    await sheet.locator('#ww-say').fill(`two nights from ${new Date(`${far}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`)
+    await ph.keyboard.press('Enter')
+    await sheet.locator('[data-pick-dates]').tap()
+    await settled()
+    expect(await day(far).count() === 1 && await day(far).evaluate(e => { const c = e.closest('.cal-box').getBoundingClientRect(); const r = e.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom }), 'Stays door: the calendar opens on the day said, however far off')
+    // More people than the sheet takes, said in words: it says so and changes nothing
+    const was = await summary()
+    await sheet.locator('#ww-say').fill('10 adults and 3 kids')
+    await ph.keyboard.press('Enter')
+    expect(/up to 10 of you/.test(await sheet.locator('.note').innerText()) && await summary() === was, 'Stays door: too many said in words is refused, not cut down')
+
+    // Tell me on a day already started: that day opens, with the words' number on it, and says so (#827, D351)
+    await ph.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await ph.evaluate(d => new Promise((done, fail) => {
+      const r = indexedDB.open('senchi-planner', 1)
+      r.onupgradeneeded = () => r.result.createObjectStore('plans')
+      r.onerror = fail
+      r.onsuccess = () => {
+        const t = r.result.transaction('plans', 'readwrite')
+        t.objectStore('plans').put({ theme: 'lake-day-out', date: d, guests: 3, stops: [{ product: 'afrikiko-riverside-lunch', label: 'Riverside lunch' }], savedAt: new Date().toISOString() }, 'lake-day-out')
+        t.oncomplete = done
+      }
+    }), days(40))
+    await ph.locator('#tell-me').fill('a boat day for eight')
+    await ph.keyboard.press('Enter')
+    await sheet.locator('[data-tile="lake-day-out"]').tap()
+    await ph.getByText('You told me "a boat day for eight".').first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await ph.getByText('and 8 of you').count() > 0, 'Tell me: a day already started is kept, takes the words\' number, and says so')
+
+    // An Enter before the page woke up is answered once it has; words still being typed are left alone
+    for (const [sent, words] of [[true, 'a birthday for my wife'], [false, 'a birth']]) {
+      // A visitor of its own, with no app worker to hand over scripts the gate holds back
+      const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+      const early = await fresh.newPage()
+      let go
+      const gate = new Promise((r) => { go = r })
+      await early.route(/_nuxt\/.*\.js/, async (r) => {
+        await gate
+        await r.continue()
+      })
+      await early.goto(`${base}/`, { waitUntil: 'commit' })
+      await early.locator('#tell-me').click()
+      await early.keyboard.type(words)
+      const asleep = await early.evaluate(() => !document.querySelector('#__nuxt')?.__vue_app__)
+      if (sent) await early.keyboard.press('Enter')
+      go()
+      if (sent) await early.locator('#tell-reply').waitFor({ timeout: 8000 }).catch(() => {})
+      else await early.waitForTimeout(2500)
+      expect(await early.locator('#tell-reply').count() === (sent ? 1 : 0) && await asleep && await early.locator('#tell-me').inputValue() === words, sent ? 'Tell me: an Enter before the page woke up isn\'t lost' : 'Tell me: words still being typed then stay, and nothing opens')
+      await fresh.close()
+    }
     await touch.close()
+  }
+
+  // The sheet on a laptop, by keyboard: the arrows move through the days, and a tap on the page behind closes it
+  {
+    await page.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    const sheet = page.locator('dialog.slide-sheet')
+    await page.locator('[data-when-who]').focus()
+    await page.keyboard.press('Enter')
+    await sheet.waitFor({ timeout: 8000 }).catch(() => {})
+    await page.locator('[data-pick-dates]').click()
+    await page.waitForFunction(() => document.querySelectorAll('.day .price:not(:empty)').length > 20, null, { timeout: 8000 }).catch(() => {})
+    const at = () => page.evaluate(() => document.activeElement?.dataset.day)
+    await sheet.locator('.day[tabindex="0"]').focus()
+    const from = await at()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowRight')
+    const to = await at()
+    expect(await sheet.locator('.day[tabindex="0"]').count() === 1 && (Date.parse(to) - Date.parse(from)) / 86_400_000 === 8, `Stays door, laptop: the arrows move a week and a day (${from} to ${to})`)
+    await page.mouse.click(5, 5)
+    await page.waitForTimeout(500)
+    expect(await sheet.count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-when-who')), 'Stays door, laptop: a tap on the page behind closes it, and focus goes back to the line')
   }
 
   // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
@@ -180,8 +340,24 @@ try {
   }
 
   // Planner, laptop: the When field opens the designed calendar from anywhere on it (#171, #297)
+  const scripts = []
+  page.on('response', (r) => { if (/\.js(\?|$)/.test(r.url()) && r.url().startsWith(base)) scripts.push(r.url()) })
   await page.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
   await page.evaluate(() => { window.__pickers = [] })
+  // The calendar's code (reka-ui's Calendar and the date library) is in no script the page loaded by itself (D52, D53)
+  const withCalendar = async urls => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes('data-reka-calendar-cell-trigger') ? u : null))).filter(Boolean)
+  const pageScripts = scripts.length
+  expect((await withCalendar(scripts)).length === 0, `Planner: none of the ${pageScripts} scripts the page loads holds the calendar's code`)
+  await page.locator('[aria-label="Choose the date"]').click()
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  expect((await withCalendar(scripts.slice(pageScripts))).length === 1, 'Planner, laptop: the calendar\'s code arrives with the tap, in one script')
+  await axeOn(page, 'Planner, laptop, calendar open')
+  await page.keyboard.press('Escape')
+  expect(await dialog().count() === 0 && await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Choose the date', 'Planner, laptop: Escape closes it and returns to the field')
+  await page.locator('[aria-label="Choose the date"]').click()
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  await page.mouse.click(5, 5)
+  expect(await dialog().count() === 0, 'Planner, laptop: a tap anywhere else closes it')
   await page.locator('[aria-label="Choose the date"]').click()
   await dialog().waitFor({ timeout: 8000 }).catch(() => {})
   expect(await dialog().count() === 1 && (await pickers()).length === 0, 'Planner, laptop: tapping When opens the designed calendar, not the browser\'s')
@@ -211,16 +387,21 @@ try {
     await chatCtx.close()
   }
 
-  // A stay's page: the booking box's date opens the calendar (#257), when a stay is published
+  // A stay's page: the booking box's line opens the same sheet, on the calendar with that stay's own prices (#827)
   const list = await (await fetch(`${base}/api/experiences`)).json().catch(() => [])
   const stay = Array.isArray(list) ? list.find(p => p.kind === 'stay_night') : null
   if (stay) {
-    await page.goto(`${base}/stays/${stay.slug}`, { waitUntil: 'networkidle' })
-    await page.evaluate(() => { window.__pickers = [] })
-    await page.locator('input[type="date"]').first().click()
-    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
-    expect(await dialog().count() === 1 && (await pickers()).length === 0, `Stay page (${stay.slug}), laptop: tapping the date opens the designed calendar`)
+    const night = days(40)
+    await page.goto(`${base}/stays/${stay.slug}?date=${night}&nights=2&guests=2`, { waitUntil: 'networkidle' })
+    await page.locator('[data-when-who]').click()
+    await page.waitForFunction(() => document.querySelectorAll('.day .price:not(:empty)').length > 20, null, { timeout: 8000 }).catch(() => {})
+    const own = await (await fetch(`${base}/api/stays/nights?guests=2&stay=${stay.slug}&from=${night}&to=${night}`)).json()
+    const cell = (await page.locator(`[data-day="${night}"] .price`).textContent()).trim()
+    const n = own.nights[0]
+    expect(cell === (n.free ? n.pricePesewas == null ? 'ask' : Math.round(n.pricePesewas / 100).toLocaleString('en-GB') : n.why), `Stay page (${stay.slug}): the calendar opens on the nights in the address, at that stay's own price (${cell})`)
+    await axeOn(page, `Stay page (${stay.slug}), sheet open`)
     await page.keyboard.press('Escape')
+    await page.waitForTimeout(500)
   }
   else {
     console.log('skip no published stay, so no stay page to check')
@@ -292,6 +473,15 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
+  // The logo (#870, D355): with its exclamation, except on a quiet occasion, and never read out
+  const logo = async (path) => {
+    await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
+    const link = page.locator('header [data-site-brand]')
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+  }
+  const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
+  expect(home.loud === 2 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
+  expect(home.says !== '' && !home.says.includes('!') && home.says === funeral.says, `the logo's link is read as the name, without the exclamation ("${home.says}")`)
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {
