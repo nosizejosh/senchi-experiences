@@ -175,7 +175,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 
 ## The planner
 
-**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in five cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in six cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
@@ -203,6 +203,8 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
 | Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |
 | Treasure trails | Treasures on one trail | 12 | 3 to 30 |
+| The app on the home screen | Show the card that offers it (#980) | Once booked, and on a plan they come back to | or once booked only, or never |
+| | After Not now, offer it again after | 0 days (not again) | 0 to 365 days |
 | Go hunts | Between a team's finds | 10 minutes | 2 to 30 minutes |
 | Go hunts | People in a team, at most | 4 | 2 to 10 |
 | Go hunts | People one marshal looks after | 6 | 2 to 15 |

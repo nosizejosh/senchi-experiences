@@ -22,6 +22,12 @@ describe('fixed waits in scripts/ (#850)', () => {
     expect(fixedWaits('await waitFor(read, ok, { everyMs: 500 })\nawait runJob(db, boss, \'x\')\nsetTimeout(stop, 9)')).toBe(0)
   })
 
+  it('no script waits with an async test in the page: Playwright takes its promise for a yes and goes straight on (#980)', () => {
+    const early = (code: string) => /\.waitForFunction\(\s*async\b/.test(code)
+    expect([early('page.waitForFunction(async u => u)'), early('page.waitForFunction(u => u)')]).toEqual([true, false])
+    expect(readdirSync(dir).filter(f => f.endsWith('.mjs') && early(readFileSync(join(dir, f), 'utf8')))).toEqual([])
+  })
+
   it('no script has more than it had', () => {
     const risen = readdirSync(dir).filter(f => f.endsWith('.mjs')).map(f => ({ f, n: fixedWaits(readFileSync(join(dir, f), 'utf8')), max: most[f] ?? 0 })).filter(x => x.n > x.max)
       .map(x => `scripts/${x.f}: ${x.n} fixed waits, at most ${x.max}. Use waitFor() or runJob() from lib/money-test.mjs; if nothing can be observed, say why beside it and raise its number in scripts/lib/fixed-waits.json`)

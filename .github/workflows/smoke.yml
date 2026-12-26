@@ -113,7 +113,7 @@ jobs:
         # payments: weather changes paid and refunded, the daily check, receipts, payouts, gift cards, split payment (out of money when it ran past 25 minutes, #796, D344); and the browser checks that need nothing from the guest group (#977)
         # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
         # guest: public API and agents, axe, and most real-browser checks (the rest are in money and payments)
-        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
+        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it, and the app on the phone (#980)
         group: [admin, money, payments, company, guest, lighthouse]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
@@ -1495,6 +1495,15 @@ jobs:
           echo "== a paid booking's own page, kept for axe and Lighthouse"
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
+
+      # Here and not with the other browser checks: the guest group is at its time limit (#977)
+      - name: The app offered in the page, and what it opens on (#980, D389)
+        if: matrix.group == 'lighthouse'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the card on $(cat .booking-page | cut -d'?' -f1) and on a plan, on Android and iPhone"
+          node scripts/keep-on-phone-check.mjs http://localhost:3000
 
       - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
         if: matrix.group == 'payments'
