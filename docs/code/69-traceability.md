@@ -1,6 +1,6 @@
 # 69 Traceability: the one event log
 
-Decision D402 (#989, #990). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners will read their own (#991), 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
+Decisions D402 and D403 (#989, #990, #991). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners read their own in Settings → Activity, 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
 
 ## Write an event
 
@@ -16,7 +16,7 @@ await trace({
 
 - **After the transaction**, as here, when the work matters more than its record: a failure is one line in the server log (`[trace] … not kept: <code>`), and nothing is thrown.
 - **Inside it**, `trace(input, tx)`, when the record must be kept or lost with the change: a failure is thrown.
-- **`userId`** when someone was signed in. Without it, who did it comes from the way in: a job, a webhook, an AI agent (`/api/v1`, `/mcp`), else the guest.
+- **`userId`** when someone was signed in. Without it, a host's, partner's or sys-admin's route asks the session, once a request; elsewhere who did it comes from the way in: a job, a webhook, an AI agent (`/api/v1`, `/mcp`), else the guest.
 - **`level: 'platform'`** keeps an event from the host. You can't ask for the opposite: an event reaches a tenant only when `trace()` finds whose it is.
 - **`change`** for a setting or a field: `[{ field, before, after }]`. A field about a person, and any value that isn't a number, yes or no, a day or one of our own words, says only that it changed.
 
@@ -57,13 +57,22 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 
 `bookingTimeline()` (`layers/activity/server/utils/bookingTimeline.ts`) reads the booking's events, the audit rows with no event (from before the log began, by the booking's code or id or its payments' references) and staff's notes. A message's own row in the ledger goes when the line about it is there (`withoutTwice()`). `BookingTimeline.vue` draws it; its words are in `activityWords.ts`. An action with no words of its own shows its last part, so give a new one words there.
 
+## Settings → Activity
+
+`GET /api/org/activity` (`layers/activity/server/api/org/activity.get.ts`) and its reader, `activityFeed.ts`; the page is `layers/activity/app/pages/admin/[tenant_slug]/settings/activity.vue`, and what both say is in `activityPage.ts`.
+
+- **What may be read** is `mayRead()`, and the policies of migration 0127 say the same. Change one, change the other: `rls-cross-tenant.mjs` tries the policies, `activity-check.mjs` and `api-cross-tenant.mjs` the route.
+- **Whose people are named** is `byItsOwn()`: the person acted for this organisation, or it is the organisation's own event. It decides the name shown and what the Who filter finds.
+- **Names come from their own tables** when it is read, each asked for with this organisation's id, so a wrong id finds nothing.
+- **Pages** go by the last row itself (`after=<id>`), not its time, which JavaScript cuts to the millisecond.
+- **A new kind of event** needs words in `activityWords.ts` (and in `TO_PARTNER` when a partner reads it), and a new kind of subject a name in `namesFor()`.
+
 ## Checks
 
-`tests/unit/activity/activity.test.ts`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (no tenant reads the table yet).
+`tests/unit/activity/activity.test.ts`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (each organisation reads its own rows and columns, and writes none); `scripts/api-cross-tenant.mjs` (another organisation's activity, as a page and a file).
 
 ## Still to come (#989)
 
-- **#991:** Settings → Activity for hosts and partners, the policies.
 - **Slice 3:** append-only by the database, the daily digest, how long each kind is kept, who looked.
 - **Slice 4:** System → Activity, the API, alerts.
 - **Slice 5:** the callers of `logAuditEvent()` and the direct inserts into `audit_log` move over.
