@@ -365,6 +365,21 @@ try {
     await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
     const reply = (await p.locator('.dock').innerText()).split('\n').find(l => /adults only/.test(l)) ?? ''
     expect(/^F2.* is for adults only, so I picked (?!F2|F3)/.test(reply), `Planner: F2 with a child coming gives way, and it says why ("${reply}")`)
+    // Planned together, what they asked the host for goes with the plan (#868, D377): sent as the plan is shared (answered here; group-check proves the server)
+    let shared = null
+    await p.route(/\/api\/groups$/, async (r) => {
+      shared = r.request().postDataJSON()
+      await r.fulfill({ status: 500, json: { statusCode: 500, statusMessage: 'Not in this check' } })
+    })
+    await p.goto(`${base}/plan/stay-at-senchi?${at}&children=1&cot=1`, { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Plan it together' }).click()
+    await p.locator('dialog.g-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.getByLabel('First name').fill('Ama')
+    await p.getByLabel('Phone number').fill('+44 7700 900300')
+    await p.locator('dialog.g-sheet button[type=submit]').click()
+    await p.waitForFunction(() => document.querySelector('dialog.g-sheet [role=alert]'), null, { timeout: 8000 }).catch(() => {})
+    const asked = (shared?.wishes ?? []).map(w => w.text).join(', ')
+    expect(/Travelling with 1 child/.test(asked) && /A cot, please/.test(asked), `Planner: a cot and the child asked for go with a plan that is shared ("${asked}")`)
     await kids.close()
   }
 

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -769,6 +769,9 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   return { groups: old.length, members, codes: codes.length }
 }
 
+/** A plan's wishes without the ones these members wrote (#868, D377): on leaving, and on being forgotten. Null when none are left */
+export const wishesWithout = (members: string[]) => sql`(select jsonb_agg(w) from jsonb_array_elements(${groupPlan.wishes}) w where not (coalesce(w->>'by', '') in (${sql.join(members.map(id => sql`${id}`), sql`, `)})))`
+
 /**
  * A member leaving: gone from the group, name and phone forgotten, their
  * votes on undecided questions taken back, their comments kept as "Guest",
@@ -798,6 +801,8 @@ export async function leaveGroup(groupId: string, memberId: string) {
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
+    // And what they asked the host for (#868): they aren't coming; a booking already made keeps its note
+    await tx.update(groupPlan).set({ wishes: wishesWithout([memberId]) }).where(and(eq(groupPlan.id, groupId), isNotNull(groupPlan.wishes)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
       if (!left) {

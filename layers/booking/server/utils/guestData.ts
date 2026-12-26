@@ -11,7 +11,7 @@ import { periodsOfVersion, type RetentionRules } from '../../shared/utils/retent
 import { retentionEras } from './retentionPeriods'
 import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
-import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
+import { groupPhone, phoneKey, wishesWithout } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
@@ -365,7 +365,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
       // What they asked the host for on the plan (#868, D377); the rest of the group's stay
-      await tx.update(groupPlan).set({ wishes: sql`(select jsonb_agg(w) from jsonb_array_elements(${groupPlan.wishes}) w where not (w->>'by' in (${sql.join(members.map(id => sql`${id}`), sql`, `)})))` })
+      await tx.update(groupPlan).set({ wishes: wishesWithout(members) })
         .where(and(isNotNull(groupPlan.wishes), inArray(groupPlan.id, tx.select({ id: groupMember.groupId }).from(groupMember).where(inArray(groupMember.id, members)))))
     }
     // Surprises for them, after the trip (#604, D266): as turning the surprise off, the name, the organisers' words, the link and the number's hash go
