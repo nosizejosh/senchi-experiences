@@ -9,6 +9,7 @@
  */
 import type { LayoutItem, StopKind } from './dayLayout'
 import { toClock, toMinutes } from './dayLayout'
+import { type BrandNames, calendarProgram } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * A link that opens the planner with these stops, date, group and nights
@@ -25,6 +26,24 @@ export function planShareUrl(origin: string, theme: string, stops: Array<{ produ
   q.set('guests', String(when.guests))
   if (stay && when.nights) q.set('nights', String(when.nights))
   return `${origin.replace(/\/$/, '')}/plan/${theme}?${q.toString()}`
+}
+
+const SLUG = /^[a-z0-9-]{2,80}$/
+const whole = (v: unknown, digits: number) => typeof v === 'string' && new RegExp(`^\\d{1,${digits}}$`).test(v) ? Number(v) : null
+
+/**
+ * The same address read back (#808): the stay, each other stop once with its day
+ * (at most ten), and the date, group and nights as asked, for the planner to
+ * check against its own limits. Null when it names no stop at all.
+ */
+export function readPlanLink(q: Record<string, unknown>): { stay: string | null, stops: Array<{ product: string, day: number }>, date: string | null, guests: number | null, nights: number | null } | null {
+  const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
+  if (!stay && typeof q.with !== 'string') return null
+  const stops = (typeof q.with === 'string' ? q.with.split(',') : []).map((x) => {
+    const [product, d] = x.split('@')
+    return { product: product ?? '', day: whole(d, 2) ?? 0 }
+  }).filter(x => SLUG.test(x.product) && x.product !== stay).slice(0, 10)
+  return { stay, stops: [...new Map(stops.map(x => [x.product, x])).values()], date: typeof q.date === 'string' ? q.date : null, guests: whole(q.guests, 3), nights: whole(q.nights, 2) }
 }
 
 export interface CalendarEvent {
@@ -106,9 +125,9 @@ function fold(line: string): string {
  * written in UTC. `uid` makes each event's id stable, so adding the same plan
  * again updates it rather than doubling it in most calendar apps.
  */
-export function buildIcs(events: CalendarEvent[], opts: { name: string, uid: string, url?: string, note?: string, now?: Date }): string {
+export function buildIcs(events: CalendarEvent[], opts: { name: string, uid: string, brand: Pick<BrandNames, 'name'>, url?: string, note?: string, now?: Date }): string {
   const now = (opts.now ?? new Date()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Senchi Experiences//Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`]
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${calendarProgram(opts.brand, 'Planner')}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`]
   events.forEach((e, i) => {
     const description = [opts.note, opts.url].filter(Boolean).join('\n')
     lines.push(

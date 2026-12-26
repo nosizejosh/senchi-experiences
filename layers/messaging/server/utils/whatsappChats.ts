@@ -13,6 +13,7 @@ import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { MESSAGE_RULES } from '../../shared/utils/messageRules'
 import { CHAT_LINES, canReply, stopWord, wantsPerson } from '../../shared/utils/webhookNotice'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Guests' chats with the business number (#61, D238, D302): the concierge
@@ -113,10 +114,10 @@ async function tellHost(chatId: string) {
   const s = receiptSettings()
   if (!to.length || s.missing.length) return
   const res = await resendInstance.emails.send({
-    from: `${s.appName} <${s.from}>`,
+    from: `${s.brand.name} <${s.from}>`,
     to,
     subject: 'A guest is waiting for you on WhatsApp',
-    text: [`A guest's WhatsApp chat is waiting for a person. ${WHY_WORDS[c.reason ?? 'asked']}`, '', `Read it and answer: ${s.base}/admin/${org?.slug}/inbox?chat=${c.id}`, '', 'You can answer for 24 hours after they last wrote.', s.appName].join('\n')
+    text: [`A guest's WhatsApp chat is waiting for a person. ${WHY_WORDS[c.reason ?? 'asked']}`, '', `Read it and answer: ${s.base}/admin/${org?.slug}/inbox?chat=${c.id}`, '', 'You can answer for 24 hours after they last wrote.', brandSignOff(s.brand)].join('\n')
   }, { idempotencyKey: `whatsapp-chat-${c.id}-${c.toldAt!.getTime()}` })
   if (res.error) console.error(`[whatsapp] chat ${chatId}: email not sent: ${(res.error as { name?: string }).name ?? 'refused'}`)
 }

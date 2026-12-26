@@ -9,6 +9,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const origin = 'https://example.test/'
 const PRIVATE = ['contactName', 'agentName', 'createdVia', 'hostSlug', 'payments', 'reference', 'netRatePesewas', 'markupPercent', 'markup', 'draft', 'id', 'organizationId', 'supplierOrganizationId', 'contactPhone', 'contactEmail', 'email', 'phone', 'estimateNote', 'showPlaces', 'needsLicence', 'licenceOnFile', 'policyPresetSlug', 'testedOn']
 
@@ -118,7 +120,7 @@ describe('v1 mappers', () => {
 })
 
 describe('OpenAPI description', () => {
-  const spec = openApiSpec(origin)
+  const spec = openApiSpec(origin, BRAND)
   it('is OpenAPI 3.1 with the API under /api/v1 on the site', () => {
     expect(spec.openapi).toBe('3.1.0')
     expect(spec.servers).toEqual([{ url: 'https://example.test/api/v1' }])

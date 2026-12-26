@@ -46,18 +46,18 @@ describe('theme bundle gaps (#485, D265)', () => {
 
   it('names the occasion by its name when given', () => {
     const m = bundleAlertMessage([open('1', 'lake-day-out', 'boat')], [], 'https://app.example', undefined, { 'lake-day-out': 'Lake day-out' })
-    expect(m.subject).toBe('Senchi: Lake day-out is bookable but boat label is not on sale')
+    expect(m.subject).toBe('Lake day-out is bookable but boat label is not on sale')
     expect(m.text).toContain('- Lake day-out: boat label (boat)')
   })
 
   it('the email names occasions, products and why, links to System → Themes and carries nothing else', () => {
     const one = bundleAlertMessage([open('1', 'honeymoon', 'boat')], [], 'https://app.example')
-    expect(one.subject).toBe('Senchi: honeymoon is bookable but boat label is not on sale')
+    expect(one.subject).toBe('honeymoon is bookable but boat label is not on sale')
     expect(one.text).toContain('- honeymoon: boat label (boat), not published in Catalogue yet')
     expect(one.text).toContain('https://app.example/admin/82brands/system/themes')
     expect(one.text).not.toContain('only reminder')
     const both = bundleAlertMessage([open('1', 'a', 'x')], [open('2', 'b', 'y')], 'https://app.example')
-    expect(both.subject).toBe('Senchi: 2 bundle items of bookable occasions are not on sale')
+    expect(both.subject).toBe('2 bundle items of bookable occasions are not on sale')
     expect(both.text).toContain(`Still not on sale ${THEME_BUNDLE_AGAIN_DAYS} days after the last email`)
     expect(both.text.indexOf('- a: x')).toBeLessThan(both.text.indexOf('- b: y'))
   })

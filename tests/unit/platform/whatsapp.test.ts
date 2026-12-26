@@ -8,7 +8,7 @@ import { contactHash, sendWhatsApp, templateValue, verifyWhatsAppSignature, what
 
 const env = {
   NUXT_WHATSAPP_ENABLED: 'true', NUXT_WHATSAPP_ACCESS_TOKEN: 'secret-token', NUXT_WHATSAPP_PHONE_NUMBER_ID: '100200300', NUXT_WHATSAPP_APP_SECRET: 'app-secret',
-  NUXT_WHATSAPP_VERIFY_TOKEN: 'verify-token-0123456', NUXT_MESSAGES_ALLOWLIST: '+233240000099'
+  NUXT_WHATSAPP_VERIFY_TOKEN: 'verify-token-0123456', NUXT_MESSAGES_ALLOWLIST: '+233240000099', NUXT_PUBLIC_BRAND_NAME: 'Harbour'
 }
 const T = { type: 'template' as const, name: 'payment_receipt', body: ['a'] }
 const answer = (status: number, json: unknown) => vi.fn(async () => new Response(JSON.stringify(json), { status }))
@@ -21,7 +21,7 @@ describe('WhatsApp is off unless it is all there (D299)', () => {
     expect(whatsappOn(env)).toBe(true)
     expect(whatsappOn({})).toBe(false)
     expect(whatsappOn({ ...env, NUXT_WHATSAPP_ENABLED: '1' })).toBe(false)
-    for (const k of ['NUXT_WHATSAPP_ACCESS_TOKEN', 'NUXT_WHATSAPP_PHONE_NUMBER_ID', 'NUXT_WHATSAPP_APP_SECRET', 'NUXT_WHATSAPP_VERIFY_TOKEN']) {
+    for (const k of ['NUXT_WHATSAPP_ACCESS_TOKEN', 'NUXT_WHATSAPP_PHONE_NUMBER_ID', 'NUXT_WHATSAPP_APP_SECRET', 'NUXT_WHATSAPP_VERIFY_TOKEN', 'NUXT_PUBLIC_BRAND_NAME']) {
       expect(whatsappOn({ ...env, [k]: '' }), k).toBe(false)
       expect(whatsappSettings({ ...env, [k]: '' }).missing[0]).toContain(k)
     }

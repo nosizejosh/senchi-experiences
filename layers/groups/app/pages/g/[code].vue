@@ -19,7 +19,7 @@ definePageMeta({ layout: 'guest', auth: false })
 
 const route = useRoute()
 const code = String(route.params.code ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 if (!GROUP_CODE.test(code)) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })
 const { data, error } = await useFetch<GroupView>(`/api/groups/${code}`, { key: `group-${code}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Plan not found', fatal: true })

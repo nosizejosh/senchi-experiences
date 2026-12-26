@@ -72,7 +72,7 @@ describe('covering and dropping out keep the total', () => {
     if ('changes' in eq) expect(effective(withChanges(payers, eq.changes), [])).toBe(100_000)
     const cu = dropShare(payers, [], [], 2, 'custom')
     expect(cu).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p2', status: 'dropped', sharePesewas: null }] })
-    expect(dropShare(payers, [{ id: 'pay', payerId: 'p2', amountPesewas: 1, status: 'success' }], [], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' })
+    expect(dropShare(payers, [{ id: 'pay', payerId: 'p2', amountPesewas: 1, status: 'success' }], [], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask us to refund them.' })
   })
   it('someone who has paid in full never takes on a share that drops out; with nobody else owing, the organiser does', () => {
     const paidP2: SplitPayment[] = [{ id: 'pay', payerId: 'p2', amountPesewas: 30_000, status: 'success' }]

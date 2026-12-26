@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * The sender, the seller and the links come from settings, never from code
  * (#41, D101): until the brand and domain are settled they live in
- * NUXT_APP_NOTIFY_EMAIL, NUXT_APP_NAME, NUXT_PUBLIC_SELLER_NAME and
+ * NUXT_APP_NOTIFY_EMAIL, NUXT_PUBLIC_BRAND_NAME, NUXT_PUBLIC_SELLER_NAME and
  * NUXT_APP_URL. This fails if server code (or code it shares) writes an
  * email address or one of our own hosts into a file.
  */

@@ -11,7 +11,7 @@ import { loadGeoRecords } from './geoRecords'
 import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * What the public API's reads answer (#118, D55), shared by the /api/v1
@@ -80,6 +80,7 @@ export async function v1Availability(raw: unknown) {
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (q.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (q.date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(ahead)}.` }) // #858, D350
   if (q.date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Availability opens up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   const db = getAdminDB()

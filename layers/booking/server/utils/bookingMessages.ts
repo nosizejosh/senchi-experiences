@@ -53,7 +53,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
   ])
   const input = {
     kind,
-    appName: s.appName,
+    brand: s.brand,
     sellerName: s.sellerName,
     link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,
@@ -109,7 +109,7 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     const msg = bookingMessage(input)
     // Resend drops a repeat of the same key: a retry after a timeout in the same two minutes can't send twice
     const bucket = Math.floor(Date.now() / (RESEND_GAP_MINUTES * 60_000))
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: b.contactEmail!, subject: msg.subject, text: msg.text }, { idempotencyKey: `booking-${kind}-${code}-${bucket}` })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: b.contactEmail!, subject: msg.subject, text: msg.text }, { idempotencyKey: `booking-${kind}-${code}-${bucket}` })
       .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
     if (res.error) {
       result = (res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : 'failed'

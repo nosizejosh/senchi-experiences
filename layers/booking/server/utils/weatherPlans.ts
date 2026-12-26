@@ -202,7 +202,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         better: w.better?.time ?? null,
         askable,
         link: bookingLink,
-        appName: s.appName || 'Senchi Experiences'
+        brand: s.brand
       })
       const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
       const { summary } = await notifyGuest({
@@ -213,9 +213,9 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         payer: { isOrganiser: true, email: null, phone: null },
         ledger: lineLedger(r.line_id),
         content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
+          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
           sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
-          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
+          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
         }
       }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
       told = `; ${summary}`
@@ -304,14 +304,14 @@ export async function notifyPartnerMoves(): Promise<string[]> {
       }
       continue
     }
-    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
+    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, brand: s.brand, surprise: !!r.surprise })
     const result: Record<string, string> = {}
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
       .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
     if (!emails.length) result.email = 'no_address'
     else if (s.missing.length) result.email = 'not_configured'
     else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
@@ -405,7 +405,7 @@ export async function partnerMoves(partnerId: string) {
 /** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses), audited as `partner.move_told` with no address */
 async function tellStaffOfMove(r: { id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_name: string, partner_slug: string, asked: string, host_id: string, host_slug: string, surprise: boolean }, s: ReturnType<typeof receiptSettings>): Promise<string> {
   const db = getAdminDB()
-  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
+  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: !!r.surprise })
   // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
   const staff = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
     .where(and(eq(member.organizationId, r.host_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
@@ -414,7 +414,7 @@ async function tellStaffOfMove(r: { id: string, label: string, on_date: string, 
   if (!emails.length) email = 'no_address'
   else if (s.missing.length) email = 'not_configured'
   else {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
       .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
     email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
   }
@@ -452,7 +452,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
       to: r.move_to,
       answer: r.move_answer,
       link: bookingLink,
-      appName: s.appName || 'Senchi Experiences'
+      brand: s.brand
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
     const { summary } = await notifyGuest({
@@ -462,9 +462,9 @@ export async function tellMoveAnswers(): Promise<string[]> {
       payer: { isOrganiser: true, email: null, phone: null },
       ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
       content: {
-        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
+        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
         sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },
-        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
+        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
       }
     }).catch((err: Error) => ({ summary: `answer message failed: ${String(err.message).slice(0, 60)}` }))
     out.push(`${r.code} ${r.product_slug}: ${r.move_answer}; ${summary}`)

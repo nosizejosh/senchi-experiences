@@ -44,6 +44,7 @@ import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { BookingError } from './submitBooking'
 import { settleStayOver } from './transferBack'
 import { receivedFor } from './transfers'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -639,7 +640,7 @@ export async function tellLateOrders(now = new Date()): Promise<string[]> {
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId)).where(and(eq(member.organizationId, o.organization_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
     let result = emails.length ? 'not_configured' : 'no_address'
     if (emails.length && !s.missing.length) {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', s.appName].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: `Not seen yet: an order for ${o.unit} (${o.code})`, text: [`A guest in ${o.unit} ordered ${unseenMinutes} minutes ago, and nobody has tapped "I've seen it".`, '', ...items.filter(i => i.status === 'new').map(i => `- ${forPeople(i.label, i.priceBasis, i.people)}, ${when(i.onDate, i.startTime, now)}`), '', `Open Today: ${s.base}/host/${o.slug}`, '', 'Each order is emailed once.', brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `in-stay-late-${o.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
@@ -659,7 +660,7 @@ async function tellPartner(r: PartnerLine, m: { key: string, action: string, sub
   if (!emails.length) result.email = 'no_address'
   else if (s.missing.length) result.email = 'not_configured'
   else {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: m.subject, text: [...m.body, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, s.appName].join('\n') }, { idempotencyKey: `${m.key}-${r.id}` })
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: m.subject, text: [...m.body, '', `Your trips: ${s.base}/admin/${r.slug}/partner/trips`, brandSignOff(s.brand)].join('\n') }, { idempotencyKey: `${m.key}-${r.id}` })
       .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
     result.email = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
   }
