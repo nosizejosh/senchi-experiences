@@ -602,6 +602,8 @@ try {
       const before = await line.innerText()
       await p.clock.runFor(4 * 60_000)
       await p.waitForFunction(t => document.querySelector('[data-when-who]')?.innerText.startsWith(t), word(tomorrow), { timeout: 5000 }).catch(() => {})
+      // The address follows a moment after the words
+      await p.waitForURL(u => u.searchParams.get('date') === tomorrow, { timeout: 5000 }).catch(() => {})
       const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
       expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
       await line.click()
