@@ -132,6 +132,10 @@ Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups 
 
 `?g=<code>` opens the group's plan instead of the phone's, for an organiser only (the member's token is on this phone and the group says `me.organiser`). It is never saved on the phone; a bar says "You're changing the group's plan" with **Save for the group** (the `plan` action with the `planRev` it opened with; 409 when another organiser saved first) and **Back without saving**. Book works as usual from here.
 
+## Rooms put together in the prices (#867, D376)
+
+`cheapestTogether()` (`stayOffers.ts`) gives `nightOffers()` and `rangeOffer()` the cheapest rooms of one place when no one stay is free for the group: the sets `suggestStays()` makes, priced by `quoteDay()` with each room's share. `readOnSale()` says which rooms go together (`places`: supplier and key, and the whole a room is part of). `GET /api/stays` answers the same as `together`, for the Stays door's panel; its link opens the planner with every room as a stop.
+
 ## The day moves on (#863, D374)
 
 `useBookableDays()` (booking layer) gives today and the first and last day people can book, and looks again on the hour and when the page is seen again. The planner, the Stays door, a stay's booking box and the When and who sheet read it, so a tab open past midnight, or past the hour same-day bookings close, never offers a day that has gone. The planner's own day then moves to the first that can be booked, said in the reply (or the chat, once the day was answered); a group's plan stays as the group has it. The server's floors use the same `earliestBookable()`; `planDay()` skips them for a booking or a group's plan that exists (#916).

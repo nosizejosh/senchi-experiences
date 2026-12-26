@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**A stay for a bigger group** <!-- for: everyone -->
+- When no one stay sleeps all of you, the Stays door prices rooms at one place together, such as F5a and F5b, says which, and opens the planner with both (#867, D376). Plan: planner, AU (new, sys-admin).
+
 **Stays and children** <!-- for: tester, host -->
 - A stay can say it's for adults only, and whether it has a cot: Catalogue → the stay → **Who it suits** (#866, D375).
 - Tell me children are coming and stays for adults only are left out of the Stays door, the calendar and the planner's suggestions, and I say so. A stay's page says who may stay, and whether there's a cot if you asked for one.

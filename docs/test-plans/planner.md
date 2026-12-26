@@ -2529,3 +2529,22 @@ Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On
 **Steps:** Open `/plan/stay-at-senchi?stay=senchi-f2&guests=2&children=1` with a date a month away. Then take **Travelling with 1 child** off **Your wishes for your host**.
 
 **Expected:** "F2, a flat for two is for adults only, so I picked …", another stay, and tapping it offers neither F2 nor F3. With the wish gone they are offered again.
+
+## AU. Rooms put together when no one stay fits (#867, D376)
+
+Worked out with `scripts/room-inventory-check.mjs`. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **F1** and **F5, the garden suite** off sale first (Catalogue → Unpublish), and put them back after AU3.
+
+### AU1. The price for five · 4 min · sysadmin
+**Steps:** On the Stays door ask for five people on two weekday nights with F5a and F5b free. Look at the summary at the foot of the sheet, then **Pick dates**.
+
+**Expected:** The quick answers have prices, not "Nothing big enough". The summary says the price and under it "Sleeps 6 · F5a, the garden studio + F5b, the deck studio" (or two other flats, if they cost less together). The calendar has a price on those nights.
+
+### AU2. Show stays, and plan it · 4 min · sysadmin
+**Steps:** Tap **Show stays**, then **Plan a stay in these**.
+
+**Expected:** Above the cards: "No one stay fits all 5 of you, but these do together", the flats' names, the same price, "They sleep 6." The planner opens with both flats in the plan, each with its share of the five, at that price.
+
+### AU3. One of them sold · 5 min · sysadmin
+**Steps:** Book the deck studio alone on one of those nights (System → Payments, card 6), then ask for five again on the same nights.
+
+**Expected:** Other flats together, if any are free; otherwise "All taken", never "Nothing big enough". Cancel the booking and publish the stays again.
