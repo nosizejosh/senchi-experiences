@@ -1,0 +1,53 @@
+/**
+ * scripts/smoke-step.mjs (#798) runs one named step of the smoke test on this
+ * machine. It must run the step meant, with the smoke test's env, or say why
+ * not: a wrong step or an empty word would look like a check that passed.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+// @ts-expect-error plain JavaScript, run with no build
+import { checkDatabase, commandOf, findStep, groupsIn, smokeSteps } from '../../../scripts/smoke-step.mjs'
+
+interface Step { name: string, groups: string[], env: Record<string, string>, run: string }
+const { env, steps } = smokeSteps(readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8')) as { env: Record<string, string>, steps: Step[] }
+
+describe('one smoke step on this machine (#798)', () => {
+  it('has the smoke test\'s env, without the one line that is right only in CI', () => {
+    expect(env.NUXT_PAYSTACK_SECRET_KEY).toBe('sk_test_ci_dummy')
+    expect(env.NUXT_PUBLIC_BRAND_NAME).toBe('Smoke Days Out')
+    expect(env).not.toHaveProperty('FRESH_BUILD_SKIP')
+  })
+
+  it('finds a step by some of its name, and asks for more when two have it', () => {
+    expect(findStep(steps, 'taxes as settings').run).toContain('scripts/tax-check.mjs')
+    expect(findStep(steps, 'Load the catalogue seeds').run).toBe('node scripts/seed-catalogue.mjs')
+    expect(() => findStep(steps, 'catalogue seeds')).toThrow(/is in 2 steps/)
+    expect(() => findStep(steps, 'no such step')).toThrow(/No smoke step/)
+  })
+
+  it('fills in the group, and refuses what only GitHub knows', () => {
+    const inStay = findStep(steps, 'In-stay ordering, its money')
+    expect(commandOf(inStay)).toContain('[ "company" = company ]')
+    expect(commandOf(inStay, 'guest')).toContain('[ "guest" = company ]')
+    expect(() => commandOf({ name: 'x', groups: [], env: { T: '${{ github.token }}' }, run: 'echo $T' })).toThrow(/github\.token/)
+  })
+
+  it('reads one group, several, or none', () => {
+    expect(groupsIn('${{ !cancelled() && matrix.group == \'guest\' }}')).toEqual(['guest'])
+    expect(groupsIn('contains(fromJSON(\'["guest", "lighthouse"]\'), matrix.group)')).toEqual(['guest', 'lighthouse'])
+    expect(groupsIn(undefined)).toEqual([])
+  })
+
+  it('refuses a database that isn\'t on this machine, without printing it', () => {
+    expect(() => checkDatabase(env.NUXT_DATABASE_URL)).not.toThrow()
+    expect(() => checkDatabase('postgres://u:hunter2@db.example.com:5432/x')).toThrow(/^(?!.*(hunter2|example)).*not a database on this machine/)
+    expect(() => checkDatabase(undefined)).toThrow(/not a database/)
+  })
+})
+
+describe('unit tests don\'t see the smoke test\'s settings (#798)', () => {
+  it('NUXT_* and PORT are cleared before every test file', () => {
+    expect(Object.keys(process.env).filter(n => n === 'PORT' || n.startsWith('NUXT_'))).toEqual([])
+  })
+})

@@ -1,13 +1,6 @@
-# Unreleased
+# Unreleased, before D379
 
-What's on the test site (`develop`) but not in a release yet. The app shows it at the top of **What's new** as "On the test site now" (D93). The release pull request moves these lines into a new section of `releases.md` and leaves this file with an empty `## Unreleased`. This file is not published anywhere else, so adding a line here needs no one-way-door review; publishing happens when the release pull request changes `releases.md`.
-
-How to write it:
-
-- A pull request that changes something a person can do adds its line here, in the group it belongs to.
-- A group starts with a bold label on its own line. Say who reads it with a comment on that line: `<!-- for: tester, host, partner -->`, or `everyone`. A group without one is shown only to sys-admins, so platform notes never reach hosts by mistake.
-- **Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
-- Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
+**New lines don't go here.** Each pull request adds a file of its own to [`docs/unreleased/`](unreleased/README.md), so two of them never conflict (D379, #799). What is below was written before that. The app shows it with the rest, and the next release folds it into `releases.md` and removes this file. A pull request that was already open may still add to it.
 
 ## Unreleased
 
@@ -40,6 +33,9 @@ How to write it:
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+
+**Reminders to pay a share, on WhatsApp**
+- With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
@@ -146,6 +142,11 @@ How to write it:
 - After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+- Nobody is asked how it was after a funeral weekend, on the booking page or on WhatsApp (#885, D372).
+- When WhatsApp is on, its How was it? has a button, **Rate my trip**, that opens the stars (#773, D372).
+- **Retest:**
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B10 changed; B14 new); needs WhatsApp on
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L14 new)
 
 **The planner on a phone** <!-- for: tester -->
 - While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).
