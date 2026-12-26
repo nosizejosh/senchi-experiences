@@ -2518,7 +2518,7 @@ Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On
 ### AT3. F2's own page, with a child · 3 min · guest
 **Steps:** Open F2's page (**Guests** says "1 to 2, adults only"). Tap the line in the booking box and choose one adult and one child.
 
-**Expected:** The sheet says "for adults only" and **Use these nights** is greyed out. Open the page with `?guests=2&children=1` in its address: "F2, a flat for two is for adults only, so it can't take your child." with **See stays that take children**, which opens the Stays door with the same nights and people. There is no **Book this stay**.
+**Expected:** The sheet says "for adults only". Tap **Use these nights**: "F2, a flat for two is for adults only, so it can't take your child." with **See stays that take children**, which opens the Stays door with the same nights and people. There is no **Book this stay**. The same with two adults and only **A cot**: "it can't take a baby".
 
 ### AT4. A cot · 5 min · guest
 **Steps:** With a cot asked for, open **Hilltop chalet for four**, **Family room for three** and **F1, the big flat** on nights they are open.
