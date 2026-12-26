@@ -77,7 +77,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 - **Guest:** name, phone (tap to call) and email. Owners and admins also get:
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
-- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds.
+- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds. A paid booking has nothing left to pay, even if you gave some money back as a goodwill: that is never asked for again.
 - **History:** every step, with who did it and when.
 
 ## Quotes
@@ -113,7 +113,10 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
 2. Read what the server works out: the new total, what's paid (it stays paid), what's left and by when, and each stop's new date.
    - If you priced the booking (a quote), its prices stay.
    - If the guest booked at catalogue prices, the new day is priced from the catalogue (a peak weekend may cost more). Tick **Keep today's price** to keep it as it is.
+   - A stop that's only for some of the group, such as a second flat or a car for two, is priced for those people. On an older booking, or one whose flats you changed when quoting, it is counted for everyone: if the box says it now takes more, tick **Keep today's price**.
    - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
+   - A partner's stay is paid for the rooms and nights it has on the new day: moved from weekdays to a weekend, the partner gets its weekend rate. The box says what the partner is paid now and what it was. With the price kept, the partner's pay stays too.
+   - What the guest ordered in the flat moves with the stay, by the same number of days and at the price paid. Under **Not offered on the new days** the box lists what will be cancelled and refunded, with the amount. The refund goes at once if you have two-step sign-in on; otherwise an owner or admin who has sends it from Today.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
 
@@ -122,6 +125,8 @@ Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy 
 It refuses:
 - a booking the guest is paying right now (wait for the payment or its hold to run out), or one waiting on a partner's answer;
 - a new day where a stop is closed or full, or has room for the old number of cars but not the new one: nothing changes;
+- a stay whose guest is paying for an order right now, or that has had one served or on its way;
+- a new day that doesn't run a stop at its time (the 10:00 cruise). It is never moved to another time by itself: pick another day, or cancel and book again;
 - a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
 
 Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
@@ -160,7 +165,7 @@ When the forecast for an outdoor stop crosses the partner's lines, the guest may
 
 ### Weather changes
 
-The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits. **It may have gone** means Paystack didn't answer clearly: don't send it again, 82Brands is checking.
+The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. If the moved stop, or one more night, now takes another number of cars, groups or rooms than was booked, it says that too ("now 2 cars (1 car booked)"): agree it with the partner. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits. **It may have gone** means Paystack didn't answer clearly: don't send it again, 82Brands is checking.
 
 ## The calendar
 

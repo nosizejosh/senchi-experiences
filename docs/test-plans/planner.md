@@ -2037,7 +2037,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**

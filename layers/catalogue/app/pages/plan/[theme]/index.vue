@@ -13,6 +13,7 @@
 import { COMPANY_LINK_FORGOTTEN, companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
+import type { NearFrom } from '../../../../shared/utils/nearYou'
 import type { Arrival } from '../../../../shared/utils/pickup'
 import type { GroupView } from '../../../../../groups/app/composables/useGroup'
 import { sameRooms } from '../../../../shared/utils/staySuggest'
@@ -1229,14 +1230,19 @@ const dropoffOption = computed(() => (options.value ?? []).find(o => o.dropoff &
 const dropoffStop = computed(() => stops.value.find(s => !!s.arrivals?.[0]?.out) ?? null)
 /** Where the guest starts, as Home keeps it on the phone (#131); read after the page loads */
 const atAirport = ref(false)
+/** …and what it's called, beside a car that leaves from Accra (#889, D382) */
+const startsFrom = ref<NearFrom | null>(null)
 onMounted(() => {
   let chosen: { slug?: unknown } | null = null
   try {
-    chosen = JSON.parse(localStorage.getItem(NEAR_FROM_KEY) ?? 'null')
+    const raw = localStorage.getItem(NEAR_FROM_KEY)
+    chosen = JSON.parse(raw ?? 'null')
+    startsFrom.value = keptPlace(raw)
   }
   catch { /* nothing kept */ }
   atAirport.value = startsAtAirport(typeof chosen?.slug === 'string' ? chosen.slug : null, !!chosen, slug.value)
 })
+const elsewhere = computed(() => startsFrom.value && !inAccra(startsFrom.value, plannerRules.value.road.accraKm) ? startsFrom.value : null)
 /** Landing at Kotoka with no pick-up yet: offer one */
 const offerPickup = computed(() => (atAirport.value || groupFlights.value.in.length > 0) && bookable.value && !!pickupOption.value && !pickupStop.value && !chatting.value)
 /** Someone who flew in may fly home: offered, never added, since not everyone leaves when the trip ends */
@@ -1601,6 +1607,7 @@ useHead({ titleTemplate: null })
                       <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
                       <template v-if="stops.find(x => x.product === item.product)?.guests">, for {{ stops.find(x => x.product === item.product)!.guests }}</template>
                     </p>
+                    <p v-if="elsewhere && fromAccraStop(item)" class="mt-1 text-[0.8125rem]" data-starts-from><template v-if="elsewhere.name !== UNNAMED">You start {{ startWords(elsewhere) }}. </template>This car leaves from Accra: to be collected closer, use Ask a person at the top.</p>
                     <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]">I picked it: {{ stayWhy(item.product) }}.</p>
                     <p v-if="item.kind === 'stay_night' && stayStops[0]?.product === item.product && roomierLine(currentStay)" class="mt-1 text-[0.8125rem]">{{ roomierLine(currentStay) }} <button type="button" class="relative z-[1] font-semibold underline" @click.stop="chooseStay(roomierOption(currentStay)!)">Take it</button></p>
                   </div>
