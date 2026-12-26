@@ -2,7 +2,7 @@
  * The planner's dock and what it may never cover (#826). The dock is fixed to
  * the bottom and grows and shrinks (a flight still to add, the reply, the line
  * about the AI helper), so nothing here assumes its height:
- * - `dockSpace` is its real height, for the page's bottom padding;
+ * - the footer ends above it, whatever its height: `useDockSpace()` (#841);
  * - `showNewest()` brings the chat's newest line, with the tiles that answer
  *   it, into the room between the pass, which sticks under the header, and the
  *   dock. When that room is too small the pass gives way (`passUp`): it slides
@@ -24,10 +24,7 @@ export function chatPlace(m: { view: number, header: number, pass: number, dock:
 }
 
 export function usePlannerDock(dock: Ref<HTMLElement | null>, pass: Ref<HTMLElement | null>, chatting: Ref<boolean>) {
-  /** Null until measured: the stylesheet's own guess holds the space on the server */
-  const height = ref<number | null>(null)
   const passUp = ref(0)
-  const dockSpace = computed(() => height.value == null ? undefined : `${height.value}px`)
   let watching: ResizeObserver | null = null
 
   const parts = () => {
@@ -50,7 +47,6 @@ export function usePlannerDock(dock: Ref<HTMLElement | null>, pass: Ref<HTMLElem
   onMounted(() => {
     if (!dock.value || !('ResizeObserver' in window)) return
     watching = new ResizeObserver(() => {
-      if (dock.value) height.value = dock.value.offsetHeight
       if (!chatting.value) return
       if (answered) return showNewest()
       const p = parts()
@@ -61,5 +57,5 @@ export function usePlannerDock(dock: Ref<HTMLElement | null>, pass: Ref<HTMLElem
   })
   onBeforeUnmount(() => watching?.disconnect())
 
-  return { dockSpace, passUp, showNewest: () => { answered = true; showNewest() } }
+  return { passUp, showNewest: () => { answered = true; showNewest() } }
 }

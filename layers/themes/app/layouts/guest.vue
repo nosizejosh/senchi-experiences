@@ -88,7 +88,8 @@ onNuxtReady(() => { toastWanted.value = true })
       <slot />
     </main>
 
-    <footer class="border-t border-theme-border mt-12">
+    <!-- A page's fixed bar never covers these links: it says its height as --dock (useDockSpace, #841) -->
+    <footer class="border-t border-theme-border mt-12 pb-[var(--dock,0px)]" data-site-footer>
       <div class="mx-auto max-w-5xl px-4 py-8 text-sm text-theme-muted flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <p>
           © {{ year }} {{ seller }}. Trips at Senchi and the Volta, run by licensed local partners.
