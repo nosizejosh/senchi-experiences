@@ -39,23 +39,39 @@ interface Fit {
 }
 interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
 
-/** The first and the last day people can book from (System → Bookings, #657, #858) */
+/** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
 const words = useBookingWords().value
-const today = new Date().toISOString().slice(0, 10)
-const earliest = addDays(today, words.earliestDays ?? 0)
-const latest = addDays(today, words.horizonDays)
+const { earliest, latest } = useBookableDays()
 
 /* This weekend for two until the guest says otherwise; what they choose goes in the address, so Back and a reload keep it */
 const route = useRoute()
-const when = ref<WhenWho>({ ...stayRangeFrom(route.query, { earliest, latest }) ?? quickAnswers({ earliest, latest, weekend: words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!, ...whoFrom(route.query) })
+const thisWeekend = () => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend: words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!
+const asked = stayRangeFrom(route.query, { earliest: earliest.value, latest: latest.value })
+const when = ref<WhenWho>({ ...asked ?? thisWeekend(), ...whoFrom(route.query) })
 const arrival = computed(() => when.value.date)
 const nights = computed(() => when.value.nights)
 const guests = computed(() => guestsOf(when.value))
 const setNights = (n: number) => chose({ ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) })
+/** The guest picked these nights, here or in the address; until then this weekend stands for them */
+let picked = !!asked
 function chose(v: WhenWho) {
   when.value = v
+  picked = true
+  gone.value = null
   void navigateTo({ path: route.path, query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } }, { replace: true })
 }
+
+/* The day they had can't be booked any more (#863): their nights move to the first that can, and I say so; a weekend nobody picked just moves on */
+const gone = ref<string | null>(null)
+watch(earliest, (first) => {
+  const m = movedOn(when.value, first)
+  if (!m) return
+  if (!picked) when.value = { ...when.value, ...thisWeekend() }
+  else {
+    chose({ ...when.value, ...m.range })
+    gone.value = m.note
+  }
+})
 
 /* Asked in the browser, after the page loads, and again 250 ms after a change */
 const data = ref<StaysReply | null>(null)
@@ -132,6 +148,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         Change the nights or who's coming, and I'll show what's free.
       </p>
       <WhenWho :model-value="when" class="mt-5 max-w-md" @update:model-value="chose" />
+      <p class="max-w-md text-sm font-semibold" :class="{ 'mt-2': gone }" role="status" data-day-gone>{{ gone }}</p>
     </section>
 
     <section class="mx-auto mt-10 max-w-5xl px-4" aria-labelledby="free-heading" aria-live="polite">

@@ -119,12 +119,15 @@ const { data: options, execute: loadOptions } = useFetch<Option[]>('/api/experie
 if (import.meta.client && linked.value.read) onNuxtReady(() => { void loadOptions() })
 
 /* The plan: when, how many, and which stops */
-const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Today and the first and last days people can book, true while the page stays open: past midnight, or the hour same-day bookings close (#863, D374) */
+const { today, earliest, latest } = useBookableDays()
+const todayIso = () => today.value
 /** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
-const bookingWords = useBookingWords()
-const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
+const latestIso = () => latest.value
 /** The first day people can book from (#858, D350): today by default; the tiles, the calendar and a day from the address or a shared plan all keep to it */
-const earliestIso = () => new Date(Date.now() + (bookingWords.value.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
+const earliestIso = () => earliest.value
+/** Days from today to it, as the When tiles count */
+const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(today.value)) / 86_400_000)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
@@ -361,6 +364,8 @@ onMounted(async () => {
       reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
     }
   }
+  // A day kept on this phone for today, once today has closed (#863)
+  dayGone()
   ready.value = true
   try {
     hintOpen.value = !localStorage.getItem(HINT_KEY)
@@ -1008,7 +1013,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: occasionNoun(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, earliestIn()).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -1020,6 +1025,16 @@ function meSay(text: string) {
 function buddySay(text: string) {
   thread.value = [...thread.value, { from: 'buddy', text }]
 }
+/** The plan's day can't be booked any more (#863): it moves to the first that can, and I say so. A group's own plan stays as the group has it */
+function dayGone() {
+  if (groupCode.value || date.value >= earliest.value) return
+  const was = longDate.value
+  date.value = earliest.value
+  const words = `${was} can't be booked any more, so your ${hasStay.value ? 'trip' : 'day'} is now on ${longDate.value}.`
+  if (!chatting.value) reply.value = words
+  else if (answered.value.includes('when')) buddySay(words)
+}
+watch(earliest, dayGone)
 /** On to the next question nobody has answered yet, after a moment of typing */
 function nextQuestion(done: ChatStep) {
   if (!answered.value.includes(done)) answered.value = [...answered.value, done]
@@ -1071,7 +1086,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay, earliestIn())[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()

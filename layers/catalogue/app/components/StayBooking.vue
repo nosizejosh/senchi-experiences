@@ -30,17 +30,31 @@ interface Fit { slug: string, name: string, days: Array<{ day: number, startTime
 const route = useRoute()
 const router = useRouter()
 const TRIP_THEME = 'stay-by-the-volta'
-/** The first and the last day people can book from (System → Bookings, #657, #858) */
+/** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
 const words = useBookingWords().value
-const today = new Date().toISOString().slice(0, 10)
-const earliest = addDays(today, words.earliestDays ?? 0)
-const latest = addDays(today, words.horizonDays)
+const { earliest, latest } = useBookableDays()
 /* From the address (the Stays door's, or a shared link); this weekend for two without one (#827) */
-const when = ref<WhenWho>({ ...stayRangeFrom(route.query, { earliest, latest }) ?? quickAnswers({ earliest, latest, weekend: props.weekendNights?.length ? props.weekendNights : words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!, ...whoFrom(route.query) })
+const thisWeekend = () => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend: props.weekendNights?.length ? props.weekendNights : words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!
+const asked = stayRangeFrom(route.query, { earliest: earliest.value, latest: latest.value })
+const when = ref<WhenWho>({ ...asked ?? thisWeekend(), ...whoFrom(route.query) })
+/** Said when the day they had can't be booked any more (#863): open past midnight, or past the hour same-day bookings close */
+const gone = ref<string | null>(null)
+let picked = !!asked
+watch(earliest, (first) => {
+  const m = movedOn(when.value, first)
+  if (!m) return
+  when.value = { ...when.value, ...(picked ? m.range : thisWeekend()) }
+  gone.value = picked ? m.note : null
+})
+function chose(v: WhenWho) {
+  picked = true
+  gone.value = null
+  when.value = v
+}
 const date = computed(() => when.value.date)
 const nights = computed(() => when.value.nights)
 const guests = computed(() => guestsOf(when.value))
-const setNights = (n: number) => { when.value = { ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) } }
+const setNights = (n: number) => { picked = true; when.value = { ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) } }
 // The address follows, so a reload or a shared link shows the same price
 watch(when, (v) => {
   router.replace({ query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } })
@@ -105,7 +119,8 @@ const bookLink = computed(() => ({
   <div class="space-y-6">
     <section class="book-box" aria-labelledby="book-h">
       <h2 id="book-h" class="font-heading text-xl font-extrabold">Book {{ name }}</h2>
-      <WhenWho v-model="when" class="mt-3" :stay="slug" :name="name" :weekend-nights="weekendNights" />
+      <WhenWho :model-value="when" class="mt-3" :stay="slug" :name="name" :weekend-nights="weekendNights" @update:model-value="chose" />
+      <p class="text-sm font-semibold" :class="{ 'mt-2': gone }" role="status" data-day-gone>{{ gone }}</p>
 
       <div class="mt-4" aria-live="polite">
         <p v-if="!loaded" class="text-sm text-ds-ink-muted">Checking those nights…</p>

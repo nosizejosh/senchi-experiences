@@ -100,6 +100,16 @@ export function stayRangeFrom(q: { date?: unknown, nights?: unknown }, o: { earl
   return { date: q.date, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) }
 }
 
+/**
+ * Nights whose first day can no longer be booked (#863): a page open past midnight, or past the hour same-day
+ * bookings close. The same number of nights from the first day there is, with what to tell the guest; null when they still stand
+ */
+export function movedOn(r: StayRange, earliest: string): { range: StayRange, note: string } | null {
+  if (r.date >= earliest) return null
+  const range = { date: earliest, nights: r.nights }
+  return { range, note: `${stayDay(r.date)} can't be booked any more, so your nights now start on ${stayDay(earliest)}.` }
+}
+
 /* The calendar */
 
 /** One night as `GET /api/stays/nights` answers it */

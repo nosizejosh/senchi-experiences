@@ -309,6 +309,48 @@ try {
     expect(await sheet.count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-when-who')), 'Stays door, laptop: a tap on the page behind closes it, and focus goes back to the line')
   }
 
+  // A tab left open past midnight (#863): the day that has gone isn't offered, and the nights the guest had move on and say so.
+  // Only the browser's clock is moved; the hour same-day bookings close is the server's, proven in booking-rules-check
+  {
+    const late = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await late.route(/images\.unsplash\.com/, r => r.abort())
+    const open = async (path) => {
+      const p = await late.newPage()
+      p.on('pageerror', e => errors.push(e.message))
+      await p.clock.install({ time: new Date(`${days(0)}T23:58:00Z`) })
+      await p.goto(`${base}${path}`, { waitUntil: 'networkidle' })
+      return p
+    }
+    const [today, tomorrow] = [days(0), days(1)]
+    const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+    const some = Array.isArray(await (await fetch(`${base}/api/experiences`)).json()) ? (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night') : null
+    for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
+      const p = await open(path)
+      const line = p.locator('[data-when-who]')
+      const before = await line.innerText()
+      await p.clock.runFor(4 * 60_000)
+      await p.waitForTimeout(500)
+      const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
+      expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
+      await line.click()
+      await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+      if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
+      expect(await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
+      await p.close()
+    }
+    // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
+    const door = await open('/?start=stays')
+    await door.clock.runFor(4 * 60_000)
+    await door.waitForTimeout(300)
+    expect(!(await door.locator('[data-day-gone]').innerText().catch(() => 'none')), 'Stays door, open past midnight with nothing picked: nothing to say')
+    await door.close()
+    const plan = await open(`/plan/lake-day-out?with=test-gorge-walk&date=${today}&guests=2`)
+    await plan.clock.runFor(4 * 60_000)
+    await plan.waitForTimeout(500)
+    expect(await plan.locator('[aria-label="Choose the date"]').inputValue() === tomorrow && /can't be booked any more, so your day is now on/.test(await plan.locator('.dock').innerText()), `Planner, open past midnight: the day moves on and it says so (${await plan.locator('[aria-label="Choose the date"]').inputValue()})`)
+    await late.close()
+  }
+
   // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
   {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()

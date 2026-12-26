@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { cheapestOf, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
+import { cheapestOf, movedOn, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
 import { whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
 /* When and who (#827, D352, D353). 25 December 2026 is a Friday */
 const base = { earliest: '2026-12-25', latest: '2028-06-25', weekend: [5, 6], midweek: [2, 3] }
 const quick = (o: Partial<typeof base> = {}) => Object.fromEntries(quickAnswers({ ...base, ...o }).map(a => [a.key, a.options.map(r => `${r.date}:${r.nights}`)]))
+
+describe('nights whose first day has gone (#863)', () => {
+  it('keep their number from the first day there is, and say so', () => {
+    expect(movedOn({ date: '2027-01-01', nights: 3 }, '2027-01-02')).toEqual({ range: { date: '2027-01-02', nights: 3 }, note: 'Fri 1 can\'t be booked any more, so your nights now start on Sat 2.' })
+    expect(movedOn({ date: '2027-01-02', nights: 3 }, '2027-01-02')).toBeNull()
+  })
+})
 
 describe('nightRun', () => {
   it('is the longest run of nights in a row, across the week\'s end too', () => {
