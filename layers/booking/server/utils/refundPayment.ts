@@ -5,7 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { BookingError } from './submitBooking'
-import { settleRefundRow } from './refundSettle'
+import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
 import { raiseAttention } from './attention'
 
@@ -107,7 +107,7 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   catch (err) {
     if (err instanceof RefundUnclear) throw await leaveUnclear(prepared, opts, err.cause ?? err)
     // Only while it still waits: news of it may have settled it meanwhile
-    const [said] = await db.update(paymentRefund).set({ status: 'failed' }).where(and(eq(paymentRefund.id, prepared.refundId), eq(paymentRefund.status, 'pending'))).returning({ id: paymentRefund.id })
+    const said = await neverWent(prepared.refundId)
     if (!said) throw new RefundUnclear({ cause: err })
     throw err
   }
@@ -121,6 +121,17 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_requested', targetType: 'payment', targetId: prepared.reference, details: JSON.stringify({ amountPesewas: prepared.amount, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) }) })
   await settleFound(prepared.refundId, res)
   return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
+}
+
+/** Nothing went out: the refund is failed while it still waits, and a booking on credit it had made owed again is Paid again (#899) */
+async function neverWent(refundId: string): Promise<boolean> {
+  const { said, credit } = await getAdminDB().transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = (select booking_id from payment_refund where id = ${refundId}::uuid) for update`)
+    const [r] = await tx.update(paymentRefund).set({ status: 'failed' }).where(and(eq(paymentRefund.id, refundId), eq(paymentRefund.status, 'pending'))).returning({ bookingId: paymentRefund.bookingId })
+    return { said: !!r, credit: r ? await matchCreditPaid(tx, r.bookingId) : null }
+  })
+  await auditCreditPaid(credit)
+  return said
 }
 
 /** Found by our own reference and already over at Paystack: its notice may have come while nobody knew the refund, so it is settled here */
@@ -296,13 +307,17 @@ export async function finishCardRefund(r: { refundId: string, reference: string,
  * Paystack's refund.processed or refund.failed (#37).
  */
 export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }) {
-  const prepared = await getAdminDB().transaction(async (tx) => {
+  const { prepared, credit } = await getAdminDB().transaction(async (tx) => {
     // The booking first, then the payment, as everywhere: a partner's no holds the booking while it reserves its refunds, and the other order would deadlock with it (#792)
     await tx.execute(sql`select id from booking where id = (select booking_id from payment where id = ${paymentId}::uuid) for update`)
-    return prepareRefund(tx, paymentId, opts)
+    const prepared = await prepareRefund(tx, paymentId, opts)
+    const [p] = await tx.select({ bookingId: payment.bookingId }).from(payment).where(eq(payment.id, paymentId)).limit(1)
+    // On credit it is owed again from now, so the booking isn't Paid (#899, D342)
+    return { prepared, credit: await matchCreditPaid(tx, p!.bookingId) }
   })
+  await auditCreditPaid(credit)
   if (!prepared.giftCardId && !useRuntimeConfig().paystackSecretKey) {
-    await getAdminDB().update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))
+    await neverWent(prepared.refundId)
     throw new BookingError(500, 'Paystack is not configured')
   }
   return sendRefund(prepared, opts)

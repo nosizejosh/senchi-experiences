@@ -16,7 +16,9 @@
  *   with a reason stops counting and the booking goes back to confirmed;
  *   the invoice says "On credit: due in full by", and its paid state counts
  *   transfers; money on its way back counts as gone on the pay link, the
- *   booking page, the invoice and the company's Trips (#844);
+ *   booking page, the invoice and the company's Trips (#844); a refund of a
+ *   Paid one makes it owed again: confirmed until the company pays it, Paid
+ *   again if Paystack refuses or fails it (#899);
  * - overdue: the company's page says so, and Today lists the booking late;
  * - reminders (#633, D286): once before the due day and once after, through
  *   the outbox, to the billing email; none on the day it went on credit, none
@@ -28,7 +30,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep, waitFor } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -239,6 +241,33 @@ try {
   await db.query(`UPDATE payment_refund SET status = 'failed' WHERE payment_id = $1`, [card.id])
   await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: TOTAL - 500_000, receivedOn: inDays(0), reference: 'GCB FT3', seen: true })
   check((await row(a.code)).status === 'paid', 'the refund failed and the transfer is in again: paid')
+  // Part of a Paid one refunded: always owed again (#899), so it isn't Paid, and the pay link asks for it
+  const from = (await db.query('SELECT clock_timestamp() AS at')).rows[0].at
+  const giveBack = () => admin('POST', '/api/payments/refunds', { reference: left.json.reference, amountPesewas: 100_000 })
+  const asks = async () => (await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.94.2.${++ip}`))
+  const status = async () => (await row(a.code)).status
+  paystack.state.refundRefused = true
+  const no = await giveBack()
+  paystack.state.refundRefused = false
+  check(no.status >= 400 && await status() === 'paid' && (await asks()).status === 409, `Paystack refuses the refund: nothing went, so it is still Paid (${no.status}, ${await status()})`)
+  const back = await giveBack()
+  let ask = await asks()
+  check(back.status === 200 && await status() === 'confirmed' && ask.status === 200 && ask.json.amountPesewas === 100_000, `GH₵1,000 of a Paid one refunded: confirmed, and the pay link asks for it (${back.status}, ${await status()}, ${ask.json?.amountPesewas})`)
+  await refundNotice(H, sk, db, 'refund.failed', { reference: left.json.reference, amount: 100_000 })
+  check(await status() === 'paid', `Paystack couldn't send it after all: Paid again (${await status()})`)
+  await giveBack()
+  await refundNotice(H, sk, db, 'refund.processed', { reference: left.json.reference, amount: 100_000 })
+  check(await status() === 'confirmed', `paid back: still owed (${await status()})`)
+  ask = await asks()
+  const again = paystack.state.nextId++
+  paystack.state.charges.set(ask.json.reference, { amount: ask.json.amountPesewas, status: 'success', id: again })
+  await notify(H, sk, 'charge.success', { id: again, reference: ask.json.reference, amount: ask.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${again}`)
+  await handled(db, `charge.success:${again}`, 80)
+  const sentBack = (await db.query(`SELECT count(*)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [ask.json.reference])).rows[0].n
+  check(ask.json.amountPesewas === 100_000 && await status() === 'paid' && sentBack === 0, `the company pays it again: Paid, and nothing is sent back as a second payment (${await status()}, ${sentBack})`)
+  const moves = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = $1 AND action IN ('booking.confirmed', 'booking.paid') AND created_at >= $2 ORDER BY created_at`, [a.code, from])).rows.map(x => x.action.split('.')[1])
+  check(moves.join() === 'confirmed,paid,confirmed,paid,confirmed,paid', `each change is audited (${moves})`)
   const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
   check(audits.filter(x => x === 'booking.transfer_recorded').length === 3 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
 

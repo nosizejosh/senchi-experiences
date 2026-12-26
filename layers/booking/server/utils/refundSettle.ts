@@ -1,12 +1,39 @@
 import { and, eq, sql } from 'drizzle-orm'
+import type { BookingStatus } from '~~/server/database/schema'
 import { booking, payment, paymentEvent, paymentRefund, stayOrderItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney } from '../../shared/utils/payments'
+import { owedInAll } from '../../shared/utils/credit'
 import { statusAfterRefund } from '../../shared/utils/settle'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
-import { transfersPesewas } from './transfers'
+import { receivedFor, transfersPesewas } from './transfers'
+
+type Db = ReturnType<typeof getAdminDB>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/**
+ * A booking on credit is Paid only while everything is in (#899, D342): any
+ * refund of it is owed again, so one that starts makes it confirmed, and its
+ * pay link, reminders and Today ask for the money; one that fails makes it
+ * Paid again. The same sum as the pay link and the credit check. A second
+ * payment sent back leaves it Paid. Under the booking's lock.
+ */
+export async function matchCreditPaid(tx: Tx, bookingId: string): Promise<{ code: string, from: BookingStatus, to: BookingStatus } | null> {
+  const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
+  if (!b?.onCreditAt || b.totalPesewas == null || !['paid', 'confirmed', 'balance_due'].includes(b.status)) return null
+  const left = owedInAll(b) - await receivedFor(tx, b.id)
+  const to = b.status === 'paid' ? (left > 0 ? 'confirmed' : null) : left <= 0 ? 'paid' : null
+  if (!to) return null
+  await tx.update(booking).set({ status: to }).where(eq(booking.id, b.id))
+  return { code: b.code, from: b.status, to }
+}
+
+/** Its audit line, after the change is saved */
+export async function auditCreditPaid(m: { code: string, from: BookingStatus, to: BookingStatus } | null) {
+  if (m) await logAuditEvent({ category: 'booking', action: `booking.${m.to}`, targetType: 'booking', targetId: m.code, details: JSON.stringify({ from: m.from, by: m.to === 'paid' ? 'refund failed' : 'refund' }) })
+}
 
 /**
  * A refund row is processed or failed: Paystack's notice for a card or
@@ -34,7 +61,8 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
     const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds), !!b!.cancelChargePesewas || (b!.cancelChargePesewas != null && await transfersPesewas(tx, b!.id) > 0))
     if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
-    return { code: b!.code, from: b!.status, to: next }
+    const credit = await matchCreditPaid(tx, b!.id)
+    return { code: b!.code, from: b!.status, to: credit?.to ?? next }
   })
   if (!out) return 'already settled'
   await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: r.amountPesewas }) })
