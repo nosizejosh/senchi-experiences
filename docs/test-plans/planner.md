@@ -398,6 +398,8 @@ Lake day, Sat 12 Dec, 2 people, the occasion's own day. Type each line in the bo
 4. 4, "Done: 4 people." and no wishes
 5. 8, "Done: somewhere lively, 8 people." and no wishes
 
+Then "three of us and a child" is 4 ("3 adults, 1 child"), "another child" 5, and "we need a child seat" changes nobody.
+
 ## E. Saving, coming back and losing signal
 
 Plans are kept on the phone only, never on our server.
