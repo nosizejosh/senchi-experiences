@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cheapestOf, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
+import { cheapestOf, movedOn, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
 import { childrenIn, whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
@@ -20,6 +20,13 @@ describe('children and a stay for adults only (#866, D375)', () => {
     expect(childrenIn(['A cot, please'])).toBe(0)
     expect(childrenIn(['Travelling with 3 children who love boats'])).toBe(0)
     expect(childrenIn([])).toBe(0)
+  })
+})
+
+describe('nights whose first day has gone (#863)', () => {
+  it('keep their number from the first day there is, and say so', () => {
+    expect(movedOn({ date: '2027-01-01', nights: 3 }, '2027-01-02')).toEqual({ range: { date: '2027-01-02', nights: 3 }, note: 'Fri 1 can\'t be booked any more, so your nights now start on Sat 2.' })
+    expect(movedOn({ date: '2027-01-02', nights: 3 }, '2027-01-02')).toBeNull()
   })
 })
 

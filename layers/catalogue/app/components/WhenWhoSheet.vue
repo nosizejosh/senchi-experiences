@@ -17,9 +17,8 @@ const props = defineProps<{
 const emit = defineEmits<{ chose: [v: WhenWho], close: [] }>()
 const sheet = ref<{ close: () => void } | null>(null)
 const bookingWords = useBookingWords().value
-const today = new Date().toISOString().slice(0, 10)
-const earliest = addDays(today, bookingWords.earliestDays ?? 0)
-const latest = addDays(today, bookingWords.horizonDays)
+/** Kept true while the sheet stays open, past midnight or the hour same-day bookings close (#863) */
+const { today, earliest, latest } = useBookableDays()
 const weekend = props.weekendNights?.length ? props.weekendNights : bookingWords.weekendNights
 const midweek = bookingWords.midweekNights
 const one = !!props.stay
@@ -39,8 +38,8 @@ function choose(r: StayRange) {
 const isChosen = (r: StayRange) => !!chosen.value && rangeKey(chosen.value) === rangeKey(r)
 
 /* Prices: the quick answers, the weekends to compare and the range chosen; again when who changes */
-const answers = quickAnswers({ earliest, latest, weekend, midweek })
-const weekends = weekendsAhead({ earliest, latest, weekend, weeks: bookingWords.cheapestWeeks })
+const answers = computed(() => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend, midweek }))
+const weekends = computed(() => weekendsAhead({ earliest: earliest.value, latest: latest.value, weekend, weeks: bookingWords.cheapestWeeks }))
 const offers = ref(new Map<string, RangeOffer>())
 const failed = ref(false)
 const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(who.value.children ? { children: String(who.value.children) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
@@ -58,7 +57,7 @@ async function priceRanges(ranges: StayRange[]) {
     failed.value = true
   }
 }
-const allRanges = () => [...answers.flatMap(a => a.options), ...weekends, ...(chosen.value ? [chosen.value] : [])]
+const allRanges = () => [...answers.value.flatMap(a => a.options), ...weekends.value, ...(chosen.value ? [chosen.value] : [])]
 onMounted(() => priceRanges(allRanges()))
 watch(chosen, (c) => { if (c) void priceRanges([c]) })
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -80,12 +79,12 @@ function offerWords(r: StayRange): string {
   if (o.free) return o.pricePesewas == null ? 'Price to confirm' : `${from}${formatCedis(o.pricePesewas)}`
   return o.why === 'adults' ? 'Adults only' : o.why === 'small' ? (one ? 'Too small for you' : 'Nothing big enough') : o.why === 'too_short' ? `At least ${nightsCount(o.minNights!)}` : o.why === 'closed' ? 'Not open' : one ? 'Taken' : 'All taken'
 }
-const cheapest = computed(() => cheapestOf(weekends.map(w => ({ ...w, pricePesewas: offerOf(w)?.pricePesewas ?? null }))))
+const cheapest = computed(() => cheapestOf(weekends.value.map(w => ({ ...w, pricePesewas: offerOf(w)?.pricePesewas ?? null }))))
 function pickCheapest() {
   const c = cheapest.value
   if (!c) return
   choose(c)
-  note.value = `${rangeWords(c, 'to')} is the lowest price of the next ${weekends.length} weekends.`
+  note.value = `${rangeWords(c, 'to')} is the lowest price of the next ${weekends.value.length} weekends.`
 }
 
 /* The summary: always true of what the button will use */
@@ -114,11 +113,13 @@ function use() {
 /* The calendar: open at once on a stay's page, where the nights are the question */
 const calendar = ref(one)
 const nights = ref(new Map<string, NightOffer>())
-const start = weekStart(earliest)
-const weeksOf = (upTo: string) => Math.ceil((nightsBetween(start, upTo) + 1) / 7)
+const start = computed(() => weekStart(earliest.value))
+const weeksOf = (upTo: string) => Math.ceil((nightsBetween(start.value, upTo) + 1) / 7)
 const weeks = ref(8)
-const lastWeek = weeksOf(latest)
-const days = computed(() => Array.from({ length: Math.min(weeks.value, lastWeek) * 7 }, (_, i) => addDays(start, i)))
+const lastWeek = computed(() => weeksOf(latest.value))
+const days = computed(() => Array.from({ length: Math.min(weeks.value, lastWeek.value) * 7 }, (_, i) => addDays(start.value, i)))
+/** A day the calendar offers that can be booked */
+const inside = (d: string) => d >= earliest.value && d <= latest.value
 const nightsFailed = ref(false)
 let loading: Promise<void> | null = null
 /** The nights not asked for yet, ten weeks at a time */
@@ -126,9 +127,9 @@ async function loadNights() {
   if (loading) return loading
   loading = (async () => {
     const forGroup = group.value
-    let next = days.value.find(d => d >= earliest && d <= latest && !nights.value.has(d))
+    let next = days.value.find(d => inside(d) && !nights.value.has(d))
     while (next && forGroup === group.value) {
-      const to = [addDays(next, 69), days.value.at(-1)!, latest].sort()[0]!
+      const to = [addDays(next, 69), days.value.at(-1)!, latest.value].sort()[0]!
       const r = await ask({ from: next, to }).catch(() => null)
       nightsFailed.value = !r
       if (!r || forGroup !== group.value) break
@@ -136,13 +137,13 @@ async function loadNights() {
       // A night nothing came back for is asked once, not for ever
       for (let d = next; d <= to; d = addDays(d, 1)) if (!got.has(d)) got.set(d, { date: d, free: false, pricePesewas: null, why: 'closed', minNights: 1 })
       nights.value = got
-      next = days.value.find(d => d >= earliest && d <= latest && !nights.value.has(d))
+      next = days.value.find(d => inside(d) && !nights.value.has(d))
     }
   })()
   await loading
   loading = null
   // Who changed while these were on their way: ask again
-  if (calendar.value && !nightsFailed.value && days.value.some(d => d >= earliest && d <= latest && !nights.value.has(d))) void loadNights()
+  if (calendar.value && !nightsFailed.value && days.value.some(d => inside(d) && !nights.value.has(d))) void loadNights()
 }
 const box = ref<HTMLElement | null>(null)
 /** Weeks enough to show the days chosen, however far off they were said or tapped */
@@ -173,7 +174,7 @@ function onScroll() {
   if (!el) return
   const row = Math.floor(el.scrollTop / 52)
   month.value = days.value[Math.min(row * 7 + 6, days.value.length - 1)] ?? month.value
-  if (el.scrollTop + el.clientHeight > el.scrollHeight - 160 && weeks.value < lastWeek) {
+  if (el.scrollTop + el.clientHeight > el.scrollHeight - 160 && weeks.value < lastWeek.value) {
     weeks.value += 6
     void loadNights()
   }
@@ -181,7 +182,7 @@ function onScroll() {
 const monthWords = computed(() => formatDate(new Date(`${month.value}T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' }))
 const inBand = (d: string) => !!picking.value.leave && d >= picking.value.arrive && d <= picking.value.leave
 const isEnd = (d: string) => d === picking.value.arrive || d === picking.value.leave
-const past = (d: string) => d < earliest || d > latest
+const past = (d: string) => !inside(d)
 const cellPrice = (d: string) => {
   const n = nights.value.get(d)
   if (!n || past(d)) return ''
@@ -211,10 +212,23 @@ function onKey(e: KeyboardEvent) {
   if (!by) return
   e.preventDefault()
   const to = addDays(cursor.value, by)
-  if (to < earliest || to > days.value.at(-1)!) return
+  if (to < earliest.value || to > days.value.at(-1)!) return
   cursor.value = to
   nextTick(() => box.value?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus())
 }
+
+/* The first day moved on while the sheet was open (#863): the days chosen move with it, and the new answers are priced */
+watch(earliest, (first) => {
+  const m = movedOn({ date: picking.value.arrive, nights: chosen.value?.nights ?? 1 }, first)
+  if (m) {
+    if (chosen.value) choose(m.range)
+    else picking.value = { arrive: first, leave: null }
+    note.value = m.note
+  }
+  if (cursor.value < first) cursor.value = first
+  void priceRanges(allRanges())
+  if (calendar.value) void loadNights()
+})
 
 /* Who, not how many (children and a cot open on a tap) */
 const more = ref(who.value.children > 0 || who.value.cot)
@@ -224,7 +238,7 @@ const setChildren = (n: number) => { who.value = { ...who.value, children: Math.
 /* Say it */
 const said = ref('')
 function hear() {
-  const got = said.value.trim() ? parseStayWords(said.value, { today, earliest, latest, weekend, midweek }) : null
+  const got = said.value.trim() ? parseStayWords(said.value, { today: today.value, earliest: earliest.value, latest: latest.value, weekend, midweek }) : null
   if (!got) {
     note.value = said.value.trim() ? 'I didn\'t catch a day or how many of you. Try "two nights from Friday for four of us".' : null
     return
