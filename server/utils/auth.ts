@@ -123,11 +123,16 @@ export const createBetterAuth = () => betterAuth({
     }
   },
   emailVerification: {
+    // An hour, which the emails, the page and the manual say (D381)
+    expiresIn: 3600,
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url, token }) => {
       // The same hook sends a change of email's link (#711), in its own words
-      if (emailChangeOf(token)) return sendChangeLink(user, url)
+      if (emailChangeOf(token)) {
+        void sendChangeLink(user, url).catch((e: unknown) => console.error('Failed to send the change-of-email link:', e instanceof Error ? e.message : 'unknown'))
+        return
+      }
       const appName = siteBrand().name
       const response = await resendInstance.emails.send({
         from: `${appName} <${runtimeConfig.public.appNotifyEmail}>`,
@@ -278,6 +283,12 @@ export const createBetterAuth = () => betterAuth({
       if (ctx.path === '/admin/remove-user') {
         throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
       }
+      // An address is changed by its owner (#711, D381), never for them through the API: no password, link, notice or audit
+      if (ctx.path === '/admin/update-user') {
+        const data = (ctx.body?.data ?? {}) as Record<string, unknown>
+        if ('email' in data || 'emailVerified' in data) throw new APIError('FORBIDDEN', { message: 'People change their own email in Settings → Profile' })
+        return
+      }
       // No address of one's own at sign-up either (#501): it would load in teammates' browsers
       if (ctx.path === '/sign-up/email' && ctx.body?.image != null) throw new APIError('BAD_REQUEST', { message: 'Add your photo in Settings → Profile once you\'re in' })
       if (ctx.path !== '/sign-up/email') return
@@ -312,8 +323,6 @@ export const createBetterAuth = () => betterAuth({
         targetId = ctx.body.email ? recipientTag(String(ctx.body.email)) : ''
       }
       const returned = ctx.context.returned
-      // A change of email that went through ends in a redirect, audited where the address is written (#711); one refused goes back with ?error=
-      if (ctx.path === '/verify-email' && emailChangeOf(ctx.query?.token) && returned instanceof APIError && returned.status === 'FOUND' && !/[?&](error=|email=(sign-in-first|in-use))/.test(ctx.context.responseHeaders?.get('location') ?? 'error=')) return
       if (returned && returned instanceof APIError) {
         const userId = ctx.context.newSession?.user.id
         if (ctx.path == '/callback/:id' && returned.status == 'FOUND' && userId) {

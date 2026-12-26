@@ -801,7 +801,7 @@ jobs:
           # No photo and no email change through update-user, and no change of email without the password (#711; the rest in change-email-check.mjs); a name is 2 to 80 characters and saved trimmed
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"image":"https://tracker.example/x.png"}' $H/api/auth/update-user; [ "$code" = 400 ]
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"other@example.com"}' $H/api/auth/update-user; [ "$code" = 400 ]
-          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" != 200 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" = 400 ]; grep -q 'your password' /tmp/body
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"x"}' $H/api/auth/update-user; [ "$code" = 400 ]
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"  Acct Trimmed  "}' $H/api/auth/update-user; [ "$code" = 200 ]
           row=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select name || '|' || coalesce(image, '') || '|' || email from \"user\" where email='acct@example.com'"); echo "$row"; [ "$row" = 'Acct Trimmed||acct@example.com' ]
@@ -1634,7 +1634,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
-          sleep 11  # let the sign-in rate-limit window pass (#126)
+          # On a server of its own, so its sign-ins count against nobody's limit
           NODE_ENV=test node scripts/change-email-check.mjs http://localhost:3000
 
       - name: The AI concierge in the planner, in a real browser (#61, D248)

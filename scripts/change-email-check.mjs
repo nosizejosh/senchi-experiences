@@ -10,8 +10,10 @@
  *
  * - it needs a sign-in, the right password, and isn't a server administrator's;
  * - the link goes to the new address alone, and nothing changes until then;
- * - opened signed out (a mistyped address, a mail scanner) or as someone
- *   else, it changes nothing; opened signed in, it does, once;
+ * - opened by anyone, its owner included, it only shows the page with the
+ *   button; the button works for its owner alone, signed in;
+ * - a link made up by hand changes nothing, says nothing about who has an
+ *   account, and leads to no other site;
  * - the old address is told, once, without the new one; the old no longer
  *   signs in and the new does;
  * - an address in use, or one taken meanwhile, changes nothing and doesn't
@@ -71,7 +73,9 @@ const resend = createServer((req, res) => {
   let body = ''
   req.on('data', (c) => { body += c })
   req.on('end', () => {
-    mail.push(JSON.parse(body))
+    const m = JSON.parse(body)
+    // The server's own jobs write to its administrators too: only this feature's mail counts
+    if ([m.to].flat().some(a => everyone.includes(a)) || /new email|sign-in email/i.test(m.subject)) mail.push(m)
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ id: `mail-${mail.length}` }))
   })
@@ -94,7 +98,7 @@ const q = (text, values) => db.query(text, values).then(r => r.rows)
 let ip = 0
 const from = () => `10.99.0.${++ip}`
 const PAGE = '/admin/senchi/settings'
-const back = `${PAGE}?email=changed`
+const started = new Date()
 let chrome = null
 
 try {
@@ -116,8 +120,13 @@ try {
   await make(OTHER)
   const emailNow = async () => (await q('SELECT email, email_verified AS ok FROM "user" WHERE id = $1', [id]))[0]
   const me = (await signIn(OLD)).who
-  const ask = (who, body, addr = from()) => who('POST', '/api/auth/change-email', { callbackURL: back, ...body }, addr)
+  const ask = (who, body, addr = from()) => who('POST', '/api/auth/change-email', { callbackURL: PAGE, ...body }, addr)
   const open = (who, link) => who('GET', link.replace(H, ''), undefined, from())
+  const tokenOf = link => new URL(link).searchParams.get('token')
+  /** What the button in Settings sends */
+  const press = (who, token) => who('GET', `/api/auth/verify-email?token=${encodeURIComponent(token)}`, undefined, from(), { 'x-confirm-email': 'yes' })
+  /** The link is sent behind the answer */
+  const sentTo = address => waitFor(() => to(address)[0], m => m, { ceilingMs: 10_000 })
   mail.length = 0
 
   console.log('== who may, and with what')
@@ -134,30 +143,45 @@ try {
   console.log('== the link goes to the new address, and nothing changes yet')
   r = await ask(me, { newEmail: NEW.toUpperCase(), password: PASSWORD })
   const said = JSON.stringify(r.json)
+  await sentTo(NEW)
   check(r.status === 200 && mail.length === 1 && to(NEW).length === 1, `one email, to the new address (${r.status}, ${mail.length})`)
   const link = linkIn(to(NEW)[0])
   check(/Confirm your new email/.test(to(NEW)[0]?.subject) && !!link && !JSON.stringify(mail).includes(OLD), 'in its own words, with a link, and without the old address')
   check((await emailNow()).email === OLD && (await signIn(OLD)).r.status === 200, 'the old address is still the one, and signs in')
 
-  console.log('== only its owner, signed in, can finish it')
+  console.log('== opening it changes nothing; its owner\'s button does')
+  const shown = `${PAGE}?change-email=${tokenOf(link)}`
   r = await open(person(H), link)
-  check(r.status === 302 && r.location === `/signin?redirect=${encodeURIComponent(`${PAGE}?email=sign-in-first`)}` && (await emailNow()).email === OLD, `opened signed out: asked to sign in, and nothing changes (${r.status} ${r.location})`)
-  r = await open(person(H), link.replace(encodeURIComponent(back), encodeURIComponent('//evil.example/x')))
-  check(!/evil/.test(r.location ?? ''), `never sent to another site (${r.status} ${r.location})`)
-  const stranger = (await signIn(OTHER)).who
-  r = await open(stranger, link)
-  check(r.status === 302 && /error=INVALID_USER/.test(r.location) && (await emailNow()).email === OLD, `opened as somebody else: refused (${r.location})`)
+  check(r.status === 302 && r.location === shown && (await emailNow()).email === OLD, `opened signed out, by a stranger or a mail scanner: only the page (${r.status})`)
   r = await open(me, link)
+  check(r.status === 302 && r.location === shown && (await emailNow()).email === OLD, `opened by its owner, signed in (a stranger could have sent it on): only the page, too (${r.status})`)
+  r = await press(person(H), tokenOf(link))
+  check(r.status === 401 && (await emailNow()).email === OLD, `the button signed out → 401 (${r.status} ${r.json?.message})`)
+  const stranger = (await signIn(OTHER)).who
+  r = await press(stranger, tokenOf(link))
+  check(r.status === 401 && r.json?.code === 'INVALID_USER' && (await emailNow()).email === OLD, `as somebody else: refused (${r.status} ${r.json?.code})`)
+
+  console.log('== a link made up by hand')
+  const forge = updateTo => `h.${Buffer.from(JSON.stringify({ email: OLD, updateTo, userId: id })).toString('base64url')}.s`
+  const [used, free] = [await press(me, forge(OTHER)), await press(me, forge(at('nobody')))]
+  check(used.status === 401 && used.text === free.text && used.status === free.status && (await emailNow()).email === OLD, `an address in use and a free one get the same refusal (${used.status} ${used.json?.code}, ${free.status} ${free.json?.code})`)
+  for (const evil of ['//evil.example/x', '/.//evil.example/x', '/a/..//evil.example/x']) {
+    r = await open(me, `${H}/api/auth/verify-email?token=${forge(OTHER)}&callbackURL=${encodeURIComponent(evil)}`)
+    check(r.status === 302 && r.location === `/admin?change-email=${forge(OTHER)}`, `${evil}: to our own page, never there (${r.status} ${r.location?.split('?')[0]})`)
+  }
+
+  console.log('== changed')
+  r = await press(me, tokenOf(link))
   const now = await emailNow()
-  check(r.status === 302 && r.location.endsWith(back) && now.email === NEW && now.ok, `opened signed in: changed, and still verified (${r.location} ${now.ok})`)
+  check(r.status === 200 && r.json?.status === true && now.email === NEW && now.ok, `its owner's button: changed, and still verified (${r.status} ${now.ok})`)
   r = await me('GET', '/api/auth/get-session')
   check(r.json?.user?.email === NEW, 'the same sign-in goes on, with the new address')
   check((await signIn(OLD)).r.status === 401 && (await signIn(NEW)).r.status === 200, 'the old address no longer signs in; the new one does')
   await waitFor(() => to(OLD).length, n => n > 0, { ceilingMs: 5000 })
   const notice = to(OLD)[0]
-  check(to(OLD).length === 1 && /was changed/.test(notice?.subject) && !JSON.stringify(notice).includes(NEW) && !/https?:/.test(notice?.text), 'the old address is told, with neither the new one nor a link')
-  r = await open(me, link)
-  check(/error=/.test(r.location ?? '') && to(OLD).length === 1, `the link works once, and nobody is told twice (${r.location})`)
+  check(to(OLD).length === 1 && /was changed/.test(notice?.subject) && !JSON.stringify(notice).includes(NEW) && !/https?:/.test(notice?.text) && /and your password no longer sign you in/.test(notice?.text), 'the old address is told, with neither the new one nor a link')
+  r = await press(me, tokenOf(link))
+  check(r.status === 401 && r.json?.code === 'INVALID_TOKEN' && to(OLD).length === 1, `pressed again: refused, and nobody is told twice (${r.status} ${r.json?.code})`)
 
   console.log('== an address somebody uses')
   mail.length = 0
@@ -166,14 +190,18 @@ try {
   r = await ask(me, { newEmail: admin, password: PASSWORD })
   check(r.status === 200 && JSON.stringify(r.json) === said && mail.length === 0, 'the same for a server administrator\'s')
   await ask(me, { newEmail: TAKEN, password: PASSWORD })
-  const late = linkIn(to(TAKEN)[0])
+  const late = tokenOf(linkIn(await sentTo(TAKEN)))
   await make(TAKEN)
-  r = await open(me, late)
-  check(r.status === 302 && r.location === `${PAGE}?email=in-use` && (await emailNow()).email === NEW, `taken since the link was sent: refused in words (${r.status} ${r.location})`)
+  r = await press(me, late)
+  check(r.status === 400 && /started using that address/.test(r.json?.message) && (await emailNow()).email === NEW, `taken since the link was sent: refused in words (${r.status} ${r.json?.message})`)
   mail.length = 0
   r = await ask(me, { newEmail: HELD, password: PASSWORD })
-  const held = await q(`SELECT status FROM audit_log WHERE target_id = $1 AND action = 'change_email_link' ORDER BY created_at DESC LIMIT 1`, [id])
+  const held = await waitFor(() => q(`SELECT status FROM audit_log WHERE target_id = $1 AND action = 'change_email_link' ORDER BY created_at DESC LIMIT 1`, [id]), x => x[0]?.status === 'held', { ceilingMs: 10_000 })
   check(r.status === 200 && mail.length === 0 && held[0]?.status === 'held', `an address not on the allowlist is held (${r.status}, ${mail.length} sent, ${held[0]?.status})`)
+
+  console.log('== nobody changes it for them')
+  r = await boss('POST', '/api/auth/admin/update-user', { userId: id, data: { email: at('nobody') } }, from())
+  check(r.status === 403 && (await emailNow()).email === NEW, `not a sys-admin, through the API (${r.status} ${r.json?.message})`)
 
   console.log('== not over and over')
   const one = from()
@@ -218,33 +246,47 @@ try {
     }
     const pageLink = linkIn(await waitFor(() => to(next)[0], m => m))
     if (i === 1) {
-      // On a phone that isn't signed in: the link asks for a sign-in, and the page then says to open it again
+      // On a phone that isn't signed in: sign in, then the page with the button; "Not now" changes nothing
       const phone = await chrome.newContext({ viewport, serviceWorkers: 'block', extraHTTPHeaders: { 'x-forwarded-for': from() } })
+      phone.setDefaultTimeout(20_000)
       const s = await phone.newPage()
       await s.goto(pageLink, { waitUntil: 'networkidle' })
       await s.locator('input[type=email]').fill(current)
       await s.locator('input[type=password]').fill(PASSWORD)
       await s.locator('button[type=submit]').first().click()
-      await s.getByText('Open the link in the email again').first().waitFor()
-      check((await q('SELECT email FROM "user" WHERE id = $1', [pageId]))[0].email === current, `${size}: opened signed out: sign in, then told to open it again; nothing changed`)
-      if (process.env.SHOTS) await s.screenshot({ path: `${process.env.SHOTS}/change-email-sign-in-first.png` })
+      await s.getByRole('button', { name: 'Use this email' }).waitFor()
+      check(await s.getByText(`Sign in with ${next} from now on`).isVisible(), `${size}: opened signed out: a sign-in, then the page that names the address`)
+      await s.getByRole('button', { name: 'Not now' }).click()
+      await s.getByRole('button', { name: 'Send the link' }).waitFor()
+      check((await q('SELECT email FROM "user" WHERE id = $1', [pageId]))[0].email === current && !s.url().includes('?'), `${size}: Not now changes nothing`)
       await phone.close()
     }
     await p.goto(pageLink, { waitUntil: 'networkidle' })
+    const use = p.getByRole('button', { name: 'Use this email' })
+    await use.waitFor()
+    const box = await waitFor(() => use.boundingBox(), b => b && b.y > 0 && b.y + b.height < viewport.height, { ceilingMs: 5000 })
+    check(!!box && box.y + box.height < viewport.height, `${size}: the link opens with the question on the screen (${Math.round(box?.y ?? -1)} of ${viewport.height})`)
+    const again = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    check(!again.violations.length, `${size}: axe, with the question showing (${again.violations.map(v => v.id).join(', ') || 'no problems'})`)
+    if (process.env.SHOTS) {
+      await p.screenshot({ path: `${process.env.SHOTS}/change-email-confirm-${size}.png` })
+    }
+    await use.click()
     await p.getByText(`You sign in with ${next} from now on.`).first().waitFor()
-    check(await p.getByLabel('Email', { exact: true }).inputValue() === next && !p.url().includes('?'), `${size}: back in Settings, changed, with the new address in the field`)
+    check(await p.getByLabel('Email', { exact: true }).inputValue() === next && !p.url().includes('?'), `${size}: changed, with the new address in the field`)
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/change-email-done-${size}.png` })
     current = next
     await ctx.close()
   }
 
   console.log('== no address left behind')
-  const rows = await q(`SELECT action, status, coalesce(details, '') || coalesce(target_id, '') AS words FROM audit_log WHERE user_id = ANY($1) AND action LIKE '%change%email%'`, [[id, pageId]])
-  const count = a => rows.filter(x => x.action === a && x.status === 'success').length
+  const rows = await waitFor(() => q(`SELECT action, status, coalesce(details, '') || coalesce(target_id, '') AS words FROM audit_log WHERE user_id = ANY($1) AND created_at >= $2`, [[id, pageId], started]), x => x.filter(y => y.action === 'change_email_notice').length === 3, { ceilingMs: 10_000 })
+  const count = (action, status = 'success') => rows.filter(x => x.action === action && x.status === status).length
   check(count('change_email') === 3 && count('change_email_notice') === 3, `each change audited once, with its notice (${count('change_email')}, ${count('change_email_notice')})`)
-  check(!rows.some(x => x.words.includes('@')), 'no address in the audit log')
+  check(count('/change-email', 'failure') >= 9, `and so is every wrong password (${count('/change-email', 'failure')})`)
+  check(rows.length > 20 && !rows.some(x => x.words.includes('@')), `no address in any of their ${rows.length} audit rows`)
   const lines = readFileSync(logFile, 'utf8')
-  check(!everyone.some(a => lines.includes(a)) && !lines.includes('verify-email?token='), 'nor an address or a link in the server\'s log')
+  check(!everyone.some(a => lines.includes(a)) && !lines.includes('email?token=') && !lines.includes('change-email='), 'nor an address or a link in the server\'s log')
 }
 catch (e) {
   check(false, `stopped: ${e?.stack ?? e}`)

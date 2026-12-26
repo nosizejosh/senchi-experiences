@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Settings → Profile: change the email you sign in with (#711, D381). It asks
- * for the password; the link goes to the new address, and nothing changes
- * until it is opened in a browser where you're signed in.
+ * for the password; the link goes to the new address and opens this page
+ * (after a sign-in, if need be), which names the address. Nothing changes
+ * until the button here is pressed: a link alone never does it.
  */
 import type { FormSubmitEvent } from '@nuxt/ui'
 
@@ -28,49 +29,74 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   if (newEmail === auth.user.value?.email?.toLowerCase()) return fail('Nothing to change', 'You sign in with that address already.')
   loading.value = true
   // The password goes to our own check in server/utils/changeEmail.ts; Better-Auth's types don't know it
-  const { error } = await auth.client.changeEmail({ newEmail, password: event.data.password, callbackURL: `${route.path}?email=changed` } as Parameters<typeof auth.client.changeEmail>[0])
+  const { error } = await auth.client.changeEmail({ newEmail, password: event.data.password, callbackURL: route.path } as Parameters<typeof auth.client.changeEmail>[0])
   loading.value = false
   if (error) return fail('Not sent', error.status === 429 ? 'That\'s a few tries now. Wait an hour, then try again.' : error.message || 'Please try again.')
   sentTo.value = newEmail
   Object.assign(state, { newEmail: '', password: '' })
 }
 
-// Back from the link: changed, or why not. Then the address is tidied, so a reload doesn't say it twice
-const WHY: Record<string, [string, string]> = {
-  'in-use': ['Not changed', 'Somebody has started using that address here. Choose another.'],
-  'TOKEN_EXPIRED': ['That link has run out', 'It works for an hour. Ask for a new one below.'],
-  'INVALID_USER': ['Not changed', 'That link is for another account. Sign in to it, then open the link again.']
-}
-onMounted(async () => {
-  const said = route.query.email
-  if (typeof said !== 'string') return
-  const why = typeof route.query.error === 'string' ? route.query.error : said
-  await router.replace({ path: route.path })
-  if (why === 'sign-in-first') {
-    toast.add({ title: 'One more step', description: 'You\'re signed in now. Open the link in the email again to change your address.', icon: 'i-lucide-mail', color: 'info' })
-    return
+// The link opens this page with its token. What it says is shown, not trusted: the server checks it when the button is pressed
+const token = computed(() => typeof route.query['change-email'] === 'string' ? route.query['change-email'] : '')
+const linkFor = computed(() => {
+  try {
+    const part = (token.value.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')
+    const to = (JSON.parse(atob(part)) as { updateTo?: unknown }).updateTo
+    return typeof to === 'string' ? to : ''
   }
-  if (why !== 'changed') return fail(...(WHY[why] ?? ['That link doesn\'t work any more', 'It may have been used already. Your sign-in email is the one shown below.']))
-  await auth.fetchSession()
-  toast.add({ title: 'Email changed', description: `You sign in with ${auth.user.value?.email} from now on.`, icon: 'i-lucide-check', color: 'success' })
+  catch { return '' }
 })
+const confirming = ref(false)
+// The card is below the fold on a phone, and the link was opened for this
+const question = useTemplateRef<HTMLElement>('question')
+onMounted(() => question.value?.scrollIntoView({ block: 'center' }))
+const leaveLink = () => router.replace({ path: route.path })
+const WHY: Record<string, string> = {
+  TOKEN_EXPIRED: 'That link has run out: it works for an hour. Ask for a new one.',
+  INVALID_USER: 'That link is for another account. Sign in to it, then open the link again.',
+  INVALID_TOKEN: 'That link doesn\'t work any more. It may have been used already: your sign-in email is the one shown above.'
+}
+async function confirm() {
+  confirming.value = true
+  try {
+    await $fetch('/api/auth/verify-email', { query: { token: token.value }, headers: { 'x-confirm-email': 'yes' } })
+    await auth.fetchSession()
+    await leaveLink()
+    toast.add({ title: 'Email changed', description: `You sign in with ${auth.user.value?.email} from now on.`, icon: 'i-lucide-check', color: 'success' })
+  }
+  catch (e) {
+    await leaveLink()
+    const data = (e as { data?: { code?: string, message?: string } }).data
+    fail('Not changed', WHY[data?.code ?? ''] ?? data?.message ?? 'Please try again.')
+  }
+  confirming.value = false
+  sentTo.value = ''
+}
 </script>
 
 <template>
   <UPageCard
     title="Change your email"
-    description="We send a link to the new address. Nothing changes until you open it here, in a browser where you're signed in."
+    description="We send a link to the new address. It opens this page, and nothing changes until you say so here."
     variant="subtle"
   >
+    <div v-if="linkFor" ref="question" class="flex flex-col gap-3 rounded-md border border-default bg-elevated p-4">
+      <p class="text-sm text-highlighted">Sign in with <b class="break-all">{{ linkFor }}</b> from now on, instead of <span class="break-all">{{ auth.user.value?.email }}</span>?</p>
+      <p class="text-sm text-muted">Only if you asked for this and the address is yours: whoever reads its mail can get into your account.</p>
+      <div class="flex flex-wrap gap-2">
+        <UButton label="Use this email" :loading="confirming" @click="confirm" />
+        <UButton label="Not now" color="neutral" variant="outline" @click="leaveLink" />
+      </div>
+    </div>
     <UAlert
-      v-if="sentTo"
+      v-if="sentTo && !linkFor"
       color="neutral"
       variant="subtle"
       icon="i-lucide-mail"
       title="Look in that inbox"
-      :description="`If ${sentTo} isn't used by another account here, a link is on its way to it. It works for an hour. Until then you sign in as before.`"
+      :description="`If ${sentTo} isn't used by another account here, a link is on its way to it. It works for an hour. If none comes in a few minutes, look in spam, then ask again. Until then you sign in as before.`"
     />
-    <UForm :schema="schema" :state="state" class="flex flex-col gap-4 max-w-xs" @submit="onSubmit">
+    <UForm v-if="!linkFor" :schema="schema" :state="state" class="flex flex-col gap-4 max-w-xs" @submit="onSubmit">
       <UFormField name="newEmail" label="New email">
         <UInput v-model="state.newEmail" type="email" autocomplete="email" class="w-full" />
       </UFormField>
