@@ -366,3 +366,10 @@ A check that has to wait waits for the thing it reads, with a ceiling that fails
 | With a new address for one occasion, an organisation could take it, a saved plan wouldn't open with no signal, and a host's own brand would leave its page | Three places away from the pages read or write the address as if it were the id: `orgSlug.ts`, `public/offline.js`, `storefront.ts` | They ask `occasionAt()` or keep a tested copy of the list | The fresh review; now `occasion-address.test.ts` and the smoke test |
 | "Let's plan your a stay at Senchi. Which day?" | The occasion's name starts with "A" and went into the sentence whole, as "A stay by the Volta" always had | `occasionNoun()` and `anOccasion()` | Reading the planner after the rename |
 | `/constructor` answered 500, not 404, and the smoke test found an unhandled error in the server log | `defineCachedFunction` keeps its calls in flight in a plain object keyed by `getKey()`'s value; for the slug `constructor` it found `Object.prototype.constructor` there, "awaited" it and read a value that wasn't one. Any address a visitor types that is an Object property name (`constructor`, `toString`, `__proto__`) did the same | The key is prefixed (`slug-…`); a `getKey` that returns a request value raw is the same bug waiting | The smoke test's own `check $H/constructor` line, red on the first run |
+
+## Money owed that nobody was told about (26 Dec 2026, #847, #778)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A restart just after a refund was refused, or after a credit booking was cancelled, left money owed with nothing in card 8 | The item was raised after the change was saved, by the same process | The payment sweep looks for what is owed and has no item, 10 minutes on; what has no row to look for has its item written first | `refund-lost-check.mjs` and `credit-cancel-check.mjs` delete the item, as a stop would, and run the sweep |
+| One step of the sweep failing would have kept every later one from running | The steps ran one after another with nothing between them | Each runs on its own and logs its trouble | Reading it for #847 |

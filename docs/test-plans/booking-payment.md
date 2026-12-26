@@ -215,6 +215,11 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 
 **Expected:** Handled **processed**, "refund processed (by …)": **by Paystack's id**, **by our own reference** or **by its payment and amount**, with "the notice had no id" when it had none. Report the exact words: any of the three passes, and they tell us what Paystack really sends. A second refund of the same amount on the same payment may be listed in card 8 instead when the words are "by its payment and amount"
 
+### D8. What Paystack says about a refund it doesn't have · 5 min · sysadmin
+**Steps:** Follow the third optional step of part 3 in the Paystack test guide (`docs/paystack-test-guide.md`), with the test key.
+
+**Expected:** `"status": true` and an empty `"data"`. If it says anything else, report the whole answer except the key. Refunds are safe either way; it decides how many the site can close by itself.
+
 ## E. Late payments
 
 A guest who pays after their 15 minutes ran out gets the places if they're still free, and all their money back if not. Each test takes about 20 minutes; use W8.
