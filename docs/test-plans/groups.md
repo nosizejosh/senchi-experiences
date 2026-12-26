@@ -598,6 +598,14 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 
 **Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
 
+### K12. With WhatsApp on · 20 min · sysadmin
+**Steps:** WhatsApp has to be on for staging (the WhatsApp plan, 01), and Phone B on the allowlist with WhatsApp.
+1. Book and split a new plan between Ama and Kwame. Wait 11 minutes and look at Phone B.
+2. On Phone A tap **Remind Kwame**, then tap it again.
+3. Look at Phone B 3 hours before the deadline.
+
+**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours, and nothing comes. After 3: another message, "3 hours left."
+
 
 ## L. A team budget
 
