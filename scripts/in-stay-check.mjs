@@ -81,6 +81,16 @@ async function minuteJob() {
   await boss.stop({ graceful: false })
 }
 
+/** A job asked for now, and waited for */
+async function runJob(name) {
+  const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+  boss.on('error', () => {})
+  await boss.start()
+  const id = await boss.send(name, {})
+  for (let i = 0; i < 120 && !['completed', 'failed'].includes((await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state); i++) await sleep(250)
+  await boss.stop({ graceful: false })
+}
+
 /** A public call with a phone's pass */
 async function guest(method, path, { pass, body, addr } = {}) {
   const res = await fetch(`${H}${path}`, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(pass ? { 'x-stay-pass': pass } : {}), 'x-real-ip': addr ?? from() }, body: body ? JSON.stringify(body) : undefined })
@@ -515,6 +525,11 @@ try {
     check(!await owedBack(), 'nothing to pay back yet')
     const cake = (await wMenu()).orders.flatMap(o => o.items).find(i => i.label === 'Check cake' && i.status === 'new')
     r = await change('cancel', cake.id, { confirm: true }, wPass, B); check(r.status === 200 && (await owedBack())?.amount === 20000, `one the company had paid for is cancelled: GH₵200 to pay back by bank (got ${(await owedBack())?.amount})`)
+    // The server stopped before telling Josh (#847): the five-minute sweep does, though an alert like it was closed before that item came off
+    await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() - interval '1 hour' WHERE booking_code = $1 AND dedupe_key LIKE 'in_stay_credit_over:%'`, [work.code])
+    await db.query(`UPDATE booking SET updated_at = now() - interval '11 minutes' WHERE code = $1`, [work.code])
+    await db.query(`UPDATE bank_transfer SET recorded_at = now() - interval '2 hours' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [work.code])
+    await runJob('payments.event-sweep'); check((await owedBack())?.amount === 20000, `a stop kept that from Josh: the sweep raises it (got ${(await owedBack())?.amount})`)
     r = await wOrder([{ ...C1, date: plus(1) }], 20000); wb = await bk(work.code)
     check(r.status === 200 && wb.status === 'paid' && !await owedBack(), `ordered again: that money covers it, so it stays paid and nobody is asked to pay it back (got ${wb.status}, ${(await owedBack())?.amount})`)
     r = await change('cancel', r.json.order && (await wMenu()).orders[0].items[0].id, { confirm: true }, wPass, B)
@@ -570,6 +585,14 @@ try {
     for (let i = 0; i < 40 && (await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])).refund_id; i++) await sleep(250)
     m = await menu(); const again = m.orders.flatMap(o => o.items).find(i => i.id === owedId)
     check(again.refundSent === false && /your host is sending it/.test(again.line), `Paystack couldn't send it: owed again (got ${again.line})`)
+    // The same, when the server stopped between Paystack's no and saying so (#847): the sweep makes it owed again and says it
+    const failedOne = (await one(`SELECT r.id FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1 AND r.status = 'failed' ORDER BY r.created_at DESC LIMIT 1`, [lastOrder.reference])).id
+    const itemsOf = () => one(`SELECT count(*)::int AS n FROM money_attention WHERE dedupe_key = $1 AND status = 'open'`, [`in_stay_cant:${owedId}`])
+    await db.query('UPDATE stay_order_item SET refund_id = $2 WHERE id = $1', [owedId, failedOne])
+    await db.query(`UPDATE payment_refund SET updated_at = now() - interval '11 minutes' WHERE id = $1`, [failedOne])
+    await db.query(`DELETE FROM money_attention WHERE dedupe_key = $1`, [`in_stay_cant:${owedId}`])
+    await runJob('payments.event-sweep')
+    check((await one('SELECT refund_id FROM stay_order_item WHERE id = $1', [owedId])).refund_id === null && (await itemsOf()).n === 1, `a stop kept Paystack's no from everyone: owed again, and raised (${(await itemsOf()).n})`)
     await db.query(`UPDATE booking SET status = 'completed' WHERE code = $1`, [stay.code])
     let t = (await staff.owner('GET', '/api/host/senchi/today')).json.orders.find(o => o.item === owedId); check(t?.owed, 'the stay is over: Today still asks for it')
     await db.query(`UPDATE booking SET status = 'paid' WHERE code = $1`, [stay.code])
@@ -582,6 +605,12 @@ try {
     check(now === paidIn, `all of it went back, once (got ${now} of ${paidIn})`)
     check(!(await staff.owner('GET', '/api/host/senchi/today')).json.orders.some(o => o.code === stay.code), 'and Today asks for nothing more')
     check((await one(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND status = 'open' AND dedupe_key LIKE 'in_stay_cant:%'`, [stay.code])).n === 0, 'nor does the money list')
+    // Paystack refuses an order's money after the cancellation, and the server stopped before saying so (#847): no item points at it, so it is raised as the booking's
+    const gone = await one(`SELECT r.id, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND p.stay_order_id IS NOT NULL AND r.reason = 'cancelled' ORDER BY r.created_at DESC LIMIT 1`, [stay.code])
+    await db.query(`UPDATE payment_refund SET status = 'failed', updated_at = now() - interval '11 minutes' WHERE id = $1`, [gone?.id])
+    await db.query('DELETE FROM money_attention WHERE reference = $1', [gone?.reference])
+    await runJob('payments.event-sweep')
+    check((await one(`SELECT count(*)::int AS n FROM money_attention WHERE dedupe_key = $1`, [`refund_failed:${gone?.id}`])).n === 1, 'an order\'s money refused after the cancellation, and nobody told: the sweep raises it')
   }
 
   console.log('== cards and the menu')

@@ -292,6 +292,16 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
 
+### F14. A refund on its way counts as owed · 6 min · sysadmin
+**Steps:** On a booking on credit of GH₵15,840.00, pay GH₵5,000 by card: record a transfer of GH₵10,840.00, pay the rest by the invoice's link with Paystack's test card, then **Reverse** the transfer. In System → Payments, card 3, refund GH₵1,000 of the card payment. Before Paystack says it is paid back, open the booking, its invoice, the pay link and the company.
+
+**Expected:** Each says the same: the Company card and the invoice GH₵11,840.00 left, the PDF "Received so far: GHS 4,000.00", the booking page's Pay asks for GH₵11,840.00, and the company's Trips says GH₵4,000.00 paid.
+
+### F15. A refund on a Paid booking is owed again · 8 min · sysadmin
+**Steps:** On a booking on credit that is **Paid**, with GH₵5,000 of it paid by card, refund GH₵1,000 of the card payment in System → Payments, card 3. Open the booking and its pay link. Pay what it asks with Paystack's test card.
+
+**Expected:** The booking goes from Paid to confirmed at once, and the pay link asks for GH₵1,000.00. Once that is paid it is Paid again, and nothing is sent back.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
@@ -485,3 +495,8 @@ What a company owes when a booking on credit is cancelled (#632, D287). As Josh,
 **Steps:** With the setting on, cancel a fresh booking as the guest asked, with nothing recorded. Then record a transfer of GH₵15,840 that reached the account the day before.
 
 **Expected:** Recorded. The charge's invoice is **Paid**, and GH₵7,920.00 is to pay back by bank.
+
+### J11. What Finance did by hand · 8 min · sysadmin
+**Steps:** With the setting on **Finance invoices the charge and pays transfers back by hand**, record a transfer of GH₵10,000 on a fresh booking, note this month's **Takings** and **Refunds** in Reports, and cancel it as the guest asked. On its Company card, under **Paid back to the company**, record GH₵10,001; then GH₵2,080, today, "GCB OUT 2", ticked. Under **Received from the company** record GH₵7,921, then GH₵100, today, "GCB CHG 1", ticked. Open Reports.
+
+**Expected:** The card says "On credit, settled by hand" and "Test Company Ltd has GH₵10,000.00 in by bank.", and never how much is owed. The first: "That is more than the company has in by bank (GH₵10,000.00)." The second is listed with −GH₵2,080.00. The third: "That is more than the trip had left to pay (GH₵7,920.00)."; the fourth is listed. Reports: Takings GH₵100.00 more than before the cancellation, Refunds GH₵2,080.00 more, and no Paystack fee on either. As Senchi Retreat's owner there are no forms.

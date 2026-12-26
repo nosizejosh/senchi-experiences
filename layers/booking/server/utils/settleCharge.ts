@@ -24,7 +24,7 @@ import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changeLatePayment, changePaymentExtra, changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { orderPaymentRefund, settleOrderPayment, tellHostOrders } from './inStayOrders'
 import { changesOwedBack } from './changesOwedBack'
-import { transfersPesewas } from './transfers'
+import { receivedFor, transfersPesewas } from './transfers'
 import { settleShares } from './splitCheckout'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -340,9 +340,8 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow, answerWindow?: 
   // Shares a weather change made smaller: what it owes back counts as gone (#642)
   const shareRefunds = b.split ? [...refunds, ...await changesOwedBack(tx, b.id)] : refunds
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
-  // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
-  const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
-  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : money.paidPesewas + transfers
+  // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254), and what went or is going back as owed again (#899, D342)
+  const toward = b.split ? paidTowardShares(splitPayers, payments, shareRefunds) : b.onCreditAt ? await receivedFor(tx, b.id) : money.paidPesewas
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
   const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments, shareRefunds).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places

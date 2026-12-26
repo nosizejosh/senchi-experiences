@@ -29,7 +29,7 @@ export const RATING_RULES: RuleGroup<RatingRules> = {
   key: 'ratings',
   title: 'Ratings from guests',
   inSentence: 'ratings from guests',
-  intro: 'After a trip the booking page asks How was it?, on the day set for that in System → Reminders, and not at all when that is off. Stars count once given; words show once the host has read them.',
+  intro: 'After a trip the booking page asks How was it?, on the day set for that in System → Reminders, and not at all when that is off or after a funeral weekend. Stars count once given; words show once the host has read them.',
   applies: 'It applies to every product\'s page at once.',
   fields: [
     { key: 'minRatings', kind: 'number', label: 'Ratings a product needs before its page shows them', help: 'Fewer could point to one guest, and say little. Never under 3.', unit: 'count', min: 3, max: 50 },

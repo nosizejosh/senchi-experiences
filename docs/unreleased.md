@@ -13,7 +13,7 @@ How to write it:
 
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
-- A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
+- A new logo in the header, and a new icon for the app on your phone: a G, and a location pin landing beside it like an exclamation mark. A phone that already has the app may keep the old icon until you add it again (#917, D385).
 - Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
 - A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
 - When WhatsApp is on, every message says it's from Show Up And Go (#884).
@@ -33,6 +33,15 @@ How to write it:
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+
+**Reminders to pay a share, on WhatsApp**
+- With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
+
+**Companies on credit** <!-- for: tester, host -->
+- Money on its way back to a company on credit counts as owed again at once: its invoice, the pay link, the reminders, the booking page, the message staff send and the company's Trips now say what its credit already said (#844, D342). A booking already Paid goes back to confirmed until the company pays it again, and is Paid again if the refund fails (#899). Plan: companies and invoices, F14 and F15 (new, sys-admin).
+
+**Bookings on credit that Finance settles by hand**
+- After a cancellation settled by hand, sys-admins can record on the Company card what Finance paid back by bank and any charge the company paid by bank. Both then count in the monthly totals. The partners' and host's shares of a charge paid only by bank still come off Kept by hand (#801, #921, D369). Plan: companies and invoices, J11 (new).
 
 **Affiliates and friends' codes** <!-- for: everyone -->
 - When part of a trip is refunded, what an affiliate earns on it, and the gift card for sending a friend, now fall in proportion to what was kept. A trip refunded in full earns nothing, even if something ordered in the flat was kept. Sys-admins can keep either whole in System → Gift cards and codes → Settings. A trip a company paid by bank transfer now earns too (#845, D367). Plan: gift cards and codes, G6, G7, G8, H5 and H6 (new, sys-admin).
@@ -99,10 +108,11 @@ How to write it:
 - Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
 
 **A refund owed is never lost to a restart** <!-- for: host -->
-- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, 82Brands is told about each within about 15 minutes, and money for a gift card goes back onto it by itself (#792, D343).
+- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, each is sent within about 15 minutes, or 82Brands is told, and money for a gift card goes back onto it by itself (#792, D343, D368).
 
 **System → Payments: a refund with no clear answer**
-- It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
+- The site asks Paystack for it by our own reference, and closes it or sends it once more by itself (#778, D368). Only one that is still unclear stays pending, is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). The item closes by itself if Paystack turns out to have the refund. Plan: booking and payment, D8 (new, sys-admin).
+- After a restart, card 8 also lists a refund Paystack refused, company transfers to pay back and any item nobody was emailed about, within about 15 minutes (#847, D368).
 
 **Paying hosts for their own stays and experiences** <!-- for: tester, host -->
 - Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
@@ -141,6 +151,11 @@ How to write it:
 - After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+- Nobody is asked how it was after a funeral weekend, on the booking page or on WhatsApp (#885, D372).
+- When WhatsApp is on, its How was it? has a button, **Rate my trip**, that opens the stars (#773, D372).
+- **Retest:**
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B10 changed; B14 new); needs WhatsApp on
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L14 new)
 
 **The planner on a phone** <!-- for: tester -->
 - While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).

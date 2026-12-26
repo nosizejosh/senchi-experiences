@@ -215,6 +215,11 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 
 **Expected:** Handled **processed**, "refund processed (by …)": **by Paystack's id**, **by our own reference** or **by its payment and amount**, with "the notice had no id" when it had none. Report the exact words: any of the three passes, and they tell us what Paystack really sends. A second refund of the same amount on the same payment may be listed in card 8 instead when the words are "by its payment and amount"
 
+### D8. Our own reference on a refund, at Paystack · 10 min · sysadmin
+**Steps:** Follow "Our own reference on a refund" in part 3 of the Paystack test guide (`docs/paystack-test-guide.md`), with the test key and a new GH₵1 test payment.
+
+**Expected:** Asked before it is sent: `"status": true` and an empty `"data"`. Sent: a refund of 50. Asked again: that one refund, with its `transaction` and `amount`. Sent a second time: refused, with 409. Report any other answer whole, without the key.
+
 ## E. Late payments
 
 A guest who pays after their 15 minutes ran out gets the places if they're still free, and all their money back if not. Each test takes about 20 minutes; use W8.
