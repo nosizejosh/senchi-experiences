@@ -10,7 +10,10 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 | `nuxt.config.ts` | Adds the module, the manifest and Apple meta tags, `no-cache` headers on `/sw.js` and the manifest, and the kill-switch handler |
 | `public/icons/` | 192 and 512 icons, a maskable 512, and the 180 px Apple touch icon (the brand's mark on `--ds-lagoon-deep`, D385). Drawn by `scripts/brand-icons.mjs`, with `public/favicon.ico`: never edit them by hand (docs/code/25) |
 | `layers/themes/app/components/AppUpdate.vue` | "A new version is ready" with Refresh and Later, in `app/app.vue` on every page |
-| `layers/themes/app/components/InstallApp.vue` | **Get the app** in the guest footer: the browser's install prompt where there is one, the iPhone steps on iOS, otherwise where to look |
+| `layers/themes/app/components/InstallApp.vue` | **Get the app** in the guest footer: the browser's install prompt where there is one, the iPhone steps on iOS, what to do when the app is still on the phone, otherwise where to look |
+| `layers/themes/app/components/KeepOnPhone.vue`, `InstallSteps.vue` | The card that offers the app (#980), and the pictured steps |
+| `layers/themes/shared/utils/appManifest.ts`, `layers/themes/server/routes/page.webmanifest.get.ts` | The manifest, and the one with no start address for Apple's browsers |
+| `public/open.htm`, `public/open.js` | Where the app starts: straight on to the trip or plan |
 | `server/sw-self-destroy.ts` | The kill switch's `/sw.js` (only registered when `NUXT_PWA_SELF_DESTROY=true`) |
 | `public/push/sw.js` | The reminders' own service worker, scope `/push/` (no page lives there): shows each push and opens its link (this site only) when tapped (#246, D149) |
 | `public/host/sw.js` | The host app's own service worker, scope `/host/` (#66, D311, `docs/code/62-in-stay.md`). This worker leaves `/host` alone |
@@ -21,10 +24,11 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 
 ## What the service worker caches
 
-Precached at install: the icons, the offline page (`offline.htm`, `offline.js`, about 5 KB), the manifest and Nuxt's build manifest (about 20 KB), so installing costs almost no data. Everything else is cached as it's used:
+Precached at install: the icons, the offline page (`offline.htm`, `offline.js`, about 5 KB), the app's first page (`open.htm`, `open.js`, 2 KB), the manifest and Nuxt's build manifest (about 20 KB), so installing costs almost no data. Everything else is cached as it's used:
 
 | Cache | Matches | Strategy |
 | --- | --- | --- |
+| `senchi-trips` | Same-origin navigations to `/booking/…` and `/plan/…` (#980), and the page the app opens on, put there by `keepPage()` | Network first, 4 s timeout, 12 pages, 60 days |
 | `senchi-pages` | Same-origin navigations except `/admin`, sign-in and account pages, `/api`, `/_nuxt` (with or without `/fr`, `/es`), and anything with `?preview` | Network first, 4 s timeout, 40 pages, 7 days |
 | `senchi-build` | `/_nuxt/*` except `/_nuxt/builds/*` (hashed, never change) | Cache first, 300 files, 60 days |
 | `senchi-catalogue` | GET `/api/experiences`, `/api/themes`, `/api/partners`, `/api/fx` (and below), not `?preview` | Network first, 4 s timeout, 120 replies, 1 day |
@@ -34,12 +38,32 @@ Never cached: prices and plans (`/api/stays`, `/api/plan/quote`), anything signe
 
 Adding a guest page needs nothing here. Adding a top-level path that is **not** a guest page (a new sign-in or account route) means adding it to the exclusion in `pwa-options.ts` and to the test.
 
+## Offered in the page, and what it opens on (#980, D389)
+
+**The card** (`KeepOnPhone`) is drawn by the server: a phone whose browser can add the app (`canKeep`, from the user agent), the setting (`rules.keep_on_phone`, in `/api/planner-rules` and the booking's view) and what this phone answered (the `senchi_keep` cookie: Not now by kind, and `app` while the app is there). The script then hides it inside the app, or where Chrome says the app is still installed (`getInstalledRelatedApps`, from the manifest's own `related_applications` entry). It needs no install prompt to show: Chrome waits for a tap and 30 seconds on the site before it offers one, and every phone's browser menu can add the app.
+
+**What the app opens on:**
+
+| | Android and laptops | iPhone, iPad, Safari on a Mac |
+| --- | --- | --- |
+| The app's storage | Shared with the browser | Its own, empty at first |
+| Manifest | `/manifest.webmanifest`, starts at `/open.htm` | On a booking and the planner `/page.webmanifest`, no start address; elsewhere the main one |
+| Opens on | The note `senchi:pocket` (`usePocket`), a plan or a booking until its last day | The address it was added from. A plan's is its share link with `source=app`, put in the address bar while the steps show |
+| Later | Each booking's page puts its trip there, however the app was added: the soonest one not over (`pocketAfter`). One called off is taken away | A plan kept in the app wins over the link, and once a trip is booked in the app the plan's page goes there. A booking's icon keeps opening that booking |
+| With no signal | `keepPage()` stores the page at the address the app opens, with its build files, when the app is added and whenever it is opened there | The same, on the app's first opening |
+
+- **The page's manifest takes the place of the site's** (both have the key `manifest`): a browser reads only the first, and one added by a tap through the site would come second.
+- **What an iPhone's plan doesn't carry:** its link has the stops, days, nights, date and group (`planShareUrl`) and an own day's mood, not times the guest chose, flights, wishes or a company's prices. The card isn't offered on an iPhone while planning by a company's link.
+- **Never put a booking's link in a manifest**, nor a page's own link in one that Android reads: Chrome sends the start address to Google's servers when it makes the app, and the link opens the booking.
+- `open.js` goes only to a plan or a booking (`POCKET_TO`); a unit test runs it against the same list as the site's own reader.
+- `scripts/keep-on-phone-check.mjs` (smoke, lighthouse group, after the paid booking's page) goes through all of it with a stand-in install prompt. What Safari does with a manifest that has no start address is only checked by hand: test plan guest booking N3.
+
 ## The offline page (#235, D185)
 
 The guest-pages rule has `precacheFallback: { fallbackURL: '/offline.htm' }`: when the network request fails and the page isn't in `senchi-pages` (on a very weak signal the worker still waits for the network when it has no copy; the 4 s limit only hands over to a kept copy), the worker answers with the precached offline page instead of the browser's own. It stays at the address that was asked for, so **Try again** is a plain reload of it.
 
 - **Plain files.** `offline.htm` has its styles inline (the design tokens' guest colours and type, no new stylesheet to fetch) and one script, `/offline.js`, same origin (the content security policy allows it). No framework, no `/_nuxt` files, no `fetch`.
-- **What it lists.** Plans: every record in IndexedDB `senchi-planner`, store `plans`, that has a `theme` and a `date` (the planner's `deck:` records share the store and are skipped), newest first, each linking to `/plan/<theme>`. Pages: the URLs in the `senchi-pages` cache with the `<title>` each page had; the offline page itself is left out, and so is anything the worker would no longer serve (kept over 7 days). The head of each page is read, not the whole page. A tap on a plan or page the phone has since dropped (past the 40-page limit, or 7 days) lands on the offline page again. Everything is written with `textContent`, because names and titles come from the phone's storage. A phone with no `senchi-planner` database gets none made (the open is aborted).
+- **What it lists.** Plans: every record in IndexedDB `senchi-planner`, store `plans`, that has a `theme` and a `date` (the planner's `deck:` records share the store and are skipped), newest first, each linking to `/plan/<theme>`. Pages: the URLs in the `senchi-trips` (60 days), `senchi-trails` (60 days) and `senchi-pages` (7 days) caches, a booking with its token since it opens with nothing else, with the `<title>` each page had; the offline page itself is left out, and so is anything the worker would no longer serve (kept longer than that). The head of each page is read, not the whole page. A tap on a plan or page the phone has since dropped (past the store's limit or its days) lands on the offline page again. Everything is written with `textContent`, because names and titles come from the phone's storage. A phone with no `senchi-planner` database gets none made (the open is aborted).
 - **Not `.html`.** `@vite-pwa/nuxt`'s manifest transform removes `.html` from precached URLs (it expects prerendered pages), so `offline.html` would be precached as `/offline`, which the server doesn't have, and the worker's install would fail. Keep the `.htm` name; a unit test fails an `.html` fallback.
 - **Only guest pages.** The back office, sign-in and draft previews are not kept (above) and have no fallback; neither do build files, the catalogue API or photos.
 - **Proof.** `scripts/offline-check.mjs` (smoke): a never-opened page offline shows it; the saved plan and the kept page are listed and open; Try again offline stays, and with the signal back loads the page; with nothing kept it says so; axe finds nothing in either state; no content security errors.

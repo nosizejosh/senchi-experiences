@@ -1,6 +1,6 @@
 {
-  "id": "42888d48-e2b8-43ad-837c-5f3dd7c8bc62",
-  "prevId": "94b4b82a-294d-47e2-941b-bfe6d2d4edcc",
+  "id": "48043c86-5d6b-4cb9-bf5f-2265db310873",
+  "prevId": "0c2e39ed-c688-4957-9d60-e9bc1032ea2d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -18033,6 +18033,904 @@
         "trip_rating_left_out_check": {
           "name": "trip_rating_left_out_check",
           "value": "(\"trip_rating\".\"left_out_at\" is null) = (\"trip_rating\".\"left_out_reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hunt": {
+      "name": "hunt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "treasures": {
+          "name": "treasures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rules": {
+          "name": "rules",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "marshals": {
+          "name": "marshals",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "crossing_marshal": {
+          "name": "crossing_marshal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "keep_away": {
+          "name": "keep_away",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prize": {
+          "name": "prize",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checks": {
+          "name": "checks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_reason": {
+          "name": "stopped_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "hunt_group_idx": {
+          "name": "hunt_group_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "hunt_starts_at_idx": {
+          "name": "hunt_starts_at_idx",
+          "columns": [
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hunt_group_id_group_plan_id_fk": {
+          "name": "hunt_group_id_group_plan_id_fk",
+          "tableFrom": "hunt",
+          "tableTo": "group_plan",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_product_id_product_id_fk": {
+          "name": "hunt_product_id_product_id_fk",
+          "tableFrom": "hunt",
+          "tableTo": "product",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "hunt_created_by_user_id_fk": {
+          "name": "hunt_created_by_user_id_fk",
+          "tableFrom": "hunt",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "hunt_times_check": {
+          "name": "hunt_times_check",
+          "value": "\"hunt\".\"ends_at\" > \"hunt\".\"starts_at\""
+        },
+        "hunt_stopped_check": {
+          "name": "hunt_stopped_check",
+          "value": "(\"hunt\".\"stopped_at\" is null) = (\"hunt\".\"stopped_reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hunt_find": {
+      "name": "hunt_find",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "hunt_id": {
+          "name": "hunt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "treasure": {
+          "name": "treasure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "found_at": {
+          "name": "found_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "hunt_find_hunt_idx": {
+          "name": "hunt_find_hunt_idx",
+          "columns": [
+            {
+              "expression": "hunt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hunt_find_hunt_id_hunt_id_fk": {
+          "name": "hunt_find_hunt_id_hunt_id_fk",
+          "tableFrom": "hunt_find",
+          "tableTo": "hunt",
+          "columnsFrom": [
+            "hunt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_find_team_id_hunt_team_id_fk": {
+          "name": "hunt_find_team_id_hunt_team_id_fk",
+          "tableFrom": "hunt_find",
+          "tableTo": "hunt_team",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_find_member_id_group_member_id_fk": {
+          "name": "hunt_find_member_id_group_member_id_fk",
+          "tableFrom": "hunt_find",
+          "tableTo": "group_member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hunt_find_once": {
+          "name": "hunt_find_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "team_id",
+            "treasure"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.hunt_player": {
+      "name": "hunt_player",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "hunt_id": {
+          "name": "hunt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "safety_version": {
+          "name": "safety_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "hunt_player_team_idx": {
+          "name": "hunt_player_team_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hunt_player_hunt_id_hunt_id_fk": {
+          "name": "hunt_player_hunt_id_hunt_id_fk",
+          "tableFrom": "hunt_player",
+          "tableTo": "hunt",
+          "columnsFrom": [
+            "hunt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_player_team_id_hunt_team_id_fk": {
+          "name": "hunt_player_team_id_hunt_team_id_fk",
+          "tableFrom": "hunt_player",
+          "tableTo": "hunt_team",
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_player_member_id_group_member_id_fk": {
+          "name": "hunt_player_member_id_group_member_id_fk",
+          "tableFrom": "hunt_player",
+          "tableTo": "group_member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hunt_player_member_unique": {
+          "name": "hunt_player_member_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hunt_id",
+            "member_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "hunt_player_ready_check": {
+          "name": "hunt_player_ready_check",
+          "value": "(\"hunt_player\".\"ready_at\" is null) = (\"hunt_player\".\"safety_version\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hunt_team": {
+      "name": "hunt_team",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "hunt_id": {
+          "name": "hunt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idx": {
+          "name": "idx",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "hunt_team_hunt_id_hunt_id_fk": {
+          "name": "hunt_team_hunt_id_hunt_id_fk",
+          "tableFrom": "hunt_team",
+          "tableTo": "hunt",
+          "columnsFrom": [
+            "hunt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "hunt_team_idx_unique": {
+          "name": "hunt_team_idx_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hunt_id",
+            "idx"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "hunt_team_idx_check": {
+          "name": "hunt_team_idx_check",
+          "value": "\"hunt_team\".\"idx\" between 0 and 5"
+        },
+        "hunt_team_name_check": {
+          "name": "hunt_team_name_check",
+          "value": "char_length(\"hunt_team\".\"name\") between 1 and 24"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.around_ask": {
+      "name": "around_ask",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "for_date": {
+          "name": "for_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answer": {
+          "name": "answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answered_at": {
+          "name": "answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "withdrawn_at": {
+          "name": "withdrawn_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "around_ask_person_idx": {
+          "name": "around_ask_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "around_ask_table_id_around_table_id_fk": {
+          "name": "around_ask_table_id_around_table_id_fk",
+          "tableFrom": "around_ask",
+          "tableTo": "around_table",
+          "columnsFrom": [
+            "table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "around_ask_person_id_around_person_id_fk": {
+          "name": "around_ask_person_id_around_person_id_fk",
+          "tableFrom": "around_ask",
+          "tableTo": "around_person",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "around_ask_once": {
+          "name": "around_ask_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "table_id",
+            "person_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "around_ask_answer_check": {
+          "name": "around_ask_answer_check",
+          "value": "\"around_ask\".\"answer\" is null or \"around_ask\".\"answer\" in ('yes', 'no')"
+        },
+        "around_ask_answered_check": {
+          "name": "around_ask_answered_check",
+          "value": "(\"around_ask\".\"answer\" is null) = (\"around_ask\".\"answered_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.around_person": {
+      "name": "around_person",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ups": {
+          "name": "ups",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days_before": {
+          "name": "days_before",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adult_at": {
+          "name": "adult_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adult_version": {
+          "name": "adult_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "off_at": {
+          "name": "off_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "forgotten_at": {
+          "name": "forgotten_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "around_person_on_idx": {
+          "name": "around_person_on_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"around_person\".\"off_at\" is null and \"around_person\".\"forgotten_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "around_person_booking_id_booking_id_fk": {
+          "name": "around_person_booking_id_booking_id_fk",
+          "tableFrom": "around_person",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "around_person_booking_id_unique": {
+          "name": "around_person_booking_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "booking_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "around_person_days_check": {
+          "name": "around_person_days_check",
+          "value": "\"around_person\".\"days_before\" between 0 and 14"
+        },
+        "around_person_name_check": {
+          "name": "around_person_name_check",
+          "value": "char_length(\"around_person\".\"first_name\") between 1 and 30 or \"around_person\".\"forgotten_at\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.around_table": {
+      "name": "around_table",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "up": {
+          "name": "up",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seats": {
+          "name": "seats",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "around_table_line_open": {
+          "name": "around_table_line_open",
+          "columns": [
+            {
+              "expression": "line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"around_table\".\"closed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "around_table_person_idx": {
+          "name": "around_table_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "around_table_person_id_around_person_id_fk": {
+          "name": "around_table_person_id_around_person_id_fk",
+          "tableFrom": "around_table",
+          "tableTo": "around_person",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "around_table_line_id_booking_line_id_fk": {
+          "name": "around_table_line_id_booking_line_id_fk",
+          "tableFrom": "around_table",
+          "tableTo": "booking_line",
+          "columnsFrom": [
+            "line_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "around_table_seats_check": {
+          "name": "around_table_seats_check",
+          "value": "\"around_table\".\"seats\" between 1 and 10"
         }
       },
       "isRLSEnabled": false

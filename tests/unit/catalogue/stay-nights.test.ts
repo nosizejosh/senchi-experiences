@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cheapestOf, movedOn, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
-import { childrenIn, littleOnes, whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
+import { childrenIn, littleOnes, whoFrom, whoQuery, whoWishes, whoWords, wishesQuery } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
 /* When and who (#827, D352, D353). 25 December 2026 is a Friday */
@@ -13,6 +13,11 @@ describe('children and a stay for adults only (#866, D375)', () => {
     const now = { arrive: '2027-01-08', leave: '2027-01-09' }
     expect(tapDay(now, '2027-01-07', nights, true)).toEqual({ picking: now, note: 'It\'s for adults only.' })
     expect(tapDay(now, '2027-01-07', nights)).toEqual({ picking: now, note: 'Every stay here is for adults only.' })
+  })
+  it('a plan\'s address carries them to the app on an iPhone, for any size of group (#980)', () => {
+    const back = (q: string) => whoWishes(whoFrom(Object.fromEntries(new URLSearchParams(q)), 99))
+    for (const w of [{ children: 3, cot: true }, { children: 1, cot: false }, { children: 0, cot: true }]) expect(back(`guests=14${wishesQuery([...whoWishes(w), 'A cake'])}`)).toEqual(whoWishes(w))
+    expect(wishesQuery(['A cake'])).toBe('')
   })
   it('the number of children is read back from the wishes the host gets, and goes with them', () => {
     expect(childrenIn(whoWishes({ children: 2, cot: true }))).toBe(2)

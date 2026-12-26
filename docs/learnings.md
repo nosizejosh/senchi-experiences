@@ -400,6 +400,13 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
 
+## The app on the home screen (26 Dec 2026, #980)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| On an iPhone, the planner's own manifest came second and was ignored when the guest tapped through the site; opened fresh, it was right | A page's `useHead` puts its tags after the ones already there once the site is running, and a browser reads the first manifest | Both have the key `manifest`, so one takes the other's place | `keep-on-phone-check.mjs` comes to the planner by a tap (#980); a check that only opens pages by address can't see it |
+| A browser check passed or failed by luck | `page.waitForFunction()` with an async test doesn't wait: the promise counts as a yes | `waitFor(() => page.evaluate(async …), ok => ok)` | `fixed-waits.test.ts` fails an async one in `scripts/` (#980) |
+
 ## Money owed that nobody was told about (26 Dec 2026, #847, #778)
 
 | Symptom | Cause | Fix | Caught by |
@@ -407,6 +414,11 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A restart just after a refund was refused, or after a credit booking was cancelled, left money owed with nothing in card 8 | The item was raised after the change was saved, by the same process | The payment sweep looks for what is owed and has no item, 10 minutes on; what has no row to look for has its item written first | `refund-lost-check.mjs` and `credit-cancel-check.mjs` delete the item, as a stop would, and run the sweep |
 | One step of the sweep failing would have kept every later one from running | The steps ran one after another with nothing between them | Each runs on its own and logs its trouble | Reading it for #847 |
 
+## A toast with nothing in it (26 Dec 2026, #978)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| On a shared plan's page, a refusal showed an empty message; the hunt's page copied it | `useGuestToast().add()` took an object, and three callers gave it the words themselves. Types aren't checked in CI, so nothing said so | It takes plain words too | Walking Go hunts' test plan by its steps; now `hunt-flow-check.mjs` reads the words after a refusal |
 ## Refunds Paystack never takes (26 Dec 2026, #981)
 
 | Symptom | Cause | Fix | Caught by |

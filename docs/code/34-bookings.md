@@ -77,6 +77,10 @@ A stay can be part of another (`product.part_of_product_id`). `layers/booking/sh
 - Words go through `scrubContact()` before they are kept. Forgetting a guest, and the monthly clear-out, empty them (`FORGET_WORDS`).
 - **Tests:** `tests/unit/booking/ratings.test.ts`, `scripts/ratings-check.mjs`.
 
+## People around (#935, D387)
+
+`GET /api/bookings/:code` carries `around`: null unless it is on and this trip can have it, else whether the guest turned it on and how many wait for an answer. It never throws, so the page opens whatever happens there. The rest is at `/api/bookings/:code/around`, with the same signed link. [68 People around](68-people-around.md).
+
 ## Statuses
 
 The TRD's states. At submit a booking is `awaiting_payment` or `requested`; lines are `held` (instant, space kept), `requested` (the partner confirms) or `to_price` (quote path).
