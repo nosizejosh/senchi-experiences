@@ -233,3 +233,11 @@ export async function savePrice(who, path, body, reason = 'A check changes the p
   const read = await who('GET', path)
   return who('PATCH', path, { seenAt: read.json?.product?.updatedAt, reason, ...body })
 }
+
+/** Runs `work` with a person's two-step sign-in marked on, as routes read it, and puts it back: there is no app behind it, so they couldn't sign in again */
+export async function withTwoStep(db, email, work) {
+  const { was } = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [email])).rows[0]
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [email])
+  try { return await work() }
+  finally { await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [email, was]) }
+}

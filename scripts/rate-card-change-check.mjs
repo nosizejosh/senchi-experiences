@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+/**
+ * Changing a company's agreed prices (#779, D380), against a running server:
+ *
+ * - a new card, new prices or new days need two-step sign-in and a reason, a
+ *   change the version read too, and nothing changes without; a member can't
+ *   at all; another reason to refuse the card (a floor, an overlap) is said first;
+ * - a new note alone saves as before;
+ * - two people saving at once: one wins, the other is told, a note included;
+ * - the company's price history and the audit log say what it was, what it is,
+ *   who and why;
+ * - the page asks for the reason only when prices or days change.
+ *
+ * Usage: node scripts/rate-card-change-check.mjs http://localhost:3000
+ * Needs the smoke test's environment, the catalogue seeds and Chrome
+ * (CHROME_PATH). Removes what it made. Refuses NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { chromium } from 'playwright-core'
+import { checker, inDays, person } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+const { check, failures } = checker()
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const q = (text, values) => db.query(text, values).then(r => r.rows)
+const one = (text, values) => q(text, values).then(r => r[0])
+const adminEmail = adminEmails.split(',')[0].trim()
+const RUN = randomUUID().slice(0, 6)
+const PASSWORD = `Rc-${RUN}-Passw0rd!`
+const memberEmail = `card-member-${RUN}@example.com`
+const admin = person(H)
+const member = person(H)
+const productIds = []
+let accountId = null
+let was = null
+let browser = null
+let ip = 0
+const from = () => `10.98.0.${++ip}`
+
+try {
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword }, from())
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const me = await one('SELECT id, two_factor_enabled FROM "user" WHERE email = $1', [adminEmail])
+  was = me.two_factor_enabled
+  const twoStep = on => q('UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1', [me.id, on])
+  const host = await one(`SELECT id FROM organization WHERE slug = 'senchi'`)
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), $1, $2, 'owner', now() WHERE NOT EXISTS (SELECT 1 FROM member WHERE organization_id = $1 AND user_id = $2)`, [host.id, me.id])
+  await admin('POST', '/api/auth/admin/create-user', { email: memberEmail, password: PASSWORD, name: 'Card member', role: 'user' }, from())
+  await q(`UPDATE "user" SET email_verified = true WHERE email = $1`, [memberEmail])
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) SELECT gen_random_uuid(), $1, id, 'member', now() FROM "user" WHERE email = $2`, [host.id, memberEmail])
+  await member('POST', '/api/auth/sign-in/email', { email: memberEmail, password: PASSWORD }, from())
+  // Turned on once signed in: there is no app behind it to answer with
+  await q(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [memberEmail])
+  for (const name of ['walk', 'boat']) {
+    productIds.push((await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', 30000, 'instant', 'published', true, true, current_date) RETURNING id`, [host.id, `test-card-${name}-${RUN}`, `Card check ${name}`])).id)
+  }
+  const [walk, boat] = productIds
+  accountId = (await admin('POST', '/api/host/senchi/companies', { name: `Card Check ${RUN} Ltd` })).json?.id
+  const at = `/api/host/senchi/companies/${accountId}`
+  const page = async (who = admin) => (await who('GET', at)).json
+  const stored = async () => (await page()).cards.map(c => ({ from: c.validFrom, to: c.validTo, note: c.note, prices: Object.fromEntries(c.prices.map(p => [p.name.split(' ').at(-1), p.unitPricePesewas])) }))
+  const card = (walkP, boatP, o = {}) => ({ validFrom: inDays(0), validTo: inDays(200), note: 'Agreed with HR', prices: [{ productId: walk, unitPricePesewas: walkP }, ...(boatP ? [{ productId: boat, unitPricePesewas: boatP }] : [])], ...o })
+
+  console.log('== a new card: its prices reach the company\'s people at once')
+  await twoStep(false)
+  r = await admin('POST', `${at}/cards`, card(25_000, 26_000, { reason: 'Agreed for the year' }))
+  check(r.status === 403 && (await stored()).length === 0, `without two-step sign-in → 403, and no card (${r.status} ${r.json?.statusMessage})`)
+  await twoStep(true)
+  r = await admin('POST', `${at}/cards`, card(25_000, 26_000))
+  check(r.status === 400 && /Say why/.test(r.json?.statusMessage) && (await stored()).length === 0, `without a reason → 400, and no card (${r.status} ${r.json?.statusMessage})`)
+  r = await member('POST', `${at}/cards`, card(25_000, 26_000, { reason: 'Agreed for the year' }))
+  check(r.status === 403 && (await stored()).length === 0, `a member can't, with both (${r.status})`)
+  r = await admin('POST', `${at}/cards`, card(25_000, 26_000, { reason: 'Agreed for the year' }))
+  const cardId = r.json?.id
+  check(r.status === 200 && (await stored())[0]?.prices.walk === 25_000, `with both it saves (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('POST', `${at}/cards`, card(25_000, null, { validFrom: inDays(200), validTo: inDays(260) }))
+  check(r.status === 422 && /overlaps/.test(r.text), `a card that overlaps is told so first, not asked why (${r.status})`)
+
+  console.log('== new prices or days: two-step sign-in, the version read, a reason')
+  const put = body => admin('PUT', `${at}/cards/${cardId}`, body)
+  const seen = async () => (await page()).cards[0].updatedAt
+  const before = JSON.stringify(await stored())
+  const tries = [
+    [{ ...card(24_000, 26_000), reason: 'A better rate', seenAt: await seen() }, 403, 'a price, without two-step sign-in'],
+    [{ ...card(24_000, 26_000), reason: 'A better rate' }, 400, 'a price, without the version read'],
+    [{ ...card(24_000, 26_000), seenAt: await seen() }, 400, 'a price, without a reason'],
+    [{ ...card(24_000, 26_000), seenAt: await seen(), reason: ' ab ' }, 400, 'with a reason too short to say anything'],
+    [{ ...card(25_000, null), seenAt: await seen() }, 400, 'a product taken off, without a reason'],
+    [{ ...card(25_000, 26_000), validTo: inDays(100), seenAt: await seen() }, 400, 'new days, without a reason'],
+    [{ ...card(24_000, 26_000), seenAt: '2026-01-01T00:00:00.000Z', reason: 'A better rate' }, 409, 'from an old page'],
+    [{ ...card(25_000, 26_000), note: 'From an old page', seenAt: '2026-01-01T00:00:00.000Z' }, 409, 'even a note, from an old page']
+  ]
+  for (const [i, [body, want, label]] of tries.entries()) {
+    await twoStep(i > 0)
+    r = await put(body)
+    const same = JSON.stringify(await stored()) === before
+    check(r.status === want && same, `${label} → ${want}, and nothing changes (${r.status} ${r.json?.statusMessage})`)
+  }
+
+  console.log('== a note saves as before')
+  await twoStep(false)
+  r = await put({ ...card(25_000, 26_000), note: 'Ama signed for them' })
+  check(r.status === 200 && (await stored())[0].note === 'Ama signed for them', `with no two-step sign-in, reason or version (${r.status} ${r.json?.statusMessage ?? ''})`)
+  check((await page()).priceHistory.length === 1, 'and isn\'t in the price history')
+
+  console.log('== kept: what it was, who and why')
+  await twoStep(true)
+  const both = await seen()
+  const race = await Promise.all([24_000, 23_000].map(n => put({ ...card(n, 26_000), seenAt: both, reason: `To ${n / 100}` })))
+  check(race.map(x => x.status).sort().join() === '200,409', `two people at once: one saved, one told (${race.map(x => x.status).join(' ')})`)
+  r = await put({ ...card(22_000, null), validTo: inDays(150), seenAt: await seen(), reason: 'The boat is out of the deal' })
+  const now = (await stored())[0]
+  check(r.status === 200 && now.prices.walk === 22_000 && now.prices.boat === undefined && now.to === inDays(150), `a price, a product and the days at once (${r.status} ${JSON.stringify(now)})`)
+  const h = (await page()).priceHistory
+  check(h.length === 3 && h[0].reason === 'The boat is out of the deal' && !!h[0].by, `three changes, the newest first (${h.length})`)
+  check(JSON.stringify(h[0].changes.map(c => [c.label, c.after])) === JSON.stringify([['Days', `${inDays(0)} to ${inDays(150)}`], ['Card check boat', 'none'], ['Card check walk', 'GH₵220']]) && h[0].changes[1].before === 'GH₵260', `what each was and is (${JSON.stringify(h[0].changes)})`)
+  check(h[2].changes[0].label === 'New card' && h[2].changes.some(c => c.before === 'none' && c.after === 'GH₵250'), 'the card\'s start is the first of them')
+  check((await page(member)).priceHistory.length === 3, 'a member reads it, as they do the prices')
+  const audit = JSON.parse((await one(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'company.card_changed' ORDER BY created_at DESC LIMIT 1`, [accountId])).details)
+  check(audit.reason === 'The boat is out of the deal' && audit.changes.includes('Card check boat: GH₵260 → none'), `the audit log too (${JSON.stringify(audit.changes)})`)
+
+  console.log('== the page')
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
+  for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    // Signed in by a new session: the admin's own two-step sign-in is only marked on, with no app behind it
+    await twoStep(false)
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    const p = await ctx.newPage()
+    await p.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': from() } })
+    await twoStep(true)
+    await p.goto(`${H}/admin/senchi/companies/${accountId}`, { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Change', exact: true }).first().click()
+    const rate = p.getByRole('spinbutton', { name: 'Card check walk' })
+    await rate.waitFor()
+    const why = p.locator('#card-reason')
+    check(await why.count() === 0, `${size}: no reason is asked until a price or a day changes`)
+    const price = (await stored())[0].prices.walk
+    await rate.fill(String(price / 100 - 10))
+    await why.waitFor({ timeout: 5000 })
+    await p.getByRole('button', { name: 'Save the card' }).click()
+    await p.getByText('Say why these prices change').first().waitFor({ timeout: 5000 })
+    check((await stored())[0].prices.walk === price, `${size}: Save without a reason says so and saves nothing`)
+    await why.fill('Asked for on the page')
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/card-reason-${size}.png` })
+    await p.getByRole('button', { name: 'Save the card' }).click()
+    await why.waitFor({ state: 'detached', timeout: 10_000 })
+    check((await stored())[0].prices.walk === price - 1000, `${size}: with one it saves (${(await stored())[0].prices.walk})`)
+    const history = p.getByText(/Price history \(/)
+    await history.click()
+    check(await p.getByText('“Asked for on the page”').first().isVisible(), `${size}: and the company's price history shows it`)
+    if (process.env.SHOTS) {
+      await history.scrollIntoViewIfNeeded()
+      await p.waitForTimeout(6000) // the "Rate card saved" notice is gone
+      await p.screenshot({ path: `${process.env.SHOTS}/card-history-${size}.png` })
+    }
+    await ctx.close()
+  }
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  await browser?.close()
+  const clean = (sql, v) => q(sql, v).catch(e => console.error(`clean-up: ${e.message}`))
+  if (was !== null) await clean('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, was])
+  if (accountId) {
+    await clean('DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)', [accountId])
+    await clean('DELETE FROM rate_card WHERE account_id = $1', [accountId])
+    await clean('DELETE FROM setting_change WHERE key = $1', [`company.prices@${accountId}`])
+    await clean('DELETE FROM corporate_account WHERE id = $1', [accountId])
+  }
+  await clean('DELETE FROM product WHERE id = ANY($1)', [productIds])
+  for (const table of ['member', 'session', 'account']) await clean(`DELETE FROM ${table} WHERE user_id IN (SELECT id FROM "user" WHERE email = $1)`, [memberEmail])
+  await clean('DELETE FROM "user" WHERE email = $1', [memberEmail])
+  await db.end()
+}
+if (failures.length) {
+  console.error(`\n${failures.length} rate card change checks failed`)
+  process.exit(1)
+}
+console.log('\nAll rate card change checks passed')

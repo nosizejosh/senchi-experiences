@@ -12,6 +12,7 @@ import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { transfersPesewas } from './transfers'
+import { keepCardChange, type CardSaid } from './rateCards'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
@@ -100,6 +101,7 @@ export async function getAccount(orgId: string, id: string) {
       validFrom: c.validFrom,
       validTo: c.validTo,
       note: c.note,
+      updatedAt: c.updatedAt.toISOString(),
       inForce: c.validFrom <= today() && today() <= c.validTo,
       prices: prices.filter(p => p.rateCardId === c.id).map((p) => {
         const pr = byId.get(p.productId)
@@ -169,7 +171,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
  * (the partner's share, Paystack's fee and the taxes in it): 422 names each
  * one with its lowest price.
  */
-export async function saveCard(orgId: string, accountId: string, cardId: string | null, input: CardInput, by: string) {
+export async function saveCard(orgId: string, accountId: string, cardId: string | null, input: CardInput, by: string, said: CardSaid = {}) {
   const db = getAdminDB()
   const prices = (input.prices ?? []).map(p => ({ productId: String(p.productId), unitPricePesewas: Number(p.unitPricePesewas) }))
   const card = { validFrom: input.validFrom, validTo: input.validTo, note: input.note?.trim() || null, prices }
@@ -191,15 +193,16 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
+    const changes = await keepCardChange(tx, { accountId, cardId, card, names: costs, by, said })
     let id = cardId
     if (id) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
     else [{ id }] = await tx.insert(rateCard).values({ organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by }).returning({ id: rateCard.id }) as [{ id: string }]
     await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id!))
     await tx.insert(rateCardPrice).values(prices.map(p => ({ organizationId: orgId, rateCardId: id!, productId: p.productId, unitPricePesewas: p.unitPricePesewas })))
-    return { id: id!, name: a.name }
+    return { id: id!, name: a.name, changes }
   })
   const slugOf = new Map(costs.map(c => [c.id, c.slug]))
-  await logAuditEvent({ userId: by, category: 'booking', action: cardId ? 'company.card_changed' : 'company.card_added', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, validFrom: card.validFrom, validTo: card.validTo, prices: Object.fromEntries(prices.map(p => [slugOf.get(p.productId) ?? p.productId, p.unitPricePesewas])) }) })
+  await logAuditEvent({ userId: by, category: 'booking', action: cardId ? 'company.card_changed' : 'company.card_added', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, validFrom: card.validFrom, validTo: card.validTo, prices: Object.fromEntries(prices.map(p => [slugOf.get(p.productId) ?? p.productId, p.unitPricePesewas])), ...(out.changes.length ? { reason: said.reason?.trim(), changes: out.changes.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}) }) })
   return { id: out.id }
 }
 

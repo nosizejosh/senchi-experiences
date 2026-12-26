@@ -8,13 +8,14 @@
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from '../../../../../shared/utils/companyRules'
 import { fetchProblem, staffCedis } from '../../../../../shared/utils/staff'
 import { lastCardDay } from '../../../../../shared/utils/corporate'
+import { cardChanges, type CardChange } from '../../../../../shared/utils/rateCardChange'
 
 interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, dearestPricePesewas: number | null, floorPesewas: number | null }
-interface Card { id: string, validFrom: string, validTo: string, note: string | null, inForce: boolean, prices: Price[] }
+interface Card { id: string, validFrom: string, validTo: string, note: string | null, updatedAt: string, inForce: boolean, prices: Price[] }
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, /** A stay's dearest night (#209): a card price covers any night */ dearestPricePesewas: number | null, floorPesewas: number | null }
 interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
 interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
-interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** System → Bookings (#663) */ bounds?: CompanyRules }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** What its agreed prices were, who changed them and why (#779, D380) */ priceHistory: Array<{ id: string, at: string, by: string, reason: string, changes: CardChange[] }>, /** System → Bookings (#663) */ bounds?: CompanyRules }
 interface Credit { days: number, limitPesewas: number, owedPesewas: number, leftPesewas: number, overdue: boolean }
 
 const route = useRoute()
@@ -133,10 +134,14 @@ async function copyLink() {
 const cardOpen = ref(false)
 const cardId = ref<string | null>(null)
 const card = reactive<{ validFrom: string, validTo: string, note: string, rows: Array<{ productId: string, cedis: number | null }> }>({ validFrom: '', validTo: '', note: '', rows: [] })
+/** The version of the card the window opened with: a save from an old one is told, not written over */
+const seenAt = ref<string | null>(null)
 function openCard(c: Card | null) {
   cardId.value = c?.id ?? null
+  seenAt.value = c?.updatedAt ?? null
   const from = c?.validFrom ?? new Date().toISOString().slice(0, 10)
   Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from, months.value), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100 })) : [] })
+  reason.value = ''
   cardOpen.value = true
 }
 const productOf = (pid: string) => data.value?.products.find(p => p.id === pid) ?? data.value?.cards.flatMap(c => c.prices).find(p => p.productId === pid)
@@ -167,11 +172,23 @@ const sameDates = computed(() => !!storedCard.value && storedCard.value.validFro
 const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && !sameDates.value && card.validTo > lastCardDay(card.validFrom, months.value))
 const datesOk = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo >= card.validFrom && !tooLong.value)
 const cardReady = computed(() => datesOk.value && card.rows.length > 0 && card.rows.every(r => r.cedis != null && r.cedis > 0 && !low(r)))
+// New prices or days need a reason (#779, D380): the same rule the server refuses by. The version is the one the window opened with
+const reason = ref('')
+const pricesMove = computed(() => {
+  const was = storedCard.value
+  const facts = (validFrom: string, validTo: string, rows: Array<{ productId: string, pesewas: number }>) => ({ validFrom, validTo, prices: Object.fromEntries(rows.map(r => [r.productId, { name: '', pesewas: r.pesewas }])) })
+  return cardChanges(was ? facts(was.validFrom, was.validTo, was.prices.map(p => ({ productId: p.productId, pesewas: p.unitPricePesewas }))) : null, facts(card.validFrom, card.validTo, card.rows.map(r => ({ productId: r.productId, pesewas: Math.round((r.cedis ?? 0) * 100) })))).length > 0
+})
 const savingCard = ref(false)
 async function saveCard() {
+  if (pricesMove.value && reason.value.trim().length < 3) {
+    toast.add({ title: cardId.value ? 'Say why these prices change' : 'Say why, in a few words', description: 'It is kept in the company\'s price history.', color: 'error' })
+    document.getElementById('card-reason')?.focus()
+    return
+  }
   savingCard.value = true
   try {
-    const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })) }
+    const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })), ...(pricesMove.value ? { reason: reason.value.trim() } : {}), ...(seenAt.value ? { seenAt: seenAt.value } : {}) }
     await $fetch(`/api/host/${slug.value}/companies/${id.value}/cards${cardId.value ? `/${cardId.value}` : ''}`, { method: cardId.value ? 'PUT' : 'POST', body })
     cardOpen.value = false
     toast.add({ title: 'Rate card saved', description: 'It starts the quote on this company\'s bookings in its dates.', color: 'success' })
@@ -238,6 +255,15 @@ async function saveCard() {
               </div>
             </div>
             <p class="mt-3 text-xs text-muted">Prices include taxes, like every price. Lowest: the least that loses nothing once the partner, Paystack's fee and today's taxes are paid. A card only starts a quote: you can still change a price on a booking, with a reason.</p>
+            <details v-if="data.priceHistory.length" class="mt-4 text-sm">
+              <summary class="cursor-pointer text-muted">Price history ({{ data.priceHistory.length }})</summary>
+              <ul class="mt-2 space-y-2 text-muted">
+                <li v-for="h in data.priceHistory" :key="h.id">
+                  {{ h.at.slice(0, 16).replace('T', ' ') }} · {{ h.by }} · “{{ h.reason }}”
+                  <span v-for="(c, n) in h.changes" :key="n" class="block">{{ c.label }}: {{ c.before }} → {{ c.after }}</span>
+                </li>
+              </ul>
+            </details>
           </UCard>
 
           <UCard>
@@ -400,6 +426,10 @@ async function saveCard() {
               </li>
             </ul>
             <USelectMenu v-model="pick" :items="choices" value-key="value" placeholder="Add a product" class="w-full" />
+            <!-- Agreed prices (#779, D380): two-step sign-in and a reason; quotes already sent keep theirs -->
+            <UFormField v-if="pricesMove && card.rows.length" :label="cardId ? 'Why do these prices change?' : 'Why these prices?'" name="card-reason" help="Kept in the company's price history. You need two-step sign-in on. Quotes already sent keep their prices.">
+              <UInput id="card-reason" v-model="reason" maxlength="300" class="w-full" />
+            </UFormField>
           </form>
         </template>
         <template #footer>
