@@ -907,6 +907,9 @@ try {
     check(await now(owing.b.code, had.refused) === 'swap', `one email was refused: that one again, not the other (${await now(owing.b.code, had.refused)})`)
     check(await now(settled.b.code, had.before) === 'swap+dropped', `left part way before outcomes were kept: both, and Resend drops a repeat (${await now(settled.b.code, had.before)})`)
     check(await now(a.code, had.going) === '' && await now(bb.code, had.often) === '' && await now(d.code, had.over) === '', `not one being told now, nor one refused for two hours and tried 15 minutes ago, nor after a day (${[await now(a.code, had.going), await now(bb.code, had.often), await now(d.code, had.over)].map(x => x || 'none')})`)
+    const dc = await change(d.code)
+    const unheard = (await db.query(`SELECT detail FROM money_attention WHERE dedupe_key = $1`, [`untold:outcome:${dc.id}:ended`])).rows
+    check(unheard.length === 1 && unheard[0].detail.includes(dc.suppliers.find(x => x.role === 'stop').name) && !unheard[0].detail.includes(dc.suppliers.find(x => x.role === 'stay').name) && dc.told['suppliers:ended'].email === 'gave_up', `after a day of refusals a person is told to call the one who never heard, once (#949, D398: ${unheard.map(x => x.detail)})`)
     const again = (await change(owing.b.code)).told['suppliers:applied']
     check(Date.now() - Date.parse(again.since) > 11 * 60_000 && Date.now() - Date.parse(again.at) < 60_000, `another try keeps when the first was, so it ends within Resend's day (${again.since}, ${again.at})`)
     const e3told = (await tellings(e3.bk.code)).slice(hadE3).map(x => JSON.parse(x.details).outcome)

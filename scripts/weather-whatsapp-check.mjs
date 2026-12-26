@@ -18,7 +18,9 @@
  * - an ask, a move and the notice of a refund to send, by email to the host's
  *   staff (#949, D398): each goes later, once, when the server was killed while
  *   sending it or the email service refused it; not within 10 minutes; and one
- *   refused for a day is raised for a person, once;
+ *   refused for a day, or for an hour with the stop tomorrow, is raised for a
+ *   person, once. Not to a supplier who has answered, nor about a refund
+ *   whose booking has been cancelled;
  * - no number in the log.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
@@ -333,8 +335,8 @@ try {
     // The class now costs less than the cruise, whose terms give all of it back: a swap owes money back
     await db.query(`UPDATE product SET guest_price_pesewas = 10000 WHERE slug = $1`, [IN])
     const m = {}
-    for (const [i, k] of ['killed', 'refused', 'move', 'refund', 'day'].entries()) m[k] = await trip(`+44770090061${i}`)
-    await db.query(`UPDATE booking_line SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [m.refund.code])
+    for (const [i, k] of ['killed', 'refused', 'move', 'refund', 'day', 'dayMove', 'dayRefund', 'tomorrow', 'answered', 'gone'].entries()) m[k] = await trip(`+44770090061${i}`)
+    await db.query(`UPDATE booking_line SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[m.refund.code, m.dayRefund.code, m.gone.code]])
     await job('booking.weather')
     const swap = async (x) => {
       const got = await admin('POST', `/api/bookings/${x.code}/weather-change`, { token: x.token, product: WX, day: 0, kind: 'swap', swap: IN }, from())
@@ -342,6 +344,8 @@ try {
     }
     const changeOf = x => one('SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1', [x.code])
     const tried = x => mails.tries.filter(t => t.subject.includes(x.code)).length
+    /** Every try of the email about it, its repeats with the same key too; the alert to a person is an email of its own */
+    const triesOf = (x, about) => mails.tries.filter(t => t.subject.includes(x.code) && t.subject.startsWith(about)).length
     const sentTo = (x, about = '') => [...mails.went.values()].filter(t => t.subject.includes(x.code) && t.subject.includes(about)).length
     const kept = async x => (await db.query(`SELECT m.status FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.channel = 'email' AND m.audience = 'staff'`, [x.code])).rows.map(t => t.status).join()
     /** As if the last try of every email to staff was 11 minutes ago */
@@ -359,44 +363,91 @@ try {
     await minute()
     check(leftBy.row === 'sending' && !leftBy.marked && soonAfter === 1 && sentTo(m.killed, 'Weather change') === 1 && tried(m.killed) === 2 && !!(await changeOf(m.killed)).notified_at, `an ask the server was killed while sending: not within 10 minutes, then once (${JSON.stringify(leftBy)}; ${soonAfter}, ${tried(m.killed)} tries, ${sentTo(m.killed, 'Weather change')} went)`)
 
+    const move = async (x) => {
+      const got = await admin('POST', `/api/bookings/${x.code}/weather`, { token: x.token, product: WX, day: 0, to: '10:00' }, from())
+      if (got.status !== 200) throw new Error(`asking for the move returned ${got.status}: ${got.text.slice(0, 160)}`)
+    }
+    /** A swap to the cheaper class, agreed: GH₵326 waits to be sent back */
+    const owes = async (x) => {
+      await swap(x)
+      const got = await admin('POST', `/api/host/senchi/bookings/${x.code}/weather-changes/${(await changeOf(x)).id}/answer`, { answer: 'yes', supplier: host })
+      const back = (await changeOf(x)).back_pesewas
+      if (got.status !== 200 || back !== 32600) throw new Error(`the swap owes ${back} back, not 32600 (${got.status} ${got.text.slice(0, 160)})`)
+    }
     mails.refuse = true
     await swap(m.refused)
-    r = await admin('POST', `/api/bookings/${m.move.code}/weather`, { token: m.move.token, product: WX, day: 0, to: '10:00' }, from())
-    if (r.status !== 200) throw new Error(`asking for the move returned ${r.status}: ${r.text.slice(0, 160)}`)
-    await swap(m.refund)
-    r = await admin('POST', `/api/host/senchi/bookings/${m.refund.code}/weather-changes/${(await changeOf(m.refund)).id}/answer`, { answer: 'yes', supplier: host })
-    const back = (await changeOf(m.refund)).back_pesewas
-    if (r.status !== 200 || back !== 32600) throw new Error(`the swap owes ${back} back, not 32600 (${r.status} ${r.text.slice(0, 160)})`)
+    await move(m.move)
+    await owes(m.refund)
     for (let i = 0; i < 3; i++) await minute()
-    const three = [m.refused, m.move, m.refund]
-    const once = three.map(tried)
+    const ABOUT = 'Send a refund of GH₵326.00'
+    const once = [tried(m.refused), tried(m.move), triesOf(m.refund, ABOUT)]
     const moveMarked = !!(await line(m.move)).move_notified_at
     mails.refuse = false
     await minute()
-    const early = three.map(tried)
+    const early = [tried(m.refused), tried(m.move), triesOf(m.refund, ABOUT)]
     await elevenLater()
     await minute()
     await minute()
     check(once[0] === 1 && early[0] === 1 && sentTo(m.refused, 'Weather change') === 1, `an ask Resend refused: tried once in three runs, not within 10 minutes, then it goes once (${once[0]}, ${early[0]}, ${sentTo(m.refused, 'Weather change')})`)
     check(once[1] === 1 && early[1] === 1 && !moveMarked && sentTo(m.move) === 1 && !!(await line(m.move)).move_notified_at, `a move the same, and it is marked as told only then (${once[1]}, ${early[1]}, ${sentTo(m.move)})`)
-    check(sentTo(m.refund, 'Send a refund of GH₵326.00') === 1, `the notice of a refund to send the same (${sentTo(m.refund, 'Send a refund of GH₵326.00')} of ${tried(m.refund)} tries)`)
+    check(once[2] === 1 && early[2] === 1 && sentTo(m.refund, ABOUT) === 1 && (await changeOf(m.refund)).told.refund_due?.email, `the notice of a refund to send the same (${once[2]}, ${early[2]}, ${sentTo(m.refund, ABOUT)})`)
     await elevenLater()
     await minute()
-    check([m.killed, ...three].map(x => sentTo(x)).join() === [1, 1, 1, sentTo(m.refund)].join() && [m.killed, m.refused].every(x => tried(x) === 2), `and never again (${[m.killed, ...three].map(tried)})`)
+    const all = [tried(m.killed), tried(m.refused), tried(m.move), triesOf(m.refund, ABOUT)]
+    check(all.join() === '2,2,2,2', `and never again: two tries each (${all})`)
 
     // Refused for a day: a person is told, once, and it is left alone
     mails.refuse = true
     await swap(m.day)
+    await move(m.dayMove)
+    await owes(m.dayRefund)
     await minute()
-    await db.query(`UPDATE message_log SET created_at = now() - interval '23 hours', updated_at = now() - interval '7 hours' WHERE channel = 'email' AND audience = 'staff' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [m.day.code])
-    // The alert to a person is an email of its own, about the same booking
-    const asks = () => mails.tries.filter(t => t.subject.includes(m.day.code) && t.subject.startsWith('Weather change')).length
-    const triedBy = asks()
+    const aged = (list, first, last) => db.query(`UPDATE message_log SET created_at = now() - $2::interval, updated_at = now() - $3::interval WHERE channel = 'email' AND audience = 'staff' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list.map(x => x.code), first, last])
+    await aged([m.day, m.dayMove, m.dayRefund], '23 hours', '7 hours')
+    const tries = () => [triesOf(m.day, 'Weather change'), tried(m.dayMove), triesOf(m.dayRefund, ABOUT)]
+    const raised = async x => (await db.query(`SELECT dedupe_key AS key, detail, status FROM money_attention WHERE booking_code = $1`, [x.code])).rows
+    const triedBy = tries()
+    const moveTries = triedBy[1]
     await minute()
     await minute()
+    const [ask1, move1, refund1] = await Promise.all([m.day, m.dayMove, m.dayRefund].map(raised))
+    check(ask1.length === 1 && ask1[0].key.startsWith('untold:ask:') && /couldn't be told/.test(ask1[0].detail) && triesOf(m.day, 'Weather change') === triedBy[0] && !!(await changeOf(m.day)).notified_at, `an ask refused for a day: raised once for a person to call them, and not tried again (${ask1.map(x => x.detail)})`)
+    check(move1.length === 1 && move1[0].key.startsWith('untold:move:') && mails.tries.filter(t => t.subject.includes(m.dayMove.code) && !t.subject.includes('A message that matters')).length === moveTries && !!(await line(m.dayMove)).move_notified_at, `a move the same (${move1.map(x => x.detail)})`)
+    check(refund1.length === 1 && refund1[0].key.startsWith('untold:refund_due:') && triesOf(m.dayRefund, ABOUT) === triedBy[2] && (await changeOf(m.dayRefund)).told.refund_due.email === 'gave_up', `and the notice of a refund to send (${refund1.map(x => x.detail)})`)
+
+    // Tomorrow's stop: its ask ends at midnight, so an hour of refusals is enough to call them, and the tries go on
+    await swap(m.tomorrow)
+    await minute()
+    await db.query(`UPDATE weather_change SET from_date = current_date + 1 WHERE id = $1`, [(await changeOf(m.tomorrow)).id])
+    await aged([m.tomorrow], '50 minutes', '5 minutes')
+    await minute()
+    const tooSoon = (await raised(m.tomorrow)).length
+    await aged([m.tomorrow], '61 minutes', '5 minutes')
+    await minute()
+    await minute()
+    const soon1 = await raised(m.tomorrow)
+    const open = !(await changeOf(m.tomorrow)).notified_at
     mails.refuse = false
-    const raised = (await db.query(`SELECT dedupe_key, detail FROM money_attention WHERE booking_code = $1`, [m.day.code])).rows
-    check(raised.length === 1 && raised[0].dedupe_key.startsWith('untold:ask:') && /couldn't be told/.test(raised[0].detail) && asks() === triedBy && !!(await changeOf(m.day)).notified_at, `refused for a day: raised once for a person to call them, and not tried again (${raised.map(x => x.detail)}; ${asks() - triedBy} more tries)`)
+    await aged([m.tomorrow], '80 minutes', '21 minutes')
+    await minute()
+    check(tooSoon === 0 && soon1.length === 1 && soon1[0].key.startsWith('untold:ask:') && open && sentTo(m.tomorrow, 'Weather change') === 1, `an ask about tomorrow: a person is told after an hour, not a day, and it still goes when the email service takes it (${tooSoon}, ${soon1.length}, ${open}, ${sentTo(m.tomorrow, 'Weather change')})`)
+
+    // Two suppliers, and one has said yes on their Home: only the other is asked
+    mails.refuse = true
+    await swap(m.answered)
+    await db.query(`UPDATE weather_change SET suppliers = suppliers || jsonb_build_array(jsonb_build_object('role', 'stop', 'organizationId', $2::text, 'name', 'Said yes', 'answer', 'yes')) WHERE id = $1`, [(await changeOf(m.answered)).id, host])
+    await minute()
+    check(triesOf(m.answered, 'Weather change') === 1 && await kept(m.answered) === 'failed', `a supplier who has answered isn't asked (${triesOf(m.answered, 'Weather change')} email)`)
+
+    // Refused, and then the booking is cancelled: what goes back is the cancellation's now, so nobody is told to send this
+    await owes(m.gone)
+    await minute()
+    const before = triesOf(m.gone, ABOUT)
+    await db.query(`UPDATE booking SET status = 'cancelled' WHERE code = $1`, [m.gone.code])
+    await aged([m.gone], '23 hours', '7 hours')
+    await minute()
+    check(before === 1 && triesOf(m.gone, ABOUT) === 1 && !(await raised(m.gone)).length, `a refund notice stops with its booking (${before}, ${triesOf(m.gone, ABOUT)}, ${(await raised(m.gone)).length} raised)`)
+    mails.refuse = false
   }
 
   const kept = readFileSync(LOG, 'utf8').slice(logFrom)

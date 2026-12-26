@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messageState, messageWent, type MessageRow } from '../../../layers/booking/shared/utils/tryAgain'
+import { callNow, messageState, messageWent, openSince, type MessageRow } from '../../../layers/booking/shared/utils/tryAgain'
 import { attentionMessage } from '../../../layers/booking/shared/utils/attention'
 
 /** #949, D398: a message to a partner or to staff, left by a stop or a refusal */
@@ -46,7 +46,24 @@ describe('messageState', () => {
 
 it('one refused for a day says what to do in its own words, not a Paystack notice\'s', () => {
   const m = attentionMessage({ kind: 'notice_failed', dedupeKey: 'untold:ask:1', bookingCode: 'SNCH-AAAAAA', reference: null, amountPesewas: null, detail: 'Call Dodi World.' }, 'https://x/y')
-  expect(m.title).toBe('A message that matters never went')
+  expect(m.title).toBe('A message that matters hasn\'t gone')
   expect(m.text).toContain('Call Dodi World.')
   expect(m.text).not.toContain('Paystack notice')
+})
+
+describe('callNow: when a person calls rather than wait for a day of tries (#949, D398)', () => {
+  const at = (iso: string) => new Date(iso)
+  it('after an hour, when the stop\'s day begins before a day of tries is up', () => {
+    expect(callNow(at('2027-03-12T10:59:00Z'), '2027-03-13', now)).toBe(true)
+    expect(callNow(at('2027-03-12T11:01:00Z'), '2027-03-13', now)).toBe(false)
+  })
+  it('not while the day of tries ends first: that raises it by itself', () => {
+    expect(callNow(at('2027-03-12T01:00:00Z'), '2027-03-13', now)).toBe(false)
+    expect(callNow(at('2027-03-12T01:01:00Z'), '2027-03-13', now)).toBe(true)
+    expect(callNow(at('2027-03-12T10:00:00Z'), '2027-03-14', now)).toBe(false)
+  })
+  it('nothing open, nothing to call about', () => {
+    expect(callNow(openSince([row({ status: 'sent', since: 600 })]), '2027-03-13', now)).toBe(false)
+    expect(openSince([row({ since: 90 }), row({ channel: 'sms', since: 30 })])).toEqual(ago(90))
+  })
 })

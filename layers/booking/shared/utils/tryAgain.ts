@@ -27,3 +27,18 @@ export function messageState(rows: MessageRow[], now: Date): MessageState {
   const quiet = now.getTime() - Math.max(...open.map(r => r.updatedAt.getTime()))
   return quiet >= Math.max(TRY_AGAIN_MINUTES * 60_000, age / 4) ? 'due' : 'waiting'
 }
+
+/** When the oldest message still open was first tried; null with none open */
+export const openSince = (rows: MessageRow[]): Date | null => {
+  const open = rows.filter(r => !WENT.has(r.status) && ['sending', 'failed'].includes(r.status))
+  return open.length ? new Date(Math.min(...open.map(r => r.createdAt.getTime()))) : null
+}
+
+/**
+ * Whether a person should call rather than wait for a day of tries (#949,
+ * D398): the stop's day begins before that day is up, and it has been refused
+ * for an hour. An ask about tomorrow's stop ends at midnight, so a day would
+ * be too late. The tries go on meanwhile.
+ */
+export const callNow = (since: Date | null, stopDay: string, now: Date): boolean =>
+  !!since && now.getTime() - since.getTime() >= 3_600_000 && since.getTime() + TRY_AGAIN_HOURS * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)

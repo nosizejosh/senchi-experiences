@@ -60,10 +60,10 @@ const CARD_RETURN_WORDS = {
   next: 'Nothing yet: the site tries again every few minutes. If it\'s still open tomorrow, open the card in System → Gift cards and codes.'
 }
 
-/** What a partner or the host's staff had to know, refused by the email service for a day (#949, D398): raised as `notice_failed`, known by its key */
+/** What a partner or the host's staff had to know, refused for a day, or for an hour with the stop too close (#949, D398): raised as `notice_failed`, known by its key */
 const UNTOLD = /^untold:/
 const UNTOLD_WORDS = {
-  title: 'A message that matters never went',
+  title: 'A message that matters hasn\'t gone',
   next: 'Tell them yourself, as it says above. Then see why email is refused: Resend\'s log has the reason.'
 }
 

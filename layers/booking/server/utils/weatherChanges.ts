@@ -46,7 +46,7 @@ import {
   statusAfterChange
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
-import { emailOnce, phoneOnce, raiseUntold, type Sent } from './sendOnce'
+import { emailOnce, needsCall, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { refreshBookingTaxes } from './bookingTaxes'
@@ -895,6 +895,8 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     return { prepared, amount: c.backPesewas }
   })
   await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, amountPesewas: done.amount }) })
+  // If a person had to be told that it waits (#949, D398), that is done with
+  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `untold:refund_due:${changeId}`), eq(moneyAttention.status, 'open')))
   const started: string[] = []
   const notStarted: string[] = []
   const unclear: string[] = []
@@ -1009,7 +1011,8 @@ export async function notifyChangeAsks(): Promise<string[]> {
     const sent: Array<Sent & { orgId: string }> = []
     // One answer is for everything a partner supplies, so its phone gets one message that names it all
     const phones = new Map<string, { slug: string, login: boolean, asks: Array<ReturnType<typeof changeAskNotice>> }>()
-    for (const sup of c!.suppliers) {
+    // Only who hasn't answered: a yes on their Home or by phone says they know
+    for (const sup of c!.suppliers.filter(x => !x.answer)) {
       const [org] = (await db.execute(sql`
         select o.slug, (o.is_partner and o.id <> ${c!.organizationId}::uuid) as is_partner, (o.id <> ${c!.organizationId}::uuid and o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login
         from organization o where o.id = ${sup.organizationId}::uuid`)).rows as Array<{ slug: string, is_partner: boolean, has_login: boolean }>
@@ -1038,9 +1041,15 @@ export async function notifyChangeAsks(): Promise<string[]> {
       await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: r.code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: r.id, told: results }) })
       out.push(`${r.code}: ${results.join('; ')}`)
     }
-    if (sent.some(x => x.state === 'waiting')) continue
-    const untold = [...new Set(c!.suppliers.filter(x => sent.some(y => y.orgId === x.organizationId && y.state === 'gave_up') && !sent.some(y => y.orgId === x.organizationId && y.went)).map(x => x.name))]
-    if (untold.length) await raiseUntold(`ask:${c!.id}`, r.code, `A guest asked for a weather change, and ${names(untold)} couldn't be told: every email was refused for a day. Call them, then record their yes or no on the booking's page. It ends by itself on the day.`)
+    // Reached one way needn't be raised for another that was refused. One item a supplier, so a second isn't lost behind the first
+    let raised = true
+    for (const orgId of new Set(sent.map(x => x.orgId))) {
+      const theirs = sent.filter(x => x.orgId === orgId)
+      if (theirs.some(x => x.went) || !theirs.some(x => needsCall(x, c!.fromDate))) continue
+      const name = c!.suppliers.find(x => x.organizationId === orgId)!.name
+      if (!await raiseUntold(`ask:${c!.id}:${orgId}`, r.code, `A guest asked for a weather change to ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}, and ${name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page. The ask ends by itself when that day comes.`)) raised = false
+    }
+    if (!raised || sent.some(x => x.state === 'waiting')) continue
     await db.execute(sql`update weather_change set notified_at = now() where id = ${r.id}::uuid and notified_at is null`)
   }
   return out
@@ -1156,7 +1165,7 @@ export async function raiseUntoldOutcomes(): Promise<string[]> {
     const who = stands ? c!.suppliers.filter(x => unheard(x.role)).map(x => x.name) : []
     const lines = who.length ? [`${names(who)}: ${kind === 'applied' ? 'confirmed' : 'not going ahead'}, ${changeWords(summaryOf(c!, r.label))}.`] : []
     if (kind === 'applied' && c!.kind === 'swap' && unheard('dropped')) lines.push(`${r.dropped_name ?? 'The stop\'s partner'}: cancelled, ${r.label} on ${whenWords(c!.fromDate, c!.fromTime)}.`)
-    if (lines.length) await raiseUntold(`outcome:${c!.id}:${kind}`, r.code, `Suppliers of a weather change couldn't be told what came of it: every email was refused for a day. Call them. ${lines.join(' ')}`)
+    if (lines.length && !await raiseUntold(`outcome:${c!.id}:${kind}`, r.code, `Suppliers of a weather change couldn't be told what came of it: the emails couldn't be sent for a day. Call them. ${lines.join(' ')}`)) continue
     await db.execute(sql`update weather_change set told = jsonb_set(told, array[${`suppliers:${kind}`}::text, 'email'], '"gave_up"'::jsonb) where id = ${r.id}::uuid`)
     out.push(`${r.code}: outcome not heard after a day${lines.length ? ', raised' : ''}`)
   }
@@ -1294,6 +1303,8 @@ export async function tellRefundsToSend(): Promise<string[]> {
   const rows = (await db.execute(sql`
     select c.id, c.booking_id, c.organization_id, c.back_pesewas, b.code, h.slug from weather_change c join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
     where c.status = 'applied' and c.back_pesewas > 0 and c.refund_sent_at is null and ${leftToTell(sql`c.told->'refund_due'`)}
+      -- Once the booking has ended, its cancellation decided what goes back, and this can't be sent (sendChangeRefund)
+      and b.status in ('confirmed', 'balance_due', 'paid', 'completed')
     order by c.applied_at limit 200`)).rows as Array<{ id: string, booking_id: string, organization_id: string, back_pesewas: number, code: string, slug: string }>
   const s = receiptSettings()
   const out: string[] = []
@@ -1301,7 +1312,7 @@ export async function tellRefundsToSend(): Promise<string[]> {
     const amount = `GH₵${(r.back_pesewas / 100).toFixed(2)}`
     const sent = await emailOnce({ bookingId: r.booking_id, code: r.code, audience: 'staff', kind: 'refund_due', subject: r.id }, () => emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-refund-due-${r.id}`, true))
     if (sent.tried) out.push(`${r.code}: refund due, email ${sent.tried}`)
-    if (sent.state === 'gave_up') await raiseUntold(`refund_due:${r.id}`, r.code, `A weather change owes the guest ${amount} back, and the host's staff couldn't be told: every email was refused for a day. An owner or admin sends it from the booking's page, with two-step sign-in.`, r.back_pesewas)
+    if (sent.state === 'gave_up' && !await raiseUntold(`refund_due:${r.id}`, r.code, `A weather change owes the guest ${amount} back, and the host's staff couldn't be told: the email couldn't be sent for a day. An owner or admin sends it from the booking's page, with two-step sign-in.`, r.back_pesewas)) continue
     await toldOnceSettled(r.id, 'refund_due', sent)
   }
   // Bank transfers a cheaper change leaves above the total. Marked once the alert is on record, so a stop or a failure in between only looks again

@@ -26,7 +26,7 @@ import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
 import { emailOutcome, TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { attentionRecipients } from './attention'
-import { emailOnce, phoneOnce, raiseUntold, type Sent } from './sendOnce'
+import { emailOnce, needsCall, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { moveTemplate } from '../../../messaging/shared/utils/partnerMessages'
@@ -407,10 +407,11 @@ export async function notifyPartnerMoves(): Promise<string[]> {
       await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...(r.has_login ? {} : { staff: true }), ...result }) })
       told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${r.has_login || k !== 'email' ? '' : 'staff '}${k} ${v}`).join(', ')}`)
     }
-    if (email.state === 'waiting' || phone?.state === 'waiting') continue
-    if (!email.went && !phone?.went && (email.state === 'gave_up' || phone?.state === 'gave_up')) {
-      await raiseUntold(`move:${r.id}:${r.asked}`, r.code, `A guest asked to move ${r.label} from ${r.start_time.slice(0, 5)} to ${r.move_to} on ${shortDay(r.on_date)} because of the weather, and ${r.partner_name} couldn't be told: every message was refused for a day. Call them, then record their yes or no on the booking's page.`)
+    const sent = [email, ...(phone ? [phone] : [])]
+    if (!sent.some(x => x.went) && sent.some(x => needsCall(x, r.on_date))) {
+      if (!await raiseUntold(`move:${r.id}:${r.asked}`, r.code, `A guest asked to move ${r.label} from ${r.start_time.slice(0, 5)} to ${r.move_to} on ${shortDay(r.on_date)} because of the weather, and ${r.partner_name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page.`)) continue
     }
+    if (sent.some(x => x.state === 'waiting')) continue
     // Only for the ask these were about: one asked since has its own
     await db.execute(sql`update booking_line set move_notified_at = now() where id = ${r.id}::uuid and move_notified_at is null and floor(extract(epoch from move_asked_at))::bigint::text = ${r.asked}`)
   }
