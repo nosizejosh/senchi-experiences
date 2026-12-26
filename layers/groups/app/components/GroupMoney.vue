@@ -175,7 +175,7 @@ async function pay(change?: string) {
       <div v-if="organiser && collecting" class="mt-3 space-y-2">
         <button v-if="owing.length > 1" type="button" class="g-chip" :disabled="busy" @click="remind('all')">Remind everyone who hasn't paid</button>
         <label class="g-check"><input type="checkbox" :checked="b.showAmounts" :disabled="busy" @change="showAmounts(($event.target as HTMLInputElement).checked)"> Show everyone's amounts to the group</label>
-        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing {{ b.reminders.lastHours }} {{ b.reminders.lastHours === 1 ? 'hour' : 'hours' }} before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. If I can't reach someone, it says so beside their name. You can remind someone yourself every {{ hours(b.reminders.nudgeHours) }}.</p>
+        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing {{ b.reminders.lastHours }} {{ b.reminders.lastHours === 1 ? 'hour' : 'hours' }} before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. If there's no way to reach someone's number, I say so beside their name. You can remind someone yourself every {{ hours(b.reminders.nudgeHours) }}.</p>
       </div>
       <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">
