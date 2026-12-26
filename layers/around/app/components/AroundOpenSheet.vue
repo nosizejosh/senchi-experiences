@@ -32,7 +32,7 @@ const seats = ref(Math.min(2, props.view.rules.seats))
             <legend class="text-lg font-extrabold">How many more people?</legend>
             <div class="mt-1.5 flex flex-wrap gap-2"><label v-for="n in view.rules.seats" :key="n" class="chip" :class="{ 'is-on': seats === n }"><input v-model="seats" type="radio" name="ar-seats" :value="n" class="sr-only">{{ n }}</label></div>
           </fieldset>
-          <p class="mt-4 text-sm">They see your first name, what it is, when and with whom. A partner's own page can say where it starts, so open a table only for something you'd be happy to be found at.</p>
+          <p class="mt-4 text-sm">They see your first name, the kind of thing it is, the day, morning or evening, and about what it costs. What it is exactly, when, with whom and where to meet go only to those you say yes to.</p>
           <button type="submit" class="main mt-4" :disabled="busy || !stop">Open it</button>
         </form>
       </template>

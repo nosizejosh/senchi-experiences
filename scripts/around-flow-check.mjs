@@ -95,10 +95,10 @@ try {
   await h(k, 'Your table').waitFor()
   expect(await h(k, 'Zz check walk').isVisible(), 'the table is open')
 
-  const ask = p.getByRole('button', { name: 'Ask to join Kwesi at Zz check walk' })
+  const ask = p.getByRole('button', { name: /^Ask to join Kwesi: Early hike, .* in the morning$/ })
   expect(await ask.waitFor({ timeout: 26_000 }).then(() => true, () => false), 'a page left open finds the new table by itself')
   await step(p, 'a table', '5-table')
-  expect(await p.getByText('GH₵235 a person').isVisible() && await p.getByText('1 of 1 seats left').isVisible() && !(await p.content()).includes('secretmark'), 'its price and its seats, and not where to meet')
+  expect(await p.getByText('About GH₵240 a person').isVisible() && await p.getByText('1 of 1 seats left').isVisible() && !/secretmark|07:30|235/.test(await p.locator('.table').innerText()) && !(await p.locator('.table').innerText()).includes('Zz check walk'), 'about what it costs and its seats; not what, when, or where to meet')
   // By keyboard: the bubbles are radio buttons
   await p.getByRole('radio', { name: /Early hike/ }).focus()
   await p.keyboard.press('ArrowRight')
@@ -115,7 +115,7 @@ try {
   await k.getByRole('button', { name: 'Yes to Adwoa' }).click()
   await k.getByText('Adwoa is joining you.').waitFor()
   await p.reload({ waitUntil: 'networkidle' })
-  expect(await p.getByText('Meet at secretmark gate.').isVisible() && /^\/plan\/lake-day-out\?with=|^\/plan\/anniversary/.test(await p.getByRole('link', { name: /^Book your place/ }).getAttribute('href')), 'after the yes: where to meet, and the way to book')
+  expect(await p.getByText('Meet at secretmark gate.').isVisible() && await h(p, 'Zz check walk').isVisible() && await p.getByText('GH₵235 a person', { exact: true }).isVisible() && /^\/plan\/lake-day-out\?with=|^\/plan\/anniversary/.test(await p.getByRole('link', { name: /^Book your place/ }).getAttribute('href')), 'after the yes: what it is, when, the price, where to meet, and the way to book')
   await step(p, 'after the yes', '7-yes')
   const small = await phone({ width: 320, height: 640 })
   await small.goto(at(adwoa), { waitUntil: 'networkidle' })

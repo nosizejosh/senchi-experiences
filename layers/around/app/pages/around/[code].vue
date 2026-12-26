@@ -81,7 +81,8 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
           <template v-for="t in v.myTables" :key="t.id">
             <li v-for="a in t.asks.filter(x => !x.answer)" :key="a.id" class="want">
               <p><b>{{ a.who.firstName }}</b>, here for: {{ a.who.occasion.toLowerCase() }}, {{ aroundDays(a.who.first, a.who.until) }}</p>
-              <p class="text-sm">{{ t.what }}, {{ aroundDay(t.date) }}, {{ t.time }}</p>
+              <p class="text-sm">{{ t.told?.what }}, {{ aroundDay(t.date) }}, {{ t.told?.time }}</p>
+              <p class="mt-1 text-sm">If you say yes, they see what it is, when, with whom and where to meet.</p>
               <div class="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" class="main" :disabled="busy || !t.left" :aria-label="t.left ? `Yes to ${a.who.firstName}` : `Full: no seat for ${a.who.firstName}`" @click="go({ do: 'answer', ask: a.id, yes: true }, 'ar-mine')">{{ t.left ? 'Yes' : 'Full' }}</button>
                 <button type="button" class="second" :disabled="busy" :aria-label="`Not this time, ${a.who.firstName}`" @click="go({ do: 'answer', ask: a.id, yes: false }, 'ar-want')">Not this time</button>
@@ -97,11 +98,11 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
           <template v-for="a in v.myAsks" :key="a.id">
             <AroundTable v-if="a.table && a.answer !== 'no'" :table="a.table" asked>
               <p v-if="a.moved" class="mt-2 font-bold">The day has changed since you asked.</p>
-              <template v-if="a.meet">
-                <p class="said mt-3" role="status"><b>{{ a.table.startedBy }} said yes.</b> {{ a.meet.point ? `Meet at ${a.meet.point}.` : `Ask ${a.table.partner} where to meet.` }} <a v-if="mapLink(a.meet)" :href="mapLink(a.meet)!" target="_blank" rel="noopener" class="font-bold underline">See the map<span class="sr-only"> (opens Google Maps)</span></a></p>
-                <NuxtLink :to="a.meet.book" class="main mt-3">Book your place for {{ a.table.time }}</NuxtLink>
+              <template v-if="a.meet && a.table.told">
+                <p class="said mt-3" role="status"><b>{{ a.table.startedBy }} said yes.</b> {{ a.meet.point ? `Meet at ${a.meet.point}.` : `Ask ${a.table.told.partner} where to meet.` }} <a v-if="mapLink(a.meet)" :href="mapLink(a.meet)!" target="_blank" rel="noopener" class="font-bold underline">See the map<span class="sr-only"> (opens Google Maps)</span></a></p>
+                <NuxtLink :to="a.meet.book" class="main mt-3">Book your place for {{ a.table.told.time }}</NuxtLink>
               </template>
-              <p v-else class="said mt-3">{{ a.table.startedBy }} hasn't answered yet.</p>
+              <p v-else class="said mt-3">{{ a.table.startedBy }} hasn't answered yet. If they say yes, you'll see exactly what it is, when and where to meet.</p>
               <button type="button" class="quiet mt-1" :disabled="busy" @click="go({ do: 'withdraw', ask: a.id }, 'ar-asked')">{{ a.answer ? 'I can\'t make it' : 'Take it back' }}</button>
             </AroundTable>
             <li v-else class="want">
@@ -118,9 +119,10 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
         <AroundBubbles v-model="picked" :ups="v.ups" class="mt-2" />
         <section class="mt-4" aria-labelledby="ar-tables">
           <h2 id="ar-tables" tabindex="-1" class="outline-none text-xl font-extrabold">{{ now.label }}, while you're here</h2>
-          <ul v-if="now.tables.length" class="mt-2 grid gap-3">
+          <p v-if="now.tables.length" class="mt-1">Asking commits you to nothing. What it is exactly, when and with whom shows once they say yes.</p>
+          <ul v-if="now.tables.length" class="mt-3 grid gap-3">
             <AroundTable v-for="t in now.tables" :key="t.id" :table="t">
-              <button type="button" class="second mt-3 w-full" :disabled="busy" :aria-label="`Ask to join ${t.startedBy} at ${t.what}`" @click="go({ do: 'ask', table: t.id }, 'ar-asked')">Ask to join</button>
+              <button type="button" class="second mt-3 w-full" :disabled="busy" :aria-label="`Ask to join ${t.startedBy}: ${t.kind}, ${aroundDay(t.date)}, in the ${t.part}`" @click="go({ do: 'ask', table: t.id }, 'ar-asked')">Ask to join</button>
             </AroundTable>
           </ul>
           <p v-else class="mt-2">Nobody has opened one with seats yet.{{ v.mayOpen ? ' You could be the first.' : '' }}</p>
@@ -132,7 +134,7 @@ const upFor = computed(() => v.value.ups.filter(u => v.value.me.ups.includes(u.k
         <ul class="mt-2 grid gap-3">
           <AroundTable v-for="t in v.myTables" :key="t.id" :table="t" mine>
             <p v-if="t.asks.some(a => a.answer)" class="mt-2">{{ t.asks.filter(a => a.answer).map(a => a.who.firstName).join(', ') }} {{ t.asks.filter(a => a.answer).length === 1 ? 'is' : 'are' }} joining you.</p>
-            <button type="button" class="quiet mt-1" :disabled="busy" :aria-label="`Close this table: ${t.what}`" @click="go({ do: 'close', table: t.id }, 'ar-mine')">Close this table</button>
+            <button type="button" class="quiet mt-1" :disabled="busy" :aria-label="`Close this table: ${t.told?.what}`" @click="go({ do: 'close', table: t.id }, 'ar-mine')">Close this table</button>
           </AroundTable>
         </ul>
       </section>

@@ -8,13 +8,14 @@ import { nearestTown, TOWNS } from '../../../catalogue/app/lib/ghanaTowns'
 import { siteEnv } from '../../../payments/server/utils/liveKeys'
 import { planPath } from '../../../themes/shared/utils/occasionAddress'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
-import { ADULT_VERSION, AROUND_STATUSES, aroundName, canBeTable, daysSeen, firstOf, isUp, meets, notOver, otherPeople, shownCount, stillTime, upFor, UPS, type UpKey } from '../../shared/utils/around'
+import { aboutPesewas, ADULT_VERSION, AROUND_STATUSES, aroundName, canBeTable, dayPart, daysSeen, firstOf, isUp, meets, notOver, otherPeople, shownCount, stillTime, upFor, UPS, type DayPart, type UpKey } from '../../shared/utils/around'
 import { AROUND_HOST_RULES, AROUND_RULES, type AroundRules } from '../../shared/utils/aroundRules'
 
 /**
  * People around (#935, D384, D387), slice 1: turning it on, what others are
  * up for, and open tables. Everything one guest is given about another is
  * `seenAs()` and `card()`: a first name, an occasion, days and a region;
+ * before a yes, the kind of thing, the day and about what it costs (D388);
  * a thing, a time, a partner and a price. Never a booking, a number, a stay,
  * a town of theirs or a list of people.
  */
@@ -122,9 +123,10 @@ async function saidNoTo(contact: string, db: Db | Tx = getAdminDB()): Promise<Se
   return new Set(rows.map(x => x.opener))
 }
 
-export interface TableCard { id: string, up: UpKey, what: string, partner: string, date: string, time: string, startedBy: string, occasion: string, pricePesewas: number, seats: number, left: number }
+/** A table. `told` is what only its own people are: whoever opened it, and whoever they said yes to (D388) */
+export interface TableCard { id: string, up: UpKey, kind: string, date: string, part: DayPart, startedBy: string, occasion: string, aboutPesewas: number, seats: number, left: number, told: { what: string, partner: string, time: string, pricePesewas: number } | null }
 export interface MyTable extends TableCard { asks: Array<{ id: string, who: Seen, answer: 'yes' | null }> }
-export interface MyAsk { id: string, /** What they asked about, whatever became of it */ what: string, table: TableCard | null, /** The day has changed since they asked */ moved: boolean, answer: 'yes' | 'no' | null, /** Only after a yes */ meet: { point: string | null, lat: number | null, lng: number | null, book: string } | null }
+export interface MyAsk { id: string, /** What they asked about, whatever became of it: its name only if they were told it */ what: string, table: TableCard | null, /** The day has changed since they asked */ moved: boolean, answer: 'yes' | 'no' | null, /** Only after a yes */ meet: { point: string | null, lat: number | null, lng: number | null, book: string } | null }
 export interface AroundView {
   code: string
   /** Why it isn't here; null when it is */
@@ -149,11 +151,26 @@ const lines = (db: Db | Tx) => db.select(LINE).from(bookingLine).innerJoin(produ
 type Line = Awaited<ReturnType<typeof lines>>[number]
 /** The stop still stands and can have a seat beside it */
 const holds = (l: Line) => ['held', 'accepted', 'quoted'].includes(l.status) && canBeTable(l)
-const card = (t: { id: string, up: string, seats: number }, l: Line, by: Around, area: string, yes: number, free: number): TableCard => {
+const kindOf = (up: string) => UPS.find(u => u.key === up)?.label ?? 'A table'
+const card = (t: { id: string, up: string, seats: number }, l: Line, by: Around, area: string, yes: number, free: number, tell: boolean): TableCard => {
   const who = seenAs(by.person, by.trip, area)
-  return { id: t.id, up: t.up as UpKey, what: l.what, partner: l.partner, date: l.onDate, time: l.startTime, startedBy: who.firstName, occasion: who.occasion, pricePesewas: l.pricePesewas!, seats: t.seats, left: Math.max(0, Math.min(t.seats - yes, free)) }
+  return {
+    id: t.id,
+    up: t.up as UpKey,
+    kind: kindOf(t.up),
+    date: l.onDate,
+    part: dayPart(l.startTime),
+    startedBy: who.firstName,
+    occasion: who.occasion,
+    aboutPesewas: aboutPesewas(l.pricePesewas!),
+    seats: t.seats,
+    left: Math.max(0, Math.min(t.seats - yes, free)),
+    told: tell ? { what: l.what, partner: l.partner, time: l.startTime, pricePesewas: l.pricePesewas! } : null
+  }
 }
 
+/** Never sorted by the time itself: the order would give it away */
+const PARTS: DayPart[] = ['morning', 'afternoon', 'evening']
 /** An id nobody has: an empty list would make the query invalid */
 const NOBODY = '00000000-0000-0000-0000-000000000000'
 
@@ -205,9 +222,10 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
   const free = await placesLeft([...theirLines.values()])
   // A seat is taken by someone who still has it on: a cancelled trip gives it back
   const yesOf = (id: string) => asks.filter(a => a.tableId === id && a.answer === 'yes' && byId.has(a.personId)).length
+  const toldTo = new Set(myAsks.filter(a => a.answer === 'yes').map(a => a.tableId))
   const cards = new Map(standing.flatMap((t) => {
     const l = theirLines.get(t.lineId)
-    return l && holds(l) && notOver(l, now) ? [[t.id, { t, l, card: card(t, l, byId.get(t.personId)!, area, yesOf(t.id), free(l)) }] as const] : []
+    return l && holds(l) && notOver(l, now) ? [[t.id, { t, l, card: card(t, l, byId.get(t.personId)!, area, yesOf(t.id), free(l), t.personId === person.id || toldTo.has(t.id)) }] as const] : []
   }))
 
   const asked = new Set(myAsks.map(a => a.tableId))
@@ -216,13 +234,14 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
     if (t.personId === person.id) view.myTables.push({ ...c, asks: asks.filter(a => a.tableId === t.id && a.answer !== 'no' && byId.has(a.personId)).map((a) => { const w = byId.get(a.personId)!; return { id: a.id, who: seenAs(w.person, w.trip, area), answer: a.answer as 'yes' | null } }) })
     else if (!asked.has(t.id) && c.left > 0 && others.some(o => o.person.id === t.personId && !no.has(o.trip.contact)) && l.onDate >= mine.first && l.onDate <= mine.until && stillTime(l, now)) view.ups.find(u => u.key === t.up)?.tables.push(c)
   }
-  for (const u of view.ups) u.tables.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
+  for (const u of view.ups) u.tables.sort((a, b) => a.date.localeCompare(b.date) || PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.id.localeCompare(b.id))
   view.myAsks = myAsks.map((a) => {
     const c = cards.get(a.tableId)
-    const l = theirLines.get(tables.find(t => t.id === a.tableId)?.lineId ?? '')
+    const t = tables.find(x => x.id === a.tableId)
+    const l = theirLines.get(t?.lineId ?? '')
     return {
       id: a.id,
-      what: l?.what ?? 'A table',
+      what: a.answer === 'yes' && l ? l.what : kindOf(t?.up ?? ''),
       table: c?.card ?? null,
       moved: !!c && c.l.onDate !== a.forDate,
       answer: a.answer as 'yes' | 'no' | null,

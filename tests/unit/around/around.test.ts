@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ADULT_VERSION, ADULT_WORDS, aroundName, canBeTable, COUNT_FLOOR, daysSeen, firstOf, meets, otherPeople, shownCount, stillTime, upFor, UPS, type TableStop } from '../../../layers/around/shared/utils/around'
+import { aboutPesewas, ADULT_VERSION, ADULT_WORDS, aroundName, canBeTable, COUNT_FLOOR, dayPart, daysSeen, firstOf, meets, otherPeople, shownCount, stillTime, upFor, UPS, type TableStop } from '../../../layers/around/shared/utils/around'
 import { AROUND_HOST_RULES, AROUND_RULES } from '../../../layers/around/shared/utils/aroundRules'
 import { siteEnv } from '../../../layers/payments/server/utils/liveKeys'
 
@@ -45,6 +45,20 @@ describe('what can be a table', () => {
     expect(upFor({ kind: 'experience', label: 'Boat trip' })).toBe('lake-day')
     expect(upFor({ kind: 'experience', label: 'Highlife band night' })).toBe('live-music')
     expect(new Set(UPS.map(u => u.key)).size).toBe(UPS.length)
+  })
+})
+
+describe('what a table says before the yes (D388)', () => {
+  it('the part of the day, never the time', () => expect(['07:30', '11:59', '12:00', '16:59', '17:00', '21:00'].map(dayPart)).toEqual(['morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening']))
+  it('about what it costs, never the price', () => {
+    expect([23_500, 58_700, 41_100, 24_000, 300].map(aboutPesewas)).toEqual([24_000, 58_000, 42_000, 24_000, 2000])
+  })
+  it('and the rest only to whoever opened it or was told yes', () => {
+    const src = readFileSync('layers/around/server/utils/aroundData.ts', 'utf8')
+    const card = src.slice(src.indexOf('const card ='), src.indexOf('/** What a guest sees'))
+    // Everything exact is behind `tell`, in one place
+    expect(card.replace(/told: tell \?[^\n]+/, '')).not.toMatch(/l\.what|l\.partner|time: |pricePesewas: /)
+    expect(src).toContain("t.personId === person.id || toldTo.has(t.id)")
   })
 })
 

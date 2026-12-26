@@ -71,3 +71,17 @@ export const notOver = (s: { onDate: string }, now: number) => s.onDate >= new D
 
 /** How many people, not bookings: one with several trips is one, and never the one asking */
 export const otherPeople = (keys: string[], mine: string) => new Set(keys.filter(k => k !== mine)).size
+
+/* ----- What a table says before the yes (D388) ----- */
+
+/**
+ * Before the yes a stranger reads the kind of thing, the day, the part of the
+ * day and about what it costs. The name, the partner, the time and the price
+ * come together after it: with few partners, any one of them says where
+ * someone will be, and when.
+ */
+export type DayPart = 'morning' | 'afternoon' | 'evening'
+export const dayPart = (time: string): DayPart => time < '12:00' ? 'morning' : time < '17:00' ? 'afternoon' : 'evening'
+/** To the nearest GH₵20: an exact price is on the partner's page, and would name it */
+export const ABOUT_PESEWAS = 2000
+export const aboutPesewas = (pesewas: number) => Math.max(ABOUT_PESEWAS, Math.round(pesewas / ABOUT_PESEWAS) * ABOUT_PESEWAS)

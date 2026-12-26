@@ -1,5 +1,9 @@
 <script setup lang="ts">
-/** One open table as a stranger sees it (#935): what, when, with whom, the seats and the price each pays. The slot holds what can be done */
+/**
+ * One open table (#935, D388). To a stranger: the day and part of it, what
+ * kind of thing, who started it, the seats and about what each pays. To its
+ * own people (`told`): what it is, when, with whom and the price.
+ */
 import type { TableCard } from '../../server/utils/aroundData'
 
 defineProps<{ table: TableCard, /** Mine: no "started by" and no price */ mine?: boolean, /** I asked there already: the seats are no longer the point */ asked?: boolean }>()
@@ -7,14 +11,20 @@ defineProps<{ table: TableCard, /** Mine: no "started by" and no price */ mine?:
 
 <template>
   <li class="table">
-    <p class="text-sm">{{ aroundDay(table.date) }}, {{ table.time }}</p>
-    <h3 class="text-lg font-extrabold leading-snug">{{ table.what }}</h3>
-    <p class="text-sm">with {{ table.partner }}<template v-if="!mine">. Started by {{ table.startedBy }}, here for: {{ table.occasion.toLowerCase() }}</template></p>
+    <template v-if="table.told">
+      <p class="text-sm">{{ aroundDay(table.date) }}, {{ table.told.time }}</p>
+      <h3 class="text-lg font-extrabold leading-snug">{{ table.told.what }}</h3>
+      <p class="text-sm">with {{ table.told.partner }}<template v-if="!mine">. Started by {{ table.startedBy }}, here for: {{ table.occasion.toLowerCase() }}</template></p>
+    </template>
+    <template v-else>
+      <h3 class="text-lg font-extrabold leading-snug">{{ aroundDay(table.date) }}, in the {{ table.part }}</h3>
+      <p class="text-sm">{{ table.kind }}. Started by {{ table.startedBy }}, here for: {{ table.occasion.toLowerCase() }}</p>
+    </template>
     <p v-if="!asked" class="mt-2 flex items-center gap-2 text-sm font-bold">
       <span class="seats" aria-hidden="true"><i v-for="n in table.seats" :key="n" :class="{ 'is-free': n <= table.left }" /></span>
       {{ table.left ? `${table.left} of ${table.seats} seats left` : 'Full' }}
     </p>
-    <p v-if="!mine" class="mt-1 font-bold">{{ unitPriceWords({ guestPricePesewas: table.pricePesewas, priceBasis: 'per_person' }) }}</p>
+    <p v-if="!mine" class="mt-1 font-bold">{{ table.told ? '' : 'About ' }}{{ unitPriceWords({ guestPricePesewas: table.told?.pricePesewas ?? table.aboutPesewas, priceBasis: 'per_person' }) }}</p>
     <slot />
   </li>
 </template>

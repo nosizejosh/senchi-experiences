@@ -192,7 +192,17 @@ try {
   check(opens.map(x => x.status).sort().join() === '200,409', `opened twice at once: one table (${opens.map(x => x.status).join(' ')})`)
   r = await dela.look()
   const t = dela.up(r.json, 'early-hike').tables[0]
-  check(t?.what === 'Zz check walk' && t.startedBy === 'Esi' && t.occasion === 'Anniversary or birthday' && t.time === '07:30' && t.date === inDays(2) && t.pricePesewas === 23500 && t.left === 1 && t.partner, 'others see what, when, with whom, the price and the seats')
+  check(t?.kind === 'Early hike' && t.startedBy === 'Esi' && t.occasion === 'Anniversary or birthday' && t.part === 'morning' && t.date === inDays(2) && t.aboutPesewas === 24000 && t.left === 1 && t.told === null, 'others see the kind of thing, the day, its part, about what it costs and the seats')
+  const [{ name: partner }] = await q('SELECT name FROM organization WHERE id = $1', [base.supplier_organization_id])
+  /** What says where someone will be: its name, partner, time, exact price, address on our site and meeting point */
+  const exact = ['Zz check walk', partner, '07:30', '23500', WALK, 'secretmark gate']
+  // Someone who hasn't booked the walk themselves: every answer they get, looking, asking and taking it back
+  const nii = await trip('Nii', [[HOME, 1, '19:00']])
+  await nii.on(['live-music'])
+  await nii.act({ do: 'ask', table: t.id })
+  await nii.act({ do: 'withdraw', ask: (await nii.look()).json.myAsks[0].id })
+  const told = exact.filter(w => nii.got.join('\n').includes(w))
+  check(nii.got.length === 4 && nii.got.join('').includes('Early hike') && !told.length, `no answer before a yes says what it is, when, with whom, the price or where${told.length ? ` (${told.join(', ')})` : ''}`)
   check(!(await far.look()).json.ups.some(u => u.tables.length), 'not in another region')
   check((await esi.act({ do: 'ask', table: t.id })).status === 409, 'nobody asks at their own')
   check((await later.act({ do: 'ask', table: t.id })).status === 409 && (await far.act({ do: 'ask', table: t.id })).status === 409, 'nor someone who can\'t see it')
@@ -200,7 +210,7 @@ try {
   await kofi.act({ do: 'ask', table: t.id })
   r = await dela.look()
   check(r.json.myAsks.length === 1 && r.json.myAsks[0].answer === null && r.json.myAsks[0].meet === null && !dela.up(r.json, 'early-hike').tables.length, 'asked: waiting, with no meeting place')
-  check(!dela.got.join('').includes('secretmark gate'), 'and no answer so far has held one')
+  check(!dela.up(r.json, 'early-hike').tables.length && r.json.myAsks[0].what === 'Early hike' && r.json.myAsks[0].table.told === null, 'nor what it is')
   check((await own(esi))?.around?.waiting === 2, 'the booking of whoever opened it says two are waiting')
   r = await esi.look()
   const asks = r.json.myTables[0].asks
@@ -211,13 +221,15 @@ try {
   const [inOne, outOne] = seats[0].status === 200 ? [dela, kofi] : [kofi, dela]
   r = await inOne.look()
   check(r.json.myAsks[0].answer === 'yes' && r.json.myAsks[0].meet?.point === 'secretmark gate' && r.json.myAsks[0].meet.book === `/plan/lake-day-out?with=${WALK}&date=${inDays(2)}&guests=1`, 'after the yes: where to meet, and the way to book their own place')
-  check((await outOne.look()).json.myAsks[0].meet === null, 'the other still hasn\'t one')
+  check(r.json.myAsks[0].table.told?.what === 'Zz check walk' && r.json.myAsks[0].table.told.time === '07:30' && r.json.myAsks[0].table.told.partner === partner && r.json.myAsks[0].table.told.pricePesewas === 23500, 'and what it is, when, with whom and the price')
+  r = await outOne.look()
+  check(r.json.myAsks[0].meet === null && r.json.myAsks[0].table.told === null, 'the other still hasn\'t any of it')
   check(!yaa.up((await yaa.look()).json, 'early-hike').tables.length, 'a full table is nobody else\'s to see')
   r = await guest('GET', `/plan/lake-day-out?with=${WALK}&date=${inDays(2)}&guests=1`)
   check(r.status === 200 && r.text.includes('Zz check walk'), 'and that link opens a day with it on')
   await esi.act({ do: 'answer', ask: asks.find(a => a.who.firstName === outOne.name).id, yes: false })
   r = await outOne.look()
-  check(r.json.myAsks[0].answer === 'no' && (await outOne.act({ do: 'ask', table: t.id })).status === 409, 'not this time: said once, and not asked again')
+  check(r.json.myAsks[0].answer === 'no' && r.json.myAsks[0].table.told === null && r.json.myAsks[0].what === 'Early hike' && (await outOne.act({ do: 'ask', table: t.id })).status === 409, 'not this time: said once, and not asked again')
 
   await esi.act({ do: 'close', table: t.id })
   r = await inOne.look()
@@ -243,7 +255,7 @@ try {
   check(r.json.myTables[0].left === 2 && !r.json.myTables[0].asks.length && (await inOne.look()).json.why === 'booking', 'a cancelled trip gives its seat back, and its guest sees nobody')
   await yaa.act({ do: 'ask', table: t2.id })
   await q(`UPDATE booking_line SET start_time = '08:15' WHERE booking_id = $1 AND product_slug = $2`, [esi.id, WALK])
-  check((await yaa.look()).json.myAsks[0].table.time === '08:15', 'the booking moved: the table says the new time')
+  check((await yaa.look()).json.myAsks[0].table.told === null && (await esi.look()).json.myTables[0].told.time === '08:15', 'the booking moved: the table says the new time, to its own people')
   await esi.act({ do: 'off' })
   r = await yaa.look()
   check(r.json.myAsks[0].table === null && r.json.ups.every(u => !u.tables.length) && !(await esi.look()).json.on, 'turned off: their table is gone at once')
