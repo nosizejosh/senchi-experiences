@@ -287,7 +287,13 @@ catch (err) {
 finally {
   await chrome?.close()
   paystack?.close()
-  if (codes.size) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [[...codes].filter(Boolean)])
+  if (codes.size) {
+    const list = [...codes].filter(Boolean)
+    // The one that was paid: its places go back, and its money goes with it
+    await db.query(`UPDATE slot s SET booked = greatest(0, s.booked - x.n) FROM (SELECT h.slot_id, sum(h.quantity)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = ANY($1) AND h.status = 'converted' GROUP BY 1) x WHERE s.id = x.slot_id`, [list])
+    for (const t of ['payment_refund', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [list])
+  }
   await db.query(`DELETE FROM booking WHERE contact_name = 'Booking check guest'`)
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
