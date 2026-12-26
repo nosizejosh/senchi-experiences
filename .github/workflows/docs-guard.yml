@@ -25,11 +25,13 @@ jobs:
   docs-guard:
     if: github.event.action != 'edited' || github.event.changes.body || github.event.changes.base
     runs-on: ubuntu-latest
-    # Read the code; write only a label on the pull request (D88)
+    # Read the code; write only a label on the pull request (D88) and the status a merge waits for (#881)
     permissions:
       contents: read
       pull-requests: write
       issues: write
+      checks: read
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,3 +76,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=one-way-door' --silent
+
+      - name: Answer again under "All checks passed" (#881), since this can run after the smoke test has
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SELF: docs-guard
+          RESULT: ${{ job.status }}
+        run: node scripts/merge-gate.mjs again

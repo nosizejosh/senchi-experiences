@@ -413,8 +413,14 @@ try {
     const date = inDays(size === 'phone' ? 40 : 41)
     await tab.getByLabel('First day closed').fill(date)
     await tab.locator('form', { hasText: 'First day closed' }).getByRole('button', { name: 'Close', exact: true }).click()
+    // Wait for this date's own row: the button we counted could already be there from another date (#864)
+    let closed = false
+    for (let tries = 0; tries < 40 && !closed; tries++) {
+      closed = (await one(`SELECT closed FROM schedule_exception WHERE product_id = $1 AND on_date = $2`, [productId, date]))?.closed === true
+      if (!closed) await tab.waitForTimeout(250)
+    }
     await tab.getByRole('button', { name: /^Open again: / }).nth(size === 'phone' ? 2 : 3).waitFor({ timeout: 10_000 })
-    check((await one(`SELECT closed FROM schedule_exception WHERE product_id = $1 AND on_date = $2`, [productId, date]))?.closed === true, `${size}: days saved and a date closed from the page`)
+    check(closed, `${size}: days saved and a date closed from the page`)
     await look('days')
     await ctx.close()
   }

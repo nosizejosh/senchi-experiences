@@ -64,7 +64,7 @@ describe('a guest\'s words', () => {
 })
 
 describe('structured data', () => {
-  const site = { origin: 'https://example.com', appName: 'Senchi', bookingOpen: true, bookingOpensText: '' }
+  const site = { origin: 'https://example.com', appName: 'X', bookingOpen: true, bookingOpensText: '' }
   const e = { slug: 'cruise', name: 'Cruise', description: 'On the Volta', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 41100, durationMinutes: 120, kind: 'experience' }
   const node = (over: object) => experienceLd(site, { ...e, ...over } as Parameters<typeof experienceLd>[1])[0] as Record<string, unknown>
   it('has the page\'s own average and count, and none while there is none', () => {

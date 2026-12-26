@@ -3,7 +3,8 @@ import { aiCaller } from '../../../catalogue/shared/utils/aiTraffic'
 import { countAi } from '../../../catalogue/server/utils/countAi'
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
-import { MCP_SERVER_INFO, mcpInstructions, mcpTools, searchExperiences } from './tools'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
+import { mcpServerInfo, mcpInstructions, mcpTools, searchExperiences } from './tools'
 import { bookingWordsNow } from '../utils/bookingWords'
 import { mcpErrorLine, type McpServer } from './protocol'
 
@@ -59,9 +60,9 @@ let built: { key: string, tools: ReturnType<typeof mcpTools>, instructions: stri
 export async function senchiMcp(): Promise<McpServer<McpContext>> {
   const w = await bookingWordsNow()
   const key = JSON.stringify(w)
-  if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(w) }
+  if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(siteBrand(), w) }
   return {
-    info: MCP_SERVER_INFO,
+    info: mcpServerInfo(siteBrand()),
     instructions: built.instructions,
     tools: built.tools,
     call,

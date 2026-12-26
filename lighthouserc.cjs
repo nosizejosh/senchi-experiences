@@ -7,7 +7,8 @@
  * Fails a pull request when, on the median of three runs, performance is
  * under 90, accessibility under 95, or SEO under 100 on a page search
  * engines should index (D52, D53: these bars are hard and never lowered to
- * get a pull request through; fix the page instead).
+ * get a pull request through; fix the page instead), or when the first page
+ * downloads more than 200 KB of compressed JavaScript (#827).
  */
 const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
@@ -51,7 +52,7 @@ module.exports = {
           matchingUrlPattern: '.*',
           assertions: {
             'performance-budget-warning': 'off',
-            'resource-summary:script:size': ['warn', { maxNumericValue: 204800, aggregationMethod: 'median' }],
+            'resource-summary:script:size': ['error', { maxNumericValue: 204800, aggregationMethod: 'median' }],
             'largest-contentful-paint': ['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }],
             'total-blocking-time': ['warn', { maxNumericValue: 300, aggregationMethod: 'median' }],
             'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }]

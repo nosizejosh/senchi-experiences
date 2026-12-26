@@ -20,7 +20,7 @@ interface Pick { people: number, days: string[], time: string | null }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const ask = useAskPerson()
 const { data: card, error } = await useFetch<{ unit: string, host: string }>(`/api/in-stay/${code}`, { key: `in-stay-${code}` })
 if (error.value || !card.value) throw createError({ statusCode: error.value?.statusCode === 429 ? 429 : 404, statusMessage: error.value?.statusCode === 429 ? 'Too many requests. Please try again in a minute.' : 'This card isn\'t in use', fatal: true })
@@ -34,7 +34,7 @@ const ready = ref(false)
 const checking = ref(false)
 
 /* The occasion's look, once we know whose stay it is */
-const look = ref<{ slug: string, tokens: ThemeTokens } | null>(null)
+const look = ref<{ slug: string, tokens: ThemeTokens | null } | null>(null)
 useThemeSkin(look)
 
 /* ---- this phone's pass, and what it was choosing ---- */
@@ -73,7 +73,9 @@ async function load(check = false): Promise<boolean> {
   }
   if (gone.length) problem.value = `${gone.join(' and ')} can't be ordered any more, so I took it off. Nothing was paid.`
   if (step.value === 'open') step.value = 'menu'
-  if (!look.value) $fetch<Array<{ slug: string, tokens: ThemeTokens }>>('/api/themes').then((all) => { const t = all.find(x => x.slug === menu.value?.theme); if (t) look.value = { slug: t.slug, tokens: t.tokens } }).catch(() => {})
+  // Calm at once on a quiet occasion; its colours follow
+  if (!look.value && menu.value.theme && isQuiet(menu.value.theme)) look.value = { slug: menu.value.theme, tokens: null }
+  if (!look.value?.tokens) $fetch<Array<{ slug: string, tokens: ThemeTokens }>>('/api/themes').then((all) => { const t = all.find(x => x.slug === menu.value?.theme); if (t) look.value = { slug: t.slug, tokens: t.tokens } }).catch(() => {})
   return true
 }
 

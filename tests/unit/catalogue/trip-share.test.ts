@@ -7,6 +7,8 @@ import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
 import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const dayOut = layoutDay([
   { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: null },
   { product: 'dodi-island-cruise', label: 'Island cruise on the Volta', kind: 'experience', durationMinutes: 300 },
@@ -38,7 +40,7 @@ describe('calendarEvents', () => {
 })
 
 describe('buildIcs', () => {
-  const ics = buildIcs(calendarEvents(dayOut, '2026-12-12'), { name: 'Lake day-out, Sat 12 Dec', uid: 'lake-day-out-2026-12-12', url: 'https://senchi.example/plan/lake-day-out?with=dodi-island-cruise', note: 'Times are my suggestions; each partner confirms theirs.', now: new Date('2026-12-04T08:00:00Z') })
+  const ics = buildIcs(calendarEvents(dayOut, '2026-12-12'), { name: 'Lake day-out, Sat 12 Dec', brand: BRAND, uid: 'lake-day-out-2026-12-12', url: 'https://senchi.example/plan/lake-day-out?with=dodi-island-cruise', note: 'Times are my suggestions; each partner confirms theirs.', now: new Date('2026-12-04T08:00:00Z') })
   const lines = ics.split('\r\n')
   it('is a calendar with one event per item, in Ghana time (UTC)', () => {
     expect(lines[0]).toBe('BEGIN:VCALENDAR')
@@ -56,7 +58,7 @@ describe('buildIcs', () => {
     expect(lines.some(l => l.startsWith(' '))).toBe(true)
   })
   it('folds by characters, never splitting the cedi sign', () => {
-    const long = buildIcs([{ date: '2026-12-12', start: '09:00', end: '10:00', title: `GH₵ ${'₵'.repeat(60)}` }], { name: 'x', uid: 'u' })
+    const long = buildIcs([{ date: '2026-12-12', start: '09:00', end: '10:00', title: `GH₵ ${'₵'.repeat(60)}` }], { name: 'x', brand: BRAND, uid: 'u' })
     expect(long).not.toContain('�')
     expect(long.split('\r\n').filter(l => l.startsWith('SUMMARY') || l.startsWith(' ')).map(l => l.replace(/^ /, '')).join('')).toBe(`SUMMARY:GH₵ ${'₵'.repeat(60)}`)
   })

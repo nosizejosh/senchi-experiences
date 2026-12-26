@@ -92,6 +92,9 @@ try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
 
+  // What A asked their host for in the planner (#865, D354), and a note staff wrote
+  await db.query(`INSERT INTO booking_note (id, organization_id, booking_id, author_id, body) SELECT gen_random_uuid(), organization_id, id, NULL, 'From the guest''s plan: A cot, please' FROM booking WHERE code = $1`, [A.old])
+  await db.query(`INSERT INTO booking_note (id, organization_id, booking_id, author_id, body) SELECT gen_random_uuid(), organization_id, id, $2, 'Driver called' FROM booking WHERE code = $1`, [A.old, adminId])
   console.log('== the dry run: counts only, changes nothing')
   check((await anon('GET', '/api/admin/guests/retention')).status === 401, 'signed out: 401')
   r = await admin('GET', '/api/admin/guests/retention')
@@ -110,6 +113,8 @@ try {
 
   const a = await contactOf(A.old)
   check(a.contact_name === 'Forgotten guest' && a.contact_phone === null && a.contact_email === null && a.forgotten_at, 'A: their old booking is anonymised, kept')
+  const notes = (await db.query(`SELECT body FROM booking_note WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY body`, [A.old])).rows.map(x => x.body)
+  check(notes.join('|') === 'Cleared with the guest\'s details.|Driver called', `A: what they asked their host for is cleared, staff's own note kept (${notes.join(' | ')})`)
   const q = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE phone = '+233240000067' OR (name IS NULL AND forgotten_at IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1) AND number = 2)`, [A.old])).rows
   check(q.length === 1 && q[0].phone === null && q[0].name === null && q[0].forgotten_at, 'Q, who paid a share of A\'s booking: their payer row is cleared too')
   const cleared = (await db.query(`SELECT count(*)::int AS n FROM interest_signup WHERE id = ANY($1) AND name IS NULL AND phone IS NULL AND forgotten_at IS NOT NULL`, [signupIds.slice(0, 2)])).rows[0].n

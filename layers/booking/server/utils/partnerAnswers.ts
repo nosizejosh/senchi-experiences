@@ -6,7 +6,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { splitPaidInFull } from '../../shared/utils/split'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
-import { refundPayment } from './refundPayment'
+import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
@@ -32,7 +32,10 @@ type Answer = 'accept' | 'decline' | 'timeout'
  * - **Decline or timeout:** the whole booking is cancelled: its places go
  *   back, its other lines are cancelled, and every payment is refunded in
  *   full (`partner_declined`). Refund.processed then makes it `refunded`.
- *   A guest isn't left with half a day they didn't choose.
+ *   A guest isn't left with half a day they didn't choose. Each refund is
+ *   reserved as a pending row in the cancellation's own transaction (D343),
+ *   as `cancelBooking()` does, so one the server stops before sending is
+ *   still owed on record, and the payment sweep raises it.
  *
  * Answers only an asked line still waiting (409 otherwise), under a lock on
  * the booking so an answer and the timeout can't both land.
@@ -90,7 +93,12 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     const settled = b!.onCreditAt && creditMode === 'invoice' ? await settleCreditCancel(tx, b!, 0, by?.userId ?? null) : null
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-    const toRefund = payments.filter(p => paymentNet(p, refunds).refundable > 0).map(p => p.id)
+    const toRefund: Array<{ id: string, reference: string, prepared: PreparedRefund | null }> = []
+    for (const p of payments.filter(p => paymentNet(p, refunds).refundable > 0)) {
+      // One Paystack can't be asked about (no transaction id on it) is raised below; it never stops the no itself
+      const canSend = p.method !== 'paystack' || !!p.paystackTransactionId
+      toRefund.push({ id: p.id, reference: p.reference, prepared: canSend ? await prepareRefund(tx, p.id, { reason: 'partner_declined' }) : null })
+    }
     return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled, transferBack: settled ? await transfersPesewas(tx, b!.id) : 0 }
   })
 
@@ -107,13 +115,14 @@ export async function answerLine(code: string, product: string, answer: Answer, 
   await logAuditEvent({ userId: by?.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, reason: result.reason }) })
   if (result.settled) await auditCreditCancel(result.code, result.settled, by?.userId ?? null)
   if (result.transferBack > 0) await raiseTransferBack(result.code, result.transferBack)
-  // After the commit, as for late payments: Paystack is called outside the lock; a failure is retried by the reconciliation (#312) or by hand
+  // After the commit: Paystack is called outside the lock. The rows say what is owed whatever happens from here (D343)
   const refunded: string[] = []
   // No clear answer (#752): it may have gone, so nothing sends it again and `sendRefund()` has raised it
   let unclear = 0
-  for (const id of result.toRefund) {
+  for (const { id, reference, prepared } of result.toRefund) {
     try {
-      const r = await refundPayment(id, { reason: 'partner_declined' })
+      if (!prepared) throw new Error(`${reference} has no Paystack transaction on it`)
+      const r = await sendRefund(prepared, { reason: 'partner_declined' })
       refunded.push(r.reference)
     }
     catch (err) {
@@ -123,7 +132,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       }
       console.error(`[bookings] Refund after ${result.reason} on ${result.code} did not start: ${(err as Error).message}`)
       await logAuditEvent({ category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: result.code, status: 'failure', details: JSON.stringify({ reason: result.reason }) })
-      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but Paystack refused the refund: ${String((err as Error).message).slice(0, 150)}` })
+      await raiseAttention({ kind: 'refund_not_started', key: prepared?.giftCardId ? `gift_return:${prepared.refundId}` : `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but ${prepared?.giftCardId ? 'its refund couldn\'t be put back onto the gift card' : 'Paystack refused the refund'}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
   await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}` })

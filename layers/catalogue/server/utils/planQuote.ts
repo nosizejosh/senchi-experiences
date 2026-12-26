@@ -17,7 +17,7 @@ import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutc
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { stayRatesOf } from '../../shared/utils/stayRates'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival, type Ride } from '../../shared/utils/pickup'
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
@@ -163,6 +163,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   // System → Bookings (#657): how far ahead
   const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (input.date < earliestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(bookingNow)}.` }) // #858, D350
   if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices

@@ -14,7 +14,7 @@ definePageMeta({ layout: 'guest', auth: false })
 interface Invite { forName: string, title: string, theme: string, tokens: Record<string, unknown> | null }
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data } = await useFetch<Invite>(`/api/album-invites/${token}`, { key: `album-invite-${token}`, retry: false })
 const invite = computed(() => data.value ?? null)
 useThemeSkin(computed(() => invite.value?.tokens ? { slug: invite.value.theme, tokens: invite.value.tokens as Partial<ThemeTokens> } : null))
