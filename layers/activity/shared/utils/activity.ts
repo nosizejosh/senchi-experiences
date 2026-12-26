@@ -17,8 +17,23 @@ export const isActivityId = (v: unknown): v is string => typeof v === 'string' &
 
 const DAY = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?$/
 const TIME = /^[0-2]\d:[0-5]\d$/
-/** A booking code, a payment or invoice reference, a payout's code: capitals and digits in parts, SNCH-7KQ2MD-1 */
-const REFERENCE = /^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+$/
+/** A booking's code. Two words with a dash can look like one, so `trace()` keeps it only for a booking that is there */
+const BOOKING_CODE = /^[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}$/
+/**
+ * The references our own code makes, each by its shape, so a bank reference
+ * staff typed (GCB transfer 12) isn't one: a payment (SNCH-7KQ2MD-1, -P2-1, -1-GC),
+ * a gift card's purchase, a payout and its transfer, an invoice, a brand invoice.
+ */
+const PAYMENT = /^[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P\d{1,3})?-\d{1,4}(?:-GC)?$/
+/** Words can have a payment's shape too (TRIP-MENSAH-2027): `trace()` keeps one only when a payment has it */
+export const looksLikePayment = (v: unknown): v is string => typeof v === 'string' && PAYMENT.test(v)
+const REFERENCES = [
+  PAYMENT,
+  /^GC-[0-9A-F]{8}-\d{1,4}$/,
+  /^PO-\d{8}-\d{2,4}$/,
+  /^snch_po_[a-z0-9_-]{1,60}$/,
+  /^(?:INV|BRD)-\d{4}-\d{4,6}$/
+]
 /** An address of ours: a product, a setting, a status */
 const SLUG = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/
 /** Nine digits in a row are somebody's number until proved otherwise (an id was allowed before this) */
@@ -38,10 +53,12 @@ const WORDS = new Set([
   'partner', 'staff', 'guest', 'host', 'sys-admin', 'admin', 'agent', 'site', 'owner', 'member', 'user', 'both', 'yes', 'no',
   // Why, when code decided it
   'full_refund', 'late_payment', 'overpaid', 'partner_declined', 'partner_timeout', 'timeout', 'applicant_removed', 'retention', 'request', 'closed', 'too_many',
-  'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed'
+  'swapped', 'moved', 'booking_ended', 'hold_ran_out', 'day_passed', 'day_started', 'unpaid', 'found', 'none',
+  // What needed a person (server/database/schema/alerts.ts)
+  'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
 
-type FactKind = 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'id' | 'day' | 'time' | 'when' | 'yes'
+type FactKind = 'amount' | 'count' | 'word' | 'slug' | 'reference' | 'code' | 'id' | 'day' | 'time' | 'when' | 'yes'
 /** The vocabulary. A new fact is added here, with what it may hold: never `text` */
 const FACTS: Record<string, FactKind[]> = {
   // States and times
@@ -49,7 +66,7 @@ const FACTS: Record<string, FactKind[]> = {
   // By what way, by whom (never who)
   channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'],
   // What it is about
-  product: ['slug'], swap: ['slug'], partner: ['slug', 'id'], host: ['slug', 'id'], reference: ['reference'], invoice: ['reference'], booking: ['reference'],
+  product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   item: ['id'], line: ['id'], change: ['id'], order: ['id'], check: ['id'], listing: ['id'], group: ['id'], version: ['count', 'day'],
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'],
@@ -65,7 +82,8 @@ const TESTS: Record<FactKind, (v: unknown) => boolean> = {
   count: v => Number.isInteger(v) && Math.abs(v as number) < 100_000,
   word: v => typeof v === 'string' && WORDS.has(v),
   slug: v => typeof v === 'string' && v.length <= 120 && SLUG.test(v) && !LONG_NUMBER.test(v),
-  reference: v => typeof v === 'string' && v.length <= 80 && REFERENCE.test(v) && !LONG_NUMBER.test(v),
+  reference: v => typeof v === 'string' && REFERENCES.some(r => r.test(v)),
+  code: v => typeof v === 'string' && BOOKING_CODE.test(v),
   id: isActivityId,
   day: v => typeof v === 'string' && DAY.test(v),
   time: v => typeof v === 'string' && TIME.test(v),
@@ -103,6 +121,8 @@ export function activityChange(given: Array<{ field: string, before?: unknown, a
 
 /** Subjects whose id is made from a contact, however it is hashed: the event keeps the type alone */
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
+/** Subjects known by an address of ours. Any other is an id or one of our references: a flat's label, an affiliate's and a business's own name are addresses too, and can be a person's */
+const BY_SLUG = new Set(['product', 'theme', 'platform_setting', 'job', 'organization'])
 /** One host's own rules: rules.host-bookings@<organisation id> */
 const HOST_RULES = /^(rules\.[a-z_-]+)@([0-9a-f-]{36})$/i
 
@@ -111,7 +131,7 @@ export function activitySubject(type: string | null | undefined, id: string | nu
   if (!t || !id || NO_ID.has(t)) return { type: t, id: null }
   const own = HOST_RULES.exec(id)
   if (own && isActivityId(own[2])) return { type: t, id: own[1]!, organizationId: own[2]!.toLowerCase() }
-  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.slug(id) || TESTS.day(id) ? id : null }
+  return { type: t, id: TESTS.id(id) || TESTS.reference(id) || TESTS.day(id) || (t === 'booking' && TESTS.code(id)) || (BY_SLUG.has(t) && TESTS.slug(id)) ? id : null }
 }
 
 /** `booking.confirmed`, `partner.ask_told`; Better-Auth's own addresses become words: /sign-in/email → auth.sign-in.email */
@@ -139,7 +159,11 @@ export const activityPlatformOnly = (action: string) => PLATFORM_ONLY.test(actio
 const PARTNER_SEES = /^(?:partner\.(?:ask_told|move_told|change_told)|booking\.(?:line_(?:accepted|declined|timed_out)|move_(?:asked|accepted|declined)|weather_change_(?:asked|accepted|declined|ended))|schedule\.[a-z_.]+|listing\.[a-z_]+|payout\.[a-z_]+)$/
 export const activityPartnerSees = (action: string) => PARTNER_SEES.test(action)
 
-/** On a row a partner can read there is no money but its own payout's (D402): the host's prices and margin never travel with it */
+/** On a row a partner can read there is no money but its own payout's (D402): the host's prices and margin never travel with it, in a fact or in a change */
+export const changeForPartner = <T extends { field: string }>(action: string, change: T[] | null) => {
+  const kept = action.startsWith('payout.') ? change : change?.filter(c => !AMOUNT.test(c.field))
+  return kept?.length ? kept : null
+}
 export function factsForPartner(action: string, facts: Record<string, string | number | boolean> | null) {
   if (!facts || action.startsWith('payout.')) return facts
   const kept = Object.fromEntries(Object.entries(facts).filter(([k]) => !AMOUNT.test(k)))

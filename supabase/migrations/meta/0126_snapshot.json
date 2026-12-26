@@ -1,5 +1,5 @@
 {
-  "id": "62b4efec-f24f-4676-9d1b-a7d793a5ef67",
+  "id": "9fcc8c37-09ab-4b68-820e-473a165c2526",
   "prevId": "48043c86-5d6b-4cb9-bf5f-2265db310873",
   "version": "7",
   "dialect": "postgresql",
@@ -19175,6 +19175,22 @@
           ],
           "isUnique": false,
           "where": "\"activity_event\".\"request_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "activity_event_audit_idx": {
+          "name": "activity_event_audit_idx",
+          "columns": [
+            {
+              "expression": "audit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"activity_event\".\"audit_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -1,10 +1,10 @@
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { activityEvent, auditLog, bookingNote, member, organization, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { activityKind, type ActivityActorKind, type ActivityKind, type ActivityOutcome } from '../../shared/utils/activity'
 import { safeDetails } from '../../../booking/shared/utils/staff'
-import { activityWho, type TimelineEntry } from '../../shared/utils/activityWords'
+import { activityWho, withoutTwice, type TimelineEntry } from '../../shared/utils/activityWords'
 
 /**
  * A booking's history from the event log (#990, D402), oldest first: its
@@ -14,6 +14,8 @@ import { activityWho, type TimelineEntry } from '../../shared/utils/activityWord
  */
 /** More than any booking has had; the newest are kept */
 const MOST_ENTRIES = 500
+/** Kept under a payment, for 82Brands alone (`activityPlatformOnly()`) */
+const PLATFORM_ROWS = ['payment.notice_mismatch', 'split.settled', 'split.unclear']
 
 export async function bookingTimeline(b: { id: string, code: string, organizationId: string }): Promise<TimelineEntry[]> {
   const db = getAdminDB()
@@ -34,8 +36,11 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
     db.select({ at: auditLog.createdAt, category: auditLog.category, action: auditLog.action, status: auditLog.status, details: auditLog.details, by: user.name })
       .from(auditLog).leftJoin(user, sql`${user.id} = ${auditLog.userId}`)
       .leftJoin(activityEvent, eq(activityEvent.auditId, auditLog.id))
-      // A message was kept under the booking's id, not its code (#43), and never showed here until now
-      .where(and(eq(auditLog.targetType, 'booking'), or(eq(auditLog.targetId, b.code), eq(auditLog.targetId, b.id)), isNull(activityEvent.id)))
+      // A message was kept under the booking's id and a refund asked for under its payment, and neither showed here until now (#995)
+      .where(and(isNull(activityEvent.id), or(
+        and(eq(auditLog.targetType, 'booking'), or(eq(auditLog.targetId, b.code), eq(auditLog.targetId, b.id))),
+        and(eq(auditLog.targetType, 'payment'), notInArray(auditLog.action, PLATFORM_ROWS), sql`${auditLog.targetId} in (select p.reference from payment p where p.booking_id = ${b.id}::uuid)`)
+      )))
       .orderBy(sql`${auditLog.createdAt} desc`, sql`${auditLog.id} desc`).limit(MOST_ENTRIES),
     db.select({ at: bookingNote.createdAt, body: bookingNote.body, by: user.name }).from(bookingNote).leftJoin(user, eq(user.id, bookingNote.authorId))
       .where(eq(bookingNote.bookingId, b.id)).orderBy(asc(bookingNote.createdAt)).limit(MOST_ENTRIES)
@@ -43,7 +48,7 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
   const platform = events.some(e => e.actorKind === 'user' && !e.inHost)
     ? (await db.select({ name: organization.name }).from(organization).where(eq(organization.isPlatform, true)).limit(1))[0]?.name ?? null
     : null
-  return [
+  return withoutTwice([
     ...events.reverse().map((e): TimelineEntry => ({
       at: e.at.toISOString(),
       kind: e.kind as ActivityKind,
@@ -60,5 +65,5 @@ export async function bookingTimeline(b: { id: string, code: string, organizatio
       at: h.at.toISOString(), kind: activityKind(h.action, h.category), action: h.action, outcome: h.status as ActivityOutcome, by: h.by ?? null, details: safeDetails(h.details), change: null, note: null, keys: null
     })),
     ...notes.map((n): TimelineEntry => ({ at: n.at.toISOString(), kind: 'note', action: 'note', outcome: 'success', by: n.by ?? null, details: null, change: null, note: n.body, keys: null }))
-  ].sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0)
+  ].sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0))
 }

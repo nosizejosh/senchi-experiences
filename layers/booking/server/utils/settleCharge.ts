@@ -6,7 +6,7 @@ import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefun
 import type { BookingStatus, PaymentEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { trace } from '../../../activity/server/utils/trace'
+import { tracePaymentIn } from '../../../activity/server/utils/trace'
 import { settleTransfer } from './payoutList'
 import { RefundUnclear, verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney, towardTotal, tripMoney, ownedPayments } from '../../shared/utils/payments'
@@ -138,7 +138,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     if (pay.stayOrderId) return await settleOrderPayment(tx, b, { id: pay.id, stayOrderId: pay.stayOrderId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b, answerWindow)
   })
-  if (!['not ours', 'already applied'].includes(result.note) && !('audit' in result && result.audit)) await trace({ action: 'payment.received', subject: { type: 'payment', id: reference }, facts: { amountPesewas: verified.amount, channel: verified.channel } }) // #990
+  if (!('audit' in result && result.audit)) await tracePaymentIn(reference, verified) // #990
 
   if ('audit' in result && result.audit) {
     await logAuditEvent({ category: 'payment', action: result.audit.action, targetType: 'booking', targetId: result.audit.code, status: 'failure', details: JSON.stringify({ reference, verified: verified.amount }) })

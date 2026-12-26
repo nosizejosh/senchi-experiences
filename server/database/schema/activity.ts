@@ -62,6 +62,7 @@ export const activityEvent = pgTable('activity_event', {
   index('activity_event_supplier_idx').on(t.supplierOrganizationId, t.at).where(sql`${t.supplierOrganizationId} is not null`),
   index('activity_event_payment_idx').on(t.paymentReference).where(sql`${t.paymentReference} is not null`),
   index('activity_event_request_idx').on(t.requestId).where(sql`${t.requestId} is not null`),
+  index('activity_event_audit_idx').on(t.auditId).where(sql`${t.auditId} is not null`),
   index('activity_event_at_idx').on(t.at),
   check('activity_event_level_check', sql`${t.level} in ('tenant', 'platform')`),
   // A tenant's event says whose it is; without one nobody but 82Brands could be meant

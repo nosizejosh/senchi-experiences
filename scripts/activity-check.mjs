@@ -13,6 +13,8 @@
  * - the booking's page shows the events with staff's reason beside them, a
  *   message kept under the booking's id, and what was written before the log,
  *   once each; another host's booking has none of it;
+ * - a payment the server stopped before writing is written by the retry, once;
+ *   a payout is the partner's to see, a setting's change is kept by field;
  * - forgetting the guest leaves every event as it was;
  * - the log failing never stops the work it is about.
  *
@@ -53,15 +55,16 @@ const suffix = randomUUID().slice(0, 6)
 const PSLUG = `activity-partner-${suffix}`
 const ASK = `test-activity-ask-${suffix}`
 const GUEST = `Yaa Traceable${suffix}`
-const PHONE = '024 000 0077'
+const PHONE = '024 000 0095'
 const EMAIL = `yaa-${suffix}@example.com`
 /** Anything the guest or staff gave that must never be in the log */
-const PERSONAL = new RegExp(['Yaa', 'Traceable', '240000077', '24 000 0077', EMAIL.replace('.', '\\.'), '@', 'vegetarian', 'Goodwill'].join('|'), 'i')
+const PERSONAL = new RegExp(['Yaa', 'Traceable', '240000095', '24 000 0095', EMAIL.replace('.', '\\.'), '@', 'vegetarian', 'Goodwill'].join('|'), 'i')
 const codes = []
 const eventKeys = []
 const userIds = []
 let partnerId = null
 let productId = null
+let payoutId = null
 let ip = 0
 
 const one = async (q, p) => (await db.query(q, p)).rows[0]
@@ -163,10 +166,40 @@ try {
   const leak = es.map(e => JSON.stringify(e)).find(t => PERSONAL.test(t))
   check(es.length >= 9 && !leak, `no name, number, email or typed words in ${es.length} rows (${leak ?? 'none'})`)
 
+  console.log('== written once, even when the server stopped before it could be')
+  await db.query(`DELETE FROM activity_event WHERE payment_reference = $1 AND action = 'payment.received'`, [c.json.reference])
+  await db.query(`UPDATE payment SET paid_at = now() - interval '2 hours' WHERE reference = $1`, [c.json.reference])
+  await db.query(`UPDATE payment_event SET state = 'received' WHERE id = $1`, [notice.id])
+  await runJob(db, boss, 'payments.event', { id: notice.id })
+  await runJob(db, boss, 'payments.event', { id: notice.id })
+  const again = (await eventsOf(b.code)).filter(e => e.action === 'payment.received')
+  check(again.length === 1 && Math.abs(Date.now() - 2 * 3_600_000 - again[0].at.getTime()) < 120_000, `the retry writes the payment, once, at the time it was paid (${again.length}, ${again[0]?.at?.toISOString()})`)
+
+  console.log('== a payout, and a setting')
+  const day = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+  const payoutCode = `PO-${day}-${String(900 + Math.floor(Math.random() * 99))}`
+  payoutId = (await one(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, current_date, 40000) RETURNING id`, [host.id, partnerId, payoutCode])).id
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('POST', `/api/host/senchi/payouts/${payoutId}/paid`, { reference: 'YAA-TRANSFER', expectPesewas: 40000, confirm: true })
+  })
+  const payout = await one(`SELECT * FROM activity_event WHERE subject_id = $1 AND action = 'payout.marked_paid'`, [payoutCode])
+  check(r.status === 200 && payout?.organization_id === host.id && payout.supplier_organization_id === partnerId && payout.facts?.amountPesewas === 40000, `the payout is the host's and the partner's to see, with its amount (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(payout?.facts)})`)
+  check(!/YAA/.test(JSON.stringify(payout)), 'not the reference staff typed')
+  const RULES = '/api/admin/rules/host-bookings'
+  await withTwoStep(db, adminEmail, async () => {
+    const was = (await admin('GET', RULES)).json
+    const hours = was.settings.quoteLateHours
+    r = await admin('PUT', RULES, { settings: { ...was.settings, quoteLateHours: hours + 1 }, reason: 'Activity check', basedOn: was.updatedAt })
+    const set = await one(`SELECT * FROM activity_event WHERE action = 'rules.settings_changed' ORDER BY at DESC, id DESC LIMIT 1`)
+    check(r.status === 200 && JSON.stringify(set?.change) === JSON.stringify([{ after: hours + 1, field: 'quoteLateHours', before: hours }]) && set.level === 'platform' && set.actor_user_id === adminId, `a setting's change is kept field by field, without the reason (${r.status}, ${JSON.stringify(set?.change)})`)
+    const back = await admin('PUT', RULES, { settings: was.settings, reason: 'Activity check, put back', basedOn: r.json?.updatedAt })
+    check(back.status === 200, `put back (${back.status})`)
+  })
+
   console.log('== the booking\'s page')
   // A message kept under the booking's id, as WhatsApp's are, and two from before the log began: under the code, and under the id
   for (const [action, target, at] of [['push_trip', own.id, '2 days'], ['booking.quoted', b.code, '3 days']]) {
-    await db.query(`INSERT INTO audit_log (user_id, category, action, target_type, target_id, status, details, created_at) VALUES ($1, $2, $3, 'booking', $4, 'success', $5, (now() at time zone 'utc') - $6::interval)`, [adminId, action.startsWith('push') ? 'messages' : 'booking', action, target, JSON.stringify({ totalPesewas: 52600, contactPhone: '+233240000077' }), at])
+    await db.query(`INSERT INTO audit_log (user_id, category, action, target_type, target_id, status, details, created_at) VALUES ($1, $2, $3, 'booking', $4, 'success', $5, (now() at time zone 'utc') - $6::interval)`, [adminId, action.startsWith('push') ? 'messages' : 'booking', action, target, JSON.stringify({ totalPesewas: 52600, contactPhone: '+233240000095' }), at])
   }
   r = await hostAdmin.who('GET', `/api/host/senchi/bookings/${b.code}`)
   const h = r.json?.history ?? []
@@ -180,7 +213,7 @@ try {
   check(/Goodwill/.test(kept?.details?.reason ?? ''), `the reason staff typed is still read, from the row beside it (${kept?.details?.reason})`)
   const keys = h.find(x => x.action === 'payment.received')?.keys
   check(keys?.payment === c.json.reference && keys.notice === notice.id && keys.job === 'payments.event' && !!keys.run, `the payment, notice, job and run behind a line (${JSON.stringify(keys)})`)
-  check(!/240000077|24 000 0077|Kojo/.test(JSON.stringify(h)), 'no number in it, and the partner\'s person isn\'t named')
+  check(!/240000095|24 000 0095|Kojo/.test(JSON.stringify(h)), 'no number in it, and the partner\'s person isn\'t named')
 
   console.log('== the guest is forgotten: the log stays whole')
   const b2 = await book()
@@ -222,6 +255,10 @@ finally {
     await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
     await db.query('DELETE FROM payout_item WHERE booking_line_id IN (SELECT id FROM booking_line WHERE booking_id = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE id = ANY($1)', [ids])
+    if (payoutId) {
+      await db.query(`DELETE FROM activity_event WHERE subject_id = (SELECT code FROM payout WHERE id = $1)`, [payoutId])
+      await db.query('DELETE FROM payout WHERE id = $1', [payoutId])
+    }
     if (productId) {
       await db.query('DELETE FROM slot WHERE product_id = $1', [productId])
       await db.query('DELETE FROM schedule_rule WHERE product_id = $1', [productId])

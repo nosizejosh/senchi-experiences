@@ -20,6 +20,8 @@ interface AuditLogEntry {
   userAgent?: string
   status?: 'success' | 'failure' | 'pending' | 'held'
   details?: string
+  /** What changed, field by field: for the event alone (#990); the row's words are in `details` */
+  change?: Array<{ field: string, before?: unknown, after?: unknown }>
 }
 
 /**
@@ -51,6 +53,7 @@ export async function logAuditEvent(entry: AuditLogEntry) {
     userId: entry.userId,
     subject: entry.targetType ? { type: entry.targetType, id: entry.targetId } : undefined,
     facts: detailsOf(entry.details),
+    change: entry.change,
     auditId
   })
 }

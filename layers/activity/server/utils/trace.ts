@@ -4,7 +4,7 @@ import { activityEvent } from '../../../../server/database/schema'
 import type { ActivityChange } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import {
-  activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, factsForPartner, isActivityId,
+  activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner, isActivityId, looksLikePayment,
   type ActivityActorKind, type ActivityKind, type ActivityLevel, type ActivityOutcome
 } from '../../shared/utils/activity'
 import { actorFrom, orgInPath, traceContext } from './traceContext'
@@ -39,11 +39,16 @@ export interface TraceInput {
   facts?: Record<string, unknown> | null
   change?: Array<{ field: string, before?: unknown, after?: unknown }> | null
   auditId?: number | null
+  /** When it happened, when that isn't now */
+  at?: Date
 }
 
 type DB = NodePgDatabase<Record<string, unknown>> | { execute: NodePgDatabase['execute'], insert: NodePgDatabase['insert'] }
 
 interface Whose { organizationId: string | null, partnerId: string | null, bookingId: string | null, bookingCode: string | null, paymentReference: string | null }
+/** Paystack's own time is used only when this comes well after it */
+const LATE_MS = 5 * 60_000
+
 const NOBODY: Whose = { organizationId: null, partnerId: null, bookingId: null, bookingCode: null, paymentReference: null }
 
 /** Whose event this is, and which booking's, from the row it is about */
@@ -54,7 +59,7 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   if (id && type === 'booking') return booking(uuid ? sql`b.id = ${id}::uuid` : sql`b.code = ${id}`)
   if (id && type === 'payment') {
     const paid = await one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode", p.reference as "paymentReference" from payment p join booking b on b.id = p.booking_id where p.reference = ${id} limit 1`)
-    return paid.bookingId ? paid : { ...NOBODY, paymentReference: id }
+    return paid
   }
   if (type === 'attention' && typeof facts.booking === 'string') return booking(sql`b.code = ${facts.booking}`)
   if (id && type === 'product') return one(sql`select organization_id as "organizationId", supplier_organization_id as "partnerId" from product where ${uuid ? sql`id = ${id}::uuid` : sql`slug = ${id}`} limit 1`)
@@ -66,32 +71,68 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   return NOBODY
 }
 
+/** The database's code alone: its message can quote the row */
+function notKept(action: string, err: unknown) {
+  const e = err as Error & { code?: string, cause?: { code?: string } }
+  console.error(`[trace] ${activityAction(action)} not kept: ${e.cause?.code ?? e.code ?? e.name}`)
+}
+
 export async function trace(input: TraceInput, tx?: DB): Promise<string | null> {
   if (tx) return write(input, tx)
   try {
     return await write(input, getAdminDB())
   }
   catch (err) {
-    // The database's code alone: its message can quote the row
-    const e = err as Error & { code?: string, cause?: { code?: string } }
-    console.error(`[trace] ${activityAction(input.action)} not kept: ${e.cause?.code ?? e.code ?? e.name}`)
+    notKept(input.action, err)
     return null
   }
+}
+
+/** The one partner a booking's event is about: the stop's supplier, or a weather change's when it has one. Two or more: none, or each would read the other's */
+async function supplierIn(db: DB, bookingId: string, hostId: string, facts: Record<string, unknown> | null): Promise<string | null> {
+  const of = async (q: SQL) => (await db.execute(q)).rows as Array<{ id: string }>
+  const stop = facts?.line
+    ? sql`id = ${String(facts.line)}::uuid`
+    : facts?.product ? sql`product_slug = ${String(facts.product)}` : null
+  if (stop) return (await of(sql`select supplier_organization_id as id from booking_line where booking_id = ${bookingId}::uuid and ${stop} and supplier_organization_id is not null limit 1`))[0]?.id ?? null
+  if (!facts?.change) return null
+  const all = await of(sql`select distinct s->>'organizationId' as id from weather_change c cross join jsonb_array_elements(c.suppliers) s where c.id = ${String(facts.change)}::uuid and c.booking_id = ${bookingId}::uuid and s->>'organizationId' <> ${hostId}`)
+  return all.length === 1 ? all[0]!.id : null
+}
+
+/** A reference staff typed for a bank transfer can have the shape of a payment's: it is one only when a payment has it */
+async function onlyReal(db: DB, facts: Record<string, string | number | boolean> | null) {
+  if (!looksLikePayment(facts?.reference)) return facts
+  if ((await db.execute(sql`select 1 from payment where reference = ${facts.reference} limit 1`)).rows.length) return facts
+  const { reference: _typed, ...rest } = facts
+  return Object.keys(rest).length ? rest : null
+}
+
+/** Paystack's news of a refund names the refund; the story is pulled by the payment it came from */
+async function refundedPayment(db: DB, refundId: unknown): Promise<string | null> {
+  if (!/^\d{1,18}$/.test(String(refundId ?? ''))) return null
+  const [r] = (await db.execute(sql`select p.reference from payment_refund r join payment p on p.id = r.payment_id where r.paystack_refund_id = ${String(refundId)}::bigint limit 1`)).rows as Array<{ reference: string }>
+  return r?.reference ?? null
 }
 
 async function write(input: TraceInput, db: DB): Promise<string> {
   const c = traceContext()
   const action = activityAction(input.action)
   const subject = activitySubject(input.subject?.type, input.subject?.id)
-  const { facts: kept } = activityFacts(input.facts)
+  const { facts } = activityFacts(input.facts)
+  const kept = await onlyReal(db, facts)
   const found = await whose(db, subject.type, subject.id, kept ?? {})
+  // A code or an address is kept only for what it names: a booking that is there, and a business by its id, never its address
+  const subjectId = subject.type === 'organization' ? found.organizationId : (subject.type === 'booking' && !found.bookingId && !isActivityId(subject.id)) || (looksLikePayment(subject.id) && !found.paymentReference) ? null : subject.id
   const organizationId = subject.organizationId ?? found.organizationId
 
   // Who: the person signed in, for the organisation whose route they used; else the way in
   const at = orgInPath(c)
   const actorOrganizationId = at ? ((await db.execute(sql`select id from organization where slug = ${at.slug} limit 1`)).rows[0] as { id: string } | undefined)?.id ?? null : null
   const userId = isActivityId(input.userId) ? input.userId : null
-  const way = input.actor ?? (userId ? { kind: at?.as === 'partner' ? 'partner' as const : 'user' as const } : actorFrom(c))
+  // A partner's own yes or no by WhatsApp has no one signed in: the answer says it was theirs
+  const theirs = !userId && kept?.by === 'partner'
+  const way = input.actor ?? (userId ? { kind: at?.as === 'partner' ? 'partner' as const : 'user' as const } : theirs ? { kind: 'partner' as const, ref: actorFrom(c).ref } : actorFrom(c))
   const actor = { kind: way.kind, ref: way.ref && activitySubject('job', way.ref).id }
 
   // The partner: the product's or payout's own, the stop's supplier, or whoever answered
@@ -99,33 +140,33 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   if (organizationId && activityPartnerSees(action)) {
     supplier = found.partnerId
     if (!supplier && found.bookingId) {
-      const line = kept?.line ?? null
-      const product = kept?.product ?? null
-      const stop = line || product
-        ? (await db.execute(sql`select supplier_organization_id as id from booking_line where booking_id = ${found.bookingId}::uuid and ${line ? sql`id = ${String(line)}::uuid` : sql`product_slug = ${String(product)}`} and supplier_organization_id is not null limit 1`)).rows[0] as { id: string } | undefined
-        : undefined
-      supplier = stop?.id ?? (actor.kind === 'partner' ? actorOrganizationId : null)
+      supplier = await supplierIn(db, found.bookingId, organizationId, kept) ?? (actor.kind === 'partner' ? actorOrganizationId : null)
     }
     if (supplier === organizationId) supplier = null
   }
 
+  // What a partner answered by WhatsApp it answered for itself
+  const actingFor = actorOrganizationId ?? (theirs ? supplier : null)
+
   const level: ActivityLevel = organizationId && input.level !== 'platform' && !activityPlatformOnly(action) ? 'tenant' : 'platform'
   if (level === 'platform') supplier = null
-  const reference = typeof kept?.reference === 'string' ? kept.reference : null
+  const reference = typeof kept?.reference === 'string' ? kept.reference : await refundedPayment(db, input.facts?.paystackRefundId)
+  const change = activityChange(input.change) as ActivityChange[] | null
   const [row] = await db.insert(activityEvent).values({
+    ...(input.at ? { at: input.at } : {}),
     level,
     kind: input.kind ?? activityKind(action, input.category),
     organizationId,
     supplierOrganizationId: supplier,
     actorKind: actor.kind,
     actorUserId: userId,
-    actorOrganizationId,
+    actorOrganizationId: actingFor,
     actorRef: actor.ref,
     action,
     outcome: input.outcome ?? 'success',
     subjectType: subject.type,
-    subjectId: subject.id,
-    change: activityChange(input.change) as ActivityChange[] | null,
+    subjectId,
+    change: supplier ? changeForPartner(action, change) : change,
     facts: supplier ? factsForPartner(action, kept) : kept,
     bookingId: found.bookingId,
     bookingCode: found.bookingCode,
@@ -136,4 +177,27 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     auditId: input.auditId ?? null
   }).returning({ id: activityEvent.id })
   return row!.id
+}
+
+/**
+ * A payment that came in, once, whichever of Paystack's notice and our own
+ * check applied it. A server that stopped between applying it and writing
+ * this is told `already applied` on the retry, so it is written then, at the
+ * time it was paid. Never stops the payment.
+ */
+export async function tracePaymentIn(reference: string, paid: { amount: number, channel?: string | null }): Promise<void> {
+  try {
+    await getAdminDB().transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`trace:payment:${reference}`}))`)
+      const [p] = (await tx.execute(sql`
+        select p.paid_at as "paidAt", exists (select 1 from activity_event e where e.payment_reference = p.reference and e.action = 'payment.received') as told
+        from payment p where p.reference = ${reference} and p.status = 'success' limit 1`)).rows as Array<{ paidAt: string | Date | null, told: boolean }>
+      if (!p || p.told) return
+      const late = p.paidAt && Date.now() - new Date(p.paidAt).getTime() > LATE_MS
+      await trace({ action: 'payment.received', subject: { type: 'payment', id: reference }, facts: { amountPesewas: paid.amount, channel: paid.channel }, ...(late ? { at: new Date(p.paidAt!) } : {}) }, tx)
+    })
+  }
+  catch (err) {
+    notKept('payment.received', err)
+  }
 }

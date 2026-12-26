@@ -34,6 +34,7 @@ CREATE INDEX "activity_event_organization_idx" ON "activity_event" USING btree (
 CREATE INDEX "activity_event_supplier_idx" ON "activity_event" USING btree ("supplier_organization_id","at") WHERE "activity_event"."supplier_organization_id" is not null;--> statement-breakpoint
 CREATE INDEX "activity_event_payment_idx" ON "activity_event" USING btree ("payment_reference") WHERE "activity_event"."payment_reference" is not null;--> statement-breakpoint
 CREATE INDEX "activity_event_request_idx" ON "activity_event" USING btree ("request_id") WHERE "activity_event"."request_id" is not null;--> statement-breakpoint
+CREATE INDEX "activity_event_audit_idx" ON "activity_event" USING btree ("audit_id") WHERE "activity_event"."audit_id" is not null;--> statement-breakpoint
 CREATE INDEX "activity_event_at_idx" ON "activity_event" USING btree ("at");--> statement-breakpoint
 -- #990, D402: only the server writes and, until the Activity pages (#991), only the server reads it: RLS on with no policy
 ALTER TABLE "activity_event" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

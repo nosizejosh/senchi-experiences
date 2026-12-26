@@ -6,27 +6,31 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { activityEvent } from '../../../server/database/schema'
-import { activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, factsForPartner } from '../../../layers/activity/shared/utils/activity'
-import { activityByDay, activityWho, activityWords, timelineAmount, timelineDetails, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
+import { activityAction, activityChange, activityFacts, activityKind, activityPartnerSees, activityPlatformOnly, activitySubject, changeForPartner, factsForPartner } from '../../../layers/activity/shared/utils/activity'
+import { activityByDay, activityWho, activityWords, timelineAmount, timelineDetails, withoutTwice, type TimelineEntry } from '../../../layers/activity/shared/utils/activityWords'
+import { trace } from '../../../layers/activity/server/utils/trace'
 import { actorFrom, inTraceContext, orgInPath, requestContext, traceContext, traceJobs } from '../../../layers/activity/server/utils/traceContext'
+
+vi.mock('../../../server/utils/db-admin', () => ({ getAdminDB: () => { throw new Error('no database here') } }))
 
 const root = join(__dirname, '../../..')
 
 /** What a person could be known by, as guests and staff really type it */
 const PERSONAL: Record<string, string> = {
-  'a name': 'Ama Mensah', 'a first name': 'Kofi', 'a phone': '+233240000042', 'a local phone': '0240000042', 'a spaced phone': '024 000 0042', 'a dashed phone': '024-000-0042',
+  'a name': 'Ama Mensah', 'a first name': 'Kofi', 'a name as a bank reference': 'KOFI-MENSAH', 'a phone': '+233240000042', 'a local phone': '0240000042', 'a spaced phone': '024 000 0042', 'a dashed phone': '024-000-0042',
   'an email': 'ama.mensah@gmail.com', 'an address': '12 Ring Road East, Accra', 'a card': '4084 0840 8408 4081', 'a card, run together': '4084084084084081',
   'a passport': 'G1234567', 'a Ghana Card': 'GHA-723456789-1', 'a TIN': 'C0012345678', 'a flight': 'KL 589', 'a message': 'Please call me when you land', 'a note': 'One of them eats no fish.', 'a link': 'https://example.com/booking/SNCH-7KQ2MD?token=abc', 'an IP address': '154.160.1.20', 'a token': 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln'
 }
-const everyFact = [...readFileSync(join(root, 'layers/activity/shared/utils/activity.ts'), 'utf8').matchAll(/(\w+): \['(?:word|slug|reference|id|day|time|when|count|yes)'/g)].map(m => m[1]!)
+const everyFact = [...readFileSync(join(root, 'layers/activity/shared/utils/activity.ts'), 'utf8').matchAll(/(\w+): \['(?:word|slug|reference|code|id|day|time|when|count|yes)'/g)].map(m => m[1]!)
 
 describe('nothing personal can be kept (D402)', () => {
   it('reads the whole vocabulary', () => expect(everyFact.length).toBeGreaterThan(60))
 
   it.each(Object.entries(PERSONAL))('%s is left out of every fact there is', (_what, value) => {
     for (const key of [...everyFact, 'amountPesewas']) {
+      if (key === 'booking' && value === 'KOFI-MENSAH') continue // as above
       const { facts, left } = activityFacts({ [key]: value })
       expect(facts, `${key} kept ${value}`).toBeNull()
       expect(left).toEqual([key])
@@ -50,7 +54,13 @@ describe('nothing personal can be kept (D402)', () => {
     expect(activityFacts({ to: { phone: '+233240000042' }, product: ['a@b.com'], status: null }).facts).toBeNull()
   })
 
-  it.each(Object.entries(PERSONAL))('%s is never a subject\'s id', (_what, value) => {
+  it('an affiliate\'s address or a flat\'s label, which can be a person\'s name, isn\'t kept', () => {
+    for (const type of ['affiliate', 'stay_unit', 'promo_code', 'user']) for (const v of ['kofi-mensah', 'ama']) expect(activitySubject(type, v).id, type).toBeNull()
+    expect(activityFacts({ partner: 'kofi-mensah', host: 'ama' }).facts).toBeNull()
+  })
+
+  // KOFI-MENSAH has a booking code's shape: trace() keeps a code only for a booking that is there (activity-check.mjs)
+  it.each(Object.entries(PERSONAL).filter(([k]) => k !== 'a name as a bank reference'))('%s is never a subject\'s id', (_what, value) => {
     for (const type of ['booking', 'payment', 'user', 'product', 'email', 'contact', 'guest', 'organization']) {
       expect(activitySubject(type, value).id, type).toBeNull()
     }
@@ -97,6 +107,12 @@ describe('what is kept', () => {
     expect(activitySubject('booking', '12345678-1234-4123-8123-123456789012').id).toBe('12345678-1234-4123-8123-123456789012')
   })
 
+  it('each reference our code makes is kept: a payment, a gift card, a payout and its transfer, invoices', () => {
+    for (const r of ['SNCH-7KQ2MD-1', 'SNCH-7KQ2MD-P2-13', 'SNCH-7KQ2MD-1-GC', 'GC-0A1B2C3D-1', 'PO-20261228-01', 'INV-2027-0001', 'INV-2027-10000', 'BRD-2027-0001']) expect(activityFacts({ reference: r }).facts, r).toEqual({ reference: r })
+    expect(activitySubject('payout', 'PO-20261228-01').id).toBe('PO-20261228-01')
+    expect(activitySubject('payment', 'SNCH-7KQ2MD-1').id).toBe('SNCH-7KQ2MD-1')
+  })
+
   it('a host\'s own rules say whose they are', () => {
     expect(activitySubject('platform_setting', 'rules.host-bookings@0193f2c4-7a51-7cc0-9d39-2f2f3d1c0b11')).toEqual({ type: 'platform_setting', id: 'rules.host-bookings', organizationId: '0193f2c4-7a51-7cc0-9d39-2f2f3d1c0b11' })
   })
@@ -124,6 +140,8 @@ describe('which filter, whose, and what a partner may see', () => {
   it('no money on a partner\'s row but its own payout\'s', () => {
     expect(factsForPartner('booking.weather_change_asked', { product: 'island-cruise', differencePesewas: 5000 })).toEqual({ product: 'island-cruise' })
     expect(factsForPartner('payout.sent', { amountPesewas: 328800 })).toEqual({ amountPesewas: 328800 })
+    expect(changeForPartner('listing.accepted', [{ field: 'guestPricePesewas', before: 1, after: 2 }])).toBeNull()
+    expect(changeForPartner('schedule.rule.add', [{ field: 'capacity', before: 1, after: 2 }])).toHaveLength(1)
   })
 })
 
@@ -154,7 +172,7 @@ describe('what an event belongs to is carried, not passed along', () => {
     expect(options).toEqual([{ batchSize: 5 }])
   })
 
-  it.each([[{ job: 'holds.sweep', path: '/api/v1/x' }, 'job', 'holds.sweep'], [{ path: '/api/v1/bookings' }, 'agent', 'api'], [{ path: '/mcp' }, 'agent', 'mcp'], [{ path: '/api/payments/webhooks/paystack' }, 'system', 'paystack'], [{ path: '/api/bookings' }, 'guest', null], [{}, 'system', null]])('who, when nobody is signed in: %j', (c, kind, ref) => {
+  it.each([[{ job: 'holds.sweep', path: '/api/v1/x' }, 'job', 'holds.sweep'], [{ path: '/api/v1/bookings' }, 'agent', 'api'], [{ path: '/mcp' }, 'agent', 'mcp'], [{ path: '/api/payments/webhooks/paystack' }, 'system', 'paystack'], [{ path: '/api/bookings' }, 'guest', null], [{ path: '/api/host/senchi/bookings/x/cancel' }, 'system', null], [{ path: '/api/partner/dodi-world/home' }, 'system', null], [{ path: '/api/admin/guests/forget' }, 'system', null], [{}, 'system', null]])('who, when nobody is signed in: %j', (c, kind, ref) => {
     expect(actorFrom(c)).toEqual({ kind, ref })
   })
 
@@ -185,12 +203,43 @@ describe('the timeline\'s words', () => {
     expect(activityByDay([e('2027-01-04T08:44:00Z'), e('2027-01-04T09:14:00Z'), e('2027-01-06T10:05:00Z')]).map(d => [d.day, d.entries.map(x => x.at.slice(11, 16))])).toEqual([['2027-01-06', ['10:05']], ['2027-01-04', ['09:14', '08:44']]])
   })
 
+  it('one telling is one line, and a message nobody else mentions stays', () => {
+    const e = (at: string, action: string) => ({ at: `2027-01-04T${at}:00Z`, action })
+    expect(withoutTwice([e('08:44', 'partner_ask'), e('08:44', 'partner.ask_told'), e('09:00', 'payment_receipt'), e('12:00', 'booking_details'), e('15:00', 'booking.message_sent')]).map(x => x.action)).toEqual(['partner.ask_told', 'payment_receipt', 'booking_details', 'booking.message_sent'])
+  })
+
   it('a partner\'s person is the partner, 82Brands\' is 82Brands, a guest is never named', () => {
     const a = { name: 'Kojo Asante', ours: false, role: 'user', partner: 'Dodi World', platform: '82Brands' }
     expect(activityWho({ ...a, kind: 'partner' })).toBe('Dodi World')
     expect(activityWho({ ...a, kind: 'user', role: 'sys-admin' })).toBe('82Brands')
     expect(activityWho({ ...a, kind: 'user', role: 'sys-admin', ours: true })).toBe('Kojo Asante')
     expect(activityWho({ ...a, kind: 'guest' })).toBe('the guest')
+  })
+})
+
+describe('a name with the shape of a code (KOFI-MENSAH, TRIP-MENSAH-2027)', () => {
+  /** A database where nothing is found but what `rows` says */
+  const db = (rows: unknown[] = []) => {
+    const written: Array<Record<string, unknown>> = []
+    return { written, execute: async () => ({ rows }), insert: () => ({ values: (v: Record<string, unknown>) => { written.push(v); return { returning: async () => [{ id: 'x' }] } } }) }
+  }
+
+  it.each([
+    [{ action: 'booking.transfer_recorded', subject: { type: 'booking', id: 'KOFI-MENSAH' } }],
+    [{ action: 'booking.transfer_recorded', subject: { type: 'payment', id: 'TRIP-MENSAH-2027' } }],
+    [{ action: 'booking.transfer_recorded', subject: { type: 'corporate_account' }, facts: { reference: 'TRIP-MENSAH-2027', amountPesewas: 5 } }],
+    [{ action: 'org.logo_set', subject: { type: 'organization', id: 'kofi-mensah' } }]
+  ])('is kept only when it is one: %j', async (input) => {
+    const d = db()
+    await trace(input, d as never)
+    expect(JSON.stringify(d.written)).not.toMatch(/mensah/i)
+    expect(d.written[0]).toMatchObject({ level: 'platform', action: input.action })
+  })
+
+  it('a payment that is there is kept', async () => {
+    const d = db([{ bookingId: 'b', organizationId: 'o', bookingCode: 'SNCH-7KQ2MD', paymentReference: 'SNCH-7KQ2MD-1' }])
+    await trace({ action: 'payment.received', subject: { type: 'payment', id: 'SNCH-7KQ2MD-1' }, facts: { reference: 'SNCH-7KQ2MD-1' } }, d as never)
+    expect(d.written[0]).toMatchObject({ level: 'tenant', subjectId: 'SNCH-7KQ2MD-1', paymentReference: 'SNCH-7KQ2MD-1', facts: { reference: 'SNCH-7KQ2MD-1' } })
   })
 })
 

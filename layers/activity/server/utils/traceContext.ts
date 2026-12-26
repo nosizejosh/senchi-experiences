@@ -53,7 +53,9 @@ export function actorFrom(c: TraceContext): { kind: ActivityActorKind, ref: stri
   if (/^\/api\/whatsapp\//.test(p)) return { kind: 'system', ref: 'whatsapp' }
   if (/^\/api\/v1\//.test(p)) return { kind: 'agent', ref: 'api' }
   if (/^\/mcp\b/.test(p)) return { kind: 'agent', ref: 'mcp' }
-  return p ? { kind: 'guest', ref: null } : { kind: 'system', ref: null }
+  // Staff's and partners' own routes: whoever it was, it wasn't the guest. The caller names them (`userId`)
+  if (!p || /^\/api\/(?:host|partner|admin|org)\//.test(p)) return { kind: 'system', ref: null }
+  return { kind: 'guest', ref: null }
 }
 
 /** The organisation whose page or route this is, by its address: /api/host/<slug>/…, /api/partner/<slug>/… */
