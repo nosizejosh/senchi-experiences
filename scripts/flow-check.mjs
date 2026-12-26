@@ -384,6 +384,13 @@ try {
       const body = await res.json()
       await r.fulfill({ response: res, json: { ...body, together: { rooms: pair, amountPesewas: 123400, sleeps: 6 }, stays: body.stays.map(s => ({ ...s, availability: 'full', tooSmall: true, sleepsUpTo: 2 })) } })
     })
+    // The planner's suggestions are the server's, with this pair last and the other way round: it is still the guest's own
+    await five.route(/\/api\/stays\/suggest\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      const own = body.options.find(o => o.key === 'senchi-f5a+senchi-f5b')
+      await r.fulfill({ response: res, json: { ...body, options: [...body.options.filter(o => o !== own), ...(own ? [{ ...own, key: 'senchi-f5b+senchi-f5a', picks: [...own.picks].reverse() }] : [])] } })
+    })
     const p = await five.newPage()
     p.on('pageerror', e => errors.push(e.message))
     await p.goto(`${base}/?start=stays&date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
@@ -402,7 +409,7 @@ try {
     await p.waitForURL(/\/plan\/stay-at-senchi/, { timeout: 8000 }).catch(() => {})
     await p.waitForFunction(() => /for 5/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {})
     const cards = await p.locator('.card').allInnerTexts()
-    expect(cards.some(c => /F5a/.test(c)) && cards.some(c => /F5b/.test(c)), 'Planner: both rooms are in the plan')
+    expect(cards.some(c => /F5a/.test(c)) && cards.some(c => /F5b/.test(c)), `Planner: both rooms are in the plan, each with its share (${(await p.locator('.dock').innerText()).split('\n').find(l => /pick|trip/.test(l)) ?? ''})`)
     await five.close()
   }
 

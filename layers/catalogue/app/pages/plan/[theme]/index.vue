@@ -805,9 +805,11 @@ watch([date, guests, children, nights, spend, feel, ready, hasStay], () => {
 })
 const isStay = (s: PlanStop) => kindOf({ product: s.product, label: s.label, kind: infoFor(s.product).kind }) === 'stay_night'
 const stayStops = computed(() => stops.value.filter(isStay))
-const keyOf = (list: Array<{ product?: string, slug?: string }>) => list.map(x => x.product ?? x.slug).join('+')
+/** The same rooms in any order are the same option: a link may name them another way round (#867) */
+const sameRooms = (key: string) => key.split('+').sort().join('+')
+const keyOf = (list: Array<{ product?: string, slug?: string }>) => sameRooms(list.map(x => x.product ?? x.slug).join('+'))
 /** The option the current stay is, if it's one of the suggestions */
-const currentStay = computed(() => suggestions.value.find(o => o.key === keyOf(stayStops.value)) ?? null)
+const currentStay = computed(() => suggestions.value.find(o => sameRooms(o.key) === keyOf(stayStops.value)) ?? null)
 const names = (o: StayOptionOut) => {
   const n = o.picks.map(p => p.name)
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] ?? ''
@@ -856,7 +858,7 @@ watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 
     reply.value = `${sorry}, so I picked ${names(top)}: ${why(top)}.`
     return
   }
-  if (keyOf(stayStops.value) === top.key && stayStops.value.every(s => s.guests === shareOf(top, s.product))) return
+  if (keyOf(stayStops.value) === sameRooms(top.key) && stayStops.value.every(s => s.guests === shareOf(top, s.product))) return
   stops.value = placeStay(top, true)
   reply.value = `For ${guests.value === 1 ? 'one' : guests.value}, I picked ${names(top)}: ${why(top)}. Tap it to see other places.`
 }, { flush: 'post' })
@@ -866,7 +868,7 @@ function chooseStay(o: StayOptionOut) {
   closeSheet()
 }
 /** Other places for the stay sheet: everything but the current one */
-const otherStays = computed(() => suggestions.value.filter(o => o.key !== keyOf(stayStops.value)).slice(0, 4))
+const otherStays = computed(() => suggestions.value.filter(o => sameRooms(o.key) !== keyOf(stayStops.value)).slice(0, 4))
 /** Why I picked the stay, on its card while it's still my pick */
 const stayWhy = (product: string) => currentStay.value && stayStops.value[0]?.product === product && stayStops.value.every(s => s.auto) ? why(currentStay.value) : null
 
