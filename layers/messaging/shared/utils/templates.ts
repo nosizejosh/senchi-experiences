@@ -138,6 +138,13 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['Lake day-out'],
     link: { text: 'See it and pick a day', path: '/', example: 'lake-day-out' }
   },
+  around_news: {
+    to: 'guest',
+    when: 'In People around, someone asks for a seat at a guest\'s table, or says yes to theirs',
+    body: 'News from People around on your {{name}} trip: {{1}}. {{2}} It\'s all on your trip\'s page, and you can turn it off there.',
+    examples: ['someone would like a seat at your table', 'Say yes, or not this time.'],
+    link: { text: 'Open People around', path: '/around/', example: 'SNCH-7KQ2MD?token=abc.def' }
+  },
   plan_code: {
     to: 'guest',
     category: 'AUTHENTICATION',

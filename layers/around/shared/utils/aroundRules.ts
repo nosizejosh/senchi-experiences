@@ -9,6 +9,10 @@ import { COUNT_FLOOR } from './around'
 export interface AroundRules {
   [k: string]: number | string
   open: 'on' | 'off'
+  /** The lawyer's word on the 18-and-over dialog and the chat: the live site needs it beside the switch (D409) */
+  lawyer: 'waiting' | 'yes'
+  /** A message when someone asks, and when someone says yes (D410) */
+  tell: 'on' | 'off'
   daysBefore: number
   picks: number
   countFrom: number
@@ -23,16 +27,18 @@ export const AROUND_RULES: RuleGroup<AroundRules> = {
   intro: 'Guests who turn it on see what others in the region are up for, and join a table someone has opened. Nobody sees a list of people, a town or a place to stay.',
   applies: 'Applies at once. Off, it goes from every booking and nobody can see anyone; on again, those who had it on are back.',
   fields: [
-    { key: 'open', kind: 'choice', label: 'People around', help: 'On the live site it stays off whatever this says, until its chat, block and report are built and the lawyer has said yes.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
+    { key: 'open', kind: 'choice', label: 'People around', help: 'On the live site it also needs the lawyer\'s yes, below.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
+    { key: 'lawyer', kind: 'choice', label: 'The lawyer has said yes', help: 'To the 18-and-over dialog, the chat and the privacy notice. Until then the live site stays off whatever the switch says; the test site doesn\'t wait for it.', options: [{ value: 'waiting', label: 'Not yet' }, { value: 'yes', label: 'Yes' }] },
+    { key: 'tell', kind: 'choice', label: 'Message guests', help: 'When someone asks for a seat at their table, and when they get a yes. By WhatsApp or a text, and email. It names nobody.', options: [{ value: 'on', label: 'Yes' }, { value: 'off', label: 'No' }] },
     { key: 'daysBefore', kind: 'number', label: 'Others can see a guest from', help: 'Before the trip starts. The guest can choose fewer.', unit: 'days', min: 0, max: 14 },
     { key: 'picks', kind: 'number', label: 'Things a guest can be up for, at most', unit: 'count', min: 1, max: 5 },
     { key: 'countFrom', kind: 'number', label: 'A number shows from this many people', help: 'Never fewer than three: one or two would say who.', unit: 'count', min: COUNT_FLOOR, max: 20 },
     { key: 'seats', kind: 'number', label: 'Seats a guest can offer at a table, at most', unit: 'count', min: 1, max: 10 },
     { key: 'tables', kind: 'number', label: 'Tables a guest can have open at once', unit: 'count', min: 1, max: 5 },
     { key: 'asks', kind: 'number', label: 'Seats a guest can be waiting to hear about at once', unit: 'count', min: 1, max: 10 },
-    { key: 'keepDays', kind: 'number', label: 'Their name and tables are cleared after the trip by', unit: 'days', min: 7, max: 90 }
+    { key: 'keepDays', kind: 'number', label: 'Their name, tables and chats are cleared after the trip by', unit: 'days', min: 7, max: 90 }
   ],
-  defaults: { open: 'off', daysBefore: 3, picks: 3, countFrom: 3, seats: 4, tables: 2, asks: 3, keepDays: 30 }
+  defaults: { open: 'off', lawyer: 'waiting', tell: 'on', daysBefore: 3, picks: 3, countFrom: 3, seats: 4, tables: 2, asks: 3, keepDays: 30 }
 }
 
 export interface AroundHostRules { [k: string]: number | string, offered: 'on' | 'off' }
