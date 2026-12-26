@@ -23,6 +23,11 @@ it('the route keeps its page by the same name and key', () => {
   expect(route).toMatch(/defineCachedFunction\([\s\S]*?\n\}, THEME_PAGE\)/)
 })
 
+it('a catalogue change clears it too, by the same name (publicCache.ts)', () => {
+  const other = readFileSync(join(__dirname, '../../../layers/catalogue/server/utils/publicCache.ts'), 'utf8')
+  expect(other).toContain(`'cache:nitro:functions:${THEME_PAGE.name}'`)
+})
+
 it('no address a visitor types is an Object property name in Nitro\'s calls in flight (#880)', () => {
   for (const slug of ['constructor', 'toString', '__proto__']) expect(THEME_PAGE.getKey(slug) in {}, slug).toBe(false)
 })
