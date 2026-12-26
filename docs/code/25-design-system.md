@@ -15,22 +15,22 @@ The platform's design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8z
 | `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
 | `layers/themes/shared/utils/themeSkin.ts` | `DEFAULT_THEME_TOKENS` is the guest mode (surface, surface-muted, ink, primary, on-primary, Plus Jakarta Sans, radius-m). The test keeps it equal to the tokens. |
 
-## The logo (#870, D355)
+## The logo (#917, D355)
 
-People seen from above in a ring with one gap, and you arriving in it as the exclamation mark.
+"Go!" in one shape: a G, a location pin leaning over it as the exclamation, and the dot where the pin lands. Show up, and go. It replaced the ring of people on 26 December 2026.
 
 | File | What |
 | --- | --- |
-| `layers/themes/shared/utils/brandMark.ts` | The one drawing: `full` (five people, 40 px and up), `small` (four, heavier: the header and the favicon) and `calm` (six people, no exclamation, one colour) |
-| `layers/themes/app/components/SiteWordmark.vue` | The header's wordmark: the mark, the name from `useSiteBrand()` as real text on two lines, and the exclamation. The exclamation isn't part of the name, so assistive tech doesn't hear it. Quiet occasions (`data-motion="still"`) show the calm mark |
-| `layers/themes/design/logo/` | SVG files for print, social pages and partners: marks, the wordmark and the short form in outlines, each on white, on colour (`-on-colour`: white and sun) and calm |
-| `scripts/brand-icons.mjs` | Draws the marks, `public/icons/` and `public/favicon.ico` from `brandMark.ts` and the tokens. `tests/unit/themes/brand-mark.test.ts` fails when a file is out of date |
+| `layers/themes/shared/utils/brandMark.ts` | The one drawing: `full` (40 px and up), `small` (heavier, with a wider hole in the pin: the header and the favicon) and `calm` (the G alone, one colour) |
+| `layers/themes/app/components/SiteWordmark.vue` | The header's wordmark: the mark, and the name from `useSiteBrand()` as real text on two lines. The pin isn't part of the name, so assistive tech doesn't hear it. Quiet occasions (`data-motion="still"`) show the calm mark |
+| `layers/themes/design/logo/` | SVG files for print, social pages and partners: marks, the wordmark and the short form in outlines, each on white, on colour (`-on-colour`: white and sun), and calm for the mark and the wordmark |
+| `scripts/brand-icons.mjs` | Draws all of those, `public/icons/` and `public/favicon.ico` from `brandMark.ts` and the tokens. `tests/unit/themes/brand-mark.test.ts` fails when a file is out of date |
 
-- **Colours:** people in `lagoon-deep`, the exclamation in guest `primary`, words in `ink`. On lagoon or a photo: people and words white, the exclamation `sun`. No other colours.
-- **Room:** keep one person's width clear around it. Don't draw the mark under 16 px, or the wordmark under 15 px type.
+- **Colours:** the G and the pin in `lagoon-deep`, the dot in guest `primary`, words in `ink`. On lagoon or a photo: the G, the pin and words white, the dot `sun`. All white on an occasion's accent. No other colours.
+- **Room:** keep the dot's width clear around it. Don't draw the mark under 16 px, or the wordmark under 15 px type.
 - **Calm version** for anything about a death, and for receipts, quotes and invoices.
-- **In words, the name has no exclamation:** Show Up And Go.
-- **A rename:** the header follows the settings by itself. The files named `wordmark*` and `short*` are the name in outlines, so they are drawn again by a designer; a new mark is new numbers in `brandMark.ts`.
+- **In words, the name has no exclamation:** Show Up And Go. The pin is the logo's only one, so none follows "Go" beside it.
+- **A rename:** the header follows the settings by itself. The files named `wordmark*` and `short*` hold the name in outlines: a designer draws those again, and the script keeps them and sets the mark beside them. A new mark is new numbers in `brandMark.ts`.
 
 ## Modes
 
