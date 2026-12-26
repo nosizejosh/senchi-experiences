@@ -938,7 +938,7 @@ Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if the
 
 ## T. The email you sign in with (#711)
 
-Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. **Send the link** works five times an hour from one place, wrong passwords included: T1 uses two and T5 up to three, so do T6 an hour later or from another connection. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
+Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. **Send the link** works five times from one place, wrong passwords included, then not until an hour has passed with no try: T1 uses two and T5 up to three, so do T6 an hour later or from another connection. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
 
 ### T1. Ask for it · 4 min · backoffice
 **Steps:** In **Settings → Profile**, under **Change your email**, type the second address and a wrong password, and tap **Send the link**. Then type the right password and tap it again.
@@ -968,4 +968,4 @@ Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and
 ### T6. A server administrator · 2 min · sysadmin
 **Steps:** Signed in as Josh, ask to change the email, with the right password.
 
-**Expected:** "Not sent: Your email is one the server knows its administrators by. Change NUXT_SUPER_ADMIN_EMAILS in Railway first."
+**Expected:** "Not sent: Your email is one the server knows its administrators by. In Railway, take it out of NUXT_SUPER_ADMIN_EMAILS; change it here; then add the new one there."

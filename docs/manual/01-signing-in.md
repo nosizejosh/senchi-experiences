@@ -72,7 +72,7 @@ Change your name in **Settings → Profile** and your password there or in **Set
 2. The page names the new address. Press **Use this email** if it's yours; until then nothing changes.
 3. From then on you sign in with the new address and the same password, and we tell the old one. A linked Google account still signs you in.
 
-If no link comes, look in spam, then check the address: one that another account here uses gets no email. You can try five times an hour. If you only ever sign in with Google, set a password first with **Forgotten password**. An invitation you haven't accepted was sent to your old address: ask for it again. 82Brands' own administrators change theirs in Railway first (`NUXT_SUPER_ADMIN_EMAILS`).
+If no link comes, look in spam, then check the address: one that another account here uses gets no email. After five tries, wait an hour. If you only ever sign in with Google, set a password first with **Forgotten password**. An invitation you haven't accepted was sent to your old address: ask for it again.
 
 **Your photo** (#501): in **Settings → Profile**, **Add a photo** takes a JPEG, PNG or WebP of up to 10 MB. It is cropped to a square, made small and saved at once, and anything hidden in the file (such as where it was taken) is left out. The people in your organisations and 82Brands see it in the back office; guests never do. **Change photo** replaces it and **Remove** takes it off, and the old one is deleted; teammates stop seeing it the next time a page asks for it. With no photo your initials show, or the photo from your Google account if you linked one.
 
