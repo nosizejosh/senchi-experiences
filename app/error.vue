@@ -11,6 +11,9 @@ const props = defineProps<{ error: NuxtError }>()
 const notFound = computed(() => props.error.statusCode === 404)
 const staff = computed(() => import.meta.client && location.pathname.startsWith('/admin'))
 
+// This page stands in for app.vue, which says the language on every other one (#937)
+const locale = useSiteLocale()
+useHead({ htmlAttrs: { lang: () => locale.value || 'en' } })
 useSeoMeta({ title: () => (notFound.value ? 'Page not found' : 'Something went wrong'), robots: 'noindex' })
 
 const home = () => clearError({ redirect: '/' })
