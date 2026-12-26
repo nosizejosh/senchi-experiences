@@ -940,3 +940,37 @@ Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if the
 **Steps:** On staging delete `NUXT_PUBLIC_BRAND_NAME` and set `NUXT_APP_NAME` to `Old Name`. After the redeploy look at `/api/health` and Railway's log. Put the settings back and delete `NUXT_APP_NAME`.
 
 **Expected:** Health says `"brand":"retired"`, the header says Old Name, and the log has one line: "[brand] NUXT_PUBLIC_APP_NAME and NUXT_APP_NAME are retired: set NUXT_PUBLIC_BRAND_NAME instead."
+
+## T. The email you sign in with (#711)
+
+Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. **Send the link** works five times from one place, wrong passwords included, then not until an hour has passed with no try: T1 uses two and T5 up to three, so do T6 an hour later or from another connection. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
+
+### T1. Ask for it · 4 min · backoffice
+**Steps:** In **Settings → Profile**, under **Change your email**, type the second address and a wrong password, and tap **Send the link**. Then type the right password and tap it again.
+
+**Expected:** First: "Not sent: That isn't your password." and no email. Then "Look in that inbox" names the address, and one email comes to it: "Confirm your new email". The **Email** field still shows the old address.
+
+### T2. Open it signed out, and say no · 4 min · backoffice
+**Steps:** Open T1's link in a private window. Sign in there with your old email. Tap **Not now**.
+
+**Expected:** The sign-in page, then Settings → Profile asking "Sign in with (the new address) from now on, instead of (the old one)?". After **Not now** the form is back and the **Email** field still shows the old address.
+
+### T3. Open it, and say yes · 4 min · backoffice
+**Steps:** Open the same link in the browser where you're signed in and tap **Use this email**. Then look in the old address's inbox. Sign out, try the old email, then the new one.
+
+**Expected:** Opening it changes nothing by itself. After the tap: "Email changed: You sign in with (the new address) from now on." The old address gets one email, "Your sign-in email was changed", which doesn't name the new one. The old email no longer signs in; the new one does, with the same password.
+
+### T4. The link again · 2 min · backoffice
+**Steps:** Open T1's link once more, signed in, and tap **Use this email**.
+
+**Expected:** "Not changed: That link doesn't work any more. It may have been used already: your sign-in email is the one shown above." Nothing changes and no email comes.
+
+### T5. An address somebody uses · 3 min · backoffice
+**Steps:** Ask to change to a colleague's sign-in address, with your password. Then change your own email back, as in T1 and T3.
+
+**Expected:** The same "Look in that inbox" as in T1, but neither of you gets an email and nothing changes. Changing back works as before.
+
+### T6. A server administrator · 2 min · sysadmin
+**Steps:** Signed in as Josh, ask to change the email, with the right password.
+
+**Expected:** "Not sent: Your email is one the server knows its administrators by. In Railway, take it out of NUXT_SUPER_ADMIN_EMAILS; change it here; then add the new one there."

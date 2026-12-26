@@ -227,10 +227,33 @@ export async function waitFor(read, ok, { ceilingMs = 30_000, everyMs = 250 } = 
   return value
 }
 
+/**
+ * Runs one of the server's jobs now and waits until that run is over (#850), so a check that
+ * nothing more was sent reads after the job looked, not after a guess at how long it takes.
+ * `boss` is the check's own started PgBoss. Throws unless it ended as one of `ends`: a run that
+ * is meant to give up for now (`retry`, or `failed` with no tries left) says so there.
+ */
+export async function runJob(db, boss, queue, data = {}, { ends = ['completed'], ceilingMs = 90_000 } = {}) {
+  const id = await boss.send(queue, data)
+  if (!id) throw new Error(`${queue}: the queue didn't take the job`)
+  const read = async () => (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]?.state
+  const state = await waitFor(read, s => ends.includes(s) || ['completed', 'failed', 'cancelled'].includes(s), { ceilingMs })
+  if (!ends.includes(state)) throw new Error(`${queue}: the job is ${state ?? 'gone'} after ${ceilingMs / 1000} s at most`)
+  return state
+}
+
 export const inDays = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Saves a product as its page does when the price changes (#710): the version just read, and a reason. The caller has two-step sign-in on */
 export async function savePrice(who, path, body, reason = 'A check changes the price') {
   const read = await who('GET', path)
   return who('PATCH', path, { seenAt: read.json?.product?.updatedAt, reason, ...body })
+}
+
+/** Runs `work` with a person's two-step sign-in marked on, as routes read it, and puts it back: there is no app behind it, so they couldn't sign in again */
+export async function withTwoStep(db, email, work) {
+  const { was } = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [email])).rows[0]
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [email])
+  try { return await work() }
+  finally { await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [email, was]) }
 }
