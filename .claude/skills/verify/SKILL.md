@@ -48,6 +48,8 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
 
+Run every check script that calls the route or function you changed (`grep -l` in `scripts/`), not the ones that come to mind (#973: `weather-shares-check.mjs` moves a booking and wasn't run; it would have failed in CI).
+
 Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817).
 
 Paste each script's last line ("All booking checks passed", counts) into Proof.
