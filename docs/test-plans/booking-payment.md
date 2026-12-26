@@ -225,6 +225,15 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 
 **Expected:** Red: "Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money." Nothing new in card 5
 
+### D10. A goodwill is never asked for again · 10 min · sysadmin
+**Steps:**
+1. Book F2 as in C1 for a new day more than 14 days away, and pay the deposit (GH₵211.20).
+2. Card 3: reference = that payment (`SNCH-…-1`), amount 50 → Refund. Wait for it in card 5.
+3. Open the guest's booking page, then the booking in Senchi Retreat → Bookings. There, tap **Send their booking**, and open **Change date** and pick another day at the same price, without saving.
+4. On the booking page pay the rest, then read the receipt, the page and the booking again.
+
+**Expected:** After the refund: **Left to pay GH₵492.80** on the page, in the back office and in the Change date box, and "Still to pay: GH₵492.80" in the message. Paystack asks for GH₵492.80. After paying: "Paid so far: GH₵704.00 of GH₵704.00" on the receipt with nothing still to pay, and the page and the booking say it is paid, with GH₵50.00 refunded and nothing left
+
 ## E. Late payments
 
 A guest who pays after their 15 minutes ran out gets the places if they're still free, and all their money back if not. Each test takes about 20 minutes; use W8.

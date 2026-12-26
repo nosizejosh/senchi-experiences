@@ -427,3 +427,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## Each screen had its own sum of what is left (26 Dec 2026, #918, #925, #997, #998)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| After a goodwill refund the page, Today, texts and receipts asked for money checkout wouldn't take, and a second payment was kept | Nine places worked out "left" themselves, most from payments net of refunds; only checkout knew which refunds are owed again | One sum, `whatIsLeft()`; a view gives `leftPesewas`, and nothing subtracts `netPesewas` from a total | `refund-lost-check.mjs` compares every place with checkout after a goodwill |
+| Money going back covered a new order on credit | It had been promised, not sent, and only sent refunds were taken off | What is owed back has left from the moment it is owed (`changesUnsent()`) | `credit-check.mjs` |
