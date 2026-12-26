@@ -19,9 +19,9 @@ import { template } from '../../../messaging/shared/utils/templates'
  * Reminders to split payers who haven't paid (#102, D218): the automatic
  * rounds every five minutes (`remindSplitPayers()`) and an organiser's Remind
  * (`nudgePayers()`). Each goes once per payer, round and channel through the
- * guest message dispatcher (`notifyGuest()`): SMS to the payer's phone, the
- * email as the copy where there is one (the organiser's is the booking's
- * contact), all through the outbox (D88). Logs and audit rows carry the
+ * guest message dispatcher (`notifyGuest()`): WhatsApp to the payer's phone
+ * while it is on, SMS otherwise, the email as the copy where there is one (the
+ * organiser's is the booking's contact), all through the outbox (D88). Logs and audit rows carry the
  * booking code, round and outcome, never a name, number or the text.
  */
 
@@ -52,6 +52,22 @@ export function reminderLedger(organizationId: string, bookingId: string, payerI
     async mark(channel, status, extra = {}) {
       await db.update(payerReminder).set({ status, ...extra })
         .where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round), eq(payerReminder.channel, channel)))
+    },
+    /**
+     * Else the round looks as if it never went: taken up again every run, the
+     * last one never due, and Remind's gap not kept (#830, D373). A text
+     * refused before isn't tried again, so its row goes. Nothing is noted for a
+     * payer whose share went meanwhile (dropped out, or split again).
+     */
+    async noteWhatsApp(status) {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`
+          insert into payer_reminder (id, organization_id, booking_id, payer_id, round, channel, status, sent_at)
+          select gen_random_uuid(), ${organizationId}::uuid, ${bookingId}::uuid, p.id, ${round}::text, 'whatsapp', ${status}::text, ${status === 'sent' ? sql`now()` : sql`null`}
+          from booking_payer p where p.id = ${payerId}::uuid
+          on conflict (payer_id, round, channel) do nothing`)
+        await tx.delete(payerReminder).where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round), eq(payerReminder.channel, 'sms'), eq(payerReminder.status, 'failed')))
+      })
     }
   }
 }
@@ -195,7 +211,7 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
     else unreachable.push(p.name ?? 'Guest')
   }
   await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, by: by.id.slice(0, 8) }) })
-  // A number with no text route yet (outside Ghana until WhatsApp, #43) and no email: say so rather than "sent"
+  // A number with no way to it (outside Ghana while WhatsApp is off, or not on it) and no email: say so rather than "sent"
   if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached: there's no way to text their number yet. Tell them yourself.`)
   return { sent: sent.length, skipped: later.length, unreachable }
 }
