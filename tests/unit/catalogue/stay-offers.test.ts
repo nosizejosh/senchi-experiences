@@ -23,6 +23,14 @@ describe('nightOffers', () => {
   })
 })
 
+describe('children, and every stay asked about is for adults only (#866, D375)', () => {
+  it('says that, not that nothing is open', () => {
+    expect(nightOffers([], { from: '2027-01-07', to: '2027-01-07', guests: 3, none: 'adults' })).toEqual([{ date: '2027-01-07', free: false, pricePesewas: null, why: 'adults', minNights: 1 }])
+    expect(rangeOffer([], { date: '2027-01-07', nights: 2 }, 3, 'adults')).toEqual({ date: '2027-01-07', nights: 2, free: false, pricePesewas: null, why: 'adults' })
+    expect(rangeOffer([], { date: '2027-01-07', nights: 2 }, 3)).toMatchObject({ why: 'closed' })
+  })
+})
+
 describe('rangeOffer', () => {
   it('is one stay for every night, not the sum of each night\'s cheapest', () => {
     const r = { date: '2027-01-07', nights: 2 }

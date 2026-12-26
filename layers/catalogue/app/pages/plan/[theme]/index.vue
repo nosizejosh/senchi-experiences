@@ -120,16 +120,21 @@ const { data: options, execute: loadOptions } = useFetch<Option[]>('/api/experie
 if (import.meta.client && linked.value.read) onNuxtReady(() => { void loadOptions() })
 
 /* The plan: when, how many, and which stops */
-const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Today and the first and last days people can book, true while the page stays open: past midnight, or the hour same-day bookings close (#863, D374) */
+const { today, earliest, latest } = useBookableDays()
+const todayIso = () => today.value
 /** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
-const bookingWords = useBookingWords()
-const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
+const latestIso = () => latest.value
 /** The first day people can book from (#858, D350): today by default; the tiles, the calendar and a day from the address or a shared plan all keep to it */
-const earliestIso = () => new Date(Date.now() + (bookingWords.value.earliestDays ?? 0) * 86_400_000).toISOString().slice(0, 10)
+const earliestIso = () => earliest.value
+/** Days from today to it, as the When tiles count */
+const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(today.value)) / 86_400_000)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
-const date = ref(defaultStartDate(t.value.startDay, todayIso()))
+// The day I'd suggest, never one before the first that can be booked: nobody chose it, so there's nothing to say about it (#863)
+const suggestedDay = defaultStartDate(t.value.startDay, todayIso())
+const date = ref(suggestedDay < earliestIso() ? earliestIso() : suggestedDay)
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
@@ -164,6 +169,8 @@ const feel = ref<Feel | null>(null)
 const wishes = ref<Array<{ at: string, text: string }>>([])
 /** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
 const fromDoor = whoWishes(whoFrom(route.query))
+/** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
+const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
 const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120).trim() : ''
 
@@ -356,12 +363,15 @@ onMounted(async () => {
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    // A day kept on this phone that has closed since (#863), before anything is said about it
+    const moved = dayGone()
     if (told) {
       if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
       if (told.guests) setGuests(told.guests)
-      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
     }
   }
+  dayGone()
   ready.value = true
   try {
     hintOpen.value = !localStorage.getItem(HINT_KEY)
@@ -397,7 +407,8 @@ function planRequest(flights = false): Record<string, unknown> {
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
 function bookClosed(stale: boolean) {
   bookOpen.value = false
-  if (stale) requote()
+  // The new day prices itself
+  if (!dayGone() && stale) requote()
 }
 async function requote() {
   if (!bookable.value || !stops.value.length) {
@@ -760,6 +771,8 @@ const suggestions = ref<StayOptionOut[]>([])
 const tooShort = ref<Array<{ slug: string, minNights: number }>>([])
 /** Stays that would fit but are sold those nights (#274) */
 const taken = ref<string[]>([])
+/** Stays left out because children are coming (#866) */
+const forAdults = ref<string[]>([])
 const suggested = ref(false)
 let suggestTimer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
@@ -767,8 +780,8 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
-    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[] }
+    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, ...(children.value ? { children: children.value } : {}), occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
+    type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[], adultsOnly?: string[] }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
     // Through a company's link (#641, D285): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
     const company = groupCode.value ? undefined : companyToken()
@@ -780,6 +793,7 @@ async function suggest() {
       suggestions.value = res.options
       tooShort.value = res.tooShort ?? []
       taken.value = res.taken ?? []
+      forAdults.value = res.adultsOnly ?? []
     }
   }
   catch {
@@ -789,7 +803,7 @@ async function suggest() {
     if (n === asked) suggested.value = true
   }
 }
-watch([date, guests, nights, spend, feel, ready, hasStay], () => {
+watch([date, guests, children, nights, spend, feel, ready, hasStay], () => {
   if (!ready.value) return
   clearTimeout(suggestTimer)
   suggestTimer = setTimeout(suggest, 200)
@@ -823,6 +837,9 @@ const shareOf = (o: StayOptionOut, slugOf: string) => o.picks.length > 1 ? o.pic
 // Keep my pick in step with the trip; a guest's own pick changes only when it no longer sleeps everyone
 watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 0}:${s.guests ?? ''}`).join()], () => {
   const top = suggestions.value[0]
+  const adults = stayStops.value.find(s => forAdults.value.includes(s.product))
+  // Nowhere else to put them: it stays, and I say so (#866)
+  if (ready.value && suggested.value && !top && adults) reply.value = `${labelOf(adults.product)} is for adults only, and I can't find another stay for all of you then. Try other dates, or Ask a person at the top.`
   if (!ready.value || !suggested.value || !top || !stayStops.value.length) return
   const mine = stayStops.value.every(s => s.auto)
   if (!mine) {
@@ -839,7 +856,7 @@ watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 
       return
     }
     const gone = stayStops.value.find(s => taken.value.includes(s.product))
-    const sorry = gone ? `${labelOf(gone.product)} is taken ${nights.value > 1 ? 'on those nights' : 'that night'}` : `That stay can't sleep all ${guests.value} of you then`
+    const sorry = adults ? `${labelOf(adults.product)} is for adults only` : gone ? `${labelOf(gone.product)} is taken ${nights.value > 1 ? 'on those nights' : 'that night'}` : `That stay can't sleep all ${guests.value} of you then`
     stops.value = placeStay(top, true)
     reply.value = `${sorry}, so I picked ${names(top)}: ${why(top)}.`
     return
@@ -892,7 +909,7 @@ const said = ref('')
 const reply = ref<string | null>(null)
 if (linked.value.read && !route.query.g) openLink(linked.value.list)
 /* The night I'd offer after a link's day comes with the page as well: it would push down what's under a short day (#808). Asked on the server only; `suggest` asks again on the phone */
-const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
+const { data: linkNight } = useAsyncData<StayOptionOut | null>(`${linkedKey}-night:${link?.date}:${link?.guests}`, () => $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: 1, guests: guests.value, ...(fromDoor.length ? { children: childrenIn(fromDoor) } : {}), occasion: slug.value } }).then(r => r.options[0] ?? null).catch(() => null), { default: () => null, immediate: import.meta.server && linkOpen && bookable.value && !hasStay.value })
 function applyChange(text: string) {
   const parts: string[] = []
   const stopChange = parseStopChange(text, stops.value)
@@ -927,6 +944,7 @@ function applyChange(text: string) {
   }
   if (change.date) {
     if (change.date < todayIso()) parts.push('not a past date')
+    else if (change.date < earliestIso()) parts.push(`not that day, the first I can book is ${formatDate(new Date(`${earliestIso()}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)
     else {
       date.value = change.date
       parts.push(longDate.value)
@@ -1009,7 +1027,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: occasionNoun(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, earliestIn()).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -1021,6 +1039,21 @@ function meSay(text: string) {
 function buddySay(text: string) {
   thread.value = [...thread.value, { from: 'buddy', text }]
 }
+/**
+ * The plan's day can't be booked any more (#863): it moves to the first that can, and I say so (the words are
+ * returned). A group's own plan stays as the group has it. Never under an open Book sheet: what it sends again
+ * after a lost answer must be the same booking, and the server says when a day has closed; it moves as the sheet closes
+ */
+function dayGone(): string | null {
+  if (groupCode.value || bookOpen.value || date.value >= earliest.value) return null
+  const was = longDate.value
+  date.value = earliest.value
+  const words = `${was} can't be booked any more, so your ${hasStay.value ? 'trip' : 'day'} is now on ${longDate.value}.`
+  if (!chatting.value) reply.value = words
+  else if (answered.value.includes('when')) buddySay(words)
+  return words
+}
+watch(earliest, () => { dayGone() })
 /** On to the next question nobody has answered yet, after a moment of typing */
 function nextQuestion(done: ChatStep) {
   if (!answered.value.includes(done)) answered.value = [...answered.value, done]
@@ -1072,7 +1105,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0)[i]!
+    const tile = whenTiles(todayIso(), t.value.startDay, earliestIn())[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()
@@ -1171,7 +1204,8 @@ if (chatting.value) {
 // Each new line comes into view between the pass and the dock, with the tiles that answer it (#826)
 const dock = ref<HTMLElement | null>(null)
 const chatTop = ref<HTMLElement | null>(null)
-const { dockSpace, passUp, showNewest } = usePlannerDock(dock, chatTop, chatting)
+const { passUp, showNewest } = usePlannerDock(dock, chatTop, chatting)
+useDockSpace(dock, { guess: '16rem', on: () => bookable.value })
 watch(() => [thread.value.length, typing.value, exact.value, chatTiles.value.length], () => {
   if (import.meta.client && chatting.value && thread.value.length > 1) nextTick(showNewest)
 })
@@ -1412,7 +1446,7 @@ useHead({ titleTemplate: null })
 </script>
 
 <template>
-  <div v-if="theme" class="plan mx-auto max-w-2xl px-4 font-sans" :style="{ '--dock': dockSpace }">
+  <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-6 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
       <NuxtLink v-else :to="occasionPath(t.slug)" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
@@ -2025,8 +2059,6 @@ useHead({ titleTemplate: null })
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 
-/* The page ends above the dock, whatever its height (#826); 16rem until it's measured */
-.plan { padding-bottom: calc(var(--dock, 16rem) + 1.5rem); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
 .meter span { display: block; height: 100%; background: var(--theme-accent); transition: width 500ms ease-out; }

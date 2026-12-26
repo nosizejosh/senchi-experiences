@@ -95,6 +95,10 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisible)
 })
 
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '12rem', on: () => !view.value.locked })
+
 /* Sheets, each loaded only when opened */
 const joining = ref(false)
 const deckOpen = ref(false)
@@ -155,7 +159,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 </script>
 
 <template>
-  <div class="pb-48 font-sans">
+  <div class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2">
         <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : view.locked ? 'Planning together' : `Planning together · ${view.members.length} in` }}</span>
@@ -261,7 +265,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     </div>
 
     <!-- The dock -->
-    <div v-if="!view.locked" class="dock">
+    <div v-if="!view.locked" ref="dock" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
           <p class="text-xl font-extrabold">{{ totalWords ?? (view.booked ? 'Booked' : 'Not priced yet') }}</p>

@@ -9,6 +9,12 @@ export const STAY_GUESTS_MOST = 10
 export interface StayWho { adults: number, children: number, cot: boolean }
 export const guestsOf = (w: Pick<StayWho, 'adults' | 'children'>) => w.adults + w.children
 
+/**
+ * How many too young for a stay for adults only (#866, D375): the children, or a baby where only a cot was asked for.
+ * A baby in a cot takes no bed, so it isn't in `guestsOf()`
+ */
+export const littleOnes = (w: Pick<StayWho, 'children' | 'cot'>) => w.children || (w.cot ? 1 : 0)
+
 /** "2 guests", or "2 adults, 1 child and a cot" once it isn't only adults */
 export function whoWords(w: StayWho): string {
   if (!w.children && !w.cot) return `${w.adults} ${w.adults === 1 ? 'guest' : 'guests'}`
@@ -21,6 +27,9 @@ export function whoWords(w: StayWho): string {
 export function whoWishes(w: Pick<StayWho, 'children' | 'cot'>): string[] {
   return [w.children ? `Travelling with ${w.children} ${w.children === 1 ? 'child' : 'children'}` : null, w.cot ? 'A cot, please' : null].filter((x): x is string => !!x)
 }
+
+/** How many children (or a baby, for a cot) a plan's wishes say are coming: `whoWishes()` read back, so a wish taken off the plan takes them off too (#866) */
+export const childrenIn = (wishes: string[]): number => Math.max(wishes.some(w => w.trim() === 'A cot, please') ? 1 : 0, ...wishes.map(w => Number(/^Travelling with (\d{1,2}) child(?:ren)?$/.exec(w.trim())?.[1] ?? 0)))
 
 /** Who, from an address: `guests` is everyone, `children` how many of them; anything odd falls back */
 export function whoFrom(q: { guests?: unknown, children?: unknown, cot?: unknown }): StayWho {
