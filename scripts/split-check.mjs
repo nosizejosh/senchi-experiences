@@ -505,6 +505,7 @@ try {
     const nows = async () => (await view(M.code, M.tokens[0])).booking.payers.map(p => p.nowPesewas).join()
     check((await bookingRow(codeM)).status === 'paid', 'three shares of GH₵411 paid: the booking is paid')
     const was = (await rulesNow()).settings
+    const stored = (await db.query(`SELECT value FROM platform_setting WHERE key = 'rules.host-bookings'`)).rows[0]
     try {
       await priceNow(PRICE + 2_000)
       r = await preview(codeM, 31)
@@ -581,6 +582,8 @@ try {
     finally {
       await setRule(was, 'Split check: put back')
       check((await rulesNow()).settings.groupMoves === was.groupMoves, 'the rule is put back')
+      // As it was: nothing saved, so the checks after this one find the defaults
+      if (!stored) await db.query(`DELETE FROM platform_setting WHERE key = 'rules.host-bookings'`)
       await priceNow(PRICE)
       await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, twoStepWas])
     }
