@@ -91,7 +91,8 @@ export type StopChange =
 
 const HOURS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 const IGNORED = new Set(['from', 'with', 'your', 'this', 'that', 'the', 'and', 'back', 'return'])
-const words = (s: string) => s.toLowerCase().match(/[a-z]+/g)?.filter(w => w.length >= 4 && !IGNORED.has(w)) ?? []
+/** The words that name a stop. A number never does: "three of us" isn't the Family room for three (#993) */
+const words = (s: string) => s.toLowerCase().match(/[a-z]+/g)?.filter(w => w.length >= 4 && !IGNORED.has(w) && !(w in WORDS)) ?? []
 
 /**
  * A change to one stop, from words (shape it, D40): "move lunch to 3pm",

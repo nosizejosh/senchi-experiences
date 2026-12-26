@@ -1,6 +1,6 @@
 /** Reading a change to the plan from words (#111) */
 import { describe, expect, it } from 'vitest'
-import { parsePlanChange, parseStayWish, parseStopChange, parseWho } from '../../../layers/catalogue/shared/utils/planChange'
+import { parseAddStops, parsePlanChange, parseStayWish, parseStopChange, parseWho } from '../../../layers/catalogue/shared/utils/planChange'
 
 const TODAY = '2026-11-30' // a Monday
 
@@ -56,6 +56,13 @@ describe('who is coming, children and a cot among them (#957)', () => {
     }
     expect(parseWho('a kids party for 12').guests).toBe(12)
   })
+})
+
+it('a number word never names a stop: "three of us" isn\'t the Family room for three (#993)', () => {
+  const rooms = [{ slug: 'room', name: 'Family room for three', kind: 'stay_night' }, { slug: 'chalet', name: 'Hilltop chalet for four', kind: 'stay_night' }]
+  for (const w of ['three of us', 'there are four of us', 'three kids']) expect(parseAddStops(w, rooms), w).toEqual([])
+  expect(parseAddStops('the chalet for four of us', rooms)).toEqual(['chalet'])
+  expect(parseStopChange('move lunch to three pm', [{ product: 'room', label: 'Family room for three' }, { product: 'lunch', label: 'Riverside lunch' }])).toEqual({ move: 'lunch', at: '15:00' })
 })
 
 describe('parseStopChange', () => {
