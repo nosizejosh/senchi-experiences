@@ -15,7 +15,7 @@ Guests tap **Get the app** at the bottom of any guest page. It's hidden once the
 **Android (Chrome, Edge, Samsung Internet)**
 1. Tap **Get the app**, then **Install**.
 2. The phone asks to confirm; tap **Install**.
-3. The icon, people around an exclamation mark on lagoon green, appears on the home screen as **ShowUpGo** and in the app drawer. It opens full screen, with the lagoon-green bar at the top.
+3. The icon, a G and a location pin on lagoon green, appears on the home screen as **ShowUpGo** and in the app drawer. It opens full screen, with the lagoon-green bar at the top.
 
 If the Install button doesn't show (some browsers, or the guest dismissed it before), the sheet says where to look instead: the browser's **⋮** menu → **Install app** or **Add to Home screen**.
 
