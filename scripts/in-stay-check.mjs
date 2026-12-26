@@ -73,22 +73,12 @@ const admin = person(H)
 const anon = person(H)
 
 /** The minute's jobs, run now to their end, so the check doesn't wait for the clock (CI minutes, D68) */
-async function minuteJob() {
+async function minuteJob(name = 'bookings.partner-timeouts') {
   const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
   boss.on('error', () => {})
   await boss.start()
-  try { await runJob(db, boss, 'bookings.partner-timeouts') }
+  try { await runJob(db, boss, name) }
   finally { await boss.stop({ graceful: false }) }
-}
-
-/** A job asked for now, and waited for */
-async function runJob(name) {
-  const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
-  boss.on('error', () => {})
-  await boss.start()
-  const id = await boss.send(name, {})
-  for (let i = 0; i < 120 && !['completed', 'failed'].includes((await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state); i++) await sleep(250)
-  await boss.stop({ graceful: false })
 }
 
 /** A public call with a phone's pass */
@@ -529,7 +519,7 @@ try {
     await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() - interval '1 hour' WHERE booking_code = $1 AND dedupe_key LIKE 'in_stay_credit_over:%'`, [work.code])
     await db.query(`UPDATE booking SET updated_at = now() - interval '11 minutes' WHERE code = $1`, [work.code])
     await db.query(`UPDATE bank_transfer SET recorded_at = now() - interval '2 hours' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [work.code])
-    await runJob('payments.event-sweep'); check((await owedBack())?.amount === 20000, `a stop kept that from Josh: the sweep raises it (got ${(await owedBack())?.amount})`)
+    await minuteJob('payments.event-sweep'); check((await owedBack())?.amount === 20000, `a stop kept that from Josh: the sweep raises it (got ${(await owedBack())?.amount})`)
     r = await wOrder([{ ...C1, date: plus(1) }], 20000); wb = await bk(work.code)
     check(r.status === 200 && wb.status === 'paid' && !await owedBack(), `ordered again: that money covers it, so it stays paid and nobody is asked to pay it back (got ${wb.status}, ${(await owedBack())?.amount})`)
     r = await change('cancel', r.json.order && (await wMenu()).orders[0].items[0].id, { confirm: true }, wPass, B)
@@ -590,7 +580,7 @@ try {
     await db.query('UPDATE stay_order_item SET refund_id = $2 WHERE id = $1', [owedId, failedOne])
     await db.query(`UPDATE payment_refund SET updated_at = now() - interval '11 minutes' WHERE id = $1`, [failedOne])
     await db.query(`DELETE FROM money_attention WHERE dedupe_key = $1`, [`in_stay_cant:${owedId}`])
-    await runJob('payments.event-sweep')
+    await minuteJob('payments.event-sweep')
     check((await one('SELECT refund_id FROM stay_order_item WHERE id = $1', [owedId])).refund_id === null && (await itemsOf()).n === 1, `a stop kept Paystack's no from everyone: owed again, and raised (${(await itemsOf()).n})`)
     await db.query(`UPDATE booking SET status = 'completed' WHERE code = $1`, [stay.code])
     let t = (await staff.owner('GET', '/api/host/senchi/today')).json.orders.find(o => o.item === owedId); check(t?.owed, 'the stay is over: Today still asks for it')
@@ -608,7 +598,7 @@ try {
     const gone = await one(`SELECT r.id, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND p.stay_order_id IS NOT NULL AND r.reason = 'cancelled' ORDER BY r.created_at DESC LIMIT 1`, [stay.code])
     await db.query(`UPDATE payment_refund SET status = 'failed', updated_at = now() - interval '11 minutes' WHERE id = $1`, [gone?.id])
     await db.query('DELETE FROM money_attention WHERE reference = $1', [gone?.reference])
-    await runJob('payments.event-sweep')
+    await minuteJob('payments.event-sweep')
     check((await one(`SELECT count(*)::int AS n FROM money_attention WHERE dedupe_key = $1`, [`refund_failed:${gone?.id}`])).n === 1, 'an order\'s money refused after the cancellation, and nobody told: the sweep raises it')
   }
 
