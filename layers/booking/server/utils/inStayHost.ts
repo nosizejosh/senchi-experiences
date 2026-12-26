@@ -61,7 +61,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   ])
   const ids = trips.map(t => t.id)
   const lines = ids.length
-    ? await db.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, productId: bookingLine.productId, label: bookingLine.label, onDate: bookingLine.onDate, startTime: bookingLine.startTime, status: bookingLine.status, productSlug: bookingLine.productSlug, priceBasis: bookingLine.priceBasis, guests: bookingLine.guests, arrival: bookingLine.arrival }).from(bookingLine).where(and(inArray(bookingLine.bookingId, ids), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))
+    ? await db.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, productId: bookingLine.productId, label: bookingLine.label, onDate: bookingLine.onDate, startTime: bookingLine.startTime, status: bookingLine.status, productSlug: bookingLine.productSlug, priceBasis: bookingLine.priceBasis, guests: bookingLine.guests, arrival: bookingLine.arrival }).from(bookingLine).where(and(inArray(bookingLine.bookingId, ids), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder), asc(bookingLine.day)) // a stay's extra night has its place in the order (D261), and taps are on its first line
     : []
   const lineIds = lines.map(l => l.id)
   const inOut = lineIds.length ? await db.select({ line: stayTap.lineId, kind: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.lineId, lineIds), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)) : []

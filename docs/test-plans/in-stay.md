@@ -147,7 +147,7 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 ### D5. A group in two flats · 8 min · backoffice
 **Steps:**
-1. Do this when nobody stays in F2 tomorrow. Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, take the other stops off, and pick a day at least 30 days away. Book it and pay.
+1. Do this when nobody stays in F1 or F2 tomorrow: once 01's stay is over, or before it is booked. Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, take the other stops off, and pick a day at least 30 days away. Book it and pay.
 2. In the back office open the booking, tap **Change the date**, pick tomorrow, tick **Keep today's price**, say why and move it.
 3. Open the host app.
 
