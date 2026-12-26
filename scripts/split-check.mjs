@@ -121,7 +121,7 @@ async function group(names, phoneFrom, theme = 'anniversary-or-birthday') {
   return { code: r.json.code, tokens }
 }
 async function book(g, token) {
-  return call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 1, stops: ['not-what-is-booked'], group: g.code, idempotencyKey: randomUUID(), contact: { name: 'Split check organiser', phone: '+447700900401' }, acceptTerms: true }, token)
+  return call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 1, stops: ['not-what-is-booked'], wishes: ['Something taken off the plan since'], group: g.code, idempotencyKey: randomUUID(), contact: { name: 'Split check organiser', phone: '+447700900401' }, acceptTerms: true }, token)
 }
 /** Paystack says `reference` was paid, and sends the notice; waits for the job */
 async function paid(reference, amount = PRICE) {
@@ -159,6 +159,7 @@ try {
 
   console.log('== booking a shared plan (D177)')
   const A = await group(['Ama', 'Kwame', 'Esi'], 0)
+  await call('POST', `/api/groups/${A.code}/act`, { do: 'wishes', wishes: { add: [{ at: '', text: 'A cot, please' }, { at: '15:00', text: 'A nap' }] } }, A.tokens[0])
   r = await book(A, A.tokens[1])
   check(r.status === 403, `a member who isn't an organiser can't book it (${r.status})`)
   r = await book(A, undefined)
@@ -170,6 +171,9 @@ try {
   const tokenA = r.json.token
   r = await book(A, A.tokens[0])
   check(r.status === 409 && r.json?.statusMessage?.includes(codeA), `a group books one plan at a time (${r.status})`)
+  const askedOf = async code => (await db.query(`SELECT n.body FROM booking_note n JOIN booking b ON b.id = n.booking_id WHERE b.code = $1`, [code])).rows.map(x => x.body)
+  check((await askedOf(codeA)).join() === 'From the guest\'s plan: A cot, please; 15:00 A nap', `the plan's wishes reach the host on the booking, and never the request's own, which an older page may still hold (#868) (${await askedOf(codeA)})`)
+  check((await call('POST', `/api/groups/${A.code}/act`, { do: 'wishes', wishes: { remove: [{ at: '', text: 'A cot, please' }] } }, A.tokens[0])).status === 409, 'from then on they can\'t be changed on the plan, before it is paid too')
   let v = await view(A.code)
   check(v.booking === null, 'a reader sees no booking or money')
   v = await view(A.code, A.tokens[1])

@@ -42,6 +42,9 @@ if (error.value || !theme.value) throw createError({ statusCode: 404, statusMess
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '6rem', on: () => bookable.value })
 // Only what a card shows, and no stays the occasion doesn't have: a smaller page to load (#111)
 const own = new Set(t.value.bundle.map(b => b.product))
 const { data: options } = await useFetch('/api/experiences', {
@@ -235,7 +238,7 @@ useHead({ titleTemplate: null })
 </script>
 
 <template>
-  <div v-if="theme" class="mx-auto max-w-xl px-4 pb-48 font-sans">
+  <div v-if="theme" class="mx-auto max-w-xl px-4 pb-6 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink :to="myPlan" class="font-semibold hover:underline">Back to my plan</NuxtLink>
       <span class="who">
@@ -381,7 +384,7 @@ useHead({ titleTemplate: null })
     </template>
 
     <!-- Turn what's kept into a day -->
-    <div v-if="bookable" class="dock">
+    <div v-if="bookable" ref="dock" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
           <template v-if="keptCards.length">

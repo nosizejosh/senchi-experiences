@@ -128,7 +128,7 @@ try {
   const ticket = r.json?.bundle?.find(i => i.product === SLUG)
   check(ticket && ticket.badges?.[0] === 'Registered boat' && ticket.badges.length === 3 && ticket.badges[2].startsWith('Tried ') && ticket.safety === 'water', `the occasion's ticket has its badges and setting (got ${JSON.stringify(ticket?.badges)})`)
   r = await guest('GET', '/api/v1/openapi.json')
-  check(r.status === 200 && r.json?.info?.version === '1.5.0' && r.text.includes('triedOn'), `the API description says version 1.5.0 and has triedOn (got ${r.status} ${r.json?.info?.version})`)
+  check(r.status === 200 && r.json?.info?.version === '1.6.0' && r.text.includes('triedOn'), `the API description says version 1.6.0 and has triedOn (got ${r.status} ${r.json?.info?.version})`)
   r = await guest('GET', '/lake-day-out')
   check(r.status === 200 && r.text.includes('Registered boat') && r.text.includes('On the water'), 'the occasion page shows the badges and the water note')
 

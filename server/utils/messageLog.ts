@@ -210,13 +210,13 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
     return row.kind === 'occasion_open' ? `${row.kind}: not delivered` : coverBySms(row.id)
   }
   const rank: Record<string, number> = { sending: 0, unclear: 0, failed: 1, sent: 1, delivered: 2, read: 3 }
-  if (!(e.status in rank) || e.status === 'failed' || rank[e.status]! <= (rank[row.status] ?? 9)) {
+  if (!(e.status in rank) || e.status === 'failed' || rank[e.status]! <= (row.status === 'failed' && row.retry ? 0 : rank[row.status] ?? 9)) {
     if (!row.providerId) await db.update(messageLog).set({ providerId: e.id }).where(eq(messageLog.id, row.id))
     return `already ${row.status}`
   }
   const there = e.status === 'delivered' || e.status === 'read'
   await db.update(messageLog).set({
-    status: e.status as MessageStatus, providerId: e.id, error: null, errorCode: null,
+    status: e.status as MessageStatus, retry: false, providerId: e.id, error: null, errorCode: null,
     ...(there ? { deliveredAt: row.deliveredAt ?? at, coverText: null } : {}),
     ...(e.status === 'read' ? { readAt: at } : {})
   }).where(eq(messageLog.id, row.id))
