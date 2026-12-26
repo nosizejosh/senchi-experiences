@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   'weather': 'Weather',
   'reminders': 'Reminders',
   'planner': 'Planner',
+  'hunts': 'Hunts',
   'bookings': 'Bookings',
   'ai-traffic': 'AI and agents',
   'host-payouts': 'Hosts\' payouts',

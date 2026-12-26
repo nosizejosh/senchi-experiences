@@ -186,6 +186,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <span class="font-extrabold">{{ toAnswer === 1 ? '1 quick question for you' : `${toAnswer} quick questions for you` }}</span>
         <span class="text-sm">One tap each →</span>
       </button>
+      <NuxtLink v-if="view.hunt" :to="`/hunt/${code}`" class="answer mt-4">
+        <span><span class="block font-extrabold">{{ view.hunt.title }}</span><span class="block text-sm">{{ view.hunt.state === 'soon' ? `Your hunt, ${shortDay(view.hunt.startsAt.slice(0, 10))} at ${view.hunt.startsAt.slice(11, 16)}. Pick your team.` : view.hunt.state === 'on' ? 'Your hunt is on.' : view.hunt.state === 'off' ? 'This hunt was called off. See why.' : 'See how your hunt ended.' }}</span></span>
+        <span aria-hidden="true">→</span>
+      </NuxtLink>
       <LazyGroupMoney v-if="view.booking" :view="view" :code="code" @changed="refresh(true)" />
       <div v-if="me && !view.myPlace" class="answer mt-4">
         <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>

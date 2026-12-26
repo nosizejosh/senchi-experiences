@@ -390,3 +390,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
+
+## A toast with nothing in it (26 Dec 2026, #978)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| On a shared plan's page, a refusal showed an empty message; the hunt's page copied it | `useGuestToast().add()` took an object, and three callers gave it the words themselves. Types aren't checked in CI, so nothing said so | It takes plain words too | Walking Go hunts' test plan by its steps; now `hunt-flow-check.mjs` reads the words after a refusal |
