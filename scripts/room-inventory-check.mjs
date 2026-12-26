@@ -171,7 +171,7 @@ try {
   {
     // Every other stay is off sale while this looks, so nothing else sleeps four; put back in finally
     offSale.push(...(await db.query(`UPDATE product SET status = 'unpublished' WHERE kind = 'stay_night' AND status = 'published' AND id <> ALL($1) RETURNING id`, [[garden, deck]])).rows.map(x => x.id))
-    const N = inDays(90)
+    const N = inDays(96)
     const ask = async () => [
       (await guest('GET', `/api/stays/nights?guests=4&from=${N}&to=${N}&ranges=${N}:2`, undefined, from())).json,
       (await guest('GET', `/api/stays?date=${N}&nights=2&guests=4`, undefined, from())).json,
