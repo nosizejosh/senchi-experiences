@@ -11,7 +11,7 @@
  * places are held and the guest pays the difference by a time (or the change
  * applies at once, with any money owed back). Guest page: no Nuxt UI.
  */
-import { ghCedis, differenceWords, names, whenWords, whoPaysWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
+import { ghCedis, differenceWords, names, nowTakes, whenWords, whoPaysWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
 
 interface Option { time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }
 interface Weather { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, askable?: boolean, options: Option[] }
@@ -195,7 +195,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
             <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="next_day">
             <span class="flex-1">
               <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
-              <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}</template></span>
+              <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}</template><template v-if="offerOf(l)!.nextDay!.count"> · {{ nowTakes(offerOf(l)!.nextDay!.count!) }}</template></span>
               <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b>{{ whoPaysWords(offerOf(l)!.nextDay!, offerOf(l)!.shares) }}</span>
             </span>
           </label>

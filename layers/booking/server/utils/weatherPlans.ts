@@ -84,8 +84,8 @@ export async function ensureSlots(productId: string, onDate: string, db: Pick<Re
   if (made.length) await db.insert(slot).values(made.map(m => ({ organizationId: p.organizationId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
 }
 
-/** The departures of a product on a day, each with whether `quantity` more fit (the line's own places count as its) */
-export async function departuresWithRoom(productId: string, onDate: string, quantity: number, ownLineId: string): Promise<Array<{ time: string, room: boolean }>> {
+/** The departures of a product on a day, each with whether `quantity` more fit and how many are free (the line's own places count as its) */
+export async function departuresWithRoom(productId: string, onDate: string, quantity: number, ownLineId: string): Promise<Array<{ time: string, room: boolean, free: number }>> {
   await ensureSlots(productId, onDate)
   const rows = (await getAdminDB().execute(sql`
     select s.start_time, s.closed, s.capacity, s.booked,
@@ -93,7 +93,10 @@ export async function departuresWithRoom(productId: string, onDate: string, quan
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'converted' and h.booking_line_id = ${ownLineId}::uuid), 0)::int as own
     from slot s where s.product_id = ${productId}::uuid and s.on_date = ${onDate}::date and s.start_time <> ''
     order by s.start_time`)).rows as Array<{ start_time: string, closed: boolean, capacity: number, booked: number, held_live: number, own: number }>
-  return rows.map(r => ({ time: r.start_time.slice(0, 5), room: !r.closed && r.capacity - (r.booked - r.own) - r.held_live >= quantity }))
+  return rows.map((r) => {
+    const free = r.closed ? 0 : Math.max(0, r.capacity - (r.booked - r.own) - r.held_live)
+    return { time: r.start_time.slice(0, 5), room: !r.closed && free >= quantity, free }
+  })
 }
 
 /**

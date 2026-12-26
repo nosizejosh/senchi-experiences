@@ -219,13 +219,19 @@ export interface ChangeSummary {
   toTime: string
   extraNight: boolean
   swapLabel: string | null
+  /** A moved stop that now takes another number of cars, groups or people than was booked (#828, D359) */
+  count?: { from: string, to: string } | null
 }
+
+/** "now 2 cars (1 car booked)" */
+export const nowTakes = (count: { from: string, to: string }) => `now ${count.to} (${count.from} booked)`
+const countWords = (c: ChangeSummary) => c.kind === 'next_day' && c.count ? `, ${nowTakes(c.count)}` : ''
 
 /** What the change does, in one line: "Island cruise to Mon 15 Mar 14:00, with one more night" or "Island cruise swapped for Cooking class, Sun 14 Mar 14:00" */
 export function changeWords(c: ChangeSummary): string {
   return c.kind === 'swap'
     ? `${c.label} swapped for ${c.swapLabel}, ${whenWords(c.toDate, c.toTime)}`
-    : `${c.label} moved to ${whenWords(c.toDate, c.toTime)}${c.extraNight ? ', with one more night' : ''}`
+    : `${c.label} moved to ${whenWords(c.toDate, c.toTime)}${countWords(c)}${c.extraNight ? ', with one more night' : ''}`
 }
 
 /**
@@ -240,10 +246,10 @@ export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: Cha
     ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}`
     : a.role === 'swap'
       ? `${c.swapLabel} on ${whenWords(c.toDate, c.toTime)}, instead of ${c.label}`
-      : `${c.label} on ${whenWords(c.toDate, c.toTime)} instead of ${whenWords(c.fromDate, c.fromTime)}`
+      : `${c.label} on ${whenWords(c.toDate, c.toTime)} instead of ${whenWords(c.fromDate, c.fromTime)}${countWords(c)}`
   const subject = `${a.surprise ? 'Surprise · ' : ''}Weather change: ${a.role === 'stay' ? 'one more night' : a.role === 'swap' ? `${c.swapLabel} instead` : `move ${c.label} to the next day`}? (${a.code})`
   const staff = a.staffFor !== undefined
-  const short = a.role === 'stay' ? 'One more night' : a.role === 'swap' ? `${c.swapLabel} ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}`
+  const short = a.role === 'stay' ? 'One more night' : a.role === 'swap' ? `${c.swapLabel} ${whenWords(c.toDate, c.toTime)}` : `${c.label} ${whenWords(c.toDate, c.toTime)}${countWords(c)}`
   return {
     what,
     short,
@@ -376,7 +382,7 @@ export interface GuestOffers {
   why: string | null
   /** A booking paid in shares (#642, D288): who pays what is more; null for any other */
   shares?: 'organiser' | 'everyone' | null
-  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, suppliers: string[] } | null
+  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, yourPartPesewas?: number | null, /** It now takes another number than was booked (#828, D359) */ count?: { from: string, to: string } | null, suppliers: string[] } | null
   nextDayWhy: string | null
   swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, yourPartPesewas?: number | null, supplier: string }>
 }
