@@ -116,6 +116,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
    - A stop that's only for some of the group, such as a second flat or a car for two, is priced for those people. On an older booking, or one whose flats you changed when quoting, it is counted for everyone: if the box says it now takes more, tick **Keep today's price**.
    - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
    - A partner's stay is paid for the rooms and nights it has on the new day: moved from weekdays to a weekend, the partner gets its weekend rate. The box says what the partner is paid now and what it was. With the price kept, the partner's pay stays too.
+   - What the guest ordered in the flat moves with the stay, by the same number of days and at the price paid. Under **Not offered on the new days** the box lists what will be cancelled and refunded, with the amount. The refund goes at once if you have two-step sign-in on; otherwise an owner or admin who has sends it from Today.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
 
@@ -124,6 +125,7 @@ Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy 
 It refuses:
 - a booking the guest is paying right now (wait for the payment or its hold to run out), or one waiting on a partner's answer;
 - a new day where a stop is closed or full, or has room for the old number of cars but not the new one: nothing changes;
+- a stay whose guest is paying for an order right now, or that has had one served or on its way;
 - a new day that doesn't run a stop at its time (the 10:00 cruise). It is never moved to another time by itself: pick another day, or cancel and book again;
 - a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
 

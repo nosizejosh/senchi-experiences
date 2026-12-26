@@ -1,6 +1,6 @@
 # 62 In-stay ordering and the host app (#66)
 
-A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel). For hosts: `docs/manual/37-in-stay-ordering.md`.
+A card in each flat opens a menu; a paid order becomes lines on the stay's booking; the host taps it along, with or without signal. Decisions: D309 (cards, who may order, the menu), D310 (money), D311 (the host app), D312 (can't do it), D336 (on a company's credit), D337 (gift cards), D338 (guests move and cancel), D366 (a stay moves with its orders). For hosts: `docs/manual/37-in-stay-ordering.md`.
 
 ## Files
 
@@ -11,6 +11,7 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 | `layers/booking/shared/utils/inStayRules.ts` | The settings group `in-stay` |
 | `layers/booking/server/utils/inStayPass.ts` | The card's code and the phone's signed pass |
 | `layers/booking/server/utils/inStayOrders.ts` | The menu, placing and paying an order, settling it, telling the host and partners |
+| `layers/booking/server/utils/moveOrders.ts` | What becomes of orders when staff change the stay's dates (D366) |
 | `layers/booking/server/utils/inStayHost.ts` | Today for the phone, taps, can't do it, refunds, a guest's own move and cancel, set-up |
 | `layers/booking/app/components/StayItemChange.vue` | Move or cancel, under each thing ordered |
 | `layers/booking/app/pages/in/[code].vue` | The guest's menu, order and progress |
@@ -30,6 +31,8 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 **Paid by gift card (D337):** `POST …/orders` with `hold: true` places it with no checkout, then `POST …/orders/:id/gift-card` pays all of it (`payOrderWithGiftCard()`) and settles it in the same transaction.
 
 **On a company's credit (D336):** `placeOrder()` calls `joinBooking()` at once, with `on_credit` set. It raises `total_pesewas` only, never `in_stay_pesewas`, so `tripTotal()` and everything on credit count it. **`ordersOpen()` says whether a booking's orders can still be made and done; never test `status === 'paid'` for that.** `mustFitCredit()` checks both limits. `invoiceStayOrders()` (`corporate.ts`, every minute) replaces the invoice once the stay is over.
+
+**When staff change the stay's dates (D366):** `moveOrders.ts`. `planOrders()` says what goes and what comes off (the menu's own `offeredSlots()` on the new stay, then room not counting this booking's own places), or why nothing may; `lockOrders()` checks it again under the booking's lock and turns unpaid orders to `replaced`, so a late payment goes back; `movePlaces()` moves their holds with the stops'; `saveOrders()` sets the items `new` with `moved_at`, or `cant` with `stay_moved_at`; `settleOrders()` refunds through `refundItem()` and tells the host and partners. The booking's trip money is worked out without them.
 
 Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
 
@@ -53,5 +56,6 @@ Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its compa
 
 - `tests/unit/booking/in-stay.test.ts`: the rules, taps in any order, what the guest reads.
 - `scripts/in-stay-check.mjs`: the card, passes, prices, holds, paying, late and double payments, taps, refunds, roles, nothing about the guest in logs. `KEEP_IN_STAY=1` leaves a stay for the next one and the page gates.
+- `scripts/move-check.mjs`: a stay with orders moved to other dates.
 - `scripts/in-stay-flow-check.mjs`: a real browser, guest and host, offline and sync, axe in every state. It runs after the first with `KEEP_IN_STAY=1`.
 - `scripts/rls-cross-tenant.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/guest-data-check.mjs`.

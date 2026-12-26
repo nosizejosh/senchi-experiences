@@ -57,7 +57,8 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
     : []
   const lineIds = lines.map(l => l.id)
   const inOut = lineIds.length ? await db.select({ line: stayTap.lineId, kind: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.lineId, lineIds), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)) : []
-  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind)?.at.toISOString() ?? null
+  // Since the stay's first day as it is now: one tapped before staff moved the stay is about the old days (#954)
+  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind && isoDay(t.at) >= lines.find(l => l.id === line)!.onDate)?.at.toISOString() ?? null
   const stays: HostStay[] = []
   const stops: HostStop[] = []
   for (const t of trips) {

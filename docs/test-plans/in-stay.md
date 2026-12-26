@@ -1,6 +1,6 @@
 # Senchi test plan: in-stay ordering
 
-Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D309 to D312), guests changing their own orders and gift cards (#724, D337, D338), and stays on a company's credit (#723, D336). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
+Tests for ordering from the QR card in a flat, and the host app with and without signal (#66, D309 to D312), guests changing their own orders and gift cards (#724, D337, D338), and stays on a company's credit (#723, D336), and a stay whose dates change (#793, D366). Run them on staging: guest tests on a phone, host tests on a second phone, set-up on a laptop. Expected results were worked out by running the code (`scripts/in-stay-check.mjs`, `scripts/in-stay-flow-check.mjs` and the production build, 24 Dec 2026). The menu, its prices and times are the test ones in `seeds/test-stays.json`: estimates, not agreed prices.
 
 ## 0. Test data
 
@@ -241,11 +241,34 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 **Expected:** each says why instead of offering a choice.
 
-### G4. A stay with orders can't move · 2 min · backoffice
+### G4. A stay moves with its orders · 8 min · backoffice
 **Steps:**
-1. Try to move the booking from 01 to another date.
+1. Make another stay as in 01, in F3. Open its menu and order **Breakfast** for 2 tomorrow at 08:30 and **Chef dinner in your flat** for 2 tomorrow at 19:00. Pay the GH₵800.
+2. In the Catalogue close **Chef dinner in your flat** on the day 8 days from today.
+3. On the booking tap **Change the date** and pick the day 7 days from today. Read the box.
+4. As the owner with two-step sign-in, say why and move it. Open the guest's booking page, and the host app.
+5. Open the dinner's day again in the Catalogue.
 
-**Expected:** refused: "This guest has ordered in the flat, so the stay's day can't change."
+**Expected:** the box says **Ordered in the flat, moves with the stay:** Breakfast for 2, 08:30, with its old and new date; and **Not offered on the new days, so cancelled and refunded, GH₵500.00:** the dinner. The total is GH₵500 lower and **Left to pay** is as it would be for the stay alone. After moving, the message says the refund is on its way. The guest reads the breakfast on its new day, "Moved. I'm letting your host know", and the dinner "Off, as your stay moved", GH₵500 coming back. The host app has the breakfast under **New**.
+
+### G5. The refund without two-step sign-in · 4 min · backoffice
+**Steps:**
+1. Do G4 again as an owner without two-step sign-in.
+
+**Expected:** it moves, and the message says the cancelled orders are still to refund. Today has "Send GH₵500 back" in red; the owner with two-step sign-in sends it, once.
+
+### G6. Once something is served · 3 min · backoffice
+**Steps:**
+1. On a stay with an order, tap it through to **Done** in the host app. Then try to change the stay's date.
+
+**Expected:** refused: "The stay has begun: Breakfast for 2 is done. So its day can't change here. Settle it with the guest."
+
+### G7. The host's own rule · 4 min · backoffice
+**Steps:**
+1. As the owner with two-step sign-in: Settings → Booking rules → In-stay ordering, set **When you change the dates of a stay that has orders** to **The change is refused**, with a reason.
+2. Try to change the date of a stay with an order not yet served. Put the rule back.
+
+**Expected:** refused, naming Settings → Booking rules. A stay with no orders still moves.
 
 ## H. Changing your mind, and gift cards
 
