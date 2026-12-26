@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Choose what happens, and say why.' })
+  setHeader(event, 'cache-control', 'no-store')
   await decideReport(id, admin.id, parsed.data)
-  return await openReport(id, admin.id)
+  return await openReport(id, admin.id, { quiet: true })
 })

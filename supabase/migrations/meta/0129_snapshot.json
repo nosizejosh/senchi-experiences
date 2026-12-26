@@ -1,5 +1,5 @@
 {
-  "id": "79d9d4ee-a3be-4b59-867c-57a4393120b5",
+  "id": "09a75605-fc27-4a85-9716-4b5edce4105b",
   "prevId": "48043c86-5d6b-4cb9-bf5f-2265db310873",
   "version": "7",
   "dialect": "postgresql",
@@ -18609,6 +18609,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "first_yes_at": {
+          "name": "first_yes_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "asker_read_at": {
           "name": "asker_read_at",
           "type": "timestamp with time zone",
@@ -18717,6 +18723,18 @@
         "about_person_id": {
           "name": "about_person_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "by_keys": {
+          "name": "by_keys",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "about_keys": {
+          "name": "about_keys",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
@@ -19054,6 +19072,19 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "about_keys": {
+          "name": "about_keys",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hides": {
+          "name": "hides",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "reason": {
           "name": "reason",

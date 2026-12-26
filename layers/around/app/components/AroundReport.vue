@@ -6,7 +6,7 @@
  */
 import { REPORT_REASONS, type ReportReason } from '../../shared/utils/aroundChat'
 
-const props = defineProps<{ name: string, /** From one message, else the whole chat */ message: string | null, /** Closed already: there is nobody left to block */ closed: boolean, busy: boolean }>()
+const props = defineProps<{ name: string, /** From one message, else the whole chat */ message: string | null, /** Blocked already */ blocked: boolean, busy: boolean }>()
 const emit = defineEmits<{ close: [], report: [ReportReason], block: [] }>()
 const why = ref<ReportReason | ''>('')
 const missing = ref(false)
@@ -27,9 +27,9 @@ function send() {
         <legend class="sr-only">What happened?</legend>
         <label v-for="(words, key) in REPORT_REASONS" :key="key" class="pick"><input v-model="why" type="radio" name="ar-why" :value="key">{{ words }}</label>
       </fieldset>
-      <p v-if="missing" id="ar-why-missing" class="mt-3 font-bold text-ds-danger" role="alert">Choose what happened, or just block.</p>
-      <button type="submit" class="main mt-4" :disabled="busy">{{ closed ? 'Report' : 'Report and block' }}</button>
-      <button v-if="!closed" type="button" class="second mt-2" :disabled="busy" @click="emit('block')">Just block</button>
+      <p v-if="missing" id="ar-why-missing" class="mt-3 font-bold text-ds-danger" role="alert">Choose what happened{{ blocked ? '' : ', or just block' }}.</p>
+      <button type="submit" class="main mt-4" :disabled="busy">{{ blocked ? 'Report' : 'Report and block' }}</button>
+      <button v-if="!blocked" type="button" class="second mt-2" :disabled="busy" @click="emit('block')">Just block</button>
       <p class="mt-3 text-sm">A person here reads the whole chat when you report it{{ message ? ', and sees which message it was' : '' }}. In danger now? Call <a href="tel:112" class="font-bold underline">112</a>, Ghana's emergency number.</p>
     </form>
   </LazySlideSheet>

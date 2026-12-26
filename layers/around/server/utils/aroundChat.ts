@@ -6,7 +6,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { CHAT_MOST, cleanChat, REPORT_REASONS, type LeftOut, type ReportReason } from '../../shared/utils/aroundChat'
 import { AROUND_RULES, type AroundRules } from '../../shared/utils/aroundRules'
-import { blockedPairs, hiddenPeople, hostsOffering, notOffered, refuse, regionsOf, seenAs, TRIP, tripOf, type Hidden, type PersonRow, type Seen, type Trip } from './aroundPeople'
+import { blockedPairs, hiddenPeople, hostsOffering, keysOf, notOffered, refuse, regionsOf, seenAs, TRIP, tripOf, type Hidden, type PersonRow, type Seen, type Trip, type Tx } from './aroundPeople'
 import { tellReports } from './aroundReports'
 
 /**
@@ -28,6 +28,10 @@ export interface ChatView {
   open: boolean
   /** Why it is closed: my own doing, the seat gone, or they aren't around any more */
   closed: 'blocked' | 'reported' | 'mine' | 'seat' | 'gone' | null
+  /** I have blocked them, reported or not */
+  blocked: boolean
+  /** My report waits, and they are out of sight until it is read */
+  hidden: boolean
   messages: Array<{ id: string, mine: boolean, text: string, left: LeftOut[], at: string }>
 }
 /** The newest a chat shows; older ones are kept for a report */
@@ -36,15 +40,15 @@ const SHOWN = 200
 const asker = alias(aroundPerson, 'asker')
 const opener = alias(aroundPerson, 'opener')
 type Ask = typeof aroundAsk.$inferSelect
-interface Pair { ask: Ask, line: { what: string, date: string, time: string }, asker: PersonRow, opener: PersonRow }
-/** The asks a person is one side of that have ever had a yes: a no, or one still waiting with nothing said, is no chat */
+interface Pair { ask: Ask, line: { what: string, date: string, time: string }, /** The table is open and its stop still on */ standing: boolean, asker: PersonRow, opener: PersonRow }
+/** The asks a person is one side of that have ever had a yes, whatever became of it since */
 const pairsOf = (personId: string, askId?: string): Promise<Pair[]> => getAdminDB()
-  .select({ ask: aroundAsk, line: { what: bookingLine.label, date: bookingLine.onDate, time: bookingLine.startTime }, asker, opener })
+  .select({ ask: aroundAsk, line: { what: bookingLine.label, date: bookingLine.onDate, time: bookingLine.startTime }, standing: sql<boolean>`${aroundTable.closedAt} is null and ${bookingLine.status} in ('held', 'accepted', 'quoted')`, asker, opener })
   .from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId)).innerJoin(bookingLine, eq(bookingLine.id, aroundTable.lineId))
   .innerJoin(asker, eq(asker.id, aroundAsk.personId)).innerJoin(opener, eq(opener.id, aroundTable.personId))
   .where(and(
     or(eq(aroundAsk.personId, personId), eq(aroundTable.personId, personId)),
-    or(eq(aroundAsk.answer, 'yes'), sql`exists (select 1 from around_message m where m.ask_id = ${aroundAsk.id})`),
+    isNotNull(aroundAsk.firstYesAt),
     ...(askId ? [eq(aroundAsk.id, askId)] : [])
   )).orderBy(asc(aroundAsk.createdAt)) as unknown as Promise<Pair[]>
 
@@ -67,7 +71,7 @@ async function sidesOf(me: PersonRow, trip: Trip, rules: AroundRules, hidden: Hi
   return pairs.map((pair) => {
     const other = them(pair)
     const theirTrip = trips.get(other.bookingId)
-    const state = !here(me, trip) ? 'mine' : !here(other, theirTrip) || apart(trip.contact, theirTrip!.contact) ? 'gone' : pair.ask.answer !== 'yes' || pair.ask.withdrawnAt ? 'seat' : 'open'
+    const state = !here(me, trip) ? 'mine' : !here(other, theirTrip) || apart(trip, theirTrip!) ? 'gone' : pair.ask.answer !== 'yes' || pair.ask.withdrawnAt || !pair.standing ? 'seat' : 'open'
     return { pair, them: other, theirTrip, state }
   })
 }
@@ -102,7 +106,7 @@ export async function chatView(bookingId: string, askId: string): Promise<ChatVi
   const { me, side: { pair, them, theirTrip, state } } = await mine(bookingId, askId)
   const newest = await db.select().from(aroundMessage).where(eq(aroundMessage.askId, askId)).orderBy(sql`${aroundMessage.createdAt} desc, ${aroundMessage.id} desc`).limit(SHOWN)
   const open = state === 'open'
-  const [reported] = open ? [] : await db.select({ outcome: aroundReport.outcome }).from(aroundReport).where(and(eq(aroundReport.askId, askId), eq(aroundReport.byPersonId, me.id))).orderBy(sql`${aroundReport.createdAt} desc`).limit(1)
+  const [reported] = open ? [] : await db.select({ outcome: aroundReport.outcome, hides: aroundReport.hides }).from(aroundReport).where(and(eq(aroundReport.askId, askId), eq(aroundReport.byPersonId, me.id))).orderBy(sql`${aroundReport.createdAt} desc`).limit(1)
   const [blocked] = open ? [] : await db.select({ id: aroundBlock.id }).from(aroundBlock).where(and(eq(aroundBlock.byPersonId, me.id), eq(aroundBlock.aboutPersonId, them.id))).limit(1)
   const area = open && theirTrip ? (await regionsOf([theirTrip])).get(theirTrip.id) ?? '' : ''
   return {
@@ -112,6 +116,8 @@ export async function chatView(bookingId: string, askId: string): Promise<ChatVi
     about: open ? pair.line : null,
     open,
     closed: open ? null : reported && !reported.outcome ? 'reported' : blocked ? 'blocked' : state as 'mine' | 'seat' | 'gone',
+    blocked: !!blocked,
+    hidden: !!reported && !reported.outcome && reported.hides,
     messages: newest.reverse().map(m => ({ id: m.id, mine: m.personId === me.id, text: m.body, left: m.leftOut, at: m.createdAt.toISOString() }))
   }
 }
@@ -125,10 +131,16 @@ export type ChatAct =
 /** One thing said or done in a chat, under the ask's lock, so that nothing is said after a block */
 export async function chatAct(bookingId: string, askId: string, a: ChatAct): Promise<void> {
   const db = getAdminDB()
-  const { trip, me, side: { pair, them, state } } = await mine(bookingId, askId)
+  const { trip, me, side: { pair, them, theirTrip, state } } = await mine(bookingId, askId)
   if (a.do === 'read') {
     await db.update(aroundAsk).set(pair.asker.id === me.id ? { askerReadAt: new Date() } : { openerReadAt: new Date() }).where(eq(aroundAsk.id, askId))
     return
+  }
+  /** The two people's rows, then the ask: the order everything here takes them in, so that a report never meets a Turn off the other way round */
+  const lock = async (tx: Tx) => {
+    await tx.select({ id: aroundPerson.id }).from(aroundPerson).where(inArray(aroundPerson.id, [me.id, them.id])).orderBy(asc(aroundPerson.id)).for('key share')
+    const [now] = await tx.select({ answer: aroundAsk.answer, withdrawnAt: aroundAsk.withdrawnAt }).from(aroundAsk).where(eq(aroundAsk.id, askId)).for('update')
+    return now
   }
   if (a.do === 'say') {
     if (state !== 'open') throw refuse(409, 'This chat is closed.')
@@ -136,7 +148,7 @@ export async function chatAct(bookingId: string, askId: string, a: ChatAct): Pro
     const { text, left } = cleanChat(a.text)
     if (!text) throw refuse(422, 'Write something first.')
     await db.transaction(async (tx) => {
-      const [now] = await tx.select({ answer: aroundAsk.answer, withdrawnAt: aroundAsk.withdrawnAt }).from(aroundAsk).where(eq(aroundAsk.id, askId)).for('update')
+      const now = await lock(tx)
       const [kept] = await tx.select({ id: aroundBlock.id }).from(aroundBlock).where(or(and(eq(aroundBlock.byPersonId, me.id), eq(aroundBlock.aboutPersonId, them.id)), and(eq(aroundBlock.byPersonId, them.id), eq(aroundBlock.aboutPersonId, me.id)))).limit(1)
       if (now?.answer !== 'yes' || now.withdrawnAt || kept) throw refuse(409, 'This chat is closed.')
       await tx.insert(aroundMessage).values({ id: a.id, askId, personId: me.id, body: text, leftOut: left }).onConflictDoNothing({ target: aroundMessage.id })
@@ -144,13 +156,16 @@ export async function chatAct(bookingId: string, askId: string, a: ChatAct): Pro
     return
   }
   if (a.do === 'report' && !Object.hasOwn(REPORT_REASONS, a.reason)) throw refuse(422, 'Say what happened.')
+  const [byKeys, aboutKeys] = [keysOf(trip), theirTrip ? keysOf(theirTrip) : []]
   const made = await db.transaction(async (tx) => {
-    await tx.select({ id: aroundAsk.id }).from(aroundAsk).where(eq(aroundAsk.id, askId)).for('update')
-    await tx.insert(aroundBlock).values({ byPersonId: me.id, aboutPersonId: them.id }).onConflictDoNothing()
+    await lock(tx)
+    await tx.insert(aroundBlock).values({ byPersonId: me.id, aboutPersonId: them.id, byKeys, aboutKeys }).onConflictDoNothing()
     if (a.do !== 'report') return null
     // Only a message of theirs, in this chat
     const [m] = a.message ? await tx.select({ id: aroundMessage.id }).from(aroundMessage).where(and(eq(aroundMessage.id, a.message), eq(aroundMessage.askId, askId), eq(aroundMessage.personId, them.id))) : []
-    const [r] = await tx.insert(aroundReport).values({ askId, messageId: m?.id ?? null, byPersonId: me.id, aboutPersonId: them.id, reason: a.reason as ReportReason }).onConflictDoNothing().returning({ id: aroundReport.id })
+    // One more by someone whose last report about them came to nothing is read, and hides nobody
+    const [cleared] = await tx.select({ id: aroundReport.id }).from(aroundReport).where(and(eq(aroundReport.byPersonId, me.id), eq(aroundReport.aboutPersonId, them.id), eq(aroundReport.outcome, 'back'))).limit(1)
+    const [r] = await tx.insert(aroundReport).values({ askId, messageId: m?.id ?? null, byPersonId: me.id, aboutPersonId: them.id, aboutKeys, hides: !cleared, reason: a.reason as ReportReason }).onConflictDoNothing().returning({ id: aroundReport.id })
     return r?.id ?? null
   })
   if (!made) return

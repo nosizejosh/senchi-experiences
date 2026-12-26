@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { aroundPerson, booking, bookingLine, groupPlan, product, theme } from '~~/server/database/schema'
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { aroundBlock, aroundPerson, aroundReport, booking, bookingLine, groupPlan, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { contactHash } from '~~/server/utils/whatsapp'
 import { nearestTown, TOWNS } from '../../../catalogue/app/lib/ghanaTowns'
 import { siteEnv } from '../../../payments/server/utils/liveKeys'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
@@ -27,8 +28,8 @@ export const aroundOpen = (rules: AroundRules, live = isLive()) => rules.open ==
 
 /* ----- Whose trip it is ----- */
 
-export interface Trip { id: string, code: string, status: string, onDate: string, nights: number | null, themeSlug: string, occasion: string, contactName: string, hostId: string, surprise: boolean, forgotten: boolean, /** The number or email it was booked with: one person's trips are one person. Never leaves the server */ contact: string }
-export const TRIP = { id: booking.id, code: booking.code, status: booking.status, onDate: booking.onDate, nights: booking.nights, themeSlug: booking.themeSlug, occasion: sql<string>`coalesce(${theme.name}, '')`, contactName: booking.contactName, hostId: booking.organizationId, surprise: sql<boolean>`${groupPlan.surprise} is not null`, forgotten: sql<boolean>`${booking.forgottenAt} is not null`, contact: sql<string>`coalesce(${booking.contactPhone}, lower(${booking.contactEmail}), ${booking.id}::text)` }
+export interface Trip { id: string, code: string, status: string, onDate: string, nights: number | null, themeSlug: string, occasion: string, contactName: string, hostId: string, surprise: boolean, forgotten: boolean, /** The number or email it was booked with: one person's trips are one person. Never leaves the server */ contact: string, phone: string | null, email: string | null }
+export const TRIP = { id: booking.id, phone: booking.contactPhone, email: booking.contactEmail, code: booking.code, status: booking.status, onDate: booking.onDate, nights: booking.nights, themeSlug: booking.themeSlug, occasion: sql<string>`coalesce(${theme.name}, '')`, contactName: booking.contactName, hostId: booking.organizationId, surprise: sql<boolean>`${groupPlan.surprise} is not null`, forgotten: sql<boolean>`${booking.forgottenAt} is not null`, contact: sql<string>`coalesce(${booking.contactPhone}, lower(${booking.contactEmail}), ${booking.id}::text)` }
 export async function tripOf(bookingId: string): Promise<Trip | null> {
   const [t] = await getAdminDB().select(TRIP).from(booking).leftJoin(theme, eq(theme.id, booking.themeId)).leftJoin(groupPlan, eq(groupPlan.id, booking.groupPlanId)).where(eq(booking.id, bookingId)).limit(1)
   return t ?? null
@@ -42,7 +43,8 @@ export function notOffered(t: Trip, rules: AroundRules, hosts: Hosts, hidden: Hi
   if (t.surprise) return 'surprise'
   if (t.forgotten || !AROUND_STATUSES.has(t.status)) return 'booking'
   if (daysSeen(t, 0).until < today()) return 'over'
-  if (hidden.has(t.contact)) return hidden.get(t.contact)!
+  const away = hidden.of(t)
+  if (away) return away
   return hosts.has(t.hostId) ? null : 'host'
 }
 /** The hosts who offer it. Read before any transaction: a second connection inside one can use up the pool */
@@ -116,27 +118,34 @@ export async function saidNoTo(contact: string, db: Db | Tx = getAdminDB()): Pro
 
 /* ----- Kept apart (#982, D409) ----- */
 
-/** One person, by the number or email a trip was booked with; `b` is the booking's alias. The same as `Trip.contact` */
-const contactOf = (b: string) => sql.raw(`coalesce(${b}.contact_phone, lower(${b}.contact_email), ${b}.id::text)`)
+/**
+ * The number and the email a trip was booked with, as keyed hashes. A block
+ * and "kept off" are held by both, so neither a new trip by one of them alone
+ * nor being forgotten undoes them (D409).
+ */
+export const keysOf = (t: Pick<Trip, 'phone' | 'email'>): string[] => [t.phone, t.email?.toLowerCase()].filter((c): c is string => !!c).map(c => contactHash(c))
 /**
  * Whoever nobody may see: someone reported, until an admin has read the chat,
- * and someone an admin has kept off. By number or email, so another trip of
- * theirs is hidden too.
+ * and someone an admin has kept off, on any trip of theirs.
  */
-export type Hidden = Map<string, 'hidden' | 'kept_off'>
+export interface Hidden { of: (t: Trip) => 'hidden' | 'kept_off' | null }
 export async function hiddenPeople(db: Db | Tx = getAdminDB()): Promise<Hidden> {
-  const rows = (await db.execute(sql`
-    select ${contactOf('b')} as who, bool_or(r.outcome = 'off') as off from around_report r join around_person p on p.id = r.about_person_id join booking b on b.id = p.booking_id
-    where r.outcome is null or r.outcome = 'off' group by 1`)).rows as Array<{ who: string, off: boolean | null }>
-  return new Map(rows.map(r => [r.who, r.off ? 'kept_off' as const : 'hidden' as const]))
+  const rows = await db.select({ keys: aroundReport.aboutKeys, outcome: aroundReport.outcome }).from(aroundReport)
+    .where(or(eq(aroundReport.outcome, 'off'), and(isNull(aroundReport.outcome), eq(aroundReport.hides, true))))
+  const why = new Map<string, 'hidden' | 'kept_off'>()
+  for (const r of rows) for (const k of r.keys) if (r.outcome === 'off' || !why.has(k)) why.set(k, r.outcome === 'off' ? 'kept_off' : 'hidden')
+  return {
+    of(t) {
+      if (!why.size) return null
+      const found = keysOf(t).map(k => why.get(k))
+      return found.includes('kept_off') ? 'kept_off' : found.includes('hidden') ? 'hidden' : null
+    }
+  }
 }
 /** Whether either of two people has blocked the other, on any of their trips */
-export type Apart = (a: string, b: string) => boolean
+export type Apart = (a: Trip, b: Trip) => boolean
 export async function blockedPairs(db: Db | Tx = getAdminDB()): Promise<Apart> {
-  const rows = (await db.execute(sql`
-    select ${contactOf('x')} as a, ${contactOf('y')} as b from around_block k
-      join around_person p on p.id = k.by_person_id join booking x on x.id = p.booking_id
-      join around_person o on o.id = k.about_person_id join booking y on y.id = o.booking_id`)).rows as Array<{ a: string, b: string }>
-  const pairs = new Set(rows.flatMap(r => [JSON.stringify([r.a, r.b]), JSON.stringify([r.b, r.a])]))
-  return (a, b) => pairs.has(JSON.stringify([a, b]))
+  const rows = await db.select({ by: aroundBlock.byKeys, about: aroundBlock.aboutKeys }).from(aroundBlock)
+  const pairs = new Set(rows.flatMap(r => r.by.flatMap(x => r.about.flatMap(y => [`${x} ${y}`, `${y} ${x}`]))))
+  return (a, b) => pairs.size > 0 && keysOf(a).some(x => keysOf(b).some(y => pairs.has(`${x} ${y}`)))
 }

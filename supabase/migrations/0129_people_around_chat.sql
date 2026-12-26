@@ -2,6 +2,8 @@ CREATE TABLE "around_block" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"by_person_id" uuid NOT NULL,
 	"about_person_id" uuid NOT NULL,
+	"by_keys" jsonb NOT NULL,
+	"about_keys" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "around_block_once" UNIQUE("by_person_id","about_person_id")
 );
@@ -22,6 +24,8 @@ CREATE TABLE "around_report" (
 	"message_id" uuid,
 	"by_person_id" uuid NOT NULL,
 	"about_person_id" uuid NOT NULL,
+	"about_keys" jsonb NOT NULL,
+	"hides" boolean DEFAULT true NOT NULL,
 	"reason" text NOT NULL,
 	"opened_at" timestamp with time zone,
 	"outcome" text,
@@ -35,6 +39,7 @@ CREATE TABLE "around_report" (
 	CONSTRAINT "around_report_decided_check" CHECK (("around_report"."outcome" is null) = ("around_report"."decided_at" is null))
 );
 --> statement-breakpoint
+ALTER TABLE "around_ask" ADD COLUMN "first_yes_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "around_ask" ADD COLUMN "asker_read_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "around_ask" ADD COLUMN "opener_read_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "around_block" ADD CONSTRAINT "around_block_by_person_id_around_person_id_fk" FOREIGN KEY ("by_person_id") REFERENCES "public"."around_person"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -54,4 +59,6 @@ CREATE INDEX "around_report_about_idx" ON "around_report" USING btree ("about_pe
 ALTER TABLE "around_message" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "around_block" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "around_report" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-GRANT ALL ON "around_message", "around_block", "around_report" TO postgres;
+GRANT ALL ON "around_message", "around_block", "around_report" TO postgres;--> statement-breakpoint
+-- Every yes given before this one counts as the first
+UPDATE "around_ask" SET "first_yes_at" = "answered_at" WHERE "answer" = 'yes';

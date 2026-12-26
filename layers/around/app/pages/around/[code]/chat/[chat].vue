@@ -21,10 +21,10 @@ if (error.value || !view.value) throw createError({ statusCode: 404, statusMessa
 const v = computed(() => view.value!)
 
 const CLOSED = computed<Record<string, { title: string, words: string }>>(() => ({
-  reported: { title: `${v.value.firstName} can't see you or write to you`, words: `A person here reads this chat next. ${v.value.firstName} is hidden from everyone until they have.` },
+  reported: { title: `${v.value.firstName} can't see you or write to you`, words: `A person here reads this chat next.${v.value.hidden ? ` ${v.value.firstName} is hidden from everyone until they have.` : ''}` },
   blocked: { title: `${v.value.firstName} can't see you or write to you`, words: 'You blocked them, on this trip and any other.' },
   mine: { title: 'This chat is closed', words: 'People around isn\'t on for your trip now, so nobody can write to you here.' },
-  seat: { title: 'This chat is closed', words: 'It lasted while the seat did.' },
+  seat: { title: 'This chat is closed', words: 'It lasted while the table and the seat did.' },
   gone: { title: `${v.value.firstName} isn't around any more`, words: 'So this chat is closed.' }
 }))
 
@@ -76,7 +76,7 @@ const clock = (iso: string) => `${formatDate(new Date(iso), { weekday: 'short', 
         <h1 class="font-heading text-3xl leading-tight">{{ v.firstName }}</h1>
         <p v-if="v.who" class="text-sm">Around {{ aroundDays(v.who.first, v.who.until) }}, here for: {{ v.who.occasion.toLowerCase() }}</p>
       </div>
-      <button v-if="v.closed !== 'reported'" type="button" class="second flex-none" @click="reporting = null">{{ v.open ? 'Block or report' : 'Report' }}</button>
+      <button v-if="v.closed !== 'reported'" type="button" class="second flex-none" @click="reporting = null">{{ v.blocked ? 'Report' : 'Block or report' }}</button>
     </div>
     <p v-if="v.about" class="mt-2 text-sm"><b>{{ v.about.what }}</b>, {{ aroundDay(v.about.date) }}, {{ v.about.time }}</p>
 
@@ -85,7 +85,7 @@ const clock = (iso: string) => `${formatDate(new Date(iso), { weekday: 'short', 
       <p>{{ CLOSED[v.closed]!.words }}</p>
       <p v-if="v.closed === 'reported' || v.closed === 'blocked'" class="mt-2 text-sm">If you'd planned to meet, they may still know when and where. <b>Ask a person</b>, at the top of this page, can help you change it. Call <a href="tel:112" class="font-bold underline">112</a> if you're in danger.</p>
     </div>
-    <p v-else class="mt-3 text-sm">This chat stays here and closes when either of your trips ends. If one of you reports it, a person at {{ appName }} reads it. Never send anyone money.</p>
+    <p v-else class="mt-3 text-sm">This chat stays here and closes when the table does, or either of your trips ends. If one of you reports it, a person at {{ appName }} reads it. Never send anyone money.</p>
 
     <ol v-if="v.messages.length" class="mt-4 grid gap-2" aria-label="Messages" :aria-live="v.open ? 'polite' : undefined">
       <li v-for="m in v.messages" :key="m.id" :class="m.mine ? 'mine' : 'theirs'">
@@ -105,7 +105,7 @@ const clock = (iso: string) => `${formatDate(new Date(iso), { weekday: 'short', 
       </div>
     </form>
 
-    <LazyAroundReport v-if="reporting !== undefined" :name="v.firstName" :message="reporting" :closed="!v.open" :busy="busy" @close="reporting = undefined" @block="finish({ do: 'block' })" @report="reason => finish({ do: 'report', reason, message: reporting ?? null })" />
+    <LazyAroundReport v-if="reporting !== undefined" :name="v.firstName" :message="reporting" :blocked="v.blocked" :busy="busy" @close="reporting = undefined" @block="finish({ do: 'block' })" @report="reason => finish({ do: 'report', reason, message: reporting ?? null })" />
   </article>
 </template>
 

@@ -28,7 +28,7 @@
  * KEEP_AROUND=1 leaves it switched on with five trips for the browser checks
  * (.around-page: one's address, and a chat's; .around-keep: all). Refuses NODE_ENV=production.
  */
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
@@ -86,6 +86,8 @@ async function trip(name, stops = [[WALK, 2, '07:30']], { theme = 'lake-day-out'
   return t
 }
 /** Changes the settings as a sys-admin with two-step sign-in */
+/** What a number or an email is held by, as `contactHash()` makes it */
+const keyOf = contact => createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update(`whatsapp-contact:${contact}`).digest('hex')
 const save = (path, patch) => withTwoStep(db, adminEmail, async () => {
   const now = (await admin('GET', path)).json
   const r = await admin('PUT', path, { settings: { ...now.settings, ...patch }, reason: 'People around check', basedOn: now.updatedAt })
@@ -288,11 +290,12 @@ try {
   const lookOn = await trip('Lookon')
   for (const x of [ama, kojo, lookOn]) await x.on()
   await ama.act({ do: 'open', stop: (await ama.look()).json.stops[0].id, up: 'early-hike', seats: 2 })
-  const joins = async (x, table = null) => {
-    const id = table ?? x.up((await x.look()).json, 'early-hike').tables.find(k => k.startedBy === 'Ama')?.id
+  const joins = async (x) => {
+    const id = x.up((await x.look()).json, 'early-hike').tables.find(k => k.startedBy === 'Ama')?.id
     await x.act({ do: 'ask', table: id })
     return (await x.look()).json.myAsks.at(-1).id
   }
+  const joinsAt = async (x, table) => { await x.act({ do: 'ask', table }); return (await x.look()).json.myAsks.at(-1).id }
   const chat = await joins(kojo)
   check((await kojo.chat(chat)).status === 404 && (await kojo.say(chat, 'hello?')).status === 404 && !(await kojo.look()).json.chats.length, 'asked and not answered: there is no chat')
   await ama.act({ do: 'answer', ask: chat, yes: true })
@@ -349,7 +352,13 @@ try {
   check(both.every(x => x.status === 200 && x.json.closed === 'reported') && reports.length === 1 && reports[0].message_id === said, `reported twice at once: one report, about that message (${reports.length})`)
   check(!JSON.stringify((await third.look()).json.ups).includes('Ama') && (await third.act({ do: 'ask', table: amaTable })).status === 409, 'she is hidden from everyone at once, her table with her')
   r = await ama.look()
-  check(r.json.why === 'hidden' && !/report/i.test(r.text) && (await own(ama)).around === null && (await ama.chat(chat)).json.closed === 'mine' && (await ama.on()).status === 409, 'she reads only that it is paused, and turning it on again doesn\'t bring her back')
+  check(r.json.why === 'hidden' && !/report/i.test(r.text) && (await own(ama)).around?.on === false && (await own(ama)).around.chats === true && (await ama.chat(chat)).json.closed === 'mine' && (await ama.on()).status === 409, 'she reads only that it is paused, and turning it on again doesn\'t bring her back')
+  // Booked with a number and an email, she comes back with the email alone
+  const byEmail = await trip('Ama')
+  await q(`UPDATE booking SET contact_phone = null, contact_email = 'Ama.check@example.com' WHERE id = $1`, [byEmail.id])
+  check((await byEmail.look()).json.why === null, 'another Ama, by email only, is nobody we know')
+  await q(`UPDATE around_report SET about_keys = $2 WHERE id = $1`, [reports[0].id, JSON.stringify([...(await q('SELECT about_keys AS k FROM around_report WHERE id = $1', [reports[0].id]))[0].k, keyOf('ama.check@example.com')])])
+  check((await byEmail.look()).json.why === 'hidden', 'reported on a trip with both, she is hidden on one with either')
   const herOther = await trip('Ama', undefined, { phone: ama.phone })
   check((await herOther.on()).status === 409 && (await herOther.look()).json.why === 'hidden', 'nor does another trip of hers')
   const told2 = await waitFor(async () => (await q('SELECT notified_via AS via FROM around_report WHERE id = $1', [reports[0].id]))[0], x => !!x?.via, { ceilingMs: 45_000 })
@@ -371,9 +380,46 @@ try {
   check((await settle({ outcome: 'back', note: 'It was about the walk' })).status === 200 && (await ama.look()).json.why === null && third.up((await third.look()).json, 'early-hike').tables.some(k => k.startedBy === 'Ama'), 'put right: others see her again')
   check((await settle({ outcome: 'off', note: 'Changed my mind' })).status === 409, 'and that can\'t be turned round without a new report')
   check((await kojo.look()).json.myAsks.every(a => a.table === null) && (await kojo.chat(chat)).json.closed === 'blocked', 'never by whoever reported her')
+  r = await kojo.inChat(chat, { do: 'report', reason: 'other', message: null })
+  check(r.json.closed === 'reported' && r.json.hidden === false && (await ama.look()).json.why === null, 'reported again by the same guest after it came to nothing: it waits to be read, and hides nobody')
+  const [more] = await q('SELECT id FROM around_report WHERE ask_id = $1 AND outcome IS NULL', [chat])
+  r = await admin('GET', `${REPORTS}/${more.id}`)
+  check(r.json.others === 1 && r.json.hides === false && r.json.hidden === false, 'and whoever reads it sees that, and how many others there are')
+  await withTwoStep(db, adminEmail, () => admin('POST', `${REPORTS}/${more.id}`, { outcome: 'back', note: 'The same again' }))
+
+  console.log('== who sits beside whom')
+  // Kojo has blocked Ama: neither can take a seat at a table where the other sits
+  const host3 = await trip('Hostess')
+  await host3.on()
+  await host3.act({ do: 'open', stop: (await host3.look()).json.stops[0].id, up: 'early-hike', seats: 3 })
+  const hers = (await host3.look()).json.myTables[0].id
+  await kojo.act({ do: 'ask', table: hers })
+  await host3.act({ do: 'answer', ask: (await host3.look()).json.myTables[0].asks[0].id, yes: true })
+  check(!ama.up((await ama.look()).json, 'early-hike').tables.some(k => k.id === hers) && (await ama.act({ do: 'ask', table: hers })).status === 409 && third.up((await third.look()).json, 'early-hike').tables.some(k => k.id === hers), 'a table where someone I am kept apart from sits is not offered to me, and is to others')
+  // Said yes, then the seat given back and asked for again: the chat, and the way to report it, stay
+  const kj = (await host3.look()).json.chats[0].id
+  await kojo.act({ do: 'withdraw', ask: kj })
+  await kojo.act({ do: 'ask', table: hers })
+  r = await host3.chat(kj)
+  check(r.status === 200 && r.json.closed === 'seat' && (await host3.look()).json.chats.length === 1, 'giving the seat back and asking again takes no chat away')
+  await host3.act({ do: 'answer', ask: kj, yes: true })
+  check((await host3.chat(kj)).json.open === true, 'a new yes opens it again')
+  // Someone whose ask waits, and whose trip is then cancelled, no longer keeps the next ask quiet
+  const gone1 = await trip('Gone')
+  await gone1.on()
+  await joinsAt(gone1, hers)
+  await q(`UPDATE booking SET status = 'cancelled', cancelled_at = now() WHERE id = $1`, [gone1.id])
+  const next = await joinsAt(third, hers)
+  check((await waitFor(() => newsOf(next), x => x.length > 0, { ceilingMs: 30_000 })).some(m => m.booking_id === host3.id), 'an ask from somebody who has gone doesn\'t keep the next one quiet')
+  await third.act({ do: 'withdraw', ask: next })
+  await host3.act({ do: 'close', table: hers })
+  r = await kojo.chat(kj)
+  check(r.json.closed === 'seat' && r.json.about === null && (await kojo.say(kj, 'still on?')).status === 409, 'the table closed: so is its chat, with nothing more of what or when')
 
   console.log('== a chat ends')
-  const late = await joins(third)
+  await joins(third)
+  // Ama's own table, newest of what Third asked for
+  const late = (await ama.look()).json.myTables[0].asks.find(a => a.who.firstName === 'Third').id
   await ama.act({ do: 'answer', ask: late, yes: true })
   await third.say(late, 'See you there')
   await third.act({ do: 'off' })
@@ -393,10 +439,15 @@ try {
   const [waiting] = await q('SELECT id FROM around_report WHERE ask_id = $1 AND outcome IS NULL', [late])
   await admin('GET', `${REPORTS}/${waiting.id}`)
   await withTwoStep(db, adminEmail, () => admin('POST', `${REPORTS}/${waiting.id}`, { outcome: 'back', note: 'Nothing in it' }))
+  const kojoCopy = await withTwoStep(db, adminEmail, () => admin('POST', '/api/admin/guests/export', { q: kojo.phone }))
+  check(kojoCopy.json?.bookings?.[0]?.peopleAround?.[0]?.blockedSomeoneAt?.length === 1 && !JSON.stringify(kojoCopy.json).includes('Ama'), 'and that they blocked someone, without who')
   const mineToo = await withTwoStep(db, adminEmail, () => admin('POST', '/api/admin/guests/export', { q: third.phone }))
   check(JSON.stringify(mineToo.json).includes('See you there') && !/uncomfortable|Ama/.test(JSON.stringify(mineToo.json)), 'a guest\'s own copy has what they wrote, and not that somebody reported them')
   await runJob(db, boss2, 'around.forget')
   await boss2.stop({ graceful: false })
+  // Forgotten since: the bookings no longer say who they were, and the block still does
+  const [b1] = await q('SELECT by_keys AS a, about_keys AS b FROM around_block WHERE by_person_id = (SELECT id FROM around_person WHERE booking_id = $1)', [kojo.id])
+  check(b1.a.includes(keyOf(kojo.phone)) && b1.b.includes(keyOf(ama.phone)) && !JSON.stringify(b1).includes(ama.phone.slice(-7)), 'a block is held by keyed hashes, so it outlasts the bookings it came from')
   check(await messages(late) === 0 && await messages(chat) === 0 && (await q('SELECT outcome FROM around_report WHERE id = $1', [reports[0].id]))[0]?.outcome === 'back', 'once it is read they go, both sides\' words, and what became of the report stays')
 
   console.log('== what goes, and what never went out')
@@ -425,7 +476,7 @@ try {
   const [asked] = await q(`SELECT first_name AS n, (SELECT count(*)::int FROM around_ask a WHERE a.person_id = p.id) AS asks FROM around_person p WHERE booking_id = $1`, [yaa.id])
   check(asked.n === '' && asked.asks === 0, `forgotten on request: the same (${r.status} ${r.status === 200 ? '' : r.text.slice(0, 160)}${JSON.stringify(asked)})`)
 
-  const everybody = [esi, dela, kofi, yaa, far, later, ama, kojo, lookOn, third]
+  const everybody = [esi, dela, kofi, yaa, far, later, ama, kojo, lookOn, third, host3]
   for (const me of everybody) {
     const all = me.got.join('\n')
     const theirs = everybody.filter(x => x !== me).flatMap(x => [x.code, x.phone, x.id])

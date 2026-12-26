@@ -42,7 +42,7 @@ async function settle() {
   problem.value = ''
   try {
     chat.value = await $fetch<ReportChat>(`/api/admin/around/reports/${chat.value.id}`, { method: 'POST', body: { outcome: outcome.value, note: note.value } })
-    toast.add({ title: outcome.value === 'back' ? `${chat.value.about.firstName || 'They'} can be seen again` : `${chat.value.about.firstName || 'They'} stay out of People around`, color: 'success' })
+    toast.add({ title: outcome.value === 'off' ? `Kept off: ${chat.value.about.firstName || 'they'} won't be seen in People around` : chat.value.hidden ? `Saved. ${chat.value.about.firstName || 'They'} stay hidden: another report about them waits, or kept them off` : `${chat.value.about.firstName || 'They'} can be seen again`, color: 'success' })
     outcome.value = ''
     await refresh()
   }
@@ -99,7 +99,8 @@ const lists = computed(() => [
     <USlideover :open="!!chat" :title="chat ? chat.reason : ''" :description="chat ? `${chat.by.firstName || 'Someone'} reported ${chat.about.firstName || 'someone'}, ${when(chat.at)}` : ''" @update:open="(o: boolean) => { if (!o) chat = null }">
       <template #body>
         <div v-if="chat" class="space-y-4 text-sm">
-          <p v-if="chat.others" class="font-semibold text-highlighted">{{ chat.others }} other {{ chat.others === 1 ? 'report' : 'reports' }} about the same person on this trip.</p>
+          <p v-if="chat.others" class="font-semibold text-highlighted">{{ chat.others }} other {{ chat.others === 1 ? 'report' : 'reports' }} about the same person.</p>
+          <p v-if="!chat.hides && !chat.outcome" class="text-muted">This one doesn't hide them: the last report by the same guest about them came to nothing.</p>
           <ol v-if="chat.messages.length" class="space-y-2" aria-label="The chat">
             <li v-for="m in chat.messages" :key="m.id" class="rounded-md border p-3" :class="m.reported ? 'border-error' : 'border-default'">
               <p class="text-xs text-muted"><b class="text-highlighted">{{ (m.from === 'about' ? chat.about.firstName : chat.by.firstName) || 'Someone' }}</b>, {{ when(m.at) }}<template v-if="m.reported"> · <b class="text-highlighted">the message reported</b></template></p>

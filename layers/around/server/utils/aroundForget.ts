@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { aroundAsk, aroundMessage, aroundPerson, aroundReport, aroundTable, booking, bookingLine } from '~~/server/database/schema'
+import { aroundAsk, aroundBlock, aroundMessage, aroundPerson, aroundReport, aroundTable, booking, bookingLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { UPS } from '../../shared/utils/around'
@@ -49,6 +49,7 @@ export async function aroundOfBookings(bookingIds: string[]) {
   const said = await db.select({ personId: aroundMessage.personId, text: aroundMessage.body, at: aroundMessage.createdAt }).from(aroundMessage).where(inArray(aroundMessage.personId, ids)).orderBy(aroundMessage.createdAt)
   // What they reported, never that somebody reported them: that would say who
   const reports = await db.select({ personId: aroundReport.byPersonId, reason: aroundReport.reason, at: aroundReport.createdAt }).from(aroundReport).where(inArray(aroundReport.byPersonId, ids))
+  const blocks = await db.select({ personId: aroundBlock.byPersonId, at: aroundBlock.createdAt }).from(aroundBlock).where(inArray(aroundBlock.byPersonId, ids))
   const own = <T extends { personId: string }>(list: T[], id: string) => list.filter(x => x.personId === id).map(({ personId: _p, ...x }) => x)
-  return people.map(p => ({ bookingId: p.bookingId, firstName: p.firstName, upFor: p.ups, turnedOnAt: p.createdAt, turnedOffAt: p.offAt, saidOver18At: p.adultAt, toWording: p.adultVersion, tables: own(tables, p.id), wroteInChats: own(said, p.id), reported: own(reports, p.id), asked: own(asks, p.id).map(({ label, up, ...a }) => ({ what: a.answer === 'yes' ? label : UPS.find(u => u.key === up)?.label ?? 'A table', ...a })) }))
+  return people.map(p => ({ bookingId: p.bookingId, firstName: p.firstName, upFor: p.ups, turnedOnAt: p.createdAt, turnedOffAt: p.offAt, saidOver18At: p.adultAt, toWording: p.adultVersion, tables: own(tables, p.id), wroteInChats: own(said, p.id), reported: own(reports, p.id), blockedSomeoneAt: blocks.filter(b => b.personId === p.id).map(b => b.at), asked: own(asks, p.id).map(({ label, up, ...a }) => ({ what: a.answer === 'yes' ? label : UPS.find(u => u.key === up)?.label ?? 'A table', ...a })) }))
 }

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { aroundMessage, aroundPerson, aroundReport, booking, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -60,7 +60,7 @@ const aboutTrip = alias(booking, 'about_trip')
 const byTrip = alias(booking, 'by_trip')
 const ROW = {
   id: aroundReport.id, reason: aroundReport.reason, at: aroundReport.createdAt, openedAt: aroundReport.openedAt, outcome: aroundReport.outcome, note: aroundReport.note, decidedAt: aroundReport.decidedAt, decidedBy: user.name,
-  askId: aroundReport.askId, messageId: aroundReport.messageId, aboutId: about.id, aboutName: about.firstName, aboutCode: aboutTrip.code, byName: by.firstName, byCode: byTrip.code
+  askId: aroundReport.askId, messageId: aroundReport.messageId, aboutKeys: aroundReport.aboutKeys, hides: aroundReport.hides, aboutId: about.id, aboutName: about.firstName, aboutCode: aboutTrip.code, byName: by.firstName, byCode: byTrip.code
 }
 const rows = () => getAdminDB().select(ROW).from(aroundReport)
   .innerJoin(about, eq(about.id, aroundReport.aboutPersonId)).innerJoin(aboutTrip, eq(aboutTrip.id, about.bookingId))
@@ -78,17 +78,17 @@ export async function reportList(): Promise<{ waiting: ReportCard[], read: Repor
   return { waiting: waiting.map(cardOf), read: read.map(cardOf) }
 }
 
-export interface ReportChat extends ReportCard { /** How many others have reported the same person */ others: number, messages: Array<{ id: string, from: 'about' | 'by', text: string, left: LeftOut[], at: string, reported: boolean }> }
+export interface ReportChat extends ReportCard { /** Other reports about the same person, on any trip of theirs */ others: number, /** Out of sight now, by this report or another */ hidden: boolean, /** False: this one hides nobody, as the last by the same guest came to nothing */ hides: boolean, messages: Array<{ id: string, from: 'about' | 'by', text: string, left: LeftOut[], at: string, reported: boolean }> }
 /** One report with its chat. Every opening is in the audit log, by id */
-export async function openReport(id: string, adminId: string): Promise<ReportChat> {
+export async function openReport(id: string, adminId: string, o: { /** Just settled by the one reading it: not another reading */ quiet?: boolean } = {}): Promise<ReportChat> {
   const db = getAdminDB()
   const [r] = await rows().where(eq(aroundReport.id, id)).limit(1)
   if (!r) throw refuse(404, 'Not found')
-  await logAuditEvent({ userId: adminId, category: 'platform', action: 'around.report_read', targetType: 'around_report', targetId: id, status: 'success' })
+  if (!o.quiet) await logAuditEvent({ userId: adminId, category: 'platform', action: 'around.report_read', targetType: 'around_report', targetId: id, status: 'success' })
   const messages = r.askId ? await db.select().from(aroundMessage).where(eq(aroundMessage.askId, r.askId)).orderBy(asc(aroundMessage.createdAt), asc(aroundMessage.id)).limit(2000) : []
-  const [n] = await db.select({ n: count() }).from(aroundReport).where(and(eq(aroundReport.aboutPersonId, r.aboutId), ne(aroundReport.id, id)))
+  const same = (await db.select({ keys: aroundReport.aboutKeys, outcome: aroundReport.outcome, hides: aroundReport.hides, id: aroundReport.id }).from(aroundReport)).filter(x => x.id === id || x.keys.some(k => r.aboutKeys.includes(k)))
   if (!r.openedAt) await db.update(aroundReport).set({ openedAt: new Date() }).where(and(eq(aroundReport.id, id), isNull(aroundReport.openedAt)))
-  return { ...cardOf(r), opened: true, others: n?.n ?? 0, messages: messages.map(m => ({ id: m.id, from: m.personId === r.aboutId ? 'about' as const : 'by' as const, text: m.body, left: m.leftOut, at: m.createdAt.toISOString(), reported: m.id === r.messageId })) }
+  return { ...cardOf(r), opened: true, others: same.length - 1, hidden: same.some(x => x.outcome === 'off' || (!x.outcome && x.hides)), hides: r.hides, messages: messages.map(m => ({ id: m.id, from: m.personId === r.aboutId ? 'about' as const : 'by' as const, text: m.body, left: m.leftOut, at: m.createdAt.toISOString(), reported: m.id === r.messageId })) }
 }
 
 /**

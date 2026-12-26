@@ -193,6 +193,7 @@ try {
   await k.getByRole('button', { name: 'Close this table: Zz check walk' }).click()
   await h(k, 'Your table').waitFor({ state: 'detached' })
   await p.goto(at(adwoa), { waitUntil: 'networkidle' })
+  expect(await p.getByRole('link', { name: /Kwesi.*Closed. You can still read it, or report it/s }).isVisible(), 'the closed chat is still on the page')
   expect(await p.getByText('Zz check walk: the table you were joining has closed. If you booked your own place, it still stands.').isVisible(), 'closed: whoever asked reads so')
   await p.getByRole('button', { name: 'Turn off' }).click()
   await h(p, 'Meet people on your trip').waitFor()

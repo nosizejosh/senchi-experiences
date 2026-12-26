@@ -15,7 +15,7 @@
  * booking, and so do who they blocked and what became of a report.
  * See docs/code/68-people-around.md.
  */
-import { check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { booking, bookingLine } from './booking'
@@ -73,6 +73,8 @@ export const aroundAsk = pgTable('around_ask', {
   answeredAt: timestamp('answered_at', { withTimezone: true }),
   /** They changed their mind, or turned it off */
   withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+  /** The first yes, kept whatever comes after: from then on the two have a chat, open or not (#982) */
+  firstYesAt: timestamp('first_yes_at', { withTimezone: true }),
   /** When each last had the chat open (#982): what came since is new to them */
   askerReadAt: timestamp('asker_read_at', { withTimezone: true }),
   openerReadAt: timestamp('opener_read_at', { withTimezone: true }),
@@ -101,11 +103,18 @@ export const aroundMessage = pgTable('around_message', {
   check('around_message_body_check', sql`char_length(${t.body}) between 1 and 1000`)
 ])
 
-/** One person keeping another away: neither sees the other, on this trip or another. Never undone by a guest */
+/**
+ * One person keeping another away: neither sees the other, on this trip or
+ * another. Never undone by a guest. Held by keyed hashes of the numbers and
+ * emails both booked with, which outlast the rows they came from: a new trip
+ * by email alone, or a guest forgotten since, changes nothing.
+ */
 export const aroundBlock = pgTable('around_block', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   byPersonId: uuid('by_person_id').notNull().references(() => aroundPerson.id, { onDelete: 'cascade' }),
   aboutPersonId: uuid('about_person_id').notNull().references(() => aroundPerson.id, { onDelete: 'cascade' }),
+  byKeys: jsonb('by_keys').$type<string[]>().notNull(),
+  aboutKeys: jsonb('about_keys').$type<string[]>().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('around_block_once').on(t.byPersonId, t.aboutPersonId),
@@ -125,6 +134,10 @@ export const aroundReport = pgTable('around_report', {
   messageId: uuid('message_id').references(() => aroundMessage.id, { onDelete: 'set null' }),
   byPersonId: uuid('by_person_id').notNull().references(() => aroundPerson.id, { onDelete: 'cascade' }),
   aboutPersonId: uuid('about_person_id').notNull().references(() => aroundPerson.id, { onDelete: 'cascade' }),
+  /** Whoever it is about, by keyed hashes, as a block is */
+  aboutKeys: jsonb('about_keys').$type<string[]>().notNull(),
+  /** They are out of sight while it waits. Not for one more report by someone whose last about them came to nothing: it is read, and hides nobody */
+  hides: boolean('hides').notNull().default(true),
   /** A key of REPORT_REASONS */
   reason: text('reason').notNull(),
   /** The first admin to open the chat: no outcome before it */

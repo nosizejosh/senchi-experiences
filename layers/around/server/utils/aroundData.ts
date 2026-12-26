@@ -110,7 +110,7 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
   const apart = await blockedPairs()
   // Everyone here, for counting seats; and those I may see: not someone I blocked, or who blocked me
   const all = new Map(everyone.map(e => [e.person.id, e]))
-  const byId = new Map(everyone.filter(e => !apart(trip.contact, e.trip.contact)).map(e => [e.person.id, e]))
+  const byId = new Map(everyone.filter(e => !apart(trip, e.trip)).map(e => [e.person.id, e]))
   // My own tables and asks stay on my page before my days open; other people don't
   for (const m of [all, byId]) m.set(person.id, { person, trip })
   const mine = daysSeen(trip, 0)
@@ -126,7 +126,8 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
   const asks = standing.length ? await db.select().from(aroundAsk).where(and(inArray(aroundAsk.tableId, standing.map(t => t.id)), isNull(aroundAsk.withdrawnAt))).orderBy(asc(aroundAsk.createdAt)) : []
   const free = await placesLeft([...theirLines.values()])
   // A seat is taken by someone who still has it on: a cancelled trip gives it back, and so does a block between the two
-  const yesOf = (t: { id: string, personId: string }) => asks.filter(a => a.tableId === t.id && a.answer === 'yes' && all.has(a.personId) && !apart(all.get(a.personId)!.trip.contact, all.get(t.personId)!.trip.contact)).length
+  const seated = (t: { id: string, personId: string }) => asks.filter(a => a.tableId === t.id && a.answer === 'yes' && all.has(a.personId) && !apart(all.get(a.personId)!.trip, all.get(t.personId)!.trip)).map(a => all.get(a.personId)!)
+  const yesOf = (t: { id: string, personId: string }) => seated(t).length
   const toldTo = new Set(myAsks.filter(a => a.answer === 'yes').map(a => a.tableId))
   const cards = new Map(standing.flatMap((t) => {
     const l = theirLines.get(t.lineId)
@@ -137,7 +138,7 @@ export async function aroundView(bookingId: string): Promise<AroundView> {
   const no = await saidNoTo(trip.contact)
   for (const { t, l, card: c } of cards.values()) {
     if (t.personId === person.id) view.myTables.push({ ...c, asks: asks.filter(a => a.tableId === t.id && a.answer !== 'no' && byId.has(a.personId)).map((a) => { const w = byId.get(a.personId)!; return { id: a.id, who: seenAs(w.person, w.trip, area), answer: a.answer as 'yes' | null } }) })
-    else if (!asked.has(t.id) && c.left > 0 && free(l) > 0 && others.some(o => o.person.id === t.personId && !no.has(o.trip.contact)) && l.onDate >= mine.first && l.onDate <= mine.until && stillTime(l, now)) view.ups.find(u => u.key === t.up)?.tables.push(c)
+    else if (!asked.has(t.id) && c.left > 0 && free(l) > 0 && others.some(o => o.person.id === t.personId && !no.has(o.trip.contact)) && !seated(t).some(e => apart(trip, e.trip)) && l.onDate >= mine.first && l.onDate <= mine.until && stillTime(l, now)) view.ups.find(u => u.key === t.up)?.tables.push(c)
   }
   for (const u of view.ups) u.tables.sort((a, b) => a.date.localeCompare(b.date) || PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.id.localeCompare(b.id))
   view.myAsks = myAsks.map((a) => {
@@ -261,10 +262,12 @@ export async function aroundAct(bookingId: string, a: AroundAct): Promise<void> 
         const by = everyone.find(e => e.person.id === t.personId)
         const [l] = await lines(tx).where(eq(bookingLine.id, t.lineId))
         const mine = daysSeen(trip, 0)
-        if (!by || by.trip.contact === trip.contact || apart(trip.contact, by.trip.contact) || !l || !holds(l) || !stillTime(l, now.getTime()) || l.onDate < mine.first || l.onDate > mine.until) throw gone
+        if (!by || by.trip.contact === trip.contact || apart(trip, by.trip) || !l || !holds(l) || !stillTime(l, now.getTime()) || l.onDate < mine.first || l.onDate > mine.until) throw gone
         // A no holds for whoever said it: not at their next table, nor from another of my trips
         if ((await saidNoTo(trip.contact, tx)).has(by.trip.contact)) throw refuse(409, 'You\'ve asked there already.')
-        if (await taken(tx, t, everyone, apart) >= t.seats || (await placesLeft([l], tx))(l) < 1) throw refuse(409, 'That table is full now.')
+        // Nor beside someone I blocked, or who blocked me: it reads as a full table does
+        const beside = await seatedAt(tx, t, everyone, apart)
+        if (beside.length >= t.seats || beside.some(e => apart(trip, e.trip)) || (await placesLeft([l], tx))(l) < 1) throw refuse(409, 'That table is full now.')
         const waiting = await tx.select({ id: aroundAsk.id, tableId: aroundAsk.tableId, answer: aroundAsk.answer, withdrawnAt: aroundAsk.withdrawnAt }).from(aroundAsk).where(eq(aroundAsk.personId, me.id))
         const had = waiting.find(x => x.tableId === t.id)
         if (had && !had.withdrawnAt) throw refuse(409, 'You\'ve asked there already.')
@@ -284,23 +287,25 @@ export async function aroundAct(bookingId: string, a: AroundAct): Promise<void> 
         const [ask] = await tx.select().from(aroundAsk).where(and(eq(aroundAsk.id, a.ask), isNull(aroundAsk.withdrawnAt)))
         const everyone = await everyoneIn(area, rules, hosts, hidden, tx)
         const who = everyone.find(e => e.person.id === ask?.personId)
-        if (!ask || !who || apart(trip.contact, who.trip.contact)) throw gone
+        if (!ask || !who || apart(trip, who.trip)) throw gone
+        const beside = await seatedAt(tx, t, everyone, apart)
+        // One of those with a seat already and whoever asks have blocked each other since
+        if (a.yes && beside.some(e => e.person.id !== who.person.id && apart(e.trip, who.trip))) throw gone
         // A yes stands: they may have booked on it. Closing the table is the way out
         if (ask.answer === 'yes' && !a.yes) throw refuse(409, 'You said yes already. Close the table if it\'s off.')
-        if (a.yes && ask.answer !== 'yes' && await taken(tx, t, everyone, apart) >= t.seats) throw refuse(409, 'Your table is full. Close it, or say not this time.')
-        await tx.update(aroundAsk).set({ answer: a.yes ? 'yes' : 'no', answeredAt: now }).where(eq(aroundAsk.id, ask.id))
+        if (a.yes && ask.answer !== 'yes' && beside.length >= t.seats) throw refuse(409, 'Your table is full. Close it, or say not this time.')
+        await tx.update(aroundAsk).set({ answer: a.yes ? 'yes' : 'no', answeredAt: now, ...(a.yes && !ask.firstYesAt ? { firstYesAt: now } : {}) }).where(eq(aroundAsk.id, ask.id))
         if (a.yes && ask.answer !== 'yes') tell = { kind: 'around_yes', ask: ask.id }
       }
     }
   })
   if (tell) await tellAround(tell)
 }
-/** Seats said yes to, by people who still have it on and whom whoever opened it hasn't blocked, or been blocked by */
-async function taken(tx: Tx, t: { id: string, personId: string }, everyone: Around[], apart: Apart) {
-  const contact = (id: string) => everyone.find(e => e.person.id === id)?.trip.contact
+/** Those with a seat: said yes to, who still have it on, and whom whoever opened it hasn't blocked, or been blocked by */
+async function seatedAt(tx: Tx, t: { id: string, personId: string }, everyone: Around[], apart: Apart): Promise<Around[]> {
   const yes = await tx.select({ personId: aroundAsk.personId }).from(aroundAsk).where(and(eq(aroundAsk.tableId, t.id), eq(aroundAsk.answer, 'yes'), isNull(aroundAsk.withdrawnAt)))
-  const opener = contact(t.personId)
-  return yes.map(y => contact(y.personId)).filter(c => c && !(opener && apart(c, opener))).length
+  const opener = everyone.find(e => e.person.id === t.personId)
+  return yes.map(y => everyone.find(e => e.person.id === y.personId)).filter((e): e is Around => !!e && !(opener && apart(e.trip, opener.trip)))
 }
 
 /* ----- The way in, and what is kept ----- */
@@ -313,15 +318,16 @@ async function taken(tx: Tx, t: { id: string, personId: string }, everyone: Arou
 export async function aroundOnBooking(bookingId: string): Promise<{ on: boolean, waiting: number, /** Messages not read yet (#982) */ unread: number, /** A chat, open or not: once the trip is over it is still the way to report one */ chats: boolean } | null> {
   try {
     const rules = await rulesNow(AROUND_RULES)
-    if (!aroundOpen(rules)) return null
+    const [person] = await getAdminDB().select().from(aroundPerson).where(eq(aroundPerson.bookingId, bookingId)).limit(1)
+    if (!person && !aroundOpen(rules)) return null
     const trip = await tripOf(bookingId)
     if (!trip) return null
     const hidden = await hiddenPeople()
     const why = notOffered(trip, rules, await hostsOffering([trip.hostId]), hidden)
-    const [person] = await getAdminDB().select().from(aroundPerson).where(eq(aroundPerson.bookingId, bookingId)).limit(1)
     const off = !person || !!person.offAt || !!person.forgottenAt
     if (why || off || !(await regionsOf([trip])).has(trip.id)) {
-      const chats = !!person && !person.forgottenAt && !hidden.has(trip.contact) && (await chatsOf(person, trip, rules, hidden)).length > 0
+      // Whatever took it away, a chat can still be read and reported: switched off, paused, over or cancelled
+      const chats = !!person && !person.forgottenAt && (await chatsOf(person, trip, rules, hidden)).length > 0
       return !chats && (why || !(await regionsOf([trip])).has(trip.id)) ? null : { on: false, waiting: 0, unread: 0, chats }
     }
     const v = await aroundView(bookingId)

@@ -1,6 +1,6 @@
-import { and, eq, isNull, lt, ne } from 'drizzle-orm'
+import { and, eq, gte, isNull, lt, ne } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { aroundAsk, aroundPerson, aroundTable, booking } from '~~/server/database/schema'
+import { aroundAsk, aroundPerson, aroundTable, booking, bookingLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import type { LogTarget } from '~~/server/utils/messageLog'
 import { notifyGuest } from '~~/server/utils/notify'
@@ -13,7 +13,7 @@ import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
 import { aroundNews, type AroundNews } from '../../shared/utils/aroundNews'
 import { AROUND_RULES } from '../../shared/utils/aroundRules'
-import { blockedPairs, hiddenPeople, hostsOffering, notOffered, tripOf } from './aroundPeople'
+import { blockedPairs, hiddenPeople, hostsOffering, notOffered, today, tripOf } from './aroundPeople'
 
 /**
  * Tells whoever opened a table that someone asked, and whoever asked that
@@ -45,15 +45,19 @@ export async function sendAroundNews(t: Tell): Promise<string> {
     .from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId)).innerJoin(opener, eq(opener.id, aroundTable.personId)).innerJoin(aroundPerson, eq(aroundPerson.id, aroundAsk.personId)).where(eq(aroundAsk.id, t.ask)).limit(1)
   const asked = t.kind === 'around_ask'
   if (!a || a.withdrawnAt || a.closedAt || a.openerOff || a.askerOff || (asked ? a.answer !== null : a.answer !== 'yes')) return `${t.kind}: nothing to say any more`
-  if (asked) {
-    const [before] = await db.select({ id: aroundAsk.id }).from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId))
-      .where(and(eq(aroundTable.personId, a.openerId), isNull(aroundTable.closedAt), isNull(aroundAsk.answer), isNull(aroundAsk.withdrawnAt), ne(aroundAsk.id, t.ask), lt(aroundAsk.createdAt, a.createdAt))).limit(1)
-    if (before) return `${t.kind}: they've an ask waiting already`
-  }
   const [mine, theirs] = await Promise.all([tripOf(asked ? a.openerTrip : a.askerTrip), tripOf(asked ? a.askerTrip : a.openerTrip)])
   if (!mine || !theirs) return `${t.kind}: no trip`
   const [hidden, hosts, apart] = [await hiddenPeople(), await hostsOffering([mine.hostId, theirs.hostId]), await blockedPairs()]
-  if (notOffered(mine, rules, hosts, hidden) || notOffered(theirs, rules, hosts, hidden) || apart(mine.contact, theirs.contact)) return `${t.kind}: they aren't around any more`
+  if (notOffered(mine, rules, hosts, hidden) || notOffered(theirs, rules, hosts, hidden) || apart(mine, theirs)) return `${t.kind}: they aren't around any more`
+  if (asked) {
+    // Only an ask they can see and answer counts: not one from somebody gone since, nor at a table whose day is over
+    const before = await db.select({ bookingId: aroundPerson.bookingId }).from(aroundAsk).innerJoin(aroundTable, eq(aroundTable.id, aroundAsk.tableId)).innerJoin(aroundPerson, eq(aroundPerson.id, aroundAsk.personId)).innerJoin(bookingLine, eq(bookingLine.id, aroundTable.lineId))
+      .where(and(eq(aroundTable.personId, a.openerId), isNull(aroundTable.closedAt), isNull(aroundAsk.answer), isNull(aroundAsk.withdrawnAt), isNull(aroundPerson.offAt), gte(bookingLine.onDate, today()), ne(aroundAsk.id, t.ask), lt(aroundAsk.createdAt, a.createdAt))).limit(50)
+    for (const x of before) {
+      const trip = await tripOf(x.bookingId)
+      if (trip && !notOffered(trip, rules, await hostsOffering([trip.hostId]), hidden) && !apart(mine, trip)) return `${t.kind}: they've an ask waiting already`
+    }
+  }
   const [b] = await db.select({ email: booking.contactEmail, phone: booking.contactPhone }).from(booking).where(eq(booking.id, mine.id)).limit(1)
   const s = receiptSettings()
   const m = aroundNews(t.kind, { brand: s.brand, base: s.base, path: `${mine.code}?token=${encodeURIComponent(bookingToken(mine.id, mine.onDate, await linkKeep()))}` })
