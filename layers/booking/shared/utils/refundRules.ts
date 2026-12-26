@@ -38,5 +38,8 @@ export function roundedUp(owedPesewas: number, leftPesewas: number, small: Refun
 /** What went, or goes, to the payer: what was owed and what was added so Paystack would take it */
 export const sentPesewas = (r: { amountPesewas: number, roundedUpPesewas?: number | null }) => r.amountPesewas + (r.roundedUpPesewas ?? 0)
 
+/** A refund Paystack was never asked for, as it is too small: a person's to pay, so nothing starts another */
+export const neverGoes = (r: { amountPesewas: number, roundedUpPesewas?: number | null }) => sentPesewas(r) < MIN_REFUND_PESEWAS
+
 /** Said to staff when a refund is under Paystack's least and can't be rounded up. Short: card 8 cuts what Paystack said at 150 letters */
 export const TOO_SMALL = 'Paystack sends nothing under GH₵1, so trying again won\'t work. Pay the guest by mobile money, then mark this resolved.'

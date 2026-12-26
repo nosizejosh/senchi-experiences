@@ -63,7 +63,7 @@ export function paymentNet(p: PaymentRow, refunds: RefundRow[]) {
   const pending = mine.filter(r => r.status === 'pending').reduce((n, r) => n + r.amountPesewas, 0)
   const paid = p.status === 'success' && !p.refundHeldAt ? p.amountPesewas : 0
   const gone = mine.filter(r => r.status === 'processed' || r.status === 'pending').reduce((n, r) => n + sentPesewas(r), 0)
-  return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - gone), /** What the payer got back, with what was added to a small refund (#981) */ sentBack: mine.filter(r => r.status === 'processed').reduce((n, r) => n + sentPesewas(r), 0) }
+  return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - gone), /** On its way to the payer, and what they got back, each with what was added to a small refund (#981) */ onItsWay: mine.filter(r => r.status === 'pending').reduce((n, r) => n + sentPesewas(r), 0), sentBack: mine.filter(r => r.status === 'processed').reduce((n, r) => n + sentPesewas(r), 0) }
 }
 
 /** The booking's money: what came in, what went back, what's kept */

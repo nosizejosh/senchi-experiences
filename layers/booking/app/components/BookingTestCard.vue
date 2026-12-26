@@ -295,7 +295,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
         </div>
         <div class="flex flex-wrap gap-2">
           <UButton label="Preview the refund" variant="soft" icon="i-lucide-calculator" :loading="cancelling && !cancelPreview" @click="previewCancel" />
-          <UButton v-if="cancelPreview" :label="cancelPreview.refundPesewas ? `Cancel and refund ${cedis(cancelPreview.sendsPesewas || cancelPreview.refundPesewas)}` : 'Cancel, nothing to refund'" color="error" icon="i-lucide-ban" :loading="cancelling" @click="confirmCancel" />
+          <UButton v-if="cancelPreview" :label="cancelPreview.sendsPesewas ? `Cancel and refund ${cedis(cancelPreview.sendsPesewas)}` : cancelPreview.refundPesewas ? 'Cancel; the refund is too small for Paystack' : 'Cancel, nothing to refund'" color="error" icon="i-lucide-ban" :loading="cancelling" @click="confirmCancel" />
         </div>
       </div>
       <table v-if="result.payments?.length" class="w-full">

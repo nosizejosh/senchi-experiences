@@ -51,7 +51,7 @@ import { linkKeep } from './retentionPeriods'
 import { refreshBookingTaxes } from './bookingTaxes'
 import { changesOwedBack } from './changesOwedBack'
 import { getSplitSettings } from './splitSettings'
-import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
+import { prepareRefund, refundTooSmall, sendPlan, sendRefund, type PreparedRefund } from './refundPayment'
 import { changeTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
@@ -807,7 +807,7 @@ export async function refundEndedParts(): Promise<string[]> {
         continue
       }
       await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, r.id))
-      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: r.code, reference: prepared.reference, amountPesewas: prepared.amount, detail: `One person's part of a weather change that didn't happen was to go back, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}. Refund it from the booking's page.` })
+      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: r.code, reference: prepared.reference, amountPesewas: prepared.amount, detail: `One person's part of a weather change that didn't happen was to go back, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}${refundTooSmall(err) ? '' : '. Refund it from the booking\'s page.'}` })
     }
   }
   return out
@@ -857,6 +857,13 @@ export async function endChanges(now = new Date()): Promise<string[]> {
 
 /* --------------------------------------------------------------- refunding */
 
+/** What a change owes back, by payment: each payer's own part as worked out when it applied (#642, D288), else over the trip's payments, newest first */
+function backParts(c: ChangeRow, pays: Array<typeof payment.$inferSelect>, refs: Array<typeof paymentRefund.$inferSelect>): Array<{ id: string, reference: string, amountPesewas: number }> {
+  const left = (id: string) => paymentNet(pays.find(p => p.id === id)!, refs).refundable
+  if (c.backs) return c.backs.map(x => ({ id: x.paymentId, reference: pays.find(p => p.id === x.paymentId)!.reference, amountPesewas: Math.min(x.amountPesewas, left(x.paymentId)) })).filter(x => x.amountPesewas > 0)
+  return splitRefund(c.backPesewas, tripMoney(pays, refs).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: left(p.id), payerId: p.payerId })))
+}
+
 /**
  * Sends what a change owes back (D261, D104): by the host's owners and admins
  * (the route checks two-step sign-in), once. Claimed under the booking's lock
@@ -878,8 +885,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     const [bs] = await tx.select({ status: booking.status }).from(booking).where(eq(booking.id, b0.id)).limit(1)
     if (!['confirmed', 'balance_due', 'paid', 'completed'].includes(bs!.status)) throw new BookingError(409, 'The booking has ended, so its cancellation decided what goes back.')
     const [pays, refs] = await Promise.all([tx.select().from(payment).where(eq(payment.bookingId, b0.id)), tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b0.id))])
-    // Paid in shares (#642, D288): each payer's own money, as worked out when it applied
-    const shares = c.backs ? c.backs.map(x => ({ id: x.paymentId, reference: pays.find(p => p.id === x.paymentId)!.reference, amountPesewas: Math.min(x.amountPesewas, paymentNet(pays.find(p => p.id === x.paymentId)!, refs).refundable) })).filter(x => x.amountPesewas > 0) : splitRefund(c.backPesewas, tripMoney(pays, refs).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refs).refundable, payerId: p.payerId })))
+    const shares = backParts(c, pays, refs)
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
     const prepared: Array<{ reference: string, amount: number, p: PreparedRefund }> = []
     for (const s of shares) prepared.push({ reference: s.reference, amount: s.amountPesewas, p: await prepareRefund(tx, s.id, { amountPesewas: s.amountPesewas, reason: 'admin', userId: by.userId }) })
@@ -1283,10 +1289,14 @@ export async function staffChanges(bookingId: string) {
   const rows = await getAdminDB().select().from(weatherChange).where(eq(weatherChange.bookingId, bookingId)).orderBy(desc(weatherChange.askedAt))
   const labels = new Map((await getAdminDB().select({ id: bookingLine.id, label: bookingLine.label }).from(bookingLine).where(eq(bookingLine.bookingId, bookingId))).map(l => [l.id, l.label]))
   // Payments for a change that bought nothing and wait for a person to refund them (System → Weather, D268)
-  const [pays] = await Promise.all([
-    getAdminDB().select({ id: payment.id, reference: payment.reference, amountPesewas: payment.amountPesewas, status: payment.status, weatherChangeId: payment.weatherChangeId, refundHeldAt: payment.refundHeldAt }).from(payment).where(eq(payment.bookingId, bookingId))
-  ])
-  const refused = new Set((await getAdminDB().select({ id: paymentRefund.paymentId }).from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))).map(r => r.id))
+  const pays = await getAdminDB().select().from(payment).where(eq(payment.bookingId, bookingId))
+  const refs = await getAdminDB().select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
+  const refused = new Set(refs.map(r => r.paymentId))
+  // What the button would really send: each part under GH₵1 is rounded up, or can't go (#981, D390)
+  const sends = new Map(await Promise.all(rows.filter(c => c.status === 'applied' && c.backPesewas > 0 && !c.refundSentAt).map(async (c) => {
+    const plan = await sendPlan(getAdminDB(), backParts(c, pays, refs), pays, refs)
+    return [c.id, { sendsPesewas: plan.sendsPesewas, byHandPesewas: plan.parts.reduce((n, x) => n + (x.tooSmall ? x.amountPesewas : 0), 0) }] as const
+  })))
   // One person's part still waiting for the others, or going back by itself, isn't for a person to refund (#642)
   const byItself = (c: ChangeRow, id: string) => !!c.parts?.some(x => x.paymentId === id) && !refused.has(id)
   const toRefund = (c: ChangeRow) => pays.filter(p => p.weatherChangeId === c.id && p.status === 'success' && p.refundHeldAt && !byItself(c, p.id)).map(p => ({ id: p.id, reference: p.reference, amountPesewas: p.amountPesewas }))
@@ -1299,6 +1309,8 @@ export async function staffChanges(bookingId: string) {
     parts: c.parts ? { paid: c.parts.filter(p => p.paymentId).length, of: c.parts.length } : null,
     /** Money back goes to each payer (#642, D288) */
     shared: c.backs != null,
+    /** What the refund really sends, and what of it a person pays (#981, D390); null once sent */
+    sends: sends.get(c.id) ?? null,
     refundSentAt: c.refundSentAt?.toISOString() ?? null, askedAt: c.askedAt.toISOString(),
     suppliers: c.suppliers.map(s => ({ organizationId: s.organizationId, name: s.name, role: s.role, answer: s.answer, by: s.by }))
   }))

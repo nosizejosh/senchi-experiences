@@ -3,7 +3,7 @@ import type { BookingStatus } from '~~/server/database/schema'
 import { booking, payment, paymentEvent, paymentRefund, stayOrderItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { bookingMoney } from '../../shared/utils/payments'
+import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { owedInAll } from '../../shared/utils/credit'
 import { statusAfterRefund } from '../../shared/utils/settle'
 import { raiseAttention } from './attention'
@@ -61,7 +61,10 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
-    const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds), !!b!.cancelChargePesewas || (!!b!.onCreditAt && await transfersPesewas(tx, b!.id) > 0))
+    const money = bookingMoney(payments, refunds)
+    // Nothing left on any payment is all of it back, though a rounded-up refund leaves pesewas in the sum (#981, D390)
+    const nothingLeft = payments.every(p => paymentNet(p, refunds).refundable <= 0)
+    const next = statusAfterRefund(b!.status, nothingLeft ? { ...money, netPesewas: Math.min(0, money.netPesewas) } : money, !!b!.cancelChargePesewas || (!!b!.onCreditAt && await transfersPesewas(tx, b!.id) > 0))
     if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
     const credit = await matchCreditPaid(tx, b!.id, r.reason)
     return { code: b!.code, from: b!.status, to: credit?.to ?? next }

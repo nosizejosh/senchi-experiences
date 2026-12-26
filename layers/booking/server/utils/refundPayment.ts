@@ -5,13 +5,22 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { rulesFrom, rulesKey } from '../../../shared/shared/utils/ruleSettings'
-import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, TOO_SMALL } from '../../shared/utils/refundRules'
+import { MIN_REFUND_PESEWAS, REFUND_RULES, roundedUp, sentPesewas, TOO_SMALL } from '../../shared/utils/refundRules'
 import { BookingError } from './submitBooking'
 import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
 import { raiseAttention } from './attention'
 
 export type RefundReason = 'admin' | 'late_payment' | 'partner_declined' | 'cancelled' | 'overpaid'
+
+/**
+ * Under what Paystack sends, and it couldn't be rounded up (#981, D390): not
+ * sent, failed, and a person's to pay. Trying again changes nothing. A mark
+ * on the error, not a class of its own: `submitBooking.ts` and this file
+ * import each other, so `BookingError` can't be extended as they load.
+ */
+const TOO_SMALL_ERRORS = new WeakMap<object, { refundId: string, amountPesewas: number }>()
+export const refundTooSmall = (err: unknown) => (err && typeof err === 'object' ? TOO_SMALL_ERRORS.get(err) : undefined) ?? null
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 export interface PreparedRefund { refundId: string, transactionId: number | null, reference: string, /** What goes: what is owed, and what was added so Paystack takes it (#981) */ amount: number, full: boolean, giftCardId: string | null }
@@ -25,6 +34,22 @@ export async function addedTo(db: Pick<Tx, 'select'>, owedPesewas: number, leftP
   if (owedPesewas <= 0 || owedPesewas >= MIN_REFUND_PESEWAS) return 0
   const [row] = await db.select({ value: platformSetting.value }).from(platformSetting).where(eq(platformSetting.key, rulesKey(REFUND_RULES))).limit(1)
   return roundedUp(owedPesewas, leftPesewas, rulesFrom(REFUND_RULES, row?.value).small)
+}
+
+type PayRow = typeof payment.$inferSelect
+/**
+ * How each part of a refund would go, for a window that shows it before it
+ * is sent (#981, D390): what is added to it, or that it can't go at all.
+ * `prepareRefund()` works out the same when it is reserved.
+ */
+export async function sendPlan<P extends { id: string, amountPesewas: number }>(db: Pick<Tx, 'select'>, parts: P[], payments: PayRow[], refunds: Array<typeof paymentRefund.$inferSelect>) {
+  const out: Array<P & { roundedUpPesewas: number, /** A person pays it */ tooSmall: boolean }> = []
+  for (const x of parts) {
+    const p = payments.find(p => p.id === x.id)!
+    const roundedUpPesewas = p.method === 'gift_card' ? 0 : await addedTo(db, x.amountPesewas, paymentNet(p, refunds).refundable)
+    out.push({ ...x, roundedUpPesewas, tooSmall: p.method !== 'gift_card' && x.amountPesewas + roundedUpPesewas < MIN_REFUND_PESEWAS })
+  }
+  return { parts: out, /** What goes in all */ sendsPesewas: out.reduce((n, x) => n + (x.tooSmall ? 0 : sentPesewas(x)), 0) }
 }
 
 /**
@@ -61,13 +86,15 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   if (opts.byHand && await waitsForAnswer(tx, p.id)) throw new BookingError(409, 'An earlier refund of this payment has no clear answer from Paystack yet, so it may have gone. Look for it in Paystack, then mark it resolved in card 8.')
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.paymentId, p.id))
   const left = paymentNet(p, refunds).refundable
-  const amount = opts.amountPesewas ?? left
+  // By hand, one Paystack refused after it was rounded up is that refund again, typed as it was owed or as it went (#981, D390): a new row with the same two parts
+  const before = opts.byHand ? refunds.find(r => r.status === 'failed' && r.roundedUpPesewas > 0 && [r.amountPesewas, sentPesewas(r)].includes(opts.amountPesewas ?? 0)) : undefined
+  const amount = before?.amountPesewas ?? opts.amountPesewas ?? left
   if (!Number.isInteger(amount) || amount <= 0) throw new BookingError(409, 'Nothing left to refund on this payment')
   if (amount > left) throw new BookingError(409, `At most ${(left / 100).toFixed(2)} cedis can still be refunded on this payment`)
   // Paystack sends nothing under GH₵1 (#981, D390); a gift card's refund is our own ledger's
   const paystack = p.method !== 'gift_card'
-  if (paystack && opts.byHand && amount < MIN_REFUND_PESEWAS) throw new BookingError(400, left < MIN_REFUND_PESEWAS ? `Only ${(left / 100).toFixed(2)} cedis is left on this payment, and Paystack sends nothing under 1.00. Pay it by mobile money.` : 'Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money.')
-  const added = paystack ? await addedTo(tx, amount, left) : 0
+  const added = !paystack ? 0 : before ? roundedUp(amount, left, 'round_up') : await addedTo(tx, amount, left)
+  if (paystack && opts.byHand && (before ? amount + added : amount) < MIN_REFUND_PESEWAS) throw new BookingError(400, left < MIN_REFUND_PESEWAS ? `Only ${(left / 100).toFixed(2)} cedis is left on this payment, and Paystack sends nothing under 1.00. Pay it by mobile money.` : 'Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money.')
   // Trying again what a weather change gave back and Paystack refused (#642, D288): the new row takes its place, so it comes off the payer's share once
   const refused = refunds.find(r => r.status === 'failed' && r.weatherChangeId && r.amountPesewas === amount)
   if (refused) await tx.update(paymentRefund).set({ weatherChangeId: null }).where(eq(paymentRefund.id, refused.id))
@@ -119,7 +146,9 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   // Under what Paystack sends and not rounded up (#981, D390): not asked, so it never goes round again. The caller raises it with these words
   if (prepared.amount < MIN_REFUND_PESEWAS) {
     if (!await followRefund(prepared.refundId, true)) throw new RefundUnclear()
-    throw new BookingError(409, TOO_SMALL)
+    const err = new BookingError(409, TOO_SMALL)
+    TOO_SMALL_ERRORS.set(err, { refundId: prepared.refundId, amountPesewas: prepared.amount })
+    throw err
   }
   // On credit the money is owed again from now, so the booking isn't Paid (#899, D342)
   await followRefund(prepared.refundId)

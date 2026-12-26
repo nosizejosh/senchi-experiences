@@ -232,6 +232,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     })),
     ...bookingMoney(payments, refunds),
     refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
+    onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
+    ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
     history: [
       ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
       ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))

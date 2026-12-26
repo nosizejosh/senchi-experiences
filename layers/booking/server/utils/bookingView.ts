@@ -137,6 +137,8 @@ export async function bookingView(id: string) {
     ...money,
     // What reached them, with what was added to a small refund (#981, D390); what is left never counts it
     refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
+    onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
+    ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
     onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,

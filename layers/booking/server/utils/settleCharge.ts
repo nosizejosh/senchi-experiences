@@ -16,7 +16,8 @@ import { isOwnRefundReference, matchRefund } from '../../shared/utils/refundNoti
 import { startPartnerClocks } from './partnerClock'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { PARTNER_ANSWER_RULES, type PartnerAnswerRules } from '../../shared/utils/partnerAnswerRules'
-import { prepareRefund, refundPayment, sendRefund, type RefundReason } from './refundPayment'
+import { prepareRefund, refundPayment, refundTooSmall, sendRefund, type RefundReason } from './refundPayment'
+import { neverGoes, TOO_SMALL } from '../../shared/utils/refundRules'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
@@ -154,7 +155,15 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
   // No clear answer (#752): the refund is pending and raised for a person, so the rest of this goes on and nothing is sent again
   let unclear = false
-  const back = await refundIfOwed(p.id).catch((err) => {
+  let small = false
+  const back = await refundIfOwed(p.id).catch(async (err) => {
+    // Under what Paystack sends (#981, D390): a person's from now on, so the rest of this goes on and nothing asks again
+    const tiny = refundTooSmall(err)
+    if (tiny) {
+      small = true
+      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${tiny.refundId}`, bookingCode: 'code' in result ? result.code ?? null : null, reference, amountPesewas: tiny.amountPesewas, detail: `${(tiny.amountPesewas / 100).toFixed(2)} cedis of this payment is to go back. ${TOO_SMALL}` })
+      return null
+    }
     if (!(err instanceof RefundUnclear)) throw err
     unclear = true
     return null
@@ -163,6 +172,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   if (result.note === 'in-stay order paid') await tellHostOrders().catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
   // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
   if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
+  if (small) return `${result.note}; its refund is under GH₵1, which Paystack doesn't send, see card 8`
   if (unclear) return `${result.note}; Paystack gave no clear answer to its refund, see card 8`
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
@@ -186,7 +196,7 @@ async function refundExtraOnce(paymentId: string, reason: RefundReason, extraOf:
     await tx.execute(sql`select id from booking where id = ${pay!.bookingId}::uuid for update`)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, pay!.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay!.bookingId))
-    if (refunds.some(r => r.paymentId === paymentId && r.status !== 'failed')) return null
+    if (refunds.some(r => r.paymentId === paymentId && (r.status !== 'failed' || neverGoes(r)))) return null
     const extra = Math.min(await extraOf(tx, { bookingId: pay!.bookingId, payments, refunds }), pay!.amountPesewas)
     return extra > 0 ? prepareRefund(tx, paymentId, { amountPesewas: extra, reason }) : null
   })
@@ -208,7 +218,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const [b] = await db.select().from(booking).where(eq(booking.id, pay.bookingId)).limit(1)
   const payments = await db.select().from(payment).where(eq(payment.bookingId, pay.bookingId))
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
-  if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
+  if (refunds.some(r => r.paymentId === pay.id && (r.status !== 'failed' || neverGoes(r)))) return null
   // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
   if (pay.weatherChangeId) {
     if (!await changePaymentRefund(db, pay)) {

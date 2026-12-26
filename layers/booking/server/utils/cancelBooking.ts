@@ -12,8 +12,7 @@ import { changesOwedBack } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
-import { addedTo, prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
-import { MIN_REFUND_PESEWAS } from '../../shared/utils/refundRules'
+import { prepareRefund, sendPlan, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { releasePlaces } from './partnerAnswers'
 import { raiseAttention } from './attention'
@@ -40,7 +39,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   // Paid in shares (#642, D288): what a cheaper weather change already owes each payer is theirs whatever the terms keep, so it is set aside first and sent with the rest
   const owedBack = b!.split ? await changesOwedBack(db, bookingId) : []
   const aside = (id: string) => owedBack.filter(x => x.paymentId === id).reduce((n, x) => n + x.amountPesewas, 0)
-  const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), payerId: p.payerId }))
+  const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), countsPesewas: Math.max(0, paymentNet(p, refunds).net - paymentNet(p, refunds).pending - aside(p.id)), payerId: p.payerId }))
   let plan: CancelPlan
   try {
     plan = planCancel({
@@ -77,20 +76,16 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   let credit: CreditCancelPlan | null = null
   if (b!.onCreditAt && b!.creditDueOn) {
     const transfers = await transfersPesewas(db, bookingId)
-    const paystack = paid.reduce((n, p) => n + Math.max(0, p.refundable), 0)
+    const paystack = paid.reduce((n, p) => n + p.countsPesewas!, 0)
     const sums = { termsKeepPesewas: plan.termsKeepPesewas, paystackPesewas: paystack, transfersPesewas: transfers }
     // By hand, Paystack's refund stays as D254 built it, so the sums for Finance start from it
     const money = mode === 'invoice' ? creditCancelMoney(sums) : byHandMoney({ ...sums, refundPesewas: plan.refundPesewas })
     credit = { mode, ...money, dueOn: money.leftPesewas > 0 ? chargeDueOn({ onDate: b!.onDate, nights: b!.nights, creditDueOn: b!.creditDueOn }, today) : null }
-    if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: money.refundPesewas, perPayment: splitRefund(money.refundPesewas, paid) }
+    if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: Math.min(money.refundPesewas, paid.reduce((n, p) => n + p.refundable, 0)), perPayment: splitRefund(money.refundPesewas, paid) }
   }
   // Under what Paystack sends (#981, D390): what is added so it goes, or that a person pays it. `prepareRefund()` works out the same
-  const perPayment = await Promise.all(plan.perPayment.map(async (x) => {
-    const p = payments.find(p => p.id === x.id)!
-    const roundedUpPesewas = p.method === 'gift_card' ? 0 : await addedTo(db, x.amountPesewas, paymentNet(p, refunds).refundable)
-    return { ...x, roundedUpPesewas, tooSmall: p.method !== 'gift_card' && x.amountPesewas + roundedUpPesewas < MIN_REFUND_PESEWAS }
-  }))
-  return { b: b!, plan: { ...plan, perPayment, /** What goes back in all: the refund, and what rounding adds */ sendsPesewas: perPayment.reduce((n, x) => n + (x.tooSmall ? 0 : x.amountPesewas + x.roundedUpPesewas), 0) }, credit }
+  const { parts: perPayment, sendsPesewas } = await sendPlan(db, plan.perPayment, payments, refunds)
+  return { b: b!, plan: { ...plan, perPayment, /** What goes back in all: the refund, and what rounding adds */ sendsPesewas }, credit }
 }
 
 async function find(db: Db | Tx, code: string, organizationId?: string) {

@@ -49,6 +49,8 @@ interface Staff {
   paidPesewas: number
   refundedPesewas: number
   refundPendingPesewas: number
+  /** The same as it goes: a refund under GH₵1 is rounded up (#981, D390) */
+  onItsWayPesewas: number
   netPesewas: number
   history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
   canEdit: boolean
@@ -383,7 +385,7 @@ async function copyLink() {
                 <dt class="text-muted">By bank transfer</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.transferredPesewas) }}</dd>
               </template>
               <dt v-if="b.refundedPesewas" class="text-muted">Refunded</dt><dd v-if="b.refundedPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundedPesewas) }}</dd>
-              <dt v-if="b.refundPendingPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.refundPendingPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundPendingPesewas) }}</dd>
+              <dt v-if="b.onItsWayPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.onItsWayPesewas" class="text-right tabular-nums">{{ staffCedis(b.onItsWayPesewas) }}</dd>
               <template v-if="b.credit?.chargePesewas">
                 <dt class="text-muted">Cancellation charge</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.chargePesewas) }}</dd>
               </template>

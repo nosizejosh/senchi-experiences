@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { bookingMoney, ownedAmounts, paymentNet } from '../../../layers/booking/shared/utils/payments'
-import { REFUND_DEFAULTS, roundedUp, sentPesewas, TOO_SMALL } from '../../../layers/booking/shared/utils/refundRules'
+import { attentionMessage } from '../../../layers/booking/shared/utils/attention'
+import { planCancel } from '../../../layers/booking/shared/utils/cancel'
+import { neverGoes, REFUND_DEFAULTS, roundedUp, sentPesewas, TOO_SMALL } from '../../../layers/booking/shared/utils/refundRules'
 
 describe('what is added to a small refund', () => {
   it.each([
@@ -38,5 +40,32 @@ describe('the booking\'s sums', () => {
   it('the payer got both parts', () => {
     expect(sentPesewas({ amountPesewas: 30, roundedUpPesewas: 70 })).toBe(100)
     expect(paymentNet(pay, [{ paymentId: 'p', amountPesewas: 30, roundedUpPesewas: 70, status: 'processed' }]).sentBack).toBe(100)
+  })
+})
+
+describe('cancelling after one was rounded up', () => {
+  // GH₵500.00 paid; a weather change owed 0.30 and 1.00 went, so 499.00 can still go back and 499.70 still counts
+  const payments = [{ id: 'p', reference: 'SNCH-1-1', paidAt: '2027-01-01', refundable: 49_900, countsPesewas: 49_970 }]
+  const o = { status: 'paid', tripDate: '2027-01-20', today: '2027-01-10', policy: null, launchTerms: null, totalPesewas: 49_970, discountPesewas: 0, lines: [{ amountPesewas: 49_970, status: 'accepted', refundTiers: null }], payments }
+  it('the terms\' half back is half of what the trip costs, not less the pesewas added', () => {
+    const p = planCancel({ ...o, why: 'guest' })
+    expect([p.keptPesewas, p.refundPesewas]).toEqual([24_985, 24_985])
+  })
+  it('a full refund is all that is left, never more', () => {
+    const p = planCancel({ ...o, why: 'full_refund' })
+    expect(p.refundPesewas).toBe(49_900)
+    expect(p.perPayment.map(x => x.amountPesewas)).toEqual([49_900])
+  })
+})
+
+describe('a refund that can\'t go', () => {
+  it('is known, so nothing starts another', () => {
+    expect(neverGoes({ amountPesewas: 30, roundedUpPesewas: 0 })).toBe(true)
+    expect(neverGoes({ amountPesewas: 30, roundedUpPesewas: 70 })).toBe(false)
+  })
+  it.each(['refund_not_started', 'refund_failed'])('%s: the email never says to send it from card 3', (kind) => {
+    const m = attentionMessage({ kind, dedupeKey: `${kind}:x`, bookingCode: 'SNCH-1', reference: 'SNCH-1-1', amountPesewas: 30, detail: `0.30 cedis. ${TOO_SMALL}` }, 'https://x')
+    expect(m.text).toContain('Next: Pay the guest by mobile money.')
+    expect(m.text).not.toMatch(/Refund the payment from|retry it from/)
   })
 })
