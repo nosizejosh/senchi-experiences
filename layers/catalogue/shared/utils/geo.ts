@@ -44,6 +44,9 @@ export interface GeoExperience {
   maxGuests: number | null
   /** Stays: the fewest nights whatever the arrival day (optional for older fixtures) */
   minNights?: number
+  /** Stays: who may stay (#866; optional for older fixtures) */
+  adultsOnly?: boolean
+  cots?: number | null
   /** Hours' notice the partner needs (optional for older fixtures) */
   noticeHours?: number | null
   included: string[]
@@ -238,7 +241,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
       if (price) lines.push(`Price: ${price}, fees included`)
       const h = hoursText(e.durationMinutes)
       if (h) lines.push(`Duration: ${h}`)
-      lines.push(`Group size: ${e.maxGuests ? `${e.minGuests} to ${e.maxGuests}` : `from ${e.minGuests}`}`)
+      lines.push(`Group size: ${e.maxGuests ? `${e.minGuests} to ${e.maxGuests}` : `from ${e.minGuests}`}${e.adultsOnly ? ', adults only' : ''}${e.cots ? `; ${e.cots === 1 ? 'a cot' : `${e.cots} cots`} if asked for` : ''}`)
       const mode = bookingModeLabel(e.bookingMode)
       if (mode) lines.push(`Booking: ${mode.toLowerCase()}`)
       if (e.meetingPoint) lines.push(`Meeting point: ${md(e.meetingPoint)}`)

@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../../shared/utils/stayRates'
 import { stayRateColumns } from '../../utils/stayRateColumns'
+import { stayRules } from '../../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { soldOutDays } from '../../../shared/utils/slots'
 import type { PriceBasis } from '../../../shared/utils/quote'
@@ -48,6 +49,7 @@ export default defineEventHandler(async (event) => {
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
       minNights: product.minNights,
+      stayFit: product.stayFit,
       ...stayRateColumns,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
@@ -73,7 +75,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, trail: trailLive, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, stayFit, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, trail: trailLive, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
   const today = new Date().toISOString().slice(0, 10)
@@ -97,6 +99,8 @@ export default defineEventHandler(async (event) => {
     priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
     rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),
     photos: rest.photos ?? [],
+    // Who may stay (#866, D375): what the host said, never what the suggestions weigh
+    ...stayRules(rest.kind, stayFit),
     // Look around before booking (#137), and its published treasure trail (#128): how many, never what they are
     scenes: rest.scenes ?? [],
     trail: trailLive ? { title: String(trailLive.title ?? ''), count: (trailLive.treasures as unknown[] | undefined)?.length ?? 0, boat: trailLive.mode === 'boat' } : null,
