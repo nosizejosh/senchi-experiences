@@ -195,6 +195,15 @@ The button says **Pick one to ask** until one is picked.
 
 **Expected:** while the move waits, there's no **Keep <weekday> dry**. After the no, the card says "They can't move it: <cruise> stays at <old>." and under it **Keep <weekday> dry** with the next day and the swap.
 
+### E8. Two stops on the last day, one more night · 15 min · sysadmin
+**Steps:** Book a one-night trip like W1 with a second outdoor stop, **the walk**, on its last day. Pay, and wait until both stops show the forecast over the line.
+1. On the cruise pick the next day and tap **Ask**. Look at the walk's card.
+2. Record every yes (F3, F4). Before paying, look at the walk's card again.
+3. Pay the difference, then reload.
+4. On the walk pick the next day, ask, and record the yes.
+
+**Expected:** after 1 and 2: the walk's card says "One more night is already asked for with <cruise>. Once that's settled, I can ask to move this one too.", and offers at most swaps. After 3: two nights, and the walk is offered the next day with no word of another night. After 4: both stops are on the new day, the trip still has two nights, and the total went up by one night, not two (and by whatever the walk costs more that day).
+
 ## F. The answers (#590, D261)
 Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
 
