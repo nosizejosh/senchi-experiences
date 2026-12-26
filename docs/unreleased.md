@@ -16,7 +16,7 @@ How to write it:
 
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
-- A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
+- A new logo in the header, and a new icon for the app on your phone: a G, and a location pin landing beside it like an exclamation mark. A phone that already has the app may keep the old icon until you add it again (#917, D385).
 - Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
 - A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
 - When WhatsApp is on, every message says it's from Show Up And Go (#884).
