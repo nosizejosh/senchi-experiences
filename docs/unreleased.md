@@ -138,6 +138,11 @@ How to write it:
 - After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
 - Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
 - The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+- Nobody is asked how it was after a funeral weekend, on the booking page or on WhatsApp (#885, D372).
+- When WhatsApp is on, its How was it? has a button, **Rate my trip**, that opens the stars (#773, D372).
+- **Retest:**
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B10 changed; B14 new); needs WhatsApp on
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L14 new)
 
 **The planner on a phone** <!-- for: tester -->
 - While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).
