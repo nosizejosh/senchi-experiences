@@ -163,20 +163,39 @@ function lineLedger(lineId: string, at: { date: string, time: string }, column: 
  * record, which has nothing left to do, so they look here too, 10 minutes
  * after the last try as `toTell()` does. Not to a number that replied STOP.
  */
-export const whatsappOwes = (kind: 'weather_alert' | 'weather_move_answer' | 'weather_change', subject: SQL): SQL => whatsappOn()
+const whatsappOwes = (kind: 'weather_alert' | 'weather_move_answer' | 'weather_change', subject: SQL): SQL => whatsappOn()
   ? sql`exists (select 1 from message_log m where ${left(kind, subject)})`
   : sql`false`
 
-const left = (kind: string, subject: SQL) => sql`m.kind = ${kind} and m.channel = 'whatsapp' and m.subject = ${subject} and m.cover is null
-  and m.updated_at < now() - make_interval(mins => ${TRY_AGAIN_MINUTES}) and (m.status = 'sending' or (m.status = 'failed' and m.retry))
+const uncovered = (kind: string, subject: SQL) => sql`m.kind = ${kind} and m.channel = 'whatsapp' and m.subject = ${subject} and m.cover is null
   and not exists (select 1 from whatsapp_stop w where w.contact_hash = m.to_hash)`
+const left = (kind: string, subject: SQL) => sql`${uncovered(kind, subject)}
+  and m.updated_at < now() - make_interval(mins => ${TRY_AGAIN_MINUTES}) and (m.status = 'sending' or (m.status = 'failed' and m.retry))`
+
+/**
+ * Whether a message a job has begun is due again (#831, D362): a text or
+ * email was refused, as before, unless Meta said to wait too: then all of it
+ * waits its 10 minutes, or Meta would be asked every minute.
+ */
+export const dueAgain = (kind: Parameters<typeof whatsappOwes>[0], subject: SQL, told: SQL): SQL => sql`(
+  (exists (select 1 from jsonb_each_text(${told}) t where t.value = 'failed') and not ${whatsappOn() ? sql`exists (select 1 from message_log m where ${uncovered(kind, subject)} and m.status = 'failed' and m.retry)` : sql`false`})
+  or ${whatsappOwes(kind, subject)})`
+
+/** The same for one message, taking what WhatsApp owes; `failed`: a text or email of it was refused */
+export async function takeAgain(kind: Parameters<typeof whatsappOwes>[0], subject: string, failed: boolean): Promise<boolean> {
+  if (failed) {
+    const [r] = whatsappOn() ? (await getAdminDB().execute(sql`select 1 from message_log m where ${uncovered(kind, sql`${subject}`)} and m.status = 'failed' and m.retry`)).rows : []
+    if (!r) return true
+  }
+  return takeOwed(kind, subject)
+}
 
 /**
  * Takes such a message for this run, once in 10 minutes whatever comes of it
  * and however many servers run the job. A crashed send becomes one Meta put
  * off, which `sendTemplate()` may claim again.
  */
-export async function takeOwed(kind: Parameters<typeof whatsappOwes>[0], subject: string): Promise<boolean> {
+async function takeOwed(kind: Parameters<typeof whatsappOwes>[0], subject: string): Promise<boolean> {
   if (!whatsappOn()) return false
   return !!(await getAdminDB().execute(sql`update message_log m set status = 'failed', retry = true, updated_at = now() where ${left(kind, sql`${subject}`)} returning m.id`)).rows[0]
 }
@@ -218,15 +237,16 @@ async function warnGuest(r: Warned, w: Parameters<typeof weatherWords>[0] & { be
  * Every minute (#831, D362): a warning WhatsApp still owes the guest, since
  * the hourly job looks at a stop only once a day. From the forecast on the
  * stop, and only while it still says so: before the stop starts, on a booking
- * going ahead, and not once the guest kept the time or asked to move.
+ * going ahead, and not once the guest kept the time or asked for anything.
  */
 export async function tellWarningsAgain(now = new Date()): Promise<string[]> {
   if (!whatsappOn() || !weatherConfig().on) return []
   const rows = (await getAdminDB().execute(sql`
     select l.id as line_id, l.booking_id, b.code, l.on_date::text as on_date, l.start_time, l.label, l.weather, p.weather_rain_mm as rain, p.weather_wind_kmh as wind, b.contact_email, b.contact_phone, b.on_date::text as booking_date
     from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
-    where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined') and l.weather_told is not null
+    where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
       and (l.weather->>'over')::boolean and l.weather_kept_at is null and l.move_asked_at is null and l.start_time <> '' and l.on_date + l.start_time::time > now() at time zone 'UTC'
+      and not exists (select 1 from weather_change c where c.line_id = l.id and c.status in ('asked', 'held'))
       and ${whatsappOwes('weather_alert', sql`l.id::text || ':' || l.on_date::text || ':' || l.start_time`)}
     order by l.on_date, l.start_time limit 50`)).rows as unknown as Array<Warned & { weather: Parameters<typeof warnGuest>[1] & { askable?: boolean }, rain: number | null, wind: number | null }>
   const s = receiptSettings()
@@ -514,13 +534,12 @@ export async function tellMoveAnswers(): Promise<string[]> {
     from booking_line l join booking b on b.id = l.booking_id
     where l.move_answer is not null and l.move_answered_at > now() - interval '2 days' and l.on_date >= current_date
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
-      and (l.move_answer_told is null or exists (select 1 from jsonb_each_text(l.move_answer_told) t where t.value = 'failed')
-        or ${whatsappOwes('weather_move_answer', sql`l.id::text || ':' || extract(epoch from l.move_asked_at)::bigint::text`)})
+      and (l.move_answer_told is null or ${dueAgain('weather_move_answer', sql`l.id::text || ':' || extract(epoch from l.move_asked_at)::bigint::text`, sql`l.move_answer_told`)})
     order by l.move_answered_at limit 50`)).rows as Array<{ id: string, label: string, on_date: string, start_time: string, move_to: string, move_answer: 'yes' | 'no', product_slug: string, move_answer_told: Record<string, string> | null, asked: string, booking_id: string, code: string, contact_email: string | null, contact_phone: string | null, booking_date: string }>
   const s = receiptSettings()
   const out: string[] = []
   for (const r of rows) {
-    if (r.move_answer_told && !Object.values(r.move_answer_told).includes('failed') && !await takeOwed('weather_move_answer', `${r.id}:${r.asked}`)) continue
+    if (r.move_answer_told && !await takeAgain('weather_move_answer', `${r.id}:${r.asked}`, Object.values(r.move_answer_told).includes('failed'))) continue
     // After a yes the line's start is already the new departure, so a yes names only that
     const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({

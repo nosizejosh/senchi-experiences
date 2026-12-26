@@ -1711,7 +1711,7 @@ jobs:
 
       - name: WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)
         if: matrix.group == 'admin'
-        # Last in its group: it starts its own server with WhatsApp on. Every check before this one ran with it off,
+        # Last in its group with the one after it: each starts its own server with WhatsApp on. Every check before this one ran with it off,
         # as it ships, and a server left running would send these messages by SMS
         run: |
           set -e

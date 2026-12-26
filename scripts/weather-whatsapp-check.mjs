@@ -2,16 +2,19 @@
  * Weather news WhatsApp still owes a guest (#831, D362), with stand-ins for
  * Meta, Paystack and MET Norway. Starts its own copy of the production build
  * with WhatsApp on, as whatsapp-check.mjs does: no other server may run on
- * this database. The guests are on numbers outside Ghana, which no text of
- * ours reaches, and most gave no email.
+ * this database. Most guests are on numbers outside Ghana, which no text of
+ * ours reaches, and gave no email.
  *
  * - a warning, a move's answer and a change's step Meta puts off each go
  *   later, once: not within 10 minutes, and no more often than that while
  *   Meta still says to wait;
  * - only a change's latest step goes, never one it has moved on from;
- * - a send that crashed part way goes too, with no second email;
+ * - the server really killed while Meta is answering, before the email and
+ *   with it gone: the phone gets it later, once, and the email isn't repeated;
  * - nothing to a number that replied STOP, nor about a stop the guest chose
  *   to keep;
+ * - on a number in Ghana, a text or WhatsApp, never both, and Meta isn't
+ *   asked every minute because a text was refused;
  * - no number in the log.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
@@ -46,28 +49,52 @@ const { check, failures } = checker()
 const LOG = process.env.SERVER_LOG ?? '/tmp/weather-whatsapp-check.log'
 const logFrom = (() => { try { return readFileSync(LOG, 'utf8').length } catch { return 0 } })()
 const RUN = randomUUID().slice(0, 6)
-const PHONES = Array.from({ length: 7 }, (_, i) => `+44770090051${i}`)
-const [WARNED, MOVED, CHANGED, CRASHED, STOPPED, KEPT, BUSY] = PHONES
+const PHONES = [...Array.from({ length: 7 }, (_, i) => `+44770090051${i}`), '+233240000071', '+233240000072', '+233240000073']
+const [WARNED, MOVED, CHANGED, CRASHED, STOPPED, KEPT, BUSY, TEXTED, REFUSED, LATER] = PHONES
 const TOKEN = 'ci-weather-whatsapp-token'
 const WX = `test-wxw-cruise-${RUN}`
 const IN = `test-wxw-class-${RUN}`
+const WX_NAME = `Wxw cruise ${RUN}`
 const DAY = inDays(3)
 
 /* Meta: every try is kept; `busy` numbers are told to wait (https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes, 130429) */
 const tries = []
 const busy = new Set(PHONES)
+/** The next message to this number finds the server killed before Meta's answer */
+let killOn = null
 const meta = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
   req.on('end', () => {
     const body = JSON.parse(raw || '{}')
     const wait = busy.has(`+${body.to}`)
-    tries.push({ to: `+${body.to}`, wait, words: JSON.stringify(body.template?.components ?? '') })
+    const words = JSON.stringify(body.template?.components ?? '')
+    if (killOn === `+${body.to}` && words.includes(WX_NAME)) {
+      killOn = null
+      tries.push({ to: `+${body.to}`, wait: true, words })
+      return server.kill('SIGKILL')
+    }
+    tries.push({ to: `+${body.to}`, wait, words })
     res.writeHead(wait ? 400 : 200, { 'content-type': 'application/json' })
     res.end(JSON.stringify(wait ? { error: { code: 130429, message: 'Rate limit hit' } } : { messages: [{ id: `wamid.${RUN}${tries.length}` }] }))
   })
 })
 await new Promise(ok => meta.listen(4014, '127.0.0.1', ok))
+/* Arkesel: refuses the numbers in `noText` */
+const texts = []
+const noText = new Set()
+const arkesel = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => { raw += c })
+  req.on('end', () => {
+    const body = JSON.parse(raw)
+    const no = noText.has(`+${body.recipients[0]}`)
+    if (!no) texts.push({ to: `+${body.recipients[0]}`, words: body.message })
+    res.writeHead(no ? 422 : 200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(no ? { status: 'error', message: 'Insufficient balance' } : { status: 'success', data: [{ id: `ark-${texts.length}` }] }))
+  })
+})
+await new Promise(ok => arkesel.listen(4011, '127.0.0.1', ok))
 const met = createServer((_req, res) => {
   res.writeHead(200, { 'content-type': 'application/json' })
   res.end(JSON.stringify({ properties: { timeseries: Array.from({ length: 24 }, (_, h) => ({ time: `${DAY}T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 3, air_temperature: 30 } }, next_1_hours: { details: { precipitation_amount: 4.2 } } } })) } }))
@@ -81,7 +108,7 @@ boss.on('error', () => {})
 await boss.start()
 
 const log = openSync(LOG, 'a')
-const server = spawn(process.execPath, [`${process.env.BUILD_OUTPUT ?? '.output'}/server/index.mjs`], {
+const start = () => spawn(process.execPath, [`${process.env.BUILD_OUTPUT ?? '.output'}/server/index.mjs`], {
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false', NUXT_MESSAGES_ALLOWLIST: PHONES.join(','), NUXT_WEATHER_USER_AGENT: 'SenchiCI/1.0 ci@example.com',
     NUXT_WHATSAPP_ENABLED: 'true', NUXT_WHATSAPP_ACCESS_TOKEN: TOKEN, NUXT_WHATSAPP_PHONE_NUMBER_ID: '100200300400501', NUXT_WHATSAPP_BUSINESS_ACCOUNT_ID: '900800700601', NUXT_WHATSAPP_APP_SECRET: 'ci-weather-whatsapp-secret',
@@ -89,7 +116,17 @@ const server = spawn(process.execPath, [`${process.env.BUILD_OUTPUT ?? '.output'
   },
   stdio: ['ignore', log, log]
 })
-const exited = new Promise(resolve => server.once('exit', resolve))
+let server = start()
+const up = async () => {
+  if (!await waitFor(() => fetch(`${H}/api/health`).then(x => x.ok).catch(() => false), Boolean, { ceilingMs: 60_000 })) throw new Error('the server did not start')
+}
+/** Waits for the kill, then starts the server again; the job it died in is put away, so it doesn't come back by itself */
+async function restart() {
+  if (server.exitCode === null && server.signalCode === null) await new Promise(resolve => server.once('exit', resolve))
+  await db.query(`UPDATE pgboss.job SET state = 'cancelled' WHERE state = 'active' AND name IN ('booking.weather', 'bookings.partner-timeouts')`)
+  server = start()
+  await up()
+}
 
 const admin = person(H)
 const codes = []
@@ -124,11 +161,10 @@ const owed = async (b, kind) => (await db.query(`SELECT m.subject, m.status, m.r
 const later = () => db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE kind LIKE 'weather%' AND channel = 'whatsapp' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
 /** Weather news tried to a number: other messages (the receipt, booking confirmed) go by WhatsApp too */
 const news = (phone, went) => tries.filter(t => t.to === phone && t.words.includes(WX_NAME) && (went === undefined || t.wait !== went))
-const WX_NAME = `Wxw cruise ${RUN}`
 const free = phone => busy.delete(phone)
 
 try {
-  if (!await waitFor(() => fetch(`${H}/api/health`).then(x => x.ok).catch(() => false), Boolean, { ceilingMs: 60_000 })) throw new Error('the server did not start')
+  await up()
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`)).id
@@ -140,34 +176,64 @@ try {
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00,14:00}', 40, current_date)`, [host, id])
   }
   const b = {}
-  for (const [k, phone, email] of [['warned', WARNED], ['moved', MOVED], ['changed', CHANGED], ['crashed', CRASHED, `wxw-${RUN}@example.com`], ['stopped', STOPPED], ['kept', KEPT], ['busy', BUSY]]) b[k] = await trip(phone, email)
+  for (const [k, phone, email] of [['warned', WARNED], ['moved', MOVED], ['changed', CHANGED], ['stopped', STOPPED], ['kept', KEPT], ['busy', BUSY], ['texted', TEXTED], ['refused', REFUSED], ['later', LATER]]) b[k] = await trip(phone, email)
 
   console.log('== a warning Meta puts off')
+  noText.add(REFUSED).add(LATER)
   await job('booking.weather')
   const told = (await line(b.warned)).weather_told
   const row = (await owed(b.warned, 'weather_alert'))[0]
   check(news(WARNED).length === 1 && row?.status === 'failed' && row.retry && told?.sms === 'not_configured' && !told.whatsapp, `Meta says to wait, and no text of ours reaches a number outside Ghana (${news(WARNED).length} tries, ${JSON.stringify(row)}, ${JSON.stringify(told)})`)
-  for (const p of [WARNED, MOVED, CHANGED, CRASHED, STOPPED, KEPT]) free(p)
+  for (const p of [WARNED, MOVED, CHANGED, STOPPED, KEPT, TEXTED, REFUSED]) free(p)
   await minute()
   check(news(WARNED).length === 1, `not tried again within 10 minutes, though Meta is free (${news(WARNED).length} tries)`)
   // Meanwhile: one replies STOP to us, one keeps the time
   await db.query('INSERT INTO whatsapp_stop (contact_hash) SELECT to_hash FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.kind = $2 AND m.channel = $3', [b.stopped.code, 'weather_alert', 'whatsapp'])
   r = await admin('POST', `/api/bookings/${b.kept.code}/weather`, { token: b.kept.token, product: WX, day: 0, keep: true }, from())
   if (r.status !== 200) throw new Error(`keeping the time returned ${r.status}: ${r.text.slice(0, 160)}`)
-  // …and one's send crashed after its email went
-  await db.query(`UPDATE message_log SET status = 'sending', retry = false, error = null WHERE kind = 'weather_alert' AND channel = 'whatsapp' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.crashed.code])
-  await db.query(`UPDATE booking_line SET weather_told = '{"email":"sent","sms":"not_configured"}' WHERE id = $1`, [(await line(b.crashed)).id])
   await later()
   await minute()
   await minute()
   check(news(WARNED, true).length === 1 && (await line(b.warned)).weather_told?.whatsapp === 'sent', `11 minutes later it goes, once over two runs, and is noted (${news(WARNED, true).length}, ${JSON.stringify((await line(b.warned)).weather_told)})`)
-  check(news(CRASHED, true).length === 1 && (await line(b.crashed)).weather_told?.email === 'sent' && (await db.query(`SELECT 1 FROM audit_log WHERE action = 'weather_alert' AND target_id = (SELECT id::text FROM booking WHERE code = $1) AND details LIKE '%"channel":"email"%'`, [b.crashed.code])).rows.length === 1, `a send that crashed after the email: on their phone, with no second email (${news(CRASHED, true).length})`)
   check(news(BUSY).length === 2, `while Meta still says to wait: one more try in two runs, not one a run (${news(BUSY).length} in all)`)
-  check(news(STOPPED, true).length === 0, `nothing to a number that replied STOP (${news(STOPPED, true).length})`)
+  const logged = words => readFileSync(LOG, 'utf8').slice(logFrom).split('\n').filter(x => x.includes(words)).length
+  check(news(STOPPED, true).length === 0 && logged(`warned again ${b.stopped.code}`) === 0 && logged(`warned again ${b.warned.code}`) === 1, `nothing to a number that replied STOP, and it isn't taken up at all (${news(STOPPED, true).length}, ${logged(`warned again ${b.stopped.code}`)})`)
+  const about = (phone, list = texts) => list.filter(t => t.to === phone && t.words.includes(WX_NAME))
+  check(about(TEXTED).length === 1 && news(TEXTED, true).length === 0, `in Ghana a text went at once, and WhatsApp never follows it (${about(TEXTED).length}, ${news(TEXTED, true).length})`)
+  check(about(REFUSED).length === 0 && news(REFUSED, true).length === 1, `one whose text was refused: WhatsApp later, once (${about(REFUSED).length}, ${news(REFUSED, true).length})`)
   check(news(KEPT, true).length === 0, `nor a warning once the guest has kept the time (${news(KEPT, true).length})`)
   await later()
   await minute()
-  check(news(WARNED).length === 2 && news(CRASHED, true).length === 1, `and never again (${news(WARNED).length}, ${news(CRASHED, true).length})`)
+  check(news(WARNED).length === 2 && news(REFUSED, true).length === 1, `and never again (${news(WARNED).length}, ${news(REFUSED, true).length})`)
+
+  console.log('== the server killed while Meta answers')
+  free(CRASHED)
+  b.crashed = await trip(CRASHED, `wxw-${RUN}@example.com`)
+  const emails = async kind => (await db.query(`SELECT 1 FROM audit_log WHERE action = $2 AND target_id = (SELECT id::text FROM booking WHERE code = $1) AND details LIKE '%"channel":"email"%'`, [b.crashed.code, kind])).rows.length
+  killOn = CRASHED
+  await boss.send('booking.weather', {})
+  await restart()
+  const left = { row: (await owed(b.crashed, 'weather_alert'))[0]?.status, told: (await line(b.crashed)).weather_told }
+  await minute()
+  const soon = news(CRASHED, true).length
+  await later()
+  await minute()
+  await minute()
+  check(left.row === 'sending' && left.told === null && soon === 0 && news(CRASHED, true).length === 1 && await emails('weather_alert') === 1, `a warning: on their phone 10 minutes later and by email, once each (${JSON.stringify(left)}, ${soon}, ${news(CRASHED, true).length}, ${await emails('weather_alert')})`)
+  r = await admin('POST', `/api/bookings/${b.crashed.code}/weather`, { token: b.crashed.token, product: WX, day: 0, to: '10:00' }, from())
+  if (r.status !== 200) throw new Error(`asking for the move returned ${r.status}: ${r.text.slice(0, 160)}`)
+  killOn = CRASHED
+  r = await admin('POST', `/api/host/senchi/bookings/${b.crashed.code}/lines/${WX}/move`, { answer: 'yes', day: 0 })
+  if (r.status !== 200) throw new Error(`the answer returned ${r.status}: ${r.text.slice(0, 160)}`)
+  await boss.send('bookings.partner-timeouts', {})
+  await restart()
+  await minute()
+  const mailed = await emails('weather_move_answer')
+  await later()
+  await minute()
+  await minute()
+  const answered = news(CRASHED, true).filter(t => t.words.includes('10:00'))
+  check(mailed === 1 && answered.length === 1 && await emails('weather_move_answer') === 1, `an answer whose email went the minute after: their phone gets it too, and no second email (${mailed}, ${answered.length}, ${await emails('weather_move_answer')})`)
 
   console.log('== the answer to a move Meta puts off')
   busy.add(MOVED)
@@ -186,6 +252,27 @@ try {
   await minute()
   const got = news(MOVED, true).filter(t => t.words.includes('10:00'))
   check(put === 1 && still === 1 && got.length === 1 && (await line(b.moved)).move_answer_told?.whatsapp === 'sent', `put off, then sent once after 10 minutes (${put}, ${still}, ${got.length}, ${JSON.stringify((await line(b.moved)).move_answer_told)})`)
+
+  console.log('== in Ghana, with the text refused and Meta saying to wait')
+  r = await admin('POST', `/api/bookings/${b.later.code}/weather`, { token: b.later.token, product: WX, day: 0, to: '10:00' }, from())
+  if (r.status !== 200) throw new Error(`asking for the move returned ${r.status}: ${r.text.slice(0, 160)}`)
+  r = await admin('POST', `/api/host/senchi/bookings/${b.later.code}/lines/${WX}/move`, { answer: 'yes', day: 0 })
+  if (r.status !== 200) throw new Error(`the answer returned ${r.status}: ${r.text.slice(0, 160)}`)
+  const asked = () => news(LATER).filter(t => t.words.includes('10:00')).length
+  for (let i = 0; i < 3; i++) await minute()
+  const inARow = asked()
+  // They reply STOP: the text is all that is left, and goes now
+  const hash = (await one(`SELECT to_hash FROM message_log WHERE kind = 'weather_move_answer' AND channel = 'whatsapp' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.later.code])).to_hash
+  await db.query('INSERT INTO whatsapp_stop (contact_hash) VALUES ($1)', [hash])
+  noText.delete(LATER)
+  await minute()
+  const text = about(LATER).filter(t => t.words.includes('10:00')).length
+  // …then START, with Meta free: they have it already
+  await db.query('DELETE FROM whatsapp_stop WHERE contact_hash = $1', [hash])
+  free(LATER)
+  await later()
+  await minute()
+  check(inARow === 1 && text === 1 && asked() === 1 && about(LATER).filter(t => t.words.includes('10:00')).length === 1, `Meta is asked once in three runs, the text goes after a STOP, and WhatsApp never follows it (${inARow}, ${text}, ${asked()})`)
 
   console.log('== a change\'s steps Meta puts off: only the latest goes')
   busy.add(CHANGED)
@@ -208,15 +295,17 @@ try {
   check(went.length === 1 && /can't do it/.test(went[0].words), `the no goes, once; "asked, nothing changes until they say yes" never follows it (${went.length}: ${went[0]?.words.slice(0, 160)})`)
 
   const kept = readFileSync(LOG, 'utf8').slice(logFrom)
-  check(!/44 ?7700 ?90051/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
+  check(!/44 ?7700 ?90051|24 ?000 ?007[123]/.test(kept) && !kept.includes(`wxw-${RUN}@`) && !kept.includes(TOKEN) && !kept.includes('[unhandled]'), 'no number, address or token in the log, and no unhandled error')
 }
 catch (err) {
   console.error(err)
   failures.push(String(err?.message ?? err))
 }
 finally {
-  server.kill()
-  await exited
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill()
+    await new Promise(resolve => server.once('exit', resolve))
+  }
   closeSync(log)
   await db.query(`DELETE FROM whatsapp_stop WHERE contact_hash IN (SELECT to_hash FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = ANY($1))`, [codes])
   const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
@@ -229,6 +318,7 @@ finally {
   await db.end()
   paystack.close()
   meta.close()
+  arkesel.close()
   met.close()
 }
 if (failures.length) {
