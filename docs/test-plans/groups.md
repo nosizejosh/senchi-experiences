@@ -848,3 +848,42 @@ Set up the outdoor cruise, the indoor class and the forecast as in the Weather p
 **Steps:** Keep X's plan open on Phone B. In the back office move X's booking to the next day. Wait 20 seconds.
 
 **Expected:** without a reload, **When** and every stop say the new day.
+
+## Q. Wishes for the host (#868, D377)
+
+Phone A is the organiser and Phone B a friend, as in section 0.
+
+### Q1. A cot goes with the plan · 4 min · guest
+**Steps:**
+1. On Phone A open Stays, tap **Change**, tap **Children, or a cot?**, choose two adults, one child and **A cot**, then **Show stays**, a stay that takes children and **Book this stay**.
+2. In the planner tap **Plan it together** and share the plan. Open the group's page.
+
+**Expected:** under the day, **Your wishes for your host** lists "Travelling with 1 child" and "A cot, please", and says they will be passed on when the trip is booked.
+
+### Q2. Who reads them · 3 min · guest
+**Steps:** Open the group's link on Phone B without joining, then join.
+
+**Expected:** before joining there are no wishes on the page. After joining, Phone B reads the same two, with "The organisers can change them."
+
+### Q3. An organiser changes them · 4 min · guest
+**Steps:**
+1. On Phone A tap **Change or book**. Take off "A cot, please".
+2. On a day with free time, tap the free time, write "Somewhere to nap" and add it. Tap **Save for the group**.
+3. Wait 20 seconds and look at Phone B.
+
+**Expected:** Phone B lists "Travelling with 1 child" and the nap with its time, and no cot, without a reload.
+
+### Q4. The host gets them · 5 min · backoffice
+**Steps:** On Phone A tap **Change or book**, write another wish, don't save, and book. In the back office open the booking.
+
+**Expected:** the booking's notes have one from the guest, "From the guest's plan: …", with every wish on the plan and the one just written. The group's page now says **What you asked your host for**.
+
+### Q5. A card number is not kept · 2 min · guest
+**Steps:** On a new plan write a wish holding a made-up card number, 4111 1111 1111 1111, and share the plan.
+
+**Expected:** the group's page doesn't show that wish.
+
+### Q6. Leaving · 3 min · guest
+**Steps:** Make Phone B an organiser. On Phone B add a wish and save it, then leave the plan. Look at Phone A.
+
+**Expected:** Phone B's wish is gone; Phone A's stay.

@@ -61,7 +61,7 @@ When WhatsApp is switched on (it ships off; [35 WhatsApp](35-whatsapp.md)), a gu
 
 ## Planning together
 
-A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, sends a 6-digit code to a Ghana mobile, by WhatsApp when it is on and by text otherwise (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
+A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, sends a 6-digit code to a Ghana mobile, by WhatsApp when it is on and by text otherwise (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app). What they asked their host for in the planner, such as a cot, goes with the plan: the group sees **Your wishes for your host**, organisers change them from **Change or book**, and they reach the host with the booking (#868).
 
 - **Anyone with the link** sees the day with times and prices, who's in (first names only) and how people voted. No account. The page isn't shown to search engines.
 - **To take part**, a friend gives a first name and number (and the code). They vote on what the group is choosing (a quick card for each open question the first time), comment on any stop, and **Suggest something** from what's on sale.

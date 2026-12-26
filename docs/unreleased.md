@@ -11,6 +11,11 @@ How to write it:
 
 ## Unreleased
 
+**Wishes on a shared plan** <!-- for: everyone -->
+- A wish or a cot you ask for in the planner stays when you plan it together: your group sees it, and your host gets it with the booking (#868, D377).
+- **Retest:**
+  - [Senchi test plan: groups](test-plans/groups.md): Q (new)
+
 **A stay for a bigger group** <!-- for: everyone -->
 - When no one stay sleeps all of you, the Stays door prices rooms at one place together, such as F5a and F5b, says which, and opens the planner with both (#867, D376). Plan: planner, AU (new, sys-admin).
 
