@@ -170,12 +170,11 @@ try {
   console.log('== the rooms a guest has stay in the suggestions, however they rank (#867)')
   {
     const K = inDays(96)
-    const options = async keep => (await guest('GET', `/api/stays/suggest?date=${K}&nights=2&guests=9${keep ? `&keep=${encodeURIComponent(keep)}` : ''}`, undefined, from())).json.options.map(o => o.key.split('+').sort().join('+'))
+    const options = async keep => (await guest('GET', `/api/stays/suggest?date=${K}&nights=2&guests=5&occasion=${THEME}${keep ? `&keep=${encodeURIComponent(keep)}` : ''}`, undefined, from())).json.options.map(o => o.key.split('+').sort().join('+'))
     const top = await options()
-    // Nine in five of Senchi's own flats: far more rooms than they need two of, so never near the top
-    const mine = ['senchi-f2', 'senchi-f3', 'senchi-f4', 'senchi-f5a', 'senchi-f5b'].sort().join('+')
-    const kept = await options(mine.split('+').reverse().join('+'))
-    same([top.length, top.includes(mine), kept.length, kept.at(-1)], [12, false, 13, mine], 'five flats for nine: not in the first twelve, and there when the guest has them')
+    const mine = 'senchi-f5a+senchi-f5b'
+    const kept = await options('senchi-f5b+senchi-f5a')
+    same([top.length, top.includes(mine), kept.length, kept.at(-1)], [12, false, 13, mine], 'F5a and F5b for five: not in the first twelve, and there when the guest has them')
     same((await options('senchi-f2+senchi-f3')).length, 12, 'rooms that don\'t sleep everyone are not kept')
   }
 
