@@ -24,6 +24,9 @@ interface StayLine {
   bestFor?: number | null
   tooSmall?: boolean
   sleepsUpTo?: number | null
+  /** For adults only, and its cots when it has said (#866, D375) */
+  adultsOnly?: boolean
+  cots?: number | null
 }
 interface Fit { slug: string, name: string, days: Array<{ day: number, startTimes: string[] }> }
 
@@ -71,6 +74,10 @@ watch([date, nights, guests], () => {
 })
 onMounted(load)
 
+/** Children are coming and it takes adults only (#866, D375) */
+const notForChildren = computed(() => !!line.value && !takesChildren(line.value, when.value.children))
+const cotWords = computed(() => !when.value.cot || line.value?.cots == null ? null : line.value.cots ? 'It has a cot. I\'ll ask your host to put it in your room.' : 'There\'s no cot here, so bring your own.')
+const otherStays = computed(() => ({ path: '/', query: { start: 'stays', date: date.value, nights: String(nights.value), ...whoQuery(when.value) } }))
 const off = computed(() => !!line.value && ['closed', 'full', 'too_short'].includes(line.value.availability))
 const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const WORDS = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
@@ -111,6 +118,10 @@ const bookLink = computed(() => ({
         <p v-if="!loaded" class="text-sm text-ds-ink-muted">Checking those nights…</p>
         <p v-else-if="failed" class="text-sm font-semibold text-ds-danger">I couldn't check those nights. Try again in a moment.</p>
         <p v-else-if="!line" class="text-sm font-semibold">This stay isn't open for booking yet.</p>
+        <template v-else-if="notForChildren">
+          <p class="font-semibold" data-adults-only>{{ name }} is for adults only, so it can't take {{ when.children === 1 ? 'your child' : `your ${word(when.children)} children` }}.</p>
+          <NuxtLink :to="otherStays" class="book-btn mt-3">See stays that take children</NuxtLink>
+        </template>
         <template v-else-if="line.tooSmall">
           <p class="font-semibold text-ds-danger">Sleeps {{ line.sleepsUpTo === 1 ? 'one' : `up to ${line.sleepsUpTo}` }}, so it can't take {{ guests }} of you.</p>
         </template>
@@ -124,6 +135,7 @@ const bookLink = computed(() => ({
           <p v-if="nightRateWords(line.nightRates, formatCedis)" class="text-sm">{{ nightRateWords(line.nightRates, formatCedis) }}</p>
           <p class="text-sm text-ds-ink-muted">{{ line.unitLabel }}<template v-if="about(line.amountPesewas)">, {{ about(line.amountPesewas) }}</template></p>
           <p v-if="line.bestFor && guests > line.bestFor" class="mt-1 text-sm">Best for {{ word(line.bestFor) }}, tight for {{ word(guests) }}.</p>
+          <p v-if="cotWords" class="mt-1 text-sm" data-cot>{{ cotWords }}</p>
           <p v-if="line.availability === 'on_request'" class="mt-1 text-sm font-semibold text-ds-warning">The lodge confirms these nights.</p>
           <NuxtLink :to="bookLink" class="book-btn mt-4">{{ keptCount ? `Book with ${keptCount} ${keptCount === 1 ? 'thing' : 'things'} to do` : 'Book this stay' }}</NuxtLink>
           <p class="mt-2 text-[0.8125rem] text-ds-ink-muted">Nothing to pay yet. You see the whole stay before anything is booked.</p>
@@ -131,7 +143,7 @@ const bookLink = computed(() => ({
       </div>
     </section>
 
-    <section v-if="line && !off && fitDays.length" aria-labelledby="todo-h">
+    <section v-if="line && !off && !notForChildren && fitDays.length" aria-labelledby="todo-h">
       <h2 id="todo-h" class="font-heading text-lg font-extrabold">Things to do while you're here</h2>
       <p class="mt-1 text-sm text-ds-ink-muted">Keep any and I'll add them to your stay on that day. Or book the stay on its own.</p>
       <div v-for="g in fitDays" :key="g.day" class="mt-3">

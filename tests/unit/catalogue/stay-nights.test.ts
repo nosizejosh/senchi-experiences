@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { cheapestOf, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
-import { whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
+import { childrenIn, whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
 /* When and who (#827, D352, D353). 25 December 2026 is a Friday */
 const base = { earliest: '2026-12-25', latest: '2028-06-25', weekend: [5, 6], midweek: [2, 3] }
 const quick = (o: Partial<typeof base> = {}) => Object.fromEntries(quickAnswers({ ...base, ...o }).map(a => [a.key, a.options.map(r => `${r.date}:${r.nights}`)]))
+
+describe('children and a stay for adults only (#866, D375)', () => {
+  it('a tap on its calendar says so, with no nearest free night to send them to', () => {
+    const nights = new Map<string, NightOffer>([['2027-01-07', { date: '2027-01-07', free: false, pricePesewas: null, why: 'adults', minNights: 1 }], ['2027-01-08', { date: '2027-01-08', free: true, pricePesewas: 70400, minNights: 1 }]])
+    const now = { arrive: '2027-01-08', leave: '2027-01-09' }
+    expect(tapDay(now, '2027-01-07', nights, true)).toEqual({ picking: now, note: 'It\'s for adults only.' })
+    expect(tapDay(now, '2027-01-07', nights)).toEqual({ picking: now, note: 'Every stay here is for adults only.' })
+  })
+  it('the number of children is read back from the wishes the host gets, and goes with them', () => {
+    expect(childrenIn(whoWishes({ children: 2, cot: true }))).toBe(2)
+    expect(childrenIn(whoWishes({ children: 1, cot: false }))).toBe(1)
+    expect(childrenIn(['A cot, please'])).toBe(0)
+    expect(childrenIn(['Travelling with 3 children who love boats'])).toBe(0)
+    expect(childrenIn([])).toBe(0)
+  })
+})
 
 describe('nightRun', () => {
   it('is the longest run of nights in a row, across the week\'s end too', () => {

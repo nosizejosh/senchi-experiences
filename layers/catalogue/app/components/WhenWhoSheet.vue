@@ -28,6 +28,8 @@ const one = !!props.stay
 const picking = ref<Picking>({ arrive: props.now.date, leave: addDays(props.now.date, props.now.nights) })
 const who = ref<StayWho>({ adults: props.now.adults, children: props.now.children, cot: props.now.cot })
 const guests = computed(() => guestsOf(who.value))
+/** Who prices and free nights are for: children leave out the stays for adults only (#866) */
+const group = computed(() => `${guests.value}:${who.value.children}`)
 const chosen = computed<StayRange | null>(() => picking.value.leave ? { date: picking.value.arrive, nights: nightsBetween(picking.value.arrive, picking.value.leave) } : null)
 const note = ref<string | null>(null)
 function choose(r: StayRange) {
@@ -41,14 +43,14 @@ const answers = quickAnswers({ earliest, latest, weekend, midweek })
 const weekends = weekendsAhead({ earliest, latest, weekend, weeks: bookingWords.cheapestWeeks })
 const offers = ref(new Map<string, RangeOffer>())
 const failed = ref(false)
-const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(props.stay ? { stay: props.stay } : {}), ...query } })
+const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(who.value.children ? { children: String(who.value.children) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
 async function priceRanges(ranges: StayRange[]) {
-  const forGuests = guests.value
+  const forGroup = group.value
   const wanted = [...new Set(ranges.map(rangeKey))].filter(k => !offers.value.has(k))
   if (!wanted.length) return
   try {
     const r = await ask({ ranges: wanted.join(',') })
-    if (forGuests !== guests.value) return
+    if (forGroup !== group.value) return
     offers.value = new Map([...offers.value, ...r.ranges.map(x => [rangeKey(x), x] as const)])
     failed.value = false
   }
@@ -60,7 +62,7 @@ const allRanges = () => [...answers.flatMap(a => a.options), ...weekends, ...(ch
 onMounted(() => priceRanges(allRanges()))
 watch(chosen, (c) => { if (c) void priceRanges([c]) })
 let timer: ReturnType<typeof setTimeout> | undefined
-watch(guests, () => {
+watch(group, () => {
   offers.value = new Map()
   nights.value = new Map()
   clearTimeout(timer)
@@ -76,7 +78,7 @@ function offerWords(r: StayRange): string {
   const o = offerOf(r)
   if (!o) return failed.value ? 'Price not in yet' : 'Checking…'
   if (o.free) return o.pricePesewas == null ? 'Price to confirm' : `${from}${formatCedis(o.pricePesewas)}`
-  return o.why === 'small' ? (one ? 'Too small for you' : 'Nothing big enough') : o.why === 'too_short' ? `At least ${nightsCount(o.minNights!)}` : o.why === 'closed' ? 'Not open' : one ? 'Taken' : 'All taken'
+  return o.why === 'adults' ? 'Adults only' : o.why === 'small' ? (one ? 'Too small for you' : 'Nothing big enough') : o.why === 'too_short' ? `At least ${nightsCount(o.minNights!)}` : o.why === 'closed' ? 'Not open' : one ? 'Taken' : 'All taken'
 }
 const cheapest = computed(() => cheapestOf(weekends.map(w => ({ ...w, pricePesewas: offerOf(w)?.pricePesewas ?? null }))))
 function pickCheapest() {
@@ -93,7 +95,7 @@ const summaryLine = computed(() => {
   const o = offerOf(chosen.value)
   const price = !o ? (failed.value ? 'I couldn\'t check the price just now' : 'checking the price…')
     : o.free ? (o.pricePesewas == null ? 'price to confirm' : `${from}${formatCedis(o.pricePesewas)}`)
-      : o.why === 'small' ? (one ? 'too small for all of you' : 'nothing sleeps all of you')
+      : o.why === 'adults' ? (one ? 'for adults only' : 'every stay here is for adults only') : o.why === 'small' ? (one ? 'too small for all of you' : 'nothing sleeps all of you')
         : o.why === 'too_short' ? `at least ${nightsCount(o.minNights!)} from that day` : one ? 'taken on one of these nights' : 'nothing free on all of these nights'
   return `${nightsCount(chosen.value.nights)} · ${whoWords(who.value)} · ${price}`
 })
@@ -123,13 +125,13 @@ let loading: Promise<void> | null = null
 async function loadNights() {
   if (loading) return loading
   loading = (async () => {
-    const forGuests = guests.value
+    const forGroup = group.value
     let next = days.value.find(d => d >= earliest && d <= latest && !nights.value.has(d))
-    while (next && forGuests === guests.value) {
+    while (next && forGroup === group.value) {
       const to = [addDays(next, 69), days.value.at(-1)!, latest].sort()[0]!
       const r = await ask({ from: next, to }).catch(() => null)
       nightsFailed.value = !r
-      if (!r || forGuests !== guests.value) break
+      if (!r || forGroup !== group.value) break
       const got = new Map([...nights.value, ...r.nights.map(n => [n.date, n] as const)])
       // A night nothing came back for is asked once, not for ever
       for (let d = next; d <= to; d = addDays(d, 1)) if (!got.has(d)) got.set(d, { date: d, free: false, pricePesewas: null, why: 'closed', minNights: 1 })
@@ -183,7 +185,7 @@ const past = (d: string) => d < earliest || d > latest
 const cellPrice = (d: string) => {
   const n = nights.value.get(d)
   if (!n || past(d)) return ''
-  if (!n.free) return n.why === 'closed' ? 'closed' : n.why === 'small' ? '' : 'taken'
+  if (!n.free) return n.why === 'closed' ? 'closed' : n.why === 'small' || n.why === 'adults' ? '' : 'taken'
   return n.pricePesewas == null ? 'ask' : (n.pricePesewas / 100).toLocaleString('en-GB', { maximumFractionDigits: 0 })
 }
 function cellLabel(d: string): string {
@@ -191,7 +193,7 @@ function cellLabel(d: string): string {
   const day = formatDate(new Date(`${d}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   const is = d === picking.value.arrive ? ', you arrive' : d === picking.value.leave ? ', you leave' : ''
   if (past(d)) return `${day}, can't be booked`
-  return `${day}${is}${!n ? '' : !n.free ? `, ${n.why === 'closed' ? 'not open' : n.why === 'small' ? 'too small for all of you' : 'taken'}` : n.pricePesewas == null ? ', price to confirm' : `, ${from}${formatCedis(n.pricePesewas)}${n.peak ? `, ${n.peak}` : ''}`}`
+  return `${day}${is}${!n ? '' : !n.free ? `, ${n.why === 'closed' ? 'not open' : n.why === 'small' ? 'too small for all of you' : n.why === 'adults' ? 'for adults only' : 'taken'}` : n.pricePesewas == null ? ', price to confirm' : `, ${from}${formatCedis(n.pricePesewas)}${n.peak ? `, ${n.peak}` : ''}`}`
 }
 const peaks = computed(() => [...new Set([...nights.value.values()].map(n => n.peak).filter((p): p is string => !!p))])
 function tap(d: string) {

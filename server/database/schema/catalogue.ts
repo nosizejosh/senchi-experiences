@@ -316,9 +316,11 @@ export const product = pgTable('product', {
    * slugs, feel (quiet, lively, romantic, family, group, solo, work), price band
    * (light, middle, treat), a `together` key shared by units at one place that
    * can be booked together for a group, and `comfortableFor`, how many it suits
-   * when that's fewer than it sleeps (a studio sleeps 2, suits 1, #214). Null until set.
+   * when that's fewer than it sleeps (a studio sleeps 2, suits 1, #214). And who may
+   * stay (#866, D375): `adultsOnly`, and `cots`, how many it has (0 none; absent: not said).
+   * Null until set.
    */
-  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number }>(),
+  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number, adultsOnly?: true, cots?: number }>(),
   /** Stays: the fewest nights a booking may have, whatever the arrival day (#215); a schedule rule may ask for more on its days */
   minNights: smallint('min_nights').notNull().default(1),
   /**

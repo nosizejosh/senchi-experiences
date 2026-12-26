@@ -27,6 +27,8 @@ interface StayResult {
   /** All its rooms together sleep fewer than the group, whatever the date (#210) */
   tooSmall?: boolean
   sleepsUpTo?: number | null
+  /** For adults only (#866, D375) */
+  adultsOnly?: boolean
 }
 interface Fit {
   slug: string
@@ -73,9 +75,13 @@ async function load() {
 // them or taps "Show all", so a phone never spends one long stretch drawing
 // cards nobody has reached (#239, #259). Drawing them at idle landed a 280 ms
 // task inside the page's first seconds on slow phones.
+/* Children coming (#866, D375): the stays for adults only are left out, and I say so */
+const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, when.value.children)))
+const leftOut = computed(() => (data.value?.stays ?? []).filter(s => !fitting.value.includes(s)).map(s => s.name))
+const leftOutWords = computed(() => !leftOut.value.length ? null : leftOut.value.length > 1 ? `I've left out ${leftOut.value.length} stays: they're for adults only.` : `I've left out ${leftOut.value[0]}: it's for adults only.`)
 const allShown = ref(false)
-const shownStays = computed(() => allShown.value ? data.value?.stays ?? [] : (data.value?.stays ?? []).slice(0, 4))
-const hiddenCount = computed(() => allShown.value ? 0 : Math.max(0, (data.value?.stays.length ?? 0) - 4))
+const shownStays = computed(() => allShown.value ? fitting.value : fitting.value.slice(0, 4))
+const hiddenCount = computed(() => allShown.value ? 0 : Math.max(0, fitting.value.length - 4))
 const moreMarker = ref<HTMLElement | null>(null)
 let nearObserver: IntersectionObserver | undefined
 let stopWatching = () => {}
@@ -153,12 +159,18 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
           <AskWhatsApp class="mt-4" />
         </div>
         <template v-else>
-          <p class="mt-1 text-sm text-ds-ink-muted">
+          <p v-if="fitting.length" class="mt-1 text-sm text-ds-ink-muted">
             Tap a stay to see it, then book it on its own or plan things to do around it.
           </p>
+          <p v-if="leftOutWords" class="mt-1 text-sm" data-left-out>{{ leftOutWords }}</p>
+          <div v-if="!fitting.length" class="mt-3 max-w-xl rounded-ds-xl bg-ds-surface-muted p-5">
+            <p class="font-bold">None of these stays takes children yet.</p>
+            <p class="mt-1 text-sm text-ds-ink-muted">Tell me your dates and I'll find you somewhere that does.</p>
+            <AskWhatsApp class="mt-4" />
+          </div>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->
           <!-- The placeholders stay until the cards' code has loaded, so nothing below jumps (#243) -->
-          <Suspense>
+          <Suspense v-if="fitting.length">
             <ul class="stay-grid mt-5">
               <LazyStayCard v-for="s in shownStays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
             </ul>

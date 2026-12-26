@@ -309,6 +309,65 @@ try {
     expect(await sheet.count() === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-when-who')), 'Stays door, laptop: a tap on the page behind closes it, and focus goes back to the line')
   }
 
+  // Children, and stays for adults only (#866, D375): left out and said, on the door, a stay's page and the planner. F2 and F3 are for couples in the seeds
+  {
+    const kids = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await kids.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await kids.newPage()
+    p.on('pageerror', e => errors.push(e.message))
+    const at = `date=${days(44)}&nights=1&guests=2`
+    const list = (await (await fetch(`${base}/api/stays?${at}`)).json()).stays
+    const adults = list.filter(s => s.adultsOnly).map(s => s.slug)
+    expect(adults.includes('senchi-f2') && list.some(s => !s.adultsOnly), `Stays: the list says which are for adults only (${adults.join(', ')})`)
+    const cards = async () => {
+      await p.waitForTimeout(600)
+      await p.getByRole('button', { name: /^Show all/ }).click({ timeout: 1500 }).catch(() => {})
+      await p.waitForTimeout(300)
+      return p.locator('ul.stay-grid:not([aria-hidden]) .card-link').evaluateAll(els => els.map(e => new URL(e.href).pathname.split('/').at(-1)))
+    }
+    await p.goto(`${base}/?start=stays&${at}`, { waitUntil: 'networkidle' })
+    const two = await cards()
+    await p.goto(`${base}/?start=stays&${at}&children=1`, { waitUntil: 'networkidle' })
+    const family = await cards()
+    const said = await p.locator('[data-left-out]').innerText().catch(() => '')
+    expect(adults.every(s => two.includes(s)) && family.length > 0 && !family.some(s => adults.includes(s)) && family.length + adults.length === two.length && said === (adults.length > 1 ? `I've left out ${adults.length} stays: they're for adults only.` : `I've left out ${list.find(s => s.adultsOnly).name}: it's for adults only.`), `Stays door: with a child coming, only the stays for adults only are left out, and it says so (${two.length} to ${family.length}: "${said}")`)
+    // The calendar's price is one of the stays that are left
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.locator('[data-pick-dates]').click()
+    await p.waitForFunction(() => document.querySelectorAll('.day .price:not(:empty)').length > 20, null, { timeout: 8000 }).catch(() => {})
+    const low = Math.min(...list.filter(s => !s.adultsOnly && ['open', 'on_request'].includes(s.availability) && s.amountPesewas != null).map(s => s.amountPesewas))
+    const cell = (await p.locator(`[data-day="${days(44)}"] .price`).textContent()).trim()
+    expect(cell === Math.round(low / 100).toLocaleString('en-GB'), `Stays door: the calendar's price is the lowest of the stays that take children (${cell})`)
+    await p.keyboard.press('Escape')
+    // F2's own page
+    await p.goto(`${base}/stays/senchi-f2?${at}&children=1`, { waitUntil: 'networkidle' })
+    const why = await p.locator('[data-adults-only]').innerText().catch(() => '')
+    const on = await p.getByRole('link', { name: 'See stays that take children' }).getAttribute('href').catch(() => '')
+    expect(/is for adults only, so it can't take your child\.$/.test(why) && /children=1/.test(on ?? '') && await p.getByRole('link', { name: 'Book this stay' }).count() === 0, `Stay page (F2): says why it can't take a child, with a way on and no Book ("${why}")`)
+    await axeOn(p, 'Stay page (F2), with a child')
+    // A cot: a stay that has said none, one that has some, one that hasn't said
+    for (const [slug, words] of [['test-hilltop-chalet', 'There\'s no cot here, so bring your own.'], ['test-lakeside-family-room', 'It has a cot. I\'ll ask your host to put it in your room.'], ['senchi-f1', '']]) {
+      let got = ''
+      // Any night it is open: which are is its own schedule
+      for (let d = 40; d < 54; d++) {
+        const s = (await (await fetch(`${base}/api/stays?date=${days(d)}&nights=1&guests=2`)).json()).stays.find(x => x.slug === slug)
+        if (!['open', 'on_request'].includes(s?.availability)) continue
+        await p.goto(`${base}/stays/${slug}?date=${days(d)}&nights=1&guests=2&cot=1`, { waitUntil: 'networkidle' })
+        await p.getByRole('link', { name: 'Book this stay' }).waitFor({ timeout: 8000 }).catch(() => {})
+        got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
+        expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
+        break
+      }
+    }
+    // The planner, sent there with a child and F2: another stay, and why; the wish taken off, nothing is left out
+    await p.goto(`${base}/plan/stay-at-senchi?stay=senchi-f2&${at}&children=1`, { waitUntil: 'networkidle' })
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    const reply = (await p.locator('.dock').innerText()).split('\n').find(l => /adults only/.test(l)) ?? ''
+    expect(/^F2.* is for adults only, so I picked (?!F2|F3)/.test(reply), `Planner: F2 with a child coming gives way, and it says why ("${reply}")`)
+    await kids.close()
+  }
+
   // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
   {
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()

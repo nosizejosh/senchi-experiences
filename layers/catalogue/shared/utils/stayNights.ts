@@ -102,6 +102,9 @@ export function stayRangeFrom(q: { date?: unknown, nights?: unknown }, o: { earl
 
 /* The calendar */
 
+/** Why nothing can be booked: `adults`, every stay asked about is for adults only and there are children (#866) */
+export type NoNight = 'taken' | 'closed' | 'small' | 'adults'
+
 /** One night as `GET /api/stays/nights` answers it */
 export interface NightOffer {
   date: string
@@ -110,7 +113,7 @@ export interface NightOffer {
   /** The lowest price for the group that night; null with nothing free, or a price to confirm */
   pricePesewas: number | null
   /** Why nothing is free */
-  why?: 'taken' | 'closed' | 'small'
+  why?: NoNight
   /** The fewest nights for an arrival that day, and the peak dates that ask for them */
   minNights: number
   peakMin?: string
@@ -123,7 +126,7 @@ export interface RangeOffer extends StayRange {
   /** The lowest price for the whole range, on one stay free every night */
   pricePesewas: number | null
   free: boolean
-  why?: 'taken' | 'closed' | 'small' | 'too_short'
+  why?: NoNight | 'too_short'
   /** With too_short: the nights it takes */
   minNights?: number
   /** Rooms the cheapest takes for the group, and how many they sleep; only when it's more than one */
@@ -134,7 +137,8 @@ export interface RangeOffer extends StayRange {
 const fullDay = (d: string) => words(d, { weekday: 'long' })
 export const nightWhy = (n: Pick<NightOffer, 'date' | 'why'>, one: boolean): string =>
   n.why === 'small' ? (one ? 'It\'s too small for all of you.' : 'Nothing here sleeps all of you.')
-    : `${stayDay(n.date)} ${n.why === 'closed' ? 'isn\'t open' : 'is taken'}.`
+    : n.why === 'adults' ? (one ? 'It\'s for adults only.' : 'Every stay here is for adults only.')
+      : `${stayDay(n.date)} ${n.why === 'closed' ? 'isn\'t open' : 'is taken'}.`
 
 /** "At least 2 nights when you arrive on a Friday", or "… over Easter" for peak dates */
 export const minWords = (n: Pick<NightOffer, 'date' | 'minNights' | 'peakMin'>) => n.peakMin ? `At least ${nightsCount(n.minNights)} over ${n.peakMin}.` : `At least ${nightsCount(n.minNights)} when you arrive on a ${fullDay(n.date)}.`
@@ -152,7 +156,7 @@ export function tapDay(now: Picking, day: string, nights: Map<string, NightOffer
   if (now.leave || day <= now.arrive) {
     if (!at?.free) {
       if (!at) return { picking: now, note: null }
-      if (at.why === 'small') return { picking: now, note: nightWhy(at, one) }
+      if (at.why === 'small' || at.why === 'adults') return { picking: now, note: nightWhy(at, one) }
       const all = [...nights.values()].filter(n => n.free).map(n => n.date)
       const before = all.filter(d => d < day).at(-1)
       const after = all.find(d => d > day)

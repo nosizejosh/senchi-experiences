@@ -71,6 +71,9 @@ export default defineEventHandler(async (event) => {
       // Fewer nights than it takes from this arrival day (#215); and how many it suits, when fewer than it sleeps (#214)
       minNights: line.minNights,
       bestFor: p.stayFit?.comfortableFor && p.maxGuests && p.stayFit.comfortableFor < p.maxGuests ? p.stayFit.comfortableFor : null,
+      // Adults only, and its cots when it has said (#866, D375): the pages leave it out for children, and say why
+      adultsOnly: !!p.stayFit?.adultsOnly,
+      cots: p.stayFit?.cots ?? null,
       tooSmall: !!p.maxGuests && rules.some(r => r.productId === p.id) && p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) < guests,
       sleepsUpTo: p.maxGuests && rules.some(r => r.productId === p.id) ? p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) : null
     })),
