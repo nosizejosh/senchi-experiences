@@ -372,10 +372,10 @@ try {
 
   console.log('== an organiser\'s Remind the provider refuses (#928, D399)')
   {
-    // Efua's plan, booked by the sys-admin as its organiser (booking isn't open to guests yet), split with Kwame, who has only his number
+    // From an address of its own, which may start only so many plans an hour. Efua's plan, booked by the sys-admin as its organiser (booking isn't open to guests yet), split with Kwame, who has only his number
     await db.query(`UPDATE product SET booking_mode = 'instant' WHERE slug = $1`, [PRICED_A])
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) SELECT gen_random_uuid(), organization_id, id, '{0,1,2,3,4,5,6}', '{10:00}', 10, current_date FROM product WHERE slug = $1`, [PRICED_A])
-    r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 2, stops: [{ product: PRICED_A, label: 'Boat' }] }, firstName: 'Efua', phone: '+44 7700 900212' })
+    r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 2, stops: [{ product: PRICED_A, label: 'Boat' }] }, firstName: 'Efua', phone: '+44 7700 900212' }, undefined, '10.97.0.3')
     splitGroup = r.json?.code
     const org = r.json?.token
     const friend = (await call('POST', `/api/groups/${splitGroup}/join`, { firstName: 'Kwame', phone: '+44 7700 900213' })).json?.token
