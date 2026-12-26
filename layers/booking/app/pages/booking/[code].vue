@@ -88,7 +88,7 @@ const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const config = useRuntimeConfig().public
-const appName = config.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const seller = config.sellerName as string
 
 const { data: view, error, refresh } = await useFetch<View>(`/api/bookings/${code}`, { query: { token }, key: `booking-${code}` })
@@ -352,7 +352,7 @@ const canPay = computed(() => (PAYABLE.has(v.value.status) || !!v.value.cancelCh
 const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : v.value.cancelCharge ? `Pay the charge, ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, brand: { name: appName }, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${v.value.theme}-${v.value.date}.ics`

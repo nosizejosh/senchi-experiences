@@ -187,7 +187,7 @@ describe('affiliate share (D171)', () => {
 
 describe('receipts for gift card money (D170)', async () => {
   const { receiptMessage } = await import('../../../layers/booking/shared/utils/receipt')
-  const base = { appName: 'Senchi', sellerName: '82Brands', link: 'https://x/booking/SNCH-001', code: 'SNCH-001', tripDate: '2027-02-01', amountPesewas: 20000, reference: 'SNCH-001-1-1-GC', at: '2027-01-10', paidPesewas: 20000, refundedPesewas: 0, totalPesewas: 100000 }
+  const base = { brand: { name: 'Senchi', short: 'Senchi', tagline: '' }, sellerName: '82Brands', link: 'https://x/booking/SNCH-001', code: 'SNCH-001', tripDate: '2027-02-01', amountPesewas: 20000, reference: 'SNCH-001-1-1-GC', at: '2027-01-10', paidPesewas: 20000, refundedPesewas: 0, totalPesewas: 100000 }
   it('names the card by its last four when it paid', () => {
     expect(receiptMessage({ ...base, kind: 'payment', channel: 'gift_card', giftCardLast4: '4E5F' }).text).toContain('Paid: GH₵200.00 by gift card ending 4E5F on 10 Jan 2027')
   })

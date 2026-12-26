@@ -59,7 +59,7 @@ export function attentionMessage(a: { kind: string, dedupeKey?: string | null, b
   return {
     title,
     what: what ? `${what.replaceAll(' · ', ', ')}.` : '',
-    subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
+    subject: `${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
       what ? `\n${what}` : '',

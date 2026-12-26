@@ -7,6 +7,8 @@ import { guestPayAmount, nextUp } from '../../../layers/booking/shared/utils/gue
 import { receiptMessage, receiptSms } from '../../../layers/booking/shared/utils/receipt'
 import { statusAfterRefund } from '../../../layers/booking/shared/utils/settle'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const money = (termsKeepPesewas: number, paystackPesewas: number, transfersPesewas: number) => creditCancelMoney({ termsKeepPesewas, paystackPesewas, transfersPesewas })
 
 describe('the money of a cancellation on credit', () => {
@@ -94,7 +96,7 @@ describe('what the invoice and the booking page say', () => {
     expect(i.note).toContain('was cancelled on 2027-03-19, 1 day before it')
   })
   it('its receipts name the charge, not the trip, and only the part that goes back', () => {
-    const r = { kind: 'payment' as const, appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://x.test/b', code: 'SNCH-ABC234', tripDate: '2027-03-20', amountPesewas: 792_000, reference: 'SNCH-ABC234-1', at: '2027-03-12', channel: 'mobile_money', paidPesewas: 792_000, refundedPesewas: 0, totalPesewas: 792_000, balanceDueDate: '2027-04-09', cancellationCharge: true }
+    const r = { kind: 'payment' as const, brand: BRAND, sellerName: '82Brands', link: 'https://x.test/b', code: 'SNCH-ABC234', tripDate: '2027-03-20', amountPesewas: 792_000, reference: 'SNCH-ABC234-1', at: '2027-03-12', channel: 'mobile_money', paidPesewas: 792_000, refundedPesewas: 0, totalPesewas: 792_000, balanceDueDate: '2027-04-09', cancellationCharge: true }
     expect(receiptMessage(r).text).toContain('Paid of its cancellation charge: GH₵7,920.00 of GH₵7,920.00')
     expect(receiptMessage(r).text).not.toContain('Still to pay')
     expect(receiptSms(r)).toContain('of the GHS 7,920.00 cancellation charge')

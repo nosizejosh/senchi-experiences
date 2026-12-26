@@ -19,7 +19,7 @@
  * Usage: node scripts/receipt-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
- * catalogue seeds; the server needs NUXT_PUBLIC_SELLER_NAME, NUXT_APP_NAME,
+ * catalogue seeds; the server needs NUXT_PUBLIC_SELLER_NAME, NUXT_PUBLIC_BRAND_NAME,
  * NUXT_APP_NOTIFY_EMAIL and NUXT_APP_URL, and for SMS NUXT_SMS_PROVIDER=arkesel,
  * NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID, NUXT_SMS_API_BASE=http://localhost:4011
  * and +233240000099 on NUXT_MESSAGES_ALLOWLIST. Removes what it made. Refuses to
