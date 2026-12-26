@@ -107,6 +107,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `ASK_HELP_LIMITS` (`questionChars`, `sections`, `sectionChars`, `totalChars`, `maxOutputTokens`, `answerChars`, `timeoutSeconds`) | `layers/manual/shared/utils/askHelp.ts` | the size and wait of one Ask Help call: a 300-character question, 5 manual sections of up to 4,000 characters and 12,000 in all, 700 tokens written, 2,000 characters of answer kept, 20 seconds. Fixed as how a call is built, not a business choice (D269); what Ask Help may spend is its cap, a setting (D278) |
 | `STAY_NIGHTS_MOST` | `layers/catalogue/shared/utils/stayNights.ts` | what When and who can ask for: 14 nights, as `GET /api/stays` takes |
 | `COTS_MOST` | `layers/catalogue/shared/utils/stayFit.ts` | the most cots one stay can say it has (10): a bound on a typed number (#866) |
+| `CUT_OFF_HOURS` | `layers/booking/shared/utils/bookingRules.ts` | the hours **Same-day bookings close at** offers, 06:00 to 23:00: the setting's bounds (#863) |
 | `STAY_GUESTS_MOST` | `layers/catalogue/shared/utils/stayWho.ts` | and 10 people, as the Stays door always has (a larger group goes to the planner) |
 | `NUMBERS` | `layers/catalogue/shared/utils/stayWords.ts` | number words |
 | `NIGHTS_AT_ONCE`, `RANGES_AT_ONCE` | `layers/catalogue/server/api/stays/nights.get.ts` | the size of one question for the calendar's prices: 70 nights and 24 ranges |
