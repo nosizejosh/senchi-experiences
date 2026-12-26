@@ -18,6 +18,13 @@
  *   back sent only by staff with two-step sign-in and confirm, once;
  * - not paid by the deadline: ended by the minute job, places back, and a
  *   payment that lands afterwards refunded in full;
+ * - as many cars, places and rooms as the change is priced for are looked for,
+ *   held and written on the stop: a car that now takes fewer people (or more),
+ *   one more night, and swaps between a car and a price a person (#828, D359);
+ * - on a stay with orders from the flat (#846, D360): a paid trip stays paid,
+ *   so its orders can still be done, refused and refunded; a trip never drops
+ *   below a cedi of its own; a company's bank transfers above the new total
+ *   are raised once to be paid back;
  * - the guest and the suppliers are told through the outbox; no guest contact
  *   in the audit log;
  * - System → Weather (#651, D268): saving is for a sys-admin with two-step
@@ -35,7 +42,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -66,6 +73,7 @@ const adminEmail = adminEmails.split(',')[0].trim()
 let ip = 0
 let twoStepWas = null
 let rulesWere = null
+let companyId = null
 
 // The stand-in forecast: on each trip day a storm from 13:00 (rain 4.2 mm, wind 36 km/h); the day after, dry
 const stormy = new Set()
@@ -108,8 +116,8 @@ async function stormOn(code, product) {
   await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true)
     FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [code, product])
 }
-const offers = (b, day) => admin('GET', `/api/bookings/${b.code}/weather-change?token=${encodeURIComponent(b.token)}&product=${WX}&day=${day}`, undefined, `10.93.0.${++ip}`)
-const ask = (b, day, body, token = b.token) => admin('POST', `/api/bookings/${b.code}/weather-change`, { token, product: WX, day, ...body }, `10.94.0.${++ip}`)
+const offers = (b, day, product = WX) => admin('GET', `/api/bookings/${b.code}/weather-change?token=${encodeURIComponent(b.token)}&product=${product}&day=${day}`, undefined, `10.93.0.${++ip}`)
+const ask = (b, day, body, token = b.token, product = WX) => admin('POST', `/api/bookings/${b.code}/weather-change`, { token, product, day, ...body }, `10.94.0.${++ip}`)
 const change = async code => (await db.query(`SELECT c.* FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1 ORDER BY c.asked_at DESC LIMIT 1`, [code])).rows[0]
 const record = (b, c, supplier, answer, who = admin) => who('POST', `/api/host/senchi/bookings/${b.code}/weather-changes/${c.id}/answer`, { answer, supplier })
 const slotUse = async (productId, date, time) => (await db.query(`SELECT coalesce(sum(booked), 0)::int AS booked, coalesce(sum(held), 0)::int AS held FROM slot WHERE product_id = $1 AND on_date = $2 AND start_time = $3`, [productId, date, time])).rows[0]
@@ -429,7 +437,7 @@ try {
     await before(b.code)
     await ask(b, 0, { kind: 'swap', swap: SWAP })
     await record(b, await change(b.code), host.id, 'yes')
-    return { change: await change(b.code), view: await view(b) }
+    return { b, change: await change(b.code), view: await view(b) }
   }
   /** GH₵526 for the trip, of which this much is in, and a paid order of GH₵50 from the flat on top */
   const inStay = paidPesewas => swappedWith(async (code) => {
@@ -450,6 +458,213 @@ try {
     await db.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) SELECT gen_random_uuid(), organization_id, id, 52500, current_date, 'WX-CHECK' FROM booking WHERE code = $1`, [code])
   }, inDays(3)) // the class is full on the other day
   check(byBank.change.status === 'applied' && byBank.view.status === 'paid', `paid by bank transfer: still paid once it applies (${byBank.change.status}, ${byBank.view.status})`)
+  // GH₵526 in, GH₵463 to pay: GH₵63 of the transfers is the company's again, and only a person can send it (#846, D360)
+  const backByBank = async () => (await db.query(`SELECT amount_pesewas AS amount, detail FROM money_attention WHERE booking_code = $1 AND dedupe_key = $2`, [byBank.b.code, `in_stay_credit_over:${byBank.b.code}`])).rows
+  await minuteJob()
+  const due = await backByBank()
+  check(byBank.change.back_pesewas === 0 && due.length === 1 && due[0].amount === 6300 && /weather change made it cheaper/.test(due[0].detail), `the bank transfer's GH₵63 is raised to be paid back (${JSON.stringify(due)})`)
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE booking_code = $1`, [byBank.b.code])
+  await minuteJob()
+  check((await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [byBank.b.code])).rows[0].n === 0, 'once: a person who has dealt with it isn\'t told again')
+  // A large offer code: GH₵50 for the trip and a GH₵50 order. GH₵63 less leaves the trip a cedi, and the order untouched
+  const small = await swappedWith(async (code) => {
+    await db.query(`UPDATE payment SET amount_pesewas = 5000 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+    await db.query(`UPDATE booking SET total_pesewas = 5000, discount_pesewas = 47600, promo_code = 'WXCHECK' WHERE code = $1`, [code])
+    await paidOrder(db, code, 5000, paystack.state.nextId++)
+  }, inDays(3))
+  check(small.change.status === 'applied' && small.view.totalPesewas === 5100 && small.change.back_pesewas === 4900 && small.view.status === 'paid', `a change past a large offer code: GH₵1 for the trip, the GH₵50 order on top (${small.change.status}, ${small.view.totalPesewas}, ${small.change.back_pesewas}, ${small.view.status})`)
+  check([owing, settled, small].every(x => x.change.total_after_pesewas === x.view.totalPesewas - 5000), `the change keeps the trip's own total after it, without the orders (${[owing, settled, small].map(x => x.change.total_after_pesewas)})`)
+
+  console.log('== J: as many cars, places and rooms as it is priced for (#828, D359)')
+  {
+    const make = async (slug, kind, name, basis, price, max, o = {}) => {
+      const mine = o.host === true
+      const id = (await db.query(`
+        INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'instant', 'published', true, true, current_date, 60, 6.2546, 0.0839, $11, 2, 30) RETURNING id`,
+      [host.id, mine ? host.id : dodi, mine ? null : deal.id, slug, kind, name, basis, mine ? null : Math.round(price * 0.7), price, max, !!o.outdoors])).rows[0].id
+      productIds.push(id)
+      await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{14:00}', $3, current_date)`, [host.id, id, o.places])
+      return id
+    }
+    const seats = (id, n) => db.query(`UPDATE product SET max_guests = $2 WHERE id = $1`, [id, n])
+    const placesOn = async (id, n) => {
+      await db.query(`UPDATE schedule_rule SET capacity_per_slot = $2 WHERE product_id = $1`, [id, n])
+      await db.query(`UPDATE slot SET capacity = $2 WHERE product_id = $1`, [id, n])
+    }
+    const held = async c => (await db.query(`SELECT string_agg(s.on_date::text || ' ' || h.quantity, ', ' ORDER BY s.on_date) AS t FROM hold h JOIN slot s ON s.id = h.slot_id WHERE h.weather_change_id = $1`, [c.id])).rows[0].t
+    const stop = async (b, slug) => (await db.query(`SELECT l.units, l.unit_label AS label, l.amount_pesewas AS amount FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2 AND l.status <> 'cancelled' ORDER BY l.created_at DESC LIMIT 1`, [b.code, slug])).rows[0]
+    /** Four people, on a trip whose second day is over the line; the day after is dry */
+    const four = async (stops, nights, slug) => {
+      const b = (await book({ theme: 'anniversary-or-birthday', date: inDays(9), guests: 4, ...(nights ? { nights } : {}), stops, times: { [slug]: '14:00' } })).json
+      await payInFull(b)
+      await stormOn(b.code, slug)
+      return b
+    }
+    const [CAR, CABIN, TABLE] = ['car', 'cabin', 'table'].map(x => `test-wxc-${x}-${RUN}`)
+    const car = await make(CAR, 'experience', 'Weather check open car', 'car', 40000, 4, { outdoors: true, places: 1 })
+    const cabin = await make(CABIN, 'stay_night', 'Weather check cabin', 'night', 60000, 4, { host: true, places: 6 })
+    const table = await make(TABLE, 'meal', 'Weather check long table', 'group', 90000, 10, { host: true, places: 1 })
+
+    // Booked with one car for four; a car now takes two
+    const j1 = await four([{ product: CAR, day: 1 }], 2, CAR)
+    check((await stop(j1, CAR)).label === '1 car', `booked with one car for four (${JSON.stringify(await stop(j1, CAR))})`)
+    await seats(car, 2)
+    let oj = (await offers(j1, 1, CAR)).json
+    check(!oj.nextDay && oj.nextDayWhy === '14:00 the next day hasn\'t room for 2 cars, which it now takes.', `one car left the next day, and it now takes two: not offered, and why (${oj.nextDayWhy} ${JSON.stringify(oj.nextDay)})`)
+    await placesOn(car, 2)
+    oj = (await offers(j1, 1, CAR)).json
+    check(oj.nextDay?.differencePesewas === 40000 && oj.nextDay.count?.from === '1 car' && oj.nextDay.count.to === '2 cars', `with two left: GH₵400 more, and it says 2 cars, not 1 (${JSON.stringify(oj.nextDay)} ${oj.nextDayWhy})`)
+    await ask(j1, 1, { kind: 'next_day' }, j1.token, CAR)
+    let cj = await change(j1.code)
+    const asks = (await admin('GET', `/api/host/senchi/bookings/${j1.code}`)).json?.staffWeatherChanges?.[0]?.words
+    check(/, now 2 cars \(1 car booked\)$/.test(asks ?? ''), `whoever answers sees the new number (${asks})`)
+    await record(j1, cj, dodi, 'yes')
+    cj = await change(j1.code)
+    check(cj?.status === 'held' && await held(cj) === `${inDays(11)} 2`, `held: both cars (${cj?.status}: ${cj && await held(cj)})`)
+    const payJ = (await payStart(`/api/bookings/${j1.code}/weather-change/pay`, { token: j1.token, change: cj.id })).json
+    await settle(payJ.reference, payJ.amountPesewas)
+    let sj = await stop(j1, CAR)
+    check(payJ.amountPesewas === 40000 && sj.units === 2 && sj.label === '2 cars' && sj.amount === 80000 && (await slotUse(car, inDays(11), '14:00')).booked === 2 && (await slotUse(car, inDays(10), '14:00')).booked === 0, `paid: two cars booked, on the stop and in its price (${JSON.stringify(sj)}, ${JSON.stringify(await slotUse(car, inDays(11), '14:00'))})`)
+
+    // Booked with two; a car takes four again
+    await placesOn(car, 4)
+    const j2 = await four([{ product: CAR, day: 1 }], 2, CAR)
+    await seats(car, 4)
+    await ask(j2, 1, { kind: 'next_day' }, j2.token, CAR)
+    await record(j2, await change(j2.code), dodi, 'yes')
+    cj = await change(j2.code)
+    sj = await stop(j2, CAR)
+    check(cj?.status === 'applied' && await held(cj) === `${inDays(11)} 1` && sj.units === 1 && sj.label === '1 car' && sj.amount === 40000 && (await slotUse(car, inDays(11), '14:00')).booked === 3, `the other way: one car booked and priced, the second goes back (${cj?.status}: ${cj && await held(cj)}, ${JSON.stringify(sj)})`)
+
+    const payFor = async (b, c) => {
+      const p = (await payStart(`/api/bookings/${b.code}/weather-change/pay`, { token: b.token, change: c.id })).json
+      await settle(p.reference, p.amountPesewas)
+    }
+
+    // One more night: a cabin for four now sleeps two. One free that night isn't enough
+    const j3 = await four([CABIN, { product: CAR, day: 1 }], 1, CAR)
+    await seats(cabin, 2)
+    await placesOn(cabin, 1)
+    oj = (await offers(j3, 1, CAR)).json
+    check(!oj.nextDay && /no room for one more night/.test(oj.nextDayWhy ?? ''), `one cabin free, and it now takes two: not offered (${oj.nextDayWhy})`)
+    await placesOn(cabin, 6)
+    oj = (await offers(j3, 1, CAR)).json
+    check(oj.nextDay?.nightCount?.from === '1 room' && oj.nextDay.nightCount.to === '2 rooms' && oj.nextDay.count === null, `the guest is told the night is two rooms (${JSON.stringify(oj.nextDay)})`)
+    await ask(j3, 1, { kind: 'next_day' }, j3.token, CAR)
+    cj = await change(j3.code)
+    const nightAsk = (await admin('GET', `/api/host/senchi/bookings/${j3.code}`)).json?.staffWeatherChanges?.[0]?.words
+    check(/, with one more night, now 2 rooms \(1 room booked\)$/.test(nightAsk ?? ''), `and so is whoever answers (${nightAsk})`)
+    // Fixed when asked: what a car or a cabin takes after that changes nothing
+    await seats(cabin, 4)
+    await seats(car, 1)
+    await record(j3, cj, dodi, 'yes')
+    await record(j3, cj, host.id, 'yes')
+    await seats(car, 4)
+    cj = await change(j3.code)
+    check(cj?.status === 'held' && cj.pay_pesewas === 120000 && await held(cj) === `${inDays(10)} 2, ${inDays(11)} 1`, `held as it was asked: two cabins, one car, GH₵1,200 (${cj?.status} ${cj?.pay_pesewas}: ${cj && await held(cj)})`)
+    await payFor(j3, cj)
+    const nightLine = await stop(j3, CABIN)
+    check(nightLine.units === 2 && nightLine.label === '2 rooms × 1 night' && nightLine.amount === 120000 && (await slotUse(cabin, inDays(10), '14:00')).booked === 2, `paid: the night is two rooms on the booking, and booked (${JSON.stringify(nightLine)})`)
+
+    // Swaps: a car for a price a person, and the other way round. Three places left aren't four
+    const klassPlaces = n => db.query(`UPDATE slot SET capacity = $2 WHERE product_id = $1 AND on_date = $3`, [klass, n, inDays(9)])
+    const j4 = await four([CAR], 0, CAR)
+    await offers(j4, 0, CAR) // makes the class's slot that day
+    await klassPlaces(3)
+    oj = (await offers(j4, 0, CAR)).json
+    check(!oj.swaps?.some(x => x.product === SWAP) && oj.swaps?.some(x => x.product === TABLE), `three places left in the class for four people: not offered (${JSON.stringify(oj.swaps?.map(x => x.label))})`)
+    await klassPlaces(6)
+    await ask(j4, 0, { kind: 'swap', swap: SWAP }, j4.token, CAR)
+    await record(j4, await change(j4.code), host.id, 'yes')
+    cj = await change(j4.code)
+    check(cj?.status === 'held' && await held(cj) === `${inDays(9)} 4`, `one car swapped for the class: four places held (${cj?.status}: ${cj && await held(cj)})`)
+    await payFor(j4, cj)
+    sj = await stop(j4, SWAP)
+    check(sj?.units === 4 && sj.label === '4 people' && (await slotUse(klass, inDays(9), '14:00')).booked === 4, `paid: four places on the booking, and booked (${JSON.stringify(sj)})`)
+    const j5 = await four([WX], 0, WX)
+    oj = (await offers(j5, 0)).json
+    const tableOffer = oj.swaps?.find(x => x.product === TABLE)
+    check(tableOffer?.pricePesewas === 90000, `four places swapped for one table: offered while the one table is free (${JSON.stringify(oj.swaps?.map(x => x.label))})`)
+    await ask(j5, 0, { kind: 'swap', swap: TABLE })
+    // As one asked before the number was kept: the dropped stop's four, and no count of its own (it goes by the price's)
+    await db.query(`UPDATE weather_change SET quantity = 4, priced = priced #- '{swap,places}' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [j5.code])
+    await record(j5, await change(j5.code), host.id, 'yes')
+    cj = await change(j5.code)
+    check(await held(cj) === `${inDays(9)} 1`, `and one is held, for one asked before this too (${cj?.status}: ${cj && await held(cj)})`)
+    console.log('== K: a stay with orders from the flat: a paid trip stays paid, and its orders go on (#846, D360)')
+    const cake = await make(`test-wxc-cake-${RUN}`, 'add_on', 'Weather check cake', 'group', 20000, 10, { host: true, places: 9 })
+    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [cake])
+    await db.query(`UPDATE product SET in_stay = 'only', outdoors = false, notice_hours = 0 WHERE id = $1`, [cake])
+    const card = Array.from({ length: 12 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')
+    await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4)`, [host.id, cabin, `Wx ${RUN}`, card])
+    const k = (await book({ theme: 'anniversary-or-birthday', date: inDays(0), guests: 2, nights: 2, stops: [CABIN, { product: CAR, day: 1 }], times: { [CAR]: '14:00' } })).json
+    const kPay = (await payStart(`/api/bookings/${k.code}/pay`, { token: k.token })).json
+    await settle(kPay.reference, kPay.amountPesewas)
+    const passOf = async b => (await admin('POST', `/api/in-stay/${card}/open`, { booking: b.code, token: b.token }, `10.97.0.${++ip}`)).json?.pass
+    const orderCake = (pass, date) => admin('POST', `/api/in-stay/${card}/orders`, { items: [{ product: `test-wxc-cake-${RUN}`, date, time: '', people: 2 }], idempotencyKey: randomUUID(), expectedTotalPesewas: 20000 }, `10.97.0.${++ip}`, { 'x-stay-pass': pass })
+    const pass = await passOf(k)
+    // The last for tomorrow: late in the evening today's is too close to its end to cancel
+    for (const date of [inDays(0), inDays(0), inDays(1)]) await settle((await orderCake(pass, date)).json.reference, 20000)
+    const items = (await db.query(`SELECT i.id FROM stay_order_item i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1 AND i.status = 'new' ORDER BY i.on_date, i.id`, [k.code])).rows.map(x => x.id)
+    r = await admin('POST', '/api/payments/refunds', { reference: kPay.reference, amountPesewas: 5000 })
+    const givenBack = await refundNotice(H, sk, db, 'refund.processed', { reference: kPay.reference, amount: 5000 })
+    eventKeys.push(givenBack.key)
+    let vk = await view(k)
+    check(items.length === 3 && r.status === 200 && vk.status === 'paid' && vk.netPesewas === vk.totalPesewas - 5000, `a paid stay with three cakes ordered, and GH₵50 given back as a goodwill: still paid (${items.length}, ${r.status}, ${vk.status})`)
+    await stormOn(k.code, CAR)
+    await ask(k, 1, { kind: 'next_day' }, k.token, CAR)
+    await record(k, await change(k.code), dodi, 'yes')
+    vk = await view(k)
+    check((await change(k.code)).status === 'applied' && vk.status === 'paid', `the stop moves a day at the same price: still paid (${vk.status})`)
+    const page = (await admin('GET', `/booking/${k.code}?token=${encodeURIComponent(k.token)}`)).text
+    r = await payStart(`/api/bookings/${k.code}/pay`, { token: k.token })
+    check(page.includes(k.code) && !page.includes('Left to pay') && r.status === 409, `the booking page asks for nothing, and checkout has nothing to charge (${r.status})`)
+    const me = (await db.query(`SELECT id FROM "user" WHERE email = $1`, [adminEmail])).rows[0].id
+    const tap = async id => (await admin('POST', '/api/host/senchi/in-stay/taps', { user: me, taps: [{ id: randomUUID(), kind: 'seen', item: id, at: new Date().toISOString() }] })).json?.results?.[0]?.result
+    const cant = id => admin('POST', `/api/host/senchi/in-stay/items/${id}/cant`, { reason: 'cook', confirm: true })
+    const tapped = await tap(items[0])
+    r = await cant(items[0])
+    check(tapped === 'ok' && r.status === 200 && r.json.refund === 'sent' && r.json.amountPesewas === 20000, `the host marks a cake seen, then can't do it: its GH₵200 goes back (${tapped}, ${r.status} ${JSON.stringify(r.json)})`)
+    // One a change had already put back to booked before this, or that owes something of its own
+    await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [k.code])
+    const again = await tap(items[1])
+    r = await cant(items[1])
+    check(again === 'ok' && r.status === 200 && r.json.refund === 'sent', `the same while the trip itself isn't paid: the order was (${again}, ${r.status} ${JSON.stringify(r.json)})`)
+    const today = (await admin('GET', '/api/host/senchi/today')).text
+    r = await admin('POST', `/api/in-stay/${card}/items/${items[2]}/cancel`, { confirm: true }, `10.97.0.${++ip}`, { 'x-stay-pass': pass })
+    check(today.includes(items[2]) && r.status === 200 && r.json.refund === 'sent', `Today still lists the last cake, and the guest can cancel it (${today.includes(items[2])}, ${r.status} ${JSON.stringify(r.json)})`)
+
+    // The same on a company's credit, by its own routes: an order there is in the total and not in the orders the guest paid for (D336)
+    r = await admin('POST', '/api/host/senchi/companies', { name: `Weather Works ${RUN} Ltd`, tin: 'C0012345678' })
+    companyId = r.json.id
+    await admin('PUT', `/api/host/senchi/companies/${companyId}/credit`, { credit: { days: 30, limitPesewas: 900_000 } })
+    const kc = (await book({ theme: 'anniversary-or-birthday', date: inDays(0), guests: 2, nights: 2, stops: [CABIN, { product: CAR, day: 1 }], times: { [CAR]: '14:00' } })).json
+    // A large offer code: GH₵50 left of the trip
+    const full = (await view(kc)).totalPesewas
+    await db.query(`UPDATE booking SET total_pesewas = 5000, deposit_pesewas = 5000, balance_pesewas = 0, discount_pesewas = $2, promo_code = 'WXCHECK' WHERE code = $1`, [kc.code, full - 5000])
+    await admin('POST', `/api/host/senchi/bookings/${kc.code}/company`, { accountId: companyId })
+    await admin('POST', `/api/host/senchi/bookings/${kc.code}/invoices`, {})
+    r = await admin('POST', `/api/host/senchi/bookings/${kc.code}/credit`, { confirm: true, expectPesewas: 5000 })
+    const onCredit = await orderCake(await passOf(kc), inDays(0))
+    const wire = await admin('POST', `/api/host/senchi/bookings/${kc.code}/transfers`, { amountPesewas: 25000, receivedOn: inDays(0), reference: `WX-${RUN}`, seen: true })
+    let vc = await view(kc)
+    check(r.status === 200 && onCredit.json?.onCredit === true && wire.status === 200 && vc.totalPesewas === 25000 && vc.status === 'paid', `a company's stay on credit, GH₵50 and a GH₵200 cake on its bill, paid by bank (${r.status} ${r.json?.statusMessage ?? ''} ${onCredit.status} ${wire.status} ${vc.totalPesewas} ${vc.status})`)
+    await stormOn(kc.code, CAR)
+    await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [kc.code, CAR])
+    await ask(kc, 1, { kind: 'swap', swap: SWAP }, kc.token, CAR)
+    await record(kc, await change(kc.code), host.id, 'yes')
+    vc = await view(kc)
+    await minuteJob()
+    const dueC = (await db.query(`SELECT amount_pesewas AS amount FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [kc.code])).rows
+    check(vc.totalPesewas === 20100 && vc.status === 'paid' && dueC.length === 1 && dueC[0].amount === 4900, `GH₵200 less: GH₵1 for the trip, the cake still on the bill, GH₵49 to pay back by bank (${vc.totalPesewas} ${vc.status} ${JSON.stringify(dueC)})`)
+    const cakeC = (await db.query(`SELECT i.id FROM stay_order_item i JOIN booking b ON b.id = i.booking_id WHERE b.code = $1`, [kc.code])).rows[0].id
+    r = await cant(cakeC)
+    vc = await view(kc)
+    check(r.status === 200 && r.json.refund === 'none' && vc.totalPesewas === 100, `and the host can still refuse the cake (${r.status} ${vc.totalPesewas})`)
+    // Its cars and rooms are out of the way of what follows, and the table isn't offered below
+    await db.query(`UPDATE product SET status = 'draft' WHERE id = ANY($1)`, [[car, cabin, table, cake]])
+  }
 
   console.log('== G: after a same-day move is declined, the next day and swaps are still offered')
   stormy.add(inDays(4))
@@ -617,14 +832,18 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    for (const t of ['stay_tap', 'stay_order_item']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     for (const t of ['stay_order', 'bank_transfer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM invoice WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+    if (companyId) await db.query(`DELETE FROM corporate_account WHERE id = $1`, [companyId])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (productIds.length) {
+    await db.query(`DELETE FROM stay_unit WHERE product_id = ANY($1)`, [productIds])
     await db.query(`DELETE FROM slot WHERE product_id = ANY($1)`, [productIds])
     await db.query(`DELETE FROM schedule_rule WHERE product_id = ANY($1)`, [productIds])
     await db.query(`DELETE FROM product WHERE id = ANY($1)`, [productIds])
