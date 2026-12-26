@@ -292,6 +292,11 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
 
+### F14. A refund on its way counts as owed · 6 min · sysadmin
+**Steps:** On a booking on credit of GH₵15,840.00, pay GH₵5,000 by card: record a transfer of GH₵10,840.00, pay the rest by the invoice's link with Paystack's test card, then **Reverse** the transfer. In System → Payments, card 3, refund GH₵1,000 of the card payment. Before Paystack says it is paid back, open the booking, its invoice, the pay link and the company.
+
+**Expected:** Each says the same: the Company card and the invoice GH₵11,840.00 left, the PDF "Received so far: GHS 4,000.00", the booking page's Pay asks for GH₵11,840.00, and the company's Trips says GH₵4,000.00 paid.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).

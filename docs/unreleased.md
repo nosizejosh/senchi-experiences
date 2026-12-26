@@ -34,6 +34,9 @@ How to write it:
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
 
+**Companies on credit** <!-- for: tester, host -->
+- Money on its way back to a company counts as owed again at once, everywhere: its invoice, the pay link, the reminders, the booking page and the company's Trips now say what its credit already said (#844, D342). Plan: companies and invoices, F14 (new, sys-admin).
+
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
