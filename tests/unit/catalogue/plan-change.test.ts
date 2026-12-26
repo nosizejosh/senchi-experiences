@@ -58,6 +58,37 @@ describe('who is coming, children and a cot among them (#957)', () => {
   })
 })
 
+describe('what guests say about children, from the fresh review of #957', () => {
+  it('"and" adds the children; a comma says some of them are', () => {
+    expect(parseWho('two of us and a child')).toEqual({ guests: 3, children: 1 })
+    expect(parseWho('for 3 people plus 2 kids')).toEqual({ guests: 5, children: 2 })
+    expect(parseWho('four of us, two kids')).toEqual({ guests: 4, children: 2 })
+    expect(parseWho('a family of 5 with 2 kids')).toEqual({ guests: 5, children: 2 })
+  })
+  it('me and my kids are one adult; my wife and me are not', () => {
+    expect(parseWho('how about 2 adults and 2 kids')).toEqual({ adults: 2, children: 2 })
+    expect(parseWho('just me and my 2 kids')).toEqual({ adults: 1, children: 2 })
+    expect(parseWho('my wife and me and 2 kids')).toEqual({ children: 2 })
+    expect(parseWho('2 adults and 2 toddlers')).toEqual({ adults: 2, children: 2 })
+  })
+  it('another child is one more, and one not coming is none', () => {
+    expect(parseWho('add a child')).toEqual({ moreChildren: 1 })
+    expect(parseWho('2 more kids')).toEqual({ moreChildren: 2 })
+    expect(parseWho('another child')).toEqual({ moreChildren: 1 })
+    for (const w of ['the 2 kids are not coming', 'remove the 2 children', 'we\'re not bringing a child', 'we don\'t have kids']) expect(parseWho(w), w).toEqual({ children: 0 })
+    expect(parseWho('we don\'t have a baby')).toEqual({ cot: false })
+  })
+  it('a thing for a child, or a question about one, is nobody', () => {
+    for (const w of ['we need a child seat', 'a baby seat please', 'an adult-only stay', 'a baby-friendly place', 'one child is allergic to nuts', 'do you have a cot?', 'is the boat safe for a child?', 'my baby\'s outdooring']) expect(parseWho(w), w).toEqual({})
+  })
+  it('"no kids" takes no stop away', () => {
+    const stops = [{ product: 'lunch', label: 'Riverside lunch' }]
+    expect(parseStopChange('lunch at 3pm for 2 adults, no kids', stops)).toEqual({ move: 'lunch', at: '15:00' })
+    expect(parseStopChange('no lunch, no kids', stops)).toEqual({ remove: 'lunch' })
+    expect(parseAddStops('add a cruise, no kids', [{ slug: 'cruise', name: 'Island cruise', kind: 'experience' }])).toEqual(['cruise'])
+  })
+})
+
 it('a number word never names a stop: "three of us" isn\'t the Family room for three (#993)', () => {
   const rooms = [{ slug: 'room', name: 'Family room for three', kind: 'stay_night' }, { slug: 'chalet', name: 'Hilltop chalet for four', kind: 'stay_night' }]
   for (const w of ['three of us', 'there are four of us', 'three kids']) expect(parseAddStops(w, rooms), w).toEqual([])

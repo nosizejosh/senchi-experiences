@@ -539,6 +539,24 @@ try {
     await c.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day for 2 adults and 3 kids')}`, { waitUntil: 'networkidle' })
     expect(await c.locator('.stub-value').nth(1).innerText() === '5' && await c.getByText('Got it: 2 adults, 3 children.').count() > 0 && await c.getByText('How many of you?').count() === 0, 'Tell me: children in the words are counted and said, and how many isn\'t asked again')
     await fresh.close()
+    // The same words on a day already started: its two people, and the children once (the fresh review of #957)
+    const begun = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    const s2 = await begun.newPage()
+    await s2.goto(`${base}/privacy`, { waitUntil: 'networkidle' })
+    await s2.evaluate(d => new Promise((done, fail) => {
+      const r = indexedDB.open('senchi-planner', 1)
+      r.onupgradeneeded = () => r.result.createObjectStore('plans')
+      r.onerror = fail
+      r.onsuccess = () => {
+        const t = r.result.transaction('plans', 'readwrite')
+        t.objectStore('plans').put({ theme: 'lake-day-out', date: d, guests: 2, stops: [{ product: 'afrikiko-riverside-lunch', label: 'Riverside lunch' }], savedAt: new Date().toISOString() }, 'lake-day-out')
+        t.oncomplete = done
+      }
+    }), days(40))
+    await s2.goto(`${base}/plan/lake-day-out?chat=1&said=${encodeURIComponent('a boat day with three kids')}`, { waitUntil: 'networkidle' })
+    await s2.getByText('This is the day you already started').first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await s2.locator('.stub-value').nth(1).innerText() === '5' && await s2.getByText(/and 2 adults, 3 children/).count() > 0, `Tell me: children said on a day already started join its two people (${await s2.locator('.stub-value').nth(1).innerText()})`)
+    await begun.close()
     const late = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const l = await late.newPage()
     l.on('pageerror', e => errors.push(e.message))

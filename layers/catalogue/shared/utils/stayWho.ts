@@ -38,19 +38,19 @@ const childrenNamed = (wishes: string[]): number => Number(wishes.map(w => /^Tra
 
 /**
  * Who is coming once something more is said (#957). A number of people is
- * everyone ("four of us, two children"), unless the children wouldn't leave
- * a grown-up ("two of us and two children" are four). Children alone join the
+ * everyone ("four of us, two children"; `parseWho()` has added those said
+ * with "and"), unless the children wouldn't leave a grown-up ("two of us and two children" are four). Children alone join the
  * adults there are; adults alone keep the children.
  */
 export function whoAfter(now: { guests: number, children: number, cot: boolean }, said: SaidWho): { guests: number, children: number, cot: boolean } {
-  const children = said.children ?? now.children
+  const children = (said.children ?? now.children) + (said.moreChildren ?? 0)
   const cot = said.cot ?? now.cot
   if (said.adults) return { guests: Math.max(said.guests ?? 0, said.adults + children), children, cot }
   if (said.guests) {
     if (said.children && said.children >= said.guests) return { guests: said.guests + said.children, children, cot }
     return { guests: said.guests, children: Math.min(children, said.guests - 1), cot }
   }
-  return said.children == null ? { guests: now.guests, children, cot } : { guests: Math.max(1, now.guests - now.children) + children, children, cot }
+  return said.children == null && !said.moreChildren ? { guests: now.guests, children, cot } : { guests: Math.max(1, now.guests - now.children) + children, children, cot }
 }
 
 /** A plan's wishes with who is coming said anew, first in the list; the guest's own stay as they are */

@@ -21,6 +21,10 @@ describe('who is coming once more is said (#957, D408)', () => {
     expect(whoAfter(four, { children: 3 })).toEqual({ guests: 5, children: 3, cot: false })
     expect(whoAfter(four, { children: 0 })).toEqual({ guests: 2, children: 0, cot: false })
   })
+  it('another child is on top of those coming', () => {
+    expect(whoAfter(four, { moreChildren: 1 })).toEqual({ guests: 5, children: 3, cot: false })
+    expect(whoAfter(two, { moreChildren: 1 })).toEqual({ guests: 3, children: 1, cot: false })
+  })
   it('a new number of people keeps the children, with a grown-up left', () => {
     expect(whoAfter(four, { guests: 6 })).toEqual({ guests: 6, children: 2, cot: false })
     expect(whoAfter(four, { adults: 3 })).toEqual({ guests: 5, children: 2, cot: false })
