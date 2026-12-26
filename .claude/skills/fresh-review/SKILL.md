@@ -35,6 +35,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A partial refund, a failed transfer and a payout taken down to nothing each still have a way to finish.
   - A new way for money to be uncertain: read every place that asks "is this paid, refunded or owed?" for a row that stays in the middle for days (#752: a second refund by hand, a sweep and two earnings sums got it wrong).
   - A delete: follow the foreign keys of everything deleted, "set null" ones too, and look for the person in the audit log. Its audit row is written in the same transaction.
+  - A sum that must fall when money goes back is tried where it starts at a loss, with a second part beside it, and paid two ways (#845: a refund still raised a share when the trip lost money beside a kept order).
+  - A second try after a lost answer: a refusal of the second doesn't prove the first never landed (#778).
+  - A "taken for good" rule names each status it covers, and a check tries each (#806: a payout Paystack had refused counted as sent).
+  - A new CSV column: search `scripts/` for every check that compares the whole line (#802: `guest-data-check` would have failed in CI).
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
