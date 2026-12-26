@@ -389,12 +389,14 @@ try {
     await swap(m.day)
     await minute()
     await db.query(`UPDATE message_log SET created_at = now() - interval '23 hours', updated_at = now() - interval '7 hours' WHERE channel = 'email' AND audience = 'staff' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [m.day.code])
-    const triedBy = tried(m.day)
+    // The alert to a person is an email of its own, about the same booking
+    const asks = () => mails.tries.filter(t => t.subject.includes(m.day.code) && t.subject.startsWith('Weather change')).length
+    const triedBy = asks()
     await minute()
     await minute()
     mails.refuse = false
     const raised = (await db.query(`SELECT dedupe_key, detail FROM money_attention WHERE booking_code = $1`, [m.day.code])).rows
-    check(raised.length === 1 && raised[0].dedupe_key.startsWith('untold:ask:') && /couldn't be told/.test(raised[0].detail) && tried(m.day) === triedBy && !!(await changeOf(m.day)).notified_at, `refused for a day: raised once for a person to call them, and not tried again (${raised.map(x => x.detail)}; ${tried(m.day) - triedBy} more tries)`)
+    check(raised.length === 1 && raised[0].dedupe_key.startsWith('untold:ask:') && /couldn't be told/.test(raised[0].detail) && asks() === triedBy && !!(await changeOf(m.day)).notified_at, `refused for a day: raised once for a person to call them, and not tried again (${raised.map(x => x.detail)}; ${asks() - triedBy} more tries)`)
   }
 
   const kept = readFileSync(LOG, 'utf8').slice(logFrom)
