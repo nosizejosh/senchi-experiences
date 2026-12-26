@@ -427,3 +427,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## A check that would have failed from a date (26 Dec 2026, #914)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A new smoke check would have failed on every pull request from 8 Feb 2027, three weeks before launch | It used a test lodge from the seeds, which stop adding test products on their `stockUntil`, and CI seeds an empty database each time | It uses a partner that stays, with products of its own that it removes | The fresh review; the older checks that name test products are #1014 |
+| Two suppliers of one change would have shared one record and one email key, so the second would never have been told | Messages and what was told were kept by role, and a role had only ever had one supplier | `supplierKey()` gives each its own, and the first keeps the old one | `weather-shares-check.mjs` reads both keys (#914) |
