@@ -6,6 +6,7 @@
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const brand = useSiteBrand()
 const { user } = useAuth()
 const tenantSlug = route.params.tenant_slug as string
 
@@ -159,7 +160,7 @@ async function startPayout() {
         phone: payout.phone.replace(/\s+/g, ''),
         network: payout.network,
         amountPesewas: Math.round(payout.amount * 100),
-        reason: 'Senchi test payout',
+        reason: `${brand.short} test payout`,
         seed: `TEST${Date.now().toString(36).toUpperCase()}`
       }
     })

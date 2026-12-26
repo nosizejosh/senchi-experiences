@@ -207,7 +207,7 @@ try {
   check(r.status === 200 && !strangerPage.includes('Kojo') && !r.buf.toString('utf8').includes('Kojo') && !strangerPage.includes('Only the 3'), 'the page for a stranger names nothing')
   r = await call('GET', `/g/${A.code}/memories`, { cookie: amaKey })
   const page = r.buf.toString('utf8')
-  check(r.status === 200 && /Kojo(&#39;|')s 30th/.test(page) && page.includes('Only the 3 of you can see this'), 'the page renders the album from the cookie, for its 3 people')
+  check(r.status === 200 && /Kojo(&#39;|')s 30th/.test(page) && page.includes('Only the 3 of you can open this'), 'the page renders the album from the cookie, for its 3 people')
 
   console.log('== adding (A2 to A7, A10)')
   const at = `${A.date}T14:32:00Z`

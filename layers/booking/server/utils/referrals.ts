@@ -16,6 +16,7 @@ import { payeeYear } from './payeeYear'
 import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -168,7 +169,7 @@ async function rewardReferrers(s: CodeSettings) {
         extendDays: terms.extendDays,
         hostIds: terms.hostIds,
         recipientName: (owner!.contact_name.split(/\s+/)[0] ?? '').slice(0, 60) || null,
-        fromName: 'Senchi',
+        fromName: siteBrand().name.slice(0, 60),
         note: 'Thank you for sending a friend our way.',
         sendTo,
         referralCode: t.code

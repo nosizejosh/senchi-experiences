@@ -22,7 +22,7 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 **Steps:**
 1. As the organiser, open the group page and find **Memories**. Open it.
 
-**Expected:** a plain **Memories** link on the group page (beside Who's coming and Who's in) opens the album. The empty album says "Nothing here yet", who can see it ("Only the (number) of you can see this. Not Senchi, not our partners."), shows **Add photos** and **Save all** at the bottom, and "I keep this album until (date), then it is deleted for good.", 13 months after the trip's last day.
+**Expected:** a plain **Memories** link on the group page (beside Who's coming and Who's in) opens the album. The empty album says "Nothing here yet", who can see it ("Only the (number) of you can open this. Not our team, the host or our partners."), shows **Add photos** and **Save all** at the bottom, and "I keep this album until (date), then it is deleted for good.", 13 months after the trip's last day.
 
 ### A2. Choose photos from the phone · 3 min · guest
 **Steps:**
@@ -306,7 +306,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can open it (not our own team, the host or partners), and when a system administrator could reach a stored file (a fault, something reported, a photo agreed for use, the law), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
@@ -329,7 +329,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 2. Tap **Open the album**. Add a photo, heart member 1's photo, and try to remove member 1's photo.
 3. On the organiser's phone, reload the album.
 
-**Expected:** the page says "Kojo, your trip's album is waiting" with the trip's name and **Open the album**; the preview didn't use the link up. The tap opens the album with no **Back** link, "Only the (N + 1) of you can see this", and Kojo's photo credited "Kojo". Kojo can heart but has no **Remove** on member 1's photo, only on his own. The organiser's line now says "Kojo has opened the album." with **Invite them on another phone**.
+**Expected:** the page says "Kojo, your trip's album is waiting" with the trip's name and **Open the album**; the preview didn't use the link up. The tap opens the album with no **Back** link, "Only the (N + 1) of you can open this", and Kojo's photo credited "Kojo". Kojo can heart but has no **Remove** on member 1's photo, only on his own. The organiser's line now says "Kojo has opened the album." with **Invite them on another phone**.
 
 ### H3. The link works once · 3 min · guest
 **Steps:**
