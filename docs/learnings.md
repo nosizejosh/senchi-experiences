@@ -433,3 +433,5 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | A booking's history had none of its receipts or reminders, and no refund asked for | The audit log names a booking by its code in some places, its id in others and its payment's reference in a third; the history looked for the code | `trace()` reads the booking from whichever it is given and keeps its id on the event (D402) | Building #990; now `activity-check.mjs` has one of each |
+| Every payout's event had no payout, host or partner (before it was merged) | The rule against long numbers read PO-20261228-01 as a phone number, and the unit test asked about the action's name, never a real code | Each reference our code makes is allowed by its own shape, tested with a real one of each | The fresh review; now `activity.test.ts` and `activity-check.mjs` |
+| A bank reference typed as KOFI-MENSAH would have been kept as one of ours | It has the shape of a booking code | A code is kept only when it is in the database | The fresh review; now `activity.test.ts` |

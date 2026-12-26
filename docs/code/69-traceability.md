@@ -20,12 +20,15 @@ await trace({
 - **`level: 'platform'`** keeps an event from the host. You can't ask for the opposite: an event reaches a tenant only when `trace()` finds whose it is.
 - **`change`** for a setting or a field: `[{ field, before, after }]`. A field about a person, and any value that isn't a number, yes or no, a day or one of our own words, says only that it changed.
 
+- **`at`** when it happened earlier than now. `tracePaymentIn()` writes a payment once, whichever of Paystack's notice, its retry or our own check gets there.
+
 ## What an event may hold
 
 `layers/activity/shared/utils/activity.ts` is the whole rule, and `tests/unit/activity/activity.test.ts` gives it names, phones, emails, cards, addresses and notes in every place a caller could put them.
 
 - `FACTS` names each fact and its kind: amount, count, word, slug, reference, id, day, time, yes or no. A key that isn't there is left out.
 - `WORDS` are the states, channels and reasons our own code writes. A new status or reason code goes there, or it is left out.
+- **Codes and references** are kept by the exact shapes our code makes, and a booking's or a payment's only when it is there: `trace()` looks. A business is kept by its id, never its address, which can be a person's name.
 - **Never add a kind for text.** Words a person typed stay in their own table, where forgetting a guest can reach them. A public address made of lower-case words (a product's slug) can't be told from a name written in lower case, so never put anything typed in a `slug` fact.
 
 ## What each row says
@@ -52,7 +55,7 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 
 ## The booking's history
 
-`bookingTimeline()` (`layers/activity/server/utils/bookingTimeline.ts`) reads the booking's events, the audit rows with no event (from before 26 December 2026, by code or by id) and staff's notes. `BookingTimeline.vue` draws it; its words are in `activityWords.ts`. An action with no words of its own shows its last part, so give a new one words there.
+`bookingTimeline()` (`layers/activity/server/utils/bookingTimeline.ts`) reads the booking's events, the audit rows with no event (from before the log began, by the booking's code or id or its payments' references) and staff's notes. A message's own row in the ledger goes when the line about it is there (`withoutTwice()`). `BookingTimeline.vue` draws it; its words are in `activityWords.ts`. An action with no words of its own shows its last part, so give a new one words there.
 
 ## Checks
 

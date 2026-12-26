@@ -35,7 +35,7 @@ Tests for what happened and who did it (#989, D402). Expected results were worke
 **Steps:**
 1. Under **Payment received** tap **What it belongs to**.
 
-**Expected:** **Payment** is the booking code and a number (like SNCH-7KQ2MD-1), the same as under **Money** on the right. Under it, **Paystack notice**, **Job** (`payments.event`) and **Job run**.
+**Expected:** **Payment** is the booking code and a number (like SNCH-7KQ2MD-1), the same as under **Money** on the right. Under it, **Job** and **Job run**: the job is `payments.event`, with a **Paystack notice** above it, or `payments.verify` with none when the site's own check got there first.
 
 ### A5. A note · 2 min · backoffice
 **Steps:**
