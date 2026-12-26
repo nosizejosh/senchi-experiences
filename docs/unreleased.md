@@ -133,6 +133,9 @@ How to write it:
 **Stays door** <!-- for: tester -->
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
 
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
@@ -143,6 +146,3 @@ How to write it:
 - [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; AS (new); O (O5, O7, O8, O10 changed), AG (AG1 to AG5, AG7 to AG11), AJ and W changed for the new sheet
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
 - [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new)
-
-**Stays door and stay pages** <!-- for: tester, sys-admin -->
-- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
