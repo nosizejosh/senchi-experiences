@@ -153,6 +153,15 @@ try {
   await refundsDone(hand2.code)
   s = await view(hand2.code)
   check(r.status === 200 && s.status === 'cancelled' && s.credit.backPesewas === 0, `and by hand, its card payment gone back and GH₵10,000 still in by bank: cancelled, not refunded (#801) (${s.status})`)
+  // An open alert to pay the company back isn't lost when Finance settles the cancellation by hand (#926)
+  const handOver = await onCredit()
+  await transfer(handOver.code, TOTAL, 'GCB OVER 0')
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 50000, updated_at = now() - interval '11 minutes' WHERE code = $1`, [handOver.code])
+  await sweep()
+  p = await preview(handOver.code)
+  r = await cancel(handOver.code, { expectRefundPesewas: p.refundPesewas })
+  const handAlerts = (await db.query(`SELECT split_part(dedupe_key, ':', 1) AS key, amount_pesewas AS n FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [handOver.code])).rows
+  check(r.status === 200 && p.credit.backPesewas > 50_000 && handAlerts.length === 1 && handAlerts[0].key === 'transfer_back_by_hand' && handAlerts[0].n === p.credit.backPesewas, `by hand, with an alert open to pay the company back: one alert, for all its terms send back (${r.status}, ${JSON.stringify(handAlerts)}, ${p?.credit?.backPesewas})`)
   // What Finance did by bank on those is recorded, so the month's totals are right (#801, D369); the app never says how much
   const hand0 = await totals()
   r = await transfer(hand.code, TOTAL + 1, 'GCB CHG 1')

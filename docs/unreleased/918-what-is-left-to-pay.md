@@ -3,6 +3,4 @@
 - If a guest pays twice after a goodwill, the second payment goes back by itself, as it always did without one (#997).
 - After a cheaper weather change, a later date that costs more is asked for in full (#998).
 - On a stay a company pays for on credit, something ordered in the flat no longer looks paid for by a weather change's refund that hasn't been sent yet (#925).
-
-**Retest** <!-- for: tester -->
-- [Senchi test plan: booking and payment](test-plans/booking-payment.md): D (D10 new, sys-admin)
+- A booking can be given a new date while a cheaper weather change's refund still waits to be sent (#999).

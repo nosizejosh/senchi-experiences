@@ -310,10 +310,26 @@ try {
   await db.query('UPDATE booking SET total_pesewas = total_pesewas - 20000, in_stay_pesewas = in_stay_pesewas - 20000 WHERE code = $1', [refused.code])
   await db.query(`INSERT INTO money_attention (id, kind, dedupe_key, booking_code, amount_pesewas, detail) VALUES (gen_random_uuid(), 'refund_not_started', $1, $2, 20000, 'Cancel check')`, [`in_stay_cant:${item}`, refused.code])
   r = await preview(refused)
-  check(r.json?.keptPesewas === 45_000 && r.json?.refundPesewas === 20_000 && r.json?.perPayment?.length === 1 && r.json.perPayment[0].reference === orderPay, `the terms keep the trip's 450.00 that is in; the order's 200.00 goes back, from its own payment (kept ${r.json?.keptPesewas}, ${JSON.stringify(r.json?.perPayment)})`)
+  check(r.json?.keptPesewas === 45_000 && r.json?.refundPesewas === 20_000 && r.json?.owedAlreadyPesewas === 20_000 && r.json?.perPayment?.length === 1 && r.json.perPayment[0].reference === orderPay, `the terms keep the trip's 450.00 that is in; the order's 200.00 goes back, from its own payment (kept ${r.json?.keptPesewas}, ${JSON.stringify(r.json?.perPayment)})`)
   r = await cancel(refused, 'guest', 20_000)
   const stillAsked = (await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [refused.code])).rows[0].n
   check(r.status === 200 && await sentFor(orderPay) === 20_000 && await sentFor(refused.reference) === 0 && stillAsked === 0, `cancelled: all of it is sent, and nobody is asked for it again (${r.status}, ${await sentFor(orderPay)}, ${stillAsked} open)`)
+
+  // Two things on one order, GH₵200.00 refused and GH₵300.00 to come; Paystack refused the first refund, so staff sent it again by hand: it never goes a second time
+  const itemOn = (code, pesewas, status) => db.query(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas, status, status_at, cant_reason)
+    SELECT gen_random_uuid(), o.organization_id, o.id, o.booking_id, p.id, p.supplier_organization_id, p.slug, 'Cancel check item', 'per_group', current_date, 2, 1, '1', $3, $3, $4::text, now(), CASE WHEN $4::text = 'cant' THEN 'stock' END FROM stay_order o JOIN booking b ON b.id = o.booking_id JOIN product p ON p.id = $2 WHERE b.code = $1`, [code, productIds[1], pesewas, status])
+  const two = await keepsAll()
+  const twoPay = await paidOrder(db, two.code, 50_000, paystack.state.nextId++)
+  await itemOn(two.code, 20_000, 'cant')
+  await itemOn(two.code, 30_000, 'new')
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas - 20000, in_stay_pesewas = in_stay_pesewas - 20000 WHERE code = $1', [two.code])
+  await db.query(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, booking_mode, sort_order, day, on_date, start_time, units, amount_pesewas, status, stay_order_id, refund_tiers)
+    SELECT gen_random_uuid(), l.organization_id, l.booking_id, l.product_id, l.supplier_organization_id, l.product_slug, 'Cancel check item', l.price_basis, l.booking_mode, 9, 0, l.on_date, '', 1, 30000, 'accepted', (SELECT o.id FROM stay_order o WHERE o.booking_id = l.booking_id), '[{"minDaysBefore": 0, "refundPercent": 0}]' FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 LIMIT 1`, [two.code])
+  r = await preview(two)
+  check(r.json?.refundPesewas === 20_000 && r.json?.owedAlreadyPesewas === 20_000, `one of two things refused: its 200.00 goes back (${r.json?.refundPesewas}, ${r.json?.owedAlreadyPesewas})`)
+  r = await byHand(twoPay, 20_000)
+  const afterHand = await preview(two)
+  check(r.status === 200 && afterHand.json?.refundPesewas === 0 && afterHand.json?.owedAlreadyPesewas === 0, `sent by hand already: cancelling sends nothing more (${r.status}, ${afterHand.json?.refundPesewas})`)
 
   // A weather change made it GH₵40.00 cheaper and its refund waits for an owner: the row as applyChange() leaves it
   const cheaper = await keepsAll(b => db.query(`WITH c AS (UPDATE booking SET total_pesewas = total_pesewas - 4000 WHERE code = $1 RETURNING *)
@@ -334,6 +350,7 @@ finally {
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking_line WHERE stay_order_id IS NOT NULL AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM stay_order_item WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`UPDATE payment SET stay_order_id = NULL WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

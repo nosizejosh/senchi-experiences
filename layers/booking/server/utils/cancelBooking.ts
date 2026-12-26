@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, like, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, like, isNull, or, sql } from 'drizzle-orm'
 import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -37,7 +37,11 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
   const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
   // What is owed back already (a refused in-stay order, a cheaper weather change) is the guest's whatever the terms keep, so it is set aside first and sent with the rest (#924, D392; in shares, #642, D288)
-  const owedBack = await owedBackAlready(db, b!, n => splitRefund(n, tripMoney(payments, refunds).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable }))))
+const left = (p: typeof payments[number]) => paymentNet(p, refunds).refundable
+  const owedBack = await owedBackAlready(db, b!, {
+    refundable: id => payments.filter(p => p.id === id && p.status === 'success').reduce((n, p) => n + left(p), 0),
+    spread: n => splitRefund(n, tripMoney(payments, refunds).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: left(p) })))
+  })
   const aside = (id: string) => owedBack.filter(x => x.paymentId === id).reduce((n, x) => n + x.amountPesewas, 0)
   const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), countsPesewas: Math.max(0, paymentNet(p, refunds).net - paymentNet(p, refunds).pending - aside(p.id)), payerId: p.payerId }))
   let plan: CancelPlan
@@ -84,8 +88,9 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     if (mode === 'invoice') plan = { ...plan, keptPesewas: Math.min(money.chargePesewas, paystack + transfers), refundPesewas: Math.min(money.refundPesewas, paid.reduce((n, p) => n + p.refundable, 0)), perPayment: splitRefund(money.refundPesewas, paid) }
   }
   // Under what Paystack sends (#981, D390): what is added so it goes, or that a person pays it. `prepareRefund()` works out the same
+  const owedAlreadyPesewas = payments.reduce((n, p) => n + Math.min(aside(p.id), paymentNet(p, refunds).refundable), 0)
   const { parts: perPayment, sendsPesewas } = await sendPlan(db, plan.perPayment, payments, refunds)
-  return { b: b!, plan: { ...plan, perPayment, /** What goes back in all: the refund, and what rounding adds */ sendsPesewas }, credit }
+  return { b: b!, plan: { ...plan, perPayment, /** What goes back in all: the refund, and what rounding adds */ sendsPesewas, /** Of the refund, what was owed back before (#924): the terms keep none of it */ owedAlreadyPesewas }, credit, owedBack }
 }
 
 async function find(db: Db | Tx, code: string, organizationId?: string) {
@@ -130,7 +135,7 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
     // Payments are locked too, so a refund racing this one waits and the sums stay true
     await tx.execute(sql`select id from payment where booking_id = ${found.id}::uuid order by id for update`)
-    const { b, plan, credit } = await loadPlan(tx, found.id, opts.why, ghanaToday(), mode)
+    const { b, plan, credit, owedBack } = await loadPlan(tx, found.id, opts.why, ghanaToday(), mode)
     if (!CANCELLABLE.has(b.status)) throw new BookingError(409, `The booking is ${b.status}; it can't be cancelled.`)
     if (opts.expectRefundPesewas != null && opts.expectRefundPesewas !== plan.refundPesewas) {
       throw new BookingError(409, `The refund is now ${(plan.refundPesewas / 100).toFixed(2)} cedis, not ${(opts.expectRefundPesewas / 100).toFixed(2)}. Check it and cancel again.`, { refundPesewas: plan.refundPesewas })
@@ -144,9 +149,13 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await releasePlaces(tx, b.id)
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
     // Refused in-stay items' money is in this refund (#66, D312): nobody is asked to send it again
-    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%'))))
-    // What weather changes still owed back goes with these refunds (#642, #924)
-    if (!b.onCreditAt) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), gt(weatherChange.backPesewas, 0), isNull(weatherChange.refundSentAt)))
+    const closed = await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%')))).returning({ key: moneyAttention.dedupeKey })
+    // Nor one of theirs, or a weather change's, that Paystack had refused (#924): sent again by hand, it would go twice
+    const ids = owedBack.map(x => x.paymentId)
+    const again = ids.length ? (await tx.select({ id: paymentRefund.id, paystack: paymentRefund.paystackRefundId, change: paymentRefund.weatherChangeId, order: payment.stayOrderId }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(inArray(paymentRefund.paymentId, ids), eq(paymentRefund.status, 'failed')))).filter(r => r.change || r.order) : []
+    if (again.length) await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.status, 'open'), inArray(moneyAttention.dedupeKey, again.flatMap(r => [`refund_failed:${r.id}`, `refund_not_started:${r.id}`, ...(r.paystack ? [`refund_failed:${r.paystack}`] : [])]))))
+    // What weather changes still owed back goes with these refunds (#642, #924); on credit, the cancellation settles it with the rest
+    await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), gt(weatherChange.backPesewas, 0), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: Awaited<ReturnType<typeof loadPlan>>['plan']['perPayment'][number], prepared: PreparedRefund }> = []
     for (const share of plan.perPayment) {
       shares.push({ share, prepared: await prepareRefund(tx, share.id, { amountPesewas: share.amountPesewas, reason: 'cancelled', userId: opts.userId }) })
@@ -159,12 +168,14 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
       if (err instanceof CorporateError) throw new BookingError(err.statusCode, err.message)
       throw err
     }
-    return { code: b.code, from: b.status, plan, shares, credit, settled }
+    return { code: b.code, from: b.status, plan, shares, credit, settled, overOpen: closed.some(x => x.key.startsWith('in_stay_credit_over:')) }
   })
 
   await logAuditEvent({ userId: opts.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: done.code, details: JSON.stringify({ from: done.from, reason: opts.why, daysBefore: done.plan.daysBefore, termsApply: done.plan.termsApply, keptPesewas: done.plan.keptPesewas, refundPesewas: done.plan.refundPesewas, ...(done.settled ? { chargePesewas: done.credit!.chargePesewas, payBackByBankPesewas: done.credit!.backPesewas } : {}) }) })
   if (done.settled) await auditCreditCancel(done.code, done.settled, opts.userId ?? null)
   if (done.settled && done.credit!.backPesewas > 0) await raiseTransferBack(done.code, done.credit!.backPesewas)
+  // Settled by hand (D287), the alert that said to pay the company back is closed above: one for what is owed now takes its place (#926)
+  if (done.overOpen && done.credit?.mode === 'by_hand' && done.credit.backPesewas > 0) await raiseAttention({ kind: 'refund_not_started', key: `transfer_back_by_hand:${done.code}`, bookingCode: done.code, amountPesewas: done.credit.backPesewas, detail: `The company had paid more than this stay cost, and the booking is now cancelled. It is settled by hand (System → Bookings): by its terms GH₵${(done.credit.backPesewas / 100).toFixed(2)} is to go back by bank. Finance checks it, pays it, records it on the booking's Company card, then marks this resolved.` })
   const started: string[] = []
   const notStarted: string[] = []
   // No clear answer (#752): it may have gone, so it counts as on its way and `sendRefund()` has raised it

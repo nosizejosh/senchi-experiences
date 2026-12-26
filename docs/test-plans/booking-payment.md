@@ -554,7 +554,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 3. As a member of the host's team (no two-step sign-in), say you can't do the order.
 4. As the owner open the booking → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
 
-**Expected:** The window's refund is exactly what the order cost, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
+**Expected:** The window's refund is exactly what the order cost, the line under it says that much was owed back already, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
 
 ## K. An assistant books through the public API (#119)
 
@@ -1105,14 +1105,14 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 
 One group of three, paid in full by equal shares, as part B of the groups test plan sets up. Move it as the host's owner. For a day that costs more, raise the price of its stop in the catalogue by GH₵20 a person first, and put it back at the end.
 
-### V1. The organiser pays what is more · 10 min · sysadmin
+### V1. The organiser pays what is more · 10 min · backoffice
 **Steps:**
 1. Open the booking in Senchi Retreat → Bookings → **Change the date** and pick another day. Read the box, give a reason and move it.
 2. Open the group's page as the organiser, then as one of the others. Pay as the organiser.
 
 **Expected:** The box: "The group pays in shares, so one changes:" with the organiser's first name, "pays GH₵60.00 more". Afterwards the booking is booked with GH₵60.00 left. Only the organiser is asked, for GH₵60; the others' shares say Paid. Once it is paid, the booking is paid
 
-### V2. Everyone pays their part · 12 min · sysadmin
+### V2. Everyone pays their part · 12 min · backoffice
 **Steps:**
 1. In Settings → Booking rules → **Group size and Today** choose **Everyone still paying, by their share** and save with a reason. Wait 15 seconds.
 2. Raise the price by another GH₵10 a person and move the same booking again.
@@ -1120,7 +1120,7 @@ One group of three, paid in full by equal shares, as part B of the groups test p
 
 **Expected:** The box lists all three, and their amounts add up to GH₵30.00. Each sees their own part to pay on the group's page. After one part the booking still waits, and the reminder names the balance date if there is one
 
-### V3. A cheaper day · 6 min · sysadmin
+### V3. A cheaper day · 6 min · backoffice
 **Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
 
 **Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."

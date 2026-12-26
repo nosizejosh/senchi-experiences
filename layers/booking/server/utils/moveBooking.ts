@@ -19,6 +19,7 @@ import { freshenFeeds } from './channelSync'
 import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
 import { leftFor } from './owed'
+import { changesOwedBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -26,7 +27,6 @@ import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 import { sharesAfterMove } from '../../shared/utils/split'
-import { changesOwedBack } from './changesOwedBack'
 import { getSplitSettings } from './splitSettings'
 import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../shared/utils/bookingRules'
 
@@ -40,7 +40,9 @@ export const moveBody = z.object({
   /** Staff have agreed the new day with every partner on the booking (needed when a booked day has partner stops) */
   partnersAgreed: z.boolean().optional(),
   /** The in-stay orders the box said will be cancelled and refunded (#793, D366), by id: any others, and nothing moves */
-  ordersOff: z.array(z.string().uuid()).max(200).optional()
+  ordersOff: z.array(z.string().uuid()).max(200).optional(),
+  /** The shares the box said will change (#965, D393), payer number to pesewas more or less: anything else, and nothing moves */
+  shares: z.record(z.string().regex(/^\d{1,3}$/), z.number().int()).optional()
 })
 export type MoveBody = z.infer<typeof moveBody>
 
@@ -108,7 +110,8 @@ export async function planMove(organizationId: string, code: string, input: { da
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   ])
   // The trip's own money: orders were paid by themselves, at the price they keep (#793, D310)
-  const netPaid = tripPaid(payments, refunds)
+  // …less what a weather change still owes back: it is no longer theirs to have paid (#999)
+  const netPaid = Math.max(0, tripPaid(payments, refunds) - await changesStillOwed(db, b.id))
   // …and as checkout counts it, so the box and the page say what the guest will be asked for (#918, D391)
   const countsPesewas = (await leftFor(db, b)).towardPesewas - b.inStayPesewas
   const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
@@ -161,7 +164,7 @@ export async function planMove(organizationId: string, code: string, input: { da
       /** Stops that now need another number of cars, groups or rooms (#809, D348): booked and priced with the new day's, or left as sold when the price is kept */
       counts: countChanges(lines, planned).map(({ label, from, to }) => ({ label, from, to })),
       /** Paid in shares (#965, D393): whose share changes, and by how much. First names, for staff */
-      shares: (shares?.parts ?? []).map(p => ({ name: p.number === 1 ? b.contactName.split(' ')[0] || 'The organiser' : shares!.payers.find(x => x.number === p.number)?.name?.split(' ')[0] || `Payer ${p.number}`, organiser: p.number === 1, changePesewas: p.changePesewas })),
+      shares: (shares?.parts ?? []).map(p => ({ number: p.number, name: p.number === 1 ? b.contactName.split(' ')[0] || 'The organiser' : shares!.payers.find(x => x.number === p.number)?.name?.split(' ')[0] || `Payer ${p.number}`, organiser: p.number === 1, changePesewas: p.changePesewas })),
       /** Partners paid more or less on the new day (#835, D364), for staff to agree with them */
       partnerPay: keepPrice ? [] : lines.flatMap((l) => {
         const p = planned.get(l.id)
@@ -203,7 +206,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
       tx.select().from(payment).where(eq(payment.bookingId, b!.id)),
       tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
     ])
-    if (tripPaid(pays, refs) !== tripPaidPesewas || b!.inStayPesewas !== b0.inStayPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
+    if (Math.max(0, tripPaid(pays, refs) - await changesStillOwed(tx, b!.id)) !== tripPaidPesewas || b!.inStayPesewas !== b0.inStayPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled' && !l.stayOrderId)
     // Its stops too: a weather change that cost nothing leaves the total as it was
     const stopsNow = (list: LineRow[]) => list.map(l => `${l.id} ${l.day} ${l.units}`).sort().join()
@@ -221,6 +224,9 @@ export async function moveBooking(organizationId: string, code: string, input: M
     }
     // In the same save (#965), from the shares as they are now: someone may have covered another's, or dropped out
     const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, refs) : null
+    // Nobody is asked for what staff didn't read: the rule, a covered share or the price may have changed since
+    const said = (list: Array<[string, number]>) => list.map(([n, p]) => `${n}:${p}`).sort().join()
+    if (said(Object.entries(input.shares ?? {})) !== said((shares?.parts ?? []).map(p => [String(p.number), p.changePesewas]))) throw new BookingError(409, 'Who in the group pays what changed since you looked. Look at the box again, then move it.', { shares: true })
     for (const c of shares?.changes ?? []) await tx.update(bookingPayer).set({ sharePesewas: c.sharePesewas }).where(eq(bookingPayer.id, c.id))
     await saveOrders(tx, orders, now)
     await tx.update(booking).set({
@@ -381,6 +387,9 @@ async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalP
   if ('error' in r) throw new BookingError(409, r.error)
   return { ...r, payers }
 }
+
+/** What weather changes still owe back, however the booking is paid */
+const changesStillOwed = async (db: Parameters<typeof changesUnsent>[0], id: string) => await changesUnsent(db, id) + await owedBackPesewas(db, id)
 
 /** What has been paid for the trip itself, less refunds sent or on their way (D310) */
 function tripPaid(payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>): number {

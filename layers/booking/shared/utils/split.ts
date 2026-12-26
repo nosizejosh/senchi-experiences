@@ -490,7 +490,15 @@ export function sharesAfterMove(payers: SplitPayer[], all: SplitPayment[], refun
     const left = order.map((p, i) => p.status === 'due' ? Math.max(0, was[i]! - paidBy(payments, p.id)) : 0)
     const open = left.reduce((n, x) => n + x, 0)
     if (open + more < 0) return { error: 'The new day costs less than the group has paid. Keep the price, or cancel with the refund the terms allow.' }
-    const rest = chargeable(scaleTo(left, open + more), min)
+    // What Paystack couldn't take from one goes to whoever has most still to pay: never to someone who has paid
+    const rest = scaleTo(left, open + more)
+    const most = rest.indexOf(Math.max(...rest))
+    for (let i = 0; i < rest.length; i++) {
+      if (i !== most && rest[i]! < min) {
+        rest[most]! += rest[i]!
+        rest[i] = 0
+      }
+    }
     now = was.map((s, i) => s - left[i]! + rest[i]!)
   }
   return {

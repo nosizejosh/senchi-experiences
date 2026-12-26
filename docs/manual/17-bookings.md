@@ -116,7 +116,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
    - A stop that's only for some of the group, such as a second flat or a car for two, is priced for those people. On an older booking, or one whose flats you changed when quoting, it is counted for everyone: if the box says it now takes more, tick **Keep today's price**.
    - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
    - A partner's stay is paid for the rooms and nights it has on the new day: moved from weekdays to a weekend, the partner gets its weekend rate. The box says what the partner is paid now and what it was. With the price kept, the partner's pay stays too.
-   - If a group pays the booking in shares, the box says whose share changes and by how much. A dearer day is paid by the organiser who booked, or by everyone by their share if your booking rules say so (Settings → Booking rules, **Group size and Today**). A cheaper day comes off what is still to pay. Each of them pays on the group's page; tell them, since nothing is sent.
+   - If a group pays the booking in shares, the box says whose share changes and by how much. A dearer day is paid by the organiser who booked, or by everyone by their share if your booking rules say so (Settings → Booking rules, **Group size and Today**). A cheaper day comes off what is still to pay. Each of them pays on the group's page. Tell them yourself: the app only reminds whoever still owes in the week before the balance date.
    - What the guest ordered in the flat moves with the stay, by the same number of days and at the price paid. Under **Not offered on the new days** the box lists what will be cancelled and refunded, with the amount. The refund goes at once if you have two-step sign-in on; otherwise an owner or admin who has sends it from Today.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
@@ -192,13 +192,14 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 | Groups larger than this ask for a quote (#674) | 10 | 2 to 100 |
 | A quote request shows as late on Today after | 24 hours | 1 to 168 hours |
 | Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
+| When you move a booking a group pays in shares to a dearer day, what is more is paid by (#965) | The organiser who booked | The organiser, or everyone still paying, by their share |
 | Partners answer from | 07:00 | 05:00 to 12:00 |
 | …until | 20:00 | 16:00 to 23:00 |
 | Time to answer an ask made in the day | 4 hours | 1 to 12 hours |
 | Otherwise, answered by this hour the next morning | 10:00 | 07:00 to 14:00 |
 | Days and start times are changed by (#745) | The partner, and the host is told | The partner; or the host, and partners ask |
 
-**Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once.
+**Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once. A change of date follows the rule of the day you make it.
 
 **Partner answers:** an ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**. One partner can have [its own time to answer](09-catalogue.md#time-to-answer) in place of yours.
 
@@ -223,7 +224,7 @@ The same page has the rules for calendars shared with Airbnb, Booking.com and ot
 ## Cancelling
 
 **Cancel the booking** asks why:
-- **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm. Money already owed back, for something ordered in the flat that couldn't be done or a cheaper weather change, goes back too, whatever the terms keep.
+- **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm. Money already owed back, for something ordered in the flat that couldn't be done or that the guest cancelled in time, or for a cheaper weather change, goes back too, whatever the terms keep (not on a stay a company pays for on credit). The box says how much that is. If a weather change's refund was made from System → Payments and not with its own button, the box counts it again: ask 82Brands before you cancel.
 - **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
 
 The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. If you're told **it may have gone**, Paystack didn't answer clearly: don't send it again, 82Brands looks in Paystack first. Cancelling needs two-step sign-in. It can't be undone.

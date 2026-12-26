@@ -18,7 +18,7 @@ import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
  *   then, if their `start` went at least an hour before (both System →
  *   Reminders, #660, D274).
  * - `balance7`, `balance1`: a split paid by deposit (D192), once it is
- *   confirmed: a week and a day before the balance date, to each payer with
+ *   confirmed, or one a move to a dearer day left with something to pay (#965): a week and a day before the balance date, to each payer with
  *   the rest of their share to pay. Within a day only `balance1` goes.
  * - `nudge:<n>`: an organiser's Remind, at most once every six hours per payer
  *   (System → Reminders).
@@ -135,7 +135,7 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
   const amount = ghs(r.amountPesewas)
   const trip = `the trip on ${tripDay(r.tripDate)} (${r.code})`
   const balance = r.round.startsWith('balance') || (r.round.startsWith('nudge:') && !!r.balance)
-  const by = balance ? (r.balanceDueDate ? ghanaDate(r.balanceDueDate) : '') : (r.deadline ? byWhen(r.deadline) : '')
+  const by = balance ? ghanaDate(r.balanceDueDate ?? r.tripDate) : (r.deadline ? byWhen(r.deadline) : '')
   const who = (r.organiserName ?? '').slice(0, 30) || 'The organiser'
   const hi = r.firstName ? `${r.firstName.slice(0, 30)}, ` : ''
   let lead: string

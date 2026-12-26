@@ -106,7 +106,7 @@ export interface PayerShare {
 }
 
 /** Refund reasons for money that never belonged to the booking (D279) */
-const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
+export const NEVER_OWNED = new Set(['late_payment', 'overpaid'])
 
 /**
  * The payments that count toward what a booking or a share has paid (D279,
@@ -133,6 +133,10 @@ export function ownedAmounts<T extends { id: string, amountPesewas: number, refu
 
 /** A refund (sent, or on its way) of money that never belonged to the booking */
 export const neverOwned = (r: RefundRow) => NEVER_OWNED.has(r.reason ?? '') && (r.status === 'processed' || r.status === 'pending')
+
+/** Payments not given back whole, whatever the reason: one that has is nobody's to send back again (#997) */
+export const notGivenBack = <T extends { id: string, amountPesewas: number }>(payments: T[], refunds: RefundRow[]): T[] =>
+  payments.filter(p => refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) < p.amountPesewas)
 
 /**
  * What was paid for the trip itself, as checkout counts it (#918, D391):

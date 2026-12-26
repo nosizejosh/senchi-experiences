@@ -219,6 +219,12 @@ describe('a group paying in shares, moved to another day (#965, D393)', () => {
     expect(after(sharesAfterMove(payers, some, [], 50_000, 'organiser'))).toEqual([40_000, 10_000, null])
   })
 
+  it('cheaper, with a larger smallest share: what is too small to charge never lands on someone who has paid', () => {
+    // b and c owe GH₵60 each; GH₵30 less leaves 45 each, under the smallest share of GH₵50
+    const owing = [paid('a', 40_000), paid('b', 14_000), paid('c', 14_000)]
+    expect(after(sharesAfterMove(payers, owing, [], 77_000, 'everyone', 5_000))).toEqual([40_000, 23_000, 14_000])
+  })
+
   it('cheaper than what the group has paid is refused, a goodwill given back since included', () => {
     expect(sharesAfterMove(payers, all, [], 79_900, 'everyone')).toHaveProperty('error')
     expect(sharesAfterMove(payers, all, [{ paymentId: 'a1', amountPesewas: 5_000, status: 'processed', reason: 'admin' }], 76_000, 'everyone')).toHaveProperty('error')

@@ -836,7 +836,7 @@ Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 
 ### O2. Senchi's own · 3 min · sysadmin
 **Steps:** Set 4 people, 2 hours and 20 days, tap **Review and save**, read the line under the title and save with "Testing O2".
 
-**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
+**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once. A change of date follows the rule of the day it is made." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
 
 ### O3. A group above it asks, and the Book screen says why · 5 min · sysadmin
 **Steps:** Wait 15 seconds. In the planner open your day for **5** people and tap the button at the bottom. Close it, make it **4** and open it again.
