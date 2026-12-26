@@ -1274,7 +1274,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
-      - name: A refund whose answer from Paystack is lost stays pending, once (#752)
+      - name: A refund whose answer from Paystack is lost stays pending, once, and refund notices with no id (#752, #777)
         if: matrix.group == 'company'  # the money group is close to its time limit (#796)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)

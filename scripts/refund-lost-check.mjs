@@ -16,6 +16,11 @@
  * - a refund that Paystack later says failed, on that payment, is raised;
  * - a clear no is still a failed refund that can be tried again.
  *
+ * And Paystack's news of a refund as its docs show it, with no id and the
+ * amount as text (#777, D341): it finds the refund by our own reference, or
+ * by the payment and amount; one that could be about either of two is raised
+ * and settles neither; it closes a refund whose answer was lost.
+ *
  * Weather changes are in weather-change-check.mjs and weather-shares-check.mjs,
  * the split's deadline in split-check.mjs, in-stay orders in in-stay-check.mjs.
  *
@@ -26,7 +31,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { PgBoss } from 'pg-boss'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -45,6 +51,9 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+await boss.start()
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const SLUG = `test-lost-${suffix}`
@@ -84,6 +93,16 @@ async function lost(send) {
   paystack.state.refundLost = true
   try { return await send() }
   finally { paystack.state.refundLost = false }
+}
+/** Runs the five-minute payment sweep now and waits for it */
+async function sweep() {
+  const id = await boss.send('payments.event-sweep', {})
+  for (let i = 0; i < 60; i++) {
+    const j = (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]
+    if (j && ['completed', 'failed'].includes(j.state)) return j.state
+    await sleep(500)
+  }
+  return 'timeout'
 }
 /** What must hold after any lost answer, then a person tries to send it again from System → Payments */
 async function heldFor(what, reference, id, amount) {
@@ -202,6 +221,60 @@ try {
   r = await refund(ec.reference)
   part = await rows(ec.reference)
   check(r.status === 200 && part.map(x => x.status).join() === 'failed,pending', `and it can be sent again (${r.status} ${part.map(x => x.status)})`)
+
+  console.log('== Paystack\'s news of a refund, as its docs show it: no id, the amount as text (#777)')
+  const news = async (event, about) => {
+    const n = await refundNotice(H, sk, db, event, about)
+    if (n.key) eventKeys.push(n.key)
+    return n
+  }
+  const states = async reference => (await rows(reference)).map(x => x.status).join()
+  const g = await book([SLUG], 2, inDays(36))
+  const gc = await checkout(g)
+  const gp = await paid(gc)
+  for (let i = 0; i < 2; i++) await refund(gc.reference, 1000)
+  part = await rows(gc.reference)
+  const sentRefs = paystack.state.refunds.filter(x => x.transaction === gp.id).map(x => x.reference)
+  check(part.length === 2 && sentRefs.join() === part.map(x => x.id).join(), `each refund goes to Paystack with its own reference (${sentRefs.length} sent)`)
+  let n = await news('refund.processed', { reference: gc.reference, amount: 1000 })
+  check(n.status === 200 && n.row?.state === 'processed' && await states(gc.reference) === 'processed,pending', `taken with no id: the first of two GH₵10 refunds is paid back (${n.status}, ${n.row?.note}; ${await states(gc.reference)})`)
+  const stored = (await db.query('SELECT data::text AS d, amount_pesewas AS amount FROM payment_event WHERE event_key = $1', [n.key])).rows[0]
+  check(stored?.amount === 1000 && !/refunded\.payer|Refunded|Payer/.test(stored.d), `the text amount is read as GH₵10.00, and the customer isn't kept (${stored?.amount})`)
+  // The job stopped after settling it and before the receipt: tried again, it finds the same one, never the other
+  const receiptsOf = async () => (await db.query(`SELECT DISTINCT subject_id AS id FROM receipt WHERE kind = 'refund' AND subject_id = ANY($1)`, [part.map(x => x.id)])).rows
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  await db.query(`DELETE FROM receipt WHERE kind = 'refund' AND subject_id = $1`, [part[0].id])
+  await db.query(`UPDATE payment_event SET state = 'received', processed_at = NULL, received_at = now() - interval '5 minutes' WHERE event_key = $1`, [n.key])
+  await sweep()
+  const again = await handled(db, n.key, 80)
+  for (let i = 0; i < 40 && !(await receiptsOf()).length; i++) await sleep(500)
+  const receipts = await receiptsOf()
+  check(again?.state === 'processed' && await states(gc.reference) === 'processed,pending' && receipts.length === 1 && receipts[0].id === part[0].id, `a job that stopped halfway finishes the same refund, its receipt included (${again?.note}; ${receipts.length} receipt)`)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1000 })
+  const unsure = (await items(gc.reference)).filter(x => x.key === `refund_unmatched:${part[1].id}:processed:repeat`)
+  check(await states(gc.reference) === 'processed,pending' && unsure.length === 1, `the same words again could be a repeat: raised, and the second isn't marked paid back on a guess (${await states(gc.reference)}; ${unsure.length} raised)`)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1000, refundReference: part[1].id })
+  check(await states(gc.reference) === 'processed,processed', `with our own reference on it, it is (${n.row?.note}; ${await states(gc.reference)})`)
+  const repeat = await notify(H, sk, 'refund.processed', { status: 'processed', transaction_reference: gc.reference, refund_reference: part[1].id, amount: '1000', currency: 'GHS' })
+  check(repeat.status === 200 && repeat.json?.duplicate === true, `that notice again is known as a repeat (${repeat.status} ${JSON.stringify(repeat.json)})`)
+  await refund(gc.reference, 2000)
+  n = await news('refund.processed', { reference: gc.reference, amount: 1500 })
+  const other = (await items(gc.reference)).filter(x => /but the one on its way is for 20\.00/.test(x.detail))
+  check(await states(gc.reference) === 'processed,processed,pending' && other.length === 1, `an amount that isn't the one on its way: raised, nothing settled (${await states(gc.reference)}; ${other.length} raised)`)
+  const nothing = await notify(H, sk, 'refund.processed', { status: 'processed', transaction_reference: null, refund_reference: null, amount: '1000', currency: 'GHS' })
+  check(nothing.status === 400, `one that names neither the refund nor the payment is refused (${nothing.status})`)
+
+  console.log('== …and it closes a refund whose answer was lost (D318)')
+  n = await news('refund.processed', { reference: bc.reference, amount: bc.amountPesewas })
+  const after = (await db.query('SELECT status FROM booking WHERE code = $1', [b.code])).rows[0].status
+  check(await states(bc.reference) === 'processed' && after === 'refunded', `paid back, and the booking is refunded (${n.row?.note}; ${after})`)
+  n = await news('refund.failed', { reference: cc.reference, amount: cc.amountPesewas })
+  check(await states(cc.reference) === 'pending' && (await items(cc.reference)).some(x => x.key.startsWith('refund_failed_unclear:')), `failed, but not saying which: raised, never owed again on a guess (${n.row?.note})`)
+  n = await news('refund.failed', { reference: ac.reference, amount: ac.amountPesewas, refundReference: (await rows(ac.reference))[0].id })
+  const failedItem = (await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND kind = 'refund_failed'`, [a.code])).rows[0].n
+  check(await states(ac.reference) === 'failed' && failedItem === 1, `failed, with our own reference: failed, and raised (${n.row?.note}, ${failedItem} raised)`)
+  r = await refund(ac.reference)
+  check(r.status === 200 && await states(ac.reference) === 'failed,pending', `so it can be sent again (${r.status} ${await states(ac.reference)})`)
 }
 catch (err) {
   console.error(err)
@@ -221,6 +294,7 @@ finally {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
     await db.query(`DELETE FROM product WHERE id = $1`, [id])
   }
+  await boss.stop({ graceful: false })
   await db.end()
   paystack.close()
 }

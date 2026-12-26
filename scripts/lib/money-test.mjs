@@ -33,7 +33,9 @@ export function checker() {
  * split object, unless the charge says `split: null` (the record shows none).
  * `refuseSubaccounts` refuses new ones, `refuseSplits` a checkout that asks for one.
  * Refunds: `refundLost` takes one and drops the connection before answering
- * (#66, #752); `refundRefused` answers a clear no (a 400).
+ * (#66, #752); `refundRefused` answers a clear no (a 400). A reference of ours
+ * is kept, and one used twice is a 409, as Paystack documents (#777); its
+ * notices are sent with `refundNotice()`, in the shape Paystack documents.
  */
 export async function fakePaystack(sk) {
   const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], subaccounts: [], refuseSubaccounts: false, refuseSplits: false, transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
@@ -70,11 +72,13 @@ export async function fakePaystack(sk) {
       if (url.pathname === '/refund' && req.method === 'POST') {
         const b = JSON.parse(body)
         if (state.refundRefused) return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
+        if (b.reference !== undefined && !/^[\w-]{8,64}$/.test(b.reference)) return send(400, { status: false, message: 'Invalid refund reference' })
+        if (b.reference && state.refunds.some(x => x.reference?.toLowerCase() === b.reference.toLowerCase())) return send(409, { status: false, message: 'Duplicate refund reference' })
         const id = state.nextId++
-        state.refunds.push({ id, transaction: b.transaction, amount: b.amount })
+        state.refunds.push({ id, transaction: b.transaction, amount: b.amount, reference: b.reference ?? null })
         // Taken, but the answer never arrives (#66)
         if (state.refundLost) return req.socket.destroy()
-        return send(200, { status: true, message: 'Refund has been queued', data: { id, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
+        return send(200, { status: true, message: 'Refund has been queued', data: { id, reference: b.reference ?? null, transaction: { id: b.transaction }, amount: b.amount ?? 0, currency: 'GHS', status: 'pending' } })
       }
       if (url.pathname === '/transaction/initialize' && req.method === 'POST') {
         const b = JSON.parse(body)
@@ -158,6 +162,22 @@ export function person(H) {
     try { json = JSON.parse(text) } catch { /* empty */ }
     return { status: res.status, text, json, disposition: res.headers.get('content-disposition'), location: res.headers.get('location') }
   }
+}
+
+/**
+ * Paystack's news of a refund, in the shape its docs show for refund.pending
+ * (https://paystack.com/docs/payments/refunds/, #777): no id, the amount as
+ * text, `refund_reference` null unless given, and the customer. Waits for the
+ * job; returns the webhook's status, its key (for clearing up) and its row.
+ */
+export async function refundNotice(H, sk, db, event, { reference, amount, refundReference = null }, tries = 80) {
+  const seen = (await db.query('SELECT event_key FROM payment_event WHERE event_type = $1', [event])).rows.map(x => x.event_key)
+  const r = await notify(H, sk, event, {
+    status: event.split('.')[1], transaction_reference: reference, refund_reference: refundReference, amount: String(amount), currency: 'GHS', processor: 'mobile-money',
+    customer: { first_name: 'Refunded', last_name: 'Payer', email: 'refunded.payer@example.com' }, integration: 412829, domain: 'test'
+  })
+  const key = (await db.query('SELECT event_key FROM payment_event WHERE event_type = $1 AND event_key <> ALL($2) ORDER BY received_at DESC LIMIT 1', [event, seen])).rows[0]?.event_key ?? null
+  return { ...r, key, row: key ? await handled(db, key, tries) : null }
 }
 
 /** Waits until the notice job has handled a notice; returns its row */

@@ -74,25 +74,32 @@ export const PAYSTACK_EVENTS = ['charge.success', 'refund.processed', 'refund.fa
 /**
  * The parts of a notice we keep: ids, references, amounts and statuses. The
  * customer's email, phone, name and card never get past here (D23, D27).
+ * `key` is what makes a repeat a repeat. A refund notice may have no id
+ * (#777, D341): then it is our own reference on the refund, or null when the
+ * notice has neither, since a second refund of the same amount looks the same.
  */
 export function noticeData(event: string, data: Record<string, unknown>) {
   const tx = (data.transaction ?? null) as { id?: number, reference?: string } | number | null
   const str = (v: unknown) => (typeof v === 'string' && v.length <= 120 ? v : null)
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  // Paystack's documented refund notice gives its amount as text, "10000" (#777)
+  const amount = (v: unknown) => (typeof v === 'string' && /^\d{1,10}$/.test(v) ? Number(v) : num(v))
   const refund = event.startsWith('refund.')
   const kept = {
     id: (typeof data.id === 'number' || typeof data.id === 'string') ? data.id : '',
     reference: str(data.reference),
-    amount: num(data.amount),
+    amount: amount(data.amount),
     currency: str(data.currency),
     status: str(data.status),
     channel: str(data.channel),
     paidAt: str(data.paid_at ?? data.paidAt),
     transactionReference: refund ? str(data.transaction_reference) ?? (tx && typeof tx === 'object' ? str(tx.reference) : null) : null,
+    refundReference: refund ? str(data.refund_reference) : null,
     transactionId: refund ? (typeof tx === 'number' ? tx : tx && typeof tx === 'object' ? num(tx.id) : null) : null,
     transferCode: event.startsWith('transfer.') ? str(data.transfer_code) : null
   }
   // The payment a notice is about: a refund names the payment it returns
   const reference = refund ? (kept.transactionReference ?? kept.reference) : kept.reference
-  return { key: `${event}:${kept.id}`, reference, data: kept }
+  const key = kept.id !== '' ? `${event}:${kept.id}` : kept.refundReference ? `${event}:ref:${kept.refundReference}` : null
+  return { key, reference, data: kept }
 }

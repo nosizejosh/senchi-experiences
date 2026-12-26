@@ -79,6 +79,9 @@ How to write it:
 **Refunds Paystack doesn't answer** <!-- for: host -->
 - When Paystack doesn't answer clearly about a refund, the page says it may have gone and that 82Brands is checking, and the site never sends it again by itself. Before, it was marked failed and could go twice (#752, D318).
 
+**Refunds are marked paid back whatever Paystack's news of them carries**
+- Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
+
 **System → Payments: a refund with no clear answer**
 - It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
 
@@ -130,6 +133,9 @@ How to write it:
 **Stays door** <!-- for: tester -->
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
 
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
@@ -140,6 +146,3 @@ How to write it:
 - [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; AS (new); O (O5, O7, O8, O10 changed), AG (AG1 to AG5, AG7 to AG11), AJ and W changed for the new sheet
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
 - [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new)
-
-**Stays door and stay pages** <!-- for: tester, sys-admin -->
-- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
