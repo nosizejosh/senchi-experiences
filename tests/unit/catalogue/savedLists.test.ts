@@ -91,7 +91,7 @@ describe('saved lists (#229, D51)', () => {
     const kindOf = (slug: string) => kinds[slug]
     const list = (slugs: Array<[('product' | 'occasion'), string]>) => ({ id: 'a', name: 'A', at: '', items: slugs.map(([kind, slug]) => ({ kind, slug, at: '' })) })
     expect(planFrom(list([['product', 'dodi-island-cruise'], ['product', 'senchi-f2'], ['product', 'gone-now']]), kindOf))
-      .toEqual({ path: '/plan/stay-by-the-volta', query: { stay: 'senchi-f2', with: 'dodi-island-cruise' } })
+      .toEqual({ path: '/plan/stay-at-senchi', query: { stay: 'senchi-f2', with: 'dodi-island-cruise' } })
     expect(planFrom(list([['product', 'dodi-island-cruise'], ['product', 'afrikiko-riverside-lunch']]), kindOf))
       .toEqual({ path: '/plan/lake-day-out', query: { with: 'dodi-island-cruise,afrikiko-riverside-lunch' } })
     expect(planFrom(list([['occasion', 'romantic-weekend']]), kindOf)).toEqual({ path: '/romantic-weekend' })

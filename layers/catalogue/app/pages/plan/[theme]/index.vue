@@ -84,11 +84,11 @@ interface StayPickOut { slug: string, name: string, partnerName: string, photo: 
 interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, /** At the company's price (#641) */ agreed?: boolean, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
-const slug = computed(() => String(route.params.theme))
+const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): an empty day with the mood set, planned under this occasion; kept apart from its own plan on the phone */
 const own = readOwn(route.query.own)
 const storeKey = computed(() => own ? `${slug.value}:own` : slug.value)
-const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}` : ''}`)
+const ideasLink = computed(() => `${planPath(slug.value)}/ideas${own ? `?own=${own}` : ''}`)
 const config = useRuntimeConfig().public
 const appName = useSiteBrand().name
 
@@ -187,7 +187,7 @@ function undo() {
   reply.value = 'Put back as it was.'
 }
 function startOver() {
-  shape(ownDay(), own ? 'Cleared. Your day is empty again.' : `Back to the ${lc(t.value.name)} as I first laid it out.`)
+  shape(ownDay(), own ? 'Cleared. Your day is empty again.' : `Back to the ${occasionNoun(t.value.name)} as I first laid it out.`)
 }
 
 /* Saved on the phone */
@@ -1005,7 +1005,7 @@ const thread = ref<Array<{ from: 'me' | 'buddy', text: string }>>([])
 const typing = ref(false)
 const exact = ref<{ value: number, min: number, max: number } | null>(null)
 const addedInChat = ref(false)
-const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
+const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: occasionNoun(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
   if (step.value === 'when') return whenTiles(todayIso(), t.value.startDay, bookingWords.value.earliestDays ?? 0).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
@@ -1164,7 +1164,7 @@ if (chatting.value) {
       answered.value = [...answered.value, 'who']
     }
     step.value = steps.find(x => !answered.value.includes(x)) ?? 'feel'
-    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: lc(t.value.name), first: true }) : ask(step.value))
+    buddySay(!isFor && step.value === 'when' ? chatQuestion('when', { own, occasion: occasionNoun(t.value.name), first: true }) : ask(step.value))
   }
 }
 // Each new line comes into view between the pass and the dock, with the tiles that answer it (#826)
@@ -1376,7 +1376,7 @@ const talk = (text: string) => chatting.value ? chatText(text) : applyChange(tex
 const speech = useSpeech(text => talk(text))
 
 /* Take the plan with you (#96): a link that opens the same plan, and the day in the calendar */
-const shareText = computed(() => `My plan for a ${lc(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
+const shareText = computed(() => `My plan for ${anOccasion(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
 const shareUrl = () => planShareUrl(location.origin, slug.value, layoutStops.value.map(s => ({ product: s.product, day: hasStay.value ? s.day : undefined, kind: kindOf(s) })), { date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined })
 function onShared(how: 'sheet' | 'copied' | 'whatsapp') {
   if (how === 'sheet') reply.value = 'Sent. Whoever opens it gets this plan to shape for themselves, with prices fresh from me.'
@@ -1401,7 +1401,7 @@ function addToCalendar() {
   reply.value = `Your ${hasStay.value ? 'trip' : 'day'} is in a calendar file: open it to add ${events.length === 1 ? 'it' : `all ${events.length} parts`} to your calendar. If the plan changes, add it again.`
 }
 
-useSeoMeta({ title: () => own ? `${ownTitle(own)}, your way · ${appName}` : `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
+useSeoMeta({ title: () => own ? `${ownTitle(own)}, your way · ${appName}` : `Plan your ${occasionNoun(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan ${anOccasion(t.value.name)}, priced in cedis as you shape it.` })
 useHead({ titleTemplate: null })
 </script>
 
@@ -1409,7 +1409,7 @@ useHead({ titleTemplate: null })
   <div v-if="theme" class="plan mx-auto max-w-2xl px-4 font-sans" :style="{ '--dock': dockSpace }">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
-      <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
+      <NuxtLink v-else :to="occasionPath(t.slug)" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
       <button v-if="chatting" type="button" class="font-semibold underline underline-offset-2" @click="endChat(true)">Show me my day</button>
       <span v-else-if="groupCode" class="text-theme-muted">The group's plan</span>
       <span v-else-if="saved" class="text-theme-muted">Saved on this phone</span>
@@ -1432,7 +1432,7 @@ useHead({ titleTemplate: null })
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
       </div>
-      <p class="mt-6">I can't plan this one yet. <NuxtLink :to="`/${t.slug}`" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
+      <p class="mt-6">I can't plan this one yet. <NuxtLink :to="occasionPath(t.slug)" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
     </template>
 
     <template v-else>
@@ -1659,7 +1659,7 @@ useHead({ titleTemplate: null })
           <template v-if="readyPlans.length">
             <h2 class="mt-7 text-base font-bold">Or start from one of my plans</h2>
             <ul class="mt-2 flex flex-wrap gap-2">
-              <li v-for="p in readyPlans" :key="p.slug"><NuxtLink :to="`/plan/${p.slug}`" class="chip">{{ p.name }}</NuxtLink></li>
+              <li v-for="p in readyPlans" :key="p.slug"><NuxtLink :to="planPath(p.slug)" class="chip">{{ p.name }}</NuxtLink></li>
             </ul>
           </template>
         </div>
@@ -1889,7 +1889,7 @@ useHead({ titleTemplate: null })
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
           <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="openBook">{{ quote?.totalPesewas != null && !quote.hostPrices ? 'Book' : 'Ask to book' }}</button>
-          <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
+          <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`${occasionPath(t.slug)}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>

@@ -82,7 +82,7 @@ describe('the ten worked examples (#32)', () => {
       lines: ['Island cruise on the Volta: 12 people × 41100 = 493200'], total: 493200, perPerson: 41100, deposit: 246600, balance: 246600, due: '2027-03-06'
     })
   })
-  it('8. A stay by the Volta, F2 for 2, 2 nights from Friday, both weekend nights (#209): 30% now', () => {
+  it('8. A stay at Senchi, F2 for 2, 2 nights from Friday, both weekend nights (#209): 30% now', () => {
     expect(summary(quote([product('senchi-f2')], { date: '2027-03-12', guests: 2, nights: 2, policy: 'standard', today: '2027-01-15' }))).toEqual({
       lines: ['F2, a flat for two: 1 room × 2 nights × 88000 = 176000'], total: 176000, perPerson: 88000, deposit: 52800, balance: 123200, due: '2027-03-05'
     })

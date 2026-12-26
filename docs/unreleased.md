@@ -119,6 +119,10 @@ How to write it:
 - A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
 - Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
 
+**A stay at Senchi** <!-- for: everyone -->
+- The occasion called "A stay by the Volta" is now **A stay at Senchi**, at `/stay-at-senchi`. Its old address goes on to the new one, so links already shared keep working (#880).
+- Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are (#875).
+
 **Sold out, before you try** <!-- for: everyone -->
 - A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
 - An experience with set days and times no longer says its partner confirms them when you ask (#780).

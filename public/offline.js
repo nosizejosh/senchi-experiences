@@ -108,6 +108,10 @@
     }).catch(function () { return [] })
   }
 
+  // An occasion whose address isn't its id: the same list as occasionAddress.ts, which this page can't load (D356)
+  var ADDRESS = { 'stay-by-the-volta': 'stay-at-senchi' }
+  var NAME = { 'stay-by-the-volta': 'A stay at Senchi' }
+
   // A treasure trail kept for a walk lasts longer (pwa-options.ts, #128)
   function pages() {
     if (!('caches' in window)) return Promise.resolve([])
@@ -121,7 +125,7 @@
       var bits = [when(p.date)]
       if (typeof p.guests === 'number' && p.guests > 0) bits.push(p.guests + (p.guests === 1 ? ' person' : ' people'))
       if (Array.isArray(p.stops) && p.stops.length) bits.push(p.stops.length + (p.stops.length === 1 ? ' stop' : ' stops'))
-      row($('plan-list'), '/plan/' + p.theme, typeof p.name === 'string' && p.name ? p.name : words(p.theme), bits.filter(Boolean).join(' · '))
+      row($('plan-list'), '/plan/' + (ADDRESS[p.theme] || p.theme), typeof p.name === 'string' && p.name ? p.name : NAME[p.theme] || words(p.theme), bits.filter(Boolean).join(' · '))
     })
     kept.forEach(function (p) { row($('page-list'), p.path, p.title, '') })
     $('plans').hidden = !saved.length

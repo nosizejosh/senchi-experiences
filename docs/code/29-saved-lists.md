@@ -25,7 +25,7 @@ Guests save stays, things to do and occasions into named lists kept on their pho
 
 ## Planning and sharing
 
-- `planFrom(list)`: the first saved stay with up to 10 things to do → `/plan/stay-by-the-volta?stay=&with=` (D49); things to do only → `/plan/lake-day-out?with=`; only occasions → the first occasion's page. The planner (`fromStaysDoor` in `docs/code/27-planner.md`) now accepts `with` without `stay`: "Here's your day: …".
+- `planFrom(list)`: the first saved stay with up to 10 things to do → `/plan/stay-at-senchi?stay=&with=` (D49); things to do only → `/plan/lake-day-out?with=`; only occasions → the first occasion's page. The planner (`fromStaysDoor` in `docs/code/27-planner.md`) now accepts `with` without `stay`: "Here's your day: …".
 - Share on WhatsApp opens `wa.me` with `…/saved?name=<list>&items=p:slug,o:slug`. Nothing else is in the link. Opening it shows the list with hearts; **Keep this list** adds it as a list of the same name (merged into one of yours with that name).
 
 ## Limits

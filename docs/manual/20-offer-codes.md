@@ -16,7 +16,7 @@ Who this is for: 82Brands staff. Growth and Finance can read it in the repositor
 | LAUNCH | Romantic weekend | GH₵250 | none yet | (shared) |
 
 - **The full amount comes off**, as advertised. It isn't reduced to what 82Brands keeps on the day. The 20 bookings limit the cost to at most GH₵5,000, and it comes out of 82Brands' margin. Partners are paid their full rate.
-- **"A weekend" means Romantic weekend only.** The code doesn't apply to Funeral weekend, Business trip, A stay by the Volta or any other occasion. Ads and posts should say "Romantic weekend".
+- **"A weekend" means Romantic weekend only.** The code doesn't apply to Funeral weekend, Business trip, A stay at Senchi or any other occasion. Ads and posts should say "Romantic weekend".
 - **A minimum spend** can be set for each occasion. It must be more than the amount off. Finance sets LAUNCH's figures once partners' written rates are in. Until then there is none.
 
 ## What the guest sees

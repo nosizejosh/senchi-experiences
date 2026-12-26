@@ -5,6 +5,7 @@
  * D67), and nothing else: the day starts empty and the pass names the mood.
  * docs/code/27-planner.md, "Build your own".
  */
+import { planPath } from '../../../themes/shared/utils/occasionAddress'
 import type { StopKind } from './dayLayout'
 import { moodOf, type Mood } from '../../../themes/shared/utils/occasions'
 
@@ -35,7 +36,7 @@ export function ownAnchor(own: Mood | 'day', themes: Array<{ slug: string, statu
 }
 
 /** The planner's address for an own day under its occasion */
-export const ownLink = (anchor: string, own: Mood | 'day') => `/plan/${anchor}?own=${own}`
+export const ownLink = (anchor: string, own: Mood | 'day') => `${planPath(anchor)}?own=${own}`
 
 /** Add by kind: the groups on an empty day, each with the kinds it holds */
 export const ADD_KINDS: Array<{ key: string, label: string, kinds: StopKind[] }> = [

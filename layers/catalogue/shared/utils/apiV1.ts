@@ -13,6 +13,7 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { occasionPath, planPath } from '../../../themes/shared/utils/occasionAddress'
 import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
@@ -33,7 +34,7 @@ export function v1ThemeSummary(t: { slug: string, name: string, status: string, 
     status: t.status === 'bookable' ? 'bookable' : 'coming_soon',
     tagline: t.tagline,
     summary: t.summary,
-    url: toUrl(origin, `/${t.slug}`)
+    url: toUrl(origin, occasionPath(t.slug))
   }
 }
 
@@ -71,7 +72,7 @@ export function v1ThemeDetail(t: ThemeDetailIn, origin: string) {
       url: b.partnerName ? toUrl(origin, `/experiences/${b.product}`) : null
     })),
     faqs: (Array.isArray(t.content?.faqs) ? t.content.faqs : []).filter(f => f && typeof f.q === 'string' && typeof f.a === 'string').map(f => ({ question: f.q, answer: f.a })),
-    planUrl: toUrl(origin, `/plan/${t.slug}`)
+    planUrl: toUrl(origin, planPath(t.slug))
   }
 }
 
@@ -250,7 +251,7 @@ export function v1Quote(q: {
     policy: q.policy
       ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
       : null,
-    planUrl: toUrl(origin, `/plan/${q.theme}`)
+    planUrl: toUrl(origin, planPath(q.theme))
   }
 }
 

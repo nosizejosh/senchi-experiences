@@ -414,7 +414,7 @@ jobs:
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
           grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
-          for p in / /stay-by-the-volta /lake-day-out; do
+          for p in / /stay-at-senchi /lake-day-out; do
             check $H$p; [ "$code" = 200 ]; grep -q '<style data-css="/_nuxt/entry\.' /tmp/body
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css"( crossorigin(="")?)?>' /tmp/body)" = 0 ]
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css" disabled>' /tmp/body)" = 0 ]
@@ -422,7 +422,7 @@ jobs:
           check $H/signin; grep -qE '<link rel="stylesheet" href="/_nuxt/entry\.[^"]+\.css"' /tmp/body  # staff pages keep the cached file
           echo "== guest pages leave out vue-i18n; the back office loads it (D58, #259)"
           i18njs() { n=0; for j in $(curl -s "$H$1" | grep -oE '/_nuxt/[A-Za-z0-9_.-]+\.js' | sort -u); do c=$(curl -s "$H$j" | grep -c '__VUE_I18N_SYMBOL__' || true); n=$((n + c)); done; echo "$n"; }
-          for p in / /stay-by-the-volta /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
+          for p in / /stay-at-senchi /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
           n=$(i18njs /signin); echo "/signin: vue-i18n in $n of its scripts"; [ "$n" -ge 1 ]
           check $H/signin; [ "$code" = 200 ]; grep -q "Welcome to $NUXT_PUBLIC_BRAND_NAME" /tmp/body  # back-office text still rendered on the server
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
@@ -435,9 +435,20 @@ jobs:
           grep -q 'class="postcard' /tmp/body  # occasions as postcards in one look (#149)
           grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-events"' /tmp/body  # occasion tabs, every panel server-rendered (#152); Family became Events (#182)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
-          for t in lake-day-out romantic-weekend stay-by-the-volta team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
+          for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
           done
+          # One with an address of its own (#880, D356): the page at the new one; the old ones go on to it, with what followed
+          check $H/stay-at-senchi; [ "$code" = 200 ]; grep -q 'data-theme="stay-by-the-volta"' /tmp/body; grep -q 'A stay at Senchi' /tmp/body; grep -q '"url":"[^"]*/stay-at-senchi"' /tmp/body; grep -q 'href="/plan/stay-at-senchi' /tmp/body; nogrep -q 'by the Volta\|href="/plan/stay-by-the-volta\|href="/stay-by-the-volta' /tmp/body
+          moved() { got=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$H$1"); echo "$1 -> $got"; [ "$got" = "301 $H$2" ]; }
+          moved '/stay-by-the-volta?utm_source=wa' '/stay-at-senchi?utm_source=wa'
+          moved '/plan/stay-by-the-volta?stay=senchi-f2&guests=2' '/plan/stay-at-senchi?stay=senchi-f2&guests=2'
+          moved '/plan/stay-by-the-volta/ideas' '/plan/stay-at-senchi/ideas'
+          curl -sI "$H/stay-by-the-volta" | grep -q '^HTTP/1.1 301'
+          check $H/constructor; [ "$code" = 404 ]
+          # No organisation can take an occasion's address
+          check -b /tmp/cj "$H/api/org/check-slug?slug=stay-at-senchi"; [ "$code" = 200 ]; grep -q '"isAvailable":false' /tmp/body
+          check $H/sitemap.xml; grep -q '/stay-at-senchi<' /tmp/body; nogrep -q 'stay-by-the-volta' /tmp/body
           check $H/no-such-occasion; [ "$code" = 404 ]
           check $H/privacy; [ "$code" = 200 ]
           # The seller named in the footer comes from NUXT_PUBLIC_SELLER_NAME alone, with no default in code (#389, D141)
@@ -622,7 +633,7 @@ jobs:
           check "$H/api/stays/nights?guests=2&from=$d&to=$d&ranges=$d:2"; [ "$code" = 200 ]; grep -q '"pricePesewas":[1-9]' /tmp/body; grep -q '"ranges":\[{' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup\|whatsappContact\|partnerName' /tmp/body
           check "$H/api/stays/nights?from=2027-01-01&to=2027-12-31"; [ "$code" = 400 ]
           check "$H/api/stays/nights?ranges=$d:99"; [ "$code" = 400 ]
-          check $H/plan/stay-by-the-volta; [ "$code" = 200 ]
+          check $H/plan/stay-at-senchi; [ "$code" = 200 ]
           sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
           echo "== day by day: a stop on day 1 of a trip is quoted on its own date; a negative day is refused (#201)"
           check -X POST -H 'content-type: application/json' -d "{\"theme\":\"stay-by-the-volta\",\"date\":\"$sat\",\"guests\":2,\"nights\":2,\"stops\":[\"lodge-night-breakfast\",{\"product\":\"transfer-accra-return\",\"day\":1}]}" $H/api/plan/quote; [ "$code" = 200 ]

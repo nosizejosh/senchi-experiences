@@ -13,7 +13,7 @@ Everything runs on staging (https://senchi-experiences-production.up.railway.app
 - **Dates:** use Wednesdays at least three weeks ahead, a fresh one where a test says so, because a paid flat stays booked on staging. Call them W1, W2, W3… The expected balance date is always 7 days before the date you pick.
 - **Paystack test payments:** pay with Paystack's test card (on its checkout page) or the MTN test number. Leave a checkout page open without paying when a test asks you to.
 - **What the published stays cost** (from the seeds): F2 and F3 GH₵704.00 a night (GH₵880.00 on Friday and Saturday nights, GH₵1,115.00 on peak dates, #209), sleep 2, one each per night, check-in 14:00 · F1 GH₵1,877.00, sleeps 8 · F4, F5a (the garden studio) and F5b (the deck studio) the same as F2; F5a sleeps 2 and is the studio in the tests below · F5, the garden suite GH₵1,232.00 (GH₵1,525.00 weekend, GH₵1,936.00 peak), sleeps 6, and shares its nights with F5a and F5b (#274) · Family room for three GH₵1,056.00 (on request, 4 a night) · Riverside room with breakfast GH₵763.00 (on request, no schedule) · Cabin for two GH₵939.00 (at least 2 nights from Friday or Saturday) · Hilltop chalet GH₵1,643.00 (Fridays and Saturdays only).
-- **Policies:** A stay by the Volta and Anniversary use Standard: 30% now, the rest 7 days before. Graduation and Lake day-out use Day trip: paid in full. Team day-out books by quote.
+- **Policies:** A stay at Senchi and Anniversary use Standard: 30% now, the rest 7 days before. Graduation and Lake day-out use Day trip: paid in full. Team day-out books by quote.
 
 Card 6 shows amounts without the thousands comma (GH₵1408.00 for the 1,408.00 below).
 
@@ -22,32 +22,32 @@ Card 6 shows amounts without the thousands comma (GH₵1408.00 for the 1,408.00 
 In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 15 minutes after you tap Book.
 
 ### A1. F3 one night: totals deposit balance and hold · 4 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 2 · 1 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 2 · 1 · `senchi-f3`
 
 **Expected:** Status awaiting\_payment. Total 704.00, Pay now 211.20, Balance 492.80 by W1 minus 7 days, Paid 0.00, Held until 15 min from now. One line: F3, a flat for two · W1 · 14:00 · 1 room × 1 night · 704.00 · held. A green **Pay GH₵211.20** button
 
 ### A2. F3 two nights · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W2 · 2 · 2 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W2 · 2 · 2 · `senchi-f3`
 
 **Expected:** Total 1,408.00, Pay now 422.40, Balance 985.60. Units 1 room × 2 nights, line held
 
 ### A3. Three guests in a flat for two is refused · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W3 · 3 · 1 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W3 · 3 · 1 · `senchi-f3`
 
 **Expected:** Red notice "Not booked: Part of your day can't be booked on that date." (F3 sleeps 2, so 3 guests need 2 rooms and it has 1). Nothing appears below the form
 
 ### A4. F1 for six · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 6 · 1 · `senchi-f1`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 6 · 1 · `senchi-f1`
 
 **Expected:** Total 1,877.00, Pay now 563.10, Balance 1,313.90. Line F1, the big flat · 14:00 · 1 room × 1 night · held
 
 ### A5. On-request family room is requested and held · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 3 · 1 · `test-lakeside-family-room`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 3 · 1 · `test-lakeside-family-room`
 
 **Expected:** Total 1,056.00, Pay now 316.80, Balance 739.20. Line Family room for three · 14:00 · requested (the partner confirms). Status still awaiting\_payment with a Held until time
 
 ### A6. Riverside room with no schedule is requested · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 2 · 1 · `test-riverside-room`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 2 · 1 · `test-riverside-room`
 
 **Expected:** Total 763.00, Pay now 228.90, Balance 534.10. Line Riverside room with breakfast · Time — · requested (no schedule, so nothing is held, but the booking still has 15 minutes to pay)
 
@@ -57,17 +57,17 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 **Expected:** Status requested. Total, Pay now, Balance and Held until all —. Three lines, each — for time, units and amount, line to\_price: Group transfer from Accra, Resort day pass with lunch, Volta cruise for the group. No Pay button
 
 ### A8. Weekend cabin needs two nights from Friday · 3 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · a Friday 3+ weeks ahead · 2 · 1 · `test-weekend-cabin`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · a Friday 3+ weeks ahead · 2 · 1 · `test-weekend-cabin`
 
 **Expected:** Red "Part of your day can't be booked on that date." (at least 2 nights when you arrive on a Friday). With nights 2 it books: Total 1,878.00
 
 ### A9. Hilltop chalet closed on a Wednesday · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 4 · 1 · `test-hilltop-chalet`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 4 · 1 · `test-hilltop-chalet`
 
 **Expected:** Red "Part of your day can't be booked on that date." (Fridays and Saturdays only)
 
 ### A10. Past date refused · 1 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · 2026-12-01 · 2 · 1 · `senchi-f2`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · 2026-12-01 · 2 · 1 · `senchi-f2`
 
 **Expected:** Red "That date has passed."
 
@@ -77,7 +77,7 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 **Expected:** Total 704.00, Pay now 704.00, Balance 0.00 with no date (a day-trip policy is paid in full). Line F5a, the garden studio · held
 
 ### A12. Inside the 7-day window the whole total is due · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · a date 3 days from today · 2 · 1 · `senchi-f2`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · a date 3 days from today · 2 · 1 · `senchi-f2`
 
 **Expected:** Pay now 704.00, Balance 0.00: inside the 7-day window the whole total is paid at booking (D57)
 
@@ -91,7 +91,7 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this section.
 
 ### B1. Book F2 for W4 · 2 min · sysadmin
-**Steps:** A stay by the Volta · W4 · 2 guests · 1 night · `senchi-f2` → **Book**
+**Steps:** A stay at Senchi · W4 · 2 guests · 1 night · `senchi-f2` → **Book**
 
 **Expected:** A booking code, status awaiting\_payment, Total 704.00, Pay now 211.20
 
@@ -135,7 +135,7 @@ Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this
 The server works out every amount; the card only shows it. After Paystack, you land back on System → Payments and card 6 reloads your booking by itself.
 
 ### C1. Pay the deposit and come back confirmed · 6 min · sysadmin
-**Steps:** Book A stay by the Volta · W6 · 2 guests · 1 night · `senchi-f3`, tap **Pay GH₵211.20**, pay with the test card
+**Steps:** Book A stay at Senchi · W6 · 2 guests · 1 night · `senchi-f3`, tap **Pay GH₵211.20**, pay with the test card
 
 **Expected:** Paystack's page asks for GH₵211.20. Back on the page: "Waiting for the server to hear from Paystack…" for a few seconds, then status confirmed, Paid 211.20, Held until —, line accepted. A payments table: `SNCH-…-1` · deposit · 211.20 · success. The button now reads **Pay GH₵492.80**
 
@@ -246,7 +246,7 @@ Tip: if Paystack's page times out before 16 minutes, start again; nothing is cha
 Staging's on-request stays: Family room for three (`test-lakeside-family-room`, held at 14:00) and Riverside room with breakfast (`test-riverside-room`, no schedule, so nothing is held). The partner's deadline starts when you pay: 4 hours if that ends by 20:00, otherwise 10:00 the next morning. Use fresh Wednesdays W9 to W12.
 
 ### F1. On-request family room is asked and held · 3 min · sysadmin
-**Steps:** A stay by the Volta · W9 · 3 guests · 1 night · `test-lakeside-family-room` → **Book**
+**Steps:** A stay at Senchi · W9 · 3 guests · 1 night · `test-lakeside-family-room` → **Book**
 
 **Expected:** Total 1,056.00, Pay now 316.80, Balance 739.20. Line requested at 14:00, no deadline yet, with **Partner said yes** and **Partner said no** buttons
 
@@ -271,7 +271,7 @@ Staging's on-request stays: Family room for three (`test-lakeside-family-room`, 
 **Expected:** Red "Not recorded: Turn on two-step sign-in in Settings → Security before a decline refunds a guest"; nothing changes. Turn it on and repeat F4
 
 ### F6. No answer by the deadline cancels and refunds · 10 min · sysadmin
-**Steps:** A stay by the Volta · W11 · 2 · 1 · `test-riverside-room`, pay GH₵228.90, answer nothing
+**Steps:** A stay at Senchi · W11 · 2 · 1 · `test-riverside-room`, pay GH₵228.90, answer nothing
 
 **Expected:** awaiting\_partner with a deadline. Within a minute after the deadline: cancelled, partner\_timeout, line declined (timeout), refund started; later refunded
 
@@ -442,7 +442,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Expected:** Saved. Its page's Cancelling line reads "Cancel 3 or more days before for half, and no refund within 3 days."
 
 ### J2. Book F3 and the studio: own terms on the studio line · 3 min · sysadmin
-**Steps:** Card 6: A stay by the Volta · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f5a` → Book
+**Steps:** Card 6: A stay at Senchi · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f5a` → Book
 
 **Expected:** Total 1408.00, Pay now 422.40, Balance 985.60. Two lines: F3 704.00 held; F5a, the garden studio 704.00 held with "own terms: 3+ days 50%, 0+ days 0%" under it. F3 shows no own terms
 
@@ -482,17 +482,17 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Expected:** It books (awaiting\_payment): J7 gave the room back
 
 ### J10. Inside 7 to 13 days a deposit smaller than what's kept refunds nothing · 4 min · sysadmin
-**Steps:** A stay by the Volta · the date 10 days from today · 2 · 1 · `senchi-f2` → Book, pay GH₵211.20, then preview "The guest asked"
+**Steps:** A stay at Senchi · the date 10 days from today · 2 · 1 · `senchi-f2` → Book, pay GH₵211.20, then preview "The guest asked"
 
 **Expected:** Status confirmed. "10 days before. Keeps GH₵211.20 by the terms. Refund GH₵0.00." The button reads "Cancel, nothing to refund" (half of 704.00 is kept, more than the deposit, and nothing more is asked). Tap it: cancelled, no refund
 
 ### J11. Before the partner says yes everything goes back · 4 min · sysadmin
-**Steps:** A stay by the Volta · W16 · 2 · 1 · `test-riverside-room` → Book, pay GH₵228.90 (don't answer for the partner), then preview "The guest asked"
+**Steps:** A stay at Senchi · W16 · 2 · 1 · `test-riverside-room` → Book, pay GH₵228.90 (don't answer for the partner), then preview "The guest asked"
 
 **Expected:** Status awaiting\_partner. "\<days to W16> days before. Keeps GH₵0.00 by the terms. Refund GH₵228.90: GH₵228.90 from SNCH-…-1." (The room's partner hasn't said yes, so it keeps nothing.) Cancel: cancelled; once Paystack processes it, refunded
 
 ### J12. An unpaid booking cancels and lets its hold go · 2 min · sysadmin
-**Steps:** A stay by the Volta · W17 · 2 · 1 · `senchi-f2` → Book, don't pay, preview
+**Steps:** A stay at Senchi · W17 · 2 · 1 · `senchi-f2` → Book, don't pay, preview
 
 **Expected:** "Nothing has been paid. Refund GH₵0.00." Cancel: status cancelled, Held until —. Book F2 for W17 again: it books
 
@@ -668,7 +668,7 @@ Needs the #41 pull request merged, and one setting on staging first: in Railway,
 **Expected:** M1's booking page opens (no sign-in)
 
 ### M3. A receipt after a deposit names what's left and when · 4 min · sysadmin
-**Steps:** Card 6: A stay by the Volta · W22 · 2 · 1 · `senchi-f3` → Book, pay the deposit GH₵211.20
+**Steps:** Card 6: A stay at Senchi · W22 · 2 · 1 · `senchi-f3` → Book, pay the deposit GH₵211.20
 
 **Expected:** Email "Receipt: GH₵211.20 paid for SNCH-…" with "Paid so far: GH₵211.20 of GH₵704.00" and "Still to pay: GH₵492.80 by \<a week before W22>"
 

@@ -20,6 +20,10 @@ The public site: home, theme pages, product and partner pages, the interest sign
 
 Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sign-in check runs, and the `guest` layout (`layers/themes/app/layouts/guest.vue`) draws the header and footer in the page's theme. Sign-in now lands on `/admin` (`redirectUserTo`), not `/`.
 
+## An occasion's address (#880, D356)
+
+An occasion's id (`theme.slug`) is kept in bookings, plans, offer codes and `/api/v1`, so it never changes. Its address may differ: `layers/themes/shared/utils/occasionAddress.ts` lists the ones that do (`stay-by-the-volta` is at `/stay-at-senchi`). `occasionPath(id)` and `planPath(id)` make every link, `occasionAt(address)` gives a page its id, and `layers/themes/server/middleware/occasion-address.ts` sends the old address on for good. A unit test fails a link written by hand.
+
 ## Before booking opens (D32)
 
 `NUXT_PUBLIC_BOOKING_OPEN` (default `false`) and `NUXT_PUBLIC_BOOKING_OPENS_TEXT` (default "February 2027"). While closed, **every** theme page shows the "tell me when" form instead of "Plan this day", so the site collects leads before launch. Set it to `true` in Railway once slice 3 (book and pay) is live; then bookable themes show "Plan this day" (`/plan/<theme>`, slice 2) and interest-list themes keep the form.
@@ -87,7 +91,7 @@ Guests start from **Experiences** (`/`) or **Stays** (`/?start=stays`). `StartDo
 
 - **When and who** starts from the address (bad values fall back to this weekend for two, by the stay's own weekend nights) and writes back to it, so a reload or a shared link shows the same price. The price comes from `GET /api/stays` for those values, 250 ms after a change.
 - It says why a stay can't be booked: too small ("Sleeps up to 2, so it can't take 3 of you"), too short (**Make it N nights**), or full or closed on one of the nights. "Best for one, tight for two" and "The lodge confirms these nights" show as on the door.
-- **Book this stay** opens `/plan/stay-by-the-volta?stay=<slug>&date=&nights=&guests=` (and `children`, `cot`, which become wishes for the host, D354): the stay alone. **Things to do while you're here** lists what's open on each day (from the same reply's `fits`); keeping one turns the button into **Book with N things to do** and adds `with=slug@day`. The planner reads the address once and clears it (`docs/code/27-planner.md`).
+- **Book this stay** opens `/plan/stay-at-senchi?stay=<slug>&date=&nights=&guests=` (and `children`, `cot`, which become wishes for the host, D354): the stay alone. **Things to do while you're here** lists what's open on each day (from the same reply's `fits`); keeping one turns the button into **Book with N things to do** and adds `with=slug@day`. The planner reads the address once and clears it (`docs/code/27-planner.md`).
 - Drafts get no booking box (a sys-admin preview shows the page only).
 
 **Photos (#228).** `PhotoGallery` shows a product's photos: on a listing from 768 px one large and up to four small (layouts for 1 to 5 photos) with **Show all N photos**; on phones a swipe strip with a "1 / 5" count. In the planner's stop sheet (`variant="sheet"`) it's a short strip. Any photo opens `PhotoViewer`, a full-screen `<dialog>`: swipe or the arrow keys, Esc or Close returns focus to what opened it. `GET /api/stays` and `GET /api/experiences` now return `photos` (all of them) beside `photo` (the cover).
