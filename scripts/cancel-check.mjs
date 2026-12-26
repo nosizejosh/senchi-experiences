@@ -17,7 +17,9 @@
  *   ended booking can't be cancelled again;
  * - a refund under GH₵1, which Paystack refuses (#981, D390): rounded up and
  *   sent, left for a person when the rule says so or the payment hasn't GH₵1
- *   left, and refused when staff type one.
+ *   left, and refused when staff type one;
+ * - money owed back before the cancellation goes whole, whatever the terms
+ *   keep (#924, D392): a refused in-stay order's, a cheaper weather change's.
  *
  * Usage: node scripts/cancel-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -26,7 +28,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -285,6 +287,43 @@ try {
     check(r.status === 200 && rows[0]?.status === 'failed' && rows[0].added === 0 && paystack.state.refunds.length === sent2 && told.length === 1, `then nothing is added or sent, and it is listed (${JSON.stringify(rows)}, ${told.length})`)
   }
   finally { await save('round_up', (await admin('GET', '/api/admin/rules/refunds')).json.updatedAt) }
+
+  console.log('== what is owed back already goes back whatever the terms keep (#924, D392)')
+  /** Paid in full, GH₵500.00, whose terms keep all of it, and GH₵50.00 given back as a goodwill */
+  const keepsAll = async (before = async () => {}) => {
+    const b = await book([PLAIN], { date: inDays(12) })
+    await payNow(b)
+    const balance = await payNow(b)
+    await db.query(`UPDATE booking_line SET refund_tiers = '[{"minDaysBefore": 0, "refundPercent": 0}]' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+    await before(b)
+    r = await byHand(balance.reference, 5_000)
+    if (r.status !== 200) throw new Error(`the goodwill refund returned ${r.status}: ${r.text.slice(0, 200)}`)
+    await processRefunds(b.code)
+    return { ...b, reference: balance.reference }
+  }
+  const sentFor = async reference => (await db.query(`SELECT coalesce(sum(r.amount_pesewas), 0)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1 AND r.reason = 'cancelled'`, [reference])).rows[0].n
+  const refused = await keepsAll()
+  // Ordered in the flat and paid, GH₵200.00, then refused by someone who can't send refunds: the rows as takeOff() leaves them, and its alert
+  const orderPay = await paidOrder(db, refused.code, 20_000, paystack.state.nextId++)
+  const item = (await db.query(`INSERT INTO stay_order_item (id, organization_id, order_id, booking_id, product_id, supplier_organization_id, product_slug, label, price_basis, on_date, people, units, unit_label, unit_price_pesewas, amount_pesewas, status, status_at, cant_reason)
+    SELECT gen_random_uuid(), o.organization_id, o.id, o.booking_id, p.id, p.supplier_organization_id, p.slug, 'Cancel check cake', 'per_group', current_date, 2, 1, '1 cake', 20000, 20000, 'cant', now(), 'stock' FROM stay_order o JOIN booking b ON b.id = o.booking_id JOIN product p ON p.id = $2 WHERE b.code = $1 RETURNING id`, [refused.code, productIds[1]])).rows[0].id
+  await db.query('UPDATE booking SET total_pesewas = total_pesewas - 20000, in_stay_pesewas = in_stay_pesewas - 20000 WHERE code = $1', [refused.code])
+  await db.query(`INSERT INTO money_attention (id, kind, dedupe_key, booking_code, amount_pesewas, detail) VALUES (gen_random_uuid(), 'refund_not_started', $1, $2, 20000, 'Cancel check')`, [`in_stay_cant:${item}`, refused.code])
+  r = await preview(refused)
+  check(r.json?.keptPesewas === 45_000 && r.json?.refundPesewas === 20_000 && r.json?.perPayment?.length === 1 && r.json.perPayment[0].reference === orderPay, `the terms keep the trip's 450.00 that is in; the order's 200.00 goes back, from its own payment (kept ${r.json?.keptPesewas}, ${JSON.stringify(r.json?.perPayment)})`)
+  r = await cancel(refused, 'guest', 20_000)
+  const stillAsked = (await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [refused.code])).rows[0].n
+  check(r.status === 200 && await sentFor(orderPay) === 20_000 && await sentFor(refused.reference) === 0 && stillAsked === 0, `cancelled: all of it is sent, and nobody is asked for it again (${r.status}, ${await sentFor(orderPay)}, ${stillAsked} open)`)
+
+  // A weather change made it GH₵40.00 cheaper and its refund waits for an owner: the row as applyChange() leaves it
+  const cheaper = await keepsAll(b => db.query(`WITH c AS (UPDATE booking SET total_pesewas = total_pesewas - 4000 WHERE code = $1 RETURNING *)
+    INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, refund_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers, applied_at)
+    SELECT gen_random_uuid(), c.organization_id, c.id, l.id, 'next_day', 'applied', c.on_date, '10:00', c.on_date, '14:00', 0, 1, 0, 4000, -4000, c.total_pesewas + 4000, c.total_pesewas, 4000, '{}', '[]', now() FROM c JOIN booking_line l ON l.booking_id = c.id LIMIT 1`, [b.code]))
+  r = await preview(cheaper)
+  check(r.json?.refundPesewas === 4_000 && r.json?.keptPesewas === 41_000, `40.00 a weather change owes goes back too, from the trip's newest payment (kept ${r.json?.keptPesewas}, refund ${r.json?.refundPesewas})`)
+  r = await cancel(cheaper, 'guest', 4_000)
+  const marked = (await db.query(`SELECT refund_sent_at IS NOT NULL AS sent FROM weather_change WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [cheaper.code])).rows[0].sent
+  check(r.status === 200 && await sentFor(cheaper.reference) === 4_000 && marked, `sent with the cancellation, and the change says so (${r.status}, ${await sentFor(cheaper.reference)}, ${marked})`)
 }
 catch (err) {
   console.error(err)
@@ -294,7 +333,11 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM stay_order_item WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`UPDATE payment SET stay_order_id = NULL WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }

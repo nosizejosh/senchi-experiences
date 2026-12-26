@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
-import { weatherChange } from '~~/server/database/schema'
+import { payment, stayOrder, stayOrderItem, weatherChange } from '~~/server/database/schema'
 import type { getAdminDB } from '~~/server/utils/db-admin'
 import type { RefundRow } from '../../shared/utils/payments'
 
@@ -42,4 +42,23 @@ export async function changesUnsent(db: Db | Tx, bookingId: string): Promise<num
   const [r] = (await db.execute(sql`select coalesce(sum(w.back_pesewas), 0)::int as n from weather_change w join booking b on b.id = w.booking_id
     where w.booking_id = ${bookingId}::uuid and w.status = 'applied' and w.backs is null and w.refund_sent_at is null and b.status not in ('cancelled', 'refunded', 'expired')`)).rows as Array<{ n: number }>
   return Number(r!.n)
+}
+
+/**
+ * Money already owed back when a booking is cancelled (#924, D392): it isn't
+ * the trip's any more, so the terms keep none of it. By payment, as refunds on
+ * their way: what the host couldn't do of the guest's in-stay orders and
+ * nobody has refunded yet (D312), from the payment that paid it; and what
+ * cheaper weather changes still owe, each payer's own when paid in shares
+ * (D288), else over the trip's payments, newest first, as sending it would
+ * (`sendChangeRefund()`). Not on a company's credit: there the company owes
+ * the charge its terms keep, whatever came in (D287).
+ */
+export async function owedBackAlready(db: Db | Tx, b: { id: string, split: string | null, onCreditAt: Date | null }, spread: (pesewas: number) => Array<{ id: string, amountPesewas: number }>): Promise<Array<{ paymentId: string, amountPesewas: number }>> {
+  if (b.onCreditAt) return []
+  const items = await db.select({ paymentId: payment.id, amountPesewas: stayOrderItem.amountPesewas }).from(stayOrderItem)
+    .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(payment, eq(payment.id, stayOrder.appliedPaymentId))
+    .where(and(eq(stayOrderItem.bookingId, b.id), eq(stayOrderItem.status, 'cant'), isNull(stayOrderItem.refundId), eq(stayOrder.onCredit, false)))
+  const changes = b.split ? await changesOwedBack(db, b.id) : spread(await changesUnsent(db, b.id)).map(x => ({ paymentId: x.id, amountPesewas: x.amountPesewas }))
+  return [...changes, ...items].map(x => ({ paymentId: x.paymentId, amountPesewas: x.amountPesewas }))
 }

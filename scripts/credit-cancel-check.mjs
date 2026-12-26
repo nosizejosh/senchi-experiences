@@ -381,6 +381,20 @@ try {
   check(p.refundPesewas === 30 && p.sendsPesewas === 100 && r.status === 200 && went.join() === '100', `30 pesewas above the charge by card: GH₵1 goes back (${p.refundPesewas}, ${p.sendsPesewas}, ${r.status}, ${went})`)
   check(s.status === 'cancelled' && s.credit.leftPesewas === 0 && overPage.cancelCharge?.leftPesewas === 0, `and the company has nothing left to pay (${s.credit?.leftPesewas}, ${overPage.cancelCharge?.leftPesewas})`)
 
+  console.log('== an alert to pay the company back is settled by the cancellation (#926)')
+  const aboveIt = await onCredit()
+  await transfer(aboveIt.code, TOTAL, 'GCB OVER 1')
+  // Something came off it GH₵500 cheaper eleven minutes ago, and a stop lost the alert: the sweep raises it
+  await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 50000, updated_at = now() - interval '11 minutes' WHERE code = $1`, [aboveIt.code])
+  await sweep()
+  const openAlerts = async () => (await db.query(`SELECT split_part(dedupe_key, ':', 1) AS key, amount_pesewas AS n FROM money_attention WHERE booking_code = $1 AND status = 'open' ORDER BY 1`, [aboveIt.code])).rows.map(x => `${x.key} ${x.n}`).join()
+  check(await openAlerts() === 'in_stay_credit_over 50000', `the alert says GH₵500 is to be paid back (${await openAlerts()})`)
+  r = await admin('GET', `${B}/bookings/${aboveIt.code}/move?date=${inDays(20)}`)
+  check(r.status === 409 && /on credit with its company/.test(r.text), `its day can't change on credit, so a dearer one can't use it up (${r.status})`)
+  p = await preview(aboveIt.code)
+  r = await cancel(aboveIt.code, { expectRefundPesewas: p.refundPesewas, expectChargePesewas: p.credit.chargePesewas })
+  check(r.status === 200 && await openAlerts() === `transfer_back ${p.credit.backPesewas}`, `cancelled: one alert, for all that is to go back (${r.status}, ${await openAlerts()})`)
+
   console.log('== a full refund')
   const d = await onCredit()
   await transfer(d.code, 500_000, 'GCB IN 3')

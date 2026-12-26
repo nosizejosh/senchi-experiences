@@ -1,14 +1,14 @@
-import { and, asc, eq, like, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, like, isNull, or, sql } from 'drizzle-orm'
 import { booking, bookingLine, moneyAttention, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { paymentNet, tripTotal } from '../../shared/utils/payments'
+import { paymentNet, tripMoney, tripTotal } from '../../shared/utils/payments'
 import { CANCELLABLE, CancelTermsMissing, ghanaToday, planCancel, splitRefund, type CancelPayment, type CancelPlan, type CancelWhy } from '../../shared/utils/cancel'
 import { byHandMoney, chargeDueOn, creditCancelMoney, type CreditCancelMoney } from '../../shared/utils/credit'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { auditCreditCancel, CorporateError, settleCreditCancel } from './corporate'
-import { changesOwedBack } from './changesOwedBack'
+import { owedBackAlready } from './changesOwedBack'
 import { raiseTransferBack } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
@@ -36,8 +36,8 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
   ])
   // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
   const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
-  // Paid in shares (#642, D288): what a cheaper weather change already owes each payer is theirs whatever the terms keep, so it is set aside first and sent with the rest
-  const owedBack = b!.split ? await changesOwedBack(db, bookingId) : []
+  // What is owed back already (a refused in-stay order, a cheaper weather change) is the guest's whatever the terms keep, so it is set aside first and sent with the rest (#924, D392; in shares, #642, D288)
+  const owedBack = await owedBackAlready(db, b!, n => splitRefund(n, tripMoney(payments, refunds).payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable }))))
   const aside = (id: string) => owedBack.filter(x => x.paymentId === id).reduce((n, x) => n + x.amountPesewas, 0)
   const paid: CancelPayment[] = payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: Math.max(0, paymentNet(p, refunds).refundable - aside(p.id)), countsPesewas: Math.max(0, paymentNet(p, refunds).net - paymentNet(p, refunds).pending - aside(p.id)), payerId: p.payerId }))
   let plan: CancelPlan
@@ -145,8 +145,8 @@ export async function cancelBooking(code: string, opts: { why: CancelWhy, expect
     await tx.update(booking).set({ status: 'cancelled', cancelReason: opts.why, cancelledAt: new Date(), holdExpiresAt: null }).where(eq(booking.id, b.id))
     // Refused in-stay items' money is in this refund (#66, D312): nobody is asked to send it again
     await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: opts.userId ?? null }).where(and(eq(moneyAttention.bookingCode, b.code), eq(moneyAttention.status, 'open'), or(like(moneyAttention.dedupeKey, 'in_stay_cant:%'), like(moneyAttention.dedupeKey, 'in_stay_credit_over:%'))))
-    // What weather changes still owed back goes with these refunds (#642)
-    if (b.split) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), isNotNull(weatherChange.backs), isNull(weatherChange.refundSentAt)))
+    // What weather changes still owed back goes with these refunds (#642, #924)
+    if (!b.onCreditAt) await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: opts.userId ?? null }).where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'), gt(weatherChange.backPesewas, 0), isNull(weatherChange.refundSentAt)))
     const shares: Array<{ share: Awaited<ReturnType<typeof loadPlan>>['plan']['perPayment'][number], prepared: PreparedRefund }> = []
     for (const share of plan.perPayment) {
       shares.push({ share, prepared: await prepareRefund(tx, share.id, { amountPesewas: share.amountPesewas, reason: 'cancelled', userId: opts.userId }) })
