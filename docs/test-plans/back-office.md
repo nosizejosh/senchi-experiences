@@ -595,6 +595,21 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 
 **Expected:** Booked at GH₵1,878, with GH₵1,600 to the partner. The box says GH₵2,346.00, "up GH₵468.00", and "Cabin for two: the partner is paid GH₵2,000.00, not GH₵1,600.00." After moving, the partner's trip is on the Friday at GH₵2,000 (two nights at GH₵1,000).
 
+### I15. A stay booked before it had a schedule · 8 min · sysadmin
+**Steps:** Book **Riverside room with breakfast** (Test lodge: Riverside Rooms), which has no schedule, for 2 people and 1 night 40 days from today, and pay. On the booking record the partner's yes. In the Catalogue give the room a schedule: every day, 14:00, 1 place. Change the booking's date to 7 days later, ticking that the partners agree. Then, signed out, try to book the same room for that night. Take the schedule off.
+
+**Expected:** It moves at GH₵763, and the stop now has a time, 14:00. The room is full for the second guest.
+
+### I16. A departure the new day doesn't run · 6 min · sysadmin
+**Steps:** Book **Guided gorge walk** for 2 people on a Saturday about 30 days away, pay, and record the partner's yes. In the Catalogue change its time from 07:30 to **09:00**. Try to move the booking to the Saturday after, ticking that the partners agree. Put 07:30 back.
+
+**Expected:** "Guided gorge walk doesn't run at 07:30 on the new day. Pick another day, or cancel and book again at another time." The booking keeps its day and time.
+
+### I17. A stay whose check-in time changed · 5 min · sysadmin
+**Steps:** Book **F3, a flat for two** for 2 people, 2 nights, on days with no other booking about 60 days away, and pay. In the Catalogue change its check-in from 14:00 to **15:00**. Move the booking a week later. Put 14:00 back.
+
+**Expected:** It moves, and the stop now says 15:00.
+
 ## J. Sending the quote or the booking again (#378)
 
 Use H0 (a quote) and I0 (booked). On staging, messages aren't live: only the team's addresses and the allowlist get them.

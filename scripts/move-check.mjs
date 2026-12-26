@@ -11,6 +11,8 @@
  *   counted for those few (#829, D363);
  * - a stay with one more night after a weather change is on two lines, each moved
  *   with its own nights; its partner is paid for the rooms and nights it has now (#834, #835, D364);
+ * - a stop booked before its product had a schedule takes places when it moves; a
+ *   departure keeps its time or is refused; a stay takes the night's own slot (#836, D365);
  * - partner stops need staff to say the partners agreed;
  * - a product that now takes fewer people a car (or a group): the new number is
  *   priced, held and written on the stop, or the move is refused; a kept price
@@ -382,6 +384,77 @@ try {
   r = await move(both, { date: inDays(tue + 49), reason: 'Guest asked', partnersAgreed: true })
   const three = await paidLines(both.code)
   check(r.status === 200 && same(three.map(x => x.replace(/, partner.*/, '')), ['day 0: 1 room × 2 nights, 2 held, 120000', 'day 0: 1 room × 2 nights, 2 held, 40000', 'day 2: 1 room × 1 night, 1 held, 60000']) && (await view(both)).totalPesewas === 260000, `the other stay stays two nights, held and priced (${r.status} ${r.json?.message ?? ''}; ${three.join(' | ')}; ${(await view(both)).totalPesewas})`)
+
+  console.log('== a stop booked before its product had a schedule takes places when it moves, and a departure keeps its time (#836, D365)')
+  const bare = async (slug, basis, extra = {}) => {
+    const id = await perCar(slug, basis, 1, extra)
+    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [id])
+    return id
+  }
+  const opens = (id, times, cap, from = 'current_date') => db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, ${from})`, [host, id, times, cap])
+  const heldOn = async code => (await db.query(`SELECT l.product_slug AS p, s.on_date::text AS d, s.start_time AS t, h.quantity AS q, l.start_time AS says FROM hold h JOIN slot s ON s.id = h.slot_id JOIN booking_line l ON l.id = h.booking_line_id JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND h.status = 'converted' ORDER BY l.sort_order, s.on_date`, [code])).rows.map(h => `${h.p.replace(`${SLUG}-`, '')} ${h.d} ${h.t || 'all day'} ×${h.q}, says ${h.says || 'no time'}`)
+  const walkId = await bare(`${SLUG}-walk`, 'per_person')
+  const cabinId = await bare(`${SLUG}-cabin`, 'night', flat)
+  const early = async (n) => {
+    r = await book({ theme: 'anniversary-or-birthday', date: inDays(n), guests: 3, nights: 2, stops: [`${SLUG}-cabin`, `${SLUG}-walk`] })
+    const b = r.json
+    await payNow(b)
+    for (const p of ['cabin', 'walk']) await admin('POST', `/api/host/senchi/bookings/${b.code}/lines/${SLUG}-${p}/answer`, { answer: 'accept' })
+    if ((await view(b)).status !== 'paid') await payNow(b)
+    return b
+  }
+  const e = await early(70)
+  const eKept = await early(71)
+  const eFull = await early(72)
+  check((await view(e)).status === 'paid' && (await heldOn(e.code)).length === 0, `a stay and a walk with no schedule yet: booked, holding nothing (${(await view(e)).status}, ${(await heldOn(e.code)).length})`)
+  // Now they have one: the 10:00 walk has two places left on the new day, so the three go at 15:00
+  await opens(walkId, '{10:00,15:00}', 6)
+  await opens(cabinId, '{14:00}', 1)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, '10:00', 6, 4)`, [host, walkId, inDays(80)])
+  r = await move(e, { date: inDays(80), reason: 'Guest asked' })
+  check(r.status === 200 && same(await heldOn(e.code), [`cabin ${inDays(80)} 14:00 ×1, says 14:00`, `cabin ${inDays(81)} 14:00 ×1, says 14:00`, `walk ${inDays(80)} 15:00 ×3, says 15:00`]), `moved: the room for both nights, and three places on the first walk with room (${r.status} ${r.json?.message ?? ''}; ${(await heldOn(e.code)).join(' | ')})`)
+  r = await move(eFull, { date: inDays(81), reason: 'Guest asked' })
+  check(r.status === 409 && /No room on the new day for Move check night|Not open on the new day: Move check night/.test(r.json?.message) && (await heldOn(eFull.code)).length === 0, `the only cabin is taken a night of theirs: refused, and nothing changes (${r.status} ${r.json?.message})`)
+  r = await move(eKept, { date: inDays(90), reason: 'Kept as sold', keepPrice: true })
+  check(r.status === 200 && same(await heldOn(eKept.code), [`cabin ${inDays(90)} 14:00 ×1, says 14:00`, `cabin ${inDays(91)} 14:00 ×1, says 14:00`, `walk ${inDays(90)} 10:00 ×3, says 10:00`]), `a kept price takes its places too (${r.status}; ${(await heldOn(eKept.code)).join(' | ')})`)
+  // A day with every walk full: refused, naming the walk
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) SELECT gen_random_uuid(), $1, $2, $3, t, 6, 6 FROM unnest(ARRAY['10:00', '15:00']) t`, [host, walkId, inDays(95)])
+  r = await move(eFull, { date: inDays(95), reason: 'Guest asked' })
+  check(r.status === 409 && r.json?.message?.includes('No room on the new day for Move check per_person.') && (await heldOn(eFull.code)).length === 0, `every walk that day is full: refused, and nothing changes (${r.status} ${r.json?.message})`)
+  // The 15:00 walk stops running: the booking isn't put on the 10:00. Its old slots are still there, one closed and one not swept yet
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked, closed) VALUES (gen_random_uuid(), $1, $2, $3, '15:00', 6, 0, true), (gen_random_uuid(), $1, $2, $4, '15:00', 6, 0, false)`, [host, walkId, inDays(100), inDays(104)])
+  await db.query(`UPDATE schedule_rule SET start_times = '{10:00}' WHERE product_id = $1`, [walkId])
+  for (const n of [100, 104]) {
+    r = await move(e, { date: inDays(n), reason: 'Guest asked' })
+    check(r.status === 409 && r.json?.message?.includes(`Move check per_person doesn't run at 15:00 on the new day.`) && (await view(e)).date === inDays(80), `a departure the new day doesn't run is refused, saying so, whatever slot is left of it (${r.status} ${r.json?.message})`)
+  }
+  await db.query(`UPDATE slot SET closed = false WHERE product_id = $1`, [walkId])
+  // Check-in moves to 15:00: the nights are still theirs to take
+  await db.query(`UPDATE schedule_rule SET start_times = '{10:00,15:00}' WHERE product_id = $1`, [walkId])
+  await db.query(`UPDATE schedule_rule SET start_times = '{15:00}' WHERE product_id = $1`, [cabinId])
+  r = await move(e, { date: inDays(100), reason: 'Guest asked' })
+  check(r.status === 200 && same(await heldOn(e.code), [`cabin ${inDays(100)} 15:00 ×1, says 15:00`, `cabin ${inDays(101)} 15:00 ×1, says 15:00`, `walk ${inDays(100)} 15:00 ×3, says 15:00`]), `a stay whose check-in time changed moves to the new one (${r.status} ${r.json?.message ?? ''}; ${(await heldOn(e.code)).join(' | ')})`)
+  // The walk loses its schedule: like one that never had it, its place goes back and none is taken
+  await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [walkId])
+  r = await move(e, { date: inDays(120), reason: 'Guest asked' })
+  check(r.status === 200 && same((await heldOn(e.code)).map(x => x.split(' ')[0]), ['cabin', 'cabin']) && await slotBooked(walkId, inDays(100)) === 0, `a stop with no schedule any more moves and holds nothing (${r.status} ${r.json?.message ?? ''}; ${await heldOn(e.code)})`)
+  await opens(walkId, '{10:00,15:00}', 6)
+  // A paid quote holding one night of two, the other having had no slot: it takes both
+  await db.query(`UPDATE hold SET status = 'released' WHERE id = (SELECT h.id FROM hold h JOIN slot s ON s.id = h.slot_id JOIN booking b ON b.id = h.booking_id WHERE b.code = $1 AND h.status = 'converted' AND s.product_id = $2 ORDER BY s.on_date DESC LIMIT 1)`, [e.code, cabinId])
+  await db.query(`UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = $2`, [cabinId, inDays(121)])
+  r = await move(e, { date: inDays(130), reason: 'Guest asked' })
+  check(r.status === 200 && (await heldOn(e.code)).filter(x => x.startsWith('cabin')).length === 2, `a stay that held one of its two nights takes both (${r.status} ${r.json?.message ?? ''}; ${await heldOn(e.code)})`)
+  // A day the host priced: its departures are the host's to arrange, so none is held (D80), but its nights are (#274)
+  await perCar(`${SLUG}-hall`, 'night', 3, flat)
+  await db.query(`UPDATE schedule_rule SET capacity_per_slot = 12 WHERE product_id = $1`, [walkId])
+  r = await book({ theme: 'team-day-out', date: inDays(110), guests: 12, nights: 1, stops: [`${SLUG}-walk`, `${SLUG}-hall`] })
+  const hostDay = r.json
+  await admin('POST', `/api/host/senchi/bookings/${hostDay.code}/quote`, { lines: hostDay.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas ?? 20000 })), validUntil: inDays(20) })
+  await payNow(hostDay)
+  if ((await view(hostDay)).status !== 'paid') await payNow(hostDay)
+  const quotedHeld = (await heldOn(hostDay.code)).map(x => x.split(' ')[0])
+  r = await move(hostDay, { date: inDays(112), reason: 'Team moved' })
+  check(r.status === 200 && same(quotedHeld, ['hall']) && same((await heldOn(hostDay.code)).map(x => x.split(' ')[0]), ['hall']), `a paid quote still holds its nights and no departure (${r.status} ${r.json?.message ?? ''}; ${quotedHeld} → ${await heldOn(hostDay.code)})`)
 
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })

@@ -124,6 +124,7 @@ Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy 
 It refuses:
 - a booking the guest is paying right now (wait for the payment or its hold to run out), or one waiting on a partner's answer;
 - a new day where a stop is closed or full, or has room for the old number of cars but not the new one: nothing changes;
+- a new day that doesn't run a stop at its time (the 10:00 cruise). It is never moved to another time by itself: pick another day, or cancel and book again;
 - a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
 
 Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
