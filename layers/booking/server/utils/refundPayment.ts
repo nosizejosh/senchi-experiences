@@ -5,7 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { findRefund, refundOnce, RefundUnclear, verifyTransaction, type CreateRefundResult, type RefundOutcome } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { BookingError } from './submitBooking'
-import { settleRefundRow } from './refundSettle'
+import { auditCreditPaid, matchCreditPaid, settleRefundRow } from './refundSettle'
 import { creditCardForRefund } from './giftCardLedger'
 import { raiseAttention } from './attention'
 
@@ -95,6 +95,8 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
     await settleRefundRow(prepared.refundId, 'processed')
     return { refundId: prepared.refundId, paystackRefundId: null, amountPesewas: prepared.amount, status: 'processed', reference: prepared.reference, giftCardBalancePesewas: back.balancePesewas }
   }
+  // On credit the money is owed again from now, so the booking isn't Paid (#899, D342)
+  await followRefund(prepared.refundId)
   const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
   let res: RefundOutcome
   try {
@@ -107,7 +109,7 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   catch (err) {
     if (err instanceof RefundUnclear) throw await leaveUnclear(prepared, opts, err.cause ?? err)
     // Only while it still waits: news of it may have settled it meanwhile
-    const [said] = await db.update(paymentRefund).set({ status: 'failed' }).where(and(eq(paymentRefund.id, prepared.refundId), eq(paymentRefund.status, 'pending'))).returning({ id: paymentRefund.id })
+    const said = await followRefund(prepared.refundId, true)
     if (!said) throw new RefundUnclear({ cause: err })
     throw err
   }
@@ -121,6 +123,20 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_requested', targetType: 'payment', targetId: prepared.reference, details: JSON.stringify({ amountPesewas: prepared.amount, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) }) })
   await settleFound(prepared.refundId, res)
   return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
+}
+
+/** A booking on credit follows a refund that starts, whoever asked for it, and one that never went (#899); with `failed`, the refund is failed first, while it still waits */
+async function followRefund(refundId: string, failed = false): Promise<boolean> {
+  const { ok, credit } = await getAdminDB().transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = (select booking_id from payment_refund where id = ${refundId}::uuid) for update`)
+    const still = and(eq(paymentRefund.id, refundId), eq(paymentRefund.status, 'pending'))
+    const [r] = failed
+      ? await tx.update(paymentRefund).set({ status: 'failed' }).where(still).returning({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason })
+      : await tx.select({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason }).from(paymentRefund).where(still)
+    return { ok: !!r, credit: r ? await matchCreditPaid(tx, r.bookingId, r.reason) : null }
+  })
+  await auditCreditPaid(credit)
+  return ok
 }
 
 /** Found by our own reference and already over at Paystack: its notice may have come while nobody knew the refund, so it is settled here */

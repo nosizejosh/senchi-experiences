@@ -11,7 +11,7 @@ import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
 import { raiseTransferBack } from './transferBack'
-import { transfersPesewas } from './transfers'
+import { receivedFor, transfersPesewas } from './transfers'
 import { auditCreditCancel, settleCreditCancel } from './corporate'
 import { COMPANY_RULES } from '../../shared/utils/companyRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -72,11 +72,11 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       if (b!.status !== 'awaiting_partner' || waiting) return { kind: 'accepted' as const, code: b!.code, steps: [] as BookingStatus[], from: b!.status, lineId: line.id }
       const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
       const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-      // A booking on credit counts the bank transfers recorded on it too (#583, D254)
+      // A booking on credit counts the bank transfers recorded on it too (#583, D254), and what went or is going back as owed again (#899, D342)
       // A split booking is paid once every share is in, each payer counted up to theirs (#690, D283)
       const full = b!.split
         ? splitPaidInFull(b!, await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments, refunds)
-        : b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas + (b!.onCreditAt ? await transfersPesewas(tx, b!.id) : 0) >= b!.totalPesewas
+        : b!.totalPesewas != null && (b!.onCreditAt ? await receivedFor(tx, b!.id) : bookingMoney(payments, refunds).paidPesewas) >= b!.totalPesewas
       const steps: BookingStatus[] = full ? ['confirmed', 'paid'] : ['confirmed']
       await tx.update(booking).set({ status: steps.at(-1)! }).where(eq(booking.id, b!.id))
       return { kind: 'accepted' as const, code: b!.code, steps, from: b!.status, lineId: line.id }
