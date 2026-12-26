@@ -391,7 +391,8 @@ try {
   // Scrolled to the very end, the footer's links are above the page's fixed bar and a tap lands on them (#841)
   const footerClear = async (on, what) => {
     await on.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
-    await on.waitForTimeout(400) // the bar's own height, and the scroll
+    // The room kept is the bar's own height, once it is measured
+    await on.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock')) - document.querySelector('.dock')?.getBoundingClientRect().height) < 2, null, { timeout: 3000 }).catch(() => {})
     const m = await on.evaluate(() => {
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
       const links = [...document.querySelectorAll('footer nav a, footer nav button')].filter(e => e.offsetHeight)
@@ -417,8 +418,8 @@ try {
       // A page with no bar keeps no room for one, after leaving one that has
       await p.locator('footer a[href="/help"]').click({ timeout: 5000 }).catch(() => p.goto(`${base}/help`))
       await p.waitForURL('**/help')
-      await p.waitForTimeout(300)
-      expect(await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('footer')).paddingBottom)) === 0, `Help, ${width} × ${height}: no room kept for a bar it hasn't got`)
+      const none = await p.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector('footer')).paddingBottom) === 0, null, { timeout: 5000 }).then(() => true, () => false)
+      expect(none, `Help, ${width} × ${height}: no room kept for a bar it hasn't got`)
       await c.close()
     }
   }
