@@ -5,7 +5,7 @@ import { BRAND_MARK } from '../../../layers/themes/shared/utils/brandMark'
 import { nameLines, siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { files, MASKABLE_SCALE } from '../../../scripts/brand-icons.mjs'
 
-/** The logo has one drawing (#870, D355): the header, the icons and the files all come from brandMark.ts */
+/** The logo has one drawing (#870, #917, D355): the header, the icons and the files all come from brandMark.ts */
 const root = join(__dirname, '../../..')
 const read = (f: string) => readFileSync(join(root, f))
 const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)]
@@ -14,10 +14,16 @@ describe('the logo', () => {
   it('the files are drawn from brandMark.ts and the tokens: run node scripts/brand-icons.mjs after a change', () => {
     for (const [name, svg] of Object.entries(files)) expect(read(`layers/themes/design/logo/${name}`).toString(), name).toBe(svg)
   })
-  it('the calm mark has no exclamation, and one colour', () => {
-    expect(BRAND_MARK.calm.bang).toBe('')
-    expect(new Set([...files['mark-calm.svg'].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size).toBe(1)
-    expect(BRAND_MARK.full.bang && BRAND_MARK.small.bang).toBeTruthy()
+  it('the calm mark is the G alone, in one colour', () => {
+    expect(BRAND_MARK.calm.pin + BRAND_MARK.calm.dot).toBe('')
+    for (const f of ['mark-calm.svg', 'wordmark-calm.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size, f).toBe(1)
+    for (const m of [BRAND_MARK.full, BRAND_MARK.small]) expect(m.letter && m.pin && m.dot).toBeTruthy()
+  })
+  it('the wordmark files keep the name in outlines beside the mark', () => {
+    // Show Up And Go is eleven letters and ShowUpGo eight; o, p, d and A have a hole of their own
+    const shapes = (f: keyof typeof files) => files[f].split('</g>')[1]!.match(/M/g)!.length
+    for (const f of ['wordmark.svg', 'wordmark-on-colour.svg', 'wordmark-calm.svg'] as const) expect(shapes(f), f).toBe(16)
+    for (const f of ['short.svg', 'short-on-colour.svg'] as const) expect(shapes(f), f).toBe(11)
   })
   it('every icon the manifest and the head ask for is there at its size', () => {
     expect(pngSize(read('public/icons/icon-192.png'))).toEqual([192, 192])
@@ -29,12 +35,13 @@ describe('the logo', () => {
   })
   it('the mark stays inside the circle Android may cut the maskable icon to', () => {
     const m = BRAND_MARK.full
-    // Each head's middle, then as far again as the outside of its shoulders
-    const people = [...m.heads.matchAll(/M([\d.]+) ([\d.]+)a([\d.]+)/g)].map(h => Math.hypot(Number(h[1]) + Number(h[3]) - 256, Number(h[2]) - 256) + Number(m.shoulders.match(/A([\d.]+)/)![1]) + m.stroke / 2)
-    // The exclamation's top: where its rounded end starts, less that end's radius
-    const [, top, round] = m.bang.match(/L[\d.]+ ([\d.]+)A([\d.]+)/)!
-    expect(people).toHaveLength(5)
-    expect(Math.max(...people, 256 - (Number(top) - Number(round))) * MASKABLE_SCALE).toBeLessThan(0.4 * 512)
+    // The two ends that reach furthest: the G's bottom left, and the pin's round head
+    const [, r] = m.letter.match(/A([\d.]+)/)!
+    const [, right, middle] = m.letter.match(/ 0 1 0 ([\d.]+) ([\d.]+)H/)!
+    const letter = Math.hypot(Number(right) - Number(r) - 256, Number(middle) - 256) + Number(r)
+    const [, lx, ly, round, rx, ry] = m.pin.match(/([\d.]+) ([\d.]+)A([\d.]+) [\d.]+ 0 1 1 ([\d.]+) ([\d.]+)/)!
+    const pin = Math.hypot((Number(lx) + Number(rx)) / 2 - 256, (Number(ly) + Number(ry)) / 2 - 256) + Number(round)
+    expect(Math.max(letter, pin) * MASKABLE_SCALE).toBeLessThan(0.4 * 512)
   })
 })
 
