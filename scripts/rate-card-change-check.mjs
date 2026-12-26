@@ -9,7 +9,9 @@
  * - two people saving at once: one wins, the other is told, a note included;
  * - the company's price history and the audit log say what it was, what it is,
  *   who and why;
- * - the page asks for the reason only when prices or days change.
+ * - the page asks for the reason only when prices or days change;
+ * - a draft on a card can't be priced by something else without the same, and
+ *   the company's price history says so (#920, D411).
  *
  * Usage: node scripts/rate-card-change-check.mjs http://localhost:3000
  * Needs the smoke test's environment, the catalogue seeds and Chrome
@@ -190,6 +192,62 @@ try {
     check(await picker.waitFor({ timeout: 3000 }).then(() => true, () => false), `${size}: after a product is picked the picker says Add a product again (#919)`)
     await ctx.close()
   }
+
+  console.log('== a draft on a card, priced by something else (#920, D411)')
+  await twoStep(true)
+  r = await admin('POST', '/api/host/senchi/products', { partnershipId: null, name: 'Card check bus', slug: `test-card-bus-${RUN}`, kind: 'transfer', priceBasis: 'group', bookingMode: 'quote' })
+  const bus = r.json?.id
+  productIds.push(bus)
+  const busAt = `/api/host/senchi/products/${bus}`
+  r = await admin('POST', `${at}/cards`, { validFrom: inDays(301), validTo: inDays(330), reason: 'The bus too', prices: [{ productId: bus, unitPricePesewas: 250_000 }] })
+  const busCard = r.json?.id
+  check(r.status === 200, `GH₵2,500 a group agreed for a draft with no price (${r.status} ${r.json?.statusMessage ?? ''})`)
+  const busNow = async () => (await admin('GET', busAt)).json
+  const cardSeen = (await page()).cards.find(c => c.id === busCard).updatedAt
+  const lines = (await page()).priceHistory.length
+  const version = (await busNow()).product.updatedAt
+  await twoStep(false)
+  for (const [body, want, label, on] of [
+    [{ priceBasis: 'per_person', seenAt: version, reason: 'By the seat now' }, 403, 'without two-step sign-in', false],
+    [{ priceBasis: 'per_person', reason: 'By the seat now' }, 400, 'without the version read', true],
+    [{ priceBasis: 'per_person', seenAt: version }, 400, 'without a reason', true]
+  ]) {
+    await twoStep(on)
+    r = await admin('PATCH', busAt, body)
+    check(r.status === want && (await busNow()).product.priceBasis === 'group' && (await page()).priceHistory.length === lines, `a person instead of a group, ${label} → ${want}, and nothing changes (${r.status} ${r.json?.statusMessage ?? ''})`)
+  }
+  await twoStep(false)
+  r = await admin('PATCH', busAt, { description: 'Accra and back.', priceBasis: 'group' })
+  check(r.status === 200, `its words save as before (${r.status} ${r.json?.statusMessage ?? ''})`)
+  await twoStep(true)
+  r = await admin('PATCH', busAt, { priceBasis: 'per_person', seenAt: (await busNow()).product.updatedAt, reason: 'By the seat now' })
+  const said = (await page()).priceHistory[0]
+  check(r.status === 200 && said.reason === 'By the seat now' && said.card.validFrom === inDays(301) && JSON.stringify(said.changes) === JSON.stringify([{ label: 'Card check bus', before: 'GH₵2,500 a group', after: 'GH₵2,500 a person' }]), `with all three it saves, and the company's price history says so (${r.status} ${JSON.stringify(said)})`)
+  check((await busNow()).priceHistory[0]?.changes.some(c => c.label === 'Priced' && c.after === 'per person'), 'and the product\'s own')
+  r = await admin('PUT', `${at}/cards/${busCard}`, { validFrom: inDays(301), validTo: inDays(330), note: 'From an old page', seenAt: cardSeen, prices: [{ productId: bus, unitPricePesewas: 250_000 }] })
+  check(r.status === 409, `the card, from a page opened when it was a group → 409 (${r.status} ${r.json?.statusMessage ?? ''})`)
+  for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    await twoStep(false)
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' })
+    const p = await ctx.newPage()
+    await p.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': from() } })
+    await p.goto(`${H}/admin/senchi/catalogue/products/${bus}`, { waitUntil: 'networkidle' })
+    const why = p.locator('#price-reason')
+    const none = await why.count() === 0
+    await p.getByLabel('Priced', { exact: true }).click()
+    await p.getByRole('option', { name: 'car' }).click()
+    await why.waitFor({ timeout: 5000 })
+    check(none && await p.getByText(`Card Check ${RUN} Ltd: GH₵2,500 a person becomes GH₵2,500 a car`).isVisible(), `${size}: the page asks why once the unit changes, and says whose agreed price it is`)
+    if (process.env.SHOTS) {
+      await why.scrollIntoViewIfNeeded()
+      await p.screenshot({ path: `${process.env.SHOTS}/unit-on-a-card-${size}.png` })
+    }
+    await ctx.close()
+  }
+  // Once the card is over it prices nothing, and a draft's unit is its own again
+  await q('UPDATE rate_card SET valid_from = current_date - 30, valid_to = current_date - 1 WHERE id = $1', [busCard])
+  r = await admin('PATCH', busAt, { priceBasis: 'group' })
+  check(r.status === 200 && (await busNow()).product.priceBasis === 'group', `under a card that is over, a draft's unit asks for nothing (${r.status} ${r.json?.statusMessage ?? ''})`)
 }
 catch (err) {
   console.error(err)

@@ -31,6 +31,8 @@ interface Detail {
   togetherKeys: Array<{ key: string, stays: string[] }>
   /** What its price was, who changed it and why (#710) */
   priceHistory: Array<{ id: string, at: string, by: string, reason: string, changes: PriceChange[] }>
+  /** The companies' rate cards that price it, today or later (#920) */
+  agreedPrices: Array<{ cardId: string, company: string, unitPricePesewas: number }>
   /** Paystack's fee as a fraction (System → Payments, #659) */
   feeRate?: number
 }
@@ -192,7 +194,11 @@ const priceNext = computed((): PriceSnapshot => {
 /** The rate is the same but Paystack's fee or the agreement changed since: guests keep paying the old price until it is worked out again */
 const oldPrice = computed(() => !!data.value && priceNow.value.guestPricePesewas != null && !priceInputsChanged(priceNow.value, priceNext.value) && priceChanges(priceNow.value, priceNext.value).length > 0)
 /** Working it out again is a choice while it's on sale; going on sale always does */
-const priceMoves = computed(() => !!data.value && pricesToExplain(priceNow.value, priceNext.value).length > 0 && (!oldPrice.value || reprice.value || status.value !== 'published'))
+const priceMoves = computed(() => !!data.value && pricesToExplain(priceNow.value, priceNext.value, data.value.agreedPrices.length > 0).length > 0 && (!oldPrice.value || reprice.value || status.value !== 'published'))
+/** A new unit under a company's agreed price (#920, D411): the card keeps the amount, so say what it becomes */
+const agreedMoves = computed(() => !data.value || f.priceBasis === data.value.product.priceBasis
+  ? []
+  : data.value.agreedPrices.map(c => `${c.company}: ${formatCedis(c.unitPricePesewas)} ${priceBasisLabel(data.value!.product.priceBasis)} becomes ${formatCedis(c.unitPricePesewas)} ${priceBasisLabel(f.priceBasis)}`))
 const saving = ref(false)
 // Live from the form; the server checks again when publishing
 const blockers = computed(() => [
@@ -512,6 +518,10 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UFormField v-if="priceMoves" label="Why does the price change?" name="price-reason" help="Kept in the price history below. You need two-step sign-in on. Bookings already made keep their price.">
                 <UInput id="price-reason" v-model="reason" maxlength="300" class="w-full" />
               </UFormField>
+              <div v-if="agreedMoves.length" class="text-sm text-warning" role="status">
+                <p>This also changes agreed prices with companies. If that isn't what you agreed, change their rate card too.</p>
+                <ul class="list-disc pl-5"><li v-for="(words, i) in agreedMoves" :key="i">{{ words }}</li></ul>
+              </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
             </fieldset>
             <details v-if="data.priceHistory.length" class="mt-4 text-sm">

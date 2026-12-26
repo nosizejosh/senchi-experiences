@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -21,7 +22,8 @@ import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/
  * A save that changes the price (what guests pay, or anything it is worked
  * out from) asks for two-step sign-in, a reason and `seenAt`, and is kept in
  * the product's price history (#710, D326). Forward only: a booking already
- * made has its own copy of its prices.
+ * made has its own copy of its prices. So does a new unit on a draft that is
+ * on a company's rate card, and the company's price history says so (#920, D411).
  */
 const money = z.number().int().min(0).max(100_000_000).nullable()
 const lines = z.array(z.string().trim().min(1).max(160)).max(20)
@@ -206,17 +208,27 @@ export default defineEventHandler(async (event) => {
   }
 
   // A new price is changed as a business rule is (#710, D267, D326)
-  const prices = pricesToExplain(p, next)
+  const newUnit = next.priceBasis !== p.priceBasis
+  const onCards = newUnit ? await agreedPrices(db, p.id) : []
+  const prices = pricesToExplain(p, next, onCards.length > 0)
   if (prices.length) {
     await requireTwoStep(user.id, 'change a price')
     if (!seenAt) throw createError({ statusCode: 400, statusMessage: 'Reload the page, then change the price again.' })
-    if ((reason?.length ?? 0) < 3) throw createError({ statusCode: 400, statusMessage: 'Say why the price changes, in a few words (up to 300 characters).', data: { prices } })
+    if ((reason?.length ?? 0) < 3) {
+      const whose = [...new Set(onCards.map(c => c.company))].join(', ')
+      throw createError({ statusCode: 400, statusMessage: `Say why the price changes, in a few words (up to 300 characters).${whose ? ` It is on agreed prices for ${whose}: reload the page if it doesn't ask.` : ''}`, data: { prices } })
+    }
   }
 
-  await db.transaction(async (tx) => {
+  const cards = await db.transaction(async (tx) => {
+    if (newUnit) await lockCardCompanies(tx, p.id)
     // Another save may have finished since this one read the product
     const [now] = await tx.select({ updatedAt: product.updatedAt }).from(product).where(eq(product.id, p.id)).for('update').limit(1)
     if (now?.updatedAt.toISOString() !== p.updatedAt.toISOString()) throw stale()
+    // Put on a company's card meanwhile, so nobody asked why
+    const agreed = newUnit ? await agreedPrices(tx, p.id) : []
+    if (agreed.length && !prices.length) throw stale()
+    await keepUnitChange(tx, { productId: p.id, to: next.priceBasis, cards: agreed, reason: reason ?? '', by: user.id })
     if (prices.length) await keepPriceChange(tx, p.id, { before: p, after: next, reason: reason!, userId: user.id })
     await tx.update(product).set({
       name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
@@ -231,6 +243,7 @@ export default defineEventHandler(async (event) => {
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
     }).where(eq(product.id, p.id))
+    return agreed
   })
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written
@@ -242,7 +255,7 @@ export default defineEventHandler(async (event) => {
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason, prices: prices.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}), ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason, prices: prices.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}), ...(cards.length ? { agreedPrices: [...new Set(cards.map(c => c.company))] } : {}), ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
