@@ -1,0 +1,73 @@
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { z } from '../../../../shared/app/utils/zod'
+import { addDaysIso, isIsoDate } from '../../../shared/utils/quote'
+import { STAY_NIGHTS_MOST } from '../../../shared/utils/stayNights'
+import { nightOffers, rangeOffer } from '../../../shared/utils/stayOffers'
+import { readOnSale } from '../../utils/readOnSale'
+import { BOOKING_RULES, earliestBookable, latestBookable } from '../../../../booking/shared/utils/bookingRules'
+
+/** The most nights the calendar asks for at once (ten weeks), and the most ranges */
+const NIGHTS_AT_ONCE = 70
+const RANGES_AT_ONCE = 24
+
+/**
+ * GET /api/stays/nights?guests=&from=&to=&ranges=&stay= — public (#827,
+ * D352): what the When and who sheet shows. `from` to `to` (70 nights at
+ * most) answers each night's lowest price for the group, whether it is free
+ * and why not; `ranges` (`2026-12-25:2,2027-01-01:2`, 24 at most) the lowest
+ * price for each on one stay free every night. With `stay`, that stay alone.
+ * Every amount is the quote engine's. Nights before the first day people can
+ * book from, or past the last, are left out. No names, rates, markups or
+ * guest data; nothing is held. Rate-limited like the quote.
+ */
+const day = z.string().refine(isIsoDate)
+const query = z.object({
+  guests: z.coerce.number().int().min(1).max(200).default(2),
+  from: day.optional(),
+  to: day.optional(),
+  ranges: z.string().regex(/^\d{4}-\d{2}-\d{2}:\d{1,2}(,\d{4}-\d{2}-\d{2}:\d{1,2})*$/).optional(),
+  stay: z.string().regex(/^[a-z0-9-]{2,80}$/).optional()
+})
+
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`stay-nights:${clientIp(event)}`, 60, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  }
+  const bad = () => createError({ statusCode: 400, statusMessage: `Give 1 to 200 guests, and up to ${NIGHTS_AT_ONCE} nights (from, to) or ${RANGES_AT_ONCE} ranges (2026-12-25:2).` })
+  const parsed = query.safeParse(getQuery(event))
+  if (!parsed.success) throw bad()
+  const { guests, stay } = parsed.data
+  const rules = await rulesNow(BOOKING_RULES)
+  const first = earliestBookable(rules)
+  const last = latestBookable(rules)
+  const inside = (d: string) => d >= first && d <= last
+
+  const asked = (parsed.data.ranges?.split(',') ?? []).map((x) => {
+    const [date, nights] = x.split(':')
+    return { date: date!, nights: Number(nights) }
+  })
+  if (asked.length > RANGES_AT_ONCE || asked.some(r => !isIsoDate(r.date) || r.nights < 1 || r.nights > STAY_NIGHTS_MOST)) throw bad()
+  const ranges = asked.filter(r => inside(r.date))
+
+  let calendar: { from: string, to: string } | null = null
+  if (parsed.data.from || parsed.data.to) {
+    const { from, to } = parsed.data
+    if (!from || !to || from > to || addDaysIso(from, NIGHTS_AT_ONCE) <= to) throw bad()
+    const inFrom = from < first ? first : from
+    const inTo = to > last ? last : to
+    if (inFrom <= inTo) calendar = { from: inFrom, to: inTo }
+  }
+
+  setHeader(event, 'cache-control', 'no-store')
+  const dates = [...ranges.flatMap(r => [r.date, addDaysIso(r.date, r.nights)]), ...(calendar ? [calendar.from, addDaysIso(calendar.to, 1)] : [])].sort()
+  if (!dates.length) return { guests, nights: [], ranges: [] }
+  const { chosen, stopOf } = await readOnSale(getAdminDB(), { kinds: ['stay_night'], from: dates[0]!, leaving: dates.at(-1)!, slug: stay })
+  const stops = chosen.map(stopOf)
+  return {
+    guests,
+    nights: calendar ? nightOffers(stops, { ...calendar, guests }) : [],
+    ranges: ranges.map(r => rangeOffer(stops, r, guests))
+  }
+})

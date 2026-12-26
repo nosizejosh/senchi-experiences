@@ -41,7 +41,8 @@ jobs:
     env:
       NUXT_NITRO_PRESET: node-server
       NUXT_APP_URL: http://localhost:3000
-      NUXT_APP_NAME: Senchi Experiences
+      NUXT_PUBLIC_BRAND_NAME: Show Up And Go
+      NUXT_PUBLIC_BRAND_SHORT: ShowUpGo
       NUXT_PUBLIC_SELLER_NAME: 82Brands (model test)
       NUXT_BETTER_AUTH_SECRET: model-test-secret-0123456789abcdef0123456789abcdef
       NUXT_SUPER_ADMIN_EMAILS: admin@example.com

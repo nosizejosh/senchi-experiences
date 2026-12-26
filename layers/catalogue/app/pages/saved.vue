@@ -79,7 +79,8 @@ const shareLink = computed(() => {
   const q = new URLSearchParams(shareQuery(current.value)).toString()
   return `${site}/saved?${q}`
 })
-const whatsApp = computed(() => shareLink.value ? `https://wa.me/?text=${encodeURIComponent(`My list "${current.value!.name}" on Senchi: ${shareLink.value}`)}` : null)
+const siteName = useSiteBrand().name
+const whatsApp = computed(() => shareLink.value ? `https://wa.me/?text=${encodeURIComponent(`My list "${current.value!.name}" on ${siteName}: ${shareLink.value}`)}` : null)
 
 /* Rename and delete */
 const renaming = ref(false)

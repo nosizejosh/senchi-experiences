@@ -1,0 +1,32 @@
+/**
+ * Who is coming to a stay (#827, D352): adults, children and a cot, as words,
+ * as the address and as what the host is told (D354). Apart from
+ * `stayNights.ts` because the planner needs only this.
+ */
+/** The most people the door asks for; larger groups go to the planner or a person */
+export const STAY_GUESTS_MOST = 10
+
+export interface StayWho { adults: number, children: number, cot: boolean }
+export const guestsOf = (w: Pick<StayWho, 'adults' | 'children'>) => w.adults + w.children
+
+/** "2 guests", or "2 adults, 1 child and a cot" once it isn't only adults */
+export function whoWords(w: StayWho): string {
+  if (!w.children && !w.cot) return `${w.adults} ${w.adults === 1 ? 'guest' : 'guests'}`
+  const adults = `${w.adults} ${w.adults === 1 ? 'adult' : 'adults'}`
+  const children = w.children ? `${w.children} ${w.children === 1 ? 'child' : 'children'}` : null
+  return children && w.cot ? `${adults}, ${children} and a cot` : `${adults}${children ? `, ${children}` : ' and a cot'}`
+}
+
+/** What the guest asks their host for, in the words the host reads on the booking (D354) */
+export function whoWishes(w: Pick<StayWho, 'children' | 'cot'>): string[] {
+  return [w.children ? `Travelling with ${w.children} ${w.children === 1 ? 'child' : 'children'}` : null, w.cot ? 'A cot, please' : null].filter((x): x is string => !!x)
+}
+
+/** Who, from an address: `guests` is everyone, `children` how many of them; anything odd falls back */
+export function whoFrom(q: { guests?: unknown, children?: unknown, cot?: unknown }): StayWho {
+  const int = (v: unknown, lo: number, hi: number, d: number) => typeof v === 'string' && /^\d{1,2}$/.test(v) && Number(v) >= lo && Number(v) <= hi ? Number(v) : d
+  const all = int(q.guests, 1, STAY_GUESTS_MOST, 2)
+  const children = int(q.children, 0, all - 1, 0)
+  return { adults: all - children, children, cot: q.cot === '1' }
+}
+export const whoQuery = (w: StayWho): Record<string, string> => ({ guests: String(guestsOf(w)), ...(w.children ? { children: String(w.children) } : {}), ...(w.cot ? { cot: '1' } : {}) })

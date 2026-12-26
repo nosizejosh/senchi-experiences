@@ -623,9 +623,9 @@ export async function sendInvoice(orgId: string, number: string, by: string) {
     if (doc.status !== 'issued') result = 'void'
     else {
       const c = claim.content
-      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link, cancellation: !!c.cancellation })
+      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, brand: s.brand, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link, cancellation: !!c.cancellation })
       const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
       status = sendStatus(res)
       result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : 'failed') : status === 'held' ? 'held' : 'sent'
     }

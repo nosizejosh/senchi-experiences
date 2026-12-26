@@ -13,6 +13,8 @@ definePageMeta({ layout: 'guest', auth: false })
 interface Family {
   state: 'on' | 'stopped' | 'ended' | 'called_off'
   name: string
+  /** A quiet occasion, such as a funeral: still, with the calm logo (D355) */
+  quiet: boolean
   headline?: string
   updated?: string | null
   live?: boolean
@@ -22,7 +24,7 @@ interface Family {
 
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data, error } = await useFetch<Family>(`/api/live/${token}`, { key: `live-share-${token}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Not found', fatal: true })
 const f = computed(() => data.value!)
@@ -54,6 +56,7 @@ useSeoMeta({
   description: () => `Follow ${f.value.name}'s day at Senchi.`,
   robots: 'noindex, nofollow'
 })
+useHead(() => ({ htmlAttrs: f.value.quiet ? { 'data-motion': 'still' } : {} }))
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
 </script>
 

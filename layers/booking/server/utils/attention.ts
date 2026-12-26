@@ -6,6 +6,7 @@ import { resendInstance } from '~~/server/utils/drivers'
 import { alertTeam } from '~~/server/utils/teamAlert'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { attentionMessage } from '../../shared/utils/attention'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export const ATTENTION_QUEUE = 'money.attention'
 export type AttentionKind = typeof ATTENTION_KINDS[number]
@@ -76,7 +77,7 @@ export async function notifyAttention(id: string): Promise<string> {
     await db.update(moneyAttention).set({ notifiedVia: 'none', notifiedAt: new Date(), notifyError: 'No address to send from or to' }).where(eq(moneyAttention.id, id))
     return 'not sent: no address'
   }
-  const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text })
+  const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(msg.subject), text: msg.text })
   if (res.error) {
     if ((res.error as { name?: string }).name === 'missing_api_key') {
       await db.update(moneyAttention).set({ notifiedVia: 'none', notifiedAt: new Date(), notifyError: res.error.message }).where(eq(moneyAttention.id, id))

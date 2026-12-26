@@ -337,7 +337,7 @@ export async function notifyPartnerAsks(now = new Date()) {
       dueAt: r.partner_due_at,
       // To answer works for every partner, and is the right page when the partner is a host too (D169)
       link: `${s.base}/admin/${r.partner_slug}/partner`,
-      appName: s.appName || 'Senchi Experiences',
+      brand: s.brand,
       surprise: !!r.surprise
     }, now)
     const result: Record<string, string> = {}
@@ -346,7 +346,7 @@ export async function notifyPartnerAsks(now = new Date()) {
     if (!emails.length) result.email = 'no_address'
     else if (s.missing.length) result.email = 'not_configured'
     else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-ask-${r.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-ask-${r.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
     }

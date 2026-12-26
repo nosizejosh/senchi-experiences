@@ -9,6 +9,7 @@
  */
 import type { LayoutItem, StopKind } from './dayLayout'
 import { toClock, toMinutes } from './dayLayout'
+import { type BrandNames, calendarProgram } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * A link that opens the planner with these stops, date, group and nights
@@ -106,9 +107,9 @@ function fold(line: string): string {
  * written in UTC. `uid` makes each event's id stable, so adding the same plan
  * again updates it rather than doubling it in most calendar apps.
  */
-export function buildIcs(events: CalendarEvent[], opts: { name: string, uid: string, url?: string, note?: string, now?: Date }): string {
+export function buildIcs(events: CalendarEvent[], opts: { name: string, uid: string, brand: Pick<BrandNames, 'name'>, url?: string, note?: string, now?: Date }): string {
   const now = (opts.now ?? new Date()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Senchi Experiences//Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`]
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${calendarProgram(opts.brand, 'Planner')}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`]
   events.forEach((e, i) => {
     const description = [opts.note, opts.url].filter(Boolean).join('\n')
     lines.push(
