@@ -326,14 +326,15 @@ try {
   const other = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Kwesi', '+233240000032', 'member') RETURNING id`, [gp])).rows[0].id
   await db.query(`INSERT INTO group_comment (id, group_id, member_id, target, body) VALUES (gen_random_uuid(), $1, $2, 'stop:x', 'Abena says lunch at noon'), (gen_random_uuid(), $1, $3, 'stop:x', 'Kwesi agrees')`, [gp, mine, other])
   await db.query(`INSERT INTO group_traveller (id, group_id, member_id, added_by, first_name, skips, note) VALUES (gen_random_uuid(), $1, $2, $2, 'Abena', '["x"]', 'no fish'), (gen_random_uuid(), $1, $3, $3, 'Kwesi', '[]', null)`, [gp, mine, other])
+  await db.query(`UPDATE group_plan SET wishes = $2 WHERE id = $1`, [gp, JSON.stringify([{ at: '', text: 'A cot for Abena', by: mine }, { at: '15:00', text: 'Drums', by: other }])])
   check((await anon('POST', '/api/admin/guests/find', { q: GPHONE })).status === 401, 'signed out: find is 401')
   r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
   const gPlan = r.json?.plans?.[0]
   check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
-  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight or other member in what staff see')
+  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('A cot for Abena') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight, wish or other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
-  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && sp.askedTheHost?.join() === 'A cot for Abena' && !r.text.includes('Drums') && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment, what they asked the host for (#868) and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
   check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
   const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
@@ -370,6 +371,8 @@ try {
   const me = gm.find(x => x.id === mine) ?? {}
   check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null && me.flights === null, `forgotten: their name is Guest, no number, no link key, no flight (${r.status} ${JSON.stringify(me)})`)
   check(gc.find(c => c.member_id === mine)?.body === '' && gc.find(c => c.member_id === mine)?.deleted_at && gc.find(c => c.member_id === other)?.body === 'Kwesi agrees', 'their comment emptied; the other member\'s stays')
+  const wl = (await db.query(`SELECT wishes FROM group_plan WHERE id = $1`, [gp])).rows[0].wishes
+  check(wl?.length === 1 && wl[0].text === 'Drums', `what they asked the host for on the plan is gone; the other member's stays (#868) (${JSON.stringify(wl)})`)
   const myPlace = gt.find(t => t.member_id === mine) ?? {}
   check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
   check(gm.find(x => x.id === other)?.phone === '+233240000032', 'the other member keeps their number')

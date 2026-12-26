@@ -1,6 +1,6 @@
 {
-  "id": "23d38236-2e24-48eb-96a2-3912a4a813e0",
-  "prevId": "15bd4b18-48d7-472f-a9fe-47249632e743",
+  "id": "0c2e39ed-c688-4957-9d60-e9bc1032ea2d",
+  "prevId": "98447125-b714-4e83-b4e8-88dd9a33b43e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12572,6 +12572,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "wishes": {
+          "name": "wishes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "budget": {
           "name": "budget",

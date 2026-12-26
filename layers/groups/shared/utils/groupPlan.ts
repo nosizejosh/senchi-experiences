@@ -3,6 +3,7 @@
  * Pure functions only, so the rules (codes, names, what settling a question
  * does to the plan, how votes are counted) are unit-tested in one place.
  */
+import { noteProblem } from '../../../booking/shared/utils/notes'
 
 /** A group link's code: 12 of these 31 letters and digits (no 0, 1, i, l or o) */
 export const GROUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
@@ -23,6 +24,51 @@ export function cleanFirstName(raw: unknown): string | null {
   if (/[\d@<>/\\:]/.test(s)) return null
   return s
 }
+
+/** A wish for the host, as the planner keeps it (#175) */
+export interface PlanWish { at: string, text: string }
+
+/** As many as the planner keeps */
+const WISHES = 10
+/**
+ * The wishes sent with a shared plan (#868, D377): at most 10, each up to 200
+ * characters, for a gap in the day (HH:MM) or the whole trip. One holding a
+ * card or ID number is left out, as from the note they become (D147, D354).
+ */
+export function cleanWishes(raw: unknown): PlanWish[] {
+  if (!Array.isArray(raw)) return []
+  const out: PlanWish[] = []
+  for (const w of raw.slice(0, 5 * WISHES) as Array<Partial<PlanWish> | null>) {
+    if (out.length === WISHES) break
+    const text = typeof w?.text === 'string' ? w.text.slice(0, 1000).replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    const at = typeof w?.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.at) ? w.at : ''
+    if (text && !noteProblem(text) && !out.some(o => sameWish(o, { at, text }))) out.push({ at, text })
+  }
+  return out
+}
+const sameWish = (a: PlanWish, b: PlanWish) => a.at === b.at && a.text === b.text
+
+/** What an organiser changed: sent instead of their whole list, so a page opened a while ago never undoes what someone else wrote or took back */
+export interface WishChange { add: PlanWish[], remove: PlanWish[] }
+/** The change from the wishes a page opened with to what it has now; undefined when nothing changed */
+export function wishChange(was: PlanWish[], now: PlanWish[]): WishChange | undefined {
+  const pick = ({ at, text }: PlanWish) => ({ at, text })
+  const add = now.filter(n => !was.some(w => sameWish(w, n))).map(pick)
+  const remove = was.filter(w => !now.some(n => sameWish(w, n))).map(pick)
+  return add.length || remove.length ? { add, remove } : undefined
+}
+/** The plan's wishes with a change made, each still its writer's (`by`), in the day's order; null when none are left */
+export function changeWishes(stored: Array<PlanWish & { by: string | null }> | null, raw: unknown, by: string): Array<PlanWish & { by: string | null }> | null {
+  const { add, remove } = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof WishChange, unknown>>
+  const gone = cleanWishes(remove)
+  const kept = (stored ?? []).filter(w => !gone.some(g => sameWish(g, w)))
+  const added = cleanWishes(add).filter(a => !kept.some(k => sameWish(k, a))).map(w => ({ ...w, by }))
+  const all = [...kept, ...added].sort((a, b) => a.at.localeCompare(b.at)).slice(0, WISHES)
+  return all.length ? all : null
+}
+
+/** A wish as one line, as the host reads it: "15:00 A nap" */
+export const wishLine = (w: PlanWish) => w.at ? `${w.at} ${w.text}` : w.text
 
 export type GroupQuestionKind = 'time' | 'swap' | 'keep'
 
