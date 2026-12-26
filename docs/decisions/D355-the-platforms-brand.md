@@ -9,7 +9,7 @@
   - **Addresses have no default:** our own domain is never in code (D101). `wedeygo.com` never appears in a canonical link.
   - **Required** means receipts and booking messages wait when no name is set, as for the seller (D141). `/api/health` says `brand`: `set`, `retired` or `missing`.
   - `NUXT_PUBLIC_APP_NAME` and `NUXT_APP_NAME` are retired: read as the name for one release, with a warning in the log.
-  - **WhatsApp's templates don't say the name.** This departs from the rule Josh gave on 25 Dec, which had them carry it: Meta shows the display name above each message, so the name would be there twice, and a rename would need every template approved again. Josh can still ask for it before they go to Meta.
+  - **WhatsApp's templates say the name** (Josh, 25 Dec 17:43, #884), each once in its sentence: "You're booked with Show Up And Go: …". The name goes to Meta as a value, so a rename needs no template approved again. A code's message is the exception: Meta writes those words itself.
 - **Why:** D1 made the brand a configuration value, but the working name was written into 91 places and the setting reached one of them.
 - **Replaces:** D1's working name, and its "volta" and "Ghana" candidates.
 - **Not in this:** ids no one reads stay as they are (booking codes `SNCH-`, the app's cache names, the assistants' server id `senchi-experiences`, the repository's name), since changing them would lose saved plans and links.
