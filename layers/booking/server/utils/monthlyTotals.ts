@@ -24,7 +24,7 @@ import { feeInMonth, feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFee
  * - the host owed and paid (#730, D328): the same two for its own stops, which
  *   82Brands pays it for; apart from partners, and off what is kept;
  * - commission (#731, D329): 82Brands' share of those stops, already off what the
- *   host is owed; subscription: the month's charge, on the month's total only;
+ *   host is owed; subscription: the month's charge less what was written off (#806), on the month's total only;
  * - affiliates owed: affiliates' earnings whose trip day fell that month,
  *   whether or not they are on a payout yet (#609, D228); they come off kept;
  * - affiliates paid: those earnings by the day they were paid (an earning
@@ -157,7 +157,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     commissionPesewas: Number(x.commission)
   }))
   const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
-  const subscriptions = new Map(((await db.execute(sql`select to_char(month, 'YYYY-MM') as month, amount_pesewas from host_charge where organization_id = ${orgId}::uuid and month between ${from}::date and ${to}::date`)).rows as { month: string, amount_pesewas: number }[]).map(x => [x.month, Number(x.amount_pesewas)]))
+  const subscriptions = new Map(((await db.execute(sql`select to_char(month, 'YYYY-MM') as month, amount_pesewas - written_off_pesewas as amount_pesewas from host_charge where organization_id = ${orgId}::uuid and month between ${from}::date and ${to}::date`)).rows as { month: string, amount_pesewas: number }[]).map(x => [x.month, Number(x.amount_pesewas)]))
   return totalsRows(months, cells, await feeByMonth(), month => subscriptions.get(month) ?? 0)
 }
 

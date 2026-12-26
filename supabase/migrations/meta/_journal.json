@@ -785,6 +785,13 @@
       "when": 1798180579798,
       "tag": "0113_messages_about_no_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798276122672,
+      "tag": "0117_write_off_host_charges",
+      "breakpoints": true
     }
   ]
 }

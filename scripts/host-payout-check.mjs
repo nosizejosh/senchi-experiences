@@ -27,7 +27,10 @@
  *   from partners.
  * - what 82Brands charges it (#731, D329): nothing by default; a commission on
  *   bookings made since it was set; or a subscription, each whole month once,
- *   never more than the payout has; only a sys-admin sets it.
+ *   never more than the payout has; only a sys-admin sets it;
+ * - a month charged by mistake (#806, D371): only a sys-admin with two-step
+ *   sign-in writes it off, with a reason; the payout to pay gives it back at once,
+ *   it is never charged again, and one a sent payout took is refused.
  * With payouts off: no host can be switched on, nothing joins the list, no account can be set, and a payout
  * already there can't be marked paid. Run it on both (`docs/code/38-payouts.md`).
  *
@@ -468,6 +471,57 @@ try {
     r = await paid(admin, failed, 'MOMO-OWN-6')
     check(r.status === 200, `so it can still be paid (${r.status})`)
 
+    console.log('== a month charged by mistake is written off (#806)')
+    const off = (who, body, slug = HOST) => who('POST', `/api/admin/host-payouts/${slug}/write-off`, body)
+    const feb = { month: '2020-02', expectPesewas: 900000, reason: 'Charged by mistake', confirm: true }
+    const b11 = await book([slugs.own])
+    await pay(b11)
+    await move(b11, yesterday)
+    await build()
+    po = await own()
+    check(po.amount_pesewas > 0 && po.charge_pesewas === po.amount_pesewas && left(po) === 0, `the wrong month takes the whole payout (${po.charge_pesewas})`)
+    r = await member('GET', `${base}/payouts`)
+    check(JSON.stringify(r.json.own.months) === JSON.stringify([{ month: '2020-02', amountPesewas: 900000, takenPesewas: 0, writtenOffPesewas: 0, leftPesewas: 900000 }]), `the host sees the month still to come off, not the ones paid (${JSON.stringify(r.json.own.months)})`)
+    check((await off(anon, feb)).status === 401 && (await off(owner, feb)).status === 403 && (await off(member, feb)).status === 403, 'signed out 401; the host\'s owner and member 403')
+    await twoStep(adminId, false)
+    check((await off(admin, feb)).status === 403, 'a sys-admin without two-step sign-in is refused (403)')
+    await twoStep(adminId, true)
+    const wrong = await Promise.all([{ ...feb, confirm: undefined }, { ...feb, reason: ' x ' }, { ...feb, month: '2020-13' }, { ...feb, expectPesewas: 0 }].map(b => off(admin, b)))
+    check(wrong.every(x => x.status === 400), `no tick, no reason, no month or no amount is refused (400, got ${wrong.map(x => x.status)})`)
+    check((await off(admin, { ...feb, expectPesewas: 899999 })).status === 409, 'another amount than what is left is refused (409)')
+    check((await off(admin, { ...feb, month: '2020-03' })).status === 404 && (await off(admin, feb, slugs.own)).status === 404, 'a month never charged, or no such host, is 404')
+    r = await off(admin, { ...feb, month: last, expectPesewas: 20000 })
+    check(r.status === 409 && /payout that was sent/.test(r.text), `a month a paid payout took is refused (409, got ${r.status})`)
+    check((await own()).charge_pesewas === po.charge_pesewas && (await one(`SELECT coalesce(sum(written_off_pesewas), 0)::int AS n FROM host_charge WHERE organization_id = $1`, [host])).n === 0, 'and none of those changed anything')
+    // Reports and Home, before and after: a month nobody took yet
+    const [ly, lm] = last.split('-').map(Number)
+    const older = new Date(Date.UTC(ly, lm - 2, 1)).toISOString().slice(0, 7)
+    const olderEnd = new Date(Date.UTC(ly, lm - 1, 0)).toISOString().slice(0, 10)
+    await q(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES (gen_random_uuid(), $1, $2, 30000)`, [host, `${older}-01`])
+    const reported = async () => (await member('GET', `${base}/reports/monthly?from=${older}&to=${older}`)).json.rows.find(x => x.theme === 'all')?.subscriptionPesewas
+    const homeSays = async () => (await admin('GET', `/api/admin/platform/home?from=${older}-01&to=${olderEnd}&period=daily`)).json.margin.subscriptionPesewas
+    const [repBefore, homeBefore] = [await reported(), await homeSays()]
+    // Two at once: one does it, the other finds nothing left
+    const twice = await Promise.all([off(admin, feb), off(admin, feb)])
+    check(twice.map(x => x.status).sort().join() === '200,409', `two at once: one writes it off (${twice.map(x => x.status)})`)
+    let now = await one(`SELECT * FROM payout WHERE id = $1`, [po.id])
+    check(now.amount_pesewas === po.amount_pesewas && now.charge_pesewas === 30000 && left(now) === po.amount_pesewas - 30000, `the payout gives it back at once, and takes the next month owed (${now.charge_pesewas})`)
+    r = await off(admin, { month: older, expectPesewas: 30000, reason: 'Charged by mistake too', confirm: true })
+    now = await one(`SELECT * FROM payout WHERE id = $1`, [po.id])
+    check(r.status === 200 && now.charge_pesewas === 0 && left(now) === po.amount_pesewas, `with nothing owed it is whole (${r.status}, ${left(now)})`)
+    const [repAfter, homeAfter] = [await reported(), await homeSays()]
+    check(repBefore === 30000 && repAfter === 0 && homeBefore - homeAfter === 30000, `it leaves Reports and Our margin (${repBefore} → ${repAfter}, ${homeBefore} → ${homeAfter})`)
+    r = await build()
+    check((await own()).charge_pesewas === 0 && (await months()).find(m => m.month === '2020-02')?.amount_pesewas === 900000, 'the next build charges none of it again, and what was charged is kept on record')
+    r = await member('GET', `${base}/payouts`)
+    check(r.json.own.owingPesewas === 0 && r.json.own.months.length === 2 && r.json.own.months.every(m => m.leftPesewas === 0 && m.writtenOffPesewas > 0 && !('writeOffReason' in m)), 'the host sees both written off, without why')
+    r = await admin('GET', `${base}/payouts`)
+    check(r.json.own.months.find(m => m.month === '2020-02')?.writeOffReason === 'Charged by mistake', 'a sys-admin sees why')
+    const logged = await q(`SELECT details FROM audit_log WHERE action = 'host_charge.written_off' AND target_id = $1 ORDER BY created_at`, [HOST])
+    check(logged.length === 2 && logged[0].details.includes('"reason":"Charged by mistake"') && logged[0].details.includes('900000'), `the audit log has each once, with why (${logged.length})`)
+    r = await paid(admin, now, 'MOMO-OWN-7')
+    check(r.status === 200, `the payout is paid whole (${r.status})`)
+
     console.log('== the statement and the monthly totals')
     const month = yesterday.slice(0, 7)
     r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
@@ -488,7 +542,7 @@ try {
     const homeOf = async (from, to) => (await admin('GET', `/api/admin/platform/home?from=${from}&to=${to}&period=daily`)).json?.margin
     const every = async (text, args) => (await one(text, args)).n
     const home = await homeOf(`${last}-01`, lastDay)
-    const subs = await every(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM host_charge WHERE to_char(month, 'YYYY-MM') = $1`, [last])
+    const subs = await every(`SELECT coalesce(sum(amount_pesewas - written_off_pesewas), 0)::int AS n FROM host_charge WHERE to_char(month, 'YYYY-MM') = $1`, [last])
     const comm = await every(`SELECT coalesce(sum(charge_pesewas), 0)::int AS n FROM payout_item WHERE gross_pesewas IS NOT NULL AND to_char(on_date, 'YYYY-MM') = $1`, [last])
     check(home?.subscriptionPesewas === subs && subs >= 20000 && home.commissionPesewas === comm, `82Brands' Home: last month's margin has its subscription and commission (${home?.subscriptionPesewas}, ${home?.commissionPesewas})`)
     const short = await homeOf(`${last}-01`, new Date(Date.parse(lastDay) - 86_400_000).toISOString().slice(0, 10))
