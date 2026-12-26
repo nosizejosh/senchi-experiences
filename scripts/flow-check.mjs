@@ -331,7 +331,7 @@ try {
       const line = p.locator('[data-when-who]')
       const before = await line.innerText()
       await p.clock.runFor(4 * 60_000)
-      await p.waitForTimeout(500)
+      await p.waitForFunction(t => document.querySelector('[data-when-who]')?.innerText.startsWith(t), word(tomorrow), { timeout: 5000 }).catch(() => {})
       const [after, said] = [await line.innerText(), await p.locator('[data-day-gone]').innerText().catch(() => '')]
       expect(before.startsWith(word(today)) && after.startsWith(word(tomorrow)) && /2 nights/.test(after) && said === `${word(today)} can't be booked any more, so your nights now start on ${word(tomorrow)}.` && p.url().includes(`${path.split('?')[0]}?`) && p.url().includes(`date=${tomorrow}`), `${what}, open past midnight: the nights move on and it says so ("${before.split('\n')[0]}" to "${after.split('\n')[0]}"; "${said}")`)
       await line.click()
@@ -344,12 +344,11 @@ try {
     // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
     const door = await open('/?start=stays')
     await door.clock.runFor(4 * 60_000)
-    await door.waitForTimeout(300)
     expect(!(await door.locator('[data-day-gone]').innerText().catch(() => 'none')), 'Stays door, open past midnight with nothing picked: nothing to say')
     await door.close()
     const plan = await open(`/plan/lake-day-out?with=test-gorge-walk&date=${today}&guests=2`)
     await plan.clock.runFor(4 * 60_000)
-    await plan.waitForTimeout(500)
+    await plan.waitForFunction(d => document.querySelector('[aria-label="Choose the date"]')?.value === d, tomorrow, { timeout: 5000 }).catch(() => {})
     expect(await plan.locator('[aria-label="Choose the date"]').inputValue() === tomorrow && /can't be booked any more, so your day is now on/.test(await plan.locator('.dock').innerText()), `Planner, open past midnight: the day moves on and it says so (${await plan.locator('[aria-label="Choose the date"]').inputValue()})`)
     await late.close()
   }
@@ -968,14 +967,13 @@ async function offerCode() {
       await q.clock.install({ time: new Date(`${inDays(0)}T23:58:00Z`) })
       await q.goto(`${base}/plan/stay-at-senchi?stay=senchi-f4&date=${inDays(0)}&guests=2&nights=2`, { waitUntil: 'networkidle' })
       const book = q.getByRole('button', { name: /^Book$/ })
-      for (let k = 0; k < 20 && !await book.count(); k++) { await q.clock.runFor(500); await q.waitForTimeout(200) }
+      for (let k = 0; k < 20 && !await book.count(); k++) { await q.clock.runFor(500); await book.waitFor({ timeout: 300 }).catch(() => {}) }
       await book.click({ timeout: 8000 })
       await q.getByRole('dialog').waitFor()
       await q.clock.runFor(1000)
       const words = async () => (await q.getByRole('dialog').textContent()).replace(/\s+/g, ' ')
       const was = await words()
       await q.clock.runFor(4 * 60_000)
-      await q.waitForTimeout(500)
       const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
       expect(was.includes(day(inDays(0))) && (await words()).includes(day(inDays(0))) && await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(0), `Book sheet, open past midnight: it keeps its day (${day(inDays(0))})`)
       await q.getByRole('button', { name: 'Close' }).click()
