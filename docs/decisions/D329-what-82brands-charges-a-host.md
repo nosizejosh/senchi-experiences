@@ -18,5 +18,5 @@
 - **Shown:** the host's Payouts says what it is charged, each stop's commission, each payout's subscription and months, and what is still to come off. Its statement (PDF and CSV) has each stop's commission, and each payout's subscription by month. Reports has two new columns, Commission and Subscription, last in the CSV.
 - **A partner's stop carries none:** 82Brands keeps its markup there already.
 - **Why both:** a commission suits a host that starts small; a subscription suits a steady one. Never both for the same month.
-- **Not here:** the tax on the commission (Finance and the accountant have the question; set no value before they answer); writing off a month charged by mistake (#806); Home's **Our margin**, which leaves the commission out (#807).
+- **Not here:** the tax on the commission (Finance and the accountant have the question; set no value before they answer); writing off a month charged by mistake (#806); Home's **Our margin**, which leaves the commission out (#807, now D370).
 - **Data:** `host_charge` (a month owed), `host_charge_take` (what a payout took of it), `payout.charge_pesewas`, `payout_item.charge_percent` and `charge_pesewas` (migration 0108).
