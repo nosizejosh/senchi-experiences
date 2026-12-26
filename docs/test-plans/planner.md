@@ -2537,19 +2537,19 @@ Expected results come from `scripts/flow-check.mjs` on the seeded test stays. On
 
 ## AU. Rooms put together when no one stay fits (#867, D376)
 
-Worked out with `scripts/room-inventory-check.mjs`. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **F1** and **F5, the garden suite** off sale first (Catalogue → Unpublish), and put them back after AU3.
+Worked out by running the test site's stays. It needs a group nothing sleeps alone: on the test site take **Riverside room with breakfast**, **Family room for three**, **Cabin for two**, **Hilltop chalet for four**, **F1, the big flat** and **F5, the garden suite** off sale first (Catalogue → the stay → Unpublish), and publish them again after AU3.
 
 ### AU1. The price for five · 4 min · sysadmin
-**Steps:** On the Stays door ask for five people on two weekday nights with F5a and F5b free. Look at the summary at the foot of the sheet, then **Pick dates**.
+**Steps:** On the Stays door tap **Change** and ask for five people, Tuesday to Thursday, about six weeks away. Look at the words above **Show stays**, then at the calendar.
 
-**Expected:** The quick answers have prices, not "Nothing big enough". The summary says the price and under it "Sleeps 6 · F5a, the garden studio + F5b, the deck studio" (or two other flats, if they cost less together). The calendar has a price on those nights.
+**Expected:** "2 nights · 5 guests · from GH₵2,816", and under it "Sleeps 6 · F2, a flat for two + F5b, the deck studio" (another flat for two in F2's place if F2 is sold). Those nights have a price in the calendar, and the line under it says "or rooms together".
 
 ### AU2. Show stays, and plan it · 4 min · sysadmin
 **Steps:** Tap **Show stays**, then **Plan a stay in these**.
 
-**Expected:** Above the cards: "No one stay fits all 5 of you, but these do together", the flats' names, the same price, "They sleep 6." The planner opens with both flats in the plan, each with its share of the five, at that price.
+**Expected:** Above the cards: "No one stay is free for all 5 of you, but these are together", the two flats' names, "GH₵2,816 for 2 nights. They sleep 6." The planner opens with both in the plan, "for 1" on F2 and "for 4" on F5b, at GH₵2,816.
 
 ### AU3. One of them sold · 5 min · sysadmin
-**Steps:** Book the deck studio alone on one of those nights (System → Payments, card 6), then ask for five again on the same nights.
+**Steps:** Book F5b alone on the first of those nights and pay (test card), then ask for five on the same nights again.
 
-**Expected:** Other flats together, if any are free; otherwise "All taken", never "Nothing big enough". Cancel the booking and publish the stays again.
+**Expected:** Three flats for two instead, GH₵4,224, "Sleeps 6". Never "Nothing big enough". Cancel the booking and publish the stays again.
