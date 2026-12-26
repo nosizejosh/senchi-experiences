@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { clashes, plainEnv, testLines } from '../../../scripts/ready.mjs'
+import { checkProof } from '../../../scripts/pr-guard.mjs'
+import { clashes, plainEnv, testLines, withLines } from '../../../scripts/ready.mjs'
 
 describe('the check before a pull request is marked ready (#964)', () => {
   it('runs the unit tests without the app\'s settings or the smoke test\'s', () => {
@@ -21,5 +22,12 @@ describe('the check before a pull request is marked ready (#964)', () => {
     ].join('\n')
     expect(testLines(out).totals).toEqual(['Test Files 1 failed | 226 passed (227)', 'Tests 1 failed | 3209 passed (3210)'])
     expect(testLines(out).failed.join('\n')).toContain('THEME_PAGE')
+  })
+
+  it('shows the guard the description with its own result lines in it, as it will be once pasted', () => {
+    const body = ['## Proof', '', '- Commands run, with their result lines:', '- Red first: no new check', '- Screenshots: no UI change', '- Test plan on the production build: none'].join('\r\n')
+    const proof = (b: string) => checkProof({ body: b, files: ['scripts/a.mjs'], draft: false })
+    expect(proof(body)).not.toEqual([])
+    expect(proof(withLines(body, ['  - `npm run test:run`: Tests 3207 passed (3207)']))).toEqual([])
   })
 })

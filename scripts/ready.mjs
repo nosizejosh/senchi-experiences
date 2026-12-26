@@ -46,6 +46,14 @@ export function testLines(output) {
   }
 }
 
+/**
+ * The description with the command's own lines under "Commands run": the guard
+ * wants result lines there, and these are the ones about to be pasted in
+ */
+export function withLines(body, lines) {
+  return String(body).replace(/^- Commands run, with their result lines:[^\r\n]*/m, label => [label, ...lines].join('\n'))
+}
+
 function run(cmd, args, opts = {}) {
   // npm and gh are .cmd files on Windows, which need a shell
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' && cmd === 'npm', stdio: ['ignore', 'pipe', 'pipe'], ...opts })
@@ -105,7 +113,7 @@ async function main(number) {
   git('fetch', '-q', 'origin', base)
   const dir = mkdtempSync(join(tmpdir(), 'ready-'))
   try {
-    writeFileSync(join(dir, 'body.md'), pr.body ?? '')
+    writeFileSync(join(dir, 'body.md'), withLines(pr.body ?? '', proof))
     const d = run('node', ['scripts/pr-guard.mjs', '--body-file', join(dir, 'body.md'), '--base-sha', `origin/${base}`, '--base', base, '--head', pr.head.ref, '--author', pr.user.login], { env: { ...env, PR_LABELS: JSON.stringify(pr.labels.map(x => x.name)) } })
     note(d.status === 0, `docs guard: ${d.status === 0 ? 'passed' : 'failed'}`, d.out.split(/\r?\n/).filter(x => x.startsWith('::error::')).map(x => x.slice(9)))
   }
