@@ -81,7 +81,7 @@ export function meetWords(m: GuestNotice['meet'], withDriver = false): string {
   return `Meet at ${m.time}${m.place ? ` at ${m.place}` : ''}.`
 }
 
-/** One notice as a template, a text and an email. A review is asked by WhatsApp alone: a reply is what it is for */
+/** One notice as a template, a text and an email. A review is asked by WhatsApp alone, for a reply or the stars on the booking page */
 export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subject: string, text: string, sms: string } {
   const link = bookingSuffix(n.link)
   const on = dayWords(n.date)
@@ -137,6 +137,6 @@ export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subje
       }
     }
     default:
-      return { template: template('review_request', [on]), subject: '', text: '', sms: '' }
+      return { template: template('review_request', [on], { link }), subject: '', text: '', sms: '' }
   }
 }

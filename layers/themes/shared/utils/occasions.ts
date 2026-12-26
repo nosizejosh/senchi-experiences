@@ -71,7 +71,9 @@ export function suggestOccasions(text: string, available: string[]): string[] {
 
 /**
  * Occasions that need a quiet page: no motion, no tilt, no confetti, no
- * upsells (design system, Surfaces: tone by occasion).
+ * upsells (design system, Surfaces: tone by occasion). Their guests are never
+ * asked How was it?, by WhatsApp or on the booking page (D372): the words that
+ * say "a funeral" are in `RATING_RULES`, `MESSAGE_RULES` and `review_request`.
  */
 export const QUIET_OCCASIONS = new Set(['funeral-weekend'])
 export const isQuiet = (slug: string) => QUIET_OCCASIONS.has(slug)

@@ -125,9 +125,10 @@ export const WHATSAPP_TEMPLATES = {
   },
   review_request: {
     to: 'guest',
-    when: 'After a trip: the day after by default',
-    body: 'Thank you for travelling with {{name}} on {{1}}. How was it? Reply here with a few words, good or bad: a person reads every one.',
-    examples: ['Sat 13 Feb 2027']
+    when: 'After a trip: the day after by default, never after a funeral',
+    body: 'Thank you for travelling with {{name}} on {{1}}. How was it? Rate each stop on your booking page, or reply here with a few words, good or bad: a person reads every one.',
+    examples: ['Sat 13 Feb 2027'],
+    link: { ...BOOKING_LINK, text: 'Rate my trip' }
   },
   occasion_open: {
     to: 'guest',
