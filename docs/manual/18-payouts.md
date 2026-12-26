@@ -72,7 +72,7 @@ Guests pay 82Brands for a host's own stays and experiences, so 82Brands pays the
 - **If money goes back to a guest** before we pay you, your part goes down by the same share.
 - **Waiting stops:** the page names each one and why: the guest or company still owes some, a refund hasn't gone yet, or it isn't marked done. They join by themselves once that is settled.
 - **Where we pay you:** an owner or admin sets your mobile money at the top of Payouts, with two-step sign-in (Settings → Security). We keep only its last three digits. A change waits before it is paid (24 hours unless 82Brands set another time), and your owners and admins are emailed.
-- **What 82Brands charges:** the page says it at the top; nothing unless 82Brands has told you otherwise. A commission is a share of your price before taxes, shown on each stop; a booking keeps the one it was made under. A subscription comes off your payouts once each month is over; what a payout can't cover waits for the next.
+- **What 82Brands charges:** the page says it at the top; nothing unless 82Brands has told you otherwise. A commission is a share of your price before taxes, shown on each stop; a booking keeps the one it was made under. A subscription comes off your payouts once each month is over; what a payout can't cover waits for the next. Months still to come off are listed under it, and any 82Brands has written off.
 - **Statement:** under Monthly statement, pick **This host, for its own stops**.
 
 Only 82Brands marks these paid.
@@ -92,7 +92,9 @@ System → **Hosts' payouts** lists every host with what it is owed, how many st
 **What 82Brands charges a host** is the other card, for every host or for one: a commission (0 to 30%) or a subscription a month. Both are 0 until you set them.
 
 - A new commission percent applies to bookings made from then on.
-- Changing between the two, or a subscription's amount, starts with the next month. A subscription only comes off what you pay the host. A month charged by mistake can't be taken back in the app yet (#806).
+- Changing between the two, or a subscription's amount, starts with the next month. A subscription only comes off what you pay the host.
+- **A month charged by mistake:** open the host, find the month under what it is charged, and press **Write off**. Say why and tick that it was a mistake. The host's next payout gives it back at once, the month is never charged again, and it leaves Reports and Our margin. It can't be undone.
+- A month with no **Write off** was taken by a payout you already sent. Pay the host back by hand if it was wrong.
 - A payout the subscription takes whole says **nothing to send yet**. It stays open for the next stops.
 
 "Changed since the list was built" means money went back to a guest, or the booking changed. Tap **Build the list now**, check the new amount, and pay that. A refund you make after a host was paid isn't taken back by itself.

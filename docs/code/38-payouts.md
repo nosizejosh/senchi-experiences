@@ -43,6 +43,7 @@ Nothing until a value is set (`HOST_CHARGE_RULES`, `rules.host-charge`).
 - **Subscription** (`layers/booking/server/utils/hostCharges.ts`): `chargeSubscriptions()` adds one `host_charge` for the month just over, at what was set as it began (`subscriptionFor()`), unique on host and month. `takeSubscription()` runs after withholding on every build and works out again what an owed payout takes (`host_charge_take`, `payout.charge_pesewas`), the oldest month first, never more than it has.
 - A payout a subscription takes whole has nothing to send: it stays open, can't be marked paid, and the next stops join it.
 - A failed payout keeps what it took when it was sent: taking more could leave it with nothing to send, and new stops never join it.
+- **Written off** (#806, D371): `writeOffMonth()`, behind `POST /api/admin/host-payouts/:slug/write-off` (`requireMoneyAdmin()`), sets `host_charge.written_off_pesewas` to what no payout past `owed` has taken, then runs `takeSubscription()` on the payout to pay. What is owed for a month is always `amount_pesewas − written_off_pesewas`: use that wherever months are summed.
 - What is sent is always `amount − withheld − split − charge` (`leftToPay()`).
 
 ## Building the list
