@@ -483,6 +483,20 @@ try {
     check(charged.n > 0 && all.commissionPesewas === charged.n, `the commission is its own column (${all.commissionPesewas})`)
     r = await member('GET', `${base}/reports/monthly?from=${last}&to=${last}`)
     check(r.json.rows.find(x => x.theme === 'all').subscriptionPesewas === 20000, 'and the subscription is on the month it was for')
+    // 82Brands' Home counts both in Our margin, over the same months as Reports (#807, D370)
+    const lastDay = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7), 0)).toISOString().slice(0, 10)
+    const homeOf = async (from, to) => (await admin('GET', `/api/admin/platform/home?from=${from}&to=${to}&period=daily`)).json?.margin
+    const every = async (text, args) => (await one(text, args)).n
+    const home = await homeOf(`${last}-01`, lastDay)
+    const subs = await every(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM host_charge WHERE to_char(month, 'YYYY-MM') = $1`, [last])
+    const comm = await every(`SELECT coalesce(sum(charge_pesewas), 0)::int AS n FROM payout_item WHERE gross_pesewas IS NOT NULL AND to_char(on_date, 'YYYY-MM') = $1`, [last])
+    check(home?.subscriptionPesewas === subs && subs >= 20000 && home.commissionPesewas === comm, `82Brands' Home: last month's margin has its subscription and commission (${home?.subscriptionPesewas}, ${home?.commissionPesewas})`)
+    const short = await homeOf(`${last}-01`, new Date(Date.parse(lastDay) - 86_400_000).toISOString().slice(0, 10))
+    check(short.subscriptionPesewas === 0 && home.pesewas - short.pesewas >= subs, `a subscription counts on its month's last day (${home.pesewas - short.pesewas} more with it)`)
+    // The commission is by the stop's day: yesterday's, whatever month that is in
+    const thatDay = await homeOf(yesterday, yesterday)
+    const dayComm = await every(`SELECT coalesce(sum(charge_pesewas), 0)::int AS n FROM payout_item WHERE gross_pesewas IS NOT NULL AND on_date = $1`, [yesterday])
+    check(dayComm > 0 && thatDay.commissionPesewas === dayComm && thatDay.pesewas >= dayComm, `and a commission on its stop's day, in the total (${thatDay.commissionPesewas} of ${thatDay.pesewas})`)
     r = await member('GET', `${base}/payouts/statement?partner=${host}&month=${month}&format=csv`)
     check(r.text.split('\r\n').find(l => l.includes(b8.code))?.endsWith(',500.00,0.00,50.00') && r.text.split('\r\n').some(l => l.includes(`subscription to 82Brands,${last},`) && l.includes('-200.00,')), `its statement gives the commission on the stop and the month of subscription on the payout (${r.text.split('\r\n').filter(l => l.includes(b8.code) || l.includes('subscription')).join(' / ')})`)
     check(all.hostOwedPesewas === sums.own && all.partnersOwedPesewas === sums.partners && sums.own > 0, `the host's own (${all.hostOwedPesewas}) is apart from partners' (${all.partnersOwedPesewas})`)

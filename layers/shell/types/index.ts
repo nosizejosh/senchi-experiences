@@ -71,7 +71,7 @@ export interface PlatformHomeFigures {
   bookings: { value: number, change: number | null }
   collected: { pesewas: number, change: number | null }
   /** 82Brands' margin: the guest's price less the partner's net rate on partner stops; never shown to hosts (D35) */
-  margin: { pesewas: number, change: number | null }
+  margin: { pesewas: number, change: number | null, /** What hosts are charged, in it (#807): 0 until 82Brands sets one */ commissionPesewas?: number, subscriptionPesewas?: number }
   /** What is owed to partners and not yet paid: payouts owed, sending, waiting for a code or failed */
   payoutsDue: { count: number, pesewas: number }
   attention: { count: number, pesewas: number }

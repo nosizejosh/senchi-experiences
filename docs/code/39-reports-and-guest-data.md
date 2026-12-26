@@ -11,6 +11,7 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | bookings, guests | `booking.created_at`, bookings with a `payment` in `success` or a `bank_transfer` in |
 | takings | `payment.paid_at`, status `success`, and `bank_transfer.received_on`, direction `in`, status `received` (#726, D319) |
 | of it, by bank transfer | the second half of takings (`transfersPesewas`) |
+| of it, by gift card (#802, D370) | payments with method `gift_card` (`giftCardsPesewas`) |
 | refunds | `payment_refund.processed_at` (set once by `settleRefund`, migration 0038; older rows `updated_at`), status `processed`, and `bank_transfer.received_on`, direction `out`, status `received` (a payback, D287) |
 | partners owed | `payout_item.on_date` (#46, `code/38-payouts.md`) |
 | partners paid | `payout.paid_at`, status `paid`, its items |
@@ -20,7 +21,7 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | commission (#731, D329) | `payout_item.charge_pesewas` by `on_date`, already off host owed |
 | subscription (#731) | `host_charge.month`, on the `all` row only; added to kept |
 
-Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% by default, per row, of takings less bank transfers) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed − host owed + subscription). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
+Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (the fee in force in that month, `feeInMonth()` over System → Payments' history, #659; 1.95% by default, per row, of takings less bank transfers and gift cards) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed − host owed + subscription). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`. Home counts the same money in: `moneyIn()` (`layers/booking/server/utils/moneyIn.ts`, #802, D370), so a new way for money to come in goes there too.
 
 ## Plan it with your group taps
 
