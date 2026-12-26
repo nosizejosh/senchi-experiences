@@ -106,7 +106,6 @@
 **System → Hosts' payouts**
 - What 82Brands owes each host, whether it's paid from the list (off until you switch it on; only stops over from that day join), and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
 - What 82Brands charges a host: a commission on its own stops or a subscription a month, for every host or for one. Both are 0 until you set them. Plan: payouts, I new (#731, D329).
-- A month of subscription charged by mistake can be written off, with a reason, until a payout that took it is sent (#806, D371). Plan: payouts, I8 to I11 (new).
 
 **System → Organisations: an applicant asks to be removed**
 - **Remove their details** deletes a business that applied and wasn't taken on, with its application, files and accounts. Two-step sign-in, and you type its web address. Plan: host sign-up, E new (#729, D330).
