@@ -216,9 +216,14 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 **Expected:** Handled **processed**, "refund processed (by …)": **by Paystack's id**, **by our own reference** or **by its payment and amount**, with "the notice had no id" when it had none. Report the exact words: any of the three passes, and they tell us what Paystack really sends. A second refund of the same amount on the same payment may be listed in card 8 instead when the words are "by its payment and amount"
 
 ### D8. Our own reference on a refund, at Paystack · 10 min · sysadmin
-**Steps:** Follow "Our own reference on a refund" in part 3 of the Paystack test guide (`docs/paystack-test-guide.md`), with the test key and a new GH₵1 test payment.
+**Steps:** Follow "Our own reference on a refund" in part 3 of the Paystack test guide (`docs/paystack-test-guide.md`), with the test key and a new GH₵2 test payment.
 
-**Expected:** Asked before it is sent: `"status": true` and an empty `"data"`. Sent: a refund of 50. Asked again: that one refund, with its `transaction` and `amount`. Sent a second time: refused, with 409. Report any other answer whole, without the key.
+**Expected:** Asked before it is sent: `"status": true` and an empty `"data"`. Sent: a refund of 100. Asked again: that one refund, with its `transaction` and `amount`. Sent a second time: refused, with 409. Report any other answer whole, without the key.
+
+### D9. A refund under GH₵1 is refused by hand · 2 min · sysadmin
+**Steps:** Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 0.50 → Refund
+
+**Expected:** Red: "Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money." Nothing new in card 5
 
 ## E. Late payments
 
@@ -515,6 +520,23 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Steps:** Finally, clear the studio's own terms on its catalogue page
 
 **Expected:** Its page's Cancelling line shows the occasion's terms again
+
+### J16. A refund under GH₵1 goes back as GH₵1 · 8 min · sysadmin
+**Steps:**
+1. A stay at Senchi · a day 7 to 13 days from now · 2 · 1 · `senchi-f2` → Book, then pay the deposit and the balance (GH₵704.00 in all).
+2. Card 3: reference = its balance payment (`SNCH-…-2`), amount 351.70 → Refund.
+3. Open the booking in Senchi Retreat → Bookings → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
+4. Once Paystack has processed it (card 5), open the booking again.
+
+**Expected:** The window: "Refund GH₵1.00 · kept GH₵352.00", and under it "GH₵1.00 back on SNCH-…-2 (GH₵0.30, rounded up: Paystack sends nothing under GH₵1)". Cancelled: "GH₵1.00 is going back to the guest." On the booking's payment: "Refund GH₵1.00 (GH₵0.70 rounded up)". The booking stays cancelled
+
+### J17. Less than GH₵1 left can't go · 6 min · sysadmin
+**Steps:**
+1. Book F2 as in J16 for a day more than 14 days away and pay only the deposit (GH₵211.20).
+2. Card 3: that payment (`SNCH-…-1`), amount 210.90 → Refund.
+3. Cancel the booking with **Full refund** and a reason.
+
+**Expected:** The window: "GH₵0.30 on SNCH-…-1 can't go: Paystack sends nothing under GH₵1. 82Brands pays it by mobile money." After cancelling, card 8 lists GH₵0.30 and ends "Pay the guest by mobile money, then mark this resolved." Card 5 has no new refund
 
 ## K. An assistant books through the public API (#119)
 
@@ -1004,6 +1026,11 @@ The group size and Today's two numbers are a card of their own since #674: back 
 3. Open a stay's page with today in the address (`?date=` and today). Put the setting back to 0.
 
 **Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday this weekend starts that night. With 1 the first day is tomorrow, both calendars grey today out, and the stay's page with today in its address shows this weekend instead; the planner's When tiles start with next Saturday and an AI agent asking /api/v1 for today is told "Bookings start from tomorrow." (#858, D350). T9 comes after T8 because T8 is the reset the other tests rely on.
+
+### T10. Small refunds: rounded up or left for a person · 3 min · sysadmin
+**Steps:** At the bottom of **System → Bookings**, in **Small refunds**, pick "Listed for a person to pay by mobile money" → **Review and save** with a reason. Then put it back.
+
+**Expected:** The default is "Rounded up to GH₵1, and it goes by itself". Both saves show in the card's history with your reason
 
 ## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
 

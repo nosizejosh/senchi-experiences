@@ -398,3 +398,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A restart just after a refund was refused, or after a credit booking was cancelled, left money owed with nothing in card 8 | The item was raised after the change was saved, by the same process | The payment sweep looks for what is owed and has no item, 10 minutes on; what has no row to look for has its item written first | `refund-lost-check.mjs` and `credit-cancel-check.mjs` delete the item, as a stop would, and run the sweep |
 | One step of the sweep failing would have kept every later one from running | The steps ran one after another with nothing between them | Each runs on its own and logs its trouble | Reading it for #847 |
+
+## Refunds Paystack never takes (26 Dec 2026, #981)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A refund under GH₵1 failed at Paystack every time, and stayed owed for ever | Nobody knew its minimum, and the stand-in Paystack took any amount | Rounded up to GH₵1, with what was added kept apart (D390); the stand-in refuses it in Paystack's own words | Josh's run of the test guide against Paystack's test mode |
+| A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
