@@ -142,6 +142,7 @@ How to write it:
 - When WhatsApp is on, its How was it? has a button, **Rate my trip**, that opens the stars (#773, D372).
 - **Retest:**
   - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B10 changed; B14 new); needs WhatsApp on
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L14 new)
 
 **The planner on a phone** <!-- for: tester -->
 - While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).

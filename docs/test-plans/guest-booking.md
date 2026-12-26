@@ -510,9 +510,9 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 **Expected:** The walk's page shows no rating.
 
 ### L14. Not after a funeral · 8 min · sysadmin
-**Steps:** Book the walk for Saturday from **Funeral weekend**, 1 person, pay with the test card and accept it for the partner. Open its page on the Sunday.
+**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Sunday open its page, then A's from L1.
 
-**Expected:** No **How was it?** card, that day or later.
+**Expected:** A asks **How was it?**; the funeral's page doesn't.
 
 ## M. The platform's name (#870)
 
