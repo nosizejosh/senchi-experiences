@@ -509,6 +509,11 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 
 **Expected:** The walk's page shows no rating.
 
+### L14. Not after a funeral · 8 min · sysadmin
+**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Sunday open its page, then A's from L1.
+
+**Expected:** A asks **How was it?**; the funeral's page doesn't.
+
 ## M. The platform's name (#870)
 
 The platform trades as **Show Up And Go**, **ShowUpGo** where there is little room (D355). Senchi Retreat is a host and keeps its own name. Set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT` on staging first.
