@@ -39,7 +39,7 @@ After booking, the guest taps **Pay with a gift card** on their booking page and
 
 - A guest gets their own code after their first completed trip (or first paid booking, a setting). It shows on their booking page with **Share on WhatsApp** and **Copy code**. It starts with their first name: `AKO-7K2Q`.
 - A friend types it on the Book sheet and gets GH₵100 off a first booking of GH₵500 or more. It can't be used on the owner's own phone or email, or for a friend's second booking.
-- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing. While all of its money may be on its way back, the card waits.
+- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A trip refunded in full earns nothing, even if they kept something they ordered in the flat. One refunded in part gives a smaller card, in proportion to what was kept (a setting: it can stay whole): GH₵50 kept of GH₵450 gives GH₵11.11. While a refund is on its way, the card waits.
 
 Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a person is GH₵500; with the code it's **GH₵400**.
 
@@ -59,9 +59,10 @@ An affiliate is a partner organisation or a person (a creator, an HR contact) wi
 
 - A booking that came by the link within the window (30 days after the first click) is theirs. Settings can give the guest money off on the link too (none at first).
 - Once the trip is done and not refunded, and no refund of it is still on its way, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
+- **If part of the trip is refunded,** their share falls in proportion to what was kept, a fixed amount too. System → Gift cards and codes → **Settings** can keep it whole instead, for bookings made after you change it. A trip refunded in full earns nothing, whatever was ordered in the flat.
 - What they're owed is listed under **Affiliates**. Pay them by Paystack transfer or by hand, then **Mark paid** with the transfer's reference. Less than GH₵50 carries to next month.
 
-Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**.
+Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**. If GH₵400 of the GH₵450 is refunded, a ninth of the GH₵50 counts, less Paystack's fee on GH₵50: **GH₵4.58** margin; 10% = **GH₵0.45**.
 
 ## In the back office (82Brands)
 

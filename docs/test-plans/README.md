@@ -60,7 +60,7 @@ As the owner, the day after P1's trip.
 | `companies-invoices.md` | Senchi test plan: companies and invoices | 83 |
 | `concierge.md` | Senchi test plan: concierge | 30 |
 | `files-and-trust.md` | Senchi test plan: files and trust | 50 |
-| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 42 |
+| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 46 |
 | `groups.md` | Senchi test plan: groups | 112 |
 | `guest-booking.md` | Senchi test plan: guest booking | 91 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
