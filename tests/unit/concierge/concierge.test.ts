@@ -49,7 +49,7 @@ describe('cedis as the guest pages write them', () => {
 })
 
 describe('the instructions every model gets (D237, D249)', () => {
-  const p = conciergeSystemPrompt({ siteName: 'Senchi Experiences', today: '2026-12-19' })
+  const p = conciergeSystemPrompt({ siteName: 'Show Up And Go', today: '2026-12-19' })
   it('speaks as I, in English, about trips only', () => {
     expect(p).toContain('Speak as "I"')
     expect(p).toContain('Never "we" or "our"')
@@ -68,7 +68,7 @@ describe('the instructions every model gets (D237, D249)', () => {
     expect(p).toMatch(/cannot take payments, hold places or take contact details/)
   })
   it('is the same for every guest and turn (cacheable): nothing but the site name and date varies', () => {
-    expect(conciergeSystemPrompt({ siteName: 'Senchi Experiences', today: '2026-12-19' })).toBe(p)
+    expect(conciergeSystemPrompt({ siteName: 'Show Up And Go', today: '2026-12-19' })).toBe(p)
   })
 })
 

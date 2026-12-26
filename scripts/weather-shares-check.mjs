@@ -14,6 +14,7 @@
  * - a cheaper change shrinks every share and gives each payer back their own
  *   money, sent once by staff with two-step sign-in; while it waits to be sent
  *   nobody is asked for less because of it;
+ * - an in-stay order beside the shares is no part of them (#776);
  * - members see whose parts are in, not the others' amounts; a stranger and a
  *   member with no part can't pay one; everyone with a part is told once, by
  *   the outbox, with no contact in the audit log.
@@ -25,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, sleep, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -132,8 +133,10 @@ async function minuteJob() {
   const boss = new PgBoss({ connectionString: url })
   boss.on('error', () => {})
   await boss.start()
-  await boss.send('bookings.partner-timeouts', {})
-  await sleep(6000)
+  const id = await boss.send('bookings.partner-timeouts', {})
+  // Until the job has run, not for a fixed time (#823): a slow runner takes longer, and 90 s is where that becomes a failure
+  const state = await waitFor(async () => (await db.query('SELECT state FROM pgboss.job WHERE id = $1', [id])).rows[0]?.state, st => ['completed', 'failed', 'cancelled'].includes(st), { ceilingMs: 90_000 })
+  if (state !== 'completed') throw new Error(`the timeouts job ended as ${state}`)
   await boss.stop({ graceful: false })
 }
 async function rules(patch) {
@@ -258,9 +261,9 @@ try {
   const again = await payAsOrganiser(d, c)
   await paid(first.json.reference, CLASS)
   await paid(again.json.reference, CLASS)
-  await sleep(1500)
+  // The refund of the second payment, not a moment later (#823)
+  let back = await waitFor(() => refunds(d.code), r => r.length >= 1)
   c = await change(d.code)
-  let back = await refunds(d.code)
   check(first.json.reference !== again.json.reference && c.status === 'held' && c.parts.filter(p => p.paymentId).length === 2 && back.length === 1 && back[0].amount === CLASS && back[0].reference === again.json.reference, `the organiser's own part paid twice: one kept, one back, Esi's still open (${c.status}, ${JSON.stringify(back)})`)
 
   const g = await trip()
@@ -273,11 +276,11 @@ try {
   r = await payPart(g, 2, c)
   await paid(r.json.reference, CLASS)
   await paid(all.json.reference, 2 * CLASS)
-  await sleep(2000)
-  c = await change(g.code)
+  // Applied, and the organiser's GH₵100 for Esi on its way back (#823)
+  back = await waitFor(() => refunds(g.code), r => r.length >= 1)
+  c = await waitFor(() => change(g.code), x => x.status === 'applied')
   b = await booking(g.code)
   s = await shares(g.code)
-  back = await refunds(g.code)
   check(c.status === 'applied' && b.total === TOTAL + 3 * CLASS && b.status === 'paid' && s.join() === Array(3).fill(PRICE + CLASS).join(), `every part in: applied, GH₵363 each (${s}, ${b.total}, ${b.status})`)
   check(back.length === 1 && back[0].amount === CLASS && back[0].number === 1 && back[0].reason === 'overpaid', `the GH₵100 the organiser paid for Esi goes back, once (${JSON.stringify(back)})`)
   v = await groupView(g, 0)
@@ -315,8 +318,8 @@ try {
   check(lost?.status === 'pending' && !lost.held && fake.state.refunds.length - askedLost === 1, `no clear answer to a part's refund: pending, not held for another try, asked once (${JSON.stringify(lost)}, ${fake.state.refunds.length - askedLost} asked)`)
   check(raised.filter(x => x.key === `refund_unsent:${lost?.id}`).length === 1 && !raised.some(x => /refused/.test(x.detail)), `raised for a person, not as refused (${raised.map(x => x.key.split(':')[0])})`)
   await paid(late.json.reference, CLASS)
-  await sleep(1500)
-  back = await refunds(e.code)
+  // Esi's payment landing after the end goes back too: wait for that refund (#823)
+  back = await waitFor(() => refunds(e.code), r => r.length >= 2)
   check(back.length === 2 && back[1].amount === CLASS && back[1].number === 3 && (await change(e.code)).status === 'ended', `Esi's, landing after, too (${back.map(x => x.amount)})`)
 
   console.log('== a cheaper change')
@@ -338,6 +341,32 @@ try {
   check(r.status === 409, `once (${r.status})`)
   v = await groupView(f, 0)
   check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.paidPesewas === 3 * CLASS, `and the plan still says GH₵300 of GH₵300 paid (${v.booking.paidPesewas})`)
+  console.log('== in-stay orders beside the shares: paid, kept and refunded by themselves (#776, D310)')
+  /** The organiser has paid for an order of GH₵50 from the flat on top of their share: orders are always payer 1's */
+  const withOrder = async () => {
+    const t = await trip()
+    await paidOrder(db, t.code, 5000, fake.state.nextId++)
+    return t
+  }
+  // Cheaper: the same trip as above, GH₵163 back to each, and the order's GH₵50 to nobody
+  const k = await withOrder()
+  c = await swapped(k)
+  b = await booking(k.code)
+  s = await shares(k.code)
+  check(c.status === 'applied' && b.total === 3 * CLASS + 5000 && b.status === 'paid' && s.join() === [CLASS, CLASS, CLASS].join(), `cheaper: GH₵100 each, and the GH₵50 order beside them (${s}, ${b.total}, ${b.status})`)
+  r = await call('POST', `/api/host/senchi/bookings/${k.code}/weather-changes/${c.id}/refund`, { confirm: true })
+  back = await refunds(k.code)
+  check(r.status === 200 && c.back_pesewas === less && back.map(x => `${x.number}:${x.amount}`).join() === [1, 2, 3].map(n => `${n}:${PRICE - CLASS}`).join() && !back.some(x => /-99$/.test(x.reference)), `GH₵163 back to each, on their share's payment, never the order's (${c.back_pesewas}, ${JSON.stringify(back.map(x => [x.number, x.amount]))})`)
+  // Dearer, the organiser paying: only their share grows, by what the change costs
+  await rules({ shares: 'organiser', swapRefund: 'terms' })
+  const w = await withOrder()
+  c = await swapped(w)
+  r = await payAsOrganiser(w, c)
+  await paid(r.json.reference, r.json.amountPesewas)
+  b = await booking(w.code)
+  s = await shares(w.code)
+  check((await change(w.code)).status === 'applied' && b.total === TOTAL + 3 * CLASS + 5000 && b.status === 'paid' && s.join() === [PRICE + 3 * CLASS, PRICE, PRICE].join() && !(await refunds(w.code)).length, `dearer: the organiser's share grows by GH₵300, not GH₵350 (${s}, ${b.total}, ${b.status})`)
+
   console.log('== a split paid by deposit: one has paid in full, the others part')
   await rules({ shares: 'everyone', swapRefund: 'percent', swapRefundPercent: 50 })
   const h = await trip()
@@ -370,6 +399,7 @@ finally {
   if (ids.length) {
     for (const t of ['hold', 'weather_change', 'receipt', 'payer_reminder', 'payment_refund', 'payment', 'booking_line', 'booking_payer']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
+    await db.query('DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids]).catch(err => console.error('left behind:', err.message))
   }
   for (const g of groups) await db.query('DELETE FROM group_plan WHERE code = $1', [g]).catch(() => {})

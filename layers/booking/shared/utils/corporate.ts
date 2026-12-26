@@ -6,6 +6,8 @@ import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
 import { percentOf, splitInclusive, type TaxKey } from '../../../catalogue/shared/utils/tax'
 import { PDF_LINE } from './payouts'
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export interface Problem { field: string, message: string }
 
@@ -339,7 +341,7 @@ export const INVOICE_RESEND_MINUTES = 10
  * due on credit), and the pay link while money is left. Never the guest's
  * name or contact. Plain text; the PDF goes as an attachment.
  */
-export function invoiceEmail(i: { number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null, /** The charge of a cancelled booking on credit (#632) */ cancellation?: boolean }) {
+export function invoiceEmail(i: { number: string, company: string, seller: string, brand: BrandNames, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null, /** The charge of a cancelled booking on credit (#632) */ cancellation?: boolean }) {
   const gh = (p: number) => `GH₵${grouped(p)}`
   const text = [
     `Hello ${i.company},`,
@@ -352,7 +354,7 @@ export function invoiceEmail(i: { number: string, company: string, seller: strin
     '',
     `Sold by ${i.seller}.`,
     '',
-    i.appName
+    brandSignOff(i.brand)
   ].join('\n')
   return { subject: `Invoice ${i.number} for ${i.code} from ${i.seller}`, text }
 }

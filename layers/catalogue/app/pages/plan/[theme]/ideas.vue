@@ -34,7 +34,7 @@ const slug = computed(() => String(route.params.theme))
 const ownMood = readOwn(route.query.own)
 const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
 const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 
 /* With System → Planner's deck size (#661, D275), in one wait */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])

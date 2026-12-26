@@ -47,6 +47,7 @@ Keep Paystack's transfer approval switched on: in live mode it means every payou
 The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
 
 - **processed**, with what happened underneath, e.g. "booking confirmed", "booking paid", "refunding: late_payment";
+- for a refund, how it was found: "by Paystack's id", "by our own reference" or "by its payment and amount", and "the notice had no id" when it had none (D341);
 - **ignored**: not a booking's payment (card 1's `TEST-…` charges, or a refund made outside the site);
 - **received**: still waiting for the job (refresh);
 - **failed**: the job gave up after about an hour of retries; the note says why.
@@ -85,6 +86,6 @@ Pick a day and tap **Check this day now** to run it again (it replaces that day'
 
 ## 8. Needs attention
 
-Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, refunds it gave no clear answer to, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
+Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, refunds it gave no clear answer to or the server stopped before sending (a gift card's buyer included, D343), news of a refund that could be about more than one (D341), and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
 
 Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. These alerts can come to your phone too: [WhatsApp, Alerts on your phone](35-whatsapp.md#alerts-on-your-phone).

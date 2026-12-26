@@ -10,7 +10,7 @@
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const route = useRoute()
 const token = String(route.params.token ?? '')
 

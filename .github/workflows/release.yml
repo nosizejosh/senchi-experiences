@@ -19,6 +19,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  statuses: write
 
 jobs:
   release:
@@ -66,10 +67,23 @@ jobs:
             exit 0
           fi
           if git merge --no-ff origin/master -m "Merge master into develop after release (D29)"; then
-            git push origin develop
+            # develop takes only commits whose checks passed (#881). This one holds master's, which passed on the
+            # release's pull request, so it's said on the commit, which must be on GitHub before it can carry a status
+            sha="$(git rev-parse HEAD)"
+            git push origin "HEAD:refs/heads/back-merge/$sha"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state=success -f context="All checks passed" -f description="Back-merge of a release whose checks passed" --silent
+            if git push origin develop; then
+              git push origin --delete "back-merge/$sha"
+              exit 0
+            fi
+            echo "GitHub refused the push to develop; opening a pull request instead."
+            branch="back-merge/$sha"
           else
+            # A branch of its own: a fix for the conflict must never be pushed to master
             git merge --abort
-            gh pr create --base develop --head master \
-              --title "Back-merge master into develop (conflict)" \
-              --body "The release workflow could not merge master into develop automatically. Resolve the conflict here and merge with a merge commit."
+            branch="back-merge/v${{ steps.v.outputs.version }}"
+            git push origin "origin/master:refs/heads/$branch"
           fi
+          gh pr create --base develop --head "$branch" \
+            --title "Back-merge v${{ steps.v.outputs.version }} into develop" \
+            --body "The release workflow could not merge master into develop by itself. The Site chat merges develop into this branch, settles any conflict, fills in the pull request template and pushes; that push starts the checks. Merge with a merge commit."

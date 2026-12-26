@@ -92,10 +92,11 @@ export function keyFor(saved: { sig: string, key: string } | null, sig: string, 
   return saved && saved.sig === sig && /^[0-9a-f-]{36}$/i.test(saved.key) ? saved : { sig, key: make() }
 }
 
-/** A stable text of what is being submitted, for keyFor() */
+/** A stable text of what is being submitted, for keyFor(). Wishes aren't part of it (#865): a cot more or less is the same booking */
 export function submissionSig(body: Record<string, unknown>): string {
   const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map(k => [k, sort((v as Record<string, unknown>)[k])])) : v
-  return JSON.stringify(sort(body))
+  const { wishes: _w, ...trip } = body
+  return JSON.stringify(sort(trip))
 }
 
 /** The countdown on the trip hub's pass: "In 12 days", "Tomorrow", "Today"; null once the day has passed */

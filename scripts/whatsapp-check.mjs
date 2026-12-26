@@ -39,6 +39,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -190,7 +191,10 @@ const taps = (from, payload, id) => hook(message(from, { type: 'button', button:
 const picks = (from, id) => hook(message(from, { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'x' } } }))
 const status = (m, s, errors) => hook({ statuses: [{ id: m.id, status: s, timestamp: now(), recipient_id: m.to, biz_opaque_callback_data: m.biz_opaque_callback_data, ...(errors ? { errors } : {}) }] })
 const sent = (to, name) => wa.filter(m => m.to === to.slice(1) && (!name || m.template?.name === name))
-const values = m => m.template.components.find(c => c.type === 'body')?.parameters.map(p => p.text) ?? []
+const allValues = m => m.template.components.find(c => c.type === 'body')?.parameters.map(p => p.text) ?? []
+/** A message's own values: the platform's name is one of them in every template but the code (D355) */
+const BRAND = siteBrand().name
+const values = m => allValues(m).filter(v => v !== BRAND)
 const button = (m, i) => m.template.components.filter(c => c.type === 'button')[i]?.parameters[0]
 const texts = to => sms.filter(m => m.recipients[0] === to.slice(1))
 const lastText = to => sent(to).filter(m => m.type === 'text').at(-1)?.text.body ?? ''
@@ -708,6 +712,9 @@ try {
   check(lastText(PARTNER).startsWith('Only a tap on Yes or No'), 'a partner\'s typed words go to a person, never to the concierge')
 
   console.log('== System: the templates')
+  const named = wa.filter(m => m.template && m.template.name !== 'plan_code')
+  const kinds = new Set(named.map(m => m.template.name))
+  check(!!BRAND && kinds.size >= 12 && named.every(m => allValues(m).filter(v => v === BRAND).length === 1), `every template sent says the platform's name once (${named.length} messages, ${kinds.size} kinds)`)
   r = await admin('GET', '/api/admin/whatsapp')
   check(r.status === 200 && r.json.on && r.json.templates.length === 22 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 22 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })

@@ -7,13 +7,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handleMcpMessage, headerValue, LEGACY_VERSIONS, mcpErrorLine, MODERN_VERSIONS, type McpServer, RPC, SUPPORTED_VERSIONS } from '../../../layers/booking/server/mcp/protocol'
-import { mcpInstructions, MCP_SERVER_INFO, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
+import { mcpInstructions, mcpServerInfo, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
+
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
 type Ctx = { calls: string[] }
 const tools = mcpTools()
 
 function server(call: McpServer<Ctx>['call'] = async name => ({ ok: name })): McpServer<Ctx> {
-  return { info: MCP_SERVER_INFO, instructions: mcpInstructions(), tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
+  return { info: mcpServerInfo(BRAND), instructions: mcpInstructions(BRAND), tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
 }
 const ctx = (): Ctx => ({ calls: [] })
 const rpc = (method: string, params?: Record<string, unknown>, id: number | string = 1) => ({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) })
@@ -62,7 +64,7 @@ describe('modern clients (2026-07-28: _meta and headers on every request)', () =
     const r = await handleMcpMessage(server(), rpc('server/discover', { _meta: modernMeta }), modernHeaders('server/discover'), ctx())
     expect(r.status).toBe(200)
     expect(body(r).result).toMatchObject({ resultType: 'complete', supportedVersions: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], capabilities: { tools: {} }, cacheScope: 'public' })
-    expect(body(r).result!._meta['io.modelcontextprotocol/serverInfo']).toEqual({ name: 'senchi-experiences', version: MCP_SERVER_INFO.version })
+    expect(body(r).result!._meta['io.modelcontextprotocol/serverInfo']).toEqual({ name: 'senchi-experiences', version: mcpServerInfo(BRAND).version })
   })
   it('tools/list is cacheable and complete', async () => {
     const r = await handleMcpMessage(server(), rpc('tools/list', { _meta: modernMeta }), modernHeaders('tools/list'), ctx())

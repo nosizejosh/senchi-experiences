@@ -21,7 +21,7 @@ import { daysBetween } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
 import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../shared/utils/bookingRules'
 
 export const moveBody = z.object({
   /** The new first day, YYYY-MM-DD */
@@ -58,6 +58,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (input.date < today) throw new BookingError(400, 'The new day has passed.')
   const ahead = await rulesNow(BOOKING_RULES)
   if (input.date > latestBookable(ahead)) throw new BookingError(400, `Bookings open up to ${aheadWords(ahead.horizonDays)} ahead.`)
+  if (input.date < earliestBookable(ahead)) throw new BookingError(400, `Bookings start from ${earliestWords(ahead)}.`) // #858, D350
 
   const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
   const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []

@@ -9,6 +9,7 @@ import { bundleAlertMessage, dueGaps, planGaps, type OpenGap } from '../../../th
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { attentionRecipients } from './attention'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export const THEME_BUNDLE_QUEUE = 'themes.bundle-alerts'
 
@@ -55,14 +56,14 @@ export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: 
   const names = Object.fromEntries((await db.select({ slug: theme.slug, name: theme.name }).from(theme).where(inArray(theme.slug, slugs))).map(t => [t.slug, t.name]))
   const msg = bundleAlertMessage(first, again, base, undefined, names, themeBundleAgainDays)
   const idem = createHash('sha256').update([...first, ...again].map(g => g.id).sort().join(',') + (again.length ? 'again' : '')).digest('hex').slice(0, 32)
-  await alertTeam({ key: `bundle:${idem}`, title: msg.subject.replace(/^Senchi: /, ''), what: '', path: '82brands/system/themes', base })
+  await alertTeam({ key: `bundle:${idem}`, title: msg.subject, what: '', path: '82brands/system/themes', base })
   if (!to.length || !from) {
     await mark(first, true, 'none', 'No address to send from or to')
     await mark(again, false, 'none', 'No address to send from or to')
     return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: first.length + again.length }
   }
   const res = await resendInstance.emails.send(
-    { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
+    { from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(msg.subject), text: msg.text },
     { idempotencyKey: `bundle-${idem}` }
   )
   if (res.error) {
