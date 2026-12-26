@@ -3,6 +3,7 @@ import https from 'node:https'
 import { lookup } from 'node:dns'
 import { BlockList, isIP } from 'node:net'
 import { CalendarError } from '../../shared/utils/ical'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { channelUrlProblem, type StayChannel } from '../../shared/utils/channels'
 
 /**
@@ -45,7 +46,7 @@ export function channelStandIn(env: Record<string, string | undefined> = process
 function get(url: URL, signal: AbortSignal): Promise<{ status: number, location: string | null, body: string }> {
   const standIn = url.origin === channelStandIn()
   return new Promise((resolve, reject) => {
-    const req = (standIn ? http : https).get(url, { signal, headers: { 'accept': 'text/calendar, text/plain;q=0.5, */*;q=0.1', 'accept-encoding': 'identity', 'user-agent': 'SenchiExperiences/1.0 (calendar sync)' }, ...(standIn ? {} : { lookup: publicLookup }) }, (res) => {
+    const req = (standIn ? http : https).get(url, { signal, headers: { 'accept': 'text/calendar, text/plain;q=0.5, */*;q=0.1', 'accept-encoding': 'identity', 'user-agent': `${siteBrand().name.replace(/[^A-Za-z0-9]/g, '') || 'Site'}/1.0 (calendar sync)` }, ...(standIn ? {} : { lookup: publicLookup }) }, (res) => {
       const status = res.statusCode ?? 0
       if (status >= 300 && status < 400) {
         res.resume()

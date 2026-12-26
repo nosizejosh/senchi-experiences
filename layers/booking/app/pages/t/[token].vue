@@ -15,7 +15,7 @@ interface Trip { theme: string, occasion: string, tokens: ThemeTokens | null, ti
 
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data, error } = await useFetch<Trip>(`/api/trips/${token}`, { key: `trip-${token}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Trip not found', fatal: true })
 const trip = computed(() => data.value!)
@@ -32,7 +32,7 @@ const ready = ref(false)
 onMounted(() => { ready.value = true })
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, brand: { name: appName }, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${trip.value.theme}-${trip.value.date}.ics`

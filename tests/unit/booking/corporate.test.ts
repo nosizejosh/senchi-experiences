@@ -3,6 +3,8 @@ import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, 
 import { DEFAULT_TAX_SETTINGS, taxesFor, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
 import { PDF_LINE } from '../../../layers/booking/shared/utils/payouts'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const on = (): TaxSettings => {
   const s = structuredClone(DEFAULT_TAX_SETTINGS)
   for (const k of ['vat', 'nhil', 'getfund', 'tourism'] as const) s.lines[k].on = true
@@ -231,7 +233,7 @@ describe('a company and its team trips (#614, D253)', () => {
 })
 
 describe('emailing an invoice (#584, D255)', () => {
-  const base = { number: 'INV-2027-0001', company: 'Acme Ghana Ltd', seller: '82Brands', appName: 'Senchi Experiences', code: 'SNCH-TEAM01', occasion: 'Team day-out', date: '2027-01-28', totalPesewas: 1_584_000, leftPesewas: 792_000, dueOn: null, link: 'https://example.test/booking/SNCH-TEAM01?token=abc' }
+  const base = { number: 'INV-2027-0001', company: 'Acme Ghana Ltd', seller: '82Brands', brand: BRAND, code: 'SNCH-TEAM01', occasion: 'Team day-out', date: '2027-01-28', totalPesewas: 1_584_000, leftPesewas: 792_000, dueOn: null, link: 'https://example.test/booking/SNCH-TEAM01?token=abc' }
   it('names the invoice, the booking, the total and what is left, with the pay link', () => {
     const m = invoiceEmail(base)
     expect(m.subject).toBe('Invoice INV-2027-0001 for SNCH-TEAM01 from 82Brands')
@@ -251,6 +253,6 @@ describe('emailing an invoice (#584, D255)', () => {
     const m = invoiceEmail(base)
     expect(m.subject).toMatch(/SNCH-TEAM01/)
     // The email is built only from the invoice's own content, which never holds the guest (D224): there is no field to put one in
-    expect(Object.keys(base).sort()).toEqual(['appName', 'code', 'company', 'date', 'dueOn', 'leftPesewas', 'link', 'number', 'occasion', 'seller', 'totalPesewas'])
+    expect(Object.keys(base).sort()).toEqual(['brand', 'code', 'company', 'date', 'dueOn', 'leftPesewas', 'link', 'number', 'occasion', 'seller', 'totalPesewas'])
   })
 })

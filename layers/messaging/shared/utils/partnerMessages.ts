@@ -7,6 +7,8 @@ import { cedis, ghs } from '../../../booking/shared/utils/receipt'
 import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, isPartnerReason, shortDay, unitsText, type PartnerReason } from '../../../booking/shared/utils/partnerPortal'
 import type { WhatsAppReply, WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 import { template } from './templates'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead } from '../../../themes/shared/utils/siteBrand'
 
 export interface PartnerStopWords {
   lineId: string
@@ -69,12 +71,12 @@ export const askTemplate = (s: PartnerStopWords, dueAt: Date | string, now: Date
 
 export type PartnerNoticeKind = 'partner_booking' | 'partner_reconfirm' | 'partner_cancelled'
 
-export function partnerNotice(kind: PartnerNoticeKind, s: PartnerStopWords, o: { appName: string, support: string, base: string }): { template: WhatsAppTemplate, sms: string } {
+export function partnerNotice(kind: PartnerNoticeKind, s: PartnerStopWords, o: { brand: BrandNames, support: string, base: string }): { template: WhatsAppTemplate, sms: string } {
   const units = unitsText(s.units, s.unitLabel)
   const toYou = s.toPartnerPesewas != null ? `, ${ghs(s.toPartnerPesewas)} to you` : ''
   const surprise = s.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''
   const tail = `${s.code}. ${o.base}/admin/${link(s)}`
-  const app = o.appName.slice(0, 30)
+  const app = brandLead(o.brand)
   if (kind === 'partner_booking') {
     return { template: template(kind, [s.label, when(s), units, paid(s), s.code], { link: link(s) }), sms: `${app}: new booking, confirmed.${surprise} ${s.label}, ${when(s)}, ${units}${toYou}. ${tail}` }
   }

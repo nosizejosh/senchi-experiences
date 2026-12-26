@@ -11,6 +11,20 @@ How to write it:
 
 ## Unreleased
 
+**A new name: Show Up And Go** <!-- for: everyone -->
+- The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
+- A new logo in the header, and a new icon for the app on your phone: people around a gap, and you arriving. A phone that already has the app may keep the old icon until you add it again (#870).
+- When WhatsApp is on, every message says it's from Show Up And Go (#884).
+- Two-step sign-in: a new entry in your authenticator app is called ShowUpGo; the one you have keeps working (#870).
+- **Retest:**
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): M (new)
+  - [Senchi test plan: planner](test-plans/planner.md): X (X1 changed)
+  - [Senchi test plan: back office](test-plans/back-office.md): S (S1, S2 new)
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B1 to B3, B8, B9), D (D5)
+
+**The platform's name is a setting**
+- Railway: set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT`, and delete `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME`, which work for one more release. Receipts and booking messages wait if no name is set; `/api/health` says `brand` (#870, D355). Plan: back office, S3, S4 (new, sys-admin).
+
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
@@ -112,9 +126,18 @@ How to write it:
 - **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
 - The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
 
+**Tell me, and when and who** <!-- for: tester, sys-admin -->
+- **Tell me** answers in a sheet that slides up over the page: your words, my reply and every way on in one list. Pull it down, Close or Escape and the page is as you left it. An occasion there opens its planner with your words (#827).
+- On the **Stays door** and a stay's page, one line says when and who. Tapping it opens the same kind of sheet: this weekend, next weekend or midweek with prices, **Cheapest weekend** when they differ, **Pick dates** for a calendar with a price on every night, or say it in words. Who is adults, children and a cot (#827).
+- In the planner's chat the ticket stands alone, and your day so far is in an outlined box under it (#827).
+- What a guest would like, a cot included, now reaches the host: it's a note in the booking's history (#865).
+- **System → Bookings** has the nights a weekend is, the nights a midweek escape is, and how many weekends Cheapest weekend compares.
+
 **Stays door** <!-- for: tester -->
-- The When row is three chips on a phone (This weekend, Next weekend, Pick a date; Midweek from tablets up), always on one row. Pick a date opens the calendar on the tap and nothing else appears; once a day is chosen the chip itself reads **Arriving on \<day>**, still tappable; cancelling leaves Pick a date alone (#824).
 - The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
+
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
@@ -123,5 +146,6 @@ How to write it:
 - [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
 - [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
-- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17, O18 new)
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; AS (new); O (O5, O7, O8, O10 changed), AG (AG1 to AG5, AG7 to AG11), AJ and W changed for the new sheet
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new)

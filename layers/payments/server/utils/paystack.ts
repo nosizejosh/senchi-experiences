@@ -1,5 +1,5 @@
 /**
- * Paystack API client for Senchi Experiences.
+ * Paystack API client.
  *
  * Senchi is a collect-only product: initialize checkout → guest pays on Paystack →
  * webhook confirms payment. Partner payouts live in server/services/payouts (D12).

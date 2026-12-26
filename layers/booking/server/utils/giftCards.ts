@@ -21,6 +21,7 @@ import { advanceAfterPayment, refundIfOwed } from './settleCharge'
 import { chargeNow } from './startCheckout'
 import { queueReceipt } from './receipts'
 import { refundPayment } from './refundPayment'
+import { brandLead } from '../../../themes/shared/utils/siteBrand'
 
 
 // ---------------------------------------------------------------------------
@@ -162,7 +163,7 @@ export async function sendCard(id: string) {
         `Your gift card${who} is ready: ${cedis(card.amountPesewas)}.`,
         '',
         `Code: ${card.code}`,
-        `${card.validUntil >= NO_END ? 'It never runs out. Use it' : `Use it by ${ghanaDate(card.validUntil)}`} for any day or stay on ${s.appName}. Part of it can be kept for later; it can't be swapped for cash.`,
+        `${card.validUntil >= NO_END ? 'It never runs out. Use it' : `Use it by ${ghanaDate(card.validUntil)}`} for any day or stay on ${s.brand.name}. Part of it can be kept for later; it can't be swapped for cash.`,
         '',
         `The card, to forward or print: ${link}`,
         '',
@@ -170,13 +171,13 @@ export async function sendCard(id: string) {
         '',
         `Sold by ${s.sellerName}.`
       ].join('\n')
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: card.sendTo, subject: `Your gift card${who}: ${cedis(card.amountPesewas)}`, text }, { idempotencyKey: `gift-card-${card.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: card.sendTo, subject: `Your gift card${who}: ${cedis(card.amountPesewas)}`, text }, { idempotencyKey: `gift-card-${card.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
   }
   else {
-    const sms = await sendSms(card.sendTo, gsmText(`${s.appName || 'Senchi'}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
+    const sms = await sendSms(card.sendTo, gsmText(`${brandLead(s.brand)}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
     result = sms.status === 'unclear' ? 'sent' : sms.status
   }
   await logAuditEvent({ category: 'payment', action: 'gift_card.sent', targetType: 'gift_card', targetId: `****${card.codeLast4}`, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ result }) })
@@ -197,7 +198,7 @@ async function salesAlert() {
   const s = receiptSettings()
   const to = attentionRecipients()
   if (!to.length || s.missing.length) return
-  await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
+  await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
     .catch(() => null)
 }
 

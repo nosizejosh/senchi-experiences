@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Design system tokens → CSS (#139, D36). Reads layers/themes/design/tokens.json
- * (a copy of the Senchi Experiences design system's tokens) and writes
+ * (a copy of the design system's tokens) and writes
  * app/assets/css/design-system.css. Run after changing the tokens:
  *
  *   node scripts/design-css.mjs
@@ -33,7 +33,7 @@ export function designSystemCss(tokens) {
   const value = (tok, mode) => typeof tok.value === 'string' ? tok.value : (tok.value[mode] ?? tok.value[first])
   const block = (selector, mode) => `${selector} {\n${tokens.color.tokens.map(t => `  --ds-${t.name}: ${value(t, mode)};`).join('\n')}\n}`
   const out = [
-    `/* ${tokens.name} design system: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */`,
+    `/* The design system: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */`,
     '',
     block(`:root,\n[data-mode="${first}"]`, first),
     ...modes.slice(1).map(m => block(`[data-mode="${m}"]`, m)),
@@ -53,7 +53,7 @@ export function designSystemDarkCss(tokens) {
   const pick = (v, mode) => typeof v === 'string' ? v : (v[mode] ?? v[first])
   const block = (selector, key, mode) => `${selector} {\n${tokens.color.tokens.map(t => `  --ds-${t.name}: ${pick(t[key], mode)};`).join('\n')}\n}`
   return [
-    `/* ${tokens.name} design system, dark: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */`,
+    `/* The design system, dark: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */`,
     '',
     ...DARK_MODES.map(m => block(`html.dark[data-mode="${m}"]`, 'dark', m)),
     '',

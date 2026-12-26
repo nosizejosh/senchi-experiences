@@ -5,6 +5,8 @@
  */
 import type { ReminderRules } from './reminderRules'
 import { ghanaDate } from './receipt'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export type CompanyReminderKind = 'before' | 'after'
 /** Why one that is due can't go yet: it is tried again while its days last */
@@ -39,7 +41,7 @@ export function companyReminderDue(b: { dueOn: string, onCreditOn: string }, tod
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /** The email: which invoice, for which day, what is left and when it was due, how to pay. No guest's name or contact (D255) */
-export function companyReminderEmail(i: { kind: CompanyReminderKind, number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, leftPesewas: number, dueOn: string, link: string | null, /** The charge of a cancelled booking (#632) */ cancellation?: boolean }) {
+export function companyReminderEmail(i: { kind: CompanyReminderKind, number: string, company: string, seller: string, brand: BrandNames, code: string, occasion: string, date: string, leftPesewas: number, dueOn: string, link: string | null, /** The charge of a cancelled booking (#632) */ cancellation?: boolean }) {
   const due = ghanaDate(i.dueOn)
   const text = [
     `Hello ${i.company},`,
@@ -58,7 +60,7 @@ export function companyReminderEmail(i: { kind: CompanyReminderKind, number: str
     '',
     `Sold by ${i.seller}.`,
     '',
-    i.appName
+    brandSignOff(i.brand)
   ].join('\n')
   return { subject: i.kind === 'before' ? `Invoice ${i.number} is due on ${due}` : `Invoice ${i.number} was due on ${due}`, text }
 }
