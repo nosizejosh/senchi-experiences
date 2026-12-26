@@ -1,13 +1,6 @@
-# Unreleased
+# Unreleased, before D379
 
-What's on the test site (`develop`) but not in a release yet. The app shows it at the top of **What's new** as "On the test site now" (D93). The release pull request moves these lines into a new section of `releases.md` and leaves this file with an empty `## Unreleased`. This file is not published anywhere else, so adding a line here needs no one-way-door review; publishing happens when the release pull request changes `releases.md`.
-
-How to write it:
-
-- A pull request that changes something a person can do adds its line here, in the group it belongs to.
-- A group starts with a bold label on its own line. Say who reads it with a comment on that line: `<!-- for: tester, host, partner -->`, or `everyone`. A group without one is shown only to sys-admins, so platform notes never reach hosts by mistake.
-- **Retest** lists the test-plan sections testers should run again: one line per plan naming its file, `- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`, and only sections testers can run (not `sysadmin` ones). Take them from the pull request's Test plan sections (D159).
-- Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
+**New lines don't go here.** Each pull request adds a file of its own to [`docs/unreleased/`](unreleased/README.md), so two of them never conflict (D379, #799). What is below was written before that. The app shows it with the rest, and the next release folds it into `releases.md` and removes this file. A pull request that was already open may still add to it.
 
 ## Unreleased
 
@@ -36,12 +29,6 @@ How to write it:
 
 **Reminders to pay a share, on WhatsApp**
 - With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
-
-**Companies on credit** <!-- for: tester, host -->
-- Money on its way back to a company on credit counts as owed again at once: its invoice, the pay link, the reminders, the booking page, the message staff send and the company's Trips now say what its credit already said (#844, D342). A booking already Paid goes back to confirmed until the company pays it again, and is Paid again if the refund fails (#899). Plan: companies and invoices, F14 and F15 (new, sys-admin).
-
-**Bookings on credit that Finance settles by hand**
-- After a cancellation settled by hand, sys-admins can record on the Company card what Finance paid back by bank and any charge the company paid by bank. Both then count in the monthly totals. The partners' and host's shares of a charge paid only by bank still come off Kept by hand (#801, #921, D369). Plan: companies and invoices, J11 (new).
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).

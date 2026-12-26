@@ -39,7 +39,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
@@ -130,15 +130,7 @@ async function happened(b) {
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
 }
 /** Runs a job now and waits for it: the hourly code job, or the five-minute payment sweep */
-async function runCodeJobs(queue = 'codes.hourly') {
-  const id = await boss.send(queue, {})
-  for (let i = 0; i < 60; i++) {
-    const j = (await db.query(`SELECT state FROM pgboss.job WHERE id = $1`, [id])).rows[0]
-    if (j && ['completed', 'failed'].includes(j.state)) return j.state
-    await sleep(500)
-  }
-  return 'timeout'
-}
+const runCodeJobs = (queue = 'codes.hourly') => runJob(db, boss, queue)
 async function settings() {
   const r = await admin('GET', '/api/admin/codes/settings')
   return r.json
@@ -244,7 +236,7 @@ try {
   const c1 = await buyCard(30000)
   check(c1.card?.status === 'active' && SNX.test(c1.card.code) && c1.card.balance_pesewas === 30000 && c1.card.code_last4 === c1.card.code.slice(-4), `paid in full: active, a 12-character code, 300.00 on it (${c1.card?.status} ${c1.card?.balance_pesewas})`)
   await notify(H, sk, 'charge.success', { id: c1.id, reference: c1.r.json.reference, amount: 30000, currency: 'GHS', status: 'success' })
-  await sleep(1500)
+  await sleep(1500) // nothing more should happen, so there is nothing to wait for
   const issues = (await db.query(`SELECT count(*)::int AS n FROM gift_card_entry WHERE gift_card_id = $1 AND kind = 'issue'`, [c1.card.id])).rows[0].n
   check(issues === 1, `the same notice again issues nothing more (${issues} issue)`)
   view = await guest('GET', `/api/gift/${c1.r.json.token}`)
@@ -296,8 +288,7 @@ try {
   check(r.status === 200 && r.json.paidPesewas === 30000, 'the card pays part of a deposit')
   await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b2.code])
   await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [b2.code])
-  for (let i = 0; i < 40 && (await cardRow(c2.card.id)).balance_pesewas !== 30000; i++) await sleep(2500)
-  card = await cardRow(c2.card.id)
+  card = await waitFor(() => cardRow(c2.card.id), c => c.balance_pesewas === 30000, { ceilingMs: 100_000, everyMs: 1000 })
   const b2Status = (await bookingRow(b2.code)).status
   check(b2Status === 'refunded' && card.balance_pesewas === 30000, `the booking expired, the card has its 300.00 back, and the booking reads refunded (${b2Status}, ${card.balance_pesewas})`)
 
@@ -416,7 +407,7 @@ try {
   const until = async id => (await db.query('SELECT valid_until::text AS d FROM gift_card WHERE id = $1', [id])).rows[0].d
   const c1Until = await until(c1.card.id)
   r = await save(x => { x.giftCards.validMonths = 6 })
-  await sleep(16_000)
+  await sleep(16_000) // as above: the settings are kept 15 seconds
   const c6 = await buyCard(30000)
   const sixMonths = new Date(); sixMonths.setUTCMonth(sixMonths.getUTCMonth() + 6)
   const c6Until = await until(c6.card.id)

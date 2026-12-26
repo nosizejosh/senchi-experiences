@@ -9,7 +9,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
 | `decisions.md`, `decisions/` | Everyone | Approved decisions: D1 to D213 in `decisions.md`, then one file each in `decisions/` (D214). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
-| `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
+| `releases.md`, `unreleased/` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet, one file per pull request (D379). Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 | `test-plans/` | 82Brands staff, testers (through the app), Claude | The master test plan: one file per area, loaded by the Test Lab (D156); format in its README |
