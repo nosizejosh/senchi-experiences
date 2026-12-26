@@ -96,7 +96,7 @@ export async function stayByPass(unit: Unit, pass: string, now = new Date()): Pr
   return stay
 }
 
-/** A booking whose orders can still be made and done: paid in full, or on a company's credit and going ahead */
+/** A booking that can place a new order: paid in full, or on a company's credit and going ahead. One already paid for goes on while the booking does (`stands()` in inStayHost.ts, #846) */
 export const ordersOpen = (b: { status: string, onCreditAt: Date | string | null }) => b.status === 'paid' || (!!b.onCreditAt && ['confirmed', 'balance_due'].includes(b.status))
 
 /** Why this booking can't order just now; null when it can */

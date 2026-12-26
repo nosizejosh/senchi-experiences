@@ -57,6 +57,7 @@ import { BookingError } from './submitBooking'
 import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
 import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
+import { settleStayOver } from './transferBack'
 import { transfersPesewas } from './transfers'
 import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
@@ -123,6 +124,13 @@ async function netPaid(db: Db | Tx, bookingId: string) {
   const trip = tripMoney(pays, refs)
   const m = bookingMoney(trip.payments, trip.refunds)
   return Math.max(0, m.netPesewas - m.refundPendingPesewas)
+}
+
+/** Orders from the flat on a company's credit (D336): in the booking's total, and not in `in_stay_pesewas` */
+async function creditOrders(db: Db | Tx, b: BookingRow): Promise<number> {
+  if (!b.onCreditAt) return 0
+  const [r] = (await db.execute(sql`select coalesce(sum(i.amount_pesewas), 0)::int as n from stay_order_item i join stay_order o on o.id = i.order_id where o.booking_id = ${b.id}::uuid and o.on_credit and o.status = 'paid' and i.status <> 'cant'`)).rows as Array<{ n: number }>
+  return Number(r!.n)
 }
 
 async function orgNames(ids: string[]) {
@@ -537,14 +545,18 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   // The money: the new total, its deposit and balance from the booking's own policy, and whether it's paid
   // From the booking as it is now, under its lock: another stop's change may have applied since this one was held
   const paid = await netPaid(tx, b.id)
-  const total = Math.max(100, (b.totalPesewas ?? 0) + c.differencePesewas)
+  // The trip itself never drops below a cedi; its in-stay orders, paid by themselves, come on top (#846, D360)
+  const orders = b.inStayPesewas + await creditOrders(tx, b)
+  const total = orders + Math.max(100, (b.totalPesewas ?? 0) - orders + c.differencePesewas)
+  // What the trip is owed: a company's orders on credit are on its bill, those the guest paid for aren't
+  const tripAfter = total - b.inStayPesewas
   const shares = b.split ? await moveShares(tx, b, c, total) : null
-  const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - (total - b.inStayPesewas))) : 0
-  const split = splitPayment(total - b.inStayPesewas, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
+  const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - tripAfter)) : 0
+  const split = splitPayment(tripAfter, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
   const status = statusAfterChange({ status: b.status, sharesIn: shares ? shares.paidInFull : null, paidPesewas: paid + (b.onCreditAt ? await transfersPesewas(tx, b.id) : 0), owedBackPesewas: owedBack, totalPesewas: total, inStayPesewas: b.inStayPesewas }) as typeof b.status
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
-  await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
+  await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: tripAfter, backPesewas: owedBack, backs: shares?.backs ?? null, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
   await groupLooksAgain(tx, b.id)
   return true
 }
@@ -1130,7 +1142,12 @@ async function tellSupplier(orgId: string, hostId: string, name: string, msg: { 
   return `staff ${await emailOwners(hostId, { subject: `Tell ${name}: ${msg.subject}`, text: `${name} can't see this here yet: please tell them.\n\n${msg.text}` }, `${key}-staff`, true)}`
 }
 
-/** When owed money back waits to be sent, the host's owners and admins are told once by email (D104: nothing waits silently) */
+/**
+ * When owed money back waits to be sent, the host's owners and admins are told
+ * once by email (D104: nothing waits silently). A company's bank transfers
+ * can't be sent back from here, so what a cheaper change owes of them goes to
+ * whoever pays it by bank (`settleStayOver()`, #846, D360).
+ */
 export async function tellRefundsToSend(): Promise<string[]> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
@@ -1146,6 +1163,17 @@ export async function tellRefundsToSend(): Promise<string[]> {
     const status = await emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-refund-due-${r.id}`, true)
     await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.id}::uuid`)
     out.push(`${r.code}: refund due, email ${status}`)
+  }
+  // Bank transfers a cheaper change leaves above the total. Marked once the alert is on record, so a stop or a failure in between only looks again
+  const byBank = (await db.execute(sql`
+    select c.id, b.code from weather_change c join booking b on b.id = c.booking_id
+    where c.status = 'applied' and c.difference_pesewas < 0 and b.on_credit_at is not null and c.told->'bank_due' is null
+      and exists (select 1 from bank_transfer t where t.booking_id = b.id and t.status = 'received')
+    order by c.applied_at limit 50`)).rows as Array<{ id: string, code: string }>
+  for (const r of byBank) {
+    if (!await settleStayOver(r.code)) continue
+    await db.execute(sql`update weather_change set told = told || '{"bank_due":{"looked":"done"}}'::jsonb where id = ${r.id}::uuid`)
+    out.push(`${r.code}: bank transfers looked at`)
   }
   // A payment that bought nothing, left for the host to refund (System → Weather, D268): told once per payment
   const late = (await db.execute(sql`
