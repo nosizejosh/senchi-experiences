@@ -17,9 +17,11 @@
  * - signed out and a member can't move.
  *
  * Usage: NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
- * Needs the same environment as quote-check.mjs. Removes what it made.
+ * Needs the same environment as quote-check.mjs, plus NUXT_WEATHER_API_BASE (a
+ * port on localhost) and NUXT_WEATHER_USER_AGENT on the server. Removes what it made.
  */
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -30,11 +32,19 @@ if (process.env.NODE_ENV === 'production') {
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(H)
-const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
-if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
-  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_WEATHER_API_BASE: wxBase } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword || !wxBase?.startsWith('http://localhost:')) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_WEATHER_API_BASE (localhost) must be set')
   process.exit(2)
 }
+
+// The stand-in MET Norway the weather change's next day needs: dry every day
+const met = createServer((req, res) => {
+  const timeseries = Array.from({ length: 16 * 24 }, (_, h) => ({ time: `${inDays(Math.floor(h / 24))}T${String(h % 24).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 2, air_temperature: 29 } }, next_1_hours: { details: { precipitation_amount: 0 } } } }))
+  res.writeHead(200, { 'content-type': 'application/json', expires: new Date(Date.now() + 1000).toUTCString() })
+  res.end(JSON.stringify({ properties: { timeseries } }))
+})
+await new Promise(ok => met.listen(Number(new URL(wxBase).port), ok))
 
 const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
@@ -270,6 +280,33 @@ try {
   r = asked && await admin('POST', `/api/host/senchi/bookings/${rain.code}/weather-changes/${asked.id}/answer`, { answer: 'yes', supplier: host })
   check(r?.status === 200 && await shareOf(rain.code) === '2,2', `swapped: the new stop is for the same 2 (${r?.status} ${r?.json?.status}; ${await shareOf(rain.code)})`)
 
+  // The next day after rain, for a few of the group; and one more night isn't added at one of two flats
+  const showers = `${SLUG}-showers`
+  const showersId = await perCar(showers, 'per_person', 8)
+  await db.query(`UPDATE product SET outdoors = true, lat = 6.31, lng = 0.07, duration_minutes = 60, weather_rain_mm = 2, weather_wind_kmh = 30 WHERE id = $1`, [showersId])
+  const rainOn = (code, product) => db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [code, product])
+  const nextDay = async (day) => {
+    r = await book({ theme: 'anniversary-or-birthday', date: inDays(day === 1 ? 4 : 9), guests: 8, nights: 2, stops: [{ product: `${SLUG}-flat-a`, guests: 5 }, { product: `${SLUG}-flat-b`, guests: 3 }, { product: showers, day, guests: 2 }] })
+    const b = r.json
+    await payNow(b)
+    if ((await view(b)).status !== 'paid') await payNow(b)
+    await rainOn(b.code, showers)
+    return (await admin('GET', `/api/bookings/${b.code}/weather-change?token=${encodeURIComponent(b.token)}&product=${showers}&day=${day}`, undefined, `10.75.0.${++ip}`)).json
+  }
+  let wet = await nextDay(1)
+  check(wet?.nextDay?.addedPesewas === 40000 && wet.nextDay.differencePesewas === 0, `the next day for 2 of the 8 costs what it did (${JSON.stringify(wet?.nextDay ?? wet?.nextDayWhy)})`)
+  wet = await nextDay(2)
+  check(wet?.nextDay === null && /more than one place to stay/.test(wet.nextDayWhy), `one more night isn't offered at one of two flats, and says why (${wet?.nextDayWhy})`)
+  // Staff take a flat off a quote: the share left isn't the whole group's, and the booking still moves
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 12, nights: 1, stops: [{ product: `${SLUG}-flat-a`, guests: 7 }, { product: `${SLUG}-flat-b`, guests: 5 }] })
+  const fewer = r.json
+  r = await admin('POST', `/api/host/senchi/bookings/${fewer.code}/quote`, { lines: [{ product: `${SLUG}-flat-a`, amountPesewas: 40000 }], remove: [`${SLUG}-flat-b`], validUntil: inDays(10) })
+  check(r.status === 200, `quoted without the second flat (${r.status} ${r.json?.message ?? ''})`)
+  await payNow(fewer)
+  if ((await view(fewer)).status !== 'paid') await payNow(fewer)
+  r = await move(fewer, { date: inDays(52), reason: 'Guest asked' })
+  check(r.status === 200 && (await view(fewer)).totalPesewas === 40000, `a paid quote with a flat taken off moves at its price (${r.status} ${r.json?.message ?? ''})`)
+
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })
   const p = r.json
@@ -327,6 +364,7 @@ finally {
   }
   await db.end()
   paystack.close()
+  met.close()
 }
 
 if (failures.length) {

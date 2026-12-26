@@ -77,7 +77,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   let plan: PlannedDay | null = null
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
     // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
     // So too for a stay whose price is kept: the quote counts the rooms needed now, but it moves with those it was sold with (#809, D348)
     const counts = new Map(countChanges(lines, plan).map(c => [c.key, c]))
@@ -336,10 +336,14 @@ function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
 export interface MovedStop { product: string, day: number, guests?: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }
 
 /** The booking's stops as the planner sends them: one stop a product, for those of the group it was booked for (#829, D363), a pick-up's arrivals together on it (#540, D262) */
-export function stopsOfLines(lines: LineRow[]): MovedStop[] {
+export function stopsOfLines(lines: LineRow[], guests: number): MovedStop[] {
   const by = new Map<string, MovedStop>()
+  // Flats shared by the group take everyone between them, or the engine refuses the day. Staff who took one off a quote, or
+  // put another in, arranged the beds themselves: then nobody's share is known, and each counts everyone as before (#829)
+  const beds = [...new Map(lines.filter(l => l.priceBasis === 'night').map(l => [l.productSlug, l.guests])).values()]
+  const shared = beds.reduce<number>((n, g) => n + (g ?? guests), 0) === guests
   for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
-    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(l.guests ? { guests: l.guests } : {}) }
+    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(l.guests && (shared || l.priceBasis !== 'night') ? { guests: l.guests } : {}) }
     // A departure's day is its flight's, which may be the one after its car's (#644)
     if (l.arrival) {
       const { nextDay, ...a } = l.arrival
