@@ -1170,7 +1170,8 @@ if (chatting.value) {
 // Each new line comes into view between the pass and the dock, with the tiles that answer it (#826)
 const dock = ref<HTMLElement | null>(null)
 const chatTop = ref<HTMLElement | null>(null)
-const { dockSpace, passUp, showNewest } = usePlannerDock(dock, chatTop, chatting)
+const { passUp, showNewest } = usePlannerDock(dock, chatTop, chatting)
+useDockSpace(dock, { guess: '16rem', on: () => bookable.value })
 watch(() => [thread.value.length, typing.value, exact.value, chatTiles.value.length], () => {
   if (import.meta.client && chatting.value && thread.value.length > 1) nextTick(showNewest)
 })
@@ -1406,7 +1407,7 @@ useHead({ titleTemplate: null })
 </script>
 
 <template>
-  <div v-if="theme" class="plan mx-auto max-w-2xl px-4 font-sans" :style="{ '--dock': dockSpace }">
+  <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-6 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
       <NuxtLink v-else :to="occasionPath(t.slug)" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
@@ -2018,8 +2019,6 @@ useHead({ titleTemplate: null })
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 
-/* The page ends above the dock, whatever its height (#826); 16rem until it's measured */
-.plan { padding-bottom: calc(var(--dock, 16rem) + 1.5rem); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
 .meter span { display: block; height: 100%; background: var(--theme-accent); transition: width 500ms ease-out; }

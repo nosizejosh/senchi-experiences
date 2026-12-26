@@ -593,6 +593,11 @@ Each is one guest's path from start to finish, to catch breaks between screens. 
 
 **Expected:** Sent to sign in; no catalogue shown.
 
+### H12. The foot of the page, with a bar in the way · 4 min · guest
+**Steps:** On a phone open `/plan/lake-day-out` and scroll to the very end. Do the same on `/plan/lake-day-out/ideas`, then on a plan you share with a group. Repeat the first on a laptop.
+
+**Expected:** Every link at the foot (Get the app, Help, Privacy, Terms, Data and motion, Staff sign in) shows whole, above the bar at the bottom, and opens when tapped. On `/help`, which has no bar, there is no extra empty room at the foot.
+
 ## I. Fixes from your 1 Dec report (PRs #184, #185, #186)
 
 Run these once all three are merged and deployed. B7 and B10 change: trips now show their nights and the day you leave (I4, I6).
