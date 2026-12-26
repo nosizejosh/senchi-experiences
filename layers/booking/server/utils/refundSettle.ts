@@ -5,6 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { owedInAll } from '../../shared/utils/credit'
+import { sentPesewas } from '../../shared/utils/refundRules'
 import { statusAfterRefund } from '../../shared/utils/settle'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -70,7 +71,7 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     return { code: b!.code, from: b!.status, to: credit?.to ?? next }
   })
   if (!out) return 'already settled'
-  await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: r.amountPesewas }) })
+  await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: sentPesewas(r) }) })
   if (status === 'processed') await queueReceipt('refund', r.id)
   if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${ref.paystackRefundId ?? r.id}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${ref.paystackRefundId ?? ''} failed. The guest hasn't got this money back yet.` })
   if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })

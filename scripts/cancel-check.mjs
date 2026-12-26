@@ -244,6 +244,8 @@ try {
   rows = await refundsOf(small)
   v = await view(small)
   check(rows[0]?.status === 'processed' && v.status === 'cancelled' && v.netPesewas === 25_000 && v.refundedPesewas === 25_070, `Paystack's news of 1.00 settles it: 250.00 kept by the terms, 250.70 went back (${rows[0]?.status}, ${v.netPesewas}, ${v.refundedPesewas})`)
+  const paidOut = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'payment.refund_processed' ORDER BY created_at DESC LIMIT 1`, [small.code])).rows[0]
+  check(JSON.parse(paidOut?.details ?? '{}').amountPesewas === 100, `the booking's history says 1.00 was paid out (${paidOut?.details})`)
   check(await refundedThisMonth() - month0 === 100, `the month's refunds count what went (${await refundedThisMonth() - month0})`)
 
   // Paystack refuses it after it was rounded up (its balance is low): sent again from card 3, typed as it was owed
