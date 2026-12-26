@@ -32,7 +32,8 @@ export function slips(output) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const r = spawnSync('npx', ['vue-tsc', '--noEmit', '-p', '.nuxt/tsconfig.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
+  // Node's own limit is about 2 GB on a small machine, where vue-tsc ran out of memory and reported nothing (retro on #826)
+  const r = spawnSync('npx', ['vue-tsc', '--noEmit', '-p', '.nuxt/tsconfig.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=4096 ${process.env.NODE_OPTIONS ?? ''}`.trim() } })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   // Nothing at all means it didn't run: with the long-standing complaints there is always output
   if (r.error || !/error TS\d+/.test(out)) {
