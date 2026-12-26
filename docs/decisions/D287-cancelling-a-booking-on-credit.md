@@ -21,3 +21,4 @@
 - **Schema:** `booking.cancel_charge_pesewas` and `bank_transfer.direction` (`in` by default), both additive (migration 0085).
 - **Why:** #632. A charge invoiced by hand sat outside the app: it wasn't in the company's credit, on the payout list or in any reminder, and a transfer owed back was on nobody's list.
 - **Replaces:** D254's limit "cancelling a booking on credit ends its invoice … a bank transfer is paid back by Finance outside the app", when the setting is on.
+- **Later (#801, D369):** on a booking Finance settles by hand, a sys-admin records the charge the company paid by bank and what was paid back, so both are in the monthly totals.
