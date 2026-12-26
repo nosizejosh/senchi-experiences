@@ -528,7 +528,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 3. Open the booking in Senchi Retreat → Bookings → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
 4. Once Paystack has processed it (card 5), open the booking again.
 
-**Expected:** The window: "Refund GH₵1.00 · kept GH₵352.00", and under it "GH₵1.00 back on SNCH-…-2 (GH₵0.30, rounded up: Paystack sends nothing under GH₵1)". Cancelled: "GH₵1.00 is going back to the guest." On the booking's payment: "Refund GH₵1.00 (GH₵0.70 rounded up)". The booking stays cancelled
+**Expected:** The window: "Refund GH₵1.00 · kept GH₵352.00", and under it "GH₵1.00 back on SNCH-…-2 (GH₵0.30, rounded up: Paystack sends nothing under GH₵1)". Cancelled: "GH₵1.00 is going back to the guest." On the booking's payment: "Refund GH₵1.00 (GH₵0.30 rounded up), cancelled: paid back". The booking stays cancelled
 
 ### J17. Less than GH₵1 left can't go · 6 min · sysadmin
 **Steps:**
