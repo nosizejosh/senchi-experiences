@@ -109,6 +109,8 @@ const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme)
 usePageManifest(() => pocketed.value.to)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
+/** A funeral: the words after the trip, and on its day, are quieter (#903) */
+const quiet = computed(() => isQuiet(v.value.theme))
 
 /* The day itself (#132, D204): from the trip's first day to the day after its last, the Now card leads; its own data says whether it's live */
 const liveWindow = computed(() => {
@@ -178,7 +180,7 @@ const trip = computed(() => tripData.value?.trip ?? null)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const todayIso = () => new Date().toISOString().slice(0, 10)
-const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
+const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas, quiet: quiet.value }))
 // Paid means nothing is owed: money given back since as a goodwill isn't asked for again (#846, D360)
 const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : v.value.status === 'paid' ? 0 : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
@@ -252,7 +254,8 @@ const next = computed(() => nextUp({
   paidAny: v.value.paidPesewas > 0,
   charge: v.value.cancelCharge ? { total: cedis(v.value.cancelCharge.chargePesewas), left: v.value.cancelCharge.leftPesewas ? cedis(v.value.cancelCharge.leftPesewas) : null } : null,
   partnerBy: partnerBy.value,
-  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer)
+  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer),
+  quiet: quiet.value
 }))
 
 /* Tabs on phones; on laptops every panel shows */
@@ -423,7 +426,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :changes="v.weatherChanges" :offers="v.weatherOffers" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
       <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
-      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
+      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" :quiet="quiet" />
 
       <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
       <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">
