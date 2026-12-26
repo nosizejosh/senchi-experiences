@@ -82,6 +82,9 @@ How to write it:
 **Refunds are marked paid back whatever Paystack's news of them carries**
 - Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
 
+**A refund owed is never lost to a restart** <!-- for: host -->
+- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, 82Brands is told about each within about 15 minutes, and money for a gift card goes back onto it by itself (#792, D343).
+
 **System → Payments: a refund with no clear answer**
 - It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
 

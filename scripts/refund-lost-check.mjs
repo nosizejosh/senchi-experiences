@@ -16,6 +16,9 @@
  * - a refund that Paystack later says failed, on that payment, is raised;
  * - a clear no is still a failed refund that can be tried again.
  *
+ * A partner's no puts every refund it owes on record before the first is
+ * sent, so a server that stops there loses none (#792, D343).
+ *
  * And Paystack's news of a refund as its docs show it, with no id and the
  * amount as text (#777, D341): it finds the refund by our own reference, or
  * by the payment and amount; one that could be about either of two is raised
@@ -165,6 +168,54 @@ try {
   const refused = (await db.query(`SELECT detail FROM money_attention WHERE booking_code = $1 AND detail LIKE '%refused%'`, [c.code])).rows
   check(r.status === 200 && /no clear answer/.test(no) && !/Nothing had been paid/.test(no) && !refused.length, `the partner's no says the refund got no clear answer (${r.status}: ${no.slice(-120)}; ${refused.length} said refused)`)
   await heldFor('partner\'s no', cc.reference, cp.id, cc.amountPesewas)
+
+  console.log('== a partner\'s no on a booking with two payments: both refunds are on record before either is sent (#792)')
+  const h = await book([ASK], 1, inDays(37))
+  const h1 = await checkout(h)
+  await paid(h1)
+  // A second payment on it, as a group paying in shares or a gift card with the rest by Paystack leaves
+  const h2 = { reference: `${h.code}-2`, amountPesewas: 2500 }
+  const h2id = paystack.state.nextId++
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id, paid_at) SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'balance', 2, $2, $3, 'success', $4, now() FROM payment WHERE reference = $1`, [h1.reference, h2.reference, h2.amountPesewas, h2id])
+  let answerNow
+  paystack.state.refundWait = new Promise((done) => { answerNow = done })
+  const before = paystack.state.refunds.length
+  const declining = admin('POST', `/api/host/senchi/bookings/${h.code}/lines/${ASK}/answer`, { answer: 'decline' })
+  try {
+    for (let i = 0; i < 60 && paystack.state.refunds.length === before; i++) await sleep(250)
+    // As a server that stops now would leave it: Paystack asked about the first, nothing about the second
+    const left = [...await rows(h1.reference), ...await rows(h2.reference)]
+    const ended = (await db.query('SELECT status FROM booking WHERE code = $1', [h.code])).rows[0].status
+    check(ended === 'cancelled' && paystack.state.refunds.length === before + 1 && left.length === 2 && left.every(x => x.status === 'pending' && x.paystack === null), `cancelled, Paystack asked about one, and both are owed on record (${ended}, ${paystack.state.refunds.length - before} asked, ${JSON.stringify(left.map(x => [x.status, x.amount]))})`)
+  }
+  finally {
+    paystack.state.refundWait = null
+    answerNow()
+  }
+  r = await declining
+  const both = [...await rows(h1.reference), ...await rows(h2.reference)]
+  check(r.status === 200 && both.length === 2 && both.every(x => x.paystack !== null && x.status === 'pending') && paystack.state.refunds.length === before + 2 && both.reduce((n, x) => n + x.amount, 0) === h1.amountPesewas + h2.amountPesewas, `then both are sent, each once (${r.status}, ${JSON.stringify(both.map(x => x.amount))})`)
+  // A refund by hand waits for the booking before it takes the payment, as the no does: the other way round, the two would deadlock
+  const z = await book([SLUG], 2, inDays(38))
+  const zc = await checkout(z)
+  await paid(zc)
+  const rival = new pg.Client({ connectionString: url })
+  await rival.connect()
+  await rival.query('BEGIN')
+  await rival.query('SELECT id FROM booking WHERE code = $1 FOR UPDATE', [z.code])
+  const byHand = refund(zc.reference, 100)
+  for (let i = 0; i < 40 && !(await db.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active' LIMIT 1`)).rows.length; i++) await sleep(100)
+  const free = await rival.query('SELECT id FROM payment WHERE reference = $1 FOR UPDATE NOWAIT', [zc.reference]).then(() => true, () => false)
+  await rival.query('ROLLBACK')
+  await rival.end()
+  const sentByHand = await byHand
+  check(free && sentByHand.status === 200, 'a refund by hand at the same moment waits its turn, holding nothing the partner\'s no needs')
+  // The second as a stop before it was sent leaves it: the payment sweep raises it once and sends nothing
+  await db.query(`UPDATE payment_refund SET paystack_refund_id = NULL, created_at = now() - interval '11 minutes' WHERE id = $1`, [both[1].id])
+  const askedSoFar = paystack.state.refunds.length
+  for (let i = 0; i < 2; i++) await sweep()
+  const waiting = (await items(h2.reference)).filter(x => x.key === `refund_unsent:${both[1].id}`)
+  check(waiting.length === 1 && paystack.state.refunds.length === askedSoFar, `one never sent is raised once by the sweep, and nothing is sent again (${waiting.length} raised)`)
 
   console.log('== System → Payments, card 3')
   const d = await book([SLUG], 2, inDays(33))

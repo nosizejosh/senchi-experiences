@@ -126,9 +126,9 @@ async function happened(b) {
   await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
 }
-/** Runs the hourly code job now and waits for it */
-async function runCodeJobs() {
-  const id = await boss.send('codes.hourly', {})
+/** Runs a job now and waits for it: the hourly code job, or the five-minute payment sweep */
+async function runCodeJobs(queue = 'codes.hourly') {
+  const id = await boss.send(queue, {})
   for (let i = 0; i < 60; i++) {
     const j = (await db.query(`SELECT state FROM pgboss.job WHERE id = $1`, [id])).rows[0]
     if (j && ['completed', 'failed'].includes(j.state)) return j.state
@@ -277,6 +277,14 @@ try {
   const floor = new Date(Date.now() + 29 * 86_400_000).toISOString().slice(0, 10)
   check(card.balance_pesewas === 10000 && String(card.valid_until).slice(0, 10) >= floor && paystack.state.refunds.length === paystackRefundsBefore, `back on the card, not to Paystack; use-by at least 30 days out (${card.balance_pesewas}, ${card.valid_until})`)
 
+  // As a stop between the two leaves it (#792, D343): the refund is on record, the card has nothing yet
+  const reserved = randomUUID()
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, created_at) SELECT $1, organization_id, booking_id, id, 5000, 'partner_declined', 'pending', now() - interval '11 minutes' FROM payment WHERE reference = $2`, [reserved, gcPay.reference])
+  for (let i = 0; i < 2; i++) await runCodeJobs('payments.event-sweep')
+  card = await cardRow(c1.card.id)
+  const finished = (await db.query('SELECT status FROM payment_refund WHERE id = $1', [reserved])).rows[0].status
+  check(card.balance_pesewas === 15000 && finished === 'processed' && paystack.state.refunds.length === paystackRefundsBefore, `one the server stopped before finishing: the sweep puts 50.00 back on the card, once (${finished}, ${card.balance_pesewas})`)
+
   console.log('== a hold that runs out after a card paid part gives the card its money back')
   const c2 = await buyCard(30000)
   r = await book({ guests: 6 })
@@ -349,6 +357,20 @@ try {
   check((await cardRow(cLost.card.id)).status === 'refunding', 'news of the first try says nothing about the second')
   await news('processed', second)
   check((await cardRow(cLost.card.id)).status === 'refunded', 'news of the second closes it')
+  // The server stopped before Paystack's answer was saved (#792, D343): raised once, not sent again, and Paystack's news closes it
+  const cStop = await buyCard(20000)
+  await admin('POST', `/api/admin/gift-cards/${cStop.card.id}/action`, { action: 'refund', reason: 'buyer asked', confirm: true })
+  await db.query('UPDATE gift_card SET buyer_refund_paystack_id = NULL WHERE id = $1', [cStop.card.id])
+  const itemsOf = async () => (await db.query('SELECT kind, detail FROM money_attention WHERE reference = $1', [cStop.card.purchase_reference])).rows
+  await runCodeJobs('payments.event-sweep')
+  check((await itemsOf()).length === 0, 'a card just put on hold isn\'t raised: its answer may be on its way')
+  await db.query(`UPDATE gift_card_entry SET created_at = now() - interval '11 minutes' WHERE gift_card_id = $1 AND kind = 'buyer_refund'`, [cStop.card.id])
+  const askedPaystack = paystack.state.refunds.length
+  for (let i = 0; i < 2; i++) await runCodeJobs('payments.event-sweep')
+  const held = await itemsOf()
+  check(held.length === 1 && held[0].detail.includes(cStop.card.code_last4) && !held[0].detail.includes(cStop.card.code) && paystack.state.refunds.length === askedPaystack, `on hold with no answer kept for 10 minutes: raised once by its last four, nothing sent again (${held.length} raised)`)
+  eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: cStop.card.purchase_reference, amount: 20000 }, 60)).key)
+  check((await cardRow(cStop.card.id)).status === 'refunded', 'and Paystack\'s news of it closes the card')
   r = await admin('GET', '/api/admin/gift-cards')
   check(r.status === 200 && !r.text.includes(c1.card.code) && !r.text.includes(BUYER) && r.json.cards.some(c => c.last4 === c1.card.code_last4), 'the back office lists cards by their last four, never the code or the buyer')
 
