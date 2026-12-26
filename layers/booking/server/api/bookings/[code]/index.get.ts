@@ -6,6 +6,7 @@ import { isBookingCode } from '../../../../shared/utils/holds'
 import { changeOffers } from '../../../utils/weatherChanges'
 import { bookingView } from '../../../utils/bookingView'
 import { checkBookingToken } from '../../../utils/bookingLink'
+import { aroundOnBooking } from '../../../../../around/server/utils/aroundData'
 import { queueVerify } from '../../../utils/paymentJobs'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../../../shared/utils/reminderRules'
@@ -52,5 +53,6 @@ export default defineEventHandler(async (event) => {
     }
   }
   // Remind me on this phone says when reminders go: System → Reminders' days (#660, D274)
-  return { ...view, weatherOffers, reminderDays: (await rulesNow(REMINDER_RULES)).pushDaysAhead }
+  // People around (#935, D387): nothing at all unless it's on and this trip can have it
+  return { ...view, around: await aroundOnBooking(b.id), weatherOffers, reminderDays: (await rulesNow(REMINDER_RULES)).pushDaysAhead }
 })

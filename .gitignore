@@ -31,6 +31,8 @@ docs/nuxtui_dashboard_code
 .group-page
 .hunt-page
 .hunt-keep
+.around-page
+.around-keep
 .live-page
 .booking-page
 .in-stay-page

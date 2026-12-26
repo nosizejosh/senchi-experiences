@@ -23,5 +23,6 @@
     <AdminRuleSettings group="planner" />
     <AdminRuleSettings group="trails" />
     <AdminRuleSettings group="hunts" />
+    <AdminRuleSettings group="people-around" />
   </div>
 </template>

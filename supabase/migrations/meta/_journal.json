@@ -827,6 +827,13 @@
       "when": 1798303382896,
       "tag": "0120_go_hunts",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798303520007,
+      "tag": "0121_people_around",
+      "breakpoints": true
     }
   ]
 }
