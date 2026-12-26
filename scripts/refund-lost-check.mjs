@@ -328,7 +328,7 @@ try {
   const lookedBefore = looked.length
   // At most 8 are asked about in one sweep, and others may have waited longer
   for (let i = 0; i < 6 && !looked.slice(lookedBefore).includes(part[2].id); i++) await sweep()
-  check(looked.slice(lookedBefore).includes(part[2].id) && asked(kp.id) === 2 && (await rows(kc.reference))[2].paystack === null, `the sweep looks for one already raised, and doesn't send it (${asked(kp.id)} there)`)
+  check(looked.slice(lookedBefore).includes(part[2].id) && asked(kp.id) === 2 && (await rows(kc.reference)).find(x => x.id === part[2].id).paystack === null, `the sweep looks for one already raised, and doesn't send it (${asked(kp.id)} there)`)
 
   console.log('== the sweep closes what a stop cut off')
   const m = await book([SLUG], 2, inDays(40))
