@@ -15,6 +15,7 @@ import { bookingMoney } from '../../../booking/shared/utils/payments'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { meetPoint } from '../../../booking/shared/utils/tripCard'
+import { QUIET_OCCASIONS } from '../../../themes/shared/utils/occasions'
 import { guestNotice, type GuestNotice, type NoticeKind } from '../../shared/utils/guestMessages'
 import { MESSAGE_RULES, type MessageRules } from '../../shared/utils/messageRules'
 import { inDaylight, morningDue, reminderDue } from '../../shared/utils/noticeTimes'
@@ -205,11 +206,17 @@ async function balances({ now, today, rules }: Clock): Promise<Array<string | nu
   return out
 }
 
-/** How was it?, by WhatsApp alone */
+/**
+ * How was it?, by WhatsApp alone, with a button to the stars on the booking
+ * page (#773, D372). Never after a quiet occasion (#885), and only when that
+ * page has a stop to rate: `ratingsOf()` answers the same.
+ */
 async function reviews({ now, today, rules }: Clock): Promise<Array<string | null>> {
   if (rules.reviews !== 'on') return []
   const ended = plusDays(today, -rules.reviewDays)
   const rows = await getAdminDB().select().from(booking).where(sql`status in ('confirmed', 'balance_due', 'paid', 'completed') and on_date between ${plusDays(ended, -31)}::date and ${ended}::date
+    and theme_slug not in (${sql.join([...QUIET_OCCASIONS].map(q => sql`${q}`), sql`, `)})
+    and exists (select 1 from booking_line r where r.booking_id = "booking"."id" and r.product_id is not null and r.stay_order_id is null and r.status not in ('cancelled', 'declined'))
     and greatest(on_date + coalesce(nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = "booking"."id" and l.status not in ('cancelled', 'declined'))) = ${ended}::date`).limit(LOOK_AT)
   const out: Array<string | null> = []
   for (const { b } of await toTell('review_request', rows.map(b => ({ subject: b.id, b })), now)) out.push(await tellGuest(b, 'review_request', b.id, () => ({}), now))

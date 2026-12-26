@@ -15,7 +15,8 @@
  * - weather news (a warning, a move's answer, a change's step) goes once and is
  *   then left alone, not looked at again every minute (#817);
  * - STOP, START, and a number that isn't on the allowlist (held);
- * - the reminders, the balance, the partner's day-before and How was it?;
+ * - the reminders, the balance, the partner's day-before and How was it?, whose
+ *   button opens the stars; never after a funeral (#885) or with nothing to rate;
  * - a guest's chat: the concierge without contact details, the engine's
  *   price, a voice note, a person after two misses, Today, Inbox, the reply;
  * - partners' Yes and No to a move and a change for the weather, only to the
@@ -199,8 +200,8 @@ const button = (m, i) => m.template.components.filter(c => c.type === 'button')[
 const texts = to => sms.filter(m => m.recipients[0] === to.slice(1))
 const lastText = to => sent(to).filter(m => m.type === 'text').at(-1)?.text.body ?? ''
 
-async function book(phone, stops, date = inDays(30)) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests: 3, stops, idempotencyKey: randomUUID(), contact: { name: `Wa Guest ${suffix}`, phone }, acceptTerms: true }, `10.90.0.${++ip}`)
+async function book(phone, stops, date = inDays(30), theme = 'anniversary-or-birthday') {
+  const r = await admin('POST', '/api/bookings', { theme, date, guests: 3, stops, idempotencyKey: randomUUID(), contact: { name: `Wa Guest ${suffix}`, phone }, acceptTerms: true }, `10.90.0.${++ip}`)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   codes.add(r.json.code)
   return r.json
@@ -484,6 +485,11 @@ try {
   console.log('== the calendar\'s messages')
   await db.query(`UPDATE booking SET on_date = current_date + 2, created_at = now() - interval '20 days', balance_due_date = current_date, balance_pesewas = 40000, total_pesewas = deposit_pesewas + 40000 WHERE code = $1`, [b1.code])
   await db.query(`UPDATE booking_line SET on_date = current_date + 1, start_time = to_char(now() at time zone 'UTC' - interval '20 minutes', 'HH24:MI') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])
+  // Two more trips that ended the same day: a funeral, and one with no stop anybody sells, so nothing to rate
+  const quiet = await book(GUEST, [INSTANT], inDays(37), 'funeral-weekend')
+  const nothing = await book(GUEST, [INSTANT], inDays(38))
+  await db.query(`UPDATE booking_line SET on_date = current_date - 1, status = 'accepted', product_id = CASE WHEN booking_id = (SELECT id FROM booking WHERE code = $2) THEN NULL ELSE product_id END WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[quiet.code, nothing.code], nothing.code])
+  await db.query(`UPDATE booking SET status = 'paid', on_date = current_date - 1, nights = null, created_at = now() - interval '20 days' WHERE code = ANY($1)`, [[quiet.code, nothing.code]])
   await db.query(`UPDATE booking SET on_date = current_date - 1, nights = null, created_at = now() - interval '20 days' WHERE code = $1`, [b4.code])
   await db.query(`UPDATE booking_line SET on_date = current_date - 1 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b4.code])
   // The stand-in keeps the day's hours open, so these run at any hour; the hours themselves are unit-tested
@@ -495,8 +501,11 @@ try {
     const eve = await waitFor(() => sent(PARTNER, 'partner_reconfirm')[0], 15_000)
     check(!!eve && values(eve)[4] === b1.code, 'a day before: the partner')
     const how = await waitFor(() => sent(GUEST_STOP, 'review_request')[0], 15_000)
-    check(!!how, 'the day after: How was it?')
+    const page = async suffix => (await fetch(`${H}/booking/${suffix}`)).text()
+    check(!!how && button(how, 0)?.text.startsWith(`${b4.code}?token=`) && (await page(button(how, 0).text)).includes('Rate each stop, good or bad'), 'the day after: How was it?, and its button opens the stars (#773)')
     await sleep(12_000)
+    check(sent(GUEST, 'review_request').length === 0 && texts(GUEST).filter(t => t.message.includes(quiet.code)).length === 0, `nobody is asked after a funeral, or with no stop to rate (${sent(GUEST, 'review_request').map(m => button(m, 0)?.text.split('?')[0] ?? 'no button')}; #885)`)
+    check(!(await page(`${quiet.code}?token=${encodeURIComponent(quiet.token)}`)).includes('How was it?'), 'and the funeral\'s own page doesn\'t ask either')
     check(!sent(PARTNER, 'partner_booking').some(m => values(m)[4] === b4.code), 'and the one Meta held up didn\'t follow its text')
     check(['trip_reminder', 'balance_due'].every(k => sent(GUEST, k).length === 1) && sent(PARTNER, 'partner_reconfirm').length === 1 && sent(GUEST_STOP, 'review_request').length === 1, 'each once, several runs later too')
     await says(GUEST_STOP, 'It was lovely, thank you')
