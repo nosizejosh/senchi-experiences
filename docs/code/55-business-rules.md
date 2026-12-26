@@ -72,6 +72,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | The browser never marks anything paid; amounts come from the server; money moves need two-step sign-in; messages go through the outbox; no guest contact in logs | `tests/unit/platform/browser-never-paid.test.ts`, `guestPricePesewas()`, `requireTwoStep()`, `server/utils/outbox.ts` | CLAUDE.md, Critical rules |
 | One recorded bank transfer or payback is at most GH₵1,000,000; a larger one is recorded in parts | `layers/booking/shared/utils/credit.ts` `BANK_ENTRY_MAX_PESEWAS` | the database's check on `bank_transfer` (D289) |
 | A Paystack checkout link is reused for 30 minutes, not opened twice | `layers/booking/server/utils/startCheckout.ts` `CHECKOUT_REUSE_MINUTES` | stops a guest paying twice for one charge |
+| A refund Paystack never answered is asked about once an hour, at most 8 in a sweep | `layers/booking/server/utils/refundPayment.ts` `ASKED_EVERY_MS`, `ASK_AT_ONCE` | technical: Paystack's limits, and a sweep's time (D368) |
 | A sign-in code for a shared plan lasts 10 minutes and allows 5 tries | `layers/messaging/shared/utils/templates.ts` `CODE_MINUTES` (Meta's template says it too), `layers/groups/server/utils/groupData.ts` `CODE_TRIES` | security |
 | A link to change your sign-in email lasts an hour; five tries from one place, then an hour's wait | `server/utils/auth.ts` `emailVerification.expiresIn`, `rateLimit.customRules` | security (D381) |
 | A host reads guests' words before they show and can't leave out a low rating; words are at most 400 letters | `layers/booking/shared/utils/ratings.ts` `MAX_WORDS`, `PRIVATE_REASONS` | promises to guests (D335); the database checks the length |
@@ -152,7 +153,11 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/monthlyTotals.ts` | 2 | the same |
 | `layers/booking/server/utils/groupTaps.ts` | 1 | the same (a double tap within 10 seconds counts once: technical, D293) |
 | `layers/booking/server/utils/withheld.ts` | 3 | the same |
-| `layers/booking/server/utils/giftCards.ts` | 2 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting); a buyer's refund with no answer kept is raised after 10 minutes, as `paymentJobs.ts` does (technical, D343) |
+| `layers/booking/server/utils/giftCards.ts` | 4 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting); a buyer's refund with no answer kept is asked about after 10 minutes, once an hour for 30 days, as `refundPayment.ts` does (technical, D343, D368) |
+| `layers/booking/server/utils/refundPayment.ts` | 8 | a refund with no answer, or refused and never told, is looked at after 10 minutes and for 30 days (technical, D368) |
+| `layers/booking/server/utils/partnerAnswers.ts` | 2 | the same, for a booking a partner ended |
+| `layers/booking/server/utils/transferBack.ts` | 1 | the same, after 10 minutes |
+| `layers/booking/server/utils/attention.ts` | 1 | the same: an item never sent goes out after 10 minutes |
 | `layers/booking/server/utils/referrals.ts` | 1 | rewards a year (the year of `referrerCapPerYear`, a setting) |
 | `layers/booking/server/utils/inStayOrders.ts` | 2 | an order let go is listed for an hour; an open checkout is asked about for a day (technical) |
 | `layers/booking/server/utils/lateAlerts.ts` | 1 | `RETRY_MS` (technical) |

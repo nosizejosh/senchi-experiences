@@ -101,10 +101,11 @@
 - Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
 
 **A refund owed is never lost to a restart** <!-- for: host -->
-- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, 82Brands is told about each within about 15 minutes, and money for a gift card goes back onto it by itself (#792, D343).
+- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, each is sent within about 15 minutes, or 82Brands is told, and money for a gift card goes back onto it by itself (#792, D343, D368).
 
 **System → Payments: a refund with no clear answer**
-- It stays pending and is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). Nothing to retest: Paystack's test mode can't be made to do it.
+- The site asks Paystack for it by our own reference, and closes it or sends it once more by itself (#778, D368). Only one that is still unclear stays pending, is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). The item closes by itself if Paystack turns out to have the refund. Plan: booking and payment, D8 (new, sys-admin).
+- After a restart, card 8 also lists a refund Paystack refused, company transfers to pay back and any item nobody was emailed about, within about 15 minutes (#847, D368).
 
 **Paying hosts for their own stays and experiences** <!-- for: tester, host -->
 - Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).

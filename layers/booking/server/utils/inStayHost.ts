@@ -258,7 +258,6 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
       // No clear answer: Paystack may have sent it. Kept as on its way, and a person checks before anyone sends it again
       // `RefundUnclear` left it pending, and Paystack's news may have settled it while we waited (#777): never put back
       if (!(err instanceof RefundUnclear)) await db.update(paymentRefund).set({ status: 'pending' }).where(eq(paymentRefund.id, claimed.prepared.refundId))
-      await raiseAttention({ kind: 'refund_not_started', key: `in_stay_unclear:${claimed.prepared.refundId}`, bookingCode: claimed.code, reference: claimed.prepared.reference, amountPesewas: claimed.prepared.amount, detail: 'Paystack gave no clear answer to this refund for an in-stay order. Look for it in Paystack before sending it again.' })
       throw new BookingError(502, 'Paystack didn\'t answer clearly, so it may have gone. 82Brands is checking; don\'t send it again.')
     }
     else {

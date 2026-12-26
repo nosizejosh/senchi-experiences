@@ -3,12 +3,12 @@ import { booking, bookingPayer, payment, paymentRefund } from '~~/server/databas
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
-import { bookingMoney, nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import { dropShares, keepShares, planShares } from './splitCheckout'
-import { transfersPesewas } from './transfers'
+import { receivedFor } from './transfers'
 import { bySubaccount } from '../../shared/utils/splitCheckout'
 import { owedInAll } from '../../shared/utils/credit'
 
@@ -76,11 +76,10 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-    // A booking on credit (#583, D254): everything left, net of refunds, after Paystack and the bank transfers a sys-admin recorded
+    // A booking on credit (#583, D254): everything left after Paystack and the bank transfers a sys-admin recorded, less what went or is going back (#844, D342)
     let credit: { amountPesewas: number, purpose: 'balance' } | null = null
     if (b!.onCreditAt) {
-      const money = bookingMoney(payments, refunds)
-      const left = owedInAll(b!) - money.netPesewas - await transfersPesewas(tx, b!.id)
+      const left = owedInAll(b!) - await receivedFor(tx, b!.id)
       if (left <= 0) throw new BookingError(409, 'There is nothing to pay on this booking.')
       credit = { amountPesewas: left, purpose: 'balance' }
     }

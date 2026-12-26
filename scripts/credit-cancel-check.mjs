@@ -24,7 +24,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { PgBoss } from 'pg-boss'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -43,6 +44,9 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
+boss.on('error', () => {})
+await boss.start()
 const admin = person(H)
 const owner = person(H)
 const suffix = randomUUID().slice(0, 6)
@@ -66,6 +70,12 @@ const preview = (code, why = 'guest') => admin('GET', `${B}/bookings/${code}/can
 const cancel = (code, body) => admin('POST', `${B}/bookings/${code}/cancel`, { why: 'guest', expectRefundPesewas: 0, ...body })
 const transfer = (code, amountPesewas, reference) => admin('POST', `${B}/bookings/${code}/transfers`, { amountPesewas, receivedOn: inDays(0), reference, seen: true })
 const payback = (code, body, who = admin) => who('POST', `${B}/bookings/${code}/paybacks`, { amountPesewas: 1, sentOn: inDays(0), reference: 'GCB OUT 1', sent: true, ...body })
+
+/** Runs the five-minute payment sweep now and waits for it */
+async function sweep() {
+  const id = await boss.send('payments.event-sweep', {})
+  await waitFor(async () => (await one('SELECT state FROM pgboss.job WHERE id = $1', [id]))?.state, s => s === 'completed' || s === 'failed')
+}
 
 /** The month's totals for this occasion, as Reports shows them and Finance copies them (#726) */
 const totals = async (month = inDays(0).slice(0, 7)) => ((await admin('GET', `${B}/reports/monthly?from=${month}&to=${month}`)).json?.rows ?? []).find(x => x.theme === 'team-day-out') ?? { bookings: 0, guests: 0, takingsPesewas: 0, transfersPesewas: 0, refundsPesewas: 0, feesPesewas: 0, taxesPesewas: 0, keptPesewas: 0 }
@@ -142,6 +152,20 @@ try {
   await refundsDone(hand2.code)
   s = await view(hand2.code)
   check(r.status === 200 && s.status === 'refunded' && s.credit.backPesewas === 0, `and by hand a booking whose card payment went back is refunded, as before this setting (${s.status})`)
+  // A partner's no there: the notice names the transfer Finance has to pay back, never "Nothing had been paid" (#847)
+  const q = await onCredit()
+  await transfer(q.code, 300_000, 'GCB IN 847')
+  await db.query(`UPDATE booking SET status = 'awaiting_partner' WHERE code = $1`, [q.code])
+  await db.query(`UPDATE booking_line SET status = 'requested', partner_due_at = now() + interval '1 day' WHERE product_slug = 'dodi-island-cruise' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [q.code])
+  r = await admin('POST', `${B}/bookings/${q.code}/lines/dodi-island-cruise/answer`, { answer: 'decline' })
+  const said = (await one('SELECT detail FROM money_attention WHERE dedupe_key = $1', [`partner_declined:${q.code}`]))?.detail ?? ''
+  check(r.status === 200 && /GH₵3000\.00 had come by bank transfer/.test(said) && !/Nothing had been paid/.test(said), `a partner's no on one settled by hand says what came by bank (${r.status}: ${said.slice(-110)})`)
+  // The server stopped before saying so: the sweep says it, once, with that money
+  await db.query(`UPDATE booking SET cancelled_at = now() - interval '11 minutes' WHERE code = $1`, [q.code])
+  await db.query('DELETE FROM money_attention WHERE dedupe_key = $1', [`partner_declined:${q.code}`])
+  await sweep()
+  const later = (await db.query('SELECT kind, detail FROM money_attention WHERE booking_code = $1 AND status = $2', [q.code, 'open'])).rows
+  check(later.length === 1 && later[0].kind === 'partner_declined' && /GH₵3000\.00 had come by bank transfer/.test(later[0].detail), `and when a stop kept it from Josh, the sweep says it (${later.map(x => x.kind)})`)
 
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
   await sleep(16_000)
@@ -221,6 +245,17 @@ try {
   const raised = () => one(`SELECT status, amount_pesewas AS n FROM money_attention WHERE dedupe_key = $1`, [`transfer_back:${c.code}`])
   let note = await raised()
   check(note?.status === 'open' && note.n === 208_000, `what needs Josh lists it (${JSON.stringify(note)})`)
+  // The server stopped after the cancellation and before telling Josh (#847): the five-minute sweep does, once, and leaves one a person has closed
+  const age = () => db.query(`UPDATE booking SET updated_at = now() - interval '11 minutes', cancelled_at = now() - interval '11 minutes' WHERE code = $1`, [c.code]).then(() => db.query(`UPDATE bank_transfer SET recorded_at = now() - interval '12 minutes' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [c.code]))
+  await age()
+  await db.query('DELETE FROM money_attention WHERE dedupe_key = $1', [`transfer_back:${c.code}`])
+  await sweep()
+  note = await raised()
+  check(note?.status === 'open' && note.n === 208_000, `a stop kept that from Josh: the sweep raises it (${JSON.stringify(note)})`)
+  await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE dedupe_key = $1`, [`transfer_back:${c.code}`])
+  await sweep()
+  check((await raised())?.status === 'resolved', 'one a person marked resolved isn\'t raised again and again')
+  await db.query(`UPDATE money_attention SET status = 'open', resolved_at = NULL WHERE dedupe_key = $1`, [`transfer_back:${c.code}`])
   r = await payback(c.code, { amountPesewas: 208_000 }, owner)
   check(r.status === 403 && /Only 82Brands/.test(r.text), `a host's owner can't record a payback (${r.status})`)
   await twoStep(false)
@@ -318,6 +353,7 @@ finally {
     await db.query('DELETE FROM session WHERE user_id = $1', [id]).catch(() => {})
     await db.query('DELETE FROM "user" WHERE id = $1', [id]).catch(() => {})
   }
+  await boss.stop({ graceful: false }).catch(() => {})
   await db.end()
   paystack.close()
 }
