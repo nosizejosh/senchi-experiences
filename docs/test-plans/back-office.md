@@ -757,7 +757,7 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 ### M10. Phone size · 3 min · sysadmin
 **Steps:** On a phone, open 82Brands' Home.
 
-**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
+**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge. Pick a short range (the last 7 days) so the changes are large: a change such as "+625%" stays inside its own card, on the line under the amount when there isn't room beside it, and an amount of ten thousand cedis or more is a little smaller. The same on a laptop with the window made narrow.
 
 ### M11. What hosts are charged is in Our margin · 6 min · sysadmin
 **Steps:** On a day when no host is charged anything, note Our margin's words. Then use a test host with a commission or a subscription set in System → Hosts' payouts (payouts plan, the sections on what 82Brands charges), once a payout has taken it. Pick last month, from its 1st to its last day, and compare with that host's Reports for the month.
