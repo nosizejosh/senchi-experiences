@@ -60,6 +60,13 @@ const CARD_RETURN_WORDS = {
   next: 'Nothing yet: the site tries again every few minutes. If it\'s still open tomorrow, open the card in System → Gift cards and codes.'
 }
 
+/** What a partner or the host's staff had to know, refused by the email service for a day (#949, D398): raised as `notice_failed`, known by its key */
+const UNTOLD = /^untold:/
+const UNTOLD_WORDS = {
+  title: 'A message that matters never went',
+  next: 'Tell them yourself, as it says above. Then see why email is refused: Resend\'s log has the reason.'
+}
+
 /** Under GH₵1, which Paystack never sends (#981, D390): raised by whatever owed it, known by its words */
 const SMALL_WORDS = {
   title: 'A refund is too small for Paystack',
@@ -67,7 +74,7 @@ const SMALL_WORDS = {
 }
 
 export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : null
+  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : UNTOLD.test(a.dedupeKey ?? '') ? UNTOLD_WORDS : null
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {

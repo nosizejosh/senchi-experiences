@@ -9,7 +9,7 @@
  * email. Off until NUXT_WEATHER_USER_AGENT is set: MET Norway's terms need an
  * identifying User-Agent with a contact.
  */
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, hold, member, partnerProfile, product, scheduleException, scheduleRule, slot, user as userTable } from '~~/server/database/schema'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -24,8 +24,9 @@ import { whatsappOn } from '~~/server/utils/whatsapp'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
-import { TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
+import { emailOutcome, TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { attentionRecipients } from './attention'
+import { emailOnce, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { moveTemplate } from '../../../messaging/shared/utils/partnerMessages'
@@ -369,7 +370,10 @@ const moveWords = (r: MoveRow) => moveTemplate({ lineId: r.id, askedAt: Number(r
  * Every minute: whoever answers a move is told once (D181). A partner with a
  * login, by email to its owners and admins and SMS to its business number;
  * otherwise, the host's owners and admins by email, to call the partner and
- * record the answer on the booking (#536, D229). Through the outbox.
+ * record the answer on the booking (#536, D229). Through the outbox. Each
+ * message has its own row first, and one a stop or a refusal left out is
+ * tried again for a day, then raised for a person (`sendOnce.ts`, #949, D398);
+ * `move_notified_at` says nothing is left to try.
  */
 export async function notifyPartnerMoves(): Promise<string[]> {
   const db = getAdminDB()
@@ -382,45 +386,67 @@ export async function notifyPartnerMoves(): Promise<string[]> {
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = b.organization_id
     where l.move_asked_at is not null and l.move_answer is null and l.move_notified_at is null
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.on_date > current_date
-    order by l.move_asked_at limit 50`)).rows as Array<{ id: string, booking_id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, asked: string, host_id: string, host_slug: string, has_login: boolean, surprise: boolean }>
+    order by l.move_asked_at limit 200`)).rows as unknown as PartnerMoveRow[]
   const s = receiptSettings()
   const told: string[] = []
   for (const r of rows) {
-    const [claimed] = (await db.execute(sql`update booking_line set move_notified_at = now() where id = ${r.id}::uuid and move_notified_at is null returning id`)).rows
-    if (!claimed) continue
-    if (!r.has_login) {
-      told.push(await tellStaffOfMove(r, s))
-      // No login, but Yes and No in WhatsApp need none (#715, as the ask, D301). No text in its place: its link would need one
-      const [p] = r.partner_id === r.host_id ? [] : await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
-      if (p?.phone) {
-        const w = await sendTemplate(moveTarget(r), p.phone, moveWords(r), null).catch((err: Error) => ({ outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
-        if (w.outcome !== 'skipped') told.push(`${r.code} ${r.product_slug}: whatsapp ${w.outcome}`)
-      }
-      continue
+    const { email, tried } = r.has_login ? await emailPartnerOfMove(r, s) : await tellStaffOfMove(r, s)
+    const result: Record<string, string> = tried ? { email: tried } : {}
+    const [profile] = r.partner_id === r.host_id ? [] : await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+    // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there.
+    // No login, but Yes and No in WhatsApp need none (as the ask, D301): no text in its place then, since its link would need one
+    const phone = profile?.phone
+      ? await phoneOnce(moveTarget(r), async () => r.has_login ? sendToPhone(moveTarget(r), profile.phone!, moveWords(r), partnerMoveNotice(r, s).sms) : { channel: 'whatsapp', ...await sendTemplate(moveTarget(r), profile.phone!, moveWords(r), null) })
+      : null
+    if (phone?.tried) {
+      const [channel, ...outcome] = phone.tried.split(' ')
+      result[channel!] = outcome.join(' ')
     }
-    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, brand: s.brand, surprise: !!r.surprise })
-    const result: Record<string, string> = {}
-    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-      .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-    if (!emails.length) result.email = 'no_address'
-    else if (s.missing.length) result.email = 'not_configured'
-    else {
-      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
-        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-      result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
+    else if (!phone && r.has_login && tried) result.sms = 'no_address'
+    if (Object.keys(result).length) {
+      await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...(r.has_login ? {} : { staff: true }), ...result }) })
+      told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${r.has_login || k !== 'email' ? '' : 'staff '}${k} ${v}`).join(', ')}`)
     }
-    const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
-    if (!profile?.phone) result.sms = 'no_address'
-    else {
-      // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there
-      const got = await sendToPhone(moveTarget(r), profile.phone, moveWords(r), msg.sms)
-        .catch((err: Error) => ({ channel: 'sms' as const, outcome: `failed: ${safeSubject(err.message).slice(0, 80)}` }))
-      result[got.channel] = got.outcome === 'unclear' ? 'sent' : got.outcome
+    if (email.state === 'waiting' || phone?.state === 'waiting') continue
+    if (!email.went && !phone?.went && (email.state === 'gave_up' || phone?.state === 'gave_up')) {
+      await raiseUntold(`move:${r.id}:${r.asked}`, r.code, `A guest asked to move ${r.label} from ${r.start_time.slice(0, 5)} to ${r.move_to} on ${shortDay(r.on_date)} because of the weather, and ${r.partner_name} couldn't be told: every message was refused for a day. Call them, then record their yes or no on the booking's page.`)
     }
-    await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
-    told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+    // Only for the ask these were about: one asked since has its own
+    await db.execute(sql`update booking_line set move_notified_at = now() where id = ${r.id}::uuid and move_notified_at is null and floor(extract(epoch from move_asked_at))::bigint::text = ${r.asked}`)
   }
   return told
+}
+
+interface PartnerMoveRow extends MoveRow { product_slug: string, partner_id: string, partner_name: string, host_id: string, host_slug: string, has_login: boolean }
+
+const partnerMoveNotice = (r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) =>
+  moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, brand: s.brand, surprise: !!r.surprise })
+
+/** An organisation's owners and admins, in one order, so a repeat is the same message to Resend, which drops it by its key */
+const ownersOf = async (orgId: string) => (await getAdminDB().select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
+  .where(and(eq(member.organizationId, orgId), inArray(member.role, ['owner', 'admin']))).orderBy(asc(userTable.email))).map(e => e.email).filter(Boolean)
+
+/** One email about a move, by `emailOnce()`: what came of it, and this run's try in words */
+async function emailOfMove(r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>, audience: 'partner' | 'staff', to: string[], msg: { subject: string, text: string }, key: string): Promise<{ email: Sent, tried: string | null }> {
+  const email = await emailOnce({ bookingId: r.booking_id, code: r.code, audience, kind: 'move_ask', subject: `${r.id}:${r.asked}`, lineId: r.id }, async () => {
+    if (!to.length) return 'no_address'
+    if (s.missing.length) return 'not_configured'
+    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: msg.subject, text: msg.text }, { idempotencyKey: key })
+    const outcome = emailOutcome(res)
+    return outcome === 'failed' ? `failed: ${safeSubject(String(res.error!.message)).slice(0, 80)}` : outcome
+  })
+  return { email, tried: email.tried }
+}
+
+const emailPartnerOfMove = async (r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) =>
+  emailOfMove(r, s, 'partner', await ownersOf(r.partner_id), partnerMoveNotice(r, s), `partner-move-${r.id}-${r.asked}`)
+
+/** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses) */
+async function tellStaffOfMove(r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) {
+  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: !!r.surprise })
+  // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
+  const staff = await ownersOf(r.host_id)
+  return emailOfMove(r, s, 'staff', staff.length ? staff : attentionRecipients(), msg, `staff-move-${r.id}-${r.asked}`)
 }
 
 /** A booked group's plan is drawn from its booking (#753): when a stop moves, its pages that are open look again */
@@ -494,26 +520,6 @@ export async function partnerMoves(partnerId: string) {
       and l.move_asked_at is not null and l.move_answer is null and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
       and l.on_date > current_date
     order by l.on_date, l.start_time`)).rows as Array<{ lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, askedAt: string, surprise: boolean }>
-}
-
-/** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses), audited as `partner.move_told` with no address */
-async function tellStaffOfMove(r: { id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_name: string, partner_slug: string, asked: string, host_id: string, host_slug: string, surprise: boolean }, s: ReturnType<typeof receiptSettings>): Promise<string> {
-  const db = getAdminDB()
-  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: !!r.surprise })
-  // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
-  const staff = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-    .where(and(eq(member.organizationId, r.host_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-  const emails = staff.length ? staff : attentionRecipients()
-  let email: string
-  if (!emails.length) email = 'no_address'
-  else if (s.missing.length) email = 'not_configured'
-  else {
-    const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
-      .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-    email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
-  }
-  await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: email === 'sent' || email === 'held' ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, staff: true, email }) })
-  return `${r.code} ${r.product_slug}: staff email ${email}`
 }
 
 /**
