@@ -13,6 +13,8 @@ export interface TotalsCell {
   takingsPesewas: number
   /** The part of takings that came by bank transfer (#726, D319): no Paystack fee on it */
   transfersPesewas?: number
+  /** The part of takings paid with gift cards (#802, D370): Paystack took its fee when the card was sold, so none here */
+  giftCardsPesewas?: number
   refundsPesewas: number
   partnersOwedPesewas: number
   partnersPaidPesewas: number
@@ -30,7 +32,8 @@ export interface TotalsCell {
 
 export interface TotalsRow extends TotalsCell {
   transfersPesewas: number
-  /** Paystack's fee on takings less bank transfers (1.95% in Ghana): an estimate until the settlement statement */
+  giftCardsPesewas: number
+  /** Paystack's fee on takings less bank transfers and gift cards (1.95% in Ghana): an estimate until the settlement statement */
   feesPesewas: number
   /** Takings less refunds, fees, taxes and what partners, affiliates and the host itself are owed for that month's trips (#609, #730), and the host's subscription (#731) */
   keptPesewas: number
@@ -51,6 +54,7 @@ const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
   guests: a.guests + b.guests,
   takingsPesewas: a.takingsPesewas + b.takingsPesewas,
   transfersPesewas: (a.transfersPesewas ?? 0) + (b.transfersPesewas ?? 0),
+  giftCardsPesewas: (a.giftCardsPesewas ?? 0) + (b.giftCardsPesewas ?? 0),
   refundsPesewas: a.refundsPesewas + b.refundsPesewas,
   partnersOwedPesewas: a.partnersOwedPesewas + b.partnersOwedPesewas,
   partnersPaidPesewas: a.partnersPaidPesewas + b.partnersPaidPesewas,
@@ -64,13 +68,14 @@ const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
 const zero = (month: string, theme: string): TotalsCell => ({ month, theme, bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0 })
 const finish = (c: TotalsCell, fee: number, subscriptionPesewas = 0): TotalsRow => {
   const transfersPesewas = c.transfersPesewas ?? 0
-  const feesPesewas = Math.round((c.takingsPesewas - transfersPesewas) * fee)
+  const giftCardsPesewas = c.giftCardsPesewas ?? 0
+  const feesPesewas = Math.round((c.takingsPesewas - transfersPesewas - giftCardsPesewas) * fee)
   const taxesPesewas = c.taxesPesewas ?? 0
   const affiliatesOwedPesewas = c.affiliatesOwedPesewas ?? 0
   const affiliatesPaidPesewas = c.affiliatesPaidPesewas ?? 0
   const hostOwedPesewas = c.hostOwedPesewas ?? 0
   const hostPaidPesewas = c.hostPaidPesewas ?? 0
-  return { ...c, transfersPesewas, feesPesewas, taxesPesewas, affiliatesOwedPesewas, affiliatesPaidPesewas, hostOwedPesewas, hostPaidPesewas, commissionPesewas: c.commissionPesewas ?? 0, subscriptionPesewas, keptPesewas: subscriptionPesewas + c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas - affiliatesOwedPesewas - hostOwedPesewas }
+  return { ...c, transfersPesewas, giftCardsPesewas, feesPesewas, taxesPesewas, affiliatesOwedPesewas, affiliatesPaidPesewas, hostOwedPesewas, hostPaidPesewas, commissionPesewas: c.commissionPesewas ?? 0, subscriptionPesewas, keptPesewas: subscriptionPesewas + c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas - affiliatesOwedPesewas - hostOwedPesewas }
 }
 
 /** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
@@ -95,8 +100,8 @@ export function monthSpan(from: string, to: string): { from: string, to: string 
 /** The totals as CSV for Money OS: one row per month and occasion, `all` the month's total, amounts in cedis */
 export function totalsCsv(rows: TotalsRow[]): string {
   return [
-    // Each column added later is last, so a sheet reading the first ones by position still reads them: taxes, the affiliates' two (#549, #609), bank transfers (#726), the host's two (#730), the commission and subscription (#731)
-    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs', 'affiliates_owed_ghs', 'affiliates_paid_ghs', 'by_bank_transfer_ghs', 'host_owed_ghs', 'host_paid_ghs', 'commission_ghs', 'subscription_ghs']),
-    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas), plainCedis(r.affiliatesOwedPesewas), plainCedis(r.affiliatesPaidPesewas), plainCedis(r.transfersPesewas), plainCedis(r.hostOwedPesewas), plainCedis(r.hostPaidPesewas), plainCedis(r.commissionPesewas), plainCedis(r.subscriptionPesewas)]))
+    // Each column added later is last, so a sheet reading the first ones by position still reads them: taxes, the affiliates' two (#549, #609), bank transfers (#726), the host's two (#730), the commission and subscription (#731), gift cards (#802)
+    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs', 'affiliates_owed_ghs', 'affiliates_paid_ghs', 'by_bank_transfer_ghs', 'host_owed_ghs', 'host_paid_ghs', 'commission_ghs', 'subscription_ghs', 'by_gift_card_ghs']),
+    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas), plainCedis(r.affiliatesOwedPesewas), plainCedis(r.affiliatesPaidPesewas), plainCedis(r.transfersPesewas), plainCedis(r.hostOwedPesewas), plainCedis(r.hostPaidPesewas), plainCedis(r.commissionPesewas), plainCedis(r.subscriptionPesewas), plainCedis(r.giftCardsPesewas)]))
   ].join('\r\n') + '\r\n'
 }

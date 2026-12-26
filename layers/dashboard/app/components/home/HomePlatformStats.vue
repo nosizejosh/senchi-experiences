@@ -16,10 +16,12 @@ const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { maximum
 const stats = computed(() => {
   const f = props.figures
   const system = `/admin/${route.params.tenant_slug}/system`
+  // Only once 82Brands charges a host one (#807)
+  const charged = [f.margin.commissionPesewas ? `${cedis(f.margin.commissionPesewas)} commission` : '', f.margin.subscriptionPesewas ? `${cedis(f.margin.subscriptionPesewas)} subscription` : ''].filter(Boolean).join(' and ')
   return [
     { title: 'Bookings', icon: 'i-lucide-calendar-check', value: String(f.bookings.value), change: f.bookings.change, to: undefined, hint: 'Made in these dates, across all hosts; places let go at checkout not counted' },
-    { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: `${system}/payments`, hint: 'Payments Paystack confirmed, all hosts; refunds are not taken off' },
-    { title: 'Our margin', icon: 'i-lucide-percent', value: cedis(f.margin.pesewas), change: f.margin.change, to: undefined, hint: "Guest price less partner net and offer codes, before Paystack fees" },
+    { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: `${system}/payments`, hint: 'Payments confirmed and companies\' bank transfers, all hosts; refunds are not taken off' },
+    { title: 'Our margin', icon: 'i-lucide-percent', value: cedis(f.margin.pesewas), change: f.margin.change, to: undefined, hint: `Guest price less partner net and offer codes, before Paystack fees${charged ? `; ${charged} charged to hosts included` : ''}` },
     { title: 'Payouts due', icon: 'i-lucide-hand-coins', value: cedis(f.payoutsDue.pesewas), change: null, to: undefined, hint: f.payoutsDue.count ? `${f.payoutsDue.count} payout${f.payoutsDue.count === 1 ? '' : 's'} to partners and hosts not yet paid` : 'Nothing owed' },
     { title: 'Money needs attention', icon: 'i-lucide-triangle-alert', value: String(f.attention.count), change: null, to: `${system}/payments`, hint: f.attention.count ? `${cedis(f.attention.pesewas)} on these bookings` : 'Nothing open' }
   ]
