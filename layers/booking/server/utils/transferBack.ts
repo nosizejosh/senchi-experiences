@@ -33,7 +33,8 @@ export async function overPaid(b: Pick<typeof booking.$inferSelect, 'id' | 'onCr
 
 /**
  * Keeps one alert a booking in step with that (#723, D336), after an order
- * joins the bill or comes off it, and once it is paid back: raised, its
+ * joins the bill or comes off it, a weather change makes the stay cheaper
+ * (#846, D360), and once it is paid back: raised, its
  * amount changed, or cleared, so nobody pays back money a later order used.
  */
 export async function settleStayOver(code: string) {
@@ -47,5 +48,5 @@ export async function settleStayOver(code: string) {
     return
   }
   if (had) await db.delete(moneyAttention).where(eq(moneyAttention.id, had.id))
-  await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'Something the guest had ordered came off this stay after the company had paid its bill. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
+  await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'This stay now costs less than its company has paid by bank: something the guest ordered came off it, or a weather change made it cheaper. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
 }

@@ -138,13 +138,16 @@ export function changeMoney(o: { totalBeforePesewas: number, addedPesewas: numbe
 }
 
 /**
- * A booking's status once a change applied: paid when the trip's own money
- * covers the trip's own total (in-stay orders are paid by themselves, D310),
- * else a paid one goes back to confirmed with the rest to pay.
+ * A booking's status once a change applied. A paid one stays paid (#846,
+ * D360): what a dearer change adds is paid before it applies and a cheaper one
+ * only takes off, so anything short is money given back as a goodwill, which
+ * checkout never asks for again. Any other is paid once the trip's own money
+ * covers the trip's own total (in-stay orders are paid by themselves, D310).
  */
 export function statusAfterChange(o: { status: string, /** Paid in shares: every share is in; null when not split */ sharesIn: boolean | null, paidPesewas: number, owedBackPesewas: number, totalPesewas: number, inStayPesewas: number }): string {
+  if (o.status === 'paid') return 'paid'
   const covered = o.sharesIn ?? o.paidPesewas - o.owedBackPesewas >= o.totalPesewas - o.inStayPesewas
-  return covered ? 'paid' : o.status === 'paid' ? 'confirmed' : o.status
+  return covered ? 'paid' : o.status
 }
 
 /**

@@ -259,10 +259,15 @@ describe('the booking\'s status once a change applied (#772)', () => {
     expect(statusAfterChange(o)).toBe('confirmed')
     // An in-stay order's money is its own: it never makes an unpaid trip paid
     expect(statusAfterChange({ ...o, inStayPesewas: 20_000 })).toBe('confirmed')
-    expect(statusAfterChange({ ...o, status: 'paid', inStayPesewas: 20_000, paidPesewas: 79_999 })).toBe('confirmed')
     // …and never keeps a paid trip from being paid
     expect(statusAfterChange({ ...o, inStayPesewas: 20_000, paidPesewas: 80_000 })).toBe('paid')
     expect(statusAfterChange({ ...o, paidPesewas: 110_000, owedBackPesewas: 10_001 })).toBe('confirmed')
+  })
+  it('a paid one stays paid: what is short was given back as a goodwill, and checkout never asks for it (#846, D360)', () => {
+    expect(statusAfterChange({ ...o, status: 'paid', paidPesewas: 95_000 })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'paid', inStayPesewas: 20_000, paidPesewas: 79_999 })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'paid', sharesIn: false })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'balance_due', paidPesewas: 95_000 })).toBe('balance_due')
   })
   it('a booking paid in shares goes by its shares', () => {
     expect([statusAfterChange({ ...o, sharesIn: true }), statusAfterChange({ ...o, sharesIn: false, paidPesewas: 100_000 })]).toEqual(['paid', 'confirmed'])
