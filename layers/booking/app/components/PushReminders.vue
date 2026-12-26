@@ -10,6 +10,12 @@
  * The phone keeps the codes of bookings it turned on (localStorage); the
  * server keeps this phone's push address for the booking until "Turn off",
  * the push service ending it, or the guest being forgotten.
+ * The words come with the page (#853): on most phones they are the biggest
+ * thing on the first screen, and drawn only once the script had arrived they
+ * put its largest paint at 3.3 s. The server can't know whether the browser
+ * takes notifications, so it says what nearly every one does, by the phone's
+ * own name for itself; mounted, this corrects it, and only then can the
+ * button be tapped.
  */
 const props = defineProps<{ code: string, token: string, days: number }>()
 /** "two days", "a day": how far ahead reminders go */
@@ -17,7 +23,10 @@ const ahead = computed(() => props.days === 1 ? 'a day' : `${['', '', 'two', 'th
 
 const key = String(useRuntimeConfig().public.pushKey || '')
 type State = 'hidden' | 'iphone' | 'off' | 'on' | 'blocked' | 'busy'
-const state = ref<State>('hidden')
+/** The server's guess, sent with the page so the browser starts from the same words */
+const state = useState<State>(`reminders-${props.code}`, () => !key ? 'hidden' : /iPhone|iPad|iPod/.test(import.meta.server ? useRequestHeader('user-agent') ?? '' : navigator.userAgent) ? 'iphone' : 'off')
+/** What this browser can do is known: until then the button waits, like the page's others (#52) */
+const known = ref(false)
 const note = ref<string | null>(null)
 
 const isIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -85,10 +94,15 @@ function remember(on: boolean) {
 }
 
 onMounted(async () => {
+  await look()
+  known.value = true
+})
+/** What this browser can do, and whether this booking's reminders are on here */
+async function look() {
   if (!key) return
   if (!canPush()) {
     // iPhone gives notifications only to an app on the Home Screen
-    if (isIphone() && !installed()) state.value = 'iphone'
+    state.value = isIphone() && !installed() ? 'iphone' : 'hidden'
     return
   }
   if (Notification.permission === 'denied') {
@@ -118,7 +132,7 @@ onMounted(async () => {
   catch {
     state.value = 'off'
   }
-})
+}
 
 async function turnOn() {
   note.value = null
@@ -169,8 +183,8 @@ async function turnOff() {
     <p v-else-if="state === 'blocked'" class="reminders-line">Notifications are blocked for this site. To get reminders, allow them in your browser's settings for this site.</p>
     <template v-else>
       <p class="reminders-line">A nudge {{ ahead }} before your trip, and before any balance is due. You don't need it to book or pay.</p>
-      <button v-if="state === 'on'" type="button" class="reminders-btn" @click="turnOff">Turn off reminders</button>
-      <button v-else type="button" class="reminders-btn" :disabled="state === 'busy'" @click="turnOn">{{ state === 'busy' ? 'One moment…' : 'Remind me on this phone' }}</button>
+      <button v-if="state === 'on'" type="button" class="reminders-btn" :disabled="!known" @click="turnOff">Turn off reminders</button>
+      <button v-else type="button" class="reminders-btn" :disabled="state === 'busy' || !known" @click="turnOn">{{ state === 'busy' ? 'One moment…' : 'Remind me on this phone' }}</button>
     </template>
     <!-- Always there, so screen readers announce each new note -->
     <p class="reminders-line" :class="{ 'mt-2': note }" role="status">{{ note }}</p>

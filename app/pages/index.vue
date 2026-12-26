@@ -60,8 +60,7 @@ const NEAR_KEY = NEAR_FROM_KEY
 const hasPickup = computed(() => experiences.value.some(e => !!e.pickup))
 onMounted(() => {
   try {
-    const saved = JSON.parse(localStorage.getItem(NEAR_KEY) ?? 'null')
-    if (saved && roundSpot(saved.lat, saved.lng)) from.value = { slug: startPlace(saved.slug)?.slug ?? null, name: String(saved.name ?? 'where you are').slice(0, 40), ...roundSpot(saved.lat, saved.lng)! }
+    from.value = keptPlace(localStorage.getItem(NEAR_KEY))
   }
   catch { /* nothing kept */ }
 })
@@ -273,9 +272,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
           Near you
         </h2>
-        <button type="button" class="near-chip" @click="nearOpen = true">
+        <button type="button" class="near-chip" aria-haspopup="dialog" @click="nearOpen = true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
-          {{ from ? `From ${from.name}` : 'Where are you starting from?' }}
+          {{ from ? placeWords(from, plannerRules.road.outKm) : 'Where are you starting from?' }}
         </button>
         <p v-if="!config.bookingOpen" class="text-sm text-ds-ink-muted">
           Booking opens in {{ config.bookingOpensText }}
@@ -311,11 +310,11 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     </section>
 
     <p v-if="from" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
-      Travel times are my estimate by road on an ordinary day<template v-if="leavesAccra(from.slug)">; Friday evenings out of Accra can take an hour more</template>.
+      Travel times are my estimate by road on an ordinary day<template v-if="leavesAccra(from, plannerRules.road.accraKm)">; Friday evenings out of Accra can take an hour more</template>.
       <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
       <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? {{ hasPickup ? 'When you plan, I\'ll put your airport pick-up first.' : 'Use Ask a person at the top to arrange a pick-up.' }}</template>
     </p>
-    <LazyNearYouSheet v-if="nearOpen" @chose="nearChosen" @close="nearOpen = false" />
+    <LazyNearYouSheet v-if="nearOpen" :from="from" :items="nearYou" :road="plannerRules.road" @chose="nearChosen" @close="nearOpen = false" />
 
     <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
 

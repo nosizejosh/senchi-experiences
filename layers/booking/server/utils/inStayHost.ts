@@ -14,7 +14,7 @@ import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, t
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { raiseAttention } from './attention'
 import { refreshBookingTaxes } from './bookingTaxes'
-import { offeredSlots, ordersOpen, tellHostChange, tellPartnerMoved, tellPartnerRefused, type Stay } from './inStayOrders'
+import { offeredSlots, tellHostChange, tellPartnerMoved, tellPartnerRefused, type Stay } from './inStayOrders'
 import { newUnitCode } from './inStayPass'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund } from './refundPayment'
@@ -28,6 +28,13 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const firstName = (n: string) => n.split(' ')[0] ?? n
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
 const GOING = ['awaiting_partner', 'confirmed', 'balance_due', 'paid'] as const
+/**
+ * An order already paid for is done, refused, moved or refunded while its
+ * booking goes ahead, whatever the trip itself still owes (#846, D360). Only
+ * a new order needs the trip paid (`ordersOpen()`).
+ */
+const STANDS = ['confirmed', 'balance_due', 'paid'] as const
+const stands = (b: { status: string }) => (STANDS as readonly string[]).includes(b.status)
 
 /**
  * Today and tomorrow for one host, as its app keeps them on the phone (D311):
@@ -57,7 +64,8 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
     : []
   const lineIds = lines.map(l => l.id)
   const inOut = lineIds.length ? await db.select({ line: stayTap.lineId, kind: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.lineId, lineIds), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)) : []
-  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind)?.at.toISOString() ?? null
+  // Since the stay's first day as it is now: one tapped before staff moved the stay is about the old days (#954)
+  const tapAt = (line: string, kind: string) => inOut.find(t => t.line === line && t.kind === kind && isoDay(t.at) >= lines.find(l => l.id === line)!.onDate)?.at.toISOString() ?? null
   const stays: HostStay[] = []
   const stops: HostStop[] = []
   for (const t of trips) {
@@ -73,7 +81,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   }
   return {
     user: user.id, at: now.toISOString(), today, keepDays: rules.phoneDays, unseenMinutes: rules.unseenMinutes, canRefund,
-    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i.label, r.i.priceBasis, r.i.people), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt })),
+    items: items.map((r): HostItem => ({ id: r.i.id, unit: r.unit, who: firstName(r.who), label: forPeople(r.i.label, r.i.priceBasis, r.i.people), date: r.i.onDate, time: r.i.startTime, status: r.i.status as ItemStatus, statusAt: r.i.statusAt?.toISOString() ?? null, paidAt: r.paidAt!.toISOString(), paid: r.i.amountPesewas, note: r.note, owed: r.i.status === 'cant' && !r.i.refundId && !r.onCredit, cantReason: r.i.cantReason as CantReason | null, onCredit: r.onCredit, movedAt: r.i.movedAt?.toISOString() ?? null, byGuest: !!r.i.guestCancelledAt, stayMoved: !!r.i.stayMovedAt })),
     stays, stops
   }
 }
@@ -101,11 +109,11 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
         await tx.execute(sql`select b.id from booking b join stay_order_item i on i.booking_id = b.id where i.id = ${t.item}::uuid and i.organization_id = ${organizationId}::uuid for update of b`)
         const [i] = await tx.select().from(stayOrderItem).where(and(eq(stayOrderItem.id, t.item), eq(stayOrderItem.organizationId, organizationId))).for('update')
         if (!i) return { id: t.id, result: 'gone' }
-        const [o] = await tx.select({ paidAt: stayOrder.paidAt, status: booking.status, onCreditAt: booking.onCreditAt }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
+        const [o] = await tx.select({ paidAt: stayOrder.paidAt, status: booking.status }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
         const at = clampTap(t.at, o!.paidAt ?? now, now)
         // Made looking at its old time, before the guest moved it: it says nothing of the new one (#724). By what the phone showed, since its clock can be wrong
         const before = !!i.movedAt && (t.moved !== undefined ? t.moved !== i.movedAt.toISOString() : Date.parse(t.at) < i.movedAt.getTime())
-        const r = ordersOpen(o!) && !before ? tapItem(i.status as ItemStatus, t.kind as ItemTap) : { status: i.status as ItemStatus, result: 'too_late' as const, moved: false }
+        const r = stands(o!) && !before ? tapItem(i.status as ItemStatus, t.kind as ItemTap) : { status: i.status as ItemStatus, result: 'too_late' as const, moved: false }
         await tx.insert(stayTap).values({ id: t.id, organizationId, bookingId: i.bookingId, itemId: i.id, kind: t.kind, tappedAt: at, result: r.result, byUserId: userId })
         if (r.moved) await tx.update(stayOrderItem).set({ status: r.status, statusAt: at }).where(eq(stayOrderItem.id, i.id))
         return { id: t.id, result: r.result === 'applied' ? 'ok' : 'too_late' }
@@ -113,7 +121,7 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
       const [l] = await tx.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, status: bookingLine.status, onDate: bookingLine.onDate, trip: booking.status }).from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId))
         .innerJoin(stayUnit, and(eq(stayUnit.productId, bookingLine.productId), eq(stayUnit.organizationId, organizationId))).where(and(eq(bookingLine.id, t.line!), eq(bookingLine.organizationId, organizationId))).limit(1)
       if (!l) return { id: t.id, result: 'gone' }
-      const on = l.status === 'accepted' && (GOING as readonly string[]).includes(l.trip) && l.onDate <= isoDay(now)
+      const on = l.status === 'accepted' && (GOING as readonly string[]).includes(l.trip) && l.onDate <= isoDay(now) && Date.parse(t.at) >= Date.parse(l.onDate) // tapped with no signal before staff moved the stay (#954)
       await tx.insert(stayTap).values({ id: t.id, organizationId, bookingId: l.bookingId, lineId: l.id, kind: t.kind, tappedAt: clampTap(t.at, new Date(`${l.onDate}T00:00:00Z`), now), result: on ? 'applied' : 'too_late', byUserId: userId })
       return { id: t.id, result: on ? 'ok' : 'too_late' }
     }))
@@ -129,7 +137,7 @@ interface TakenOff { code: string, amount: number, label: string, line: string, 
  * on a company's credit nothing was, and the company owes that much less.
  */
 async function takeOff(tx: Tx, b: typeof booking.$inferSelect, i: typeof stayOrderItem.$inferSelect, by: { reason: CantReason, guest: boolean }, now: Date): Promise<TakenOff> {
-  if (!ordersOpen(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
+  if (!stands(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
   // Its partner has been paid for it: the money is settled between people, not by a tap weeks later
   const [settled] = await tx.select({ id: payoutItem.id }).from(payoutItem).where(eq(payoutItem.bookingLineId, i.bookingLineId!)).limit(1)
   if (settled) throw new BookingError(409, by.guest ? 'This one is already settled, so ask a person.' : 'Its partner\'s payout has been made up, so ask 82Brands to refund it.')
@@ -204,7 +212,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
 }
 
 /** A booking still owes a refused item's money while it stands or is over; once cancelled, the cancellation sent it (`planCancel()`) */
-const OWES = ['paid', 'completed'] as const
+const OWES = [...STANDS, 'completed'] as const
 
 /**
  * Sends an item's money back (D312): exactly what was paid for it, from the
@@ -226,7 +234,7 @@ export async function refundItem(organizationId: string, itemId: string, by: { u
     const [o] = await tx.select({ paid: stayOrder.appliedPaymentId, onCredit: stayOrder.onCredit, code: booking.code, status: booking.status }).from(stayOrder).innerJoin(booking, eq(booking.id, stayOrder.bookingId)).where(eq(stayOrder.id, i.orderId)).limit(1)
     if (o!.onCredit) throw new BookingError(409, 'This was on the company\'s bill, so there is nothing to send back.')
     if (!(OWES as readonly string[]).includes(o!.status)) throw new BookingError(409, 'This booking was cancelled, which already decided what goes back, this included.')
-    const reason = i.guestCancelledAt ? 'cancelled' as const : 'partner_declined' as const
+    const reason = i.guestCancelledAt || i.stayMovedAt ? 'cancelled' as const : 'partner_declined' as const
     const prepared = await prepareRefund(tx, o!.paid!, { amountPesewas: i.amountPesewas, reason, userId: by.userId })
     await tx.update(stayOrderItem).set({ refundId: prepared.refundId }).where(eq(stayOrderItem.id, i.id))
     return { prepared, reason, code: o!.code }
@@ -273,7 +281,7 @@ async function mine(tx: Tx, stay: Stay, unitId: string, itemId: string, now: Dat
   const [o] = i ? await tx.select().from(stayOrder).where(and(eq(stayOrder.id, i.orderId), eq(stayOrder.unitId, unitId))).limit(1) : []
   if (!b || !i || !o || i.status === 'waiting') throw new BookingError(404, 'Order not found')
   return { b, i, o, check: () => {
-    if (!ordersOpen(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
+    if (!stands(b)) throw new BookingError(409, 'This booking has ended, so its own cancelling decides what goes back.')
     if (i.status === 'cant') throw new BookingError(409, 'This one isn\'t coming any more.')
     const can = guestChange({ status: i.status as ItemStatus, date: i.onDate, time: i.startTime, partner: i.supplierOrganizationId !== i.organizationId, partnerTerms: i.partnerTerms }, { changeHours: o.changeHours, now })
     if ('why' in can) throw new BookingError(409, CHANGE_WHY[can.why])
@@ -365,7 +373,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, organizationId)
   const rows = await getAdminDB().select({ i: stayOrderItem, paidAt: stayOrder.paidAt, unit: stayUnit.label, code: booking.code, who: booking.contactName }).from(stayOrderItem)
     .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId))
-    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`(((${booking.status} = 'paid' or (${booking.onCreditAt} is not null and ${booking.status} in ('confirmed', 'balance_due'))) and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
+    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`((${booking.status} in ('confirmed', 'balance_due', 'paid') and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('confirmed', 'balance_due', 'paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
     .orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime)).limit(100)
   const today = isoDay(now)
   const STATE: Record<string, string> = { new: 'not seen yet', seen: 'seen', on_way: 'on its way' }
@@ -374,7 +382,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
     const due = `${r.i.onDate}T${r.i.startTime || '23:59'}:00.000Z`
     const late = owed || (r.i.status === 'new' && (r.i.movedAt ?? r.paidAt!).getTime() + unseenMinutes * 60_000 <= now.getTime()) || Date.parse(due) < now.getTime()
     const day = r.i.onDate === today ? 'today' : r.i.onDate === addDaysIso(today, 1) ? 'tomorrow' : r.i.onDate
-    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i.label, r.i.priceBasis, r.i.people)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
+    return { code: r.code, item: r.i.id, owed, amountPesewas: r.i.amountPesewas, title: owed ? `Send ${cedis(r.i.amountPesewas)} back · ${r.unit}` : `${r.unit} · ${forPeople(r.i.label, r.i.priceBasis, r.i.people)}`, detail: owed ? `${r.i.label} ${r.i.guestCancelledAt ? 'was cancelled by the guest' : r.i.stayMovedAt ? 'came off when the stay moved' : 'can\'t be done'} · ${firstName(r.who)}` : `${firstName(r.who)} · ${day}${r.i.startTime ? ` ${r.i.startTime}` : ''} · ${STATE[r.i.status]}`, due, late }
   })
 }
 

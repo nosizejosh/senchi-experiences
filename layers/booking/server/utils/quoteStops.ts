@@ -42,6 +42,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
       bookingMode: mode,
       day: l.day,
       onDate: l.date,
+      // Staff add a stop for everyone; one taken off and added back takes its old line, share and all, unless it says so (#829)
+      guests: null,
       startTime: '',
       units: l.units,
       unitLabel: l.unitLabel || null,

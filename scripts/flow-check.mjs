@@ -66,6 +66,140 @@ try {
   }
   const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
+  // Near you says where you are (#889, D382): named, put right in one tap, and never sent
+  {
+    const spot = { latitude: 5.6712, longitude: -0.0213 }
+    const near = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, geolocation: spot, permissions: ['geolocation'], serviceWorkers: 'block' })
+    await near.route(/images\.unsplash\.com/, r => r.abort())
+    const nn = await near.newPage()
+    nn.on('pageerror', e => errors.push(e.message))
+    const asked = []
+    nn.on('request', r => asked.push({ url: r.url(), sent: `${r.url()} ${r.postData() ?? ''} ${JSON.stringify(r.headers())}` }))
+    const scriptsWith = async what => (await Promise.all([...new Set(asked.map(a => a.url).filter(u => u.startsWith(base) && /\.js(\?|$)/.test(u)))].map(async u => (await (await fetch(u)).text()).includes(what)))).filter(Boolean).length
+    const chip = nn.locator('.near-chip')
+    const chipSays = async () => (await chip.innerText()).trim()
+    const sheet = nn.locator('dialog.near-sheet')
+    const open = async () => { await chip.tap(); await sheet.waitFor({ timeout: 8000 }); await nn.waitForTimeout(450) }
+    const gone = () => sheet.waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false)
+    const kept = () => nn.evaluate(() => JSON.parse(localStorage.getItem('senchi:near-from') ?? 'null'))
+
+    await nn.goto(`${base}/`, { waitUntil: 'networkidle' })
+    if (await chip.count() === 0) expect(false, 'Near you: Home shows it (is the seeded test-gorge-walk published?)')
+    else {
+      expect(await scriptsWith('Bolgatanga') === 0, 'Near you: Home loads neither the towns nor the map')
+      await open()
+      expect(await sheet.locator('[data-town]').count() === 6 && await sheet.locator('ol').count() === 0, 'Near you: with no place yet, the six starting places and no road')
+      expect(await scriptsWith('Bolgatanga') > 0, 'Near you: the towns come with the sheet')
+      await axeOn(nn, 'Near you, no place yet')
+      asked.length = 0
+      await sheet.getByRole('button', { name: 'Near me' }).tap()
+      await sheet.getByRole('heading', { name: 'Your road from Tema' }).waitFor({ timeout: 8000 }).catch(() => {})
+      await nn.waitForTimeout(100)
+      expect(await nn.evaluate(() => document.activeElement?.id) === 'n-h', 'Near you: after Near me, focus is on the sheet\'s heading')
+      const k = await kept()
+      expect(await chipSays() === 'Near Tema' && k?.lat === 5.67 && k?.lng === -0.02 && k?.found === true, `Near you: Near me names the place, keeps it to a kilometre and stays open to be checked (${await chipSays()}, ${JSON.stringify(k)})`)
+      // Every stop but the guest's own: its thing's card says the same time, whatever is published
+      const road = (await sheet.locator('ol li').allInnerTexts()).slice(0, -1).map(t => t.split('\n').filter(Boolean))
+      const cards = await nn.locator('section[aria-labelledby="exp-heading"] li', { hasText: 'by road' }).allInnerTexts()
+      expect(road.length > 0 && road.every(([, time, what]) => cards.some(c => c.includes(what.replace(/ and \d+ more$/, '')) && c.includes(time))), `Near you: each town on the road has its card's own time (${road.map(r => r.join(', ')).join(' | ')})`)
+      await axeOn(nn, 'Near you, the road')
+      const names = await sheet.locator('[data-town]').allInnerTexts()
+      await sheet.locator('[data-town]', { hasText: 'Ashaiman' }).tap()
+      expect(names.length === 4 && !names.includes('Tema') && await gone() && await chipSays() === 'From Ashaiman', `Near you: one tap on a town nearby changes it and closes (${names.join(', ')}; ${await chipSays()})`)
+
+      await open()
+      await nn.locator('#n-type').fill('dodo')
+      const hits = await sheet.locator('[data-found]').allInnerTexts()
+      await nn.keyboard.press('Enter')
+      expect(hits.length === 1 && await gone() && await chipSays() === 'From Dodowa', `Near you: typing finds a town (${hits.join()}; ${await chipSays()})`)
+      await nn.reload({ waitUntil: 'networkidle' })
+      expect(await chipSays() === 'From Dodowa', 'Near you: the place is kept after a reload')
+      await open()
+      await nn.locator('#n-type').fill('zzz')
+      expect(/don't know that town/.test(await sheet.innerText()) && await sheet.locator('[data-found]').count() === 0, 'Near you: a town it doesn\'t have says so')
+
+      // The map: loaded when asked for; a tap, a drag of the map, a drag of the pin
+      const before = await scriptsWith('nm-zoom')
+      await sheet.getByRole('button', { name: 'Set it on the map' }).tap()
+      const map = sheet.locator('.nm')
+      await map.waitFor({ timeout: 8000 })
+      await nn.waitForTimeout(300)
+      expect(before === 0 && await scriptsWith('nm-zoom') > 0 && await nn.evaluate(() => document.activeElement?.id) === 'n-h', 'Near you: the map loads when it\'s asked for, and focus goes to its heading')
+      await axeOn(nn, 'Near you, the map')
+      const at = await map.boundingBox()
+      const says = async () => (await sheet.locator('[role=status]').innerText()).trim()
+      const pinAt = () => sheet.locator('.nm-pin').boundingBox()
+      const first = await pinAt()
+      expect(await says() === 'From Dodowa' && Math.abs(first.x + 22 - at.x - at.width / 2) < 4, `Near you: the map opens with the pin on the place, in the middle (${await says()})`)
+      const drag = async (x, y, dx, dy) => { await nn.mouse.move(x, y); await nn.mouse.down(); await nn.mouse.move(x + dx / 2, y + dy / 2); await nn.mouse.move(x + dx, y + dy); await nn.mouse.up(); await nn.waitForTimeout(60) }
+      await drag(at.x + 60, at.y + 280, 0, -90)
+      const panned = await pinAt()
+      expect(await says() === 'From Dodowa' && Math.abs(panned.y - first.y + 90) < 4, 'Near you: dragging the map moves the map, not the place')
+      const tema = await sheet.locator('.nm-town', { hasText: /^Tema$/ }).boundingBox()
+      await nn.touchscreen.tap(tema.x, tema.y + 10)
+      await nn.waitForTimeout(60)
+      expect(await says() === 'Near Tema', `Near you: a tap puts the pin there and says the name (${await says()})`)
+      const p = await pinAt()
+      // Taken by its head, it moves as far as the finger did; a tap on it, or the right button, moves nothing
+      await nn.touchscreen.tap(p.x + 22, p.y + 20)
+      await nn.mouse.click(at.x + 60, at.y + 60, { button: 'right' })
+      await nn.waitForTimeout(60)
+      const still = await pinAt()
+      expect(await says() === 'Near Tema' && still.y === p.y, `Near you: a tap on the pin leaves it where it is (${still.y - p.y}px, ${await says()})`)
+      await drag(p.x + 22, p.y + 20, -60, -40)
+      const moved = await says()
+      const now = await pinAt()
+      expect(moved !== 'Near Tema' && /^Near /.test(moved) && Math.abs(now.x - p.x + 60) < 4 && Math.abs(now.y - p.y + 40) < 4, `Near you: dragging the pin moves it as far as the finger (${now.x - p.x}, ${now.y - p.y}; ${moved})`)
+      await sheet.getByRole('button', { name: 'Use this place' }).tap()
+      expect(await gone() && await chipSays() === moved, `Near you: Use this place keeps it (${await chipSays()})`)
+
+      // Nothing about where they are went anywhere, from the tap on Near me on
+      const out = asked.filter(a => /5\.67|-0\.02|5\.88|-0\.09|-0\.1\b/.test(a.sent) || /(tema|dodowa|ashaiman)/i.test(a.sent) || !(a.url.startsWith(base) || /^(data|blob):/.test(a.url) || /unsplash|exchangerate/.test(a.url)))
+      expect(asked.length > 0 && out.length === 0, `Near you: no request had the place or its name, and none went to a map company (${asked.length} requests${out.length ? `: ${out.map(o => o.url).join(' ')}` : ''})`)
+
+      await open()
+      await sheet.getByRole('button', { name: 'Forget my place' }).tap()
+      expect(await gone() && await chipSays() === 'Where are you starting from?' && await kept() === null, 'Near you: Forget my place clears it from the page and the phone')
+      // A place kept before they had names gets its name when the sheet opens
+      await nn.evaluate(() => localStorage.setItem('senchi:near-from', JSON.stringify({ slug: null, name: 'where you are', lat: 5.7, lng: -0.03 })))
+      await nn.reload({ waitUntil: 'networkidle' })
+      const was = await chipSays()
+      await open()
+      expect(was === 'From your area' && await chipSays() === 'Near Ashaiman', `Near you: a place kept by the older page gets its name (${was}; ${await chipSays()})`)
+      // The planner says it beside the car that leaves from Accra
+      await nn.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
+      const line = await nn.locator('[data-starts-from]').first().innerText({ timeout: 8000 }).catch(() => '')
+      expect(line.startsWith('You start near Ashaiman. This car leaves from Accra'), `Near you: the planner says where they start, beside the car from Accra (${line})`)
+      // In Accra, by any name: the car already leaves from there; Kotoka is offered, never guessed
+      await nn.goto(`${base}/`, { waitUntil: 'networkidle' })
+      await near.setGeolocation({ latitude: 5.572, longitude: -0.211 })
+      await open()
+      await sheet.getByRole('button', { name: 'Near me' }).tap()
+      await sheet.getByRole('heading', { name: 'Your road from Osu' }).waitFor({ timeout: 8000 }).catch(() => {})
+      const offered = await sheet.locator('[data-town]').allInnerTexts()
+      expect(await chipSays() === 'Near Osu' && offered.includes('Kotoka airport'), `Near you: asked again, the phone is asked afresh; near the airport, Kotoka is one tap (${await chipSays()}; ${offered.join(', ')})`)
+      await nn.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
+      expect(await nn.locator('[data-starts-from]').count() === 0, 'Near you: nobody in Accra is told the car leaves from Accra')
+      // From abroad there is no road: nothing is kept, and Planning from abroad opens
+      await nn.goto(`${base}/`, { waitUntil: 'networkidle' })
+      await near.setGeolocation({ latitude: 51.5, longitude: -0.12 })
+      await open()
+      await sheet.getByRole('button', { name: 'Near me' }).tap()
+      const far = await sheet.locator('[role=alert]').innerText({ timeout: 8000 }).catch(() => '')
+      expect(/^You look too far away/.test(far) && await chipSays() === 'Near Osu' && await sheet.getByRole('button', { name: 'Pounds (£)' }).isVisible(), `Near you: from London it says so, keeps nothing new and opens Planning from abroad (${far})`)
+      // A phone that says no
+      const no = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: [], serviceWorkers: 'block' })
+      const np = await no.newPage()
+      await np.goto(`${base}/`, { waitUntil: 'networkidle' })
+      await np.locator('.near-chip').click()
+      await np.locator('dialog.near-sheet').getByRole('button', { name: 'Near me' }).click()
+      const alert = await np.locator('dialog.near-sheet [role=alert]').innerText({ timeout: 12_000 }).catch(() => '')
+      expect(/^No place came back/.test(alert) && (await np.locator('.near-chip').innerText()).trim() === 'Where are you starting from?', `Near you: a phone that says no leaves everything as it was (${alert})`)
+      await no.close()
+    }
+    await near.close()
+  }
+
   // One slide-up sheet, two uses (#827, D351, D352): on a phone, by touch
   {
     const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })

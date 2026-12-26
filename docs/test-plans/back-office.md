@@ -585,6 +585,31 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 
 **Expected:** The total doubles, and the box says "… now takes 2 cars, not 1 car. The new number is booked and in the total. Agree it with whoever runs it." With the price kept, the total is as before and it says "The price stays, so 1 car stays booked: check that's enough, or cancel and book again." After moving without keeping the price, the stop says 2 cars at the new price.
 
+### I13. Two flats shared by the group · 8 min · backoffice
+**Steps:** Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, then tap Celebration cake and **Remove**, and Simple decorated set-up and **Remove**. Pick a Tuesday at least 30 days away. Book it and pay. In the back office open the booking, tap **Change the date** and pick the Tuesday after. Say why and move it.
+
+**Expected:** The planner puts 8 in F1, the big flat and 1 in F2, a flat for two: GH₵1,877 and GH₵704. The box has the same total, GH₵2,581, both flats with their new date, and no line saying that one "now takes" more. It moves.
+
+### I14. A partner's stay moved to a weekend · 8 min · sysadmin
+**Steps:** In Senchi Retreat's Catalogue open **Cabin for two** (Test lodge: Weekend Cabins) and set its weekend net rate to **GH₵1,000** (saving asks why and for two-step sign-in). Book it for 2 people, 2 nights from a Wednesday at least 30 days away, and pay. Open `/admin/test-weekend-cabins/partner/trips` and note what the partner is paid. In the back office tap **Change the date**, pick the Friday 9 days later, tick that the partners agree, say why and move it. Look at the partner's trips again. Take the weekend rate off.
+
+**Expected:** Booked at GH₵1,878, with GH₵1,600 to the partner. The box says GH₵2,346.00, "up GH₵468.00", and "Cabin for two: the partner is paid GH₵2,000.00, not GH₵1,600.00." After moving, the partner's trip is on the Friday at GH₵2,000 (two nights at GH₵1,000).
+
+### I15. A stay booked before it had a schedule · 8 min · sysadmin
+**Steps:** Book **Riverside room with breakfast** (Test lodge: Riverside Rooms), which has no schedule, for 2 people and 1 night 40 days from today, and pay. On the booking record the partner's yes. In the Catalogue give the room a schedule: every day, 14:00, 1 place. Change the booking's date to 7 days later, ticking that the partners agree. Then, signed out, try to book the same room for that night. Take the schedule off.
+
+**Expected:** It moves at GH₵763, and the stop now has a time, 14:00. The room is full for the second guest.
+
+### I16. A departure the new day doesn't run · 6 min · sysadmin
+**Steps:** Book **Guided gorge walk** for 2 people on a Saturday about 30 days away, pay, and record the partner's yes. In the Catalogue change its time from 07:30 to **09:00**. Try to move the booking to the Saturday after, ticking that the partners agree. Put 07:30 back.
+
+**Expected:** "Guided gorge walk doesn't run at 07:30 on the new day. Pick another day, or cancel and book again at another time." The booking keeps its day and time.
+
+### I17. A stay whose check-in time changed · 5 min · sysadmin
+**Steps:** Book **F3, a flat for two** for 2 people, 2 nights, on days with no other booking about 60 days away, and pay. In the Catalogue change its check-in from 14:00 to **15:00**. Move the booking a week later. Put 14:00 back.
+
+**Expected:** It moves, and the stop now says 15:00.
+
 ## J. Sending the quote or the booking again (#378)
 
 Use H0 (a quote) and I0 (booked). On staging, messages aren't live: only the team's addresses and the allowlist get them.
