@@ -529,7 +529,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:**
 1. On Phone A look at the same card.
 
-**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. If I can't reach someone, it says so beside their name. You can remind someone yourself every 6 hours."
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. If there's no way to reach someone's number, I say so beside their name. You can remind someone yourself every 6 hours."
 
 ### K3. Showing the amounts · 3 min · sysadmin
 **Steps:**
