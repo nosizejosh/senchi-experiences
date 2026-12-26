@@ -30,6 +30,7 @@ How to write it:
 
 **Changing a booking's date** <!-- for: tester, host -->
 - When a car, a group or a room now takes fewer people than when it was booked, moving the booking books the new number as well as pricing it, and tells you before you move it. If the new day hasn't room for that many, it says so and nothing changes (#809, D348).
+- A stop for part of the group, such as a second flat or a car for two of you, is moved for those people, not for everyone. A group in two flats can now change its date (#829, D363). Plan: back office, I13 (new).
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
@@ -162,7 +163,7 @@ How to write it:
 - Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
 
 **Retest** <!-- for: tester -->
-- [Senchi test plan: back office](test-plans/back-office.md): I (I12 new)
+- [Senchi test plan: back office](test-plans/back-office.md): I (I12, I13 new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
 - [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on

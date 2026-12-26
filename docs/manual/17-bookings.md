@@ -113,6 +113,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
 2. Read what the server works out: the new total, what's paid (it stays paid), what's left and by when, and each stop's new date.
    - If you priced the booking (a quote), its prices stay.
    - If the guest booked at catalogue prices, the new day is priced from the catalogue (a peak weekend may cost more). Tick **Keep today's price** to keep it as it is.
+   - A stop that's only for some of the group, such as a second flat or a car for two, is priced for those people. On a booking made before 27 December 2026 it is counted for everyone: if the box says it now takes more, tick **Keep today's price**.
    - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
