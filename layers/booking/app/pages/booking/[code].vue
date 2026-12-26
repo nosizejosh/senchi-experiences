@@ -160,7 +160,8 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
-const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
+// Paid means nothing is owed: money given back since as a goodwill isn't asked for again (#846, D360)
+const left = computed(() => v.value.cancelCharge ? v.value.cancelCharge.leftPesewas : v.value.totalPesewas == null ? null : v.value.status === 'paid' ? 0 : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 /** The priced stops on the bill (#549): one line each, as the total adds them up; not a flight riding in another's cars (#737) */
