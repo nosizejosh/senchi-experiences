@@ -123,6 +123,7 @@ They keep money, guests' data or the law safe, so no setting may switch them off
 | `KEEP_MESSAGES`, `REVIEW_REPLY_DAYS` | `layers/messaging/server/utils/whatsappChats.ts` | lines kept on one chat (60); a reply this soon after How was it? is read as its answer (3 days) |
 | `REFERRAL_USES` | `layers/catalogue/server/utils/planQuote.ts` | "no limit" for a referral code in the quote engine |
 | `WEATHER_DAYS_AHEAD` | `layers/booking/shared/utils/weather.ts` | how far MET Norway forecasts |
+| `TRY_AGAIN_MINUTES`, `TRY_AGAIN_HOURS` | `layers/booking/shared/utils/weatherChange.ts` | when a message about the weather a crash or a refusal left is tried again (10 minutes), and until when (23 hours: Resend drops a repeat for 24, D361) |
 | `MAX_ROOMS_EACH`, `MAX_COMBOS` | `layers/catalogue/shared/utils/staySuggest.ts` | search size |
 | `PDF_LINE`, `MARGIN`, `SIZE`, `LEAD` | `layers/booking/shared/utils/payouts.ts`, `server/utils/simplePdf.ts` | PDF layout |
 | `ETA_CHOICES`, `UNDO_MS`, `BANDS`, `WORDS`, `WORST`, `MOTION`, `MUTED_INK_SHARE` | `layers/booking/shared/utils/liveDay.ts`, `layers/catalogue/shared/utils/planChat.ts`, `layers/catalogue/shared/utils/planChange.ts`, `layers/catalogue/shared/utils/quote.ts`, `layers/themes/shared/utils/motion.ts`, `layers/themes/shared/utils/themeSkin.ts` | screens, words and parsing |

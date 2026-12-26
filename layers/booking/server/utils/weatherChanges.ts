@@ -41,7 +41,7 @@ import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import { WEATHER_RULES, type WeatherRules } from '../../shared/utils/weatherRules'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, whenWords,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changePartMessage, changeWords, emailOutcome, names, nextDayOf, pickSwaps, SWAP_KINDS, swapRefund, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES, whenWords,
   type ChangeKind, type ChangeSummary, type Count,
   statusAfterChange
 } from '../../shared/utils/weatherChange'
@@ -1037,8 +1037,8 @@ export async function notifyChangeAsks(): Promise<string[]> {
  */
 const suppliersDue = (round: SQL) => {
   const since = sql`coalesce((${round}->>'since')::timestamptz, c.updated_at)`
-  return sql`(${round} is null or (${round}->>'email' in ('sending', 'failed') and ${since} > now() - interval '23 hours'
-    and coalesce((${round}->>'at')::timestamptz, c.updated_at) < now() - greatest(interval '10 minutes', (now() - ${since}) / 4)))`
+  return sql`(${round} is null or (${round}->>'email' in ('sending', 'failed') and ${since} > now() - make_interval(hours => ${TRY_AGAIN_HOURS})
+    and coalesce((${round}->>'at')::timestamptz, c.updated_at) < now() - greatest(make_interval(mins => ${TRY_AGAIN_MINUTES}), (now() - ${since}) / 4)))`
 }
 
 /**
