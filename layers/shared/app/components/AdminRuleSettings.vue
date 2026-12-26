@@ -93,7 +93,7 @@ async function usePlatform() {
         <span class="ml-2 text-muted">{{ current.own ? 'These are yours: the platform\'s are shown under each.' : 'You follow the platform\'s until your owner saves your own.' }}<template v-if="!canEdit"> Only the owner can change them.</template></span>
       </p>
     </div>
-    <div class="grid gap-4 md:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <UFormField v-for="f in shown" :key="f.key" :label="f.label" :help="f.help" :name="f.key">
         <USelect v-if="f.kind === 'choice'" :disabled="!canEdit" :model-value="String(draft[f.key])" :items="f.options.map(o => ({ label: o.disabled ? `${o.label} (${o.disabled})` : o.label, value: o.value, disabled: !!o.disabled }))" class="w-full" @update:model-value="(v: string) => { draft[f.key] = v }" />
         <div v-else-if="f.unit === 'time'" class="flex items-center gap-2">

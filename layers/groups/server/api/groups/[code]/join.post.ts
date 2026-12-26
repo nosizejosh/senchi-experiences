@@ -6,6 +6,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { bump, checkJoiner, groupPhone, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound, phoneKey, isGuestOfHonour, WRONG_CODE } from '../../../utils/groupData'
+import { huntJoined } from '../../../../../trails/server/utils/huntPeople'
 
 /** A surprise plan from its first day (D258) */
 const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name.'
@@ -64,6 +65,7 @@ export default defineEventHandler(async (event) => {
     const organisers = await tx.$count(groupMember, and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
     const [m] = await tx.insert(groupMember).values({ groupId: g.id, firstName: who.firstName, phone: who.phone, phoneChecked: who.checked, role: organisers ? 'member' : 'organiser', tokenHash: hashToken(token) }).returning({ id: groupMember.id })
     await bump(tx as never, g.id)
+    await huntJoined(tx, g.id)
     return m!.id
   })
   setHeader(event, 'cache-control', 'no-store')

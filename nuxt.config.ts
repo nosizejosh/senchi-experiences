@@ -31,6 +31,7 @@ export default defineNuxtConfig({
     './layers/groups',
     './layers/memories',
     './layers/trails',
+    './layers/around',
     './layers/concierge',
     './layers/messaging',
     './layers/manual',
@@ -81,7 +82,8 @@ export default defineNuxtConfig({
     viewTransition: false,
     head: {
       link: [
-        { rel: 'manifest', href: '/manifest.webmanifest' },
+        // Its key lets a page put its own in its place (usePageManifest, #980)
+        { key: 'manifest', rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' }
       ],
       meta: [

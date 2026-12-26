@@ -112,6 +112,7 @@ const [{ data: theme, error }, plannerRules, { data: linked }] = await Promise.a
 ])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
+usePageManifest(() => appAddress())
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
 /* The chat start and an own day's name (#111): see "The chat start" below */
@@ -170,7 +171,7 @@ const feel = ref<Feel | null>(null)
 /** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
 const wishes = ref<Array<{ at: string, text: string }>>([])
 /** Children and a cot, from When and who on a stay's page (#827, D354): wishes for the host, read before the address is cleared */
-const fromDoor = whoWishes(whoFrom(route.query))
+const fromDoor = whoWishes(whoFrom(route.query, 99))
 /** Children coming, as the wishes say: stays for adults only aren't offered (#866, D375) */
 const children = computed(() => childrenIn(wishes.value.map(w => w.text)))
 /** The words from Tell me's sheet (#111, #827), read before the address is cleared */
@@ -205,6 +206,14 @@ const store = usePlanStore()
 const saved = ref(false)
 /** No plan came from the phone, a group or a door (#540): a pick-up may start the day */
 const freshPlan = ref(false)
+/** They came back to a plan kept on this phone (#980): the app is offered */
+const cameBack = ref(false)
+const pocket = usePocket()
+const planMood = computed(() => motionOf(slug.value, t.value.tokens))
+/** Where the app opens on this plan; the plan itself is on the phone (usePlanStore) */
+const pocketed = computed(() => ({ to: `${planPath(slug.value)}${own ? `?own=${own}` : ''}`, until: date.value }))
+/** On iPhone the app starts empty, so its icon opens the plan as a link; `source=app` says a plan already kept there wins over it */
+const appAddress = () => `${shareUrl().slice(location.origin.length)}${wishesQuery(wishes.value.map(w => w.text))}${own ? `&own=${own}` : ''}&source=app`
 const ready = ref(false)
 /*
  * Arriving from a stay's page (#196, D49) or a saved list (#229): ?stay=<slug>&with=<a,b@1>&date=&nights=&guests=
@@ -345,8 +354,21 @@ onMounted(async () => {
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
   window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
+  const fromApp = route.query.source === 'app'
+  const openedAt = route.fullPath
+  // The iPhone app's icon keeps opening this plan's link (#980): once a trip is booked in the app, it goes there
+  const trip = fromApp ? pocket.read() : null
+  if (trip?.to.startsWith('/booking/')) return location.replace(trip.to)
   const fromG = await fromGroup()
-  const door = fromG ? false : await fromStaysDoor()
+  const inPhone = fromApp && !fromG ? await store.load(storeKey.value) : null
+  const later = !!inPhone && inPhone.date >= todayIso()
+  if (later) {
+    // The link's stops and what I said about them were drawn with the page: the plan kept since has its own, or the occasion's again
+    reply.value = null
+    if (!inPhone.stops?.length) stops.value = ownDay()
+  }
+  if (fromApp) onNuxtReady(() => { void pocket.keepPage(openedAt) })
+  const door = fromG || later ? false : await fromStaysDoor()
   // No time of day: they are for the whole stay, and come first
   if (door && fromDoor.length) wishes.value = fromDoor.map(text => ({ at: '', text }))
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
@@ -358,6 +380,7 @@ onMounted(async () => {
   // An occasion's plan nobody has shaped yet holds nothing to go back to
   const kept = !!p && (!!p.stops?.length || (!own && !(told && !p.wishes?.length)))
   if (chatting.value && kept) endChat(false)
+  cameBack.value = kept && !fromG && !!p?.stops?.length && p.date >= todayIso()
   if (p && p.date >= todayIso() && !chatting.value) {
     if (typeof p.name === 'string') ownName.value = dayName(p.name)
     date.value = p.date
@@ -456,6 +479,8 @@ watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s
 watch([date, guests, stops, nights, wishes, spend, feel, ready, ownName], () => {
   if (!ready.value || groupCode.value) return
   store.save({ theme: storeKey.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
+  // The app opens on this plan until its day, wherever that moves
+  if (pocket.read()?.to === pocketed.value.to) pocket.put(pocketed.value)
 }, { deep: true })
 
 /* What each stop is */
@@ -1766,6 +1791,8 @@ useHead({ titleTemplate: null })
           <p class="text-theme-muted">Nothing to pay yet. The price you see has no booking fee on top.</p>
         </div>
       </section>
+      <!-- The app, offered to someone who came back (#980); a quiet occasion only once it's booked -->
+      <LazyKeepOnPhone v-if="ready && cameBack && !groupCode && planMood !== 'still'" kind="plan" :rules="plannerRules.keep" :pocket="pocketed" :not-iphone="!!companyToken()" class="mt-4" />
       </template>
     </template>
 

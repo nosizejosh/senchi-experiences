@@ -1,4 +1,5 @@
 import { cedis } from './receipt'
+import { TOO_SMALL } from './refundRules'
 /**
  * The message Josh gets when money needs attention (#313, D83). Pure and
  * unit-tested (tests/unit/booking/attention.test.ts). Booking code,
@@ -59,8 +60,14 @@ const CARD_RETURN_WORDS = {
   next: 'Nothing yet: the site tries again every few minutes. If it\'s still open tomorrow, open the card in System → Gift cards and codes.'
 }
 
+/** Under GH₵1, which Paystack never sends (#981, D390): raised by whatever owed it, known by its words */
+const SMALL_WORDS = {
+  title: 'A refund is too small for Paystack',
+  next: 'Pay the guest by mobile money. Card 3 can\'t send it either.'
+}
+
 export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const unclear = UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : null
+  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : null
   const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {

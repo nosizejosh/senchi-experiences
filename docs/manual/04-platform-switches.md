@@ -95,7 +95,7 @@ A day's price on the site and in the API says its own host's group size; the API
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |
 
-**Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
+**Companies and credit** (#663, D273): the bounds of what each company and team trip can be given.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -106,6 +106,14 @@ A day's price on the site and in the API says its own host's group size; the API
 | When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
 
 A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
+
+**Small refunds** (#981, D390), last on the page. Paystack sends no refund under GH₵1.
+
+| Setting | Default | Choices |
+| --- | --- | --- |
+| A refund under GH₵1 | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
+
+Refunds that start after the change follow it.
 
 ## Launch terms, Paystack's fee and transfers
 
@@ -175,7 +183,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 
 ## The planner
 
-**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in five cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
+**System → Planner** sets the rules the planner shapes a guest's day with (#661, D275), in six cards. The defaults are how it was built. Saving works as for reminders: two-step sign-in, a reason, the version you opened, and a history. Plans, quotes and the near-you pages follow a change within a minute; a booking keeps the day it was made with, so its trip card and the trip on the day never move under the guest. The products' list in the planner keeps an airport pick-up's defaults for up to ten minutes.
 
 | Card | Setting | Default | Range |
 | --- | --- | --- | --- |
@@ -203,6 +211,21 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
 | Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |
 | Treasure trails | Treasures on one trail | 12 | 3 to 30 |
+| The app on the home screen | Show the card that offers it (#980) | Once booked, and on a plan they come back to | or once booked only, or never |
+| | After Not now, offer it again after | 0 days (not again) | 0 to 365 days |
+| Go hunts | Between a team's finds | 10 minutes | 2 to 30 minutes |
+| Go hunts | People in a team, at most | 4 | 2 to 10 |
+| Go hunts | People one marshal looks after | 6 | 2 to 15 |
+| Go hunts | Ends before sunset by at least | 60 minutes | 30 to 180 minutes |
+| Go hunts | The longest a hunt runs | 3 hours | 1 to 6 hours |
+| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site stays off until its chat and reports are built |
+| People around | Others can see a guest from | 3 days before | 0 to 14 days |
+| People around | Things a guest can be up for, at most | 3 | 1 to 5 |
+| People around | A number shows from this many people | 3 | 3 to 20 |
+| People around | Seats a guest can offer at a table, at most | 4 | 1 to 10 |
+| People around | Tables a guest can have open at once | 2 | 1 to 5 |
+| People around | Seats a guest can be waiting to hear about at once | 3 | 1 to 10 |
+| People around | Their name and tables are cleared after the trip by | 30 days | 7 to 90 days |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

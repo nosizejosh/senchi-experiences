@@ -16,6 +16,7 @@
  */
 import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
+import type { KeepRules } from '../../../../themes/shared/utils/keepOnPhone'
 
 definePageMeta({ layout: 'guest', auth: false })
 /** The terms' version under System → Bookings (#657) */
@@ -28,6 +29,10 @@ interface View {
   weatherOffers?: Record<string, GuestOffers>
   /** Push reminders go this many days ahead (System → Reminders, #660) */
   reminderDays: number
+  /** When the app is offered (System → Planner, #980) */
+  keep: KeepRules
+  /** People around (#935): offered on this trip, and how many wait for an answer; null when it isn't */
+  around?: { on: boolean, waiting: number } | null
   status: string
   theme: string
   /** Booked from a surprise plan (#134, D180) */
@@ -58,7 +63,7 @@ interface View {
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   paidPesewas: number
   refundedPesewas: number
-  refundPendingPesewas: number
+  onItsWayPesewas: number
   /** A company pays it on credit (#583) */
   onCredit: boolean
   netPesewas: number
@@ -101,6 +106,7 @@ const v = computed(() => view.value!)
 // The occasion's look, from the cached list
 const { data: themes } = await useFetch<Array<{ slug: string, name: string, tokens: ThemeTokens }>>('/api/themes', { default: () => [], key: 'themes-list' })
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
+usePageManifest(() => pocketed.value.to)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
 
@@ -123,6 +129,19 @@ const tripOver = computed(() => TRIP_STATUSES.has(v.value.status) && new Date().
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
 const remindable = computed(() => !!v.value && TRIP_STATUSES.has(v.value.status) && v.value.status !== 'completed' && v.value.date >= new Date().toISOString().slice(0, 10))
+/*
+ * The app on this phone (#980, D389): offered once booked, until the trip is over, and not on the day itself, when the Now card leads.
+ * Added any way, before or after, it opens on this trip: the soonest one whose page was opened here; not on one called off or over.
+ */
+const pocket = usePocket()
+const keepable = computed(() => BOOKED.has(v.value.status) && !tripOver.value && !liveOn.value)
+const pocketed = computed(() => ({ to: `/booking/${code}?token=${encodeURIComponent(token)}`, until: new Date(Date.parse(`${v.value.date}T00:00:00Z`) + ((v.value.nights ?? 0) + 1) * 86_400_000).toISOString().slice(0, 10) }))
+function repocket() {
+  const kept = pocket.read()
+  const next = pocketAfter(kept, pocketed.value, BOOKED.has(v.value.status), todayIso())
+  if (next) pocket.put(next)
+  else if (kept) pocket.empty()
+}
 const CELEBRATED = 'senchi:celebrated'
 const celebrating = ref(false)
 const buzz = useBuzz()
@@ -290,8 +309,13 @@ onMounted(() => {
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   if (WATCHED.has(v.value.status)) poll = setTimeout(check, 1500)
   celebrateOnce()
+  repocket()
 })
-watch(() => v.value.status, () => { if (ready.value) celebrateOnce() })
+watch(() => [v.value.status, v.value.date, v.value.nights], () => {
+  if (!ready.value) return
+  celebrateOnce()
+  repocket()
+})
 onBeforeUnmount(() => {
   clearInterval(tick)
   clearTimeout(poll)
@@ -415,6 +439,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
 
+      <!-- The app, offered in the page (#980): never beside a payment that has to be made first -->
+      <KeepOnPhone v-if="keepable" kind="trip" :rules="v.keep" :pocket="pocketed" :quiet="mood === 'still'" />
+
       <!-- How was it? (#742, D334): stars and a few words, once the trip is over -->
       <LazyHowWasIt v-if="tripOver" :code="v.code" :token="token" class="mt-3" />
 
@@ -500,7 +527,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
           <TaxLines v-if="v.totalPesewas != null" :taxes="v.taxes" />
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
-          <p v-if="v.onCredit && v.refundPendingPesewas" class="row text-theme-muted"><span>On its way back</span><span>{{ cedis(v.refundPendingPesewas) }}</span></p>
+          <p v-if="v.onCredit && v.onItsWayPesewas" class="row text-theme-muted"><span>On its way back</span><span>{{ cedis(v.onItsWayPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="v.cancelCharge" class="row"><span>Cancellation charge</span><b>{{ cedis(v.cancelCharge.chargePesewas) }}</b></p>
           <p v-if="left && (v.netPesewas || v.cancelCharge)" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
@@ -528,6 +555,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
         </div>
+        <!-- People around (#935, D387): the way in, only where it's offered -->
+        <NuxtLink v-if="v.around" :to="{ path: `/around/${v.code}`, query: { token } }" class="card mt-3 block text-sm">
+          <b class="block text-base">{{ v.around.waiting ? `${v.around.waiting === 1 ? 'Someone wants' : `${v.around.waiting} people want`} to join your table` : 'People around' }}</b>
+          <span class="underline">{{ v.around.waiting ? 'Say yes, or not this time' : v.around.on ? 'See what others are up for' : 'Meet others on a trip nearby. It\'s off until you turn it on.' }}</span>
+        </NuxtLink>
         <LazyReferralShare v-if="v.referral" hydrate-on-visible :referral="v.referral" class="mt-3" />
       </section>
 

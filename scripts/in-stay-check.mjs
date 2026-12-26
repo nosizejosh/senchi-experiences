@@ -57,6 +57,12 @@ const one = async (q, v = []) => (await db.query(q, v)).rows[0]
 const suffix = randomUUID().slice(0, 6)
 const GUEST = `Abena Instay${suffix}`
 const PHONE = '024 000 0066'
+/** Where the guest's phone, surname or note is in this text, with what is around it; null when nowhere. Not inside a random id: one in 5,000 has the phone's last four digits (#981) */
+const tells = (text, words = /Instay|0066/) => {
+  const plain = text.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '<id>')
+  const at = plain.search(words)
+  return at < 0 ? null : plain.slice(Math.max(0, at - 40), at + 20)
+}
 const NOTE = `No fish ${suffix}`
 const today = new Date().toISOString().slice(0, 10)
 const plus = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
@@ -203,7 +209,7 @@ try {
   const mine = m.items.filter(i => i.product.endsWith(suffix) && !/eggs|dinner|boat/.test(i.product))
   const bf = m.items.find(i => i.product === S.breakfast)
   check(mine.map(i => i.product).sort().join() === [S.breakfast, S.cake].sort().join(), `the instant things marked for it, not one that asks first (got ${mine.map(i => i.product).join()})`)
-  check(m.firstName === 'Abena' && !JSON.stringify(m).includes('Instay') && !JSON.stringify(m).includes('0066') && !/net/i.test(JSON.stringify(m)), 'first name only; no phone, surname or partner rate')
+  check(m.firstName === 'Abena' && !tells(JSON.stringify(m)) && !/net/i.test(JSON.stringify(m)), `first name only; no phone, surname or partner rate (${tells(JSON.stringify(m)) ?? 'none'})`)
   check(bf.unitPricePesewas === 15000 && bf.times.some(t => t.date === plus(1) && t.time === '08:30' && t.left === 3), `breakfast at GH₵150 a person, tomorrow 08:30, 3 places (got ${JSON.stringify(bf.times)})`)
   check(!bf.times.some(t => t.date > plus(2)), 'nothing after they leave')
   r = await guest('GET', `/api/experiences/${S.breakfast}`); check(r.status === 404, `sold only in the flats: no public page (got ${r.status})`)
@@ -312,7 +318,7 @@ try {
   let d = await day(staff.member)
   const item = p => d.items.find(i => i.label.startsWith(p) && i.unit === `A${suffix}`)
   check(item('Check breakfast for 2')?.status === 'new' && item('Check cake').note === NOTE && d.canRefund === false, `a member's Today has the orders and the note (got ${JSON.stringify(d.items.map(i => i.label))})`)
-  check(!JSON.stringify(d).includes(stay.code) && !JSON.stringify(d).includes('0066') && !JSON.stringify(d).includes('Instay'), 'no booking code, phone or surname goes to the phone')
+  check(!JSON.stringify(d).includes(stay.code) && !tells(JSON.stringify(d)), `no booking code, phone or surname goes to the phone (${tells(JSON.stringify(d)) ?? 'none'})`)
   const st = d.stays.find(x => x.unit === `A${suffix}`)
   check(st?.from === today && st.until === plus(2) && st.arriveTime === '14:00' && st.arrivedAt === null, `the stay arrives today at 14:00 (got ${JSON.stringify(st)})`)
   const tap = (who, taps, user = who.id) => who('POST', `${HD}/taps`, { user, taps })
@@ -619,7 +625,7 @@ try {
 
   console.log('== nothing about the guest in logs')
   const audits = (await db.query(`SELECT details FROM audit_log WHERE target_id = ANY($1)`, [made.codes])).rows.map(a => a.details ?? '').join('\n')
-  check(!/Instay|0066|No fish/.test(audits), 'no name, number or note in the audit rows')
+  check(!tells(audits, /Instay|0066|No fish/), `no name, number or note in the audit rows (${tells(audits, /Instay|0066|No fish/) ?? 'none'})`)
   const log = process.env.SERVER_LOG ?? 'server.log'
   if (process.env.SERVER_LOG && !existsSync(log)) check(false, `${log} is missing, so the log wasn't checked`)
   if (existsSync(log)) check(!new RegExp(`Instay${suffix}|240000066|${NOTE}`).test(readFileSync(log, 'utf8')), 'nor in the server log')

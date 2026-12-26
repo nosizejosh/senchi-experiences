@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
   try {
     const p = await previewCancel(code, why, access.org.id)
-    return { ...p, perPayment: p.perPayment.map(({ reference, amountPesewas }) => ({ reference, amountPesewas })) }
+    return { ...p, perPayment: p.perPayment.map(({ reference, amountPesewas, roundedUpPesewas, tooSmall }) => ({ reference, amountPesewas, roundedUpPesewas, tooSmall })) }
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })

@@ -3,6 +3,7 @@ import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, grou
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { neverOwned, paymentNet, tripTotal } from '../../shared/utils/payments'
+import { sentPesewas } from '../../shared/utils/refundRules'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
@@ -278,7 +279,7 @@ export async function splitView(groupId: string, memberId: string | null) {
   const b = { ...found, totalPesewas: tripTotal(found) }
   const payers = await db.select({ id: bookingPayer.id, number: bookingPayer.number, name: bookingPayer.name, status: bookingPayer.status, sharePesewas: bookingPayer.sharePesewas, groupMemberId: bookingPayer.groupMemberId }).from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
   const payments = await db.select({ id: payment.id, payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status, refundHeldAt: payment.refundHeldAt }).from(payment).where(and(eq(payment.bookingId, b.id), isNull(payment.stayOrderId)))
-  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, reason: paymentRefund.reason, weatherChangeId: paymentRefund.weatherChangeId }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(eq(paymentRefund.bookingId, b.id), isNull(payment.stayOrderId)))
+  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, roundedUpPesewas: paymentRefund.roundedUpPesewas, status: paymentRefund.status, reason: paymentRefund.reason, weatherChangeId: paymentRefund.weatherChangeId }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(eq(paymentRefund.bookingId, b.id), isNull(payment.stayOrderId)))
   // What a cheaper weather change owes back counts as gone from its payer's share (#642)
   const shareRefunds = [...refunds, ...await changesOwedBack(db, b.id)]
   const progress = splitProgress(payers, payments, shareRefunds)
@@ -309,7 +310,7 @@ export async function splitView(groupId: string, memberId: string | null) {
     /** A quote's last day (#534): an unsplit quote is paid or split by then */
     quoteValidUntil: b.quoteValidUntil ?? null,
     paidPesewas: Math.max(0, progress.paidPesewas - kept),
-    refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0),
+    refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + sentPesewas(r), 0),
     payers: b.split
       ? progress.rows.map((r) => {
           const p = payers.find(x => x.id === r.id)!
@@ -343,7 +344,7 @@ export async function refundEndedSplits(): Promise<number> {
     select distinct b.id from booking b join payment p on p.booking_id = b.id
     where b.split is not null and b.status = 'expired' and p.status = 'success'
       and not exists (select 1 from payment_refund r where r.payment_id = p.id and r.status = 'failed')
-      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas) from payment_refund r where r.payment_id = p.id), 0)
+      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas + r.rounded_up_pesewas) from payment_refund r where r.payment_id = p.id), 0)
   `)).rows as Array<{ id: string }>
   let sent = 0
   for (const { id } of owed) {

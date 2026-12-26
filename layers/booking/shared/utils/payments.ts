@@ -1,4 +1,5 @@
 import { FIRST_PAYMENT } from './guestBooking'
+import { sentPesewas } from './refundRules'
 /**
  * Money on a booking, per payment (#104, D31 groundwork). Pure and
  * unit-tested (tests/unit/booking/payments.test.ts). A booking holds several
@@ -21,7 +22,10 @@ export interface PaymentRow {
 
 export interface RefundRow {
   paymentId: string
+  /** What was owed: every sum of what is kept or still to pay counts this */
   amountPesewas: number
+  /** Added so Paystack would take it (#981, D390): gone from the payment, owed by nobody */
+  roundedUpPesewas?: number | null
   status: 'pending' | 'processed' | 'failed' | string
   /** Why it was made (admin, late_payment, partner_declined, cancelled, overpaid); `late_payment` and `overpaid` matter to `ownedPayments` (#655, #690) */
   reason?: string
@@ -58,7 +62,8 @@ export function paymentNet(p: PaymentRow, refunds: RefundRow[]) {
   const refunded = mine.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0)
   const pending = mine.filter(r => r.status === 'pending').reduce((n, r) => n + r.amountPesewas, 0)
   const paid = p.status === 'success' && !p.refundHeldAt ? p.amountPesewas : 0
-  return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - refunded - pending) }
+  const gone = mine.filter(r => r.status === 'processed' || r.status === 'pending').reduce((n, r) => n + sentPesewas(r), 0)
+  return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - gone), /** On its way to the payer, and what they got back, each with what was added to a small refund (#981) */ onItsWay: mine.filter(r => r.status === 'pending').reduce((n, r) => n + sentPesewas(r), 0), sentBack: mine.filter(r => r.status === 'processed').reduce((n, r) => n + sentPesewas(r), 0) }
 }
 
 /** The booking's money: what came in, what went back, what's kept */

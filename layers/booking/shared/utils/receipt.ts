@@ -32,6 +32,8 @@ export interface ReceiptInput {
   /** Paid on the booking so far, and refunded so far, after this */
   paidPesewas: number
   refundedPesewas: number
+  /** Added to small refunds so Paystack would take them (#981, D390): they got it, and it is never still to pay */
+  roundedUpPesewas?: number
   totalPesewas: number | null
   /** When the rest is due, if anything is still to pay */
   balanceDueDate?: string | null
@@ -135,7 +137,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push(`Refunded: ${cedis(r.amountPesewas)} on ${ghanaDate(r.at)}, to the card or mobile money account that paid ${r.reference}`)
       lines.push('It can take a few working days to show, depending on your bank or network.')
     }
-    lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
+    lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas + (r.roundedUpPesewas ?? 0))}`)
     lines.push(...refundTaxText(r))
   }
   lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, brandSignOff(r.brand))

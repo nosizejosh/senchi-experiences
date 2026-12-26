@@ -203,6 +203,10 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 
 **Partners' days and times:** by default a partner changes the days and start times of what it supplies, live at once, and you're emailed ([34 Days and times](34-your-experiences.md#days-and-times)). Choose **The host; partners ask** to keep that to yourself. Partners can close a date either way.
 
+### People around
+
+Whether your own guests are offered People around (#935): **Yes** by default, though nobody sees it while 82Brands has it off. **No** takes it from your guests at once, those who turned it on too. We don't tell you which guests use it ([40 People around](40-people-around.md)).
+
 ### Channel calendars
 
 The same page has the rules for calendars shared with Airbnb, Booking.com and other channels ([Channels](09-catalogue.md#channels), #65). They apply from the next read.

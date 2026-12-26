@@ -31,11 +31,17 @@ export function whoWishes(w: Pick<StayWho, 'children' | 'cot'>): string[] {
 /** How many children (or a baby, for a cot) a plan's wishes say are coming: `whoWishes()` read back, so a wish taken off the plan takes them off too (#866) */
 export const childrenIn = (wishes: string[]): number => Math.max(wishes.some(w => w.trim() === 'A cot, please') ? 1 : 0, ...wishes.map(w => Number(/^Travelling with (\d{1,2}) child(?:ren)?$/.exec(w.trim())?.[1] ?? 0)))
 
-/** Who, from an address: `guests` is everyone, `children` how many of them; anything odd falls back */
-export function whoFrom(q: { guests?: unknown, children?: unknown, cot?: unknown }): StayWho {
+/** Who, from an address: `guests` is everyone (up to `most`), `children` how many of them; anything odd falls back */
+export function whoFrom(q: { guests?: unknown, children?: unknown, cot?: unknown }, most = STAY_GUESTS_MOST): StayWho {
   const int = (v: unknown, lo: number, hi: number, d: number) => typeof v === 'string' && /^\d{1,2}$/.test(v) && Number(v) >= lo && Number(v) <= hi ? Number(v) : d
-  const all = int(q.guests, 1, STAY_GUESTS_MOST, 2)
+  const all = int(q.guests, 1, most, 2)
   const children = int(q.children, 0, all - 1, 0)
   return { adults: all - children, children, cot: q.cot === '1' }
 }
 export const whoQuery = (w: StayWho): Record<string, string> => ({ guests: String(guestsOf(w)), ...(w.children ? { children: String(w.children) } : {}), ...(w.cot ? { cot: '1' } : {}) })
+
+/** A plan's children and cot for its address, `whoWishes()` read back: the app on an iPhone starts from the address alone (#980) */
+export function wishesQuery(wishes: string[]): string {
+  const children = wishes.map(w => /^Travelling with (\d{1,2}) child(?:ren)?$/.exec(w.trim())?.[1]).find(Boolean)
+  return `${children ? `&children=${children}` : ''}${wishes.some(w => w.trim() === 'A cot, please') ? '&cot=1' : ''}`
+}

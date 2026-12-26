@@ -10,7 +10,8 @@
  * Settings → Booking rules, as it may in-stay ordering's (#66, D310). Then when ratings from
  * guests open and show (#742, D334). Last, the bounds of what a company and a team
  * trip can be given (#663, D273): allowance and budget, a rate card's
- * length, credit's terms and limits.
+ * length, credit's terms and limits; and what happens to a refund under
+ * GH₵1 (#981, D390).
  * docs/manual/04-platform-switches.md#bookings-and-holds
  */
 </script>
@@ -31,5 +32,6 @@
     <AdminRuleSettings group="in-stay" />
     <AdminRuleSettings group="ratings" />
     <AdminRuleSettings group="companies" />
+    <AdminRuleSettings group="refunds" />
   </div>
 </template>

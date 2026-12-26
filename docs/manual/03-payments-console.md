@@ -23,12 +23,14 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 ## 3. Refund
 
 - **Full refund:** use **Refund** on the payment's row in card 5; nothing to type.
-- **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
+- **Partial refund:** the reference box fills in with your latest payment. Enter an amount of GH₵1 or more and click **Refund**. Paystack sends nothing smaller, so less is refused.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
 A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
 **"No clear answer"** means Paystack didn't reply, even when the site asked it for the refund by our own reference, so it may have gone (D318, D368). Don't send it again: look for it in Paystack by the payment's reference. The site refuses another refund of that payment until you mark its item resolved in card 8. If Paystack doesn't have it, refund it in Paystack. The site keeps asking once an hour and closes the item by itself if Paystack has the refund.
+
+**Refunds under GH₵1** (#981, D390). When a cancellation or a weather change owes a guest less than GH₵1, the site sends GH₵1, and nobody is asked for the difference. If less than GH₵1 of the payment is left, it can't go at all: card 8 lists it. Pay the guest by mobile money, then mark it resolved. [System → Bookings](04-platform-switches.md#bookings-and-holds) can leave every small one for a person instead.
 
 ## 4. Pay a partner (mobile money)
 

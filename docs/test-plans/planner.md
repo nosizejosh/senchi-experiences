@@ -1487,7 +1487,7 @@ After the pull request for #33 is merged and on staging. You need an Android pho
 
 - [ ] X1 Android, Chrome: open the staging site (tap **Refresh** if it says a new version is ready) and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the ShowUpGo icon (a white G and location pin with a yellow dot, on green), "ShowUpGo on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
 - [ ] X2 Tap Install, confirm: the icon is on the home screen as **ShowUpGo**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
-- [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: ShowUpGo opens from the home screen full screen.
+- [ ] X3 iPhone, Safari: Get the app shows "Three taps on iPhone" with a picture of each (⋯ next to the address bar, Share, Add to Home Screen, then Add; leave Open as Web App on). Follow them: ShowUpGo opens from the home screen full screen.
 - [ ] X4 In the installed app, open the home page, an occasion, its planner (change something), and an experience page. Turn on flight mode and close the app. Open it again: those pages open as you left them, and the planner shows your change. A page you never opened shows the phone's own "no internet" page.
 - [ ] X5 Still offline, in the planner: the plan shows but the price can't update. Turn flight mode off: the price comes back on the next change.
 - [ ] X6 Leave the app open on the planner. Ask me for any small release (or merge any pull request to staging) and wait for Railway to finish. Switch to another app for 15 minutes, then back: a dark card says "A new version is ready. Your plan is saved, so nothing is lost." with Refresh and Later.
@@ -2037,7 +2037,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** six cards, the last **The app on the home screen** (guest booking N7): **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**
