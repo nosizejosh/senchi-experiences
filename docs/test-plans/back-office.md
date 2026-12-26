@@ -591,9 +591,9 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 **Expected:** The planner puts 8 in F1, the big flat and 1 in F2, a flat for two: GH₵1,877 and GH₵704. The box has the same total, GH₵2,581, both flats with their new date, and no line saying that one "now takes" more. It moves.
 
 ### I14. A partner's stay moved to a weekend · 8 min · sysadmin
-**Steps:** In Senchi Retreat's Catalogue open **Cabin for two** (Test lodge: Weekend Cabins) and set its weekend net rate to **GH₵1,000**. Book it for 2 people, 2 nights from a Wednesday at least 30 days away, and pay. Open `/admin/test-weekend-cabins/partner/trips` and note what the partner is paid. In the back office tap **Change the date**, pick the Friday 9 days later, tick that the partners agree, say why and move it. Look at the partner's trips again. Take the weekend rate off.
+**Steps:** In Senchi Retreat's Catalogue open **Cabin for two** (Test lodge: Weekend Cabins) and set its weekend net rate to **GH₵1,000** (saving asks why and for two-step sign-in). Book it for 2 people, 2 nights from a Wednesday at least 30 days away, and pay. Open `/admin/test-weekend-cabins/partner/trips` and note what the partner is paid. In the back office tap **Change the date**, pick the Friday 9 days later, tick that the partners agree, say why and move it. Look at the partner's trips again. Take the weekend rate off.
 
-**Expected:** Booked at GH₵1,878, with GH₵1,600 to the partner. The box says GH₵2,346, "up GH₵468". After moving, the partner's trip is on the Friday at GH₵2,000 (two nights at GH₵1,000).
+**Expected:** Booked at GH₵1,878, with GH₵1,600 to the partner. The box says GH₵2,346.00, "up GH₵468.00", and "Cabin for two: the partner is paid GH₵2,000.00, not GH₵1,600.00." After moving, the partner's trip is on the Friday at GH₵2,000 (two nights at GH₵1,000).
 
 ## J. Sending the quote or the booking again (#378)
 

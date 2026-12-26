@@ -80,7 +80,7 @@ const hhmm = (t: string | null | undefined) => (t ?? '').slice(0, 5)
  */
 async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests'>, slug: string, date: string, share: number | null, nights?: number) {
   try {
-    const plan = await planDay({ theme: b.themeSlug, date, guests: b.guests, nights, stops: [{ product: slug, day: 0, guests: share ?? undefined }] }, { bookingId: b.id })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', 'full', ...(nights ? [] : ['too_short'])].includes(line.availability)) return null
@@ -210,13 +210,14 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
       let night: Priced | null = null
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
       if (nd.kind === 'extend' && stay) {
-        night = await priceStop(b, stay.productSlug, nightDate, stay.guests, 1)
+        // A group in two stays (#829): one more night at one of them would leave the others without a bed (#914)
+        night = stay.guests ? null : await priceStop(b, stay.productSlug, nightDate, null, 1)
         if (night) await ensureSlots(stay.productId!, nightDate)
         const room = night ? await nightSlot(db, stay.productId!, nightDate) : null
         if (!night || !room || !await placesFit(db, [{ slotId: room, quantity: await lineQuantity(db, stay.id, null) }])) night = null
       }
       if (!newStop) nextDayWhy = 'It can\'t be priced for the next day.'
-      else if (nd.kind === 'extend' && !night) nextDayWhy = 'The stay has no room for one more night.'
+      else if (nd.kind === 'extend' && !night) nextDayWhy = stay?.guests ? 'Your group is in more than one place to stay, so ask us to change the date.' : 'The stay has no room for one more night.'
       else {
         const added = newStop.amountPesewas + (night?.amountPesewas ?? 0)
         // The old day's price comes off in full: it's the same stop, a day later
@@ -483,10 +484,10 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
     if (c.extraNight && pr.stay && c.stayLineId) {
       const [stay] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.stayLineId)).limit(1)
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
-      const rate = await rateToday(stay!.productSlug, nightDate, pr.stay, stay!.guests, 1)
+      const rate = await rateToday(stay!.productSlug, nightDate, pr.stay, null, 1)
       const [night] = await tx.insert(bookingLine).values({
         organizationId: b.organizationId, bookingId: b.id, productId: pr.stay.productId, supplierOrganizationId: stay!.supplierOrganizationId, productSlug: stay!.productSlug,
-        label: `${stay!.label} · one more night`, guests: stay!.guests, priceBasis: stay!.priceBasis, bookingMode: stay!.bookingMode, sortOrder: stay!.sortOrder, day: b.nights ?? 0, onDate: nightDate, startTime: '',
+        label: `${stay!.label} · one more night`, priceBasis: stay!.priceBasis, bookingMode: stay!.bookingMode, sortOrder: stay!.sortOrder, day: b.nights ?? 0, onDate: nightDate, startTime: '',
         units: pr.stay.units, unitLabel: pr.stay.unitLabel, unitPricePesewas: pr.stay.unitPricePesewas, amountPesewas: pr.stay.amountPesewas, nightRates: pr.stay.nightRates ?? null, status: 'accepted',
         refundTiers: pr.stay.ownTerms, ...rate
       }).returning({ id: bookingLine.id })

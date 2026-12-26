@@ -70,28 +70,24 @@ describe('the money on the new day (#377, D145)', () => {
 })
 
 describe('what a stay\'s partner is paid once it moved (#835, D364)', () => {
-  const weekend = [{ rate: 'weekday', nights: 1 }, { rate: 'weekend', nights: 2 }]
   // One room, a weekday night at GH₵600 and two weekend nights at GH₵750: GH₵2,100
-  const mixed = { priceBasis: 'night', units: 3, unitNetPesewas: 70_000, netPesewas: 210_000, nightRates: weekend }
-  const catalogue = { unitNetPesewas: 80_000, netPesewas: 480_000 }
+  const mixed = { priceBasis: 'night', units: 3, unitNetPesewas: 70_000, netPesewas: 210_000 }
+  const flat = { ...mixed, unitNetPesewas: 60_000, netPesewas: null }
   it('pays for the rooms it has now, at the rate it was booked at, when the nights are the same kinds', () => {
-    expect(netAfterMove(mixed, { units: 6, nightRates: weekend }, catalogue)).toEqual({ netPesewas: 420_000 })
-    expect(netAfterMove(mixed, { units: 3, nightRates: weekend }, catalogue)).toEqual({ netPesewas: 210_000 })
+    expect(netAfterMove(mixed, { units: 6, sameNights: true }, { unitNetPesewas: 80_000, netPesewas: 480_000 })).toEqual({ netPesewas: 420_000 })
+    expect(netAfterMove(mixed, { units: 3, sameNights: true }, { unitNetPesewas: 80_000, netPesewas: 240_000 })).toEqual({ netPesewas: 210_000 })
+    // One rate for every night: units times it, whatever the catalogue says now (D145)
+    expect(netAfterMove(flat, { units: 6, sameNights: true }, { unitNetPesewas: 99_000, netPesewas: null })).toEqual({})
   })
   it('pays each night at its own rate when the nights are other ones', () => {
-    // Three weekday nights: GH₵600 a night, no total to keep
-    expect(netAfterMove(mixed, { units: 3 }, { unitNetPesewas: 60_000, netPesewas: null })).toEqual({ unitNetPesewas: 60_000, netPesewas: null })
-    // Weekday nights moved onto a weekend: the old rate would underpay
-    expect(netAfterMove({ ...mixed, unitNetPesewas: 60_000, netPesewas: null, nightRates: null }, { units: 3, nightRates: weekend }, { unitNetPesewas: 70_000, netPesewas: 210_000 })).toEqual({ unitNetPesewas: 70_000, netPesewas: 210_000 })
-  })
-  it('keeps the rate a stay was booked at when every night costs the same, whatever the catalogue says now (D145)', () => {
-    expect(netAfterMove({ ...mixed, unitNetPesewas: 60_000, netPesewas: null, nightRates: null }, { units: 6 }, { unitNetPesewas: 99_000, netPesewas: null })).toEqual({})
+    expect(netAfterMove(mixed, { units: 3, sameNights: false }, { unitNetPesewas: 60_000, netPesewas: null })).toEqual({ unitNetPesewas: 60_000, netPesewas: null })
+    expect(netAfterMove(flat, { units: 3, sameNights: false }, { unitNetPesewas: 70_000, netPesewas: 210_000 })).toEqual({ unitNetPesewas: 70_000, netPesewas: 210_000 })
   })
   it('never keeps the old total for other nights: with a rate missing, the average it was booked at', () => {
-    expect(netAfterMove(mixed, { units: 6, nightRates: [{ rate: 'peak', nights: 3 }] }, { unitNetPesewas: null, netPesewas: null })).toEqual({ netPesewas: null })
+    expect(netAfterMove(mixed, { units: 6, sameNights: false }, { unitNetPesewas: null, netPesewas: null })).toEqual({ netPesewas: null })
   })
   it('leaves other stops, and the host\'s own, alone', () => {
-    expect(netAfterMove({ ...mixed, priceBasis: 'car', netPesewas: null }, { units: 2 }, catalogue)).toEqual({})
-    expect(netAfterMove({ ...mixed, unitNetPesewas: null, netPesewas: null }, { units: 6, nightRates: weekend }, null)).toEqual({})
+    expect(netAfterMove({ ...mixed, priceBasis: 'car', netPesewas: null }, { units: 2, sameNights: false }, { unitNetPesewas: 1, netPesewas: null })).toEqual({})
+    expect(netAfterMove({ ...mixed, unitNetPesewas: null, netPesewas: null }, { units: 6, sameNights: false }, null)).toEqual({})
   })
 })
