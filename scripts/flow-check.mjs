@@ -346,25 +346,38 @@ try {
     const on = await p.getByRole('link', { name: 'See stays that take children' }).getAttribute('href').catch(() => '')
     expect(/is for adults only, so it can't take your child\.$/.test(why) && /children=1/.test(on ?? '') && await p.getByRole('link', { name: 'Book this stay' }).count() === 0, `Stay page (F2): says why it can't take a child, with a way on and no Book ("${why}")`)
     await axeOn(p, 'Stay page (F2), with a child')
+    // Asked for in its own sheet: the way on is a tap away, not a dead end; a cot alone is a baby
+    await p.goto(`${base}/stays/senchi-f2?${at.replace(/guests=\d+/, 'guests=2')}&cot=1`, { waitUntil: 'networkidle' })
+    const baby = await p.locator('[data-adults-only]').innerText().catch(() => '')
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(/can't take a baby\.$/.test(baby) && await p.locator('dialog.slide-sheet .use:not([aria-disabled])').count() === 1, `Stay page (F2), a cot and no children said: for adults only too, and its sheet can be used ("${baby}")`)
+    await p.keyboard.press('Escape')
     // A cot: a stay that has said none, one that has some, one that hasn't said
     for (const [slug, words] of [['test-hilltop-chalet', 'There\'s no cot here, so bring your own.'], ['test-lakeside-family-room', 'It has a cot. I\'ll ask your host to put it in your room.'], ['senchi-f1', '']]) {
-      let got = ''
+      let got = null
       // Any night it is open: which are is its own schedule
       for (let d = 40; d < 54; d++) {
         const s = (await (await fetch(`${base}/api/stays?date=${days(d)}&nights=1&guests=2`)).json()).stays.find(x => x.slug === slug)
         if (!['open', 'on_request'].includes(s?.availability)) continue
         await p.goto(`${base}/stays/${slug}?date=${days(d)}&nights=1&guests=2&cot=1`, { waitUntil: 'networkidle' })
         await p.getByRole('link', { name: 'Book this stay' }).waitFor({ timeout: 8000 }).catch(() => {})
-        got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
-        expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
+        // Only a page that has drawn its booking box says anything by saying nothing
+        if (await p.getByRole('link', { name: 'Book this stay' }).count()) got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
         break
       }
+      expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
     }
     // The planner, sent there with a child and F2: another stay, and why; the wish taken off, nothing is left out
     await p.goto(`${base}/plan/stay-at-senchi?stay=senchi-f2&${at}&children=1`, { waitUntil: 'networkidle' })
     await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
     const reply = (await p.locator('.dock').innerText()).split('\n').find(l => /adults only/.test(l)) ?? ''
     expect(/^F2.* is for adults only, so I picked (?!F2|F3)/.test(reply), `Planner: F2 with a child coming gives way, and it says why ("${reply}")`)
+    const offered = p.waitForResponse(r => /\/api\/stays\/suggest\?/.test(r.url()) && !/children=/.test(r.url()), { timeout: 8000 }).then(r => r.json(), () => null)
+    await p.getByRole('button', { name: 'Remove: Travelling with 1 child' }).click({ timeout: 4000 }).catch(() => {})
+    const again = await offered
+    expect(!!again?.options.some(o => o.key === 'senchi-f2'), 'Planner: with the wish for the child taken off, F2 is offered again')
     await kids.close()
   }
 

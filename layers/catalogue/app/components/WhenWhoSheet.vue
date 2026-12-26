@@ -28,7 +28,7 @@ const picking = ref<Picking>({ arrive: props.now.date, leave: addDays(props.now.
 const who = ref<StayWho>({ adults: props.now.adults, children: props.now.children, cot: props.now.cot })
 const guests = computed(() => guestsOf(who.value))
 /** Who prices and free nights are for: children leave out the stays for adults only (#866) */
-const group = computed(() => `${guests.value}:${who.value.children}`)
+const group = computed(() => `${guests.value}:${littleOnes(who.value)}`)
 const chosen = computed<StayRange | null>(() => picking.value.leave ? { date: picking.value.arrive, nights: nightsBetween(picking.value.arrive, picking.value.leave) } : null)
 const note = ref<string | null>(null)
 function choose(r: StayRange) {
@@ -42,7 +42,7 @@ const answers = computed(() => quickAnswers({ earliest: earliest.value, latest: 
 const weekends = computed(() => weekendsAhead({ earliest: earliest.value, latest: latest.value, weekend, weeks: bookingWords.cheapestWeeks }))
 const offers = ref(new Map<string, RangeOffer>())
 const failed = ref(false)
-const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(who.value.children ? { children: String(who.value.children) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
+const ask = (query: Record<string, string>) => $fetch<{ nights: NightOffer[], ranges: RangeOffer[] }>('/api/stays/nights', { query: { guests: String(guests.value), ...(littleOnes(who.value) ? { children: String(littleOnes(who.value)) } : {}), ...(props.stay ? { stay: props.stay } : {}), ...query } })
 async function priceRanges(ranges: StayRange[]) {
   const forGroup = group.value
   const wanted = [...new Set(ranges.map(rangeKey))].filter(k => !offers.value.has(k))
@@ -102,8 +102,8 @@ const rooms = computed(() => {
   const o = chosen.value && offerOf(chosen.value)
   return o?.rooms ? `Sleeps ${o.sleeps} · ${o.rooms} rooms` : null
 })
-/* A stay's page can't use nights that stay can't take; the door may still show what else there is */
-const usable = computed(() => !!chosen.value && !(one && offerOf(chosen.value)?.free === false))
+/* A stay's page can't use nights that stay can't take; the door may still show what else there is, and so may a page for adults only, which says where children can stay (#866) */
+const usable = computed(() => !!chosen.value && !(one && offerOf(chosen.value)?.free === false && offerOf(chosen.value)?.why !== 'adults'))
 function use() {
   if (!chosen.value || !usable.value) return
   emit('chose', { ...chosen.value, ...who.value })

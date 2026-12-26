@@ -89,7 +89,7 @@ watch([date, nights, guests], () => {
 onMounted(load)
 
 /** Children are coming and it takes adults only (#866, D375) */
-const notForChildren = computed(() => !!line.value && !takesChildren(line.value, when.value.children))
+const notForChildren = computed(() => !!line.value && !takesChildren(line.value, littleOnes(when.value)))
 const cotWords = computed(() => !when.value.cot || line.value?.cots == null ? null : line.value.cots ? 'It has a cot. I\'ll ask your host to put it in your room.' : 'There\'s no cot here, so bring your own.')
 const otherStays = computed(() => ({ path: '/', query: { start: 'stays', date: date.value, nights: String(nights.value), ...whoQuery(when.value) } }))
 const off = computed(() => !!line.value && ['closed', 'full', 'too_short'].includes(line.value.availability))
@@ -134,7 +134,7 @@ const bookLink = computed(() => ({
         <p v-else-if="failed" class="text-sm font-semibold text-ds-danger">I couldn't check those nights. Try again in a moment.</p>
         <p v-else-if="!line" class="text-sm font-semibold">This stay isn't open for booking yet.</p>
         <template v-else-if="notForChildren">
-          <p class="font-semibold" data-adults-only>{{ name }} is for adults only, so it can't take {{ when.children === 1 ? 'your child' : `your ${word(when.children)} children` }}.</p>
+          <p class="font-semibold" data-adults-only>{{ name }} is for adults only, so it can't take {{ !when.children ? 'a baby' : when.children === 1 ? 'your child' : `your ${word(when.children)} children` }}.</p>
           <NuxtLink :to="otherStays" class="book-btn mt-3">See stays that take children</NuxtLink>
         </template>
         <template v-else-if="line.tooSmall">

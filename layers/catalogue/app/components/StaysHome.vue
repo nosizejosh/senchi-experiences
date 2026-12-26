@@ -92,7 +92,7 @@ async function load() {
 // cards nobody has reached (#239, #259). Drawing them at idle landed a 280 ms
 // task inside the page's first seconds on slow phones.
 /* Children coming (#866, D375): the stays for adults only are left out, and I say so */
-const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, when.value.children)))
+const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, littleOnes(when.value))))
 const leftOut = computed(() => (data.value?.stays ?? []).filter(s => !fitting.value.includes(s)).map(s => s.name))
 const leftOutWords = computed(() => !leftOut.value.length ? null : leftOut.value.length > 1 ? `I've left out ${leftOut.value.length} stays: they're for adults only.` : `I've left out ${leftOut.value[0]}: it's for adults only.`)
 const allShown = ref(false)

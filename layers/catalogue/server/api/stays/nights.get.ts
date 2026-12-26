@@ -19,7 +19,7 @@ const RANGES_AT_ONCE = 24
  * most) answers each night's lowest price for the group, whether it is free
  * and why not; `ranges` (`2026-12-25:2,2027-01-01:2`, 24 at most) the lowest
  * price for each on one stay free every night. With `stay`, that stay alone.
- * With `children` (some of the guests), stays for adults only are left out (#866, D375).
+ * With `children` (or a baby in a cot), stays for adults only are left out (#866, D375).
  * Every amount is the quote engine's. Nights before the first day people can
  * book from, or past the last, are left out. No names, rates, markups or
  * guest data; nothing is held. Rate-limited like the quote.
@@ -42,7 +42,8 @@ export default defineEventHandler(async (event) => {
   const parsed = query.safeParse(getQuery(event))
   if (!parsed.success) throw bad()
   const { guests, children, stay } = parsed.data
-  if (children >= guests) throw bad()
+  // A baby in a cot is one of the children and not of the guests, so as many as the guests is fine
+  if (children > guests) throw bad()
   const rules = await rulesNow(BOOKING_RULES)
   const first = earliestBookable(rules)
   const last = latestBookable(rules)

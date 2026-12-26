@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cheapestOf, movedOn, nightRun, quickAnswers, rangeWords, tapDay, weekendsAhead, type NightOffer } from '../../../layers/catalogue/shared/utils/stayNights'
-import { childrenIn, whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
+import { childrenIn, littleOnes, whoFrom, whoQuery, whoWishes, whoWords } from '../../../layers/catalogue/shared/utils/stayWho'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 
 /* When and who (#827, D352, D353). 25 December 2026 is a Friday */
@@ -17,7 +17,11 @@ describe('children and a stay for adults only (#866, D375)', () => {
   it('the number of children is read back from the wishes the host gets, and goes with them', () => {
     expect(childrenIn(whoWishes({ children: 2, cot: true }))).toBe(2)
     expect(childrenIn(whoWishes({ children: 1, cot: false }))).toBe(1)
-    expect(childrenIn(['A cot, please'])).toBe(0)
+    // A cot with no children said is for a baby: a stay for adults only doesn't take one either
+    expect(childrenIn(['A cot, please'])).toBe(1)
+    expect(littleOnes({ children: 0, cot: true })).toBe(1)
+    expect(littleOnes({ children: 3, cot: true })).toBe(3)
+    expect(littleOnes({ children: 0, cot: false })).toBe(0)
     expect(childrenIn(['Travelling with 3 children who love boats'])).toBe(0)
     expect(childrenIn([])).toBe(0)
   })
