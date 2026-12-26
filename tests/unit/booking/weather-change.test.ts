@@ -159,8 +159,13 @@ describe('changeAskNotice', () => {
     const ask = (role: 'stop' | 'stay') => changeAskNotice({ role, change: more, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
     expect(ask('stop').text).toContain('instead of Sun 14 Mar 14:00, now 2 cars (1 car booked).')
     expect(ask('stop').sms).toContain('now 2 cars')
-    // The stay's own ask is one more night, whatever the stop takes
+    // The stay's own ask says its rooms, not the stop's cars
     expect(ask('stay').what).not.toContain('cars')
+    const twoRooms = { ...next, nightCount: { from: '1 room', to: '2 rooms' } }
+    expect(changeWords(twoRooms)).toBe('Island cruise moved to Mon 15 Mar 14:00, with one more night, now 2 rooms (1 room booked)')
+    const stay = changeAskNotice({ role: 'stay', change: twoRooms, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
+    expect(stay.what).toBe('one more night for the booking, the night of Sun 14 Mar, now 2 rooms (1 room booked)')
+    expect(stay.sms).toContain('One more night, now 2 rooms')
     // A swap is another product: there is no number to compare
     expect(changeWords({ ...swap, count: more.count })).not.toContain('cars')
   })

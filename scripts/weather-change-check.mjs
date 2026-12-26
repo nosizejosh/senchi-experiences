@@ -516,30 +516,61 @@ try {
     sj = await stop(j2, CAR)
     check(cj?.status === 'applied' && await held(cj) === `${inDays(11)} 1` && sj.units === 1 && sj.label === '1 car' && sj.amount === 40000 && (await slotUse(car, inDays(11), '14:00')).booked === 3, `the other way: one car booked and priced, the second goes back (${cj?.status}: ${cj && await held(cj)}, ${JSON.stringify(sj)})`)
 
-    // One more night: a cabin for four now sleeps two
+    const payFor = async (b, c) => {
+      const p = (await payStart(`/api/bookings/${b.code}/weather-change/pay`, { token: b.token, change: c.id })).json
+      await settle(p.reference, p.amountPesewas)
+    }
+
+    // One more night: a cabin for four now sleeps two. One free that night isn't enough
     const j3 = await four([CABIN, { product: CAR, day: 1 }], 1, CAR)
     await seats(cabin, 2)
+    await placesOn(cabin, 1)
+    oj = (await offers(j3, 1, CAR)).json
+    check(!oj.nextDay && /no room for one more night/.test(oj.nextDayWhy ?? ''), `one cabin free, and it now takes two: not offered (${oj.nextDayWhy})`)
+    await placesOn(cabin, 6)
+    oj = (await offers(j3, 1, CAR)).json
+    check(oj.nextDay?.nightCount?.from === '1 room' && oj.nextDay.nightCount.to === '2 rooms' && oj.nextDay.count === null, `the guest is told the night is two rooms (${JSON.stringify(oj.nextDay)})`)
     await ask(j3, 1, { kind: 'next_day' }, j3.token, CAR)
     cj = await change(j3.code)
+    const nightAsk = (await admin('GET', `/api/host/senchi/bookings/${j3.code}`)).json?.staffWeatherChanges?.[0]?.words
+    check(/, with one more night, now 2 rooms \(1 room booked\)$/.test(nightAsk ?? ''), `and so is whoever answers (${nightAsk})`)
+    // Fixed when asked: what a car or a cabin takes after that changes nothing
+    await seats(cabin, 4)
+    await seats(car, 1)
     await record(j3, cj, dodi, 'yes')
     await record(j3, cj, host.id, 'yes')
+    await seats(car, 4)
     cj = await change(j3.code)
-    check(cj?.status === 'held' && cj.pay_pesewas === 120000 && await held(cj) === `${inDays(10)} 2, ${inDays(11)} 1`, `one more night is two cabins, priced and held (${cj?.status} ${cj?.pay_pesewas}: ${cj && await held(cj)})`)
+    check(cj?.status === 'held' && cj.pay_pesewas === 120000 && await held(cj) === `${inDays(10)} 2, ${inDays(11)} 1`, `held as it was asked: two cabins, one car, GH₵1,200 (${cj?.status} ${cj?.pay_pesewas}: ${cj && await held(cj)})`)
+    await payFor(j3, cj)
+    const nightLine = await stop(j3, CABIN)
+    check(nightLine.units === 2 && nightLine.label === '2 rooms × 1 night' && nightLine.amount === 120000 && (await slotUse(cabin, inDays(10), '14:00')).booked === 2, `paid: the night is two rooms on the booking, and booked (${JSON.stringify(nightLine)})`)
 
-    // Swaps: a car for a price a person, and the other way round
+    // Swaps: a car for a price a person, and the other way round. Three places left aren't four
+    const klassPlaces = n => db.query(`UPDATE slot SET capacity = $2 WHERE product_id = $1 AND on_date = $3`, [klass, n, inDays(9)])
     const j4 = await four([CAR], 0, CAR)
+    await offers(j4, 0, CAR) // makes the class's slot that day
+    await klassPlaces(3)
+    oj = (await offers(j4, 0, CAR)).json
+    check(!oj.swaps?.some(x => x.product === SWAP) && oj.swaps?.some(x => x.product === TABLE), `three places left in the class for four people: not offered (${JSON.stringify(oj.swaps?.map(x => x.label))})`)
+    await klassPlaces(6)
     await ask(j4, 0, { kind: 'swap', swap: SWAP }, j4.token, CAR)
     await record(j4, await change(j4.code), host.id, 'yes')
     cj = await change(j4.code)
-    check(await held(cj) === `${inDays(9)} 4` && (await stop(j4, SWAP) ?? cj.priced.swap).units === 4, `one car swapped for the class: four places, as it is priced (${cj?.status}: ${cj && await held(cj)})`)
+    check(cj?.status === 'held' && await held(cj) === `${inDays(9)} 4`, `one car swapped for the class: four places held (${cj?.status}: ${cj && await held(cj)})`)
+    await payFor(j4, cj)
+    sj = await stop(j4, SWAP)
+    check(sj?.units === 4 && sj.label === '4 people' && (await slotUse(klass, inDays(9), '14:00')).booked === 4, `paid: four places on the booking, and booked (${JSON.stringify(sj)})`)
     const j5 = await four([WX], 0, WX)
     oj = (await offers(j5, 0)).json
     const tableOffer = oj.swaps?.find(x => x.product === TABLE)
     check(tableOffer?.pricePesewas === 90000, `four places swapped for one table: offered while the one table is free (${JSON.stringify(oj.swaps?.map(x => x.label))})`)
     await ask(j5, 0, { kind: 'swap', swap: TABLE })
+    // As one asked before the number was kept: the dropped stop's four, and no count of its own (it goes by the price's)
+    await db.query(`UPDATE weather_change SET quantity = 4, priced = priced #- '{swap,places}' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [j5.code])
     await record(j5, await change(j5.code), host.id, 'yes')
     cj = await change(j5.code)
-    check(await held(cj) === `${inDays(9)} 1`, `and one is held (${cj?.status}: ${cj && await held(cj)})`)
+    check(await held(cj) === `${inDays(9)} 1`, `and one is held, for one asked before this too (${cj?.status}: ${cj && await held(cj)})`)
     // Its cars and rooms are out of the way of what follows, and the table isn't offered below
     await db.query(`UPDATE product SET status = 'draft' WHERE id = ANY($1)`, [[car, cabin, table]])
   }
