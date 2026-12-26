@@ -516,7 +516,7 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 ### M1. The header and the browser tab · 3 min · guest
 **Steps:** Open the home page, Lake day-out, a stay, Help and Gift cards. Look at the top left of each page and at the browser tab.
 
-**Expected:** The top left has the logo, a green G with a green location pin leaning over it and an orange dot under the pin's tip, then "Show Up / And Go" on two lines in black, with no exclamation mark after "Go". Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
+**Expected:** The top left has the logo, a green G with a tilted green location pin at its top right and an orange dot under the pin's tip, then "Show Up / And Go" on two lines in black, with no exclamation mark after "Go". Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
 
 ### M2. A text message · 6 min · guest
 **Steps:** Book and pay a deposit with a phone number on the allowlist, as in section B.
@@ -539,6 +539,6 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 **Expected:** On Funeral weekend the logo is calm: a black G alone, with no pin and no dot. On the home page and Lake day-out it is green and orange, with the pin and the dot. Nothing in the header jumps as the page loads.
 
 ### M6. The icon · 3 min · guest
-**Steps:** On a laptop look at the browser tab. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
+**Steps:** If the site says a new version is ready, tap **Refresh** first. On a laptop look at the browser tab in a private window. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
 
 **Expected:** The tab and the home screen show a white G and a white location pin with a yellow dot between them, on green, and the phone's label is **ShowUpGo**. Neither the G nor the pin is cut off by the phone's rounded or circular shape.

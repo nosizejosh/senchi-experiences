@@ -523,11 +523,11 @@ try {
   const logo = async (path) => {
     await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
     const link = page.locator('header [data-site-brand]')
-    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
   }
   const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
   expect(home.loud === 1 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
-  expect(home.says !== '' && !home.says.includes('!') && home.says === funeral.says, `the logo's link is read as the name, without the exclamation ("${home.says}")`)
+  expect(home.name !== '' && home.says.startsWith(home.name) && funeral.says === home.says, `the logo's link is read as the name on it: the drawing says nothing ("${home.says}")`)
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {

@@ -1,14 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { BRAND_MARK } from '../../../layers/themes/shared/utils/brandMark'
 import { nameLines, siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
-import { files, MASKABLE_SCALE } from '../../../scripts/brand-icons.mjs'
+import { files, icons, MASKABLE_SCALE, nameIn, tabIcon, TAB_SIZES } from '../../../scripts/brand-icons.mjs'
 
 /** The logo has one drawing (#870, #917, D355, D385): the header, the icons and the files all come from brandMark.ts */
 const root = join(__dirname, '../../..')
 const read = (f: string) => readFileSync(join(root, f))
-const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)]
+/** How far a picture is from a drawing: the mean difference of its pixels, 0 to 255. Two renderers smooth edges differently, so it's never quite 0 */
+const apart = async (png: Buffer, svg: string, size: number) => {
+  const raw = (s: sharp.Sharp) => s.flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true })
+  const [a, b] = await Promise.all([raw(sharp(png)), raw(sharp(Buffer.from(svg), { density: 72 * 4 }).resize(size, size))])
+  expect([a.info.width, a.info.height, a.info.channels]).toEqual([b.info.width, b.info.height, b.info.channels])
+  return a.data.reduce((sum, v, i) => sum + Math.abs(v - b.data[i]!), 0) / a.data.length
+}
 
 describe('the logo', () => {
   it('the files are drawn from brandMark.ts and the tokens: run node scripts/brand-icons.mjs after a change', () => {
@@ -19,19 +26,30 @@ describe('the logo', () => {
     for (const f of ['mark-calm.svg', 'wordmark-calm.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])).size, f).toBe(1)
     for (const m of [BRAND_MARK.full, BRAND_MARK.small]) expect(m.letter && m.pin && m.dot).toBeTruthy()
   })
+  it('the white files are white alone, for an occasion\'s accent', () => {
+    for (const f of ['mark-white.svg', 'wordmark-white.svg', 'mark-calm-white.svg'] as const) expect(new Set([...files[f].matchAll(/#[0-9a-f]{6}/g)].map(m => m[0])), f).toEqual(new Set(['#ffffff']))
+  })
+  it('a name drawn as more than one path is refused, not cut short', () => {
+    const file = (rest: string) => `<svg><g><path d="M0 0" fill="#ffffff"/></g>${rest}</svg>\n`
+    expect(nameIn(file('<path d="M1 1M2 2" fill="#222222"/>'), 'a')).toBe('M1 1M2 2')
+    expect(() => nameIn(file('<path d="M1 1" fill="#222222"/><path d="M2 2" fill="#222222"/>'), 'a')).toThrow('one path')
+    expect(() => nameIn(file(''), 'a')).toThrow('one path')
+  })
   it('the wordmark files keep the name in outlines beside the mark', () => {
     // Show Up And Go is eleven letters and ShowUpGo eight; o, p, d and A have a hole of their own
     const shapes = (f: keyof typeof files) => files[f].split('</g>')[1]!.match(/M/g)!.length
-    for (const f of ['wordmark.svg', 'wordmark-on-colour.svg', 'wordmark-calm.svg'] as const) expect(shapes(f), f).toBe(16)
+    for (const f of ['wordmark.svg', 'wordmark-on-colour.svg', 'wordmark-white.svg', 'wordmark-calm.svg'] as const) expect(shapes(f), f).toBe(16)
     for (const f of ['short.svg', 'short-on-colour.svg'] as const) expect(shapes(f), f).toBe(11)
   })
-  it('every icon the manifest and the head ask for is there at its size', () => {
-    expect(pngSize(read('public/icons/icon-192.png'))).toEqual([192, 192])
-    expect(pngSize(read('public/icons/icon-512.png'))).toEqual([512, 512])
-    expect(pngSize(read('public/icons/icon-maskable-512.png'))).toEqual([512, 512])
-    expect(pngSize(read('public/icons/apple-touch-icon.png'))).toEqual([180, 180])
+  it('every icon the manifest and the head ask for is there at its size, and is this drawing', async () => {
+    expect(Object.keys(icons).sort()).toEqual(['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'])
+    for (const [name, { size, text }] of Object.entries(icons)) expect(await apart(read(`public/icons/${name}`), text, size), name).toBeLessThan(1.5)
     const ico = read('public/favicon.ico')
-    expect([0, 1, 2].map(i => ico[6 + 16 * i])).toEqual([16, 32, 48])
+    expect([0, 1, 2].map(i => ico[6 + 16 * i])).toEqual(TAB_SIZES)
+    for (const [i, size] of TAB_SIZES.entries()) {
+      const at = ico.readUInt32LE(6 + 16 * i + 12)
+      expect(await apart(ico.subarray(at, at + ico.readUInt32LE(6 + 16 * i + 8)), tabIcon, size), `favicon ${size}`).toBeLessThan(8)
+    }
   })
   it('the mark stays inside the circle Android may cut the maskable icon to', () => {
     const m = BRAND_MARK.full
