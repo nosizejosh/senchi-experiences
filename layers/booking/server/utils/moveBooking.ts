@@ -10,14 +10,15 @@ import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQu
 import type { Ride } from '../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES, type BookingRuleSnapshot } from '../../../catalogue/shared/utils/plannerRules'
 import { rulesAsMade } from '../../../shared/shared/utils/ruleSettings'
-import { addDaysIso, isIsoDate, minNightsOn } from '../../../catalogue/shared/utils/quote'
+import { addDaysIso, isIsoDate, minNightsOn, type QuoteLine } from '../../../catalogue/shared/utils/quote'
+import { nightGroups } from '../../../catalogue/shared/utils/stayRates'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, holdNeeds, type HoldNeed } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney } from '../../shared/utils/payments'
-import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
-import { daysBetween } from '../../shared/utils/payouts'
+import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
+import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
 import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -60,7 +61,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (input.date > latestBookable(ahead)) throw new BookingError(400, `Bookings open up to ${aheadWords(ahead.horizonDays)} ahead.`)
   if (input.date < earliestBookable(ahead)) throw new BookingError(400, `Bookings start from ${earliestWords(ahead)}.`) // #858, D350
 
-  const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
+  const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled').sort(inOrder)
   const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []
   // Or its share went to a partner at checkout, or may have (#67): the new day's terms could give the guest back what the partner has
   const atCheckout = lines.length ? await db.select({ id: paymentSplit.id }).from(paymentSplit).where(and(inArray(paymentSplit.bookingLineId, lines.map(l => l.id)), inArray(paymentSplit.status, ['pending', 'settled', 'unclear']))).limit(1) : []
@@ -75,12 +76,14 @@ export async function planMove(organizationId: string, code: string, input: { da
   const keepPrice = staffPriced(b) || !!input.keepPrice
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
+  let planned = new Map<string, PlannedLine>()
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
     plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
+    planned = await planLines(b, lines, plan)
     // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
     // So too for a stay whose price is kept: the quote counts the rooms needed now, but it moves with those it was sold with (#809, D348)
-    const counts = new Map(countChanges(lines, plan).map(c => [c.key, c]))
+    const counts = countChanges(lines, planned)
     const { quote, stops } = plan
     // The quote says `full` before it looks at the fewest nights, which hold whatever the price
     const longEnough = (l: { product: string, date: string, day: number }) => {
@@ -88,8 +91,8 @@ export async function planMove(organizationId: string, code: string, input: { da
       return !stop || quote.nights - l.day >= minNightsOn(stop, l.date).nights
     }
     const shut = quote.lines
-      .filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night' && !(keepPrice && counts.has(lineKey(l.product, l.arrival)) && longEnough(l))))
-      .map(l => l.availability === 'full' ? needsNow(l.label, counts.get(lineKey(l.product, l.arrival))) : l.label)
+      .filter(l => l.availability === 'closed' || l.availability === 'too_short' || (l.availability === 'full' && l.kind === 'stay_night' && !(keepPrice && counts.some(c => c.key === lineKey(l.product, l.arrival)) && longEnough(l))))
+      .map(l => l.availability === 'full' ? needsNow(l.label, counts.find(c => c.key === lineKey(l.product, l.arrival))) : l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
   const [payments, refunds] = await Promise.all([
@@ -102,7 +105,7 @@ export async function planMove(organizationId: string, code: string, input: { da
     status: b.status as BookingStatus,
     totalPesewas: b.totalPesewas,
     discountPesewas: b.discountPesewas ?? 0,
-    newEnginePesewas: plan ? (plan.quote.lines.some(l => l.amountPesewas == null) ? null : plan.quote.lines.reduce((n, l) => n + l.amountPesewas!, 0)) : null,
+    newEnginePesewas: plan ? lines.reduce<number | null>((n, l) => { const p = planned.get(l.id)?.amountPesewas; return n == null || p == null ? null : n + p }, 0) : null,
     keepPrice,
     netPaidPesewas: netPaid,
     policy: b.policy ? { depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore } : null,
@@ -116,6 +119,7 @@ export async function planMove(organizationId: string, code: string, input: { da
     booking: b,
     lines,
     plan,
+    planned,
     keepPrice,
     preview: {
       from: b.onDate,
@@ -130,7 +134,14 @@ export async function planMove(organizationId: string, code: string, input: { da
       needsPartners: booked && partners,
       stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) })),
       /** Stops that now need another number of cars, groups or rooms (#809, D348): booked and priced with the new day's, or left as sold when the price is kept */
-      counts: plan ? countChanges(lines, plan).map(({ label, from, to }) => ({ label, from, to })) : [],
+      counts: countChanges(lines, planned).map(({ label, from, to }) => ({ label, from, to })),
+      /** Partners paid more or less on the new day (#835, D364), for staff to agree with them */
+      partnerPay: keepPrice ? [] : lines.flatMap((l) => {
+        const p = planned.get(l.id)
+        const from = lineNetPesewas(l)
+        const to = p ? lineNetPesewas({ ...l, units: p.units, ...p.pay }) : from
+        return from != null && to != null && from !== to ? [{ label: l.label, fromPesewas: from, toPesewas: to }] : []
+      }),
       /** Flights on it (#540, #644): they keep their number and time, so staff check each is right for the new day */
       flights: lines.filter(l => l.arrival).map(l => arrivalWords(l.arrival!))
     }
@@ -147,8 +158,7 @@ export async function planMove(organizationId: string, code: string, input: { da
  * `booking.date_changed` with the reason.
  */
 export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string }) {
-  const planned = await planMove(organizationId, code, input)
-  const { booking: b0, plan, preview } = planned
+  const { booking: b0, lines: lines0, plan, planned, preview } = await planMove(organizationId, code, input)
   if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
   const delta = daysBetween(b0.onDate, input.date)
   const db = getAdminDB()
@@ -167,17 +177,17 @@ export async function moveBooking(organizationId: string, code: string, input: M
     const m = bookingMoney(pays, refs)
     if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
-    if (plan) await movePlaces(tx, b!.id, lines, plan, delta, preview.priceKept)
-    const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [lineKey(l.product, l.arrival), l])) : null
-    const arrivalNo = arrivalIndexes(lines)
-    const twice = onTwoLines(lines)
+    // Its stops too: a weather change that cost nothing leaves the total as it was
+    const stopsNow = (list: LineRow[]) => list.map(l => `${l.id} ${l.day} ${l.units}`).sort().join()
+    if (stopsNow(lines) !== stopsNow(lines0)) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
+    if (plan) await movePlaces(tx, b!.id, lines, plan, planned, delta, preview.priceKept)
     for (const l of lines) {
-      const p = priced?.get(lineKey(l.productSlug, arrivalNo.get(l.id)))
+      const p = preview.priceKept ? undefined : planned.get(l.id)
       await tx.update(bookingLine).set({
         onDate: addDaysIso(input.date, l.day),
         // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
         moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, weather: null, weatherTold: null, weatherKeptAt: null,
-        ...(p ? { units: p.units, ...(twice.has(l.productSlug) ? {} : { unitLabel: p.unitLabel || null }), unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null } : {})
+        ...(p ? { units: p.units, unitLabel: p.unitLabel || null, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null, ...p.pay } : {})
       }).where(eq(bookingLine.id, l.id))
     }
     await tx.update(booking).set({
@@ -200,7 +210,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     action: 'booking.date_changed',
     targetType: 'booking',
     targetId: code,
-    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
   })
   return { ...preview, result: 'moved' as const }
 }
@@ -215,7 +225,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
  * missing and locked in id order, like submit. If any stop doesn't fit,
  * nothing moves.
  */
-async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof bookingLine.$inferSelect>, plan: PlannedDay, delta: number, priceKept: boolean) {
+async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: PlannedDay, planned: Map<string, PlannedLine>, delta: number, priceKept: boolean) {
   const old = (await tx.execute(sql`
     select h.id, h.booking_line_id, h.slot_id, h.quantity, s.product_id, s.on_date::text as on_date, s.start_time, h.organization_id
     from hold h join slot s on s.id = h.slot_id
@@ -256,8 +266,8 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const sorted = [...dates].sort()
   const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
-    const counts = new Map(priceKept ? [] : countChanges(lines, plan).map(c => [c.key, c]))
-    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.get(lineKey(l.productSlug, arrivalNo.get(l.id)))))
+    const counts = priceKept ? [] : countChanges(lines, planned)
+    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.find(c => c.line === l.id)))
     throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })
   }
   for (const h of old) {
@@ -274,13 +284,15 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
 }
 
 type LineRow = typeof bookingLine.$inferSelect
+/** The booking's own order. A stay's extra night has the stay's place in it (D261), so by day after that: the stay starts on its first line's day (#905) */
+const inOrder = (a: LineRow, b: LineRow) => a.sortOrder - b.sortOrder || a.day - b.day
 const lineKey = (product: string, arrival: number | undefined) => arrival == null ? product : `${product}#${arrival}`
 
 /** Each pick-up line's place among its product's arrivals, in the booking's order (#540) */
 function arrivalIndexes(lines: LineRow[]): Map<string, number> {
   const out = new Map<string, number>()
   const seen = new Map<string, number>()
-  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
+  for (const l of [...lines].sort(inOrder)) {
     if (!l.arrival) continue
     const n = seen.get(l.productSlug) ?? 0
     out.set(l.id, n)
@@ -298,37 +310,68 @@ function placesPlanned(plan: PlannedDay): Map<string, number> {
   }))
 }
 
-/** Products on two lines that aren't flights: a stay with one more night after a weather change (D261), which the plan has as one stop */
-function onTwoLines(lines: LineRow[]): Set<string> {
-  const flat = lines.filter(l => !l.arrival).map(l => l.productSlug)
-  return new Set(flat.filter((p, i) => flat.indexOf(p) !== i))
+/** What one of the booking's lines is on the new day: its own nights where a stay is on two lines (#834), and what changes in its partner's pay (#835) */
+type PlannedLine = QuoteLine & { pay: ReturnType<typeof netAfterMove> }
+
+/**
+ * The new day's price for each line of the booking. The plan has one stop a
+ * product, for the whole trip; a stay's line has its own nights (#834, D364).
+ * One more night after a weather change (D261) is a second line of the same
+ * stay, and leaves any other stay on the trip a night short of its end. So
+ * each is priced for the nights it holds, else from its day to the same
+ * stay's next line, and the lines always add up to the total.
+ */
+async function planLines(b: typeof booking.$inferSelect, lines: LineRow[], plan: PlannedDay): Promise<Map<string, PlannedLine>> {
+  const out = new Map<string, PlannedLine>()
+  const arrivalNo = arrivalIndexes(lines)
+  // For the same few as the plan has it for (#829): on its own, a flat's share is the group
+  const few = new Map(stopsOfLines(lines, b.guests).map(s => [s.product, s.guests]))
+  const held = new Map((await getAdminDB().select({ line: hold.bookingLineId, n: sql<number>`count(*)::int` }).from(hold).where(and(eq(hold.bookingId, b.id), eq(hold.status, 'converted'))).groupBy(hold.bookingLineId)).map(h => [h.line, h.n]))
+  for (const l of lines) {
+    const key = lineKey(l.productSlug, arrivalNo.get(l.id))
+    const line = plan.quote.lines.find(q => lineKey(q.product, q.arrival) === key)
+    if (!line) continue
+    if (l.priceBasis !== 'night') {
+      out.set(l.id, { ...line, pay: {} })
+      continue
+    }
+    const next = Math.min(plan.quote.nights, ...lines.filter(x => x.productSlug === l.productSlug && x.day > l.day).map(x => x.day))
+    const until = l.day + (held.get(l.id) ?? Math.max(1, next - l.day))
+    const own = until === plan.quote.nights && line.day === l.day
+      ? plan
+      : await planDay({ theme: b.themeSlug, date: plan.quote.date, guests: few.get(l.productSlug) ?? b.guests, nights: until, stops: [{ product: l.productSlug, day: l.day }] }, { bookingId: b.id })
+    const mine = own === plan ? line : own.quote.lines[0]!
+    // Which nights are weekday, weekend and peak, before and after, by the stay's own dates: never by what the guest or a company's card paid
+    const rates = own.stops.find(s => s.product === l.productSlug)?.rates
+    const kinds = (first: string) => nightGroups(0, rates, Array.from({ length: until - l.day }, (_, n) => addDaysIso(first, l.day + n))).map(g => `${g.rate}:${g.nights}`).join()
+    const partner = own.products.get(l.productSlug)
+    out.set(l.id, { ...mine, pay: netAfterMove(l, { units: mine.units, sameNights: kinds(b.onDate) === kinds(plan.quote.date) }, partner ?? null) })
+  }
+  return out
 }
 
 const needsNow = (label: string, c?: { from: string, to: string }) => c ? `${label}, which now needs ${c.to} (${c.from} booked)` : label
 
 /** The stops whose number of cars, groups, rooms or people isn't what was booked, in words: "1 car" → "2 cars" */
-function countChanges(lines: LineRow[], plan: PlannedDay) {
-  const twice = onTwoLines(lines)
-  const planned = new Map(plan.quote.lines.map(l => [lineKey(l.product, l.arrival), l]))
+function countChanges(lines: LineRow[], planned: Map<string, PlannedLine>) {
   const arrivalNo = arrivalIndexes(lines)
   return lines.flatMap((l) => {
-    const key = lineKey(l.productSlug, arrivalNo.get(l.id))
-    const p = twice.has(l.productSlug) ? undefined : planned.get(key)
-    return l.units != null && p?.units != null && p.units !== l.units ? [{ key, label: l.label, from: l.unitLabel || String(l.units), to: p.unitLabel || String(p.units) }] : []
+    const p = planned.get(l.id)
+    return l.units != null && p?.units != null && p.units !== l.units ? [{ key: lineKey(l.productSlug, arrivalNo.get(l.id)), line: l.id, label: l.label, from: l.unitLabel || String(l.units), to: p.unitLabel || String(p.units) }] : []
   })
 }
 
 /** The cars its flights home were booked with (#644), in the order of `stopsOfLines()` */
 function carsOfLines(lines: LineRow[]): Map<string, Array<{ day: number, at: string }>> {
   const by = new Map<string, Array<{ day: number, at: string }>>()
-  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
+  for (const l of [...lines].sort(inOrder)) if (l.arrival?.out && l.startTime) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), { day: l.day, at: l.startTime.slice(0, 5) }])
   return by
 }
 
 /** The rides its flights share (#737, D333), in the order of `stopsOfLines()`: whoever booked chose them, so a move never breaks one up */
 function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
   const by = new Map<string, Array<Ride | null>>()
-  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) if (l.arrival) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), l.arrival.ride ?? null])
+  for (const l of [...lines].sort(inOrder)) if (l.arrival) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), l.arrival.ride ?? null])
   return by
 }
 
@@ -342,7 +385,7 @@ export function stopsOfLines(lines: LineRow[], guests: number): MovedStop[] {
   // put another in, arranged the beds themselves: then nobody's share is known, and each counts everyone as before (#829)
   const beds = [...new Map(lines.filter(l => l.priceBasis === 'night').map(l => [l.productSlug, l.guests])).values()]
   const shared = beds.reduce<number>((n, g) => n + (g ?? guests), 0) === guests
-  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
+  for (const l of [...lines].sort(inOrder)) {
     const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day, ...(l.guests && (shared || l.priceBasis !== 'night') ? { guests: l.guests } : {}) }
     // A departure's day is its flight's, which may be the one after its car's (#644)
     if (l.arrival) {

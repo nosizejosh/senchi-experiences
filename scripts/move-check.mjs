@@ -9,6 +9,8 @@
  *   (refused, nothing changes), a booking being paid, a past day, no reason;
  * - a stop for part of the group, moved or swapped for the weather, is priced and
  *   counted for those few (#829, D363);
+ * - a stay with one more night after a weather change is on two lines, each moved
+ *   with its own nights; its partner is paid for the rooms and nights it has now (#834, #835, D364);
  * - partner stops need staff to say the partners agreed;
  * - a product that now takes fewer people a car (or a group): the new number is
  *   priced, held and written on the stop, or the move is refused; a kept price
@@ -306,6 +308,80 @@ try {
   if ((await view(fewer)).status !== 'paid') await payNow(fewer)
   r = await move(fewer, { date: inDays(52), reason: 'Guest asked' })
   check(r.status === 200 && (await view(fewer)).totalPesewas === 40000, `a paid quote with a flat taken off moves at its price (${r.status} ${r.json?.message ?? ''})`)
+
+  console.log('== a partner\'s stay on two lines, after a weather change\'s extra night: each line has its own nights, and the partner its rate for each (#834, #835, D364)')
+  const paidLines = async code => (await db.query(`SELECT l.day, l.units, l.unit_label AS label, l.amount_pesewas AS amount, l.unit_net_pesewas AS unit, l.net_pesewas AS net, (SELECT coalesce(sum(h.quantity), 0)::int FROM hold h WHERE h.booking_line_id = l.id AND h.status = 'converted') AS held FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.price_basis = 'night' ORDER BY l.day, l.sort_order`, [code])).rows.map(l => `day ${l.day}: ${l.label}, ${l.held} held, ${l.amount}, partner ${l.net ?? l.units * l.unit}`)
+  const same = (got, want) => JSON.stringify(got) === JSON.stringify(want)
+  // Dodi World's room: GH₵600 and GH₵750 at weekends to guests, GH₵450 and GH₵550 to the partner; four sleep in one
+  const lodgeSlug = `${SLUG}-lodge`
+  const lodge = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, weekend_rate_pesewas, weekend_guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'stay_night', 'Move check lodge', 'night', 45000, 60000, 55000, 75000, 4, 'instant', 'published', true, true, current_date) RETURNING id`, [host, deal.partner_organization_id, deal.id, lodgeSlug])).rows[0].id
+  const boatSlug = `${SLUG}-boat`
+  const boat = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Move check boat', 'per_person', 10000, 'instant', 'published', true, true, current_date, 120, 6.31, 0.07, true, 2, 30) RETURNING id`, [host, boatSlug])).rows[0].id
+  productIds.push(lodge, boat)
+  for (const [id, times, cap] of [[lodge, '{14:00}', 4], [boat, '{14:00}', 12]]) await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host, id, times, cap])
+  // Tuesday and Wednesday nights, the boat on Thursday, the day they leave: it moves to Friday, and they stay Thursday night too
+  const tue = Array.from({ length: 7 }, (_, n) => 4 + n).find(n => new Date(`${inDays(n)}T00:00:00Z`).getUTCDay() === 2)
+  const stayLonger = async (stops) => {
+    r = await book({ theme: 'anniversary-or-birthday', date: inDays(tue), guests: 4, nights: 2, stops: [...stops, { product: boatSlug, day: 2 }] })
+    const b = r.json
+    await payNow(b)
+    if ((await view(b)).status !== 'paid') await payNow(b)
+    await rainOn(b.code, boatSlug)
+    r = await admin('POST', `/api/bookings/${b.code}/weather-change`, { token: b.token, product: boatSlug, day: 2, kind: 'next_day' }, `10.75.0.${++ip}`)
+    check(r.status === 200, `the boat asked for a day later, with one more night (${r.status} ${r.json?.message ?? ''})`)
+    const wc = (await db.query(`SELECT c.id FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1`, [b.code])).rows[0]
+    for (const supplier of [host, deal.partner_organization_id]) await admin('POST', `/api/host/senchi/bookings/${b.code}/weather-changes/${wc?.id}/answer`, { answer: 'yes', supplier })
+    r = await admin('POST', `/api/bookings/${b.code}/weather-change/pay`, { token: b.token, change: wc?.id }, `10.74.0.${++ip}`)
+    const id = paystack.state.nextId++
+    paystack.state.charges.set(r.json?.reference, { amount: r.json?.amountPesewas, status: 'success', id })
+    await notify(H, sk, 'charge.success', { id, reference: r.json?.reference, amount: r.json?.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${id}`)
+    await handled(db, `charge.success:${id}`)
+    return b
+  }
+  const t = await stayLonger([lodgeSlug])
+  const asSold = ['day 0: 1 room × 2 nights, 2 held, 120000, partner 90000', 'day 2: 1 room × 1 night, 1 held, 60000, partner 45000']
+  check(same(await paidLines(t.code), asSold), `three weekday nights on two lines, as the weather change leaves them (${(await paidLines(t.code)).join(' | ')})`)
+  // Thursday, two weeks on: a weekday night and two weekend nights
+  const thu = tue + 16
+  r = await preview(t, inDays(thu))
+  check(r.json?.totalPesewas === 250000 && r.json?.counts?.length === 0, `Thursday to Sunday: GH₵2,100 for the stay and GH₵400 for the boat, and no number changes (${r.json?.totalPesewas ?? r.json?.message}, ${JSON.stringify(r.json?.counts)})`)
+  check(same(r.json?.partnerPay?.map(p => `${p.label}: ${p.fromPesewas} to ${p.toPesewas}`), ['Move check lodge: 90000 to 100000', 'Move check lodge · one more night: 45000 to 55000']), `the box says what the partner is paid now, before staff agree it (${JSON.stringify(r.json?.partnerPay)})`)
+  r = await move(t, { date: inDays(thu), reason: 'Guest asked', partnersAgreed: true })
+  check(r.status === 200 && same(await paidLines(t.code), ['day 0: 1 room × 2 nights, 2 held, 135000, partner 100000', 'day 2: 1 room × 1 night, 1 held, 75000, partner 55000']), `moved: each line has its own nights' price, and the partner GH₵450 for Thursday, GH₵550 for Friday and Saturday (${r.status} ${r.json?.message ?? ''}; ${(await paidLines(t.code)).join(' | ')})`)
+  // The lodge now sleeps two a room; its rates went up since, which a booking made before never takes on (D145)
+  await db.query(`UPDATE product SET max_guests = 2, net_rate_pesewas = 48000, weekend_rate_pesewas = 58000 WHERE id = $1`, [lodge])
+  r = await preview(t, inDays(thu + 7))
+  check(r.json?.totalPesewas === 460000 && same(r.json?.counts?.map(c => `${c.label}: ${c.from} to ${c.to}`), ['Move check lodge: 1 room × 2 nights to 2 rooms × 2 nights', 'Move check lodge · one more night: 1 room × 1 night to 2 rooms × 1 night']), `a week later it needs two rooms every night: the box says so for both lines (${r.json?.totalPesewas ?? r.json?.message}, ${JSON.stringify(r.json?.counts)})`)
+  r = await move(t, { date: inDays(thu + 7), reason: 'Guest asked', partnersAgreed: true })
+  check(r.status === 200 && same(await paidLines(t.code), ['day 0: 2 rooms × 2 nights, 4 held, 270000, partner 200000', 'day 2: 2 rooms × 1 night, 2 held, 150000, partner 110000']), `moved: two rooms priced, held and paid to the partner, at the rates it was booked at (${r.status}; ${(await paidLines(t.code)).join(' | ')})`)
+  const sum = (await db.query(`SELECT b.total_pesewas AS total, sum(l.amount_pesewas)::int AS lines FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 GROUP BY b.id`, [t.code])).rows[0]
+  check(sum.total === sum.lines, `the lines add up to the total (${sum.lines}, ${sum.total})`)
+  r = await move(t, { date: inDays(tue + 28), reason: 'Kept as sold', partnersAgreed: true, keepPrice: true })
+  check(r.status === 200 && same(await paidLines(t.code), ['day 0: 2 rooms × 2 nights, 4 held, 270000, partner 200000', 'day 2: 2 rooms × 1 night, 2 held, 150000, partner 110000']), `a kept price keeps the partner's pay too (${r.status}; ${(await paidLines(t.code)).join(' | ')})`)
+  // Weekend nights a company's card paid for: the guest's price says nothing of the kind of night, and the partner still goes back to weekday pay
+  await db.query(`UPDATE product SET max_guests = 4, net_rate_pesewas = 45000, weekend_rate_pesewas = 55000 WHERE id = $1`, [lodge])
+  r = await book({ theme: 'anniversary-or-birthday', date: inDays(thu + 22), guests: 4, nights: 2, stops: [lodgeSlug] })
+  const card = r.json
+  await payNow(card)
+  if ((await view(card)).status !== 'paid') await payNow(card)
+  await db.query(`UPDATE booking_line l SET night_rates = NULL, unit_price_pesewas = 60000, amount_pesewas = 120000 FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [card.code])
+  await db.query(`UPDATE booking SET total_pesewas = 120000 WHERE code = $1`, [card.code])
+  await db.query(`UPDATE payment SET amount_pesewas = 60000 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [card.code])
+  const wasPaid = await paidLines(card.code)
+  r = await move(card, { date: inDays(tue + 42), reason: 'Guest asked', partnersAgreed: true })
+  check(r.status === 200 && same(wasPaid, ['day 0: 1 room × 2 nights, 2 held, 120000, partner 110000']) && same(await paidLines(card.code), ['day 0: 1 room × 2 nights, 2 held, 120000, partner 90000']), `Friday and Saturday on a company's card, moved to Tuesday: the partner is paid for weekdays (${r.status} ${r.json?.message ?? ''}; ${wasPaid} → ${await paidLines(card.code)})`)
+  // Two stays on one trip, from before shares were kept: only one got the extra night, and the other pays for the two nights it has
+  const spare = `${SLUG}-spare`
+  await perCar(spare, 'night', 2, flat)
+  const both = await stayLonger([lodgeSlug, spare])
+  r = await move(both, { date: inDays(tue + 49), reason: 'Guest asked', partnersAgreed: true })
+  const three = await paidLines(both.code)
+  check(r.status === 200 && same(three.map(x => x.replace(/, partner.*/, '')), ['day 0: 1 room × 2 nights, 2 held, 120000', 'day 0: 1 room × 2 nights, 2 held, 40000', 'day 2: 1 room × 1 night, 1 held, 60000']) && (await view(both)).totalPesewas === 260000, `the other stay stays two nights, held and priced (${r.status} ${r.json?.message ?? ''}; ${three.join(' | ')}; ${(await view(both)).totalPesewas})`)
 
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })
