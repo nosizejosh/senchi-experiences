@@ -45,7 +45,8 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
 | Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
-| One smoke line | Copy it from `smoke.yml` with its `check` and `nogrep` helpers |
+| Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
+| One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
 
 Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817).
 

@@ -16,6 +16,8 @@ npm run db:migrate   # apply drizzle migrations
 
 ## Before any task
 
+**Start from today's `develop` (#851):** `git fetch origin develop`, then branch from `origin/develop`. A session's clone can be hundreds of commits behind.
+
 1. Read `docs/decisions.md` (D1 to D213) and `docs/decisions/` (D214 onward, one file each; `ls` it) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md` (approved in D14; the Claude Doc drafts are superseded). Before touching auth, the database connection, deployment or payments, also read `docs/learnings.md`.
 2. If the code needs to differ from a decision or doc, add a dated entry in the same pull request: a new file `docs/decisions/D<n>-<short-title>.md` (D214; `docs/decisions.md` stops at D213) (decision, why, what it replaces). Never change course silently. Numbers are unique and in order; one reserved by a pull request that merges late goes in its place by number (docs guard, D87).
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
