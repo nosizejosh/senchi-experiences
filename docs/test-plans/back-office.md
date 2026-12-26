@@ -585,6 +585,11 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 
 **Expected:** The total doubles, and the box says "… now takes 2 cars, not 1 car. The new number is booked and in the total. Agree it with whoever runs it." With the price kept, the total is as before and it says "The price stays, so 1 car stays booked: check that's enough, or cancel and book again." After moving without keeping the price, the stop says 2 cars at the new price.
 
+### I13. Two flats shared by the group · 8 min · backoffice
+**Steps:** Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, then tap Celebration cake and **Remove**, and Simple decorated set-up and **Remove**. Pick a Tuesday at least 30 days away. Book it and pay. In the back office open the booking, tap **Change the date** and pick the Tuesday after. Say why and move it.
+
+**Expected:** The planner puts 8 in F1, the big flat and 1 in F2, a flat for two: GH₵1,877 and GH₵704. The box has the same total, GH₵2,581, both flats with their new date, and no line saying that one "now takes" more. It moves.
+
 ## J. Sending the quote or the booking again (#378)
 
 Use H0 (a quote) and I0 (booked). On staging, messages aren't live: only the team's addresses and the allowlist get them.

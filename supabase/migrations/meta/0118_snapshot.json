@@ -1,6 +1,6 @@
 {
   "id": "63217a3b-4c83-4d8f-a567-3351143c209a",
-  "prevId": "9a174583-fd5b-4bd7-905b-bd278a1fd5aa",
+  "prevId": "6811a59e-4206-4766-85c7-7a8434860819",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7154,6 +7154,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "guests": {
+          "name": "guests",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "start_time": {
           "name": "start_time",
           "type": "text",
@@ -7505,6 +7511,10 @@
         "booking_line_money_check": {
           "name": "booking_line_money_check",
           "value": "coalesce(\"booking_line\".\"unit_price_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"amount_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"units\", 0) >= 0"
+        },
+        "booking_line_guests_check": {
+          "name": "booking_line_guests_check",
+          "value": "\"booking_line\".\"guests\" is null or \"booking_line\".\"guests\" >= 1"
         },
         "booking_line_net_check": {
           "name": "booking_line_net_check",

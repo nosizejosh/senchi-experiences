@@ -7,6 +7,8 @@
  *   money already paid stays; the reason is in the history;
  * - keeping the price, a cheaper day than what's paid (refused), a full new day
  *   (refused, nothing changes), a booking being paid, a past day, no reason;
+ * - a stop for part of the group, moved or swapped for the weather, is priced and
+ *   counted for those few (#829, D363);
  * - partner stops need staff to say the partners agreed;
  * - a product that now takes fewer people a car (or a group): the new number is
  *   priced, held and written on the stop, or the move is refused; a kept price
@@ -15,9 +17,11 @@
  * - signed out and a member can't move.
  *
  * Usage: NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
- * Needs the same environment as quote-check.mjs. Removes what it made.
+ * Needs the same environment as quote-check.mjs, plus NUXT_WEATHER_API_BASE (a
+ * port on localhost) and NUXT_WEATHER_USER_AGENT on the server. Removes what it made.
  */
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -28,11 +32,19 @@ if (process.env.NODE_ENV === 'production') {
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(H)
-const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
-if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
-  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_WEATHER_API_BASE: wxBase } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword || !wxBase?.startsWith('http://localhost:')) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_WEATHER_API_BASE (localhost) must be set')
   process.exit(2)
 }
+
+// The stand-in MET Norway the weather change's next day needs: dry every day
+const met = createServer((req, res) => {
+  const timeseries = Array.from({ length: 16 * 24 }, (_, h) => ({ time: `${inDays(Math.floor(h / 24))}T${String(h % 24).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: 2, air_temperature: 29 } }, next_1_hours: { details: { precipitation_amount: 0 } } } }))
+  res.writeHead(200, { 'content-type': 'application/json', expires: new Date(Date.now() + 1000).toUTCString() })
+  res.end(JSON.stringify({ properties: { timeseries } }))
+})
+await new Promise(ok => met.listen(Number(new URL(wxBase).port), ok))
 
 const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
@@ -227,6 +239,74 @@ try {
   r = await move(f, { date: d2, reason: 'Guest asked' })
   check(r.status === 200 && await counted(f.code) === '2/2/2 cars/40000,1/1/1 car/20000' && await slotBooked(pickId, d2) === 3, `moved: two cars for the three, still one for the other (${r.status}; ${await counted(f.code)})`)
 
+  console.log('== a stop for part of the group is moved for those few, not for everyone (#829, D363)')
+  const shareOf = async code => (await db.query(`SELECT l.guests FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order, l.created_at`, [code])).rows.map(x => x.guests ?? 'all').join()
+  const someId = await perCar(`${SLUG}-some`, 'car', 3)
+  const flat = { kind: 'stay_night', allDay: true }
+  const flatA = await perCar(`${SLUG}-flat-a`, 'night', 2, flat)
+  const flatB = await perCar(`${SLUG}-flat-b`, 'night', 2, flat)
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 8, nights: 2, stops: [{ product: `${SLUG}-some`, guests: 2 }, { product: `${SLUG}-flat-a`, guests: 5 }, { product: `${SLUG}-flat-b`, guests: 3 }] })
+  const w = r.json
+  await payNow(w)
+  const shared = '1/1/1 car/20000,4/4/2 rooms × 2 nights/80000,2/2/1 room × 2 nights/40000'
+  check(await counted(w.code) === shared && await shareOf(w.code) === '2,5,3', `8 people: a car for 2, a flat for 5 and one for 3, each kept on its stop (${r.status}; ${await counted(w.code)}; ${await shareOf(w.code)})`)
+  r = await preview(w, d2)
+  check(r.json?.totalPesewas === 140000 && r.json?.counts?.length === 0, `the preview prices each for its own few, and says nothing changes (${r.json?.totalPesewas ?? r.json?.message}, ${JSON.stringify(r.json?.counts)})`)
+  r = await move(w, { date: d2, reason: 'Guest asked' })
+  check(r.status === 200 && await counted(w.code) === shared && await slotBooked(someId, d2) === 1 && await slotBooked(flatA, d2) === 2 && await slotBooked(flatB, d2) === 1, `moved: one car, two rooms and one room, priced and held as they were (${r.status} ${r.json?.message ?? ''}; ${await counted(w.code)})`)
+  await db.query(`UPDATE product SET max_guests = 1 WHERE id = $1`, [someId])
+  r = await preview(w, inDays(44))
+  check(JSON.stringify(r.json?.counts) === JSON.stringify([{ label: 'Move check car', from: '1 car', to: '2 cars' }]), `cars that now take one: two for the two of them, not eight (${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+  await db.query(`UPDATE product SET max_guests = 4 WHERE id = $1`, [someId])
+  // Made before the share was kept: nothing says how many, so everyone, as before
+  await db.query(`UPDATE booking_line l SET guests = NULL FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [w.code, `${SLUG}-some`])
+  r = await preview(w, inDays(44))
+  check(JSON.stringify(r.json?.counts) === JSON.stringify([{ label: 'Move check car', from: '1 car', to: '2 cars' }]), `a booking from before it was kept is still counted for all eight, and staff are told (${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+  // The weather's swap is priced for the same few, and the new stop is theirs
+  await db.query(`UPDATE product SET guest_price_pesewas = 20000, outdoors = true WHERE id = $1`, [pid])
+  const classSlug = `${SLUG}-class`
+  await perCar(classSlug, 'per_person', 8, { kind: 'meal' })
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 8, stops: [{ product: SLUG, guests: 2 }] })
+  const rain = r.json
+  const paidRain = await payNow(rain)
+  if (paidRain.checkout.json?.amountPesewas < 40000) await payNow(rain)
+  await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [rain.code])
+  r = await admin('GET', `/api/bookings/${rain.code}/weather-change?token=${encodeURIComponent(rain.token)}&product=${SLUG}&day=0`)
+  const swap = r.json?.swaps?.find(x => x.product === classSlug)
+  check(swap?.pricePesewas === 40000, `a weather swap for 2 of the 8 is priced for 2 (${r.status} ${swap?.pricePesewas ?? JSON.stringify(r.json)?.slice(0, 200)})`)
+  await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [rain.code])
+  await admin('POST', `/api/bookings/${rain.code}/weather-change`, { token: rain.token, product: SLUG, day: 0, kind: 'swap', swap: classSlug }, `10.75.0.${++ip}`)
+  const asked = (await db.query(`SELECT c.id FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1`, [rain.code])).rows[0]
+  r = asked && await admin('POST', `/api/host/senchi/bookings/${rain.code}/weather-changes/${asked.id}/answer`, { answer: 'yes', supplier: host })
+  check(r?.status === 200 && await shareOf(rain.code) === '2,2', `swapped: the new stop is for the same 2 (${r?.status} ${r?.json?.status}; ${await shareOf(rain.code)})`)
+
+  // The next day after rain, for a few of the group; and one more night isn't added at one of two flats
+  const showers = `${SLUG}-showers`
+  const showersId = await perCar(showers, 'per_person', 8)
+  await db.query(`UPDATE product SET outdoors = true, lat = 6.31, lng = 0.07, duration_minutes = 60, weather_rain_mm = 2, weather_wind_kmh = 30 WHERE id = $1`, [showersId])
+  const rainOn = (code, product) => db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [code, product])
+  const nextDay = async (day) => {
+    r = await book({ theme: 'anniversary-or-birthday', date: inDays(day === 1 ? 4 : 9), guests: 8, nights: 2, stops: [{ product: `${SLUG}-flat-a`, guests: 5 }, { product: `${SLUG}-flat-b`, guests: 3 }, { product: showers, day, guests: 2 }] })
+    const b = r.json
+    await payNow(b)
+    if ((await view(b)).status !== 'paid') await payNow(b)
+    await rainOn(b.code, showers)
+    return (await admin('GET', `/api/bookings/${b.code}/weather-change?token=${encodeURIComponent(b.token)}&product=${showers}&day=${day}`, undefined, `10.75.0.${++ip}`)).json
+  }
+  let wet = await nextDay(1)
+  check(wet?.nextDay?.addedPesewas === 40000 && wet.nextDay.differencePesewas === 0, `the next day for 2 of the 8 costs what it did (${JSON.stringify(wet?.nextDay ?? wet?.nextDayWhy)})`)
+  wet = await nextDay(2)
+  check(wet?.nextDay === null && /more than one place to stay/.test(wet.nextDayWhy), `one more night isn't offered at one of two flats, and says why (${wet?.nextDayWhy})`)
+  // Staff take a flat off a quote: the share left isn't the whole group's, and the booking still moves
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 12, nights: 1, stops: [{ product: `${SLUG}-flat-a`, guests: 7 }, { product: `${SLUG}-flat-b`, guests: 5 }] })
+  const fewer = r.json
+  r = await admin('POST', `/api/host/senchi/bookings/${fewer.code}/quote`, { lines: [{ product: `${SLUG}-flat-a`, amountPesewas: 40000 }], remove: [`${SLUG}-flat-b`], validUntil: inDays(10) })
+  check(r.status === 200, `quoted without the second flat (${r.status} ${r.json?.message ?? ''})`)
+  await payNow(fewer)
+  if ((await view(fewer)).status !== 'paid') await payNow(fewer)
+  r = await move(fewer, { date: inDays(52), reason: 'Guest asked' })
+  check(r.status === 200 && (await view(fewer)).totalPesewas === 40000, `a paid quote with a flat taken off moves at its price (${r.status} ${r.json?.message ?? ''})`)
+
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })
   const p = r.json
@@ -270,6 +350,7 @@ finally {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
@@ -283,6 +364,7 @@ finally {
   }
   await db.end()
   paystack.close()
+  met.close()
 }
 
 if (failures.length) {
