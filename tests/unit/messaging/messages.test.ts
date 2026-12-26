@@ -73,7 +73,12 @@ describe('templates, as Meta approves them (D299)', () => {
   })
   it('the doc lists every template and its words, once (#893)', () => {
     const doc = readFileSync('docs/code/58-whatsapp.md', 'utf8')
-    for (const name of TEMPLATE_NAMES) expect(doc.split(`| \`${name}\` | ${WHATSAPP_TEMPLATES[name].to} | ${WHATSAPP_TEMPLATES[name].body} |`).length - 1, name).toBe(1)
+    for (const name of TEMPLATE_NAMES) {
+      // One row a template, so old words never stay beside new ones
+      const rows = doc.split('\n').filter(l => l.startsWith(`| \`${name}\` |`))
+      expect(rows, name).toHaveLength(1)
+      expect(rows[0]).toContain(`| ${WHATSAPP_TEMPLATES[name].to} | ${WHATSAPP_TEMPLATES[name].body} |`)
+    }
     const sections = doc.match(/^## .*$/gm)!
     expect(sections).toEqual([...new Set(sections)])
   })
