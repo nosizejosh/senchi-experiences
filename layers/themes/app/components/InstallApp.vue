@@ -13,6 +13,7 @@ const { label } = useSiteBrand()
 const { ios, inApp, onPhone, canPrompt, install: ask } = useAppInstall()
 const sheet = ref<HTMLDialogElement | null>(null)
 const steps = ref(false)
+const icon = useIconAddress()
 const done = ref('')
 function open() {
   done.value = ''
@@ -54,7 +55,7 @@ async function install() {
           <button type="button" class="mt-4 w-full text-sm font-semibold text-ds-ink-muted underline" @click="sheet?.close()">{{ done || onPhone ? 'Close' : 'Not now' }}</button>
         </div>
       </dialog>
-      <LazyInstallSteps v-if="steps" @close="steps = false" />
+      <LazyInstallSteps v-if="steps" :address="icon?.()" @close="steps = false" />
     </template>
   </ClientOnly>
 </template>

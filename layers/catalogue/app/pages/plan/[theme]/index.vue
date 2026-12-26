@@ -110,7 +110,7 @@ const [{ data: theme, error }, plannerRules, { data: linked }] = await Promise.a
 ])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
-usePageManifest()
+usePageManifest(() => appAddress())
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
 /* The chat start and an own day's name (#111): see "The chat start" below */
@@ -204,7 +204,7 @@ const planMood = computed(() => motionOf(slug.value, t.value.tokens))
 /** Where the app opens on this plan; the plan itself is on the phone (usePlanStore) */
 const pocketed = computed(() => ({ to: `${planPath(slug.value)}${own ? `?own=${own}` : ''}`, until: date.value }))
 /** On iPhone the app starts empty, so its icon opens the plan as a link; `source=app` says a plan already kept there wins over it */
-const appAddress = () => `${shareUrl().slice(location.origin.length)}&source=app`
+const appAddress = () => `${shareUrl().slice(location.origin.length)}${own ? `&own=${own}` : ''}&source=app`
 const ready = ref(false)
 /*
  * Arriving from a stay's page (#196, D49) or a saved list (#229): ?stay=<slug>&with=<a,b@1>&date=&nights=&guests=
@@ -343,12 +343,20 @@ onMounted(async () => {
   window.addEventListener('online', backOnline)
   window.addEventListener(COMPANY_LINK_FORGOTTEN, linkForgotten)
   const fromApp = route.query.source === 'app'
+  const openedAt = route.fullPath
   // The iPhone app's icon keeps opening this plan's link (#980): once a trip is booked in the app, it goes there
   const trip = fromApp ? pocket.read() : null
   if (trip?.to.startsWith('/booking/')) return location.replace(trip.to)
   const fromG = await fromGroup()
   const inPhone = fromApp && !fromG ? await store.load(storeKey.value) : null
-  const door = fromG || (inPhone && inPhone.date >= todayIso()) ? false : await fromStaysDoor()
+  const later = !!inPhone && inPhone.date >= todayIso()
+  if (later) {
+    // The link's stops and what I said about them were drawn with the page: the plan kept since has its own, or the occasion's again
+    reply.value = null
+    if (!inPhone.stops?.length) stops.value = ownDay()
+  }
+  if (fromApp) onNuxtReady(() => { void pocket.keepPage(openedAt) })
+  const door = fromG || later ? false : await fromStaysDoor()
   // No time of day: they are for the whole stay, and come first
   if (door && fromDoor.length) wishes.value = fromDoor.map(text => ({ at: '', text }))
   const p = fromG ?? (door ? null : await store.load(storeKey.value))
@@ -1734,7 +1742,7 @@ useHead({ titleTemplate: null })
         </div>
       </section>
       <!-- The app, offered to someone who came back (#980); a quiet occasion only once it's booked -->
-      <LazyKeepOnPhone v-if="ready && cameBack && !groupCode && planMood !== 'still'" kind="plan" :rules="plannerRules.keep" :pocket="pocketed" :address="appAddress" class="mt-4" />
+      <LazyKeepOnPhone v-if="ready && cameBack && !groupCode && planMood !== 'still'" kind="plan" :rules="plannerRules.keep" :pocket="pocketed" :not-iphone="!!companyToken()" class="mt-4" />
       </template>
     </template>
 

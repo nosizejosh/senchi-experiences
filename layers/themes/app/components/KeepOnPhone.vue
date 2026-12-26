@@ -17,8 +17,8 @@ const props = defineProps<{
   rules: KeepRules
   /** What the app opens on, and until when */
   pocket: Pocket
-  /** On iPhone, the address the icon opens: a plan goes as a link, since the app there starts empty. The pocket's own when missing */
-  address?: () => string
+  /** Not on an iPhone: its app starts empty, so what this plan was priced by (a company's link) wouldn't be in it */
+  notIphone?: boolean
   /** A quiet occasion (D95): plain words and no picture */
   quiet?: boolean
 }>()
@@ -30,7 +30,9 @@ const onPocket = usePocket()
 const today = () => new Date().toISOString().slice(0, 10)
 const answers = ref<KeepAnswers>(keepAnswers(useCookie<unknown>(KEEP_COOKIE, { readonly: true }).value))
 const may = () => mayOffer(props.kind, props.rules, answers.value, today())
-const shown = useState(`keep-${props.kind}`, () => canKeep(import.meta.server ? useRequestHeader('user-agent') ?? '' : navigator.userAgent) && may())
+const icon = useIconAddress()
+const agent = import.meta.server ? useRequestHeader('user-agent') ?? '' : navigator.userAgent
+const shown = useState(`keep-${props.kind}`, () => canKeep(agent) && !(props.notIphone && /iPhone|iPod/.test(agent)) && may())
 const steps = ref(false)
 const spot = ref<HTMLElement | null>(null)
 
@@ -43,6 +45,7 @@ watch(known, () => {
   if (inApp.value || onPhone.value) {
     shown.value = false
     if (!answers.value.app) answer({ app: true })
+    void onPocket.keepPage(props.pocket.to)
   }
   // It was here and has been uninstalled since: offer it again from the next page
   else if (canAsk.value && answers.value.app) answer({ app: undefined })
@@ -58,6 +61,7 @@ const words = computed(() => props.quiet
 
 async function add() {
   onPocket.put(props.pocket)
+  if (!ios.value) void onPocket.keepPage(props.pocket.to)
   if (!canPrompt.value) {
     steps.value = true
     return
@@ -92,7 +96,7 @@ function notNow() {
         <button type="button" class="add" :disabled="!known" @click="add">Add to home screen</button>
         <button type="button" class="not" :disabled="!known" @click="notNow">Not now</button>
       </div>
-      <LazyInstallSteps v-if="steps" :how="ios ? 'iphone' : 'menu'" :address="ios ? address?.() ?? props.pocket.to : undefined" @close="steps = false" />
+      <LazyInstallSteps v-if="steps" :how="ios ? 'iphone' : 'menu'" :address="ios ? icon?.() : undefined" @close="steps = false" />
     </section>
   </div>
 </template>

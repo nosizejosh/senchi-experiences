@@ -104,7 +104,7 @@ const v = computed(() => view.value!)
 // The occasion's look, from the cached list
 const { data: themes } = await useFetch<Array<{ slug: string, name: string, tokens: ThemeTokens }>>('/api/themes', { default: () => [], key: 'themes-list' })
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
-usePageManifest()
+usePageManifest(() => pocketed.value.to)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
 
@@ -129,17 +129,16 @@ const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 const remindable = computed(() => !!v.value && TRIP_STATUSES.has(v.value.status) && v.value.status !== 'completed' && v.value.date >= new Date().toISOString().slice(0, 10))
 /*
  * The app on this phone (#980, D387): offered once booked, until the trip is over, and not on the day itself, when the Now card leads.
- * Where the app is already on the phone, it opens on this trip from now on; a trip called off no longer does.
+ * Added any way, before or after, it opens on this trip: the soonest one whose page was opened here; not on one called off or over.
  */
 const pocket = usePocket()
 const keepable = computed(() => BOOKED.has(v.value.status) && !tripOver.value && !liveOn.value)
 const pocketed = computed(() => ({ to: `/booking/${code}?token=${encodeURIComponent(token)}`, until: new Date(Date.parse(`${v.value.date}T00:00:00Z`) + ((v.value.nights ?? 0) + 1) * 86_400_000).toISOString().slice(0, 10) }))
 function repocket() {
   const kept = pocket.read()
-  if (BOOKED.has(v.value.status)) {
-    if (kept || window.matchMedia('(display-mode: standalone)').matches) pocket.put(pocketed.value)
-  }
-  else if (kept?.to === pocketed.value.to && ['cancelled', 'refunded', 'expired'].includes(v.value.status)) pocket.empty()
+  const next = pocketAfter(kept, pocketed.value, BOOKED.has(v.value.status), todayIso())
+  if (next) pocket.put(next)
+  else if (kept) pocket.empty()
 }
 const CELEBRATED = 'senchi:celebrated'
 const celebrating = ref(false)

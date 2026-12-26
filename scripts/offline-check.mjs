@@ -150,7 +150,7 @@ async function offlinePageChecks() {
   await page.goto(base + '/terms', { waitUntil: 'networkidle' })
 
   // Nothing kept: it says so
-  await page.evaluate(() => caches.delete('senchi-pages'))
+  await page.evaluate(() => Promise.all(['senchi-pages', 'senchi-trips'].map(c => caches.delete(c))))
   await page.evaluate(() => new Promise(r => { const q = indexedDB.deleteDatabase('senchi-planner'); q.onsuccess = q.onerror = q.onblocked = () => r() }))
   await ctx.setOffline(true)
   await page.goto(base + '/terms', { waitUntil: 'load' })

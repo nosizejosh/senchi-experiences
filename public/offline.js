@@ -98,7 +98,8 @@
             return head(res).then(function (html) {
               // DOMParser makes an inert document: no script runs, and the title comes out as text with its entities decoded
               var title = new DOMParser().parseFromString(html, 'text/html').title.replace(/\s+/g, ' ').trim()
-              return { path: u.pathname, title: title || (u.pathname === '/' ? 'Home' : words(u.pathname.split('/').filter(Boolean).pop())) }
+              // A booking opens only with its link's token (#980)
+              return { path: u.pathname + (u.pathname.indexOf('/booking/') === 0 ? u.search : ''), title: title || (u.pathname === '/' ? 'Home' : words(u.pathname.split('/').filter(Boolean).pop())) }
             })
           }).catch(function () { return null })
         }))
@@ -112,7 +113,7 @@
   var ADDRESS = { 'stay-by-the-volta': 'stay-at-senchi' }
   var NAME = { 'stay-by-the-volta': 'A stay at Senchi' }
 
-  // A treasure trail kept for a walk lasts longer (pwa-options.ts, #128)
+  // A booking, a plan and a treasure trail kept for a walk last longer (pwa-options.ts, #980, #128)
   function pages() {
     if (!('caches' in window)) return Promise.resolve([])
     return Promise.all([pagesIn('senchi-trips', 60), pagesIn('senchi-trails', 60), pagesIn('senchi-pages', 7)]).then(function (r) { return r[0].concat(r[1], r[2]) })

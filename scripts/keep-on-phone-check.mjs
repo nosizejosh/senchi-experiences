@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { waitFor } from './lib/money-test.mjs'
 
 const base = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(base)
@@ -61,19 +62,19 @@ async function phone({ ua = ANDROID, prompt = false, installed = false, standalo
 /** The card's own script has asked the phone everything (and Chrome's offer has come, where it does) */
 const settle = (page, { offered = false } = {}) => page.waitForFunction(o => !!document.querySelector('.spot[data-known]') && (!o || window.__offered), offered, { timeout: 10_000 })
 /** The planner has kept the plan on the phone: for this many people, or with stops of the guest's own */
-const planKept = (page, want) => page.waitForFunction(async ({ guests, shaped }) => {
+const planKept = (page, want) => waitFor(() => page.evaluate(async ({ guests, shaped, theme = 'lake-day-out' }) => {
   const plan = await new Promise((resolve) => {
     const req = indexedDB.open('senchi-planner')
     req.onerror = () => resolve(null)
     req.onsuccess = () => {
       const db = req.result
       if (!db.objectStoreNames.contains('plans')) { db.close(); return resolve(null) }
-      const get = db.transaction('plans').objectStore('plans').get('lake-day-out')
+      const get = db.transaction('plans').objectStore('plans').get(theme)
       get.onsuccess = () => { db.close(); resolve(get.result ?? null) }
     }
   })
   return !!plan && (!guests || plan.guests === guests) && (!shaped || plan.stops?.length > 0)
-}, want, { timeout: 10_000, polling: 200 })
+}, want), ok => ok, { ceilingMs: 10_000, everyMs: 200 })
 const axeOn = async (page, what) => {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations.length === 0, `${what}: no axe problems${violations.length ? `: ${violations.map(v => `${v.id} ${v.nodes[0]?.target?.join(' ')}`).join('; ')}` : ''}`)
@@ -181,7 +182,23 @@ try {
     await ctx.setOffline(true)
     await page.goto(`${base}/open.htm`).catch(() => {})
     await page.waitForURL(u => u.pathname.startsWith('/booking/'), { timeout: 8000 }).catch(() => {})
-    expect(at(page) === booking && /Booking SNCH|No signal/.test(await page.content()), `the app opens on the booking (${at(page).split('?')[0]})`)
+    // Not the offline page, which stays at the address that was asked for
+    expect(at(page) === booking && /Booking SNCH-/.test(await page.locator('.pass').first().getAttribute('aria-label', { timeout: 5000 }).catch(() => '') ?? ''), `the app opens on the booking (${at(page).split('?')[0]})`)
+    await ctx.close()
+  }
+  {
+    // Back from Paystack its page has their reference in the address, and the worker keeps pages by address
+    const { ctx, page } = await phone({ prompt: true, worker: true })
+    await page.goto(`${base}/`, { waitUntil: 'networkidle' })
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.goto(`${base}${booking}&trxref=x-1&reference=x-1`, { waitUntil: 'networkidle' })
+    await settle(page, { offered: true })
+    await page.locator('[data-keep]').getByRole('button', { name: 'Add to home screen' }).tap()
+    await waitFor(() => page.evaluate(async u => !!await (await caches.open('senchi-trips')).match(u), booking), ok => ok, { ceilingMs: 10_000, everyMs: 200 })
+    await ctx.setOffline(true)
+    await page.goto(`${base}/open.htm`).catch(() => {})
+    await page.waitForURL(u => u.pathname.startsWith('/booking/') && !u.search.includes('trxref'), { timeout: 8000 }).catch(() => {})
+    expect(await page.locator('.pass').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'added straight after paying, it opens with no signal the first time')
     await ctx.close()
   }
 
@@ -218,6 +235,34 @@ try {
     await ctx.close()
   }
   {
+    const { ctx, page } = await phone({ ua: IPHONE })
+    await page.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle' })
+    const manifests = () => page.evaluate(() => [...document.querySelectorAll('link[rel=manifest]')].map(l => l.getAttribute('href')).join())
+    const before = await manifests()
+    await page.locator('a[href^="/plan/lake-day-out"]:visible').first().tap()
+    await page.waitForURL(u => u.pathname === '/plan/lake-day-out')
+    await planKept(page, {})
+    const there = await manifests()
+    await page.goBack()
+    await page.waitForFunction(() => document.querySelector('link[rel=manifest]')?.getAttribute('href') === '/manifest.webmanifest', null, { timeout: 5000 }).catch(() => {})
+    expect(before === '/manifest.webmanifest' && there === '/page.webmanifest' && await manifests() === '/manifest.webmanifest', `an iPhone that taps through to the planner gets its manifest and no other, and the site's again after (${before}, ${there}, ${await manifests()})`)
+    await ctx.close()
+  }
+  {
+    const { ctx, page, card } = await phone({ prompt: true })
+    await page.goto(`${base}/plan/funeral-weekend`, { waitUntil: 'networkidle' })
+    await page.locator('#plan-talk').fill('we are 5')
+    await page.keyboard.press('Enter')
+    await planKept(page, { guests: 5, theme: 'funeral-weekend' })
+    await page.locator('.sky-wrap .card').first().click()
+    await page.locator('dialog.sheet[open]').getByRole('button', { name: /Take it out|Remove|Not this/ }).first().click()
+    await planKept(page, { shaped: true, theme: 'funeral-weekend' })
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByText('Saved on this phone').waitFor()
+    expect(/Your version of/.test(await page.locator('.pass').first().innerText()) && await card.count() === 0, 'a funeral\'s plan they came back to offers nothing')
+    await ctx.close()
+  }
+  {
     const { ctx, page, card } = await phone({ ua: IPHONE })
     await shape(page)
     await page.locator('.sky-wrap .card').first().click()
@@ -250,6 +295,7 @@ try {
     await planKept(app.page, { guests: 7 })
     await app.page.goto(base + link, { waitUntil: 'networkidle' })
     await settle(app.page)
+    expect(!/Here's your day/.test(await app.page.locator('.dock').innerText()), 'it doesn\'t say again what was in the link')
     expect(/7/.test(await app.page.locator('.pass').first().innerText()), 'and what they change there is kept the next time it opens')
     await app.page.goto(base + booking, { waitUntil: 'networkidle' })
     await settle(app.page)

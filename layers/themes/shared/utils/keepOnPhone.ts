@@ -67,3 +67,17 @@ export function readPocket(text: string | null, today: string): Pocket | null {
     return null
   }
 }
+
+/** Two addresses of one booking: its link is signed again when it moves, so only the code counts */
+const samePage = (a: string, b: string) => a.split('?')[0] === b.split('?')[0]
+
+/**
+ * What the app opens on once this booking's page is open: the booking while it
+ * is booked and not over, unless a sooner one is already there. A trip called
+ * off, or over, is taken away. Null: nothing kept
+ */
+export function pocketAfter(kept: Pocket | null, trip: Pocket, booked: boolean, today: string): Pocket | null {
+  if (!booked || trip.until < today) return kept && samePage(kept.to, trip.to) ? null : kept
+  const sooner = kept?.to.startsWith('/booking/') && !samePage(kept.to, trip.to) && kept.until < trip.until
+  return sooner ? kept : trip
+}

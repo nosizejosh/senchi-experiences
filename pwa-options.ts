@@ -76,10 +76,10 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
-        // A booking (#980): on the home screen from weeks before the trip, so it is kept 60 days in a store of its own. Always the latest with a signal
-        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && url.pathname.startsWith('/booking/'),
+        // A booking and a plan (#980): what the app on the home screen opens on, from weeks before the trip, so they are kept 60 days in a store of their own. Always the latest with a signal
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:booking|plan)\//.test(url.pathname),
         handler: 'NetworkFirst' as const,
-        options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 5, maxAgeSeconds: 60 * 24 * 3600 } }
+        options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
