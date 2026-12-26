@@ -98,6 +98,8 @@ const firstDays = (r: FirstDay, now: Date) => sameDayClosed(r, now) ? 1 : r.earl
 export const earliestBookable = (r: FirstDay, now = new Date()) => new Date(now.getTime() + firstDays(r, now) * 86_400_000).toISOString().slice(0, 10)
 /** "today", "tomorrow" or "3 days from today": the first day as it is now */
 export function earliestWords(r: FirstDay, now = new Date()): string {
+  // With why, once the hour has passed (#863): "Bookings start from tomorrow: same-day bookings closed at 18:00."
+  if (sameDayClosed(r, now)) return `tomorrow: same-day bookings closed at ${hourWords(sameDayHour(r.sameDayUntil)!)}`
   const d = firstDays(r, now)
   return d === 0 ? 'today' : d === 1 ? 'tomorrow' : `${d} days from today`
 }

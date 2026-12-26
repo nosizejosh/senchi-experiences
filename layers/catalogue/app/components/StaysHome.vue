@@ -39,7 +39,7 @@ interface Fit {
   /** Each day of the stay it's open, 0 (arrival) to nights (the day you leave), #201 */
   days: Array<{ day: number, date: string, startTimes: string[], availability: 'open' | 'on_request' }>
 }
-interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[], /** No one stay fits: rooms of one place put together (#867) */ together?: { rooms: Array<{ slug: string, name: string }>, amountPesewas: number, sleeps: number } | null }
+interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[], /** No one stay fits: rooms of one place put together (#867) */ together?: { rooms: RoomTogether[], amountPesewas: number, sleeps: number, onRequest: boolean } | null }
 
 /** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
 const words = useBookingWords().value
@@ -92,7 +92,7 @@ async function load() {
 // cards nobody has reached (#239, #259). Drawing them at idle landed a 280 ms
 // task inside the page's first seconds on slow phones.
 /* Children coming (#866, D375): the stays for adults only are left out, and I say so */
-const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, when.value.children)))
+const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, littleOnes(when.value))))
 const leftOut = computed(() => (data.value?.stays ?? []).filter(s => !fitting.value.includes(s)).map(s => s.name))
 const leftOutWords = computed(() => !leftOut.value.length ? null : leftOut.value.length > 1 ? `I've left out ${leftOut.value.length} stays: they're for adults only.` : `I've left out ${leftOut.value[0]}: it's for adults only.`)
 const allShown = ref(false)
@@ -190,11 +190,12 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
           </div>
           <!-- No one stay fits, but rooms of one place do between them (#867, D376) -->
           <div v-if="data.together" class="mt-4 max-w-xl rounded-ds-xl bg-ds-surface-tint p-5 text-ds-ink" data-together>
-            <p class="font-bold">No one stay fits all {{ guests }} of you, but these do together</p>
+            <p class="font-bold">No one stay is free for all {{ guests }} of you, but these are together</p>
             <ul class="mt-1 text-sm">
-              <li v-for="r in data.together.rooms" :key="r.slug">{{ r.name }}</li>
+              <li v-for="r in data.together.rooms" :key="r.slug">{{ roomName(r) }}</li>
             </ul>
             <p class="mt-2 text-sm"><b>{{ formatCedis(data.together.amountPesewas) }}</b> for {{ nights === 1 ? '1 night' : `${nights} nights` }}. They sleep {{ data.together.sleeps }}.</p>
+            <p v-if="data.together.onRequest" class="mt-1 text-[0.8125rem] font-semibold text-ds-warning">The lodge confirms</p>
             <NuxtLink :to="togetherLink" class="mt-3 inline-flex min-h-12 items-center rounded-ds-l bg-ds-primary px-5 font-bold text-ds-on-primary">Plan a stay in these</NuxtLink>
           </div>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->

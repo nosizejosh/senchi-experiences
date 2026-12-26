@@ -21,7 +21,7 @@ const RANGES_AT_ONCE = 24
  * price for each on one stay free every night. With `stay`, that stay alone.
  * When no one stay fits the group, the price is for rooms of one place put
  * together, and a range names them (`together`, #867, D376).
- * With `children` (some of the guests), stays for adults only are left out (#866, D375).
+ * With `children` (or a baby in a cot), stays for adults only are left out (#866, D375).
  * Every amount is the quote engine's. Nights before the first day people can
  * book from, or past the last, are left out. No rates, markups or
  * guest data; nothing is held. Rate-limited like the quote.
@@ -44,7 +44,8 @@ export default defineEventHandler(async (event) => {
   const parsed = query.safeParse(getQuery(event))
   if (!parsed.success) throw bad()
   const { guests, children, stay } = parsed.data
-  if (children >= guests) throw bad()
+  // A baby in a cot is one of the children and not of the guests, so as many as the guests is fine
+  if (children > guests) throw bad()
   const rules = await rulesNow(BOOKING_RULES)
   const first = earliestBookable(rules)
   const last = latestBookable(rules)
@@ -73,9 +74,11 @@ export default defineEventHandler(async (event) => {
   const stops = chosen.filter(p => takesChildren(p.stayFit, children)).map(stopOf)
   // Nothing left because of the children, not because nothing is on sale
   const none = chosen.length && !stops.length ? 'adults' : undefined
+  // Most nights ask the same of the same rooms: worked out once (#867)
+  const tried: TriedSets = new Map()
   return {
     guests,
-    nights: calendar ? nightOffers(stops, { ...calendar, guests, none, places }) : [],
-    ranges: ranges.map(r => rangeOffer(stops, r, guests, { none, places }))
+    nights: calendar ? nightOffers(stops, { ...calendar, guests, none, places, tried }) : [],
+    ranges: ranges.map(r => rangeOffer(stops, r, guests, { none, places, tried }))
   }
 })
