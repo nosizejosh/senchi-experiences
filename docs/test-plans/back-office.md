@@ -831,7 +831,7 @@ Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 
 ### O1. The card follows the platform's · 2 min · backoffice
 **Steps:** In Senchi Retreat open **Settings → Booking rules**.
 
-**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
+**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days), and who pays when a group's booking in shares moves to a dearer day: **The organiser who booked**. Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
 
 ### O2. Senchi's own · 3 min · sysadmin
 **Steps:** Set 4 people, 2 hours and 20 days, tap **Review and save**, read the line under the title and save with "Testing O2".

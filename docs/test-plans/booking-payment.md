@@ -1100,3 +1100,27 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 **Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; then on U5's product tick **Work the guest price out again**, say why, and save.
 
 **Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.
+
+## V. A group paying in shares is moved to a dearer day (#965, D393)
+
+One group of three, paid in full by equal shares, as part B of the groups test plan sets up. Move it as the host's owner. For a day that costs more, raise the price of its stop in the catalogue by GH₵20 a person first, and put it back at the end.
+
+### V1. The organiser pays what is more · 10 min · sysadmin
+**Steps:**
+1. Open the booking in Senchi Retreat → Bookings → **Change the date** and pick another day. Read the box, give a reason and move it.
+2. Open the group's page as the organiser, then as one of the others. Pay as the organiser.
+
+**Expected:** The box: "The group pays in shares, so one changes:" with the organiser's first name, "pays GH₵60.00 more". Afterwards the booking is booked with GH₵60.00 left. Only the organiser is asked, for GH₵60; the others' shares say Paid. Once it is paid, the booking is paid
+
+### V2. Everyone pays their part · 12 min · sysadmin
+**Steps:**
+1. In Settings → Booking rules → **Group size and Today** choose **Everyone still paying, by their share** and save with a reason. Wait 15 seconds.
+2. Raise the price by another GH₵10 a person and move the same booking again.
+3. Pay one part, then as the organiser tap **Remind** beside another.
+
+**Expected:** The box lists all three, and their amounts add up to GH₵30.00. Each sees their own part to pay on the group's page. After one part the booking still waits, and the reminder names the balance date if there is one
+
+### V3. A cheaper day · 6 min · sysadmin
+**Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
+
+**Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."
