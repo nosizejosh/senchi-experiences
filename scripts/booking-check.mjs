@@ -5,15 +5,15 @@
  *
  * - 50 parallel submits for one place each on a 10-place departure: exactly
  *   10 booked, 40 refused, never oversold;
+ * - once a trip is over its page asks a day out whether they loved it, and a
+ *   funeral's never does, the day after or later (#903);
  * - the same submission sent twice at once, and again later, makes one
  *   booking; the same key with a different trip is refused;
  * - a two-night stay on a one-room flat: two at once, one wins;
  * - an expired hold stops counting at once, and the sweep expires the booking;
  * - the booking page needs its signed token; submit is refused signed out
  *   while booking is closed;
- * - a quote-only occasion makes a request with nothing held;
- * - once a trip is over its page asks a day out whether they loved it, and a
- *   funeral's never does, the day after or later (#903).
+ * - a quote-only occasion makes a request with nothing held.
  *
  * Usage: node scripts/booking-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
