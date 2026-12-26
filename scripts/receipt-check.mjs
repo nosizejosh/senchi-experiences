@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -107,24 +107,10 @@ async function pay(b, again = false) {
   else for (const n of ids) await one(n)
   return (await db.query(`SELECT id FROM payment WHERE reference = $1`, [c.json.reference])).rows[0].id
 }
-/** Waits for the receipt job on one channel */
-async function receiptForChannel(kind, subjectId, channel) {
-  for (let i = 0; i < 60; i++) {
-    const rows = (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2 AND channel = $3`, [kind, subjectId, channel])).rows
-    if (rows.length && rows[0].status !== 'sending') return rows
-    await sleep(500)
-  }
-  return (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2 AND channel = $3`, [kind, subjectId, channel])).rows
-}
-/** Waits for the receipt job */
-async function receiptFor(kind, subjectId) {
-  for (let i = 0; i < 60; i++) {
-    const rows = (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2`, [kind, subjectId])).rows
-    if (rows.length && rows[0].status !== 'sending') return rows
-    await sleep(500)
-  }
-  return (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2`, [kind, subjectId])).rows
-}
+/** Waits for the receipt job, on one channel if given; as many tries as before (30 s) */
+const receiptFor = (kind, subjectId, channel = null) => waitFor(
+  async () => (await db.query('SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2 AND ($3::text IS NULL OR channel = $3)', [kind, subjectId, channel])).rows,
+  rows => rows.length > 0 && rows[0].status !== 'sending', { everyMs: 500 })
 
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
@@ -159,8 +145,8 @@ try {
     await boss.start()
     const before = outboxed()
     await db.query(`UPDATE receipt SET status = 'sending', updated_at = now() WHERE kind = 'payment' AND subject_id = $1`, [p1])
-    await boss.send('receipts.send', { kind: 'payment', id: p1 })
-    await sleep(4000)
+    // The job gives up for now, to try again later: another one is sending
+    await runJob(db, boss, 'receipts.send', { kind: 'payment', id: p1 }, { ends: ['completed', 'retry', 'failed'] })
     rows = (await db.query(`SELECT status FROM receipt WHERE kind = 'payment' AND subject_id = $1`, [p1])).rows
     check(rows[0]?.status === 'sending' && outboxed() === before, `left alone while another job is sending (${rows[0]?.status}, outbox ${before} -> ${outboxed()})`)
     await db.query(`UPDATE receipt SET updated_at = now() - interval '11 minutes' WHERE kind = 'payment' AND subject_id = $1`, [p1])
@@ -181,13 +167,13 @@ try {
   console.log('== a phone-only payer gets it by SMS: held for a guest\'s number, sent for an allowlisted one')
   const b3 = await book({ phone: '024 000 0009' })
   const p3 = await pay(b3)
-  rows = (await receiptForChannel('payment', p3, 'sms'))
+  rows = (await receiptFor('payment', p3, 'sms'))
   check(rows.length === 1 && rows[0].status === 'held', `the guest's SMS is held (${rows[0]?.status}: ${rows[0]?.error})`)
   check(!sms.some(m => m.message.includes(b3.code)), 'nothing reached Arkesel for it')
   check(!JSON.stringify((await db.query(`SELECT * FROM receipt WHERE subject_id = $1`, [p3])).rows).includes('240000009'), 'the number is not stored with it')
   const b4 = await book({ phone: '024 000 0099' })
   const p4 = await pay(b4)
-  rows = (await receiptForChannel('payment', p4, 'sms'))
+  rows = (await receiptFor('payment', p4, 'sms'))
   const m4 = sms.find(m => m.message.includes(b4.code))
   check(rows.length === 1 && rows[0].status === 'sent' && rows[0].provider_id === `ark-${sms.indexOf(m4) + 1}`, `the allowlisted SMS is sent, with Arkesel's id (${rows[0]?.status}: ${rows[0]?.error ?? rows[0]?.provider_id})`)
   check(m4?.path === '/api/v2/sms/send' && JSON.stringify(m4?.recipients) === '["233240000099"]' && /^[A-Za-z0-9]{3,11}$/.test(m4?.sender ?? ''), `to the allowlisted number from the sender ID (${m4?.path} ${m4?.sender})`)
@@ -198,14 +184,14 @@ try {
   await notify(H, sk, 'charge.success', { id: again4, reference: pay4.reference, amount: pay4.amount_pesewas, currency: 'GHS', status: 'success' })
   eventKeys.push(`charge.success:${again4}`)
   await handled(db, `charge.success:${again4}`, 80)
-  await sleep(1500)
+  await sleep(1500) // nothing more should be sent
   check(sms.length === n4, `a repeated notice sends no second SMS (${n4} -> ${sms.length})`)
 
   console.log('== a payer who gave both an email and a phone: one receipt per channel, audited without the address (#463, D148)')
   const b5 = await book({ email: ADMIN, phone: '024 000 0099' })
   const p5 = await pay(b5)
-  const sms5 = (await receiptForChannel('payment', p5, 'sms'))
-  const email5 = (await receiptForChannel('payment', p5, 'email'))
+  const sms5 = (await receiptFor('payment', p5, 'sms'))
+  const email5 = (await receiptFor('payment', p5, 'email'))
   check(sms5.length === 1 && sms5[0].status === 'sent', `allowlisted: the SMS is sent (${sms5.map(x => x.status).join(', ')}: ${sms5[0]?.error ?? 'ok'})`)
   check(email5.length === 1 && (email5[0].status === 'sent' || (email5[0].status === 'not_configured' && email5[0].error === 'NUXT_RESEND_API_KEY not set')), `and the email is sent, or not configured only for the missing key (${email5.map(x => x.status).join(', ')}: ${email5[0]?.error ?? 'ok'})`)
   check(sms.filter(m => m.message.includes(b5.code)).length === 1, 'one SMS at Arkesel for it')
@@ -215,13 +201,13 @@ try {
   await notify(H, sk, 'charge.success', { id: again5, reference: pay5.reference, amount: pay5.amount_pesewas, currency: 'GHS', status: 'success' })
   eventKeys.push(`charge.success:${again5}`)
   await handled(db, `charge.success:${again5}`, 80)
-  await sleep(1500)
+  await sleep(1500) // nothing more should be sent
   const rows5 = (await db.query(`SELECT channel FROM receipt WHERE kind = 'payment' AND subject_id = $1`, [p5])).rows
   check(sms.length === n5 && rows5.length === 2, `a repeated notice sends nothing more and adds no row (${n5} -> ${sms.length} SMS, ${rows5.length} rows)`)
   const b6 = await book({ email: GUEST, phone: '024 000 0009' })
   const p6 = await pay(b6)
-  const sms6 = (await receiptForChannel('payment', p6, 'sms'))
-  const email6 = (await receiptForChannel('payment', p6, 'email'))
+  const sms6 = (await receiptFor('payment', p6, 'sms'))
+  const email6 = (await receiptFor('payment', p6, 'email'))
   check(sms6[0]?.status === 'held' && email6[0]?.status === 'held' && sms6.length === 1 && email6.length === 1, `a guest's: both held (sms ${sms6[0]?.status}, email ${email6[0]?.status})`)
   check(!sms.some(m => m.message.includes(b6.code)), 'nothing reached Arkesel for it')
   for (const [b, label] of [[b5, 'allowlisted'], [b6, 'guest']]) {

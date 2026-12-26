@@ -35,7 +35,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, notify, person, refundNotice, runJob, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -72,13 +72,13 @@ const from = () => `10.66.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 const admin = person(H)
 const anon = person(H)
 
-/** The minute's jobs, asked for now, so the check doesn't wait for the clock (CI minutes, D68) */
+/** The minute's jobs, run now to their end, so the check doesn't wait for the clock (CI minutes, D68) */
 async function minuteJob() {
   const boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
   boss.on('error', () => {})
   await boss.start()
-  await boss.send('bookings.partner-timeouts', {})
-  await boss.stop({ graceful: false })
+  try { await runJob(db, boss, 'bookings.partner-timeouts') }
+  finally { await boss.stop({ graceful: false }) }
 }
 
 /** A public call with a phone's pass */
@@ -346,7 +346,7 @@ try {
   // While GH₵300 is owed, a repeat of the trip's own notice must not refund the trip's money
   paystack.state.charges.set(stay.reference, { ...paystack.state.charges.get(stay.reference) })
   await notify(H, sk, 'charge.success', { id: 66_000_000 + Math.floor(Math.random() * 1e6), reference: stay.reference, amount: stay.amount, currency: 'GHS', status: 'success' })
-  await sleep(2500)
+  await sleep(2500) // nothing should go back
   check((await refundsOf(stay.reference)).length === 0, 'the trip\'s own notice again refunds nothing')
   r = await staff.member('POST', `${HD}/items/${bfId}/refund`, { confirm: true }); check(r.status === 403, `a member can't send it → 403 (got ${r.status})`)
   r = await staff.owner('POST', `${HD}/items/${bfId}/refund`, { confirm: true }); check(r.status === 403, `an owner without two-step sign-in → 403 (got ${r.status})`)
@@ -525,10 +525,9 @@ try {
     let inv = await invoices(); check(inv.length === 1 && inv[0].number === inv1 && inv[0].total === stayCost, `during the stay the invoice is left alone (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
     await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [work.code])
     await minuteJob()
-    for (let i = 0; i < 90 && (inv = await invoices()).length < 2; i++) await sleep(1000)
+    inv = await waitFor(invoices, x => x.length >= 2, { ceilingMs: 90_000 })
     check(inv.length === 2 && inv[0].status === 'void' && inv[1].status === 'issued' && inv[1].total === stayCost + 40000 && inv[1].words.includes('Check supper') && inv[1].words.includes('Check cake'), `after they leave, one invoice with what was ordered (got ${inv.map(i => `${i.number} ${i.status} ${i.total}`)})`)
     await minuteJob()
-    await sleep(6000)
     check((await invoices()).length === 2, 'and it is replaced once, not every minute')
     await db.query(`UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2`, [adminTwoStep, adminEmail])
 
@@ -546,7 +545,7 @@ try {
     const boat = three.find(i => i.label === 'Check boat').id
     const told = action => one(`SELECT count(*)::int AS n FROM audit_log WHERE action = $1 AND target_id = $2`, [action, stay.code])
     await minuteJob()
-    for (let i = 0; i < 90 && !(await told('partner.in_stay_told')).n; i++) await sleep(1000)
+    await waitFor(() => told('partner.in_stay_told'), x => x.n, { ceilingMs: 90_000 })
     check((await told('partner.in_stay_told')).n === 1, 'its partner is told')
     r = await staff.member('POST', `${HD}/items/${boat}/cant`, { reason: 'other', confirm: true })
     check(r.status === 200 && (await told('partner.in_stay_off')).n === 1, `and told not to come when the host calls it off (got ${r.status})`)
@@ -567,7 +566,7 @@ try {
     // Its refund is refused by Paystack later: owed again, and the guest isn't told it was sent
     r = await staff.owner('POST', `${HD}/items/${owedId}/cant`, { reason: 'stock', confirm: true })
     await refundNotice(H, sk, db, 'refund.failed', { reference: lastOrder.reference, amount: 20000 })
-    for (let i = 0; i < 40 && (await one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId])).refund_id; i++) await sleep(250)
+    await waitFor(() => one(`SELECT refund_id FROM stay_order_item WHERE id = $1`, [owedId]), x => !x.refund_id)
     m = await menu(); const again = m.orders.flatMap(o => o.items).find(i => i.id === owedId)
     check(again.refundSent === false && /your host is sending it/.test(again.line), `Paystack couldn't send it: owed again (got ${again.line})`)
     await db.query(`UPDATE booking SET status = 'completed' WHERE code = $1`, [stay.code])
