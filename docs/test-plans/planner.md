@@ -2032,7 +2032,7 @@ Worked out with `layoutDay()` on the seeded Lake day-out (pick-up, Dodi's island
 ### AM1. The page and its defaults · 3 min · sysadmin
 **Steps:** In the platform organisation, open **System → Planner**.
 
-**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
+**Expected:** five cards: **The planner's day** (nineteen settings, starting **Accra to Senchi by road, each way** 90 minutes, 30 minutes to 240 minutes, and **A transfer from Accra picks up at** 07:00), **Travel estimates** (130%, 60 km/h, 10 minutes, 25 km, 5 km, 15 km), **Airport pick-ups and drop-offs** (45 minutes, 180 minutes, 4, 60 minutes, 8, 40), **Ideas** (10 cards) and **Treasure trails** (seven settings, starting 25 metres). Times are lists in quarter hours. Each card says "Nothing changed".
 
 ### AM2. The drive and the pick-up follow the settings · 5 min · guest
 **Steps:**
@@ -2154,7 +2154,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 **Expected:** Still **GH₵2,464**, with "1 weekday night × GH₵704 + 2 weekend nights × GH₵880" under Pay on the guest's page and under the stop in the back office. A new quote for the same nights said GH₵2,582 while the rate was 800.
 
 ### AN13. A company's agreed price is for any night · 6 min · sysadmin
-**Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, and open the company's booking link for the Thursday, 3 nights, F3.
+**Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, with a reason (two-step sign-in on), and open the company's booking link for the Thursday, 3 nights, F3.
 
 **Expected:** GH₵1,950: 3 × GH₵650, no weekend or peak price and no line of nights.
 

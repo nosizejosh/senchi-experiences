@@ -326,8 +326,9 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | `api-cross-tenant`: the weather change it inserted was `ended`, not `asked` (#805) | The check's booking is `awaiting_partner`; the server's minute job ends an open change on a booking that isn't confirmed, paid or balance due (`booking_ended`) | The booking is confirmed while the change is open, and put back after the check | The sweep forced between the two lines (see the pull request's Proof) |
 | `weather-shares-check`: `Esi's, landing after, too`, a refund short (#823; its other symptom, 36300 on the page, was the `p is not defined` fault already fixed on develop) | Fixed sleeps of 1.5 to 6 s for the notice job, the refund and the minute job; on a slow runner the work wasn't done | Each wait is a poll for what the next line needs (the refund rows, the change applied, the job completed), with a ceiling | `waitFor()` |
 | `weather-shares-check`: `Esi was told her part; Kofi had paid already` failed on every run (#823) | A merge left two reads of Kofi's told parts and a chained `a === b === c`, which is `(a === b) === c` and false whenever Kofi was never asked | One read after Kofi paid, one `===` | Running the check on the production build before merging the fix to it |
+| `in-stay-flow-check`: no **Move or cancel** on the eggs, only between 07:30 and 09:30 (#908) | It ordered breakfast for the first day offered, which is today until 09:30, and an order can't be moved in its last 2 hours | It orders tomorrow's | Two pull requests that ran at 08:57. A check that orders for a day says which day |
 
-A check that has to wait waits for the thing it reads, with a ceiling that fails with what was there. A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
+A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()` for one of the server's jobs), with a ceiling that fails with what was there. `tests/unit/platform/fixed-waits.test.ts` fails a script whose fixed waits rise above `scripts/lib/fixed-waits.json` (#850). A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
 
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
@@ -376,6 +377,12 @@ A check that has to wait waits for the thing it reads, with a ceiling that fails
 |---|---|---|---|
 | A family would have been thanked for travelling and asked how it was the day after a funeral, by WhatsApp and on their booking page | A new message to every guest was written with a day out in mind; `isQuiet()` was only known to the pages' looks | Both leave quiet occasions out (D372). A new message or card for every booking says what it does on a funeral weekend | `whatsapp-check.mjs` and `ratings-check.mjs` each have a funeral booking |
 | `docs/code/58-whatsapp.md` held its second half twice and nothing failed | A merge added a second copy after the last line; the test looked for each template's row and found the first | One copy | `messages.test.ts` fails on a second row for a template, or a section named twice |
+
+## Senchi 5 km too far north (26 Dec 2026, #975)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
 
 ## Money owed that nobody was told about (26 Dec 2026, #847, #778)
 

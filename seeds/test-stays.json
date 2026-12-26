@@ -8,7 +8,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-riverside-room",
-        "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, made up for the test lodge" },
+        "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, made up for the test lodge" },
         "fit": { "suits": ["romantic-weekend", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle" },
         "name": "Riverside room with breakfast",
         "description": "A double room a short walk from the river, with breakfast. Test data.",
@@ -97,7 +97,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-weekend-cabin",
-        "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, made up for the test lodge" },
+        "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, made up for the test lodge" },
         "fit": { "suits": ["romantic-weekend", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle" },
         "name": "Cabin for two",
         "description": "A cabin for two among the trees, every night, three cabins. Arrive on a Friday or Saturday and it's at least 2 nights; any other day, 1 is fine. Test data.",
@@ -129,7 +129,7 @@
   "hostUnits": [
     {
       "slug": "senchi-f1",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F1, the big flat",
       "description": "Two en-suite bedrooms and a large living room that sleeps more: a family or a group of up to 8. Test listing; opens 2028.",
       "fit": { "suits": ["team-day-out", "graduation", "funeral-weekend", "diaspora-homecoming", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["family", "group", "lively"], "band": "middle", "together": "senchi-retreat" },
@@ -149,7 +149,7 @@
     },
     {
       "slug": "senchi-f2",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F2, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
@@ -177,7 +177,7 @@
     },
     {
       "slug": "senchi-f3",
-      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F3, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
@@ -204,7 +204,7 @@
     },
     {
       "slug": "senchi-f4",
-      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F4, a quiet flat for two",
       "description": "One open room for two at the quiet end of the garden, with its own door off the walkway and the bed in an alcove away from it. It has no porch. Test listing; opens 2028.",
       "fit": {"suits": ["romantic-weekend", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat"},
@@ -230,7 +230,7 @@
     },
     {
       "slug": "senchi-f5",
-      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F5, the garden suite",
       "description": "Two bedrooms at opposite ends, each with its own washroom, and two living rooms between them: one opens onto a private porch and the water garden, the other onto the deck. Four sleep in beds; a sofa bed makes six, with meals from the house. Test listing; opens 2028.",
       "fit": {"suits": ["honeymoon", "romantic-weekend", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat", "comfortableFor": 4},
@@ -259,7 +259,7 @@
     {
       "slug": "senchi-f5a",
       "partOf": "senchi-f5",
-      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F5a, the garden studio",
       "description": "One room for two behind an 8 ft wall of glass that slides away onto its own porch, with its own gate from the water garden. Guests in the other studio may use the water garden too. Test listing; opens 2028.",
       "fit": {"suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat"},
@@ -286,7 +286,7 @@
     {
       "slug": "senchi-f5b",
       "partOf": "senchi-f5",
-      "place": {"lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself"},
+      "place": { "lat": 6.21, "lng": 0.08, "note": "The retreat, to about a kilometre: a stay's point is public" },
       "name": "F5b, the deck studio",
       "description": "A bedroom with its own door and a living room that opens onto the 23 ft deck. Best for two; a sofa bed makes four. Test listing; opens 2028.",
       "fit": {"suits": ["wellness-reset", "business-trip", "graduation", "stay-by-the-volta"], "feel": ["quiet", "work"], "band": "middle", "together": "senchi-retreat", "comfortableFor": 2},

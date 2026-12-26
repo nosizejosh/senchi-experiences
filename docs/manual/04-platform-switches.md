@@ -23,7 +23,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |
-| `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. |
+| `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. To change the email one of you signs in with (#711): take the old address out of here, wait for the restart, change it in **Settings → Profile**, then add the new address here. You stay a sys-admin throughout. While messages aren't live, put both addresses in `NUXT_MESSAGES_ALLOWLIST` first, or the link is held. |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
 | `NUXT_PUBLIC_BRAND_NAME` | required | The platform's name (D355): browser tabs ("Payments · 82Brands · Show Up And Go"), the header, sign-in, emails, receipts and search engines. Until it is set, pages show Show Up And Go, and receipts and booking messages wait. |
 | `NUXT_PUBLIC_BRAND_SHORT` | not set | The short form where there is little room: texts, the two-step sign-in page and the home-screen icon (`ShowUpGo`). Not set: the full name everywhere. The icon's label is never over 12 characters; a longer one becomes the first words of the name that fit. |
@@ -187,6 +187,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | Free time shows from; between stops | 45 minutes; 15 minutes | 15 to 180; 0 to 60 minutes |
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
+| | Name a guest's spot by a town within; say how far out from; counts as Accra within (#889) | 25 km; 5 km; 15 km | 5 to 60; 1 to 30; 5 to 40 km |
 | Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
 | | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
 | | Flights that can share cars land within (#737; 0 never offers it) | 60 minutes | 0 to 180 minutes |
