@@ -258,16 +258,41 @@ try {
   await giveBack()
   await refundNotice(H, sk, db, 'refund.processed', { reference: left.json.reference, amount: 100_000 })
   check(await status() === 'confirmed', `paid back: still owed (${await status()})`)
+  const payIt = async (x) => {
+    const id = paystack.state.nextId++
+    paystack.state.charges.set(x.json.reference, { amount: x.json.amountPesewas, status: 'success', id })
+    await notify(H, sk, 'charge.success', { id, reference: x.json.reference, amount: x.json.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${id}`)
+    await handled(db, `charge.success:${id}`, 80)
+  }
+  // Its checkout is open when more goes back: paying it doesn't cover that, though all the payments together come to more than the total
   ask = await asks()
-  const again = paystack.state.nextId++
-  paystack.state.charges.set(ask.json.reference, { amount: ask.json.amountPesewas, status: 'success', id: again })
-  await notify(H, sk, 'charge.success', { id: again, reference: ask.json.reference, amount: ask.json.amountPesewas, currency: 'GHS', status: 'success' })
-  eventKeys.push(`charge.success:${again}`)
-  await handled(db, `charge.success:${again}`, 80)
-  const sentBack = (await db.query(`SELECT count(*)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [ask.json.reference])).rows[0].n
-  check(ask.json.amountPesewas === 100_000 && await status() === 'paid' && sentBack === 0, `the company pays it again: Paid, and nothing is sent back as a second payment (${await status()}, ${sentBack})`)
-  const moves = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = $1 AND action IN ('booking.confirmed', 'booking.paid') AND created_at >= $2 ORDER BY created_at`, [a.code, from])).rows.map(x => x.action.split('.')[1])
-  check(moves.join() === 'confirmed,paid,confirmed,paid,confirmed,paid', `each change is audited (${moves})`)
+  await admin('POST', '/api/payments/refunds', { reference: left.json.reference, amountPesewas: 50_000 })
+  await payIt(ask)
+  const rest = await asks()
+  check(ask.json.amountPesewas === 100_000 && await status() === 'confirmed' && rest.json?.amountPesewas === 50_000, `a payment opened before another refund: GH₵500 still owed, so not Paid (${await status()}, ${rest.json?.amountPesewas})`)
+  // A partner's yes counts the same way
+  await db.query(`UPDATE booking SET status = 'awaiting_partner' WHERE code = $1`, [a.code])
+  await db.query(`UPDATE booking_line SET status = 'requested', partner_due_at = now() + interval '1 day' WHERE product_slug = 'dodi-island-cruise' AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [a.code])
+  const yes = await admin('POST', `${B}/bookings/${a.code}/lines/dodi-island-cruise/answer`, { answer: 'accept' })
+  check(yes.status === 200 && await status() === 'confirmed', `a partner says yes while GH₵500 is owed: confirmed, not Paid (${yes.status}, ${await status()})`)
+  await payIt(await asks())
+  const sentBack = (await db.query(`SELECT count(*)::int AS n FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.booking_id = $1 AND p.id <> $2`, [card.booking_id, card.id])).rows[0].n
+  check(await status() === 'paid' && sentBack === 0, `the company pays the rest: Paid, and nothing is sent back as a second payment (${await status()}, ${sentBack})`)
+  // A late payment whose refund Paystack refuses is still to go back: it never makes the booking Paid
+  await giveBack()
+  const late = randomUUID()
+  await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, paystack_transaction_id) SELECT $1, organization_id, booking_id, payer_id, purpose, 90, $2, 300000, 'success', now(), $3 FROM payment WHERE id = $4`, [late, `${a.code}-1-90`, paystack.state.nextId++, card.id])
+  const lateRefund = randomUUID()
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) VALUES ($1, $2, $3, $4, 300000, 'late_payment', 'pending')`, [lateRefund, card.organization_id, card.booking_id, late])
+  await refundNotice(H, sk, db, 'refund.failed', { reference: `${a.code}-1-90`, amount: 300_000 })
+  const failedLate = (await db.query('SELECT status FROM payment_refund WHERE id = $1', [lateRefund])).rows[0].status
+  check(failedLate === 'failed' && await status() === 'confirmed', `a late payment's refund fails: the booking still owes GH₵1,000, not Paid (${failedLate}, ${await status()})`)
+  await db.query('DELETE FROM payment_refund WHERE id = $1', [lateRefund])
+  await db.query('DELETE FROM payment WHERE id = $1', [late])
+  await payIt(await asks())
+  const moves = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action IN ('booking.confirmed', 'booking.paid') AND created_at >= $2 ORDER BY created_at`, [a.code, from])).rows.map(x => x.action.split('.')[1])
+  check(moves.slice(0, 5).join() === 'confirmed,paid,confirmed,paid,confirmed' && moves.at(-1) === 'paid' && await status() === 'paid', `each change is audited (${moves})`)
   const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
   check(audits.filter(x => x === 'booking.transfer_recorded').length === 3 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
 
