@@ -547,6 +547,15 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 
 **Expected:** The window: "GH₵0.30 on SNCH-…-1 can't go: Paystack sends nothing under GH₵1. 82Brands pays it by mobile money." After cancelling, card 8 lists GH₵0.30 and ends "Pay the guest by mobile money, then mark this resolved." Card 5 has no new refund
 
+### J18. A refused order goes back whole when the stay is cancelled · 15 min · sysadmin
+**Steps:**
+1. Set up a stay in F2 from today, paid in full, as parts 0 and 01 of the in-stay test plan say (one night is enough), and order something from its menu; pay it.
+2. Card 3: reference = the stay's own payment (`SNCH-…-1`), amount 50 → Refund.
+3. As a member of the host's team (no two-step sign-in), say you can't do the order.
+4. As the owner open the booking → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
+
+**Expected:** The window's refund is exactly what the order cost, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
+
 ## K. An assistant books through the public API (#119)
 
 Needs the #119 pull request merged. You play the assistant from the browser's console: sign in on staging as your sys-admin (until booking opens only a sys-admin may book), open any page of the site, press F12 and choose Console. Type `allow pasting` first if Chrome asks. W18 is a fresh Wednesday. Paste this once, putting W18's date in:
