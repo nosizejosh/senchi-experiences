@@ -145,6 +145,14 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 **Expected:** within about a minute and a half, "New order for F2" with what and when, and no guest's name. Tapping it opens Today. If the button isn't there, push isn't set up on this site: report blocked.
 
+### D5. A group in two flats · 8 min · backoffice
+**Steps:**
+1. Do this when nobody stays in F2 tomorrow. Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, take the other stops off, and pick a day at least 30 days away. Book it and pay.
+2. In the back office open the booking, tap **Change the date**, pick tomorrow, tick **Keep today's price**, say why and move it.
+3. Open the host app.
+
+**Expected:** The planner puts 8 in F1, the big flat and 1 in F2. The host app's **Tomorrow** has F2 with "`<first name>` arrives, 1 person", not 9 people. (F1 has no card on the test site, so it isn't listed.)
+
 ## E. The host app with no signal
 
 ### E1. Tap with no signal · 4 min · backoffice

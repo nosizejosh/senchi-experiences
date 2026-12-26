@@ -11,6 +11,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, tapItem, type CantReason, type HostDay, type HostItem, type HostStay, type HostStop, type ItemStatus, type ItemTap, type StayTapKind } from '../../shared/utils/inStay'
+import { groupShares } from '../../shared/utils/groupShares'
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { raiseAttention } from './attention'
 import { refreshBookingTaxes } from './bookingTaxes'
@@ -60,7 +61,7 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   ])
   const ids = trips.map(t => t.id)
   const lines = ids.length
-    ? await db.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, productId: bookingLine.productId, label: bookingLine.label, onDate: bookingLine.onDate, startTime: bookingLine.startTime, status: bookingLine.status, basis: bookingLine.priceBasis }).from(bookingLine).where(and(inArray(bookingLine.bookingId, ids), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))
+    ? await db.select({ id: bookingLine.id, bookingId: bookingLine.bookingId, productId: bookingLine.productId, label: bookingLine.label, onDate: bookingLine.onDate, startTime: bookingLine.startTime, status: bookingLine.status, productSlug: bookingLine.productSlug, priceBasis: bookingLine.priceBasis, guests: bookingLine.guests, arrival: bookingLine.arrival }).from(bookingLine).where(and(inArray(bookingLine.bookingId, ids), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder))
     : []
   const lineIds = lines.map(l => l.id)
   const inOut = lineIds.length ? await db.select({ line: stayTap.lineId, kind: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.lineId, lineIds), eq(stayTap.result, 'applied'))).orderBy(asc(stayTap.tappedAt)) : []
@@ -70,14 +71,16 @@ export async function hostDay(organizationId: string, user: { id: string }, canR
   const stops: HostStop[] = []
   for (const t of trips) {
     const mine = lines.filter(l => l.bookingId === t.id && !['cancelled', 'declined'].includes(l.status))
+    // The few a flat or a stop is for (#915): two of the eight in a car, five of them in this flat
+    const few = groupShares(mine, t.guests)
     const flats = [...new Set(mine.filter(l => l.productId && unitOf.has(l.productId)).map(l => l.productId!))]
     for (const f of flats) {
       const w = stayWindow(mine, f, { date: t.date, nights: t.nights })
       const line = mine.find(l => l.productId === f && l.status === 'accepted')
       if (!w || !line || w.until < today || w.from > tomorrow) continue
-      stays.push({ lineId: line.id, unit: unitOf.get(f)!, who: firstName(t.who), guests: t.guests, from: w.from, until: w.until, arriveTime: line.startTime.slice(0, 5), arrivedAt: tapAt(line.id, 'arrived'), leftAt: tapAt(line.id, 'left') })
+      stays.push({ lineId: line.id, unit: unitOf.get(f)!, who: firstName(t.who), guests: few.get(line.productSlug) ?? t.guests, from: w.from, until: w.until, arriveTime: line.startTime.slice(0, 5), arrivedAt: tapAt(line.id, 'arrived'), leftAt: tapAt(line.id, 'left') })
     }
-    for (const l of mine) if (l.basis !== 'night' && (l.onDate === today || l.onDate === tomorrow)) stops.push({ id: l.id, unit: flats[0] ? unitOf.get(flats[0])! : null, who: firstName(t.who), label: l.label, date: l.onDate, time: l.startTime.slice(0, 5), guests: t.guests })
+    for (const l of mine) if (l.priceBasis !== 'night' && (l.onDate === today || l.onDate === tomorrow)) stops.push({ id: l.id, unit: flats[0] ? unitOf.get(flats[0])! : null, who: firstName(t.who), label: l.label, date: l.onDate, time: l.startTime.slice(0, 5), guests: l.arrival?.people ?? few.get(l.productSlug) ?? t.guests })
   }
   return {
     user: user.id, at: now.toISOString(), today, keepDays: rules.phoneDays, unseenMinutes: rules.unseenMinutes, canRefund,
