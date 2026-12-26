@@ -480,6 +480,77 @@ try {
     await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [adminId])
   }
 
+  console.log('== a group that paid in shares is moved to a dearer day (#965, D393)')
+  {
+    const adminEmail = adminEmails.split(',')[0].trim()
+    const twoStepWas = (await db.query('SELECT two_factor_enabled AS was FROM "user" WHERE email = $1', [adminEmail])).rows[0].was
+    const priceNow = p => db.query('UPDATE product SET guest_price_pesewas = $2 WHERE id = $1', [productId, p])
+    const preview = (code, days) => call('GET', `/api/host/senchi/bookings/${code}/move?date=${inDays(days)}`)
+    const move = (code, days) => call('POST', `/api/host/senchi/bookings/${code}/move`, { date: inDays(days), reason: 'Split check' })
+    const rulesNow = () => call('GET', '/api/admin/rules/host-bookings').then(r => r.json)
+    const setRule = async (settings, reason) => call('PUT', '/api/admin/rules/host-bookings', { settings, reason, basedOn: (await rulesNow()).updatedAt })
+    const M = await group(['Efua', 'Kojo', 'Abla'], 6)
+    r = await book(M, M.tokens[0])
+    const codeM = r.json.code
+    codes.add(codeM)
+    const tokenM = r.json.token
+    const ids = (await view(M.code, M.tokens[0])).members.filter(m => m.firstName !== 'Efua').map(m => m.id)
+    await split(M.code, M.tokens[0], { do: 'start', method: 'equal', members: ids, expect: [PRICE, PRICE, PRICE] })
+    for (const t of M.tokens) await paid((await payShare(M.code, t)).json.reference)
+    const shares = async () => (await view(M.code, M.tokens[0])).booking.payers.map(p => p.sharePesewas).join()
+    const nows = async () => (await view(M.code, M.tokens[0])).booking.payers.map(p => p.nowPesewas).join()
+    check((await bookingRow(codeM)).status === 'paid', 'three shares of GH₵411 paid: the booking is paid')
+    const was = (await rulesNow()).settings
+    try {
+      await priceNow(PRICE + 2_000)
+      r = await preview(codeM, 31)
+      check(was.groupMoves === 'organiser' && r.status === 200 && r.json.leftPesewas === 6_000 && JSON.stringify(r.json.shares) === JSON.stringify([{ name: r.json.shares[0]?.name, organiser: true, changePesewas: 6_000 }]), `GH₵60 dearer: by default the box says the organiser pays it (${r.status}, ${JSON.stringify(r.json?.shares)})`)
+      r = await move(codeM, 31)
+      check(r.status === 200 && (await bookingRow(codeM)).status === 'confirmed' && await shares() === `${PRICE + 6_000},${PRICE},${PRICE}` && await nows() === '6000,0,0', `moved: her share grows by it, and only she is asked (${r.status}, ${await shares()}; ${await nows()})`)
+      const page = await bookingPage(codeM, tokenM)
+      check(page.label === `Pay ${ghs(6_000)}`, `her booking page asks for it (${page.label})`)
+      r = await payShare(M.code, M.tokens[1])
+      check(r.status === 409, `someone who has paid their share isn't asked again (${r.status})`)
+      r = await payShare(M.code, M.tokens[0])
+      await paid(r.json.reference, r.json.amountPesewas)
+      check(r.json.amountPesewas === 6_000 && (await bookingRow(codeM)).status === 'paid', `she pays GH₵60, and the booking is paid (${r.json.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+
+      await db.query('UPDATE "user" SET two_factor_enabled = true WHERE email = $1', [adminEmail])
+      r = await setRule({ ...was, groupMoves: 'everyone' }, 'Split check')
+      check(r.status === 200, `the rule: everyone pays (${r.status} ${r.text.slice(0, 120)})`)
+      await priceNow(PRICE + 3_000)
+      await waitFor(async () => (await preview(codeM, 32)).json?.shares?.length, n => n === 3)
+      r = await move(codeM, 32)
+      const each = (await shares()).split(',').map(Number)
+      check(r.status === 200 && each.reduce((n, x) => n + x, 0) === 3 * (PRICE + 3_000) && each[1] === each[2] && each[1] > PRICE && (await nows()).split(',').every(n => Number(n) > 0), `GH₵30 dearer: everyone is asked for their part, adding up to the new total (${await shares()}; ${await nows()})`)
+      const kojo = Number((await nows()).split(',')[1])
+      r = await payShare(M.code, M.tokens[1])
+      await paid(r.json.reference, r.json.amountPesewas)
+      check(r.json.amountPesewas === kojo && (await bookingRow(codeM)).status === 'confirmed', `one pays their part: still waiting for the others (${r.json.amountPesewas}, ${(await bookingRow(codeM)).status})`)
+      r = await split(M.code, M.tokens[0], { do: 'remind', payer: 3 })
+      check(r.status === 200, `the organiser can remind who is left (${r.status} ${r.json?.statusMessage ?? ''})`)
+
+      await priceNow(PRICE + 2_500)
+      r = await move(codeM, 33)
+      const less = (await shares()).split(',').map(Number)
+      check(r.status === 200 && less.reduce((n, x) => n + x, 0) === 3 * (PRICE + 2_500) && less[1] === each[1] && less[0] < each[0] && less[2] < each[2], `GH₵15 cheaper: off what is still to pay, and who has paid keeps their share (${less})`)
+      await priceNow(PRICE)
+      r = await move(codeM, 34)
+      check(r.status === 409 && (await shares()) === less.join(), `a day that costs less than the group has paid is refused, and nothing changes (${r.status} ${r.json?.statusMessage})`)
+      for (const t of [M.tokens[0], M.tokens[2]]) {
+        r = await payShare(M.code, t)
+        await paid(r.json.reference, r.json.amountPesewas)
+      }
+      const back = (await db.query('SELECT count(*)::int AS n FROM payment_refund f JOIN booking b ON b.id = f.booking_id WHERE b.code = $1', [codeM])).rows[0].n
+      check((await bookingRow(codeM)).status === 'paid' && back === 0, `the last parts in: paid, and nothing sent back (${(await bookingRow(codeM)).status}, ${back})`)
+    }
+    finally {
+      await setRule(was, 'Split check: put back')
+      await priceNow(PRICE)
+      await db.query('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, twoStepWas])
+    }
+  }
+
   console.log('== System → Groups and split payment, and a split paid by deposit (#548, D191, D192)')
   const signedOut = await fetch(`${H}/api/admin/split-settings`).then(x => x.status)
   check(signedOut === 401 || signedOut === 403, `signed out, the settings are refused (${signedOut})`)

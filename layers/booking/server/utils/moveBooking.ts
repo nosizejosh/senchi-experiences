@@ -2,7 +2,7 @@ import { refreshBookingTaxes } from './bookingTaxes'
 import { arrivalWords } from '../../../catalogue/shared/utils/pickup'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, paymentSplit, slot, weatherChange } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, hold, payment, paymentRefund, payoutItem, paymentSplit, slot, weatherChange } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -24,6 +24,10 @@ import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
 import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
+import { sharesAfterMove } from '../../shared/utils/split'
+import { changesOwedBack } from './changesOwedBack'
+import { getSplitSettings } from './splitSettings'
 import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../shared/utils/bookingRules'
 
 export const moveBody = z.object({
@@ -123,6 +127,9 @@ export async function planMove(organizationId: string, code: string, input: { da
     quoteValidUntil: b.quoteValidUntil
   })
   if (!result.ok) throw new BookingError(409, result.reason)
+  // A group paying in shares (#965, D393): the shares follow the new total, by the host's rule of the day it is moved
+  const sharesBy: SharesBy | null = b.split && booked ? { by: (await rulesNow(HOST_BOOKING_RULES, b.organizationId)).groupMoves, min: (await getSplitSettings()).minSharePesewas } : null
+  const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, refunds) : null
   const withPartner = (id: string | null) => !!id && id !== b.organizationId
   const partners = lines.some(l => withPartner(l.supplierOrganizationId)) || [...orders.going.map(g => g.item), ...orders.off].some(i => withPartner(i.supplierOrganizationId))
   return {
@@ -131,6 +138,7 @@ export async function planMove(organizationId: string, code: string, input: { da
     plan,
     planned,
     orders,
+    sharesBy,
     inStay,
     tripPaidPesewas: netPaid,
     keepPrice,
@@ -152,6 +160,8 @@ export async function planMove(organizationId: string, code: string, input: { da
       orders: ordersPreview(orders),
       /** Stops that now need another number of cars, groups or rooms (#809, D348): booked and priced with the new day's, or left as sold when the price is kept */
       counts: countChanges(lines, planned).map(({ label, from, to }) => ({ label, from, to })),
+      /** Paid in shares (#965, D393): whose share changes, and by how much. First names, for staff */
+      shares: (shares?.parts ?? []).map(p => ({ name: p.number === 1 ? b.contactName.split(' ')[0] || 'The organiser' : shares!.payers.find(x => x.number === p.number)?.name?.split(' ')[0] || `Payer ${p.number}`, organiser: p.number === 1, changePesewas: p.changePesewas })),
       /** Partners paid more or less on the new day (#835, D364), for staff to agree with them */
       partnerPay: keepPrice ? [] : lines.flatMap((l) => {
         const p = planned.get(l.id)
@@ -175,13 +185,13 @@ export async function planMove(organizationId: string, code: string, input: { da
  * `booking.date_changed` with the reason.
  */
 export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string, /** Owner or admin with two-step sign-in: refunds go at once (D312) */ mayRefund: boolean }, now = new Date()) {
-  const { booking: b0, lines: lines0, plan, planned, orders, inStay, tripPaidPesewas, preview } = await planMove(organizationId, code, input)
+  const { booking: b0, lines: lines0, plan, planned, orders, sharesBy, inStay, tripPaidPesewas, preview } = await planMove(organizationId, code, input)
   if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
   // Money goes back only for what the box said would
   if ([...input.ordersOff ?? []].sort().join() !== orders.off.map(i => i.id).sort().join()) throw new BookingError(409, 'What happens to the guest\'s orders changed since you looked. Look at the box again, then move it.', { orders: true })
   const delta = daysBetween(b0.onDate, input.date)
   const db = getAdminDB()
-  await db.transaction(async (tx) => {
+  const shareParts = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${b0.id}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, b0.id)).limit(1)
     // Anything that changed since the plan (a payment, a partner, another move) means planning again
@@ -209,6 +219,9 @@ export async function moveBooking(organizationId: string, code: string, input: M
         ...(p ? { units: p.units, unitLabel: p.unitLabel || null, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas, nightRates: p.nightRates ?? null, ...p.pay } : {})
       }).where(eq(bookingLine.id, l.id))
     }
+    // In the same save (#965), from the shares as they are now: someone may have covered another's, or dropped out
+    const shares = sharesBy && preview.totalPesewas != null ? await movedShares(tx, b!.id, preview.totalPesewas - inStay, sharesBy, pays, refs) : null
+    for (const c of shares?.changes ?? []) await tx.update(bookingPayer).set({ sharePesewas: c.sharePesewas }).where(eq(bookingPayer.id, c.id))
     await saveOrders(tx, orders, now)
     await tx.update(booking).set({
       onDate: input.date,
@@ -224,6 +237,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     await refreshBookingTaxes(tx, b!.id)
     // A group's open pages look again: their plan lists the booking's day (#753)
     await groupLooksAgain(tx, b!.id)
+    return shares?.parts ?? []
   })
   await logAuditEvent({
     userId: by.userId,
@@ -231,7 +245,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     action: 'booking.date_changed',
     targetType: 'booking',
     targetId: code,
-    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.partnerPay.length ? { partnerPay: preview.partnerPay } : {}), ...(shareParts.length ? { shares: Object.fromEntries(shareParts.map(p => [`P${p.number}`, p.changePesewas])) } : {}), ...(orders.going.length || orders.off.length ? { orders: { moved: orders.going.map(g => g.item.label), refunded: orders.off.map(i => ({ item: i.id, label: i.label, amountPesewas: i.amountPesewas })) } } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
   })
   const refunds = await settleOrders(orders, { organizationId, code, ...by }, now)
   return { ...preview, result: 'moved' as const, /** What came off the guest's orders: none, sent, owed (an owner or admin sends it from Today) or unclear (82Brands checks) */ refunds }
@@ -356,6 +370,16 @@ async function stopPlaces(b: typeof booking.$inferSelect, lines: LineRow[], plan
     if (!l.productId || l.priceBasis === 'night' || now == null || (sold == null && staffPriced(b))) return []
     return [{ productId: l.productId, date: addDaysIso(plan.quote.date, l.day), time: l.startTime, quantity: priceKept ? sold ?? l.units ?? 1 : now }]
   })
+}
+
+interface SharesBy { by: 'organiser' | 'everyone', min: number }
+/** The shares on the trip's new total (#965, D393), or the refusal: a new day never takes a share below what its payer has paid */
+async function movedShares(db: Pick<Tx, 'select'>, bookingId: string, tripTotalPesewas: number, how: SharesBy, payments: Array<typeof payment.$inferSelect>, refunds: Array<typeof paymentRefund.$inferSelect>) {
+  const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, bookingId))
+  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db as Tx, bookingId)])
+  const r = sharesAfterMove(payers, trip.payments, trip.refunds, tripTotalPesewas, how.by, how.min)
+  if ('error' in r) throw new BookingError(409, r.error)
+  return { ...r, payers }
 }
 
 /** What has been paid for the trip itself, less refunds sent or on their way (D310) */

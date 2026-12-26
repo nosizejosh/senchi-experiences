@@ -35,8 +35,8 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 const ENDED = ['cancelled', 'refunded', 'expired', 'completed']
 
-/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say */
-export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
+/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say. Once it is confirmed, whatever is left is the rest of each share, by the balance date: a split paid all at once has some left only after a move to a dearer day (#965, D393) */
+export const splitPaysOf = (b: { policy: unknown, status?: string }): SplitPays => b.status === 'confirmed' || b.status === 'balance_due' || (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
 
 /**
  * What payer `number` of a split booking owes now (#548, D192): their deposit

@@ -4,7 +4,7 @@
  * a cancellation's refund goes back to each payer in proportion.
  */
 import { describe, expect, it } from 'vitest'
-import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitDue, splitPaidInFull, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, sharesAfterMove, splitDeadline, splitDue, splitPaidInFull, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
 
@@ -186,5 +186,45 @@ describe('money that never belonged to a share counts as nothing (#690, D283)', 
     expect(coverShare(payers, all, back, 2)).toMatchObject({ movedPesewas: 20_000 })
     // Someone whose only payment went back has paid nothing, so they may still drop out
     expect(dropShare(payers, [late], back, 2, 'custom')).toMatchObject({ movedPesewas: 50_000 })
+  })
+})
+
+describe('a group paying in shares, moved to another day (#965, D393)', () => {
+  const payers: SplitPayer[] = [{ id: 'a', number: 1, status: 'due', sharePesewas: 40_000 }, { id: 'b', number: 2, status: 'due', sharePesewas: 20_000 }, { id: 'c', number: 3, status: 'due', sharePesewas: 20_000 }]
+  const paid = (id: string, amountPesewas: number, n = 1): SplitPayment => ({ id: `${id}${n}`, payerId: id, amountPesewas, status: 'success' })
+  const all = [paid('a', 40_000), paid('b', 20_000), paid('c', 20_000)]
+  const after = (r: ReturnType<typeof sharesAfterMove>, from = payers) => 'error' in r ? r.error : withChanges(from, r.changes).map(p => p.sharePesewas)
+
+  it('dearer, the organiser pays: only their share grows, and only they are asked', () => {
+    const r = sharesAfterMove(payers, all, [], 86_000, 'organiser')
+    expect(after(r)).toEqual([46_000, 20_000, 20_000])
+    expect(r).toMatchObject({ parts: [{ number: 1, changePesewas: 6_000 }] })
+  })
+
+  it('dearer, everyone pays: by share, adding up to the pesewa', () => {
+    expect(after(sharesAfterMove(payers, all, [], 86_000, 'everyone'))).toEqual([43_000, 21_500, 21_500])
+    const odd = after(sharesAfterMove(payers, all, [], 80_501, 'everyone')) as number[]
+    expect(odd.reduce((n, x) => n + x, 0)).toBe(80_501)
+  })
+
+  it('someone who dropped out or was covered is asked for nothing', () => {
+    const from = [payers[0]!, { ...payers[1]!, status: 'covered', sharePesewas: 5_000 }, { ...payers[2]!, status: 'dropped', sharePesewas: null }]
+    expect(after(sharesAfterMove(from, [paid('a', 40_000), paid('b', 5_000)], [], 51_000, 'everyone'), from)).toEqual([46_000, 5_000, null])
+  })
+
+  it('cheaper: comes off what is still to pay, and nobody goes below what they paid', () => {
+    const some = [paid('a', 40_000), paid('b', 10_000)]
+    // GH₵300 is still to pay, 100 by b and 200 by c: GH₵150 less halves both
+    for (const by of ['organiser', 'everyone'] as const) expect(after(sharesAfterMove(payers, some, [], 65_000, by))).toEqual([40_000, 15_000, 10_000])
+    expect(after(sharesAfterMove(payers, some, [], 50_000, 'organiser'))).toEqual([40_000, 10_000, null])
+  })
+
+  it('cheaper than what the group has paid is refused, a goodwill given back since included', () => {
+    expect(sharesAfterMove(payers, all, [], 79_900, 'everyone')).toHaveProperty('error')
+    expect(sharesAfterMove(payers, all, [{ paymentId: 'a1', amountPesewas: 5_000, status: 'processed', reason: 'admin' }], 76_000, 'everyone')).toHaveProperty('error')
+  })
+
+  it('the same price changes nothing', () => {
+    expect(sharesAfterMove(payers, all, [], 80_000, 'everyone')).toEqual({ changes: [], parts: [] })
   })
 })
