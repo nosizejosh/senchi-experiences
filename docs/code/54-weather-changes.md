@@ -13,7 +13,7 @@ Decision D261 (#590). A weather-hit outdoor stop moves to the next day, or is sw
 | Guest | `GET`/`POST /api/bookings/:code/weather-change`, `POST /api/bookings/:code/weather-change/pay`; `WeatherNotice.vue` |
 | Partner | `POST /api/partner/:slug/weather-changes/:id`; `PartnerHome.vue` |
 | Staff | `POST /api/host/:slug/bookings/:code/weather-changes/:id/answer` and `/refund`; `AdminWeatherChanges.vue` |
-| Proof | `scripts/weather-change-check.mjs` (smoke, money group; section H for System → Weather), `scripts/api-cross-tenant.mjs` |
+| Proof | `scripts/weather-change-check.mjs` (smoke, payments group; section H for System → Weather), `scripts/api-cross-tenant.mjs` |
 
 ## The settings (#651, D268)
 
@@ -43,7 +43,7 @@ System → Weather (`layers/booking/app/pages/admin/[tenant_slug]/system/weather
 - **Shares:** `applyChange()` → `moveShares()`. Worked out on the trip's own money: `tripMoney()` for the payments and refunds, and the total less `in_stay_pesewas` (#776, D310). Dearer: whoever paid has that much more share. Cheaper: `weather_change.backs` (`{ payerId, paymentId, amountPesewas }[]`), sent by `sendChangeRefund()` with `payment_refund.weather_change_id`.
 - **Owed but not sent:** `changesOwedBack()` gives those `backs` as refunds on their way. **Every sum of what a payer paid toward their share must add it to the booking's refunds** (`splitDueNow()`, `splitView()`, `changeShare()`, `dueNow()`, `advanceAfterPayment()`, `refundIfOwed()`), or someone is asked for too little until staff send it. What is left on the whole booking takes `owedBackPesewas()` off (`bookingView()`, reminders, messages, the bookings list). `cancelBooking()` sets it aside first and sends it with the cancellation's refunds.
 - **Members:** `POST /api/groups/:code/pay` with `{ change }`; `GroupMoney.vue` from `splitView().changes`; `askPartPayers()` tells each once (`told['part:<n>']`).
-- **Check:** `scripts/weather-shares-check.mjs` (smoke, money group).
+- **Check:** `scripts/weather-shares-check.mjs` (smoke, payments group).
 
 ## Not in this
 
