@@ -116,7 +116,8 @@ async function download() {
       <section v-for="d in days" :key="d.day" data-activity-day>
         <h3 class="pt-4 pb-1 text-sm font-semibold text-highlighted">{{ dayWords(d.day) }}</h3>
         <ol class="divide-y divide-default border-y border-default text-sm">
-          <li v-for="e in d.entries" :key="e.id" class="flex gap-3 py-2.5" :data-action="e.action">
+          <!-- `relative`: hidden words (sr-only) hang on the nearest one, and would otherwise stretch the window past the panel that scrolls -->
+          <li v-for="e in d.entries" :key="e.id" class="relative flex gap-3 py-2.5" :data-action="e.action">
             <time class="w-10 shrink-0 pt-1 text-muted tabular-nums" :datetime="e.at">{{ e.at.slice(11, 16) }}</time>
             <UIcon :name="ACTIVITY_KIND_WORDS[e.kind].icon" class="mt-1.5 size-4 shrink-0 text-muted" :aria-label="ACTIVITY_KIND_WORDS[e.kind].label" />
             <div class="min-w-0 flex-1 md:grid md:grid-cols-[minmax(0,1fr)_9rem_12rem] md:gap-4">
