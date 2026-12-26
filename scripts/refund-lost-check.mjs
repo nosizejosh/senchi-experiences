@@ -51,7 +51,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -519,14 +519,7 @@ try {
       return sent.status
     }
     /** The next text about this booking: a receipt is sent by a job */
-    const textFor = async (x, from, words) => {
-      for (let i = 0; i < 60; i++) {
-        const t = texts.slice(from).find(m => m.message?.includes(x.code) && m.message.includes(words))
-        if (t) return t.message
-        await sleep(250)
-      }
-      return ''
-    }
+    const textFor = async (x, from, words) => (await waitFor(() => texts.slice(from).find(m => m.message?.includes(x.code) && m.message.includes(words)), t => !!t, { ceilingMs: 15_000 }))?.message ?? ''
     const gh = n => (n / 100).toFixed(2)
     const g = await book([SLUG], 2, inDays(44), '024 000 0099')
     const gDeposit = await checkout(g)
@@ -586,6 +579,19 @@ try {
     const k = await book([SLUG], 2, inDays(46))
     await paid(await checkout(k))
     await db.query(`UPDATE booking SET status = 'confirmed' WHERE code = $1`, [h.code])
+    // …nor one that is short for another reason: each made from the paid one, then put back
+    const only = async (what, change, undo) => {
+      await db.query(change, [h.code])
+      await db.query(again)
+      const s = (await db.query('SELECT status FROM booking WHERE code = $1', [h.code])).rows[0].status
+      await db.query(undo, [h.code])
+      check(s === 'confirmed', `not one ${what} (${s})`)
+    }
+    const mine = '(SELECT id FROM booking WHERE code = $1)'
+    await only('on a company\'s credit', 'UPDATE booking SET on_credit_at = now() WHERE code = $1', 'UPDATE booking SET on_credit_at = NULL WHERE code = $1')
+    await only('paid in shares', `UPDATE booking SET split = 'equal' WHERE code = $1`, 'UPDATE booking SET split = NULL WHERE code = $1')
+    await only('with a payment held to go back', `UPDATE payment SET refund_held_at = now() WHERE purpose = 'balance' AND booking_id = ${mine}`, `UPDATE payment SET refund_held_at = NULL WHERE booking_id = ${mine}`)
+    await only('whose total rose', 'UPDATE booking SET total_pesewas = total_pesewas + 100 WHERE code = $1', 'UPDATE booking SET total_pesewas = total_pesewas - 100 WHERE code = $1')
     await db.query(again)
     const now = async x => (await db.query('SELECT status FROM booking WHERE code = $1', [x.code])).rows[0].status
     check(await now(h) === 'paid' && await now(k) === 'confirmed', `a paid one put back to booked is paid again; one with its balance to come isn't (${await now(h)}, ${await now(k)})`)
@@ -599,9 +605,21 @@ try {
       SELECT gen_random_uuid(), b.organization_id, b.id, l.id, 'next_day', 'applied', b.on_date, '10:00', b.on_date, '14:00', 0, 1, 0, 4000, -4000, b.total_pesewas + 4000, b.total_pesewas, 4000, '{}', '[]', now()
       FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1`, [h.code])
     check((await viewOf(h)).leftPesewas === 0, 'GH₵40 cheaper, still to be sent back: nothing left to pay')
-    await db.query(`UPDATE booking SET status = 'confirmed', total_pesewas = total_pesewas + 3000 WHERE code = $1`, [h.code])
+    // Staff move it to a day that costs GH₵30 more, by the box
+    await db.query('UPDATE product SET guest_price_pesewas = guest_price_pesewas - 500 WHERE slug = $1', [SLUG])
+    const dearer = await admin('POST', `/api/host/senchi/bookings/${h.code}/move`, { date: inDays(48), reason: 'Lost refund check' })
+    await db.query('UPDATE product SET guest_price_pesewas = guest_price_pesewas + 500 WHERE slug = $1', [SLUG])
+    check(dearer.status === 200 && dearer.json?.leftPesewas === 3000 && dearer.json?.status === 'confirmed', `the refund not sent doesn't stop a new date (#999), and the box says GH₵30 is left (${dearer.status}, ${dearer.json?.leftPesewas ?? dearer.json?.message})`)
     asks = await asksFor(h)
     check(asks.json?.amountPesewas === 3000 && (await viewOf(h)).leftPesewas === 3000, `then GH₵30 dearer: GH₵30 is asked for, not taken from the GH₵40 going back (${asks.json?.amountPesewas ?? asks.status})`)
+
+    // All of the deposit given back: the page still says what is left, not that everything is paid
+    const w = await book([SLUG], 2, inDays(49))
+    const wDeposit = await checkout(w)
+    await paid(wDeposit)
+    await back(wDeposit.reference, wDeposit.amountPesewas)
+    const wPage = await pageOf(w)
+    check((await viewOf(w)).leftPesewas === balance && wPage.includes('Left to pay') && !/everything is paid/i.test(wPage), 'a deposit given back whole: the page still says the balance is left')
   }
 }
 catch (err) {

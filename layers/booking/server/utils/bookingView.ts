@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
-import { bookingMoney, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
+import { FIRST_PAYMENT } from '../../shared/utils/guestBooking'
+import { bookingMoney, nextCharge, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -11,7 +12,7 @@ import { changesForBooking } from './weatherChanges'
 import { bookingInStay } from './inStayOrders'
 import { splitDueNow } from './splitPayment'
 import { leftFor } from './owed'
-import { owedBackPesewas } from './changesOwedBack'
+import { changesGaveBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
 
 /**
@@ -38,7 +39,8 @@ export async function bookingView(id: string) {
     const t = await transfersPesewas(db, id)
     money.paidPesewas += t
     // Money on its way back is owed again at once, so Pay says what checkout charges (#844, D342)
-    money.netPesewas += t - money.refundPendingPesewas
+    // …and so has what a cheaper weather change owes back, sent or not (#925)
+    money.netPesewas += t - money.refundPendingPesewas - await changesUnsent(db, id)
   }
   // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
@@ -143,6 +145,8 @@ export async function bookingView(id: string) {
     ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
     /** What is left to pay, as checkout will ask for it (#918, D391): the one sum, for every screen and message. Null while it has no price */
     leftPesewas: left,
+    /** Before its first payment, what checkout charges now: the deposit, or what is left of it (#918). Null when it isn't waiting for one */
+    firstPaymentPesewas: !b.split && !b.onCreditAt && FIRST_PAYMENT.has(b.status) ? nextCharge(b, { id: '', number: 1, sharePesewas: null }, payments, refunds, await changesGaveBack(db, id))?.amountPesewas ?? 0 : null,
     onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,

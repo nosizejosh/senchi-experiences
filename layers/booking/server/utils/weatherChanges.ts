@@ -889,7 +889,7 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
     const prepared: Array<{ reference: string, amount: number, p: PreparedRefund }> = []
     for (const s of shares) prepared.push({ reference: s.reference, amount: s.amountPesewas, p: await prepareRefund(tx, s.id, { amountPesewas: s.amountPesewas, reason: 'admin', userId: by.userId }) })
-    if (c.backs) await tx.update(paymentRefund).set({ weatherChangeId: c.id }).where(inArray(paymentRefund.id, prepared.map(x => x.p.refundId)))
+    await tx.update(paymentRefund).set({ weatherChangeId: c.id }).where(inArray(paymentRefund.id, prepared.map(x => x.p.refundId)))
     await tx.update(weatherChange).set({ refundSentAt: new Date(), refundSentBy: by.userId, events: addEvent(event('refund_sent')) }).where(eq(weatherChange.id, c.id))
     return { prepared, amount: c.backPesewas }
   })
