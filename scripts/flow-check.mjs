@@ -346,25 +346,38 @@ try {
     const on = await p.getByRole('link', { name: 'See stays that take children' }).getAttribute('href').catch(() => '')
     expect(/is for adults only, so it can't take your child\.$/.test(why) && /children=1/.test(on ?? '') && await p.getByRole('link', { name: 'Book this stay' }).count() === 0, `Stay page (F2): says why it can't take a child, with a way on and no Book ("${why}")`)
     await axeOn(p, 'Stay page (F2), with a child')
+    // Asked for in its own sheet: the way on is a tap away, not a dead end; a cot alone is a baby
+    await p.goto(`${base}/stays/senchi-f2?${at.replace(/guests=\d+/, 'guests=2')}&cot=1`, { waitUntil: 'networkidle' })
+    const baby = await p.locator('[data-adults-only]').innerText().catch(() => '')
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /for adults only/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(/can't take a baby\.$/.test(baby) && await p.locator('dialog.slide-sheet .use:not([aria-disabled])').count() === 1, `Stay page (F2), a cot and no children said: for adults only too, and its sheet can be used ("${baby}")`)
+    await p.keyboard.press('Escape')
     // A cot: a stay that has said none, one that has some, one that hasn't said
     for (const [slug, words] of [['test-hilltop-chalet', 'There\'s no cot here, so bring your own.'], ['test-lakeside-family-room', 'It has a cot. I\'ll ask your host to put it in your room.'], ['senchi-f1', '']]) {
-      let got = ''
+      let got = null
       // Any night it is open: which are is its own schedule
       for (let d = 40; d < 54; d++) {
         const s = (await (await fetch(`${base}/api/stays?date=${days(d)}&nights=1&guests=2`)).json()).stays.find(x => x.slug === slug)
         if (!['open', 'on_request'].includes(s?.availability)) continue
         await p.goto(`${base}/stays/${slug}?date=${days(d)}&nights=1&guests=2&cot=1`, { waitUntil: 'networkidle' })
         await p.getByRole('link', { name: 'Book this stay' }).waitFor({ timeout: 8000 }).catch(() => {})
-        got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
-        expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
+        // Only a page that has drawn its booking box says anything by saying nothing
+        if (await p.getByRole('link', { name: 'Book this stay' }).count()) got = await p.locator('[data-cot]').count() ? await p.locator('[data-cot]').innerText() : ''
         break
       }
+      expect(got === words, `Stay page (${slug}), a cot asked for: "${got}"`)
     }
     // The planner, sent there with a child and F2: another stay, and why; the wish taken off, nothing is left out
     await p.goto(`${base}/plan/stay-at-senchi?stay=senchi-f2&${at}&children=1`, { waitUntil: 'networkidle' })
     await p.waitForFunction(() => /for adults only/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
     const reply = (await p.locator('.dock').innerText()).split('\n').find(l => /adults only/.test(l)) ?? ''
     expect(/^F2.* is for adults only, so I picked (?!F2|F3)/.test(reply), `Planner: F2 with a child coming gives way, and it says why ("${reply}")`)
+    const offered = p.waitForResponse(r => /\/api\/stays\/suggest\?/.test(r.url()) && !/children=/.test(r.url()), { timeout: 8000 }).then(r => r.json(), () => null)
+    await p.getByRole('button', { name: 'Remove: Travelling with 1 child' }).click({ timeout: 4000 }).catch(() => {})
+    const again = await offered
+    expect(!!again?.options.some(o => o.key === 'senchi-f2'), 'Planner: with the wish for the child taken off, F2 is offered again')
     await kids.close()
   }
 
@@ -373,7 +386,7 @@ try {
   {
     const five = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     await five.route(/images\.unsplash\.com/, r => r.abort())
-    const pair = [{ slug: 'senchi-f5a', name: 'F5a, the garden studio' }, { slug: 'senchi-f5b', name: 'F5b, the deck studio' }]
+    const pair = [{ slug: 'senchi-f5a', name: 'F5a, the garden studio', rooms: 1 }, { slug: 'senchi-f5b', name: 'F5b, the deck studio', rooms: 1 }]
     await five.route(/\/api\/stays\/nights\?/, async (r) => {
       const res = await r.fetch()
       const body = await res.json()
@@ -397,7 +410,7 @@ try {
     const panel = p.locator('[data-together]')
     await panel.waitFor({ timeout: 8000 }).catch(() => {})
     const words = (await panel.innerText().catch(() => '')).replace(/\s+/g, ' ')
-    expect(/^No one stay fits all 5 of you, but these do together F5a, the garden studio F5b, the deck studio GH₵1,234 for 2 nights\. They sleep 6\./.test(words), `Stays door: rooms put together are named with their price ("${words}")`)
+    expect(/^No one stay is free for all 5 of you, but these are together F5a, the garden studio F5b, the deck studio GH₵1,234 for 2 nights\. They sleep 6\./.test(words), `Stays door: rooms put together are named with their price ("${words}")`)
     await axeOn(p, 'Stays door, rooms put together')
     await p.locator('[data-when-who]').click()
     await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
@@ -407,9 +420,11 @@ try {
     await p.waitForTimeout(500)
     await panel.getByRole('link', { name: 'Plan a stay in these' }).click()
     await p.waitForURL(/\/plan\/stay-at-senchi/, { timeout: 8000 }).catch(() => {})
-    await p.waitForFunction(() => /for 5/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {})
-    const cards = await p.locator('.card').allInnerTexts()
-    expect(cards.some(c => /F5a/.test(c)) && cards.some(c => /F5b/.test(c)), `Planner: both rooms are in the plan, each with its share (${(await p.locator('.dock').innerText()).split('\n').find(l => /pick|trip/.test(l)) ?? ''})`)
+    // Settled: the suggestions are in, and each room has its share of the five
+    await p.waitForFunction(() => [...document.querySelectorAll('.card')].filter(c => /, for \d/.test(c.textContent)).length === 2, null, { timeout: 10_000 }).catch(() => {})
+    const cards = (await p.locator('.card').allInnerTexts()).map(c => c.replace(/\s+/g, ' '))
+    const share = name => Number(cards.find(c => c.includes(name))?.match(/, for (\d)/)?.[1] ?? 0)
+    expect(share('F5a') + share('F5b') === 5 && share('F5a') > 0 && share('F5b') > 0 && !/can't sleep/.test(await p.locator('.dock').innerText()), `Planner: both rooms stay in the plan, sharing the five (${share('F5a')} and ${share('F5b')})`)
     await five.close()
   }
 
@@ -427,7 +442,8 @@ try {
     }
     const [today, tomorrow] = [days(0), days(1)]
     const word = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
-    const some = Array.isArray(await (await fetch(`${base}/api/experiences`)).json()) ? (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night') : null
+    const some = (await (await fetch(`${base}/api/experiences`)).json()).find(x => x.kind === 'stay_night')
+    expect(!!some, 'a published stay to open past midnight (#950 is only proven there)')
     for (const [what, path] of [['Stays door', `/?start=stays&date=${today}&nights=2&guests=2`], ...(some ? [[`Stay page (${some.slug})`, `/stays/${some.slug}?date=${today}&nights=2&guests=2`]] : [])]) {
       const p = await open(path)
       const line = p.locator('[data-when-who]')
@@ -439,7 +455,8 @@ try {
       await line.click()
       await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
       if (!await p.locator('.day').count()) await p.locator('[data-pick-dates]').click()
-      expect(await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
+      await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).waitFor({ timeout: 8000 }).catch(() => {})
+      expect(await p.locator(`[data-day="${tomorrow}"]:not([aria-disabled="true"])`).count() === 1 && await p.locator(`[data-day="${today}"][aria-disabled="true"]`).count() + (await p.locator(`[data-day="${today}"]`).count() ? 0 : 1) === 1, `${what}, open past midnight: the calendar no longer offers the day that has gone`)
       await p.close()
     }
     // A weekend nobody picked moves on without a word; a plan for the day that has gone moves to the next and says so
@@ -665,15 +682,15 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
-  // The logo (#870, D355): with its exclamation, except on a quiet occasion, and never read out
+  // The logo (#870, #917, D355, D385): with its pin, except on a quiet occasion, and never read out
   const logo = async (path) => {
     await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
     const link = page.locator('header [data-site-brand]')
-    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), name: (await link.locator('.wm-name').innerText()).replace(/\s+/g, ' ').trim(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
   }
   const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
-  expect(home.loud === 2 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
-  expect(home.says !== '' && !home.says.includes('!') && home.says === funeral.says, `the logo's link is read as the name, without the exclamation ("${home.says}")`)
+  expect(home.loud === 1 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
+  expect(home.name !== '' && home.says.startsWith(home.name) && funeral.says === home.says, `the logo's link is read as the name on it: the drawing says nothing ("${home.says}")`)
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {
@@ -1023,6 +1040,32 @@ async function offerCode() {
       const pay = (await p.locator('#panel-pay').textContent()).replace(/\s+/g, ' ')
       const lines = `Your trip${cedis(off.pricedTotalPesewas)}Code FLOWCHECK−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
       expect(pay.includes(lines), `booking page: the day, the code and the total add up: ${lines}`)
+    }
+
+    // Midnight passes under the open Book sheet (#863): the sheet keeps its day, so trying again sends the same booking; the plan moves on as it closes
+    {
+      const late = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' })
+      await late.addCookies(cookies)
+      await late.route(/images\.unsplash\.com/, r => r.abort())
+      const q = await late.newPage()
+      q.on('pageerror', e => pageErrors.push(String(e.message).split('\n')[0]))
+      await q.clock.install({ time: new Date(`${inDays(0)}T23:58:00Z`) })
+      await q.goto(`${base}/plan/stay-at-senchi?stay=senchi-f4&date=${inDays(0)}&guests=2&nights=2`, { waitUntil: 'networkidle' })
+      const book = q.getByRole('button', { name: /^Book$/ })
+      for (let k = 0; k < 20 && !await book.count(); k++) { await q.clock.runFor(500); await q.waitForTimeout(200) }
+      await book.click({ timeout: 8000 })
+      await q.getByRole('dialog').waitFor()
+      await q.clock.runFor(1000)
+      const words = async () => (await q.getByRole('dialog').textContent()).replace(/\s+/g, ' ')
+      const was = await words()
+      await q.clock.runFor(4 * 60_000)
+      await q.waitForTimeout(500)
+      const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
+      expect(was.includes(day(inDays(0))) && (await words()).includes(day(inDays(0))) && await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(0), `Book sheet, open past midnight: it keeps its day (${day(inDays(0))})`)
+      await q.getByRole('button', { name: 'Close' }).click()
+      await q.clock.runFor(2000)
+      expect(await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(1) && /can't be booked any more, so your trip is now on/.test(await q.locator('.dock').innerText()), `and the plan moves on as it closes, and says so (${await q.locator('[aria-label="Choose the date"]').inputValue()})`)
+      await late.close()
     }
 
     // Another booking took the code's last use between Apply and Book: the server's 409 (D100,

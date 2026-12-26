@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
     date,
     nights,
     guests,
-    together: offer?.together ? { rooms: offer.together, amountPesewas: offer.pricePesewas, sleeps: offer.sleeps } : null,
+    together: offer?.together ? { rooms: offer.together, amountPesewas: offer.pricePesewas, sleeps: offer.sleeps, onRequest: !!offer.onRequest } : null,
     stays: quoted.filter(q => q.p.kind === 'stay_night').map(({ p, line }) => ({
       slug: p.slug,
       name: p.name,

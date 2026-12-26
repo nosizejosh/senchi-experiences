@@ -132,6 +132,11 @@ export interface NightOffer {
 }
 
 /** One range, as the same address prices it */
+/** A room put together with others (#867), and how many of it */
+export interface RoomTogether { slug: string, name: string, rooms: number }
+/** "F5a", or "2 × Family room" */
+export const roomName = (t: Pick<RoomTogether, 'name' | 'rooms'>) => t.rooms > 1 ? `${t.rooms} × ${t.name}` : t.name
+
 export interface RangeOffer extends StayRange {
   /** The lowest price for the whole range, on one stay free every night, or on rooms put together when no one stay fits */
   pricePesewas: number | null
@@ -143,7 +148,9 @@ export interface RangeOffer extends StayRange {
   rooms?: number
   sleeps?: number
   /** No one stay fits: the rooms of one place put together, which the price is for (#867) */
-  together?: Array<{ slug: string, name: string }>
+  together?: RoomTogether[]
+  /** One of those rooms confirms on request */
+  onRequest?: true
 }
 
 const fullDay = (d: string) => words(d, { weekday: 'long' })

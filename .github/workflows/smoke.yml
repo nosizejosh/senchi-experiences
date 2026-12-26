@@ -955,7 +955,7 @@ jobs:
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; jq -e '.options | map(.key) | index("smoke-stay-eight") != null' /tmp/body
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=8&children=3"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("smoke-stay-eight"))) | length) == 0 and (.adultsOnly | index("smoke-stay-eight") != null)' /tmp/body
           check "$H/api/stays/nights?guests=8&children=3&stay=smoke-stay-eight&ranges=$sat:1"; [ "$code" = 200 ]; jq -e '.ranges[0] | .free == false and .why == "adults"' /tmp/body
-          check "$H/api/stays/nights?guests=2&children=2"; [ "$code" = 400 ]
+          check "$H/api/stays/nights?guests=2&children=3"; [ "$code" = 400 ]
           check $H/stays/smoke-stay-eight; [ "$code" = 200 ]; grep -q '1 to 8, adults only' /tmp/body
           check $H/api/experiences/smoke-stay-eight; jq -e '.adultsOnly == true and .cots == null and (has("stayFit") | not)' /tmp/body
           check "$H/api/v1/experiences/smoke-stay-eight"; [ "$code" = 200 ]; jq -e '.adultsOnly == true and (tostring | test("stayFit|together") | not)' /tmp/body

@@ -167,6 +167,18 @@ try {
   await db.query(`UPDATE hold SET expires_at = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [whole.code])
   same(await shown(B), [OPEN, OPEN, OPEN], 'its hold run out: all three open again')
 
+  console.log('== the rooms a guest has stay in the suggestions, however they rank (#867)')
+  {
+    const K = inDays(96)
+    const options = async keep => (await guest('GET', `/api/stays/suggest?date=${K}&nights=2&guests=9${keep ? `&keep=${encodeURIComponent(keep)}` : ''}`, undefined, from())).json.options.map(o => o.key.split('+').sort().join('+'))
+    const top = await options()
+    // Nine in five of Senchi's own flats: far more rooms than they need two of, so never near the top
+    const mine = ['senchi-f2', 'senchi-f3', 'senchi-f4', 'senchi-f5a', 'senchi-f5b'].sort().join('+')
+    const kept = await options(mine.split('+').reverse().join('+'))
+    same([top.length, top.includes(mine), kept.length, kept.at(-1)], [12, false, 13, mine], 'five flats for nine: not in the first twelve, and there when the guest has them')
+    same((await options('senchi-f2+senchi-f3')).length, 12, 'rooms that don\'t sleep everyone are not kept')
+  }
+
   console.log('== no one stay fits: rooms put together (#867, D376)')
   {
     // Every other stay is off sale while this looks, so nothing else sleeps four; put back in finally

@@ -132,7 +132,9 @@ const earliestIn = () => Math.round((Date.parse(earliest.value) - Date.parse(tod
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167), set in System → Themes (#679) */
-const date = ref(defaultStartDate(t.value.startDay, todayIso()))
+// The day I'd suggest, never one before the first that can be booked: nobody chose it, so there's nothing to say about it (#863)
+const suggestedDay = defaultStartDate(t.value.startDay, todayIso())
+const date = ref(suggestedDay < earliestIso() ? earliestIso() : suggestedDay)
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
@@ -361,13 +363,14 @@ onMounted(async () => {
     if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
+    // A day kept on this phone that has closed since (#863), before anything is said about it
+    const moved = dayGone()
     if (told) {
       if (told.date && told.date >= earliestIso() && told.date <= latestIso()) date.value = told.date
       if (told.guests) setGuests(told.guests)
-      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.`
+      reply.value = `You told me "${fromTellMe}". This is the day you already started${told.date || told.guests ? `, now for ${niceDate.value} and ${guests.value} of you` : ''}. Shape it, or tap ${own ? 'Clear my day' : 'Start over'} for a fresh one.${moved && !told.date ? ` ${moved}` : ''}`
     }
   }
-  // A day kept on this phone for today, once today has closed (#863)
   dayGone()
   ready.value = true
   try {
@@ -404,7 +407,8 @@ function planRequest(flights = false): Record<string, unknown> {
 /** Refused because the day just filled: ask again, so the plan they come back to says which stop and what's still free */
 function bookClosed(stale: boolean) {
   bookOpen.value = false
-  if (stale) requote()
+  // The new day prices itself
+  if (!dayGone() && stale) requote()
 }
 async function requote() {
   if (!bookable.value || !stops.value.length) {
@@ -940,6 +944,7 @@ function applyChange(text: string) {
   }
   if (change.date) {
     if (change.date < todayIso()) parts.push('not a past date')
+    else if (change.date < earliestIso()) parts.push(`not that day, the first I can book is ${formatDate(new Date(`${earliestIso()}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)
     else {
       date.value = change.date
       parts.push(longDate.value)
@@ -1034,16 +1039,21 @@ function meSay(text: string) {
 function buddySay(text: string) {
   thread.value = [...thread.value, { from: 'buddy', text }]
 }
-/** The plan's day can't be booked any more (#863): it moves to the first that can, and I say so. A group's own plan stays as the group has it */
-function dayGone() {
-  if (groupCode.value || date.value >= earliest.value) return
+/**
+ * The plan's day can't be booked any more (#863): it moves to the first that can, and I say so (the words are
+ * returned). A group's own plan stays as the group has it. Never under an open Book sheet: what it sends again
+ * after a lost answer must be the same booking, and the server says when a day has closed; it moves as the sheet closes
+ */
+function dayGone(): string | null {
+  if (groupCode.value || bookOpen.value || date.value >= earliest.value) return null
   const was = longDate.value
   date.value = earliest.value
   const words = `${was} can't be booked any more, so your ${hasStay.value ? 'trip' : 'day'} is now on ${longDate.value}.`
   if (!chatting.value) reply.value = words
   else if (answered.value.includes('when')) buddySay(words)
+  return words
 }
-watch(earliest, dayGone)
+watch(earliest, () => { dayGone() })
 /** On to the next question nobody has answered yet, after a moment of typing */
 function nextQuestion(done: ChatStep) {
   if (!answered.value.includes(done)) answered.value = [...answered.value, done]
