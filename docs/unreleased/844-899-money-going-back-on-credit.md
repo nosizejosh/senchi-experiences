@@ -1,0 +1,2 @@
+**Companies on credit** <!-- for: tester, host -->
+- Money on its way back to a company on credit counts as owed again at once: its invoice, the pay link, the reminders, the booking page, the message staff send and the company's Trips now say what its credit already said (#844, D342). A booking already Paid goes back to confirmed until the company pays it again, and is Paid again if the refund fails (#899). Plan: companies and invoices, F14 and F15 (new, sys-admin).

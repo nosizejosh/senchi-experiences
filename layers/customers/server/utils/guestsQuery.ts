@@ -24,7 +24,7 @@ export function guestsQuery(organizationId: string, opts: { q?: string, page?: n
       select b.id, b.status, b.on_date, b.created_at, b.contact_name, b.contact_phone, b.contact_email, b.total_pesewas,
         regexp_replace(coalesce(b.contact_phone, ''), '[^\\d+]', '', 'g') as ph,
         lower(regexp_replace(coalesce(b.contact_email, ''), '^\\s+|\\s+$', '', 'g')) as em,
-        -- Paid in, less refunds out (as the bookings list works it out)
+        -- Paid in, less refunds out (the bookings list also counts a company's bank transfers, and on credit takes off refunds on their way)
         (coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null), 0)
           - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = b.id and r.status = 'processed'), 0)) as net
       from booking b

@@ -24,11 +24,13 @@ export interface CardMonth {
   expiredPesewas: number
   /** On cards still valid after the month's last day, as it stood then (the current month: so far) */
   heldPesewas: number
+  /** Paystack's fee on the cards sold that month (#802, D370): an estimate at the fee then in force. A refund to a buyer doesn't bring it back */
+  saleFeesPesewas: number
   /** Last month's held plus this month's movements equals this month's held */
   addsUp: boolean
 }
 
-export const emptyCardMonth = (month: string): CardMonth => ({ month, cardsSold: 0, soldPesewas: 0, saleTaxesPesewas: 0, rewardsPesewas: 0, spentPesewas: 0, refundedBackPesewas: 0, refundedToBuyersPesewas: 0, taxesRefundedPesewas: 0, cardsExpired: 0, expiredPesewas: 0, heldPesewas: 0, addsUp: true })
+export const emptyCardMonth = (month: string): CardMonth => ({ month, cardsSold: 0, soldPesewas: 0, saleTaxesPesewas: 0, rewardsPesewas: 0, spentPesewas: 0, refundedBackPesewas: 0, refundedToBuyersPesewas: 0, taxesRefundedPesewas: 0, cardsExpired: 0, expiredPesewas: 0, heldPesewas: 0, saleFeesPesewas: 0, addsUp: true })
 
 /** Every month in the range, oldest first, zeros where nothing happened */
 export function cardMonths(months: string[], cells: Array<Partial<Omit<CardMonth, 'addsUp'>> & { month: string }>): CardMonth[] {
@@ -55,10 +57,10 @@ export function markAddsUp(before: string, rows: CardMonth[]): CardMonth[] {
   return marked.filter(r => r.month !== before)
 }
 
-/** The CSV for Finance's hub/experiences: one row per month, amounts in cedis */
+/** The CSV for Finance's hub/experiences: one row per month, amounts in cedis. The fee came later (#802), so it is last */
 export function cardMonthsCsv(rows: CardMonth[]): string {
   return [
-    csvRow(['month', 'cards_sold', 'sold_ghs', 'sale_taxes_ghs', 'referral_rewards_ghs', 'spent_ghs', 'refunded_back_ghs', 'refunded_to_buyers_ghs', 'taxes_refunded_ghs', 'cards_expired', 'expired_ghs', 'held_at_month_end_ghs', 'adds_up']),
-    ...rows.map(r => csvRow([r.month, r.cardsSold, plainCedis(r.soldPesewas), plainCedis(r.saleTaxesPesewas), plainCedis(r.rewardsPesewas), plainCedis(r.spentPesewas), plainCedis(r.refundedBackPesewas), plainCedis(r.refundedToBuyersPesewas), plainCedis(r.taxesRefundedPesewas), r.cardsExpired, plainCedis(r.expiredPesewas), plainCedis(r.heldPesewas), r.addsUp ? 'yes' : 'check']))
+    csvRow(['month', 'cards_sold', 'sold_ghs', 'sale_taxes_ghs', 'referral_rewards_ghs', 'spent_ghs', 'refunded_back_ghs', 'refunded_to_buyers_ghs', 'taxes_refunded_ghs', 'cards_expired', 'expired_ghs', 'held_at_month_end_ghs', 'adds_up', 'paystack_fees_est_ghs']),
+    ...rows.map(r => csvRow([r.month, r.cardsSold, plainCedis(r.soldPesewas), plainCedis(r.saleTaxesPesewas), plainCedis(r.rewardsPesewas), plainCedis(r.spentPesewas), plainCedis(r.refundedBackPesewas), plainCedis(r.refundedToBuyersPesewas), plainCedis(r.taxesRefundedPesewas), r.cardsExpired, plainCedis(r.expiredPesewas), plainCedis(r.heldPesewas), r.addsUp ? 'yes' : 'check', plainCedis(r.saleFeesPesewas)]))
   ].join('\r\n') + '\r\n'
 }
