@@ -12,6 +12,7 @@ import { owedBackPesewas } from './changesOwedBack'
 import { bookingToken, linkDay } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { bookingView } from './bookingView'
+import { receivedFor } from './transfers'
 import { BookingError } from './submitBooking'
 import { sendTemplate } from '~~/server/utils/messageLog'
 import { reached } from '~~/server/utils/notify'
@@ -68,7 +69,8 @@ export async function sendBookingMessage(organizationId: string, code: string, k
     balanceDueDate: b.balanceDueDate,
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
-    netPaidPesewas: bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
+    // On credit, bank transfers count and money on its way back is owed again: what the link asks for (#844, D342)
+    netPaidPesewas: b.onCreditAt ? await receivedFor(db, b.id) : bookingMoney(payments, refunds).netPesewas - await owedBackPesewas(db, b.id)
   }
 
   // One send at a time per booking and kind: two taps or two tabs wait here, and the second finds the first in the history

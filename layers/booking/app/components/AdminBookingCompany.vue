@@ -19,7 +19,7 @@ const props = defineProps<{
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D287) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D287) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, /** Cancelled and settled by Finance outside the app: the most to record in and back (#801, D369) */ byHand?: { inPesewas: number, backPesewas: number } | null, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
   /** What credit would do for a company with terms; `refusal` says why not */
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
@@ -135,7 +135,7 @@ async function recordTransfer() {
   try {
     const r = await $fetch<{ leftPesewas: number, paid: boolean }>(`/api/host/${props.slug}/bookings/${props.code}/transfers`, { method: 'POST', body: { amountPesewas: transferPesewas.value, receivedOn: transfer.receivedOn, reference: transfer.reference, seen: true } })
     Object.assign(transfer, { cedis: '', reference: '', seen: false })
-    toast.add({ title: 'Transfer recorded', description: r.paid ? 'The booking is paid in full.' : `${staffCedis(r.leftPesewas)} is left to pay.`, color: 'success' })
+    toast.add({ title: 'Transfer recorded', description: r.paid ? 'The booking is paid in full.' : props.credit?.byHand ? 'It counts in the monthly totals on the day it reached the account.' : `${staffCedis(r.leftPesewas)} is left to pay.`, color: 'success' })
     emit('changed')
   }
   catch (e) {
@@ -156,8 +156,9 @@ async function recordPayback() {
   busy.value = true
   try {
     const r = await $fetch<{ leftPesewas: number }>(`/api/host/${props.slug}/bookings/${props.code}/paybacks`, { method: 'POST', body: { amountPesewas: paybackPesewas.value, sentOn: payback.sentOn, reference: payback.reference, sent: true } })
-    Object.assign(payback, { reference: '', sent: false })
-    toast.add({ title: 'Payback recorded', description: r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
+    // By hand nothing says how much is left to pay back, so the box starts empty again (#801)
+    Object.assign(payback, { reference: '', sent: false, ...(props.credit?.byHand ? { cedis: '' } : {}) })
+    toast.add({ title: 'Payback recorded', description: props.credit?.byHand ? 'It counts in the monthly totals on the day it left the account.' : r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
     emit('changed')
   }
   catch (e) {
@@ -255,9 +256,9 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
 
       <div v-if="credit" class="space-y-2 border-t border-default pt-3">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-medium">{{ credit.chargePesewas ? `Cancellation charge ${staffCedis(credit.chargePesewas)}` : 'On credit' }}</span>
+          <span class="font-medium">{{ credit.chargePesewas ? `Cancellation charge ${staffCedis(credit.chargePesewas)}` : credit.byHand ? 'On credit, settled by hand' : 'On credit' }}</span>
           <UBadge v-if="credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge>
-          <span class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
+          <span v-if="!credit.byHand" class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
         </p>
         <p v-for="r in credit.reminders ?? []" :key="r" class="text-xs text-muted">{{ r }}</p>
         <ul v-if="credit.transfers.length" class="space-y-1 text-xs">
@@ -270,8 +271,10 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <span v-if="t.status === 'reversed'" class="w-full text-muted">Reversed: {{ t.reverseReason }}</span>
           </li>
         </ul>
+        <p v-if="credit.byHand" class="text-xs text-muted">Finance invoices any charge and pays transfers back outside the app. Record here what moved by bank, so the monthly totals are right.{{ credit.byHand.backPesewas ? ` ${company?.name ?? 'The company'} has ${staffCedis(credit.byHand.backPesewas)} in by bank.` : '' }}</p>
         <p v-if="credit.backPesewas" class="font-medium text-warning">{{ staffCedis(credit.backPesewas) }} to pay back to {{ company?.name ?? 'the company' }} by bank.</p>
-        <form v-if="canRecordTransfers && credit.backPesewas" class="space-y-2" @submit.prevent="recordPayback">
+        <form v-if="canRecordTransfers && (credit.backPesewas || credit.byHand?.backPesewas)" class="space-y-2" @submit.prevent="recordPayback">
+          <p v-if="credit.byHand" class="text-xs font-medium">Paid back to the company</p>
           <p class="text-xs text-muted">Send it from 82Brands' account first, then record it here. The app doesn't send it.</p>
           <div class="flex flex-wrap gap-2">
             <UFormField label="Amount, GH₵" name="paybackAmount" class="grow">
@@ -287,7 +290,8 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <UCheckbox v-model="payback.sent" label="I have sent this from the account" />
           <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the payback" :loading="busy" :disabled="!payback.sent || !paybackPesewas || payback.reference.trim().length < 3" />
         </form>
-        <form v-if="canRecordTransfers && (credit.leftPesewas > 0 || credit.chargePesewas != null)" class="space-y-2" @submit.prevent="recordTransfer">
+        <form v-if="canRecordTransfers && (credit.leftPesewas > 0 || credit.chargePesewas != null || credit.byHand?.inPesewas)" class="space-y-2" @submit.prevent="recordTransfer">
+          <p v-if="credit.byHand" class="text-xs font-medium">Received from the company, such as the charge</p>
           <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.{{ credit.chargePesewas != null ? ' One that arrived before the cancellation counts too: what is above the charge is then to be paid back.' : '' }}</p>
           <div class="flex flex-wrap gap-2">
             <UFormField label="Amount, GH₵" name="transferAmount" class="grow">

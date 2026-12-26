@@ -7,7 +7,7 @@
  */
 // Money as guest pages write it: GH₵1,500, pesewas only when there are some
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
-const props = defineProps<{ referral: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } }>()
+const props = defineProps<{ referral: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number, rewardFalls?: boolean } }>()
 const site = String(useRuntimeConfig().public.baseURL || '').replace(/\/$/, '')
 const siteName = useSiteBrand().name
 const message = computed(() => `Use my code ${props.referral.code} for ${cedis(props.referral.friendOffPesewas)} off your first trip with ${siteName}${props.referral.friendMinPesewas ? ` of ${cedis(props.referral.friendMinPesewas)} or more` : ''}: ${site}/`)
@@ -26,7 +26,7 @@ async function copy() {
 <template>
   <div class="card text-sm">
     <h3 class="font-extrabold">Send a friend your code</h3>
-    <p class="mt-1">A friend gets {{ cedis(referral.friendOffPesewas) }} off their first trip<template v-if="referral.friendMinPesewas"> of {{ cedis(referral.friendMinPesewas) }} or more</template>. Once they've been, I send you a {{ cedis(referral.rewardPesewas) }} gift card.</p>
+    <p class="mt-1">A friend gets {{ cedis(referral.friendOffPesewas) }} off their first trip<template v-if="referral.friendMinPesewas"> of {{ cedis(referral.friendMinPesewas) }} or more</template>. Once they've been, I send you a {{ cedis(referral.rewardPesewas) }} gift card<template v-if="referral.rewardFalls">, or a smaller one if part of their trip is refunded</template>.</p>
     <p class="ref-code mt-3"><span class="sr-only">Your code: </span>{{ referral.code }}</p>
     <div class="mt-3 flex gap-2">
       <a :href="share" target="_blank" rel="noopener" class="ref-btn is-main">Share on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
