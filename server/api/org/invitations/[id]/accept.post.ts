@@ -5,6 +5,7 @@
  * Requires authentication.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../../../utils/auth'
 import { useDB } from '../../../../utils/db'
 import { invitation, member } from '../../../../database/schema'
@@ -103,6 +104,8 @@ export default defineEventHandler(async (event) => {
     .set({ status: 'accepted' })
     .where(eq(invitation.id, invitationId))
   
+  await trace({ action: 'team.joined', subject: { type: 'organization', id: inv.organizationId }, userId: session.user.id, facts: { role: inv.role, person: session.user.id } })
+
   return {
     success: true,
     message: 'Invitation accepted successfully'

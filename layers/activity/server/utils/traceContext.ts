@@ -15,6 +15,8 @@ export interface TraceContext {
   job?: string
   jobRunId?: string
   webhookEventId?: string
+  /** Who is signed in, asked for only when a caller on staff's own routes didn't say */
+  signedIn?: () => Promise<string | null>
 }
 
 const store = new AsyncLocalStorage<TraceContext>()
@@ -22,7 +24,10 @@ export const traceContext = (): TraceContext => store.getStore() ?? {}
 export const inTraceContext = <T>(c: TraceContext, fn: () => T): T => store.run(c, fn)
 
 /** The context of one request. One made by the server to itself while drawing a page keeps the page's id */
-export const requestContext = (path: string): TraceContext => ({ ...traceContext(), requestId: traceContext().requestId ?? randomUUID(), path: path.split('?')[0]! })
+export const requestContext = (path: string, signedIn?: () => Promise<string | null>): TraceContext => ({ ...traceContext(), requestId: traceContext().requestId ?? randomUUID(), path: path.split('?')[0]!, ...(signedIn ? { signedIn } : {}) })
+
+/** Staff's and partners' own routes, and Better-Auth's for a team: nobody but someone signed in gets through them */
+export const isStaffRoute = (path: string | undefined) => /^\/api\/(?:(?:host|partner|admin|org)|auth\/organization)\//.test(path ?? '')
 
 /** The queue whose jobs carry a stored Paystack notice (`payment_event.id`) */
 const NOTICE_QUEUE = 'payments.event'
@@ -53,8 +58,8 @@ export function actorFrom(c: TraceContext): { kind: ActivityActorKind, ref: stri
   if (/^\/api\/whatsapp\//.test(p)) return { kind: 'system', ref: 'whatsapp' }
   if (/^\/api\/v1\//.test(p)) return { kind: 'agent', ref: 'api' }
   if (/^\/mcp\b/.test(p)) return { kind: 'agent', ref: 'mcp' }
-  // Staff's and partners' own routes: whoever it was, it wasn't the guest. The caller names them (`userId`)
-  if (!p || /^\/api\/(?:host|partner|admin|org)\//.test(p)) return { kind: 'system', ref: null }
+  // Whoever it was, it wasn't the guest
+  if (!p || isStaffRoute(p)) return { kind: 'system', ref: null }
   return { kind: 'guest', ref: null }
 }
 

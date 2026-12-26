@@ -207,6 +207,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     onSelect: () => {
       open.value = false
     }
+  }, {
+    // What happened in this organisation (#991, D403)
+    label: t('settings.activity'),
+    icon: 'i-lucide-history',
+    to: `/admin/${tenantSlug.value}/settings/activity`,
+    onSelect: () => {
+      open.value = false
+    }
   }]
 },
   // System maintenance and System configuration (#296), from the list the System tab bar also reads

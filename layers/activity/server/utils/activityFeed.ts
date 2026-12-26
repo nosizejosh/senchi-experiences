@@ -1,0 +1,172 @@
+import { and, desc, eq, gte, inArray, lt, not, or, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { activityEvent, affiliate, corporateAccount, member, organization, partnerListing, partnership, product, user } from '../../../../server/database/schema'
+import { getAdminDB } from '../../../../server/utils/db-admin'
+import type { ActivityActorKind, ActivityKind, ActivityOutcome } from '../../shared/utils/activity'
+import { isActivityId } from '../../shared/utils/activity'
+import { activityGroups, dayAfter, type ActivityLine } from '../../shared/utils/activityPage'
+import { activityWho, withoutTwice } from '../../shared/utils/activityWords'
+
+/**
+ * Settings → Activity (#991, D403): what a host or a partner may read of the
+ * event log. `mayRead()` is the only way in, and says the same as the table's
+ * policies (0127): its own events, and those it is named on as the supplier.
+ * Names are looked up now, not kept: a person's only for their own
+ * organisation, a partner's as its business, the host's as "the host".
+ */
+export interface ActivityOrg { id: string, isHost: boolean, isPartner: boolean }
+export interface ActivityFilter { group?: string, who?: string, from?: string, to?: string, q?: string }
+
+export const ACTIVITY_PAGE = 50
+/** One file's most lines: more is refused, never cut short without a word */
+export const ACTIVITY_CSV_MOST = 10_000
+
+export const viewOf = (org: ActivityOrg): 'host' | 'partner' => org.isPartner && !org.isHost ? 'partner' : 'host'
+
+const mayRead = (org: ActivityOrg): SQL => and(
+  eq(activityEvent.level, 'tenant'),
+  org.isPartner ? or(eq(activityEvent.organizationId, org.id), eq(activityEvent.supplierOrganizationId, org.id)) : eq(activityEvent.organizationId, org.id)
+)!
+
+/** Someone in this organisation, or 82Brands' staff on its own events: the rest are somebody else's people, and never named or searched by person */
+const byItsOwn = (org: ActivityOrg): SQL => sql`(${activityEvent.actorKind} in ('user', 'partner') and (coalesce(${activityEvent.actorOrganizationId} = ${org.id}::uuid, false) or (${activityEvent.actorKind} = 'user' and ${activityEvent.organizationId} = ${org.id}::uuid)))`
+
+/** What was typed in the search: a booking's code, its start or its second half, a payment or payout, or words in a product's name */
+async function about(org: ActivityOrg, q: string): Promise<SQL> {
+  const db = getAdminDB()
+  const like = q.replace(/[\\%_]/g, c => `\\${c}`)
+  const products = await db.select({ id: product.id, slug: product.slug }).from(product)
+    .where(and(or(eq(product.organizationId, org.id), eq(product.supplierOrganizationId, org.id)), sql`${product.name} ilike ${`%${like}%`}`)).limit(200)
+  const slugs = products.map(p => p.slug)
+  return or(
+    sql`${activityEvent.bookingCode} like ${`${like.toUpperCase()}%`}`,
+    sql`${activityEvent.bookingCode} like ${`%-${like.toUpperCase()}%`}`,
+    inArray(activityEvent.paymentReference, [q, q.toUpperCase()]),
+    inArray(activityEvent.subjectId, [q, q.toUpperCase()]),
+    ...(products.length
+      ? [
+          and(eq(activityEvent.subjectType, 'product'), inArray(activityEvent.subjectId, [...products.map(p => p.id), ...slugs])),
+          inArray(sql`${activityEvent.facts}->>'product'`, slugs)
+        ]
+      : [])
+  )!
+}
+
+async function filtered(org: ActivityOrg, f: ActivityFilter): Promise<SQL> {
+  const parts: SQL[] = [mayRead(org)]
+  const g = activityGroups(viewOf(org)).find(x => x.key === f.group)
+  if (g) {
+    const kinds = inArray(activityEvent.kind, g.kinds)
+    parts.push(g.also ? or(kinds, sql`${activityEvent.action} ~ ${g.also.source}`)! : g.not ? and(kinds, not(sql`${activityEvent.action} ~ ${g.not.source}`))! : kinds)
+  }
+  if (f.who === 'site') parts.push(inArray(activityEvent.actorKind, ['job', 'system']))
+  else if (f.who === 'guest') parts.push(inArray(activityEvent.actorKind, ['guest', 'agent']))
+  else if (f.who === 'other') parts.push(sql`${activityEvent.actorKind} in ('user', 'partner') and not ${byItsOwn(org)}`)
+  else if (isActivityId(f.who)) parts.push(eq(activityEvent.actorUserId, f.who), byItsOwn(org))
+  if (f.from) parts.push(gte(activityEvent.at, new Date(`${f.from}T00:00:00Z`)))
+  if (f.to) parts.push(lt(activityEvent.at, new Date(dayAfter(f.to))))
+  if (f.q) parts.push(await about(org, f.q))
+  return and(...parts)!
+}
+
+/** The people to choose from: the team now, and whoever left it since the log began */
+export async function activityPeople(org: ActivityOrg): Promise<Array<{ id: string, name: string }>> {
+  const r = await getAdminDB().execute(sql`
+    select u.id, u.name from "user" u where u.id in (
+      select m.user_id from member m where m.organization_id = ${org.id}::uuid
+      union select (e.facts->>'person')::uuid from activity_event e where e.organization_id = ${org.id}::uuid and e.level = 'tenant' and e.action = 'team.left' and e.facts ? 'person')
+    order by lower(u.name), u.id`)
+  return r.rows as Array<{ id: string, name: string }>
+}
+
+/** Newest first; `after` is the last line already shown */
+export async function activityFeed(org: ActivityOrg, f: ActivityFilter, page: { limit: number, after?: string }): Promise<{ lines: ActivityLine[], next: string | null }> {
+  const db = getAdminDB()
+  const actedFor = alias(organization, 'acted_for')
+  const inTeam = sql<boolean>`exists (select 1 from ${member} m where m.user_id = ${activityEvent.actorUserId} and m.organization_id = ${org.id}::uuid)`
+  const found = await db.select({
+    id: activityEvent.id, at: activityEvent.at, kind: activityEvent.kind, action: activityEvent.action, outcome: activityEvent.outcome,
+    organizationId: activityEvent.organizationId, supplierId: activityEvent.supplierOrganizationId, subjectType: activityEvent.subjectType, subjectId: activityEvent.subjectId,
+    facts: activityEvent.facts, change: activityEvent.change, bookingCode: activityEvent.bookingCode, paymentReference: activityEvent.paymentReference,
+    actorKind: activityEvent.actorKind, name: user.name, role: user.role, partner: actedFor.name, ours: byItsOwn(org).mapWith(Boolean), inTeam
+  }).from(activityEvent)
+    .leftJoin(user, eq(user.id, activityEvent.actorUserId))
+    .leftJoin(actedFor, eq(actedFor.id, activityEvent.actorOrganizationId))
+    .where(and(
+      await filtered(org, f),
+      // By the row itself, so two events in one moment are neither missed nor said twice
+      ...(page.after ? [sql`(${activityEvent.at}, ${activityEvent.id}) < (select a.at, a.id from activity_event a where a.id = ${page.after}::uuid)`] : [])
+    ))
+    .orderBy(desc(activityEvent.at), desc(activityEvent.id)).limit(page.limit + 1)
+  const rows = found.slice(0, page.limit)
+  const more = found.length > page.limit
+
+  const names = await namesFor(org, rows)
+  const lines = withoutTwice(rows.map(r => ({ ...r, at: r.at.toISOString() }))).map((e): ActivityLine => {
+    const own = e.organizationId === org.id
+    const other = !e.ours && (e.actorKind === 'user' || e.actorKind === 'partner')
+    const by = other && !own
+      ? 'the host'
+      : activityWho({ kind: (e.ours ? 'user' : e.actorKind) as ActivityActorKind, name: e.name, ours: e.inTeam, role: e.role, partner: e.partner, platform: names.platform })
+    return {
+      id: e.id,
+      at: e.at,
+      kind: e.kind as ActivityKind,
+      action: e.action,
+      outcome: e.outcome as ActivityOutcome,
+      by,
+      details: { ...e.facts, ...(own && e.paymentReference ? { reference: e.paymentReference } : {}) },
+      change: e.change,
+      // The partner that answered is under Who already
+      about: names.about(e).filter(a => a !== by),
+      booking: own && org.isHost ? e.bookingCode : null
+    }
+  })
+  return { lines, next: more ? rows.at(-1)!.id : null }
+}
+
+interface Named { organizationId: string | null, supplierId: string | null, subjectType: string | null, subjectId: string | null, facts: Record<string, unknown> | null, bookingCode: string | null }
+
+/** The names of what a page's lines are about, each from its own table and only of this organisation's */
+async function namesFor(org: ActivityOrg, rows: Named[]) {
+  const db = getAdminDB()
+  const uuids = (type: string) => [...new Set(rows.filter(r => r.subjectType === type && isActivityId(r.subjectId)).map(r => r.subjectId!))]
+  const products = [...new Set(rows.flatMap(r => [r.subjectType === 'product' ? r.subjectId : null, r.facts?.product, r.facts?.swap]).filter((v): v is string => typeof v === 'string'))]
+  const orgs = [...new Set([...rows.flatMap(r => [r.supplierId, r.organizationId]).filter((v): v is string => !!v), ...uuids('organization')])]
+  const people = [...new Set(rows.map(r => r.facts?.person).filter(isActivityId))]
+  const ids = (q: string[], run: (v: string[]) => PromiseLike<Array<{ id: string, name: string }>>) => q.length ? run(q) : Promise.resolve([])
+  const [prod, businesses, deals, listings, companies, affiliates, persons, platform, hosts] = await Promise.all([
+    products.length
+      ? db.select({ id: product.id, slug: product.slug, name: product.name, organizationId: product.organizationId }).from(product)
+          .where(and(or(eq(product.organizationId, org.id), eq(product.supplierOrganizationId, org.id)), or(inArray(product.slug, products), inArray(product.id, products.filter(isActivityId)))))
+      : [],
+    ids(orgs, v => db.select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, v))),
+    ids(uuids('partnership'), v => db.select({ id: partnership.id, name: organization.name }).from(partnership).innerJoin(organization, eq(organization.id, partnership.partnerOrganizationId)).where(and(inArray(partnership.id, v), or(eq(partnership.hostOrganizationId, org.id), eq(partnership.partnerOrganizationId, org.id))))),
+    ids(uuids('partner_listing'), v => db.select({ id: partnerListing.id, name: partnerListing.name }).from(partnerListing).where(and(inArray(partnerListing.id, v), or(eq(partnerListing.organizationId, org.id), eq(partnerListing.partnerOrganizationId, org.id))))),
+    ids(uuids('corporate_account'), v => db.select({ id: corporateAccount.id, name: corporateAccount.name }).from(corporateAccount).where(and(inArray(corporateAccount.id, v), eq(corporateAccount.organizationId, org.id)))),
+    ids(uuids('affiliate'), v => db.select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(inArray(affiliate.id, v), eq(affiliate.organizationId, org.id)))),
+    ids(people, v => db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, v))),
+    db.select({ name: organization.name }).from(organization).where(eq(organization.isPlatform, true)).limit(1),
+    org.isPartner ? db.$count(partnership, eq(partnership.partnerOrganizationId, org.id)) : 0
+  ])
+  const byId = new Map([...businesses, ...deals, ...listings, ...companies, ...affiliates, ...persons].map(x => [x.id, x.name]))
+  const productName = (host: string | null, ref: unknown) => prod.find(p => p.organizationId === host && (p.id === ref || p.slug === ref))?.name
+  return {
+    platform: platform[0]?.name ?? null,
+    about(e: Named): string[] {
+      const own = e.organizationId === org.id
+      const said = [
+        productName(e.organizationId, e.facts?.product),
+        e.subjectType === 'product' ? productName(e.organizationId, e.subjectId) : null,
+        e.bookingCode,
+        e.subjectType === 'payout' && !isActivityId(e.subjectId) ? e.subjectId : null,
+        ['partnership', 'partner_listing', 'corporate_account', 'affiliate'].includes(e.subjectType ?? '') || (e.subjectType === 'organization' && e.subjectId !== org.id) ? byId.get(e.subjectId ?? '') : null,
+        // A person in the team, on this organisation's own events alone
+        own ? byId.get(String(e.facts?.person ?? '')) : null,
+        // Whose stop it is, for the host; which host it is, for a partner with several
+        own ? byId.get(e.supplierId ?? '') : hosts > 1 ? byId.get(e.organizationId ?? '') : null
+      ]
+      return [...new Set(said.filter((v): v is string => !!v))]
+    }
+  }
+}

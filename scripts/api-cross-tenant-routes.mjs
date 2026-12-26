@@ -124,6 +124,7 @@ export const COVERED = [
   'host/[slug]/brand/invoices/[number]/paid.post.ts',
   'host/[slug]/brand/invoices/[number]/void.post.ts',
   'org/profile.get.ts',
+  'org/activity.get.ts',
   'org/host-request.post.ts',
   'org/members.get.ts',
   'org/current.get.ts',

@@ -215,6 +215,80 @@ try {
   check(keys?.payment === c.json.reference && keys.notice === notice.id && keys.job === 'payments.event' && !!keys.run, `the payment, notice, job and run behind a line (${JSON.stringify(keys)})`)
   check(!/240000095|24 000 0095|Kojo/.test(JSON.stringify(h)), 'no number in it, and the partner\'s person isn\'t named')
 
+  console.log('== Settings → Activity: the host and the partner, each their own')
+  const feed = async (who, org, extra = '') => (await who('GET', `/api/org/activity?slug=${org}${extra}`)).json
+  const got = (f, action, code) => f?.lines?.find(l => l.action === action && (!code || l.about.includes(code)))
+  const hf = await feed(hostAdmin.who, 'senchi', `&q=${b.code.slice(0, 9).toLowerCase()}`)
+  check(hf?.as === 'host' && hf.mayDownload && got(hf, 'payment.received', b.code)?.details?.amountPesewas === c.json.amountPesewas && got(hf, 'payment.received')?.booking === b.code, `the host finds the booking by the start of its code, payment and all (${hf?.lines?.length} lines)`)
+  check(got(hf, 'booking.line_accepted')?.by === `Activity partner ${suffix}` && got(hf, 'booking.message_sent')?.by === 'Activity Esi' && got(hf, 'payment.checkout_started')?.by === 'the guest' && got(hf, 'payment.received')?.by === null, `the partner as its business, a colleague by name, the guest as the guest (${got(hf, 'booking.line_accepted')?.by})`)
+  check(got(hf, 'booking.line_accepted')?.about.includes('Activity check lunch'), `the stop by its name (${got(hf, 'booking.line_accepted')?.about})`)
+  const pf = await feed(partnerOwner.who, PSLUG)
+  const acts = pf?.lines?.map(l => l.action) ?? []
+  check(pf?.as === 'partner' && ['partner.ask_told', 'booking.line_accepted', 'payout.marked_paid'].every(x => acts.includes(x)), `the partner sees what it was asked, answered and paid (${[...new Set(acts)].join(', ')})`)
+  check(!acts.some(x => /^(payment\.|booking\.(submitted|cancelled|message_sent|quoted|refund))/.test(x)), 'never the guest\'s payments, messages or refunds')
+  check(got(pf, 'booking.line_accepted')?.by === 'Activity Kojo' && got(pf, 'payout.marked_paid')?.by === 'the host' && got(pf, 'payout.marked_paid')?.details?.amountPesewas === 40000, `its own person by name, the host as the host, its payout with the amount (${got(pf, 'payout.marked_paid')?.by})`)
+  check(pf.lines.filter(l => !l.action.startsWith('payout.')).every(l => !Object.keys({ ...l.details }).some(k => /Pesewas$|^reference$/.test(k)) && !l.booking) && !JSON.stringify(pf).includes('Activity Esi') && !JSON.stringify(pf).includes(c.json.reference), 'no other money, no payment, nobody of the host\'s')
+  check(!pf.people.some(x => x.name === 'Activity Esi') && !hf.people.some(x => x.name === 'Activity Kojo'), 'and each chooses from its own people')
+  const sneaky = await feed(partnerOwner.who, PSLUG, `&who=${adminId}`)
+  check(sneaky?.lines?.length === 0, `asking by a host person's id finds nothing (${sneaky?.lines?.length})`)
+
+  console.log('== filters, pages, and the file')
+  const money = await feed(hostAdmin.who, 'senchi', `&kind=money&q=${b.code}`)
+  check(money.lines.length > 0 && money.lines.every(l => l.kind === 'money'), `one kind (${money.lines.length})`)
+  const esi = await feed(hostAdmin.who, 'senchi', `&who=${hostAdmin.id}`)
+  check(esi.lines.length > 0 && esi.lines.every(l => l.by === 'Activity Esi'), `one person (${esi.lines.length})`)
+  const byPartners = await feed(hostAdmin.who, 'senchi', `&who=other&q=${b.code}`)
+  check(byPartners.lines.length > 0 && byPartners.lines.every(l => l.by === `Activity partner ${suffix}`), `the partners (${byPartners.lines.length})`)
+  const lunch = await feed(hostAdmin.who, 'senchi', '&q=activity%20check%20LUNCH')
+  check(!!got(lunch, 'booking.line_accepted'), `words in a product's name (${lunch.lines.length})`)
+  const wild = await feed(hostAdmin.who, 'senchi', '&q=%25')
+  check(wild.lines.length === 0, 'a % finds a %, not everything')
+  const past = await feed(hostAdmin.who, 'senchi', `&to=${inDays(-1)}`)
+  check(past.lines.every(l => l.at.slice(0, 10) <= inDays(-1)), 'up to yesterday leaves today out')
+  for (const bad of ['&from=2027-02-30', '&kind=nope', '&who=ama', '&from=2027-02-02&to=2027-02-01']) {
+    r = await hostAdmin.who('GET', `/api/org/activity?slug=senchi${bad}`)
+    check(r.status === 400, `${bad} → 400 (${r.status})`)
+  }
+  // 120 events in one moment: a page of 50 ends in the middle of it
+  await db.query(`INSERT INTO activity_event (id, at, level, kind, organization_id, actor_kind, action) SELECT gen_random_uuid(), '2020-01-02T03:04:05.123456Z', 'tenant', 'team', $1, 'system', 'team.invited' FROM generate_series(1, 120)`, [partnerId])
+  const pages = []
+  for (let after = '', i = 0; i < 4 && after !== null; i++) {
+    const p = await feed(partnerOwner.who, PSLUG, `&from=2020-01-02&to=2020-01-02${after ? `&after=${after}` : ''}`)
+    pages.push(p.lines.map(l => l.id))
+    after = p.next
+  }
+  check(pages.map(p => p.length).join() === '50,50,20' && new Set(pages.flat()).size === 120, `older lines, none missed or twice (${pages.map(p => p.length)})`)
+  r = await hostAdmin.who('GET', `/api/org/activity?slug=senchi&q=${b.code}&format=csv`)
+  const rows = r.text.trim().split('\r\n')
+  const cedis = `GH₵${(c.json.amountPesewas / 100).toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
+  check(r.status === 200 && r.text.includes('Day,Time (Accra),Kind,What happened,Outcome,Who,About,Details') && rows.some(x => x.includes('Payment received') && x.includes(b.code) && x.includes(cedis)), `the file, in words and cedis (${r.status}, ${rows.length} rows)`)
+  check(!PERSONAL.test(r.text), 'and nobody in it but the team')
+  const left = await one(`SELECT * FROM activity_event WHERE action = 'activity.exported' AND actor_user_id = $1`, [hostAdmin.id])
+  check(left?.kind === 'access' && left.level === 'tenant' && left.organization_id === host.id && left.facts?.items === rows.length - 1, `downloading it is an event too (${JSON.stringify(left?.facts)})`)
+  const member = await signedIn('Abla', host.id, 'member')
+  r = await member.who('GET', '/api/org/activity?slug=senchi')
+  const file = await member.who('GET', '/api/org/activity?slug=senchi&format=csv')
+  check(r.status === 200 && r.json.mayDownload === false && file.status === 403, `a member reads it and can't download it (${r.status}, ${file.status})`)
+  r = await person(H)('GET', '/api/org/activity?slug=senchi')
+  check(r.status === 401, `signed out → 401 (${r.status})`)
+
+  console.log('== the team, and a price')
+  await hostAdmin.who('POST', '/api/auth/organization/set-active', { organizationId: host.id })
+  const abla = await one('SELECT id FROM member WHERE user_id = $1', [member.id])
+  r = await hostAdmin.who('PATCH', `/api/org/members/${abla.id}`, { role: 'admin' })
+  const off = await hostAdmin.who('DELETE', `/api/org/members/${abla.id}`)
+  let team = await feed(hostAdmin.who, 'senchi', '&kind=team')
+  const role = got(team, 'team.role_changed', 'Activity Abla')
+  check(r.status === 200 && role?.by === 'Activity Esi' && role.details.role === 'admin' && role.details.roleBefore === 'member', `whose role changed, from what to what, by whom (${r.status}, ${JSON.stringify(role)})`)
+  check(off.status === 200 && got(team, 'team.left', 'Activity Abla')?.by === 'Activity Esi' && team.people.some(x => x.name === 'Activity Abla'), `who left, still in the list to choose from (${off.status})`)
+  await withTwoStep(db, adminEmail, async () => {
+    r = await admin('PATCH', `/api/host/senchi/products/${productId}`, { netRatePesewas: 21000, rateIsEstimate: false, description: 'Ask Yaa on +233240000095', reason: 'New rate from the partner', seenAt: (await one('SELECT updated_at AS at FROM product WHERE id = $1', [productId])).at.toISOString() })
+  })
+  const price = got(await feed(hostAdmin.who, 'senchi', '&kind=product'), 'product.update', 'Activity check lunch')
+  const field = f => price?.change?.find(x => x.field === f)
+  check(r.status === 200 && field('netRatePesewas')?.before === 20000 && field('netRatePesewas').after === 21000 && field('description')?.kept === false, `a product's price before and after, and that its words changed, never the words (${r.status} ${JSON.stringify(r.json?.data ?? r.json?.statusMessage)}, ${JSON.stringify(price?.change)})`)
+  check(!got(await feed(partnerOwner.who, PSLUG), 'product.update'), 'the partner isn\'t shown what the host sells it at')
+
   console.log('== the guest is forgotten: the log stays whole')
   const b2 = await book()
   const before = await eventsOf(b2.code)
@@ -264,8 +338,12 @@ finally {
       await db.query('DELETE FROM schedule_rule WHERE product_id = $1', [productId])
       await db.query('DELETE FROM product WHERE id = $1', [productId])
     }
+    await db.query('DELETE FROM activity_event WHERE actor_user_id = ANY($1) OR subject_id = $2', [userIds, String(productId)])
     await db.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
-    if (partnerId) await db.query('DELETE FROM organization WHERE id = $1', [partnerId])
+    if (partnerId) {
+      await db.query('DELETE FROM activity_event WHERE organization_id = $1 OR supplier_organization_id = $1', [partnerId])
+      await db.query('DELETE FROM organization WHERE id = $1', [partnerId])
+    }
   }
   catch (err) { console.error('Clean-up:', err.message); failures.push(`clean-up: ${err.message}`) }
   await boss.stop({ graceful: false })

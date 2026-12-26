@@ -52,7 +52,7 @@ const LATE_MS = 5 * 60_000
 const NOBODY: Whose = { organizationId: null, partnerId: null, bookingId: null, bookingCode: null, paymentReference: null }
 
 /** Whose event this is, and which booking's, from the row it is about */
-async function whose(db: DB, type: string | null, id: string | null, facts: Record<string, unknown>): Promise<Whose> {
+async function whose(db: DB, type: string | null, id: string | null, facts: Record<string, unknown>, addedBy?: unknown): Promise<Whose> {
   const one = async (q: SQL) => ({ ...NOBODY, ...((await db.execute(q)).rows[0] as Partial<Whose> | undefined) })
   const uuid = isActivityId(id)
   const booking = (where: SQL) => one(sql`select b.organization_id as "organizationId", b.id as "bookingId", b.code as "bookingCode" from booking b where ${where} limit 1`)
@@ -67,6 +67,9 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   if (id && uuid && type === 'partnership') return one(sql`select host_organization_id as "organizationId", partner_organization_id as "partnerId" from partnership where id = ${id}::uuid`)
   if (id && uuid && type === 'partner_listing') return one(sql`select organization_id as "organizationId", partner_organization_id as "partnerId" from partner_listing where id = ${id}::uuid`)
   if (id && uuid && type === 'corporate_account') return one(sql`select organization_id as "organizationId" from corporate_account where id = ${id}::uuid`)
+  if (id && uuid && type === 'affiliate') return one(sql`select organization_id as "organizationId" from affiliate where id = ${id}::uuid`)
+  // A partner a host added: the host's event, about the partner
+  if (id && uuid && type === 'organization' && typeof addedBy === 'string') return one(sql`select id as "organizationId" from organization where slug = ${addedBy} limit 1`)
   if (id && type === 'organization') return one(sql`select id as "organizationId" from organization where ${uuid ? sql`id = ${id}::uuid` : sql`slug = ${id}`} limit 1`)
   return NOBODY
 }
@@ -121,15 +124,16 @@ async function write(input: TraceInput, db: DB): Promise<string> {
   const subject = activitySubject(input.subject?.type, input.subject?.id)
   const { facts } = activityFacts(input.facts)
   const kept = await onlyReal(db, facts)
-  const found = await whose(db, subject.type, subject.id, kept ?? {})
+  const found = await whose(db, subject.type, subject.id, kept ?? {}, action === 'partner.create' ? input.facts?.host : null)
   // A code or an address is kept only for what it names: a booking that is there, and a business by its id, never its address
-  const subjectId = subject.type === 'organization' ? found.organizationId : (subject.type === 'booking' && !found.bookingId && !isActivityId(subject.id)) || (looksLikePayment(subject.id) && !found.paymentReference) ? null : subject.id
+  const subjectId = subject.type === 'organization' && !isActivityId(subject.id) ? found.organizationId : (subject.type === 'booking' && !found.bookingId && !isActivityId(subject.id)) || (looksLikePayment(subject.id) && !found.paymentReference) ? null : subject.id
   const organizationId = subject.organizationId ?? found.organizationId
 
   // Who: the person signed in, for the organisation whose route they used; else the way in
   const at = orgInPath(c)
   const actorOrganizationId = at ? ((await db.execute(sql`select id from organization where slug = ${at.slug} limit 1`)).rows[0] as { id: string } | undefined)?.id ?? null : null
-  const userId = isActivityId(input.userId) ? input.userId : null
+  const given = input.userId ?? (input.actor ? null : await c.signedIn?.())
+  const userId = isActivityId(given) ? given : null
   // A partner's own yes or no by WhatsApp has no one signed in: the answer says it was theirs
   const theirs = !userId && kept?.by === 'partner'
   const way = input.actor ?? (userId ? { kind: at?.as === 'partner' ? 'partner' as const : 'user' as const } : theirs ? { kind: 'partner' as const, ref: actorFrom(c).ref } : actorFrom(c))
@@ -170,7 +174,8 @@ async function write(input: TraceInput, db: DB): Promise<string> {
     facts: supplier ? factsForPartner(action, kept) : kept,
     bookingId: found.bookingId,
     bookingCode: found.bookingCode,
-    paymentReference: found.paymentReference ?? reference,
+    // A partner's row names a payment only when it is its own payout's transfer
+    paymentReference: supplier && !action.startsWith('payout.') ? null : found.paymentReference ?? reference,
     requestId: c.requestId ?? null,
     jobRunId: c.jobRunId ?? null,
     webhookEventId: c.webhookEventId ?? null,

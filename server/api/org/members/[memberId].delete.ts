@@ -5,6 +5,7 @@
  * Requires owner or admin role. Cannot remove the last owner.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../../utils/auth'
 import { useDB } from '../../../utils/db'
 import { member } from '../../../database/schema'
@@ -104,6 +105,8 @@ export default defineEventHandler(async (event) => {
     .delete(member)
     .where(eq(member.id, memberId))
   
+  await trace({ action: 'team.left', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role: targetMember[0].role, person: targetMember[0].userId } })
+
   return {
     success: true,
     message: 'Member removed successfully'
