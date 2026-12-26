@@ -390,3 +390,10 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
+
+## Money owed that nobody was told about (26 Dec 2026, #847, #778)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A restart just after a refund was refused, or after a credit booking was cancelled, left money owed with nothing in card 8 | The item was raised after the change was saved, by the same process | The payment sweep looks for what is owed and has no item, 10 minutes on; what has no row to look for has its item written first | `refund-lost-check.mjs` and `credit-cancel-check.mjs` delete the item, as a stop would, and run the sweep |
+| One step of the sweep failing would have kept every later one from running | The steps ran one after another with nothing between them | Each runs on its own and logs its trouble | Reading it for #847 |
