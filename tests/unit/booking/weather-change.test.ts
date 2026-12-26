@@ -152,6 +152,23 @@ describe('changeAskNotice', () => {
     expect(sw.subject).toBe('Surprise · Weather change: Chef\'s cooking class instead? (SNCH-ABC234)')
     expect(sw.text.startsWith('It\'s a SURPRISE')).toBe(true)
   })
+  it('says when a moved stop now takes another number than was booked (#828, D359)', () => {
+    const more = { ...next, extraNight: false, count: { from: '1 car', to: '2 cars' } }
+    expect(changeWords(more)).toBe('Island cruise moved to Mon 15 Mar 14:00, now 2 cars (1 car booked)')
+    expect(changeWords({ ...more, extraNight: true })).toBe('Island cruise moved to Mon 15 Mar 14:00, now 2 cars (1 car booked), with one more night')
+    const ask = (role: 'stop' | 'stay') => changeAskNotice({ role, change: more, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
+    expect(ask('stop').text).toContain('instead of Sun 14 Mar 14:00, now 2 cars (1 car booked).')
+    expect(ask('stop').sms).toContain('now 2 cars')
+    // The stay's own ask says its rooms, not the stop's cars
+    expect(ask('stay').what).not.toContain('cars')
+    const twoRooms = { ...next, nightCount: { from: '1 room', to: '2 rooms' } }
+    expect(changeWords(twoRooms)).toBe('Island cruise moved to Mon 15 Mar 14:00, with one more night, now 2 rooms (1 room booked)')
+    const stay = changeAskNotice({ role: 'stay', change: twoRooms, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
+    expect(stay.what).toBe('one more night for the booking, the night of Sun 14 Mar, now 2 rooms (1 room booked)')
+    expect(stay.sms).toContain('One more night, now 2 rooms')
+    // A swap is another product: there is no number to compare
+    expect(changeWords({ ...swap, count: more.count })).not.toContain('cars')
+  })
   it('asks staff to call a partner with no login, or to answer for their own stop', () => {
     expect(changeAskNotice({ role: 'stop', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: 'Dodi World' }).text).toContain('Dodi World can\'t answer here yet: call them')
     expect(changeAskNotice({ role: 'stay', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: null }).text).toContain('You run this: record your yes or no')
@@ -242,10 +259,15 @@ describe('the booking\'s status once a change applied (#772)', () => {
     expect(statusAfterChange(o)).toBe('confirmed')
     // An in-stay order's money is its own: it never makes an unpaid trip paid
     expect(statusAfterChange({ ...o, inStayPesewas: 20_000 })).toBe('confirmed')
-    expect(statusAfterChange({ ...o, status: 'paid', inStayPesewas: 20_000, paidPesewas: 79_999 })).toBe('confirmed')
     // …and never keeps a paid trip from being paid
     expect(statusAfterChange({ ...o, inStayPesewas: 20_000, paidPesewas: 80_000 })).toBe('paid')
     expect(statusAfterChange({ ...o, paidPesewas: 110_000, owedBackPesewas: 10_001 })).toBe('confirmed')
+  })
+  it('a paid one stays paid: what is short was given back as a goodwill, and checkout never asks for it (#846, D360)', () => {
+    expect(statusAfterChange({ ...o, status: 'paid', paidPesewas: 95_000 })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'paid', inStayPesewas: 20_000, paidPesewas: 79_999 })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'paid', sharesIn: false })).toBe('paid')
+    expect(statusAfterChange({ ...o, status: 'balance_due', paidPesewas: 95_000 })).toBe('balance_due')
   })
   it('a booking paid in shares goes by its shares', () => {
     expect([statusAfterChange({ ...o, sharesIn: true }), statusAfterChange({ ...o, sharesIn: false, paidPesewas: 100_000 })]).toEqual(['paid', 'confirmed'])

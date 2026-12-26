@@ -34,22 +34,25 @@ export async function overPaid(b: Pick<typeof booking.$inferSelect, 'id' | 'onCr
 
 /**
  * Keeps one alert a booking in step with that (#723, D336), after an order
- * joins the bill or comes off it, and once it is paid back: raised, its
+ * joins the bill or comes off it, a weather change makes the stay cheaper
+ * (#846, D360), and once it is paid back: raised, its
  * amount changed, or cleared, so nobody pays back money a later order used.
+ * False when an alert was due and isn't on record (`raiseAttention()` never
+ * throws), so a job can look again.
  */
 export async function settleStayOver(code: string): Promise<boolean> {
   const db = getAdminDB()
   const [b] = await db.select().from(booking).where(eq(booking.code, code)).limit(1)
   const over = b ? await overPaid(b) : 0
   const [had] = await db.select({ id: moneyAttention.id, status: moneyAttention.status, amount: moneyAttention.amountPesewas }).from(moneyAttention).where(eq(moneyAttention.dedupeKey, overKey(code))).limit(1)
-  if (had?.status === 'open' && had.amount === over) return false
+  if (had?.status === 'open' && had.amount === over) return true
   if (!over) {
     if (had?.status === 'open') await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(eq(moneyAttention.id, had.id))
-    return false
+    return true
   }
   if (had) await db.delete(moneyAttention).where(eq(moneyAttention.id, had.id))
-  await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'Something the guest had ordered came off this stay after the company had paid its bill. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
-  return true
+  await raiseAttention({ kind: 'refund_not_started', key: overKey(code), bookingCode: code, amountPesewas: over, detail: 'This stay now costs less than what has come in for it, part of it by bank: something the guest ordered came off it, or a weather change made it cheaper. Pay this back to the company by bank, then record it on the booking\'s Company card. If the guest orders again, this alert goes down by itself.' })
+  return await getAdminDB().$count(moneyAttention, and(eq(moneyAttention.dedupeKey, overKey(code)), eq(moneyAttention.status, 'open'))) > 0
 }
 
 /**
@@ -77,7 +80,8 @@ export async function raiseTransfersOwed(): Promise<number> {
     const [b] = await db.select().from(booking).where(eq(booking.id, r.id)).limit(1)
     if (!b) continue
     if (b.cancelChargePesewas == null) {
-      if (await overPaid(b) <= 0) continue
+      const over = await overPaid(b)
+      if (over <= 0 || await db.$count(moneyAttention, and(eq(moneyAttention.dedupeKey, overKey(b.code)), eq(moneyAttention.status, 'open'), eq(moneyAttention.amountPesewas, over)))) continue
       if (await settleStayOver(b.code)) raised++
       continue
     }
