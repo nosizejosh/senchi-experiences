@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { feeByMonth } from './monthlyTotals'
 import { cardMonths, markAddsUp, type CardMonth } from '../../shared/utils/cardTotals'
 
 /**
@@ -53,6 +54,7 @@ export async function cardMonthly(range: { from: string, to: string }): Promise<
       coalesce(ex.cards, 0) as expired_cards, coalesce(ex.pesewas, 0) as expired, coalesce(h.pesewas, 0) as held
     from months m left join moves mv using (month) left join taxed tx using (month) left join expired ex using (month) left join held h using (month)
     order by m.month`)
+  const fee = await feeByMonth()
   return markAddsUp(before, cardMonths(
     (r.rows as Array<Record<string, unknown>>).map(x => String(x.month)),
     (r.rows as Array<Record<string, unknown>>).map(x => ({
@@ -67,7 +69,8 @@ export async function cardMonthly(range: { from: string, to: string }): Promise<
       taxesRefundedPesewas: Number(x.taxes_refunded),
       cardsExpired: Number(x.expired_cards),
       expiredPesewas: Number(x.expired),
-      heldPesewas: Number(x.held)
+      heldPesewas: Number(x.held),
+      saleFeesPesewas: Math.round(Number(x.sold) * fee(String(x.month)))
     }))
   ))
 }

@@ -28,12 +28,12 @@ As the member from 0.1, in Back office → **Reports**.
 ### A2. Fees and kept add up · 3 min · sysadmin
 **Steps:** Check the All occasions row by hand.
 
-**Expected:** Paystack fees (est.) is 1.95% of Takings less **Of it, by bank transfer**, to the pesewa. Kept equals Takings less Refunds, the fees, the taxes, Partners owed and Affiliates owed. A negative Kept is red.
+**Expected:** Paystack fees (est.) is 1.95% of Takings less **Of it, by bank transfer** and **Of it, by gift card**, to the pesewa. Kept equals Takings less Refunds, the fees, the taxes, Partners owed and Affiliates owed. A negative Kept is red.
 
 ### A3. The CSV for Money OS · 3 min · sysadmin
 **Steps:** Tap **CSV** and open it in Excel or Google Sheets.
 
-**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs, partners\_paid\_ghs, taxes\_ghs, affiliates\_owed\_ghs, affiliates\_paid\_ghs and by\_bank\_transfer\_ghs, in that order. The `all` row matches the page. No names, phone numbers or emails.
+**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs, partners\_paid\_ghs, taxes\_ghs, affiliates\_owed\_ghs, affiliates\_paid\_ghs, by\_bank\_transfer\_ghs, host\_owed\_ghs, host\_paid\_ghs, commission\_ghs, subscription\_ghs and by\_gift\_card\_ghs, in that order. The `all` row matches the page. No names, phone numbers or emails.
 
 ### A4. Up to 24 months · 1 min · sysadmin
 **Steps:** Set From to 24 months ago.
@@ -54,6 +54,16 @@ As the member from 0.1, in Back office → **Reports**.
 **Steps:** Note the Team day-out row for this month and last month. On a team day-out on credit (companies and invoices, F4), record a transfer of GH₵5,000 received today (F6). Look at Reports. Reverse it, then record it again as received on the last day of last month.
 
 **Expected:** Today's: this month's Team day-out row has Takings and **Of it, by bank transfer** up by GH₵5,000 and Paystack fees unchanged; Bookings up by 1 if nothing had been paid on it before. Reversed: back as it was. Recorded again: last month's Takings and **Of it, by bank transfer** are up by GH₵5,000 instead, and this month's aren't. The booking still counts in the month it was made.
+
+### A8. A gift card spent has no Paystack fee · 6 min · sysadmin
+**Steps:** Note this month's Takings, **Of it, by gift card** and Paystack fees for an occasion. Pay a booking of that occasion with a gift card (gift cards and codes, B1). Look at Reports, then at System → Gift cards and codes → **Gift cards** → **Monthly totals for Finance**.
+
+**Expected:** Takings and **Of it, by gift card** are up by what the card paid; Paystack fees haven't moved. In the cards' totals, **Paystack fees (est.)** is 1.95% of **Sold**.
+
+### A9. Home and Reports agree · 3 min · sysadmin
+**Steps:** On Home, pick the 1st of this month to today. Compare **Money collected** with this month's All occasions **Takings** in Reports.
+
+**Expected:** The same amount, to the cedi (Home shows whole cedis), a company's bank transfers included.
 
 ## B. Finding a guest and their copy
 

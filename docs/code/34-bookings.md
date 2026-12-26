@@ -331,7 +331,7 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
 
 - **Home's numbers:**
     - bookings and guests are bookings created in the dates, not `expired`;
-    - money collected is `payment.status = 'success'` by `paid_at`;
+    - money collected is `moneyIn()` (`moneyIn.ts`, #802, D370), Reports' Takings: successful payments by `paid_at` and companies' bank transfers by `received_on`; 82Brands' Home uses it too, dates each booking's margin by `firstMoneyIn()`, and adds what hosts are charged (#807);
     - attention is open `money_attention` rows joined to the host's bookings by code;
     - the latest ten carry the name, never the phone or email.
 - **Paid** in the list and Today is one SQL expression (`netSql`): successful payments less processed refunds. It spells out `"booking"."id"`, because Drizzle prints `${booking.id}` as a bare `"id"`, which inside a subquery means the payment's own id (`docs/learnings.md`).

@@ -203,7 +203,7 @@ Gift cards by month (#538, D227). Run in a month where you've done sections B to
 ### I2. The CSV · 2 min · sysadmin
 **Steps:** **CSV**, and open it.
 
-**Expected:** One row per month in the range, amounts in cedis, the same figures as the table, and `yes` in the last column (`adds_up`). No card code, buyer, email or phone anywhere.
+**Expected:** One row per month in the range, amounts in cedis, the same figures as the table, `yes` in `adds_up`, and Paystack's fee on the cards sold in the last column (`paystack_fees_est_ghs`): 1.95% of `sold_ghs`. No card code, buyer, email or phone anywhere.
 
 ### I3. Not for a host · 2 min · backoffice
 **Steps:** Signed in as a host owner, open `/api/admin/gift-cards/monthly?from=2027-01&to=2027-01` in the browser.

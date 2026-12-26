@@ -551,12 +551,12 @@ try {
   check(r.status === 401 && o.status === 403, `signed out 401, a host owner 403 (got ${r.status}, ${o.status})`)
   r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04')
   const [feb, mar, apr] = r.json?.rows ?? []
-  check(feb?.cardsSold === 1 && feb.soldPesewas === 50000 && feb.rewardsPesewas === 10000 && feb.heldPesewas === 60000 && feb.addsUp, `February: one card sold for 500.00, a 100.00 reward, 600.00 held at the end, adds up from January (${JSON.stringify(feb)})`)
+  check(feb?.cardsSold === 1 && feb.soldPesewas === 50000 && feb.rewardsPesewas === 10000 && feb.heldPesewas === 60000 && feb.addsUp && feb.saleFeesPesewas === 975, `February: one card sold for 500.00, a 100.00 reward, 600.00 held at the end, adds up from January (${JSON.stringify(feb)})`)
   check(mar?.cardsSold === 3 && mar.soldPesewas === 57000 && mar.saleTaxesPesewas === 7437 && mar.spentPesewas === 20000 && mar.refundedBackPesewas === 5000 && mar.refundedToBuyersPesewas === 50000 && mar.taxesRefundedPesewas === 7437, `March: 570.00 sold (the 23:59:59 sale on the 31st included) with 74.37 of taxes, 200.00 spent, 50.00 booking refund back, 500.00 and its 74.37 of taxes to buyers (${JSON.stringify(mar)})`)
   check(mar?.cardsExpired === 1 && mar.expiredPesewas === 10000 && mar.heldPesewas === 42000 && mar.addsUp, `the reward ran out on 15 March with 100.00 on it; 420.00 held at the end; adds up (${mar?.expiredPesewas}, ${mar?.heldPesewas}, ${mar?.addsUp})`)
   check(apr?.refundedBackPesewas === 0 && apr.refundedToBuyersPesewas === -20000 && apr.taxesRefundedPesewas === -2975 && apr.heldPesewas === 62000 && apr.addsUp && apr.cardsSold === 0, `April: the buyer refund Paystack turned down comes off refunds to buyers (−200.00) and its taxes off taxes refunded, not counted as refunded back; adds up (${JSON.stringify(apr)})`)
   r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04&format=csv')
-  check(r.status === 200 && r.text.includes('2001-03,3,570.00,74.37,0.00,200.00,50.00,500.00,74.37,1,100.00,420.00,yes') && !/SNX-|@/.test(r.text), `the CSV: one row a month with its check, no code or buyer (${r.text.split('\n')[2]?.trim()})`)
+  check(r.status === 200 && r.text.includes('2001-03,3,570.00,74.37,0.00,200.00,50.00,500.00,74.37,1,100.00,420.00,yes,11.12') && !/SNX-|@/.test(r.text), `the CSV: one row a month with its check, no code or buyer (${r.text.split('\n')[2]?.trim()})`)
   // The real flows above (buying, paying, refunds back, a buyer refund, freezing) leave this month adding up, and a card
   // whose use-by date is later this month (or today) is still held, not lost between held and expired
   const now = new Date()
@@ -568,6 +568,14 @@ try {
   r = await admin('GET', `/api/admin/gift-cards/monthly?from=${lastMonth}&to=${thisMonth}`)
   const [lm, tm] = r.json?.rows ?? []
   check(lm?.addsUp && tm?.addsUp && tm.heldPesewas === (beforeNow?.heldPesewas ?? -1) + 4000 && tm.expiredPesewas === beforeNow?.expiredPesewas, `this month adds up after the real flows, and a card valid until ${monthEnd} is held, not expired (${JSON.stringify(tm)})`)
+
+  // The month's report (#802, D370): what cards paid is in Takings with no Paystack fee on it, as Paystack took its fee when they were sold
+  r = await admin('GET', `/api/host/senchi/reports/monthly?from=${thisMonth}&to=${thisMonth}`)
+  const report = r.json?.rows?.find(x => x.theme === 'all')
+  const byCard = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM payment WHERE organization_id = $1 AND status = 'success' AND method = 'gift_card' AND to_char(paid_at AT TIME ZONE 'UTC', 'YYYY-MM') = $2`, [host, thisMonth])).rows[0].n
+  const feeOn = report && report.takingsPesewas - report.transfersPesewas - byCard
+  check(byCard > 0 && report?.giftCardsPesewas === byCard && Math.abs(report.feesPesewas - feeOn * 0.0195) <= 1, `Reports: ${byCard} by gift card in Takings, and Paystack's fee only on the other ${feeOn} (${report?.giftCardsPesewas}, ${report?.feesPesewas})`)
+  check(tm.saleFeesPesewas === Math.round(tm.soldPesewas * 0.0195) && tm.saleFeesPesewas > 0, `the fee on the cards sold this month is in the cards' own totals (${tm.saleFeesPesewas} on ${tm.soldPesewas})`)
 
   console.log('== nothing that spends a card, or reaches the buyer, is in the audit log')
   const logs = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE created_at >= $1`, [started])).rows

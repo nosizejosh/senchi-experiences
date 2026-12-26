@@ -18,7 +18,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 
 - **Bookings:** bookings made in those dates. Places let go at checkout aren't counted.
 - **Guests:** the people on those bookings.
-- **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
+- **Money collected:** payments confirmed in those dates, and companies' bank transfers by the day they reached the account: the same money as Takings in Reports. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
 - **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates". Tap a number, or an assistant's name, to see those bookings in **Bookings** (#431).
@@ -29,7 +29,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 In the 82Brands organisation, Home has the same dates, period, cards, chart and table, but for **every host together**. Only sys-admins see it; anyone else in 82Brands sees a note, and no host can see these figures (D188).
 
 - **Bookings** and **Money collected:** as on a host's Home, across all hosts.
-- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
+- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first money came in, by Paystack or by bank, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. Once 82Brands charges hosts ([18 Payouts](18-payouts.md)), it also counts the **commission** on their own stops, by the stop's day once it is on a payout, and each **subscription**, on the last day of the month it is for; the card then says how much of each. It is an estimate until the settlement statement. Hosts never see it.
 - **Payouts due:** what partners and hosts are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
 - **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
 - **The chart:** money collected and our margin per day, week or month.

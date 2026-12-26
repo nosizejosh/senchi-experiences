@@ -208,6 +208,21 @@ try {
   let moved = change(await totals(), month0)
   check(Object.values(moved).every(n => n === 0), `a transfer in, reversed: the month's totals are as they were, its booking not counted (#726: ${JSON.stringify(moved)})`)
   await transfer(c.code, 1_000_000, 'GCB IN 2')
+  // Home has the same money as Reports (#802, D370)
+  const monthStart = `${inDays(0).slice(0, 7)}-01`
+  const takings = (await admin('GET', `${B}/reports/monthly?from=${inDays(0).slice(0, 7)}&to=${inDays(0).slice(0, 7)}`)).json.rows.find(x => x.theme === 'all').takingsPesewas
+  const home = (await admin('GET', `${B}/home?from=${monthStart}&to=${inDays(0)}&period=daily`)).json
+  check(home.collected.pesewas === takings && takings >= 1_000_000 && home.series.reduce((n, x) => n + x.pesewas, 0) === takings, `Home's Money collected this month is Reports' Takings, the transfer included, and the chart adds up to it (${home.collected.pesewas}, ${takings})`)
+  const platform = async () => (await admin('GET', `/api/admin/platform/home?from=${monthStart}&to=${inDays(0)}&period=daily`)).json
+  const ours = await platform()
+  const banked = (await one(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM bank_transfer WHERE status = 'received' AND direction = 'in' AND received_on >= $1::date`, [monthStart])).n
+  const card = (await one(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM payment WHERE status = 'success' AND paid_at >= $1::date`, [monthStart])).n
+  check(ours.collected.pesewas === banked + card && banked >= 1_000_000, `82Brands' Home counts it too, across hosts (${ours.collected.pesewas})`)
+  // The trip has only the transfer so far, and its partner stop sold for GH₵7,340 costs GH₵7,000: its margin is dated by the transfer
+  await db.query(`UPDATE bank_transfer SET received_on = received_on - 400 WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'received'`, [c.code])
+  const without = await platform()
+  await db.query(`UPDATE bank_transfer SET received_on = received_on + 400 WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'received'`, [c.code])
+  check(ours.margin.pesewas - without.margin.pesewas === 34_000, `a trip paid only by bank has its margin, on the day the transfer came (${ours.margin.pesewas - without.margin.pesewas})`)
   moved = change(await totals(), month0)
   check(moved.bookings === 1 && moved.guests === 20 && moved.takings === 1_000_000 && moved.transfers === 1_000_000 && moved.fees === 0 && moved.kept === 1_000_000, `the month's totals count the transfer, with no Paystack fee on it (#726: ${JSON.stringify(moved)})`)
   const rest = await admin('POST', `/api/bookings/${c.code}/pay`, { token: c.token }, `10.95.2.${++ip}`)

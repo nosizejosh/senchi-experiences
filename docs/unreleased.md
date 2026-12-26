@@ -34,6 +34,16 @@ How to write it:
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
 
+**Home and Reports** <!-- for: tester, host -->
+- **Money collected** on Home now counts companies' bank transfers too, so it is the same as Takings in Reports (#802, D370).
+- Reports no longer counts a Paystack fee on trips paid with a gift card, and shows how much of Takings came by gift card, last in the CSV (#802).
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): G (G1, G2)
+
+**82Brands' figures**
+- Gift cards' monthly totals have Paystack's fee on the cards sold, last in the CSV. Add it to Reports' fee for the whole of it (#802, D370). Plan: reports and guest data, A8, A9 (new, sys-admin); gift cards and codes, I2.
+- **Our margin** on 82Brands' Home counts the commission and subscription hosts are charged, once one is above 0 (#807). Plan: back office, M11 (new, sys-admin).
+
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
