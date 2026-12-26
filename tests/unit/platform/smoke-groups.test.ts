@@ -39,6 +39,7 @@ const handoffs = [
   { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /cat \.memories-page/ },
   { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
   { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
+  { what: 'a hunt\'s page and its players (.hunt-page, .hunt-keep, #934)', writes: /KEEP_HUNT=1/, reads: /cat \.hunt-page|hunt-flow-check\.mjs/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
 ]
 

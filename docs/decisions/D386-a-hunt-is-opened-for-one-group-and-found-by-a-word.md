@@ -1,0 +1,16 @@
+## 2026-12-26 — D386: A hunt is opened for one group, and found by a word on a card
+
+- **Decision (#934, the first slice of D383):**
+  - **82Brands opens it** (System → Hunts) for one shared plan, from any trail on foot that has been written, published or not. The trail is copied into the hunt with its words, so it need never be public. That is what a hunt in a host's own grounds needs: a published trail gives every treasure's exact point to anyone, and there that is the front door (#975).
+  - **A find is a word on a card** (Josh, 26 December). Each treasure has a printed card with a word and a number, like KENTE 47. A team types it; the server knows which treasure it is. No phone's location is asked for, sent or used.
+  - **The server keeps the clock.** It starts, ends and times every find; a phone's own clock changes nothing. A team's next find waits 10 minutes from its last, and until then a right word and a wrong one are answered alike. Five wrong words in five minutes and the team waits five minutes, in which a right word counts for nothing either.
+  - **What a player is sent** never holds a word or a coordinate, nor, until it ends, the name of a treasure their team hasn't found. Before the start there isn't even a hint. The drawing gives rough positions with north up, and nothing drawn that isn't there: no paths, since people are told to keep to the paths.
+  - **What stops a hunt being opened:** a boat trip, fewer than 3 treasures, one by the water, a start before sunrise, an end less than an hour before sunset, more than 3 hours, a day outside the trip, teams too few or too big, too few marshals (one for every 6 people, and one more where a road or a drive is crossed: they stay there), nothing said about crossing one or no marshal named for it, and any of three yeses missing: someone walked it, every well, drop and building site is covered or closed off, the cards go up and come down.
+  - **Each player says yes to four safety lines** before their finds count, once, with the wording's version kept.
+  - **Teams** come from the plan's members. They pick one; an organiser can put someone in one. Once it starts, teams stay as they are, and someone in none can still join.
+  - **Where nobody goes** (a main road, the well) is one line whoever opens it writes; players read it before they say yes and while they play, with who stands at the crossing.
+  - **Calling off** ends it for everyone at once, with a reason the players read. Only a phone with the hunt open shows it, so the marshals are called first. A plan has one hunt at a time, and can have another once one is over.
+- **The first place** (Josh, 26 December): the grounds of Senchi Retreat and the area just around them, for invited groups. The well there is a story told from a few steps back, covered and locked.
+- **Why cards:** in a yard, phones are often 10 to 20 metres out under trees, so several treasures would open from one spot.
+- **Not here:** rounds (slice 2), open to join with a price and the 18-and-over dialog (slice 3), the clip, the album and How was it? (slice 4). A host can't open a hunt itself yet.
+- **Replaces:** "from a published trail" in #890 and on the canvas; "Start looking" there is **I found a card**.

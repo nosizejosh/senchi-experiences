@@ -14,8 +14,10 @@ export function useGuestToast() {
   const current = useState<GuestToast | null>('guest-toast', () => null)
   return {
     current,
-    add(t: Omit<GuestToast, 'id'> & { id?: string }) {
-      current.value = { duration: 5000, tone: 'info', ...t, id: t.id ?? `t${++seq}` }
+    /** Plain words are a message that something went wrong (#978): passed as they are, they used to show an empty toast */
+    add(words: string | (Omit<GuestToast, 'id'> & { id?: string })) {
+      const t = typeof words === 'string' ? { title: words, tone: 'warning' as const } : words
+      current.value = { duration: 5000, tone: 'info', ...t, id: 'id' in t && t.id ? t.id : `t${++seq}` }
     },
     remove(id?: string) {
       if (!id || current.value?.id === id) current.value = null

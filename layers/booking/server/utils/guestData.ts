@@ -13,6 +13,7 @@ import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey, wishesWithout } from '../../../groups/server/utils/groupData'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
@@ -221,6 +222,7 @@ export async function exportGuest(q: string, by: string) {
         db.select({ memberId: groupTraveller.memberId, firstName: groupTraveller.firstName, skips: groupTraveller.skips, note: groupTraveller.note }).from(groupTraveller).where(and(inArray(groupTraveller.memberId, memberIds), isNull(groupTraveller.removedAt)))
       ])
     : [[], []]
+  const hunts = await huntsOfMembers(memberIds)
   const out = {
     exportedAt: new Date().toISOString(),
     about: `Everything ${siteBrand().name} (sold by 82Brands) holds for this phone number or email. Paystack keeps its own record of each payment; ask Paystack for it. Partners kept a booking's name, number of guests and contact number for at most 30 days.`,
@@ -268,7 +270,9 @@ export async function exportGuest(q: string, by: string) {
       // What they asked the host for on the plan (#868)
       askedTheHost: p.wishes ?? [],
       onTheList: places.filter(x => x.memberId === p.id).map(({ memberId: _m, ...x }) => x)[0] ?? null,
-      comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
+      comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c),
+      // Their team in the group's hunt, when they said yes to the safety lines and what they found (#934)
+      hunts: hunts.filter(h => h.memberId === p.id).map(({ memberId: _m, ...h }) => h)
     })),
     albums: await albumsOf(m.key),
     // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
@@ -363,6 +367,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     if (members.length) {
       // Their plans first, in one order, as leaving and joining lock them (#792): the wishes below change them
       await tx.execute(sql`select id from group_plan where id in (select group_id from group_member where id in (${sql.join(members.map(id => sql`${id}::uuid`), sql`, `)})) order by id for update`)
+      await dropHuntPlayers(tx, members)
       await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(inArray(groupMember.id, members))
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))

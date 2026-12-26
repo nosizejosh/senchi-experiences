@@ -50,6 +50,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 31. [Your brand on your pages](manual/36-host-brand.md) (hosts)
 32. [In-stay ordering and the host app: the card in each flat, orders, no signal](manual/37-in-stay-ordering.md) (hosts)
 33. [Treasure trails and Look around](manual/38-treasure-trails.md) (hosts, partners)
+39. [Go hunts](manual/39-go-hunts.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
@@ -101,6 +102,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [66 Channel calendars: Airbnb, Booking.com and others read and given by iCal, and nights sold twice](code/66-channel-calendars.md)
 - [62 In-stay ordering and the host app: cards, passes, orders, taps, the host app offline](code/62-in-stay.md)
 - [57 Treasure trails, clips and Look around: the camera view, the editor, publishing, no signal, 360 photos, the site visit](code/57-trails-and-look-around.md)
+- [67 Go hunts: opening one, words on cards, the server's clock, what a player is never sent](code/67-go-hunts.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 

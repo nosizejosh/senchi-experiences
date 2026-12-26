@@ -29,6 +29,8 @@ docs/reference_code
 docs/nuxtui_dashboard_code
 .lighthouseci/
 .group-page
+.hunt-page
+.hunt-keep
 .live-page
 .booking-page
 .in-stay-page

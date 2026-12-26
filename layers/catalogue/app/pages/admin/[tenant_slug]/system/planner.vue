@@ -22,5 +22,6 @@
     <AdminRuleSettings group="airport_pickup" />
     <AdminRuleSettings group="planner" />
     <AdminRuleSettings group="trails" />
+    <AdminRuleSettings group="hunts" />
   </div>
 </template>
