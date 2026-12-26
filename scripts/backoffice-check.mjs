@@ -23,12 +23,12 @@ const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
 
 // The design system's back-office primary and page colours (D36), as the browser reports them
+// A click before the page has hydrated is lost
+const hydrated = page => page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
+
 const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
 const hex = s => s && s.toLowerCase()
 const tokenFor = name => tokens.color.tokens.find(t => t.name === name).dark.backoffice
-
-// A click before the page has hydrated is lost
-const hydrated = page => page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 try {
