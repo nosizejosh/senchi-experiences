@@ -37,5 +37,6 @@
 ## Writing guidance
 
 - British English, plain and specific. Answer first, then detail.
+- Where it is: a stay, a night and rest are at Senchi or near the Volta, never by the lake or the water. A day out, a cruise and a riverside meal are at the lake and may say so. `where-senchi-is.test.ts` reads this file, and `occasion-lines.test.ts` every line of the four occasions that sell a night (#842, #875, D347).
 - Never promise what a partner hasn't agreed in writing: confirmation windows (4 hours, 7am to 8pm, D8), deposits (50% for team quotes, D5), the booking-agent role (D7) and "licensed operators with life jackets" are the facts the copy may state.
 - A theme turns `bookable` only when every default-bundle product has a written rate, terms on file and Josh's in-person test (D2). Until then it can launch with fewer items, or stay `interest`.
