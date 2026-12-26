@@ -374,6 +374,29 @@ try {
   check(held.length === 1 && held[0].detail.includes(cStop.card.code_last4) && !held[0].detail.includes(cStop.card.code) && paystack.state.refunds.length === askedPaystack, `on hold with no answer kept for 10 minutes: raised once by its last four, nothing sent again (${held.length} raised)`)
   eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: cStop.card.purchase_reference, amount: 20000 }, 60)).key)
   check((await cardRow(cStop.card.id)).status === 'refunded', 'and Paystack\'s news of it closes the card')
+  // Paystack answers when asked by our reference (#778, D368): one it has paid back is closed with no news of it; one it never had is sent
+  const listed = { ours: null, found: true }
+  paystack.state.route = ({ method, url, send }) => {
+    if (url.pathname !== '/refund' || method !== 'GET') return false
+    const x = listed.found && url.searchParams.get('reference') === listed.ours?.reference ? [{ id: listed.ours.id, transaction: listed.ours.transaction, amount: 20000, currency: 'GHS', status: 'processed' }] : []
+    send(200, { status: true, message: 'Refunds retrieved', data: x, meta: { total: x.length } })
+    return true
+  }
+  for (const found of [true, false]) {
+    const c = await buyCard(20000)
+    await admin('POST', `/api/admin/gift-cards/${c.card.id}/action`, { action: 'refund', reason: 'buyer asked', confirm: true })
+    await db.query('UPDATE gift_card SET buyer_refund_paystack_id = NULL WHERE id = $1', [c.card.id])
+    await db.query(`UPDATE gift_card_entry SET created_at = now() - interval '11 minutes' WHERE gift_card_id = $1 AND kind = 'buyer_refund'`, [c.card.id])
+    Object.assign(listed, { ours: paystack.state.refunds.at(-1), found })
+    if (!found) paystack.state.refunds.pop()
+    const sent = paystack.state.refunds.length
+    await runCodeJobs('payments.event-sweep')
+    const now = await cardRow(c.card.id)
+    const told = (await db.query('SELECT 1 FROM money_attention WHERE reference = $1', [c.card.purchase_reference])).rows.length
+    if (found) check(now.status === 'refunded' && paystack.state.refunds.length === sent && !told, `Paystack has it, paid back: the card is closed, nothing sent, nobody bothered (${now.status}, ${told} raised)`)
+    else check(now.status === 'refunding' && now.buyer_refund_paystack_id !== null && paystack.state.refunds.length === sent + 1 && paystack.state.refunds.at(-1).reference === listed.ours.reference && !told, `Paystack never had it: sent, with the same reference (${now.status}, ${paystack.state.refunds.length - sent} sent, ${told} raised)`)
+  }
+  paystack.state.route = null
   r = await admin('GET', '/api/admin/gift-cards')
   check(r.status === 200 && !r.text.includes(c1.card.code) && !r.text.includes(BUYER) && r.json.cards.some(c => c.last4 === c1.card.code_last4), 'the back office lists cards by their last four, never the code or the buyer')
 

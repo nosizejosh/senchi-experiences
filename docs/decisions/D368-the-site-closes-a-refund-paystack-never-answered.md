@@ -1,0 +1,23 @@
+## 2026-12-26 — D368: The site closes a refund Paystack never answered, and tells 82Brands what a stop kept it from hearing
+
+- **Decision (#778, #847; Josh, 26 Dec 2026: the site may send it again "yes, once, same reference"):**
+  - **A lost answer is asked for first.** When Paystack gives no clear answer to a refund, the site asks it for our own reference (`GET /refund?reference=`), the one the refund went out with (D341):
+    - **There:** that is the answer. The refund goes on as if it had come the first time.
+    - **Clearly not there:** it is sent once more **with the same reference**. Paystack refuses a second refund with a reference it knows (409), so it can't go twice. Whatever trouble that second send has, Paystack is asked again, and a no straight after a lost send is never taken for one.
+    - **Still unclear:** as before (D318): it stays pending and is raised for a person.
+  - **Only an empty list means "not there".** Paystack's docs show a found refund and not the other answer. An error, another shape, more than one refund, or one of another payment or amount counts as unclear, so nothing is sent on it. If Paystack answers "not there" some other way, refunds are raised as they are today, never sent twice.
+  - **After a restart:** a refund owed with no answer on record after 10 minutes, and nobody told, is asked for the same way by the five-minute payment sweep, then sent if it isn't there. It used to be raised and left.
+  - **Once raised, it is a person's.** They may be refunding it in Paystack, so the site never sends that one again. It asks about it once an hour, for 30 days. If Paystack has it, the refund is closed and its item marked resolved.
+  - **The same for** a gift card refunded to its buyer and the console's test charges. Refunds onto a gift card never go to Paystack (D343).
+  - **What a stop kept 82Brands from hearing** (#847), found by the same sweep 10 minutes on:
+    - a refund Paystack refused, when the server stopped before raising it. An item ordered in the flat is then owed again on Today;
+    - a booking a partner's no, or no answer, ended, with any bank transfer Finance pays back by hand;
+    - company bank transfers owed back after a cancelled booking on credit with a charge, or a stay whose bill went down, with no item. After a cancellation settled by hand the app doesn't know what is owed, so it says nothing (D287);
+    - a refund of a payment with no booking. Its item is written before Paystack is asked and goes once Paystack answers;
+    - an item in card 8 nobody was emailed about.
+  - **A partner's no on a booking on credit settled by hand** no longer says "Nothing had been paid" when the company had sent transfers. It gives the amount and says Finance pays it back.
+- **Hard blocks, in code:** every send of a refund carries the same reference, so Paystack takes it once; nothing sent on an answer that isn't clear; nothing sent for one already raised; read again just before a sweep sends one; at most 8 refunds, 8 with no booking and 5 cards asked about in a sweep.
+- **Not a setting (D267):** these keep money from going twice, so they are code (D193).
+- **Why:** each lost answer left a guest's money pending until somebody looked in Paystack, though it could be asked. A restart at the wrong second could leave money owed with nobody told.
+- **Replaces:** in D318, that nothing is sent again by the site after no clear answer, and that nothing closes such a refund; in D343, that the sweep only raises a refund with no answer; in D341, that a console test charge's refund has no reference of ours. An in-stay refund with no clear answer is raised once, not twice (D318's "not done here").
+- **To confirm with test keys:** what Paystack answers for a reference it doesn't have, for one it has, and for one used twice (booking and payment plan, D8). The first decides how often a person is asked. The last is what stops a second refund, and rests on Paystack's docs until it is tried.
