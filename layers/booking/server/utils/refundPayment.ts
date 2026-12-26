@@ -95,6 +95,8 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
     await settleRefundRow(prepared.refundId, 'processed')
     return { refundId: prepared.refundId, paystackRefundId: null, amountPesewas: prepared.amount, status: 'processed', reference: prepared.reference, giftCardBalancePesewas: back.balancePesewas }
   }
+  // On credit the money is owed again from now, so the booking isn't Paid (#899, D342)
+  await followRefund(prepared.refundId)
   const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
   let res: RefundOutcome
   try {
@@ -107,7 +109,7 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   catch (err) {
     if (err instanceof RefundUnclear) throw await leaveUnclear(prepared, opts, err.cause ?? err)
     // Only while it still waits: news of it may have settled it meanwhile
-    const said = await neverWent(prepared.refundId)
+    const said = await followRefund(prepared.refundId, true)
     if (!said) throw new RefundUnclear({ cause: err })
     throw err
   }
@@ -123,15 +125,18 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
   return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
 }
 
-/** Nothing went out: the refund is failed while it still waits, and a booking on credit it had made owed again is Paid again (#899) */
-async function neverWent(refundId: string): Promise<boolean> {
-  const { said, credit } = await getAdminDB().transaction(async (tx) => {
+/** A booking on credit follows a refund that starts, whoever asked for it, and one that never went (#899); with `failed`, the refund is failed first, while it still waits */
+async function followRefund(refundId: string, failed = false): Promise<boolean> {
+  const { ok, credit } = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = (select booking_id from payment_refund where id = ${refundId}::uuid) for update`)
-    const [r] = await tx.update(paymentRefund).set({ status: 'failed' }).where(and(eq(paymentRefund.id, refundId), eq(paymentRefund.status, 'pending'))).returning({ bookingId: paymentRefund.bookingId })
-    return { said: !!r, credit: r ? await matchCreditPaid(tx, r.bookingId) : null }
+    const still = and(eq(paymentRefund.id, refundId), eq(paymentRefund.status, 'pending'))
+    const [r] = failed
+      ? await tx.update(paymentRefund).set({ status: 'failed' }).where(still).returning({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason })
+      : await tx.select({ bookingId: paymentRefund.bookingId, reason: paymentRefund.reason }).from(paymentRefund).where(still)
+    return { ok: !!r, credit: r ? await matchCreditPaid(tx, r.bookingId, r.reason) : null }
   })
   await auditCreditPaid(credit)
-  return said
+  return ok
 }
 
 /** Found by our own reference and already over at Paystack: its notice may have come while nobody knew the refund, so it is settled here */
@@ -307,17 +312,13 @@ export async function finishCardRefund(r: { refundId: string, reference: string,
  * Paystack's refund.processed or refund.failed (#37).
  */
 export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string, byHand?: boolean }) {
-  const { prepared, credit } = await getAdminDB().transaction(async (tx) => {
+  const prepared = await getAdminDB().transaction(async (tx) => {
     // The booking first, then the payment, as everywhere: a partner's no holds the booking while it reserves its refunds, and the other order would deadlock with it (#792)
     await tx.execute(sql`select id from booking where id = (select booking_id from payment where id = ${paymentId}::uuid) for update`)
-    const prepared = await prepareRefund(tx, paymentId, opts)
-    const [p] = await tx.select({ bookingId: payment.bookingId }).from(payment).where(eq(payment.id, paymentId)).limit(1)
-    // On credit it is owed again from now, so the booking isn't Paid (#899, D342)
-    return { prepared, credit: await matchCreditPaid(tx, p!.bookingId) }
+    return prepareRefund(tx, paymentId, opts)
   })
-  await auditCreditPaid(credit)
   if (!prepared.giftCardId && !useRuntimeConfig().paystackSecretKey) {
-    await neverWent(prepared.refundId)
+    await getAdminDB().update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))
     throw new BookingError(500, 'Paystack is not configured')
   }
   return sendRefund(prepared, opts)
