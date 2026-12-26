@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
+import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { cleanWords, lastDayOf, namesGuest, NOT_TAKEN, RATING_RULES, ratingSummary, ratingWindow, wordsStateAfter, type PrivateReason, type RatingSummary, type WordsState } from '../../shared/utils/ratings'
 import { BookingError } from './submitBooking'
@@ -17,10 +18,10 @@ import { BookingError } from './submitBooking'
 /** The stops a booking may rate, with what it gave; `open` false outside the days for it */
 export async function ratingsOf(bookingId: string) {
   const db = getAdminDB()
-  const [b] = await db.select({ status: booking.status, onDate: booking.onDate, nights: booking.nights, forgottenAt: booking.forgottenAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await db.select({ status: booking.status, onDate: booking.onDate, nights: booking.nights, themeSlug: booking.themeSlug, forgottenAt: booking.forgottenAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   if (!b) return null
-  // A guest we were asked to forget: nothing of theirs is taken again
-  if (b.forgottenAt) return { open: false, until: b.onDate, minRatings: (await rulesNow(RATING_RULES)).minRatings, stops: [] }
+  // A guest we were asked to forget: nothing of theirs is taken again. After a funeral nobody is asked how it was (#885, D372)
+  if (b.forgottenAt || isQuiet(b.themeSlug)) return { open: false, until: b.onDate, minRatings: (await rulesNow(RATING_RULES)).minRatings, stops: [] }
   const [lines, rules, ask] = await Promise.all([
     db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, onDate: bookingLine.onDate })
       .from(bookingLine).where(and(eq(bookingLine.bookingId, bookingId), notInArray(bookingLine.status, [...NOT_TAKEN]), isNull(bookingLine.stayOrderId))).orderBy(bookingLine.sortOrder),

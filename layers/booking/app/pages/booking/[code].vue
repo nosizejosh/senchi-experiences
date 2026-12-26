@@ -58,12 +58,15 @@ interface View {
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   paidPesewas: number
   refundedPesewas: number
+  refundPendingPesewas: number
+  /** A company pays it on credit (#583) */
+  onCredit: boolean
   netPesewas: number
   payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean, taxedAtSale?: boolean, refundedPesewas?: number }>
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
-  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
+  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number, rewardFalls?: boolean } | null
   /** In-stay orders, and the menu of a flat they are staying in now (#66, D310) */
   inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
   /** A quote's last day to pay, and the host's note (#39) */
@@ -496,6 +499,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
           <TaxLines v-if="v.totalPesewas != null" :taxes="v.taxes" />
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
+          <p v-if="v.onCredit && v.refundPendingPesewas" class="row text-theme-muted"><span>On its way back</span><span>{{ cedis(v.refundPendingPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="v.cancelCharge" class="row"><span>Cancellation charge</span><b>{{ cedis(v.cancelCharge.chargePesewas) }}</b></p>
           <p v-if="left && (v.netPesewas || v.cancelCharge)" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>

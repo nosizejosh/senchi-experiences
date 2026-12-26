@@ -125,6 +125,18 @@ try {
   check(sHist.length === 1 && !/\d{9}/.test(sHist[0].details), `in the history with no number (${sHist[0]?.details})`)
   if (process.env.SERVER_LOG) check(!/24 ?000 ?0099/.test(readFileSync(process.env.SERVER_LOG, 'utf8')), 'the guest\'s phone is not in the server log')
 
+  // A company's, on credit (#844): what came by bank is paid, and money on its way back is asked for again, as the link does
+  const paidIn = (await db.query(`SELECT p.id, p.organization_id, p.booking_id, p.amount_pesewas AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'`, [s.code])).rows[0]
+  await db.query(`UPDATE booking SET on_credit_at = now(), status = 'confirmed', total_pesewas = $2 WHERE code = $1`, [s.code, paidIn.n + 30000])
+  await db.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES (gen_random_uuid(), $1, $2, 10000, current_date, 'GCB CHECK')`, [paidIn.organization_id, paidIn.booking_id])
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) VALUES (gen_random_uuid(), $1, $2, $3, 5000, 'admin', 'pending')`, [paidIn.organization_id, paidIn.booking_id, paidIn.id])
+  await db.query(`DELETE FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [s.code])
+  const had = sms.length
+  r = await send(s, 'booking')
+  const owes = sms.slice(had).map(x => x.message).join('\n')
+  const asks = (await admin('POST', `/api/bookings/${s.code}/pay`, { token: s.token }, `10.76.0.${++ip}`)).json?.amountPesewas
+  check(r.status === 200 && /GHS 250(\.00)? to pay/.test(owes) && asks === 25000, `on credit: GHS 300 more, 100 by bank, 50 on its way back: 250 to pay, as the link asks (${owes.slice(0, 110)}; ${asks})`)
+
   console.log('== who may send')
   const signedOut = person(H)
   r = await send(s, 'booking', signedOut)
@@ -147,6 +159,7 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM bank_transfer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
