@@ -237,6 +237,15 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </ol>
       </template>
 
+      <!-- What the group would like from its host (#868, D377): members only, as the server sends it -->
+      <section v-if="view.wishes.length" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm text-ds-ink" aria-labelledby="wishes-h" data-wishes>
+        <h2 id="wishes-h" class="font-bold">{{ view.booked ? 'What you asked your host for' : 'Your wishes for your host' }}</h2>
+        <ul class="mt-1 space-y-1">
+          <li v-for="w in view.wishes" :key="w.at + w.text"><span v-if="w.at" class="font-semibold tabular-nums">{{ w.at }} </span>{{ w.text }}</li>
+        </ul>
+        <p v-if="!view.booked" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">I'll pass these on when the trip is booked. {{ me?.organiser ? 'Change or book opens them.' : 'The organisers can change them.' }}</p>
+      </section>
+
       <!-- Suggestions -->
       <ul v-if="view.suggestions.length" class="mt-4 space-y-2.5">
         <li v-for="sg in view.suggestions" :key="sg.id" class="sugg">

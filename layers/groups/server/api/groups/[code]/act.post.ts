@@ -3,7 +3,7 @@ import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, g
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { GROUP_CODE, buildOptions, cleanFirstName, cleanWishes, questionOpen, settlePlan, signWishes, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { cleanNote } from '../../../../shared/utils/groupRoster'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -27,7 +27,9 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('withdraw'), question: ID }),
   z.object({ do: z.literal('decide'), suggestion: ID, add: z.boolean() }),
   z.object({ do: z.literal('organiser'), member: ID }),
-  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() }),
+  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown(), wishes: z.unknown().optional() }),
+  // What the group would like from its host (#868, D377), without touching the plan: the planner sends it as the organiser books
+  z.object({ do: z.literal('wishes'), wishes: z.unknown() }),
   // Who is coming (#100, D176)
   // My own flight in or home (#644, D298); null takes it back
   z.object({ do: z.literal('flight'), way: z.enum(['in', 'out']), flight: z.object({ flight: z.string().max(12), at: z.string().max(5), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.number(), childSeats: z.number(), bags: z.number() }).nullable() }),
@@ -52,7 +54,7 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('clue'), stop: SLUG, clue: z.string().max(400) }),
   z.object({ do: z.literal('open'), stop: z.union([SLUG, z.literal('all')]) })
 ])
-const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'surprise', 'clue', 'open'])
+const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'wishes', 'surprise', 'clue', 'open'])
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
@@ -68,7 +70,9 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   settle or withdraw a question, add or decline a suggestion, take back
  *   anyone's comment, make another member an organiser, and replace the plan
  *   from the planner (`plan`, with the `planRev` they started from: 409 when
- *   someone changed the plan meanwhile; votes, comments and the list don't count);
+ *   someone changed the plan meanwhile; votes, comments and the list don't count),
+ *   with its wishes for the host (#868; left out, they stay as they are), or the
+ *   wishes alone (`wishes`), which leaves the plan and its revision as they are;
  *   surprise mode (#134, D180): turn it on or off and set it (`surprise`),
  *   a clue on a sealed stop (`clue`), open a stop early or all (`open`).
  * - who is coming (#100, D176): any member puts themselves on the list
@@ -82,7 +86,7 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   flight in or home (`flight`); only they and the organisers are shown it.
  *   Refused once the trip is booked: the cars are booked from what was given.
  * - once the trip is booked (#753, D340) nothing changes the plan: `ask`,
- *   `settle`, adding a suggestion and `plan` are 409.
+ *   `settle`, adding a suggestion, `plan` and `wishes` are 409.
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -116,7 +120,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Booked (#753): the page lists the booking, so a change to the plan would be saved and never seen
-  if ((['ask', 'settle', 'plan'].includes(a.do) || (a.do === 'decide' && a.add)) && await bookedDay(g.id)) throw conflict('The trip is booked, so its plan can\'t be changed here. Ask a person.')
+  if ((['ask', 'settle', 'plan', 'wishes'].includes(a.do) || (a.do === 'decide' && a.add)) && await bookedDay(g.id)) throw conflict('The trip is booked, so its plan can\'t be changed here. Ask a person.')
 
   switch (a.do) {
     case 'vote': {
@@ -290,13 +294,20 @@ export default defineEventHandler(async (event) => {
       const plan = await checkPlan(a.plan)
       await db.transaction(async (tx) => {
         // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
-        await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const counted = await withRoster(tx, g.id, plan)
-        const [moved] = await tx.update(groupPlan).set({ plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: signWishes(cleanWishes(a.wishes), row?.wishes ?? null, me.id) }), plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
         if (gone.length) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), inArray(groupQuestion.stop, gone), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+    case 'wishes': {
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        await tx.update(groupPlan).set({ wishes: signWishes(cleanWishes(a.wishes), row?.wishes ?? null, me.id) }).where(eq(groupPlan.id, g.id))
       })
       return await done()
     }

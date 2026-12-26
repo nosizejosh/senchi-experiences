@@ -6,6 +6,7 @@ import { BookingError, submitBody, submitBooking } from '../../utils/submitBooki
 import { bookingView } from '../../utils/bookingView'
 import { bookingToken } from '../../utils/bookingLink'
 import { linkKeep } from '../../utils/retentionPeriods'
+import { wishLine } from '../../../../groups/shared/utils/groupPlan'
 import { loadGroup, memberOf } from '../../../../groups/server/utils/groupData'
 
 /**
@@ -26,7 +27,8 @@ import { loadGroup, memberOf } from '../../../../groups/server/utils/groupData'
  * With `group` (#101, D177), an organiser of that shared plan (by the
  * `x-group-member` token) books the plan the server keeps, and the booking
  * is linked to the group so its members can pay their shares; a group
- * books one plan at a time (409 while one is live).
+ * books one plan at a time (409 while one is live). The plan's wishes for the
+ * host go with it (#868).
  */
 export default defineEventHandler(async (event) => {
   const session = await getAuthSession(event).catch(() => null)
@@ -59,7 +61,9 @@ export default defineEventHandler(async (event) => {
     // A pick-up's flights never go on the shared plan (D231); the organiser gives them now, on their own booking (#540, D262)
     const arrivalsOf = new Map((body.stops ?? []).flatMap(s => typeof s !== 'string' && s.arrivals ? [[s.product, s.arrivals] as const] : []))
     // A group's plan is priced as the group sees it: never through a company's link (#585, D256)
-    body = { ...body, company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
+    // What the group would like from its host, as the plan keeps it (#868, D377), and anything the page still sends beside it
+    const kept = (g.wishes ?? []).map(wishLine)
+    body = { ...body, wishes: [...kept, ...(body.wishes ?? []).filter(w => !kept.includes(w))].slice(0, 10), company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
     group = { planId: g.id, memberId: me.id }
   }
 

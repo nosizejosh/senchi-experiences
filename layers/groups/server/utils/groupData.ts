@@ -23,7 +23,7 @@ import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep, retentionEras, retentionOf } from '../../../booking/server/utils/retentionPeriods'
-import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
+import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind, type PlanWish } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
@@ -364,6 +364,8 @@ export interface GroupView {
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
   plannerPlan: GroupPlanBody
+  /** What the group would like from its host (#868, D377): members only, never who wrote it */
+  wishes: PlanWish[]
   /** The stops a person can skip: everything but stays */
   skippable: string[]
   /** I'm on the list (my own entry's id) */
@@ -670,6 +672,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     flights,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
+    wishes: me ? (g.wishes ?? []).map(({ at, text }) => ({ at, text })) : [],
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p) && (!booked || stops.some(s => s.product === p))),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
     booking: await bookingFor(g, me),
@@ -711,6 +714,7 @@ function lockedView(g: GroupRow): GroupView {
     budget: null,
     unnamed: { places: 0, pesewas: null },
     plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
+    wishes: [],
     skippable: [],
     myPlace: null,
     booking: null,
@@ -738,7 +742,7 @@ export const GROUP_FORGET_QUEUE = 'groups.forget'
  * Every group whose trip ended longer ago than the days it was shared under
  * (60 by default, #664, D282): members and the people
  * on the list become "Guest" with no phone, token, flights, choices or note, comments
- * are emptied, codes older than a
+ * are emptied, the wishes for the host cleared (#868), codes older than a
  * day go. The plan's stops stay (no personal data). Counts only.
  */
 export async function forgetOldGroups(today = new Date()): Promise<{ groups: number, members: number, codes: number }> {
@@ -757,7 +761,7 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       // The list too (D176): names, choices and notes go; the stops stay
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
       // The guest of honour's name, the organisers' words and their link go too (D180)
-      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null, wishes: null }).where(eq(groupPlan.id, g.id))
       await endSurpriseInAlbum(tx as never, g.id)
     })
   }

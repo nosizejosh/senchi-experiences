@@ -290,6 +290,8 @@ function startingFlights(out: boolean): Arrival[] {
 }
 /** The stops the group's plan has as saved: booking takes those (D177) */
 const groupSaved = ref<string[]>([])
+/** Its wishes for the host as saved (#868, D377), to see whether this page changed them */
+const groupWishes = ref('[]')
 /** Everyone's flights on the trip's dates. One the dates no longer take in is the member's to put right: the shared plan tells them and the organisers */
 function flightsGiven(v: { flights: GroupView['flights'] }): { in: Arrival[], out: Arrival[] } {
   const given = (way: 'in' | 'out') => (v.flights?.all ?? []).flatMap((f): Arrival[] => f[way] && f[way]!.day != null ? [{ flight: f[way]!.flight, at: f[way]!.at, day: f[way]!.day!, people: f[way]!.people, childSeats: f[way]!.childSeats, bags: f[way]!.bags, ...(way === 'out' ? { out: true as const } : {}) }] : [])
@@ -307,14 +309,15 @@ async function fromGroup(): Promise<SavedPlan | null> {
   groupFlights.value = flightsGiven(v)
   groupSaved.value = v.plan.stops.map(x => x.product)
   // The planner's own counts, not the list's (D176): the server works those out again on save
-  return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
+  groupWishes.value = JSON.stringify(v.wishes ?? [])
+  return { ...(v.plannerPlan ?? v.plan), wishes: v.wishes ?? [], savedAt: '' } as SavedPlan
 }
 async function saveForGroup() {
   if (!groupCode.value) return
   groupSaving.value = true
   groupNote.value = null
   try {
-    await useGroupApi(groupCode.value).act({ do: 'plan', version: groupRev.value, plan: { theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value } })
+    await useGroupApi(groupCode.value).act({ do: 'plan', version: groupRev.value, wishes: wishes.value, plan: { theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value } })
     await navigateTo(`/g/${groupCode.value}`)
   }
   catch (e) {
@@ -389,7 +392,7 @@ function planRequest(flights = false): Record<string, unknown> {
   // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
   const company = groupCode.value ? undefined : companyToken()
   if (company) body.company = company
-  // What the guest would like that I can't book reaches the host with the booking (#175, D354). A shared plan keeps none, so only what was written here
+  // What the guest would like that I can't book reaches the host with the booking (#175, D354). A shared plan keeps its own (#868)
   if (flights && wishes.value.length) body.wishes = wishes.value.map(w => w.at ? `${w.at} ${w.text}` : w.text)
   return flights ? body : withoutFlights(body)
 }
@@ -696,7 +699,7 @@ function addWish(g: GapItem) {
   const text = wish.value.trim().slice(0, 200)
   if (!text) return
   wishes.value = [...wishes.value.filter(w => w.at !== g.start), { at: g.start, text }].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
-  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book${groupCode.value ? ' from this page' : ''}.`
+  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book${groupCode.value ? '. Save for the group, so they see it too' : ''}.`
   wish.value = ''
   closeSheet()
 }
@@ -1349,6 +1352,16 @@ async function openBook() {
       stops.value = stops.value.map(s => s.arrivals?.length ? { ...s, arrivals: startingFlights(!!s.arrivals[0]!.out).map(a => s.arrivals!.some(x => x.share) ? { ...a, share: true as const } : a) } : s)
       groupNote.value ??= 'Someone changed their flight, so I\'ve put everyone\'s in again. Check them, then book.'
     }
+    // The booking takes the plan's wishes as saved: any written or taken off here are saved first (#868)
+    if (!groupNote.value && JSON.stringify(wishes.value) !== groupWishes.value) {
+      try {
+        await useGroupApi(groupCode.value).act({ do: 'wishes', wishes: wishes.value })
+        groupWishes.value = JSON.stringify(wishes.value)
+      }
+      catch (e) {
+        groupNote.value = groupError(e)
+      }
+    }
     if (groupNote.value) {
       reply.value = groupNote.value
       return
@@ -1840,7 +1853,7 @@ useHead({ titleTemplate: null })
     </dialog>
 
     <!-- Plan it together (#99): loaded on tap -->
-    <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
+    <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" :wishes="wishes" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
     <LazyBookSheet v-if="bookOpen && quote" :request="planRequest(true)" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookClosed" />
 

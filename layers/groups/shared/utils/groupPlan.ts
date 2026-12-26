@@ -3,6 +3,7 @@
  * Pure functions only, so the rules (codes, names, what settling a question
  * does to the plan, how votes are counted) are unit-tested in one place.
  */
+import { noteProblem } from '../../../booking/shared/utils/notes'
 
 /** A group link's code: 12 of these 31 letters and digits (no 0, 1, i, l or o) */
 export const GROUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
@@ -23,6 +24,34 @@ export function cleanFirstName(raw: unknown): string | null {
   if (/[\d@<>/\\:]/.test(s)) return null
   return s
 }
+
+/** A wish for the host, as the planner keeps it (#175) */
+export interface PlanWish { at: string, text: string }
+
+/**
+ * The wishes sent with a shared plan (#868, D377): at most 10, each up to 200
+ * characters, for a gap in the day (HH:MM) or the whole trip. One holding a
+ * card or ID number is left out, as from the note they become (D147, D354).
+ */
+export function cleanWishes(raw: unknown): PlanWish[] {
+  if (!Array.isArray(raw)) return []
+  const out: PlanWish[] = []
+  for (const w of raw as Array<Partial<PlanWish> | null>) {
+    const text = typeof w?.text === 'string' ? w.text.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    const at = typeof w?.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.at) ? w.at : ''
+    if (text && !noteProblem(text) && !out.some(o => o.at === at && o.text === text)) out.push({ at, text })
+  }
+  return out.slice(0, 10)
+}
+
+/** Each wish with who wrote it: one that was there already stays its writer's. Null when there are none */
+export function signWishes(now: PlanWish[], was: Array<PlanWish & { by: string | null }> | null, by: string): Array<PlanWish & { by: string | null }> | null {
+  const signed = now.map(w => was?.find(o => o.at === w.at && o.text === w.text) ?? { ...w, by })
+  return signed.length ? signed : null
+}
+
+/** A wish as one line, as the host reads it: "15:00 A nap" */
+export const wishLine = (w: PlanWish) => w.at ? `${w.at} ${w.text}` : w.text
 
 export type GroupQuestionKind = 'time' | 'swap' | 'keep'
 
