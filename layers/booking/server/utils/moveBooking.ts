@@ -245,51 +245,56 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     const mine = old.filter(h => h.booking_line_id === l.id)
     const night = l.priceBasis === 'night'
     const now = count.get(lineKey(l.productSlug, arrivalNo.get(l.id)))
-    // Nothing held and nothing to hold: no schedule, a flight in another's cars, or a departure the host arranged
-    if (!mine.length && (now == null || !l.productId || (how.staffPriced && !night))) continue
+    // No schedule any more, like one that never had it: its places go back and none are taken, as for a new booking
+    if (!plan.stops.find(s => s.product === l.productSlug)?.rules.length) continue
+    // Nothing held and nothing to hold: a flight in another's cars, or a departure the host arranged
+    if (!mine.length && (!l.productId || (!night && (now == null || how.staffPriced)))) continue
     productIds.set(l.productSlug, mine[0]?.product_id ?? l.productId!)
-    const nights = nightsOf(l, lines, plan.quote.nights)
-    const sold = mine[0]?.quantity ?? Math.max(1, Math.round((l.units ?? 1) / (night ? nights.length : 1)))
+    const nights = nightsOf(l, lines, plan.quote.nights, mine.length)
+    const sold = mine[0]?.quantity ?? Math.max(1, Math.round((l.units ?? 1) / (night && l.units ? nights : 1)))
     wanted.push({
       line: i,
       product: l.productSlug,
-      dates: mine.length ? mine.map(h => addDaysIso(h.on_date, delta)) : night ? nights.map(n => addDaysIso(plan.quote.date, n)) : [addDaysIso(plan.quote.date, l.day)],
-      startTime: mine[0]?.start_time ?? null,
+      dates: Array.from({ length: night ? nights : 1 }, (_, n) => addDaysIso(plan.quote.date, l.day + n)),
+      // A pick-up's time is its flight's, on the line, whatever its cars are booked by
+      startTime: l.arrival ? null : mine[0]?.start_time ?? null,
       quantity: how.priceKept ? sold : now ?? sold,
       night
     })
   }
-  if (!wanted.length) return
-  // The new days' slots, made from each stop's schedule where the nightly job hasn't yet
+  // The new days' slots, made from each stop's schedule where the nightly job hasn't yet. Only what the schedule runs counts:
+  // a time that stopped keeps its slot, closed or not swept yet, while a booking names it
+  const runs = new Set<string>()
+  const runKey = (productId: string, date: string, time: string) => `${productId} ${date} ${time}`
   for (const need of wanted) {
-    const stop = plan.stops.find(s => s.product === need.product)
-    if (!stop) continue
+    const stop = plan.stops.find(s => s.product === need.product)!
     const productId = productIds.get(need.product)!
     const orgId = plan.products.get(need.product)?.organizationId ?? lines[need.line]!.organizationId
     for (const d of need.dates) {
       const made = slotsFor(stop.rules, stop.exceptions, d, 1)
+      for (const m of made) if (!m.closed) runs.add(runKey(productId, d, m.startTime))
       if (made.length) await tx.insert(slot).values(made.map(m => ({ organizationId: orgId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
     }
   }
-  const dates = [...new Set(wanted.flatMap(n => n.dates))]
+  const dates = [...new Set(wanted.flatMap(n => n.dates))].sort()
   const pids = [...new Set(productIds.values())]
-  const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
-  if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
+  const fresh = wanted.length ? await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates))) : []
+  if (wanted.length && !fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
   await lockSlotsAndKin(tx, ids)
   // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
-  const locked = await readSlots(tx, { ids: fresh.map(s => s.id) }, { bookingId })
-  const on = (product: string, date: string) => locked.filter(s => s.productId === productIds.get(product) && s.onDate === date).sort((a, b) => Number(a.closed) - Number(b.closed) || a.startTime.localeCompare(b.startTime))
-  const gone = wanted.find(n => !n.night && n.startTime && on(n.product, n.dates[0]!).length && !on(n.product, n.dates[0]!).some(s => s.startTime === n.startTime))
-  if (gone) throw new BookingError(409, `${lines[gone.line]!.label} doesn't run at ${gone.startTime} on the new day. Pick another day, or cancel and book again at another time.`)
+  const running = (await readSlots(tx, { ids: fresh.map(s => s.id) }, { bookingId })).filter(s => runs.has(runKey(s.productId, s.onDate, s.startTime)))
+  const times = (product: string, date: string) => running.filter(s => s.productId === productIds.get(product) && s.onDate === date && !s.closed).map(s => s.startTime).sort()
   const needs: HoldNeed[] = wanted.flatMap(({ night, ...n }) => {
     // Each night on its own slot: check-in times change, and may differ by weekday
-    if (night) return n.dates.map(d => ({ ...n, dates: [d], startTime: on(n.product, d)[0]?.startTime ?? '' }))
-    // An all-day place has no time to keep: where the stop has departures now, the first with room
-    return [n.startTime === '' && !on(n.product, n.dates[0]!).some(s => s.startTime === '') ? { ...n, startTime: null } : n]
+    if (night) return n.dates.map(d => ({ ...n, dates: [d], startTime: times(n.product, d)[0] ?? '' }))
+    const now = times(n.product, n.dates[0]!)
+    if (!n.startTime || !now.length || now.includes(n.startTime)) return [n.startTime === '' && now.length && !now.includes('') ? { ...n, startTime: null } : n]
+    // Any time that day now, so the time it was booked for still stands
+    if (now.includes('')) return [{ ...n, startTime: '' }]
+    throw new BookingError(409, `${lines[n.line]!.label} doesn't run at ${n.startTime} on the new day. Pick another day, or cancel and book again at another time.`)
   })
-  const sorted = [...dates].sort()
-  const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
+  const fit = allocate(needs, productIds, running, await readStaySpace(tx, needs.length ? pids : [], dates[0] ?? '', dates.at(-1) ?? '', { bookingId }))
   if (!fit.ok) {
     const counts = how.priceKept ? [] : countChanges(lines, planned)
     const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.find(c => c.line === l.id)))
@@ -307,7 +312,7 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
   for (const [i, line] of lines.entries()) {
     const first = fit.holds.find(h => h.line === i)
     // A pick-up keeps its landing time (#540); a stay arrives at its first night's check-in time
-    if (first && !line.arrival) await tx.update(bookingLine).set({ startTime: first.startTime }).where(eq(bookingLine.id, line.id))
+    if (first && !line.arrival && (first.startTime || line.priceBasis === 'night')) await tx.update(bookingLine).set({ startTime: first.startTime }).where(eq(bookingLine.id, line.id))
   }
 }
 
@@ -338,10 +343,16 @@ function placesPlanned(plan: PlannedDay): Map<string, number> {
   }))
 }
 
-/** The nights of the trip a stay's line covers, 0 the first: from its day to the next line of the same stay (D261), else to the day they leave */
-function nightsOf(l: LineRow, lines: LineRow[], nights: number): number[] {
-  const until = Math.max(l.day + 1, Math.min(nights, ...lines.filter(x => x.productSlug === l.productSlug && x.day > l.day).map(x => x.day)))
-  return Array.from({ length: until - l.day }, (_, n) => l.day + n)
+/**
+ * How many nights a stay's line was sold for: as its own words say ("1 room ×
+ * 2 nights", the quote engine's), else as many as it holds, else to the same
+ * stay's next line (D261) or the day they leave. Neither the trip nor the holds
+ * will do alone: another stay's extra night makes the trip longer, and a paid
+ * quote holds no place on a night that had no slot yet (#274).
+ */
+function nightsOf(l: LineRow, lines: LineRow[], nights: number, held = 0): number {
+  const said = Number(/× (\d+) nights?$/.exec(l.unitLabel ?? '')?.[1] ?? 0)
+  return said || held || Math.max(1, Math.min(nights, ...lines.filter(x => x.productSlug === l.productSlug && x.day > l.day).map(x => x.day)) - l.day)
 }
 
 /** What one of the booking's lines is on the new day: its own nights where a stay is on two lines (#834), and what changes in its partner's pay (#835) */
@@ -369,7 +380,7 @@ async function planLines(b: typeof booking.$inferSelect, lines: LineRow[], plan:
       out.set(l.id, { ...line, pay: {} })
       continue
     }
-    const until = l.day + (held.get(l.id) ?? nightsOf(l, lines, plan.quote.nights).length)
+    const until = l.day + nightsOf(l, lines, plan.quote.nights, held.get(l.id))
     const own = until === plan.quote.nights && line.day === l.day
       ? plan
       : await planDay({ theme: b.themeSlug, date: plan.quote.date, guests: few.get(l.productSlug) ?? b.guests, nights: until, stops: [{ product: l.productSlug, day: l.day }] }, { bookingId: b.id })
