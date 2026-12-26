@@ -1,6 +1,6 @@
 {
   "id": "b954dc11-cf16-49e7-a94d-e9026febc1c2",
-  "prevId": "9a174583-fd5b-4bd7-905b-bd278a1fd5aa",
+  "prevId": "91fb443e-492c-460b-9465-85eeec93b20b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7154,6 +7154,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "guests": {
+          "name": "guests",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "start_time": {
           "name": "start_time",
           "type": "text",
@@ -7505,6 +7511,10 @@
         "booking_line_money_check": {
           "name": "booking_line_money_check",
           "value": "coalesce(\"booking_line\".\"unit_price_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"amount_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"units\", 0) >= 0"
+        },
+        "booking_line_guests_check": {
+          "name": "booking_line_guests_check",
+          "value": "\"booking_line\".\"guests\" is null or \"booking_line\".\"guests\" >= 1"
         },
         "booking_line_net_check": {
           "name": "booking_line_net_check",
@@ -16343,6 +16353,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "stay_moved_at": {
+          "name": "stay_moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -16493,6 +16509,10 @@
         "stay_order_item_guest_cancel_check": {
           "name": "stay_order_item_guest_cancel_check",
           "value": "\"stay_order_item\".\"guest_cancelled_at\" is null or \"stay_order_item\".\"status\" = 'cant'"
+        },
+        "stay_order_item_stay_moved_check": {
+          "name": "stay_order_item_stay_moved_check",
+          "value": "\"stay_order_item\".\"stay_moved_at\" is null or (\"stay_order_item\".\"status\" = 'cant' and \"stay_order_item\".\"guest_cancelled_at\" is null)"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",

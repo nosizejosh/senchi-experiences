@@ -6,7 +6,7 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 
 | Table / column | What |
 | --- | --- |
-| `booking_line.unit_net_pesewas` | What the partner is paid per unit, copied at submit (`planDay()` → `partnerSide()` → `partnerUnitPesewas()`): the product's net rate, or on commission the guest price less our commission. Null for the host's own products and for lines booked before #46. |
+| `booking_line.unit_net_pesewas` | What the partner is paid per unit, copied at submit (`planDay()` → `partnerSide()` → `partnerUnitPesewas()`): the product's net rate, or on commission the guest price less our commission. Null for the host's own products and for lines booked before #46. A move keeps it, except on a stay whose nights change kind (D364). |
 | `booking_line.partner_terms` | What the partner keeps when a guest cancels, copied at submit: the product's `partner_cancellation`, else the partnership's `cancellation_scale` (D9). |
 | `payout` | One per host, partner and bill: `code` `PO-<yyyymmdd of its Monday>-<nn>`, `status` owed, sending, awaiting_otp, paid or failed, `amount_pesewas` (the sum of its items), `method` manual or paystack, `reference`, `transfer_code`, `failure`, `sent_at` (when the last transfer was claimed; migration 0036). At most one `owed` per host and partner (partial unique index). RLS: the host's members read. |
 | `payout.affiliate_id` | An affiliate's payout (#533, D228, migration 0062): set instead of `partner_organization_id` (now null for these; `payout_payee_check` wants exactly one). At most one `owed` per host and affiliate (`payout_affiliate_open_idx`). |

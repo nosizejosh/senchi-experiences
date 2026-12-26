@@ -219,7 +219,7 @@ try {
   // Staff change the date: the pass says the day the stops do
   const nextDay = new Date(Date.parse(DAY) + 86_400_000).toISOString().slice(0, 10)
   const sawM = r.json.version
-  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES (gen_random_uuid(), $1, $2, $3, '16:00', 40) ON CONFLICT DO NOTHING`, [host, cruise, nextDay])
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from, valid_to) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{16:00}', 40, $3, $3)`, [host, cruise, nextDay])
   r = await call('POST', `/api/host/senchi/bookings/${m.code}/move`, { date: nextDay, reason: 'Weather shares check', keepPrice: true, partnersAgreed: true })
   check(r.status === 200, `staff change the date (${r.status} ${r.json?.statusMessage ?? r.text.slice(0, 120)})`)
   r = await call('GET', `/api/groups/${m.group}?since=${sawM}`)

@@ -287,7 +287,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
         <section v-if="rows!.owed.length && day.canRefund" class="card is-now" aria-label="Money to send back">
           <h2>Money to send back</h2>
           <div v-for="i in rows!.owed" :key="i.id" class="mt">
-            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} {{ i.byGuest ? 'was cancelled in time' : 'couldn\'t be done' }}.</p>
+            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} {{ i.byGuest ? 'was cancelled in time' : i.stayMoved ? 'came off when the stay moved' : 'couldn\'t be done' }}.</p>
             <button type="button" class="big" :disabled="acting || state === 'offline'" @click="sendBack(i)">{{ state === 'offline' ? 'Needs signal' : `Send ${money(i.paid)} back` }}</button>
           </div>
           <p v-if="sendProblem" class="problem" role="alert">{{ sendProblem }}</p>
@@ -304,7 +304,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
                 <b class="grow">{{ r.title }}</b>
               </p>
               <p v-if="r.sub" class="note">{{ r.sub }}</p>
-              <p v-if="r.item && s.key === 'new'" class="sub">{{ r.item.onCredit ? 'On the company\'s bill' : 'Paid' }} {{ money(r.item.paid) }} at {{ clock(r.item.paidAt) }}{{ r.item.movedAt ? `. Moved here by the guest at ${clock(r.item.movedAt)}` : '' }}</p>
+              <p v-if="r.item && s.key === 'new'" class="sub">{{ r.item.onCredit ? 'On the company\'s bill' : 'Paid' }} {{ money(r.item.paid) }} at {{ clock(r.item.paidAt) }}{{ r.item.movedAt ? `. Moved here at ${clock(r.item.movedAt)}` : '' }}</p>
               <p v-if="waitingFor(r)" class="waiting">{{ TAP_WORDS[waitingFor(r)!.kind] }} {{ clock(waitingFor(r)!.at) }}, waiting to send</p>
               <p v-else-if="r.item?.statusAt && s.key !== 'done'" class="sub">{{ TAP_WORDS[r.item.status as 'seen'] }} {{ clock(r.item.statusAt) }}</p>
               <button v-if="r.tap && s.key !== 'tomorrow'" type="button" :class="s.key === 'new' ? 'big' : 'small wide'" :aria-label="`${r.tap.label}: ${r.unit ?? ''} ${r.title}`" @click="tap(r.tap)">{{ r.tap.label }}</button>

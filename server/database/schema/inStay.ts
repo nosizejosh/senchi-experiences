@@ -121,6 +121,8 @@ export const stayOrderItem = pgTable('stay_order_item', {
   guestCancelledAt: timestamp('guest_cancelled_at', { withTimezone: true }),
   /** The guest last moved it to another time (#724, D338): the host has it as new from here, and a tap made before this is too late */
   movedAt: timestamp('moved_at', { withTimezone: true }),
+  /** The stay moved to days this isn't offered on (#793, D366): `cant` with reason `other`, and never the host's no */
+  stayMovedAt: timestamp('stay_moved_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -133,6 +135,7 @@ export const stayOrderItem = pgTable('stay_order_item', {
   check('stay_order_item_status_check', sql`${t.status} in ('waiting', 'new', 'seen', 'on_way', 'done', 'cant')`),
   check('stay_order_item_cant_check', sql`(${t.status} = 'cant') = (${t.cantReason} is not null) and (${t.cantReason} is null or ${t.cantReason} in ('cook', 'time', 'stock', 'other')) and (${t.refundId} is null or ${t.status} = 'cant')`),
   check('stay_order_item_guest_cancel_check', sql`${t.guestCancelledAt} is null or ${t.status} = 'cant'`),
+  check('stay_order_item_stay_moved_check', sql`${t.stayMovedAt} is null or (${t.status} = 'cant' and ${t.guestCancelledAt} is null)`),
   check('stay_order_item_money_check', sql`${t.amountPesewas} > 0 and ${t.unitPricePesewas} > 0 and ${t.units} > 0 and ${t.people} > 0`),
   check('stay_order_item_time_check', sql`${t.startTime} = '' or ${t.startTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`)
 ])
