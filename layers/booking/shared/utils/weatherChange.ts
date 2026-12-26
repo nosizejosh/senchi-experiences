@@ -28,6 +28,11 @@ export const MAX_SWAPS = WEATHER_RULES.defaults.maxSwaps
 
 const HOUR = 3_600_000
 
+/** A message about the weather left half sent or refused is tried again after this long (as `notifyGuest()` takes back a channel a crash left, D148) */
+export const TRY_AGAIN_MINUTES = 10
+/** …and never past this after its first try: Resend drops a repeat by its key for 24 hours (#839, D361) */
+export const TRY_AGAIN_HOURS = 23
+
 /**
  * Why a stop can't be changed, in the guest's words; null when it can. The
  * booking must be going ahead and not being paid; the stop outdoors, over the
@@ -407,3 +412,15 @@ export function whoPaysWords(o: { differencePesewas: number, yourPartPesewas?: n
   return o.differencePesewas < 0 && shares ? ' · back to each of you by your share' : ''
 }
 
+/**
+ * What Resend's answer means for one email: `held` by the outbox; `repeat`
+ * when its key was already used with other words (the brand or an owner
+ * changed between two tries, #839), so this one didn't go; `failed` is worth
+ * another try.
+ */
+export function emailOutcome(res: { data?: { id?: string } | null, error?: { name?: string } | null }): 'sent' | 'held' | 'not_configured' | 'repeat' | 'failed' {
+  if (res.error?.name === 'missing_api_key') return 'not_configured'
+  if (res.error?.name === 'invalid_idempotent_request') return 'repeat'
+  if (res.error) return 'failed'
+  return res.data?.id === 'outbox' ? 'held' : 'sent'
+}
