@@ -134,7 +134,7 @@ Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups 
 
 ## Rooms put together in the prices (#867, D376)
 
-`cheapestTogether()` (`stayOffers.ts`) gives `nightOffers()` and `rangeOffer()` the cheapest rooms of one place when no one stay is free for the group: the sets `suggestStays()` makes, priced by `quoteDay()` with each room's share. `readOnSale()` says which rooms go together (`places`: supplier and key, and the whole a room is part of). `GET /api/stays` answers the same as `together`, for the Stays door's panel; its link opens the planner with every room as a stop.
+`cheapestTogether()` (`stayOffers.ts`) gives `nightOffers()` and `rangeOffer()` the cheapest rooms of one place when no one stay is free for the group: the sets `suggestStays()` makes, priced by `quoteDay()` with each room's share. `readOnSale()` says which rooms go together (`places`: supplier and key, and the whole a room is part of). `GET /api/stays` answers the same as `together`, for the Stays door's panel; its link opens the planner with every room as a stop. The planner sends the stays the guest has as `keep` when it asks for suggestions, so the answer holds them while they fit, however they rank, and `sameRooms()` compares them in any order.
 
 ## The day moves on (#863, D374)
 

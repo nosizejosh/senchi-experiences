@@ -137,6 +137,9 @@ export interface StayPick {
   guests: number
 }
 
+/** The same rooms in any order are the same option: a link may name them another way round (#867) */
+export const sameRooms = (key: string) => key.split('+').sort().join('+')
+
 export interface StayOption {
   /** Stable key, e.g. "senchi-f1+senchi-f2" */
   key: string

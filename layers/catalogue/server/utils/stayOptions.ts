@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
-import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+import { sameRooms, suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
 import { takesChildren } from '../../shared/utils/stayFit'
 import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
@@ -20,6 +20,8 @@ export interface StayAskInput {
   occasion?: string
   spend?: 'light' | 'middle' | 'treat'
   feel?: 'quiet' | 'lively'
+  /** The stays the guest has already, joined by + (#867) */
+  keep?: string
 }
 
 /**
@@ -114,9 +116,9 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
   // Up to 12 by default, so a stay the guest picked is still recognised as fitting when it isn't in the top few
   const all = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, Infinity, weights)
   const ranked = all.slice(0, limit)
-  // And always the cheapest: it's what the Stays door prices for rooms put together (#867), so a plan opened from there keeps them
-  const cheapest = all.reduce<(typeof all)[number] | null>((best, o) => !best || o.estimatePesewas < best.estimatePesewas ? o : best, null)
-  if (cheapest && !withScore && !ranked.includes(cheapest)) ranked.push(cheapest)
+  // And the rooms the guest has, wherever they rank, so a plan from the Stays door or a link keeps them while they fit (#867)
+  const kept = input.keep && all.find(o => sameRooms(o.key) === sameRooms(input.keep!))
+  if (kept && !ranked.includes(kept)) ranked.push(kept)
 
   // Each option priced by the quote engine, every unit for its own share of the group
   const options = ranked.map((o) => {
