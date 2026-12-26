@@ -186,7 +186,7 @@ export default defineEventHandler(async (event) => {
       const next = settlePlan(g.plan, { stop: q.stop, kind: q.kind as GroupQuestionKind, options: q.options }, a.option)
       if ('error' in next) throw conflict(next.error)
       const changed = JSON.stringify(next.plan) !== JSON.stringify(g.plan)
-      const plan = changed ? await checkPlan(next.plan) : g.plan
+      const plan = changed ? await checkPlan(next.plan, g.plan.date) : g.plan
       await db.transaction(async (tx) => {
         // Keep changes nothing, so it doesn't make an organiser's open planner out of date
         if (changed) {
@@ -216,7 +216,7 @@ export default defineEventHandler(async (event) => {
       if (!s) throw notFound()
       if (a.add) {
         if (g.plan.stops.length >= 12) throw conflict('The plan has 12 stops, the most it can take.')
-        const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] })
+        const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] }, g.plan.date)
         await db.transaction(async (tx) => {
           await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
           const counted = await withRoster(tx, g.id, keepPlanned(g.plan, plan), { keepSize: true })
@@ -287,7 +287,7 @@ export default defineEventHandler(async (event) => {
     case 'plan': {
       if (a.version !== g.planRev) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
       if ((a.plan as { theme?: unknown } | null)?.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
-      const plan = await checkPlan(a.plan)
+      const plan = await checkPlan(a.plan, g.plan.date)
       await db.transaction(async (tx) => {
         // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
         await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')

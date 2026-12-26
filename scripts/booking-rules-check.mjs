@@ -46,6 +46,7 @@ const STOP = `test-rules-boat-${randomUUID().slice(0, 6)}`
 /** A second stop, for a host to add to a request (#916) */
 const EXTRA = `${STOP}-extra`
 const codes = new Set()
+const groupCodes = []
 let productId = null
 let extraId = null
 let twoStepWas = null
@@ -185,6 +186,10 @@ try {
   const asked = (await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: todayNow, guests: 12, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Rules check guest', phone: '024 000 0056' }, acceptTerms: true }, '10.86.0.19')).json
   if (asked?.code) codes.add(asked.code)
   check(asked?.status === 'requested', `with no cut-off, a group of 12 asks for today (${asked?.status} ${asked?.statusMessage ?? ''})`)
+  const groupPlan = { theme: 'lake-day-out', date: todayNow, guests: 2, stops: [{ product: STOP, label: 'Rules check boat' }, { product: EXTRA, label: 'Rules check extra' }] }
+  const shared = await anon('POST', '/api/groups', { plan: groupPlan, firstName: 'Ama', phone: '+44 7700 900356' }, '10.86.0.20')
+  if (shared.json?.code) groupCodes.push(shared.json.code)
+  check(shared.status === 201, `and a group shares a plan for today (${shared.status} ${shared.json?.statusMessage ?? ''})`)
   r = await admin('GET', '/api/admin/rules/booking')
   r = await put({ ...rulesWere, earliestDays: 0, sameDayUntil: cut }, 'Rules check: cut-off', r.json.updatedAt)
   check(r.status === 200, `the cut-off is saved (${r.status} ${r.json?.statusMessage ?? ''})`)
@@ -212,6 +217,13 @@ try {
   // What was asked for before it carries on (#916): its host still adds a stop and sends the quote
   r = await admin('POST', `/api/host/senchi/bookings/${asked.code}/quote`, { validUntil: todayNow, lines: [STOP, EXTRA].map(p => ({ product: p, amountPesewas: 100000, reason: 'Rules check' })), add: [{ product: EXTRA }] })
   check(r.status === 200, `a request for today, made before it closed: its host adds a stop and sends the quote (${r.status} ${r.json?.statusMessage ?? ''})`)
+  // And an organiser still changes the group's plan for today; a new one for today is a new day to book
+  const act = body => anon('POST', `/api/groups/${shared.json.code}/act`, body, '10.86.0.21', { 'x-group-member': shared.json.token })
+  r = await act({ do: 'plan', version: 1, plan: { ...groupPlan, stops: groupPlan.stops.slice(0, 1) } })
+  check(r.status === 200, `a group's plan for today, shared before it closed: its organiser takes a stop off (${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await anon('POST', '/api/groups', { plan: groupPlan, firstName: 'Ama', phone: '+44 7700 900357' }, '10.86.0.22')
+  if (r.json?.code) groupCodes.push(r.json.code)
+  check(closed ? r.status === 400 && r.text.includes(says) : r.status === 201, `a new group plan for today → ${closed ? 'refused, saying when it closed' : 'still open'} (${r.status} ${r.json?.statusMessage ?? ''})`)
 }
 catch (err) {
   console.error(err)
@@ -228,6 +240,7 @@ finally {
   if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const ids = [...codes]
   if (ids.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  if (groupCodes.length) await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [groupCodes])
   if (extraId) await db.query(`DELETE FROM product WHERE id = $1`, [extraId])
   if (productId) {
     await db.query(`DELETE FROM hold WHERE slot_id IN (SELECT id FROM slot WHERE product_id = $1)`, [productId])
