@@ -29,7 +29,7 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 
 **Paid by gift card (D337):** `POST …/orders` with `hold: true` places it with no checkout, then `POST …/orders/:id/gift-card` pays all of it (`payOrderWithGiftCard()`) and settles it in the same transaction.
 
-**On a company's credit (D336):** `placeOrder()` calls `joinBooking()` at once, with `on_credit` set. It raises `total_pesewas` only, never `in_stay_pesewas`, so `tripTotal()` and everything on credit count it. **`ordersOpen()` says whether a booking's orders can still be made and done; never test `status === 'paid'` for that.** `mustFitCredit()` checks both limits. `invoiceStayOrders()` (`corporate.ts`, every minute) replaces the invoice once the stay is over.
+**On a company's credit (D336):** `placeOrder()` calls `joinBooking()` at once, with `on_credit` set. It raises `total_pesewas` only, never `in_stay_pesewas`, so `tripTotal()` and everything on credit count it. **`ordersOpen()` says whether a booking can place a new order; never test `status === 'paid'` for that.** An order already paid for is marked, refused, moved, cancelled and refunded while the booking is going ahead, whatever the trip owes (`stands()` in `inStayHost.ts`, #846, D360). `mustFitCredit()` checks both limits. `invoiceStayOrders()` (`corporate.ts`, every minute) replaces the invoice once the stay is over.
 
 Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones.
 
