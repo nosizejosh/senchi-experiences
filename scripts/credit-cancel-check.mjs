@@ -3,7 +3,8 @@
  * Cancelling a booking on credit end to end (#632, D287), against a running
  * server, its database and the stand-in Paystack on port 4010:
  *
- * - by hand (the default): nothing is invoiced; the window says what the
+ * - by hand (the default): what Finance did by bank can be recorded (#801);
+ *   nothing is invoiced; the window says what the
  *   terms keep and that Finance settles it;
  * - with System → Bookings set to invoice it: the charge the terms keep is
  *   invoiced in the same step, replacing the trip's invoice, due by the
@@ -142,6 +143,33 @@ try {
   await refundsDone(hand2.code)
   s = await view(hand2.code)
   check(r.status === 200 && s.status === 'refunded' && s.credit.backPesewas === 0, `and by hand a booking whose card payment went back is refunded, as before this setting (${s.status})`)
+  // What Finance did by bank on those is recorded, so the month's totals are right (#801, D369); the app never says how much
+  const hand0 = await totals()
+  r = await transfer(hand.code, TOTAL + 1, 'GCB CHG 1')
+  check(r.status === 409 && /more than the trip had left to pay \(GH₵15,840\.00\)/.test(r.text), `settled by hand, a charge paid by bank is never more than the trip cost (${r.status} ${r.json?.statusMessage})`)
+  r = await payback(hand.code, { amountPesewas: 100 })
+  check(r.status === 409 && /no bank transfer to pay back/.test(r.text), `nothing in by bank, so nothing to pay back (${r.status})`)
+  r = await transfer(hand.code, HALF, 'GCB CHG 1')
+  s = await view(hand.code)
+  let byHand = change(await totals(), hand0)
+  check(r.status === 200 && s.status === 'cancelled' && s.credit.byHand?.backPesewas === HALF && s.credit.leftPesewas === 0 && byHand.takings === HALF && byHand.transfers === HALF && byHand.fees === 0, `the charge the company paid by bank is recorded, and in Takings (${r.status}, ${s.status}, ${byHand.takings})`)
+  s = await view(hand2.code)
+  check(s.credit.byHand?.backPesewas === 1_000_000 && s.credit.backPesewas === 0, `the card says what the company has in by bank, not what is owed (${JSON.stringify(s.credit.byHand)})`)
+  await twoStep(false)
+  r = await payback(hand2.code, { amountPesewas: 208_000, reference: 'GCB OUT 801' })
+  await twoStep(true)
+  check(r.status === 403 && /two-step/i.test(r.text) && (await payback(hand2.code, { amountPesewas: 208_000 }, owner)).status === 403, `a payback only by a sys-admin with two-step sign-in (${r.status})`)
+  r = await payback(hand2.code, { amountPesewas: 1_000_001, reference: 'GCB OUT 801' })
+  check(r.status === 409 && /more than the company has in by bank \(GH₵10,000\.00\)/.test(r.text), `never more than came by bank (${r.status} ${r.json?.statusMessage})`)
+  r = await payback(hand2.code, { amountPesewas: 208_000, reference: 'GCB OUT 801' })
+  byHand = change(await totals(), hand0)
+  check(r.status === 200 && byHand.refunds === 208_000 && byHand.kept === HALF - 208_000 && !(await one('SELECT 1 FROM money_attention WHERE dedupe_key = $1', [`transfer_back:${hand2.code}`])), `what Finance paid back is recorded, and in Refunds; nobody is asked for more (${r.status}, ${byHand.refunds}, kept ${byHand.kept})`)
+  r = await payback(hand.code, { amountPesewas: HALF, reference: 'GCB OUT 802' })
+  const allBack = (await view(hand.code)).status
+  const wrong = (await view(hand.code)).credit.transfers.find(t => t.direction === 'out')
+  await admin('POST', `${B}/transfers/${wrong.id}/reverse`, { reason: 'Recorded on the wrong booking' })
+  s = await view(hand.code)
+  check(r.status === 200 && allBack === 'refunded' && s.status === 'cancelled' && s.credit.byHand.backPesewas === HALF, `all of it paid back: refunded; that entry reversed: cancelled again, with the money in (${allBack}, ${s.status})`)
 
   await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.companies', '{"cancelCharge": "invoice"}', now()) ON CONFLICT (key) DO UPDATE SET value = platform_setting.value || '{"cancelCharge": "invoice"}'`)
   await sleep(16_000)

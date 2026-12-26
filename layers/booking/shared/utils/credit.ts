@@ -129,11 +129,29 @@ export function chargeDueOn(b: { onDate: string, nights: number | null, creditDu
   return addDays(cancelledOn, Math.max(1, net))
 }
 
-/** Why money paid back can't be recorded, in words, or null (#632, D287): after a cancellation the app settled, up to the transfers above its charge */
-export function paybackRefusal(t: { amountPesewas: number, sentOn: string, reference: string }, b: { settled: boolean, backPesewas: number }, today: string): string | null {
-  if (!b.settled || b.backPesewas <= 0) return 'There is no bank transfer to pay back on this booking.'
+/**
+ * A booking on credit that ended and Finance settles outside the app (D287's
+ * "by hand"): no charge was kept, so the app never says what is owed either
+ * way. What Finance did by bank is still recorded, so the monthly totals are
+ * right (#801, D369).
+ */
+export const byHandEnded = (b: { onCredit: boolean, status: string, chargePesewas: number | null | undefined }) => b.onCredit && ENDED.includes(b.status) && b.chargePesewas == null
+
+/**
+ * The most that can be recorded on one (#801, D369): in, up to what the trip
+ * cost and hasn't had, since a charge is never more; back, up to what the
+ * company has in by bank.
+ */
+export const byHandRoom = (o: { totalPesewas: number | null, paystackPesewas: number, transfersPesewas: number }) => ({
+  inPesewas: Math.max(0, (o.totalPesewas ?? 0) - o.paystackPesewas - o.transfersPesewas),
+  backPesewas: Math.max(0, o.transfersPesewas)
+})
+
+/** Why money paid back can't be recorded, in words, or null (#632, D287): after a cancellation the app settled, up to the transfers above its charge; after one Finance settles by hand, up to what the company has in by bank (`byHand`, #801, D369) */
+export function paybackRefusal(t: { amountPesewas: number, sentOn: string, reference: string }, b: { settled: boolean, backPesewas: number, byHand?: boolean }, today: string): string | null {
+  if ((!b.settled && !b.byHand) || b.backPesewas <= 0) return 'There is no bank transfer to pay back on this booking.'
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
-  if (t.amountPesewas > b.backPesewas) return `That is more than is to be paid back (${cedis(b.backPesewas)}).`
+  if (t.amountPesewas > b.backPesewas) return b.byHand ? `That is more than the company has in by bank (${cedis(b.backPesewas)}).` : `That is more than is to be paid back (${cedis(b.backPesewas)}).`
   if (t.amountPesewas > BANK_ENTRY_MAX_PESEWAS) return `One entry is at most ${cedis(BANK_ENTRY_MAX_PESEWAS)}; record a larger one in parts, with the same reference.`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.sentOn) || Number.isNaN(Date.parse(`${t.sentOn}T00:00:00Z`))) return 'Give the day it left the account.'
   if (t.sentOn > today) return 'The day it left the account can\'t be in the future.'
@@ -141,10 +159,10 @@ export function paybackRefusal(t: { amountPesewas: number, sentOn: string, refer
   return null
 }
 
-/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference. After a cancellation the app settled, up to what the trip had left (`roomPesewas`): money can reach the bank before the cancellation and be seen after it, and what is above the charge is then paid back (#632) */
-export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number, chargePesewas?: number | null, roomPesewas?: number }, today: string): string | null {
+/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference. After a cancellation the app settled, up to what the trip had left (`roomPesewas`): money can reach the bank before the cancellation and be seen after it, and what is above the charge is then paid back (#632). The same room after one Finance settles by hand: a charge the company paid by bank (`byHand`, #801, D369) */
+export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number, chargePesewas?: number | null, roomPesewas?: number, byHand?: boolean }, today: string): string | null {
   if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
-  if (ENDED.includes(b.status) && b.chargePesewas == null) return `This booking is ${b.status}; nothing more is due on it.`
+  if (ENDED.includes(b.status) && b.chargePesewas == null && !b.byHand) return `This booking is ${b.status}; nothing more is due on it.`
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
   if (ENDED.includes(b.status)) {
     if (t.amountPesewas > (b.roomPesewas ?? 0)) return `That is more than the trip had left to pay (${cedis(b.roomPesewas ?? 0)}).`
