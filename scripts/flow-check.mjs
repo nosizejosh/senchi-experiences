@@ -192,6 +192,8 @@ try {
       const np = await no.newPage()
       await np.goto(`${base}/`, { waitUntil: 'networkidle' })
       await np.locator('.near-chip').click()
+      // The browser answers whether it is blocked a moment after the sheet opens (#994)
+      await np.locator('dialog.near-sheet .n-hint', { hasText: 'Location is blocked' }).waitFor({ timeout: 5000 }).catch(() => {})
       const hintBefore = (await np.locator('dialog.near-sheet .n-hint').innerText().catch(() => '')).trim()
       await np.locator('dialog.near-sheet').getByRole('button', { name: 'Near me' }).click()
       const alert = await np.locator('dialog.near-sheet [role=alert]').innerText({ timeout: 12_000 }).catch(() => '')
@@ -549,7 +551,7 @@ try {
     await says('three kids')
     const again2 = await l.getByText('And how many of you in all?').count()
     await says('5 of us')
-    expect(again2 === 1 && await l.locator('.stub-value').nth(1).innerText() === '5' && await l.getByText('What should the day have?').or(l.getByText('Anything to add?')).count() > 0, 'Planner\'s chat: children alone don\'t answer how many; the number that follows is everyone')
+    expect(again2 === 1 && !/family room/i.test(await l.locator('main').innerText()) && await l.locator('.stub-value').nth(1).innerText() === '5' && await l.getByText('What should the day have?').or(l.getByText('Anything to add?')).count() > 0, 'Planner\'s chat: children alone don\'t answer how many; the number that follows is everyone')
     await late.close()
     // Planned together, what they asked the host for goes with the plan (#868, D377): sent as the plan is shared (answered here; group-check proves the server)
     let shared = null
