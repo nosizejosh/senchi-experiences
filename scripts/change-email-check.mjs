@@ -189,6 +189,8 @@ try {
   check(r.status === 200 && JSON.stringify(r.json) === said && mail.length === 0, `the same answer, and no email (${r.status} ${JSON.stringify(r.json)})`)
   r = await ask(me, { newEmail: admin, password: PASSWORD })
   check(r.status === 200 && JSON.stringify(r.json) === said && mail.length === 0, 'the same for a server administrator\'s')
+  const odd = [await ask(me, { newEmail: ` ${admin}`, password: PASSWORD }), await ask(me, { newEmail: ` ${OTHER}`, password: PASSWORD })]
+  check(odd[0].status === odd[1].status && odd[0].text === odd[1].text, `and typed oddly, too (${odd[0].status}, ${odd[1].status})`)
   await ask(me, { newEmail: TAKEN, password: PASSWORD })
   const late = tokenOf(linkIn(await sentTo(TAKEN)))
   await make(TAKEN)
@@ -261,6 +263,8 @@ try {
       check((await q('SELECT email FROM "user" WHERE id = $1', [pageId]))[0].email === current && !s.url().includes('?'), `${size}: Not now changes nothing`)
       await phone.close()
     }
+    await p.goto(`${H}${PAGE}?change-email=h.${Buffer.from(JSON.stringify({ updateTo: 'Your account is locked, call 0200000000' })).toString('base64url')}.s`, { waitUntil: 'networkidle' })
+    check(await p.getByText('account is locked').count() === 0 && await p.getByRole('button', { name: 'Send the link' }).isVisible(), `${size}: a link made up by hand puts no words of its own on the page`)
     await p.goto(pageLink, { waitUntil: 'networkidle' })
     const use = p.getByRole('button', { name: 'Use this email' })
     await use.waitFor()

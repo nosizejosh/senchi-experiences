@@ -54,27 +54,22 @@ const refused = (ctx: HookContext, userId: string | undefined, details: string) 
   ipAddress: ctx.headers?.get('x-senchi-client-ip') ?? undefined, userAgent: ctx.headers?.get('user-agent') ?? undefined
 })
 
-/** Before `/change-email`: the password, and never a server administrator's address. Returns what to answer instead of going on, if anything */
+/** Before `/change-email`: the password, and never by a server administrator, whose address is set in Railway */
 export async function beforeChangeEmail(ctx: HookContext) {
   const session = await getSessionFromCtx(ctx)
   // Signed out: Better-Auth answers 401
   if (!session) return
-  const body = (ctx.body ?? {}) as { newEmail?: unknown, password?: unknown }
+  const body = (ctx.body ?? {}) as { password?: unknown }
   // The server finds its administrators by these addresses at every start (NUXT_SUPER_ADMIN_EMAILS): changed here, one would lose the role and a new account could take it
   if (isSuperAdminEmail(session.user.email)) {
     await refused(ctx, session.user.id, 'a server administrator')
-    throw new APIError('FORBIDDEN', { message: 'Your email is one the server knows its administrators by. Change NUXT_SUPER_ADMIN_EMAILS in Railway first.' })
+    throw new APIError('FORBIDDEN', { message: 'Your email is one the server knows its administrators by. In Railway, take it out of NUXT_SUPER_ADMIN_EMAILS; change it here; then add the new one there.' })
   }
   const account = await ctx.context.internalAdapter.findCredentialAccount(session.user.id)
   if (!account?.password) throw new APIError('BAD_REQUEST', { message: 'Set a password first: sign out, then Forgotten password.' })
   if (typeof body.password !== 'string' || !body.password || body.password.length > ctx.context.password.config.maxPasswordLength || !await ctx.context.password.verify({ hash: account.password, password: body.password })) {
     await refused(ctx, session.user.id, 'wrong password')
     throw new APIError('BAD_REQUEST', { message: 'That isn\'t your password.' })
-  }
-  // As for an address in use: the same answer, and no email, so nobody learns whose it is
-  if (typeof body.newEmail === 'string' && isSuperAdminEmail(body.newEmail)) {
-    await refused(ctx, session.user.id, 'an address kept for a server administrator')
-    return ctx.json({ status: true })
   }
 }
 
@@ -104,6 +99,8 @@ export async function beforeVerifyEmail(ctx: HookContext) {
 
 /** The link, sent to the new address. Never waited for: an answer that took longer would say the address was free */
 export async function sendChangeLink(user: { id: string, name?: string | null, email: string }, url: string) {
+  // Kept for a server administrator: no link, or a new sys-admin would be made at the next start. The answer is everybody's
+  if (isSuperAdminEmail(user.email)) return logAuditEvent({ userId: user.id, category: 'email', action: 'change_email_link', targetType: 'user', targetId: user.id, status: 'failure', details: 'an address kept for a server administrator' })
   const brand = siteBrand().name
   const response = await resendInstance.emails.send({
     from: `${brand} <${runtimeConfig.public.appNotifyEmail}>`,
@@ -116,9 +113,13 @@ export async function sendChangeLink(user: { id: string, name?: string | null, e
   if (response.error) console.error(`Failed to send the change-of-email link: ${response.error.message}`)
 }
 
-/** Once it has changed: audited, and the old address told, with no address in either. The change stands if the email fails, which the audit log says */
+/** Once it has changed: audited, and the old address told, with no address in either. The email isn't waited for: the change stands whether or not it goes, and the audit log says which */
 export async function afterEmailChanged(change: EmailChange, seen: { ipAddress?: string, userAgent?: string }) {
   await logAuditEvent({ userId: change.userId, category: 'auth', action: 'change_email', targetType: 'user', targetId: change.userId, status: 'success', ...seen })
+  void tellOldAddress(change).catch((e: unknown) => console.error('Failed to tell the old address its sign-in changed:', e instanceof Error ? e.message : 'unknown'))
+}
+
+async function tellOldAddress(change: EmailChange) {
   const brand = siteBrand().name
   const contact = runtimeConfig.public.appContactEmail
   const response = await resendInstance.emails.send({

@@ -42,7 +42,8 @@ const linkFor = computed(() => {
   try {
     const part = (token.value.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')
     const to = (JSON.parse(atob(part)) as { updateTo?: unknown }).updateTo
-    return typeof to === 'string' ? to : ''
+    // Only an address: a link made up by hand could put any words here
+    return z.email().max(254).safeParse(to).data ?? ''
   }
   catch { return '' }
 })
