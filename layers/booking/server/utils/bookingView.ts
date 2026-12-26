@@ -34,7 +34,8 @@ export async function bookingView(id: string) {
   if (b.onCreditAt) {
     const t = await transfersPesewas(db, id)
     money.paidPesewas += t
-    money.netPesewas += t
+    // Money on its way back is owed again at once, so Pay says what checkout charges (#844, D342)
+    money.netPesewas += t - money.refundPendingPesewas
   }
   // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
