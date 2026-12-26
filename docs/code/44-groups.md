@@ -67,7 +67,7 @@ An organiser books from the planner opened with `?g=`; the Book sheet sends `gro
 
 ## Wishes for the host (#868, D377)
 
-`group_plan.wishes` (`GroupWish[]`: `at` a gap's time or empty, `text`, `by` the organiser's member id; migration `0119_group_wishes.sql`). `cleanWishes()` and `signWishes()` in `groupPlan.ts` tidy them and keep each its writer's; `POST /api/groups` takes `wishes`, `do: 'plan'` takes them with the plan (left out, they stay), and `do: 'wishes'` sets them alone without moving `plan_rev` (the planner does it as the organiser books). `groupView()` gives members `wishes` without `by`; a reader and a locked surprise get none. `POST /api/bookings` with `group` sends the plan's own (`wishLine()`), so the host reads them as the guest's note (D354). `wishesWithout()` takes a member's out when they leave or are forgotten; `forgetOldGroups()` clears them all.
+`group_plan.wishes` (`GroupWish[]`: `at` a gap's time or empty, `text`, `by` the organiser's member id; migration `0119_group_wishes.sql`). `cleanWishes()` and `signWishes()` in `groupPlan.ts` tidy them and keep each its writer's; `POST /api/groups` takes `wishes`, `do: 'plan'` takes them with the plan (left out, they stay), and `do: 'wishes'` sets them alone without moving `plan_rev` (the planner does it as the organiser books). `groupView()` gives members `wishes` without `by`; a reader and a locked surprise get none. `POST /api/bookings` with `group` sends the plan's own (`wishLine()`), so the host reads them as the guest's note (D354); while that booking stands, held or paid (`linkedBooking()`), changing them is 409. `wishesWithout()` takes a member's out when they leave or are forgotten; `forgetOldGroups()` clears them all.
 
 ## Questions
 

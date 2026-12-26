@@ -173,7 +173,7 @@ try {
   check(r.status === 409 && r.json?.statusMessage?.includes(codeA), `a group books one plan at a time (${r.status})`)
   const askedOf = async code => (await db.query(`SELECT n.body FROM booking_note n JOIN booking b ON b.id = n.booking_id WHERE b.code = $1`, [code])).rows.map(x => x.body)
   check((await askedOf(codeA)).join() === 'From the guest\'s plan: A cot, please; 15:00 A nap', `the plan's wishes reach the host on the booking, though the request sent none (#868) (${await askedOf(codeA)})`)
-  check((await call('POST', `/api/groups/${A.code}/act`, { do: 'wishes', wishes: [] }, A.tokens[0])).status === 409, 'once booked they can\'t be changed on the plan')
+  check((await call('POST', `/api/groups/${A.code}/act`, { do: 'wishes', wishes: [] }, A.tokens[0])).status === 409, 'from then on they can\'t be changed on the plan, before it is paid too')
   let v = await view(A.code)
   check(v.booking === null, 'a reader sees no booking or money')
   v = await view(A.code, A.tokens[1])

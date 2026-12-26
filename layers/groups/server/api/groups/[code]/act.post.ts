@@ -1,9 +1,9 @@
 import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type MemberFlight } from '~~/server/database/schema'
+import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE, buildOptions, cleanFirstName, cleanWishes, questionOpen, settlePlan, signWishes, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { GROUP_CODE, buildOptions, cleanFirstName, cleanWishes, questionOpen, settlePlan, signWishes, wishLine, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { cleanNote } from '../../../../shared/utils/groupRoster'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -59,6 +59,14 @@ const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organise
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
 
+/** The plan's wishes as sent (#868, D377). Once a booking has taken them, held or paid, a change here would never reach the host, so it's refused */
+async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: string, raw: unknown, was: GroupWish[] | null, by: string) {
+  const now = cleanWishes(raw)
+  const same = now.map(wishLine).join('\n') === (was ?? []).map(wishLine).join('\n')
+  if (!same && await linkedBooking(tx, groupId)) throw conflict('Your host has these wishes with the booking already, so they can\'t be changed here. Ask a person.')
+  return signWishes(now, was, by)
+}
+
 /**
  * POST /api/groups/:code/act — a member of the group, by the token in
  * `x-group-member` (#99, D160). One route for everything people do on the
@@ -86,7 +94,8 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   flight in or home (`flight`); only they and the organisers are shown it.
  *   Refused once the trip is booked: the cars are booked from what was given.
  * - once the trip is booked (#753, D340) nothing changes the plan: `ask`,
- *   `settle`, adding a suggestion, `plan` and `wishes` are 409.
+ *   `settle`, adding a suggestion, `plan` and `wishes` are 409; the wishes from
+ *   the moment a booking has taken them, held or paid (#868).
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -296,7 +305,7 @@ export default defineEventHandler(async (event) => {
         // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
         const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const counted = await withRoster(tx, g.id, plan)
-        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: signWishes(cleanWishes(a.wishes), row?.wishes ?? null, me.id) }), plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }), plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
@@ -307,7 +316,7 @@ export default defineEventHandler(async (event) => {
     case 'wishes': {
       await db.transaction(async (tx) => {
         const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
-        await tx.update(groupPlan).set({ wishes: signWishes(cleanWishes(a.wishes), row?.wishes ?? null, me.id) }).where(eq(groupPlan.id, g.id))
+        await tx.update(groupPlan).set({ wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }).where(eq(groupPlan.id, g.id))
       })
       return await done()
     }

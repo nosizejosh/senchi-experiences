@@ -140,6 +140,8 @@ const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_ca
 const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
+/** A booking that still stands has the wishes already (#868): they can't be changed here */
+const wishesSent = computed(() => !!view.value.booked || (!!view.value.booking && !['cancelled', 'refunded', 'expired'].includes(view.value.booking.status)))
 const plannerLink = computed(() => `${planPath(view.value.theme)}?g=${code}`)
 /** The album opens on the trip's first day, Ghana time (D240) */
 const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
@@ -239,11 +241,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
       <!-- What the group would like from its host (#868, D377): members only, as the server sends it -->
       <section v-if="view.wishes.length" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm text-ds-ink" aria-labelledby="wishes-h" data-wishes>
-        <h2 id="wishes-h" class="font-bold">{{ view.booked ? 'What you asked your host for' : 'Your wishes for your host' }}</h2>
+        <h2 id="wishes-h" class="font-bold">{{ wishesSent ? 'What you asked your host for' : 'Your wishes for your host' }}</h2>
         <ul class="mt-1 space-y-1">
           <li v-for="w in view.wishes" :key="w.at + w.text"><span v-if="w.at" class="font-semibold tabular-nums">{{ w.at }} </span>{{ w.text }}</li>
         </ul>
-        <p v-if="!view.booked" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">I'll pass these on when the trip is booked. {{ me?.organiser ? 'Change or book opens them.' : 'The organisers can change them.' }}</p>
+        <p v-if="!wishesSent" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">I'll pass these on when the trip is booked. {{ me?.organiser ? 'Change or book opens them.' : 'The organisers can change them.' }}</p>
       </section>
 
       <!-- Suggestions -->
