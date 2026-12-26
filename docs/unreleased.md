@@ -163,9 +163,10 @@ How to write it:
 
 **A company's agreed prices** <!-- for: tester, host -->
 - A new rate card, a new price on one or new days asks why and needs two-step sign-in. **Price history** on the company's page shows what each was, who changed it and why. A new note saves as before (#779, D380).
+- After you add a product to a card, the picker says **Add a product** again, not a long code (#919).
 
 **Retest** <!-- for: tester -->
-- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): B (B3, B4 changed; B6 to B8 new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): B (B3, B4 changed; B6 to B8 new), I (I5 changed)
 - [Senchi test plan: back office](test-plans/back-office.md): I (I12 new)
 - [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, H (new), I (new)
 - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)

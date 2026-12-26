@@ -80,7 +80,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 2. **Change** again: the cruise from 367 to **370**. **Save the card** with the reason empty, then type "Test B6" and save.
 3. Open **Price history** under the cards. Then put the cruise back to 367 with the reason "Back again".
 
-**Expected:** 1: no box asks why, and it saves. 2: a box **Why do these prices change?** appears as soon as the price differs. The first save says "Say why these prices change" and saves nothing; the second saves. 3: the newest line has today's date and time, your name, “Test B6” and "Island cruise on the Volta: GH₵367 → GH₵370"; the oldest starts "New card". The note isn't in it.
+**Expected:** 1: no box asks why, and it saves. 2: a box **Why do these prices change?** appears as soon as the price differs. The first save says "Say why these prices change" and saves nothing; the second saves. 3: the newest line has today's date and time, your name, “Test B6” and the card's days, and "Island cruise on the Volta: GH₵367 a person → GH₵370 a person"; the oldest starts "New card". The note isn't in it.
 
 ### B7. Without two-step sign-in · 2 min · backoffice
 **Steps:** Turn two-step sign-in off in **Settings → Security**. On the card, change the cruise to **371** with a reason and save. Cancel, and turn two-step sign-in on again.
@@ -90,7 +90,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 ### B8. Two people at once · 3 min · backoffice
 **Steps:** Open the test company in two browser tabs and press **Change** on the card in both. In the first, change the day pass to **301**, with a reason, and save. In the second, change it to **302**, with a reason, and save.
 
-**Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." and the card says GH₵301.00. Put it back to 300.
+**Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." After a reload the card says GH₵301.00. Put it back to 300.
 
 ## C. A booking for a company
 

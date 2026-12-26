@@ -5,9 +5,9 @@
   - **What doesn't:** the card's note. It saves as before, though never from an old page, which would put the old prices back.
   - **Who:** the host's owners and admins and sys-admins, as before (D223).
   - **Order:** a card that can't be saved anyway (below what it costs us, overlapping, too long) says so first.
-  - **Where it shows:** **Price history** under the rate cards on the company's page: when, who, why, and each part before and after, the newest 30. Everyone in the host reads it, as they do the prices. The audit log has the reason and the changes too.
+  - **Where it shows:** **Price history** under the rate cards on the company's page: when, who, why, which card by its days, and each part before and after with its unit, the newest 30. Everyone in the host reads it, as they do the prices. The audit log has the reason and the changes too.
   - **Kept in `setting_change`** under `company.prices@<company>`, as a product's price is (D326), written in the transaction that writes the card. No new table.
   - **Applied forward:** a quote already sent keeps its prices (D223).
-- **Not here:** making or ending a company's booking link (D256) changes no price, so it asks for neither.
-- **Why:** an agreed price decides what a company's people pay, and was the last price a signed-in browser left open could change with no trace of why.
+- **Not here:** making or ending a company's booking link (D256) changes no price, so it asks for neither. A draft product's unit can still change under a card with no reason (#920).
+- **Why:** an agreed price decides what a company's people pay, and a signed-in browser left open could change it with no trace of why.
 - **Replaces:** D326's "Not here: a company's agreed prices". Cards saved before this have no history; it starts with the next change.
