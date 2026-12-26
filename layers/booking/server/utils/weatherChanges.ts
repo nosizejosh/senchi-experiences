@@ -126,6 +126,13 @@ async function netPaid(db: Db | Tx, bookingId: string) {
   return Math.max(0, m.netPesewas - m.refundPendingPesewas)
 }
 
+/** Orders from the flat on a company's credit (D336): in the booking's total, and not in `in_stay_pesewas` */
+async function creditOrders(db: Db | Tx, b: BookingRow): Promise<number> {
+  if (!b.onCreditAt) return 0
+  const [r] = (await db.execute(sql`select coalesce(sum(i.amount_pesewas), 0)::int as n from stay_order_item i join stay_order o on o.id = i.order_id where o.booking_id = ${b.id}::uuid and o.on_credit and o.status = 'paid' and i.status <> 'cant'`)).rows as Array<{ n: number }>
+  return Number(r!.n)
+}
+
 async function orgNames(ids: string[]) {
   if (!ids.length) return new Map<string, string>()
   const rows = await getAdminDB().select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, [...new Set(ids)]))
@@ -539,8 +546,10 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
   // From the booking as it is now, under its lock: another stop's change may have applied since this one was held
   const paid = await netPaid(tx, b.id)
   // The trip itself never drops below a cedi; its in-stay orders, paid by themselves, come on top (#846, D360)
-  const tripAfter = Math.max(100, (tripTotal(b) ?? 0) + c.differencePesewas)
-  const total = tripAfter + b.inStayPesewas
+  const orders = b.inStayPesewas + await creditOrders(tx, b)
+  const total = orders + Math.max(100, (b.totalPesewas ?? 0) - orders + c.differencePesewas)
+  // What the trip is owed: a company's orders on credit are on its bill, those the guest paid for aren't
+  const tripAfter = total - b.inStayPesewas
   const shares = b.split ? await moveShares(tx, b, c, total) : null
   const owedBack = shares ? shares.backs.reduce((n, x) => n + x.amountPesewas, 0) : c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - tripAfter)) : 0
   const split = splitPayment(tripAfter, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
@@ -1155,14 +1164,14 @@ export async function tellRefundsToSend(): Promise<string[]> {
     await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.id}::uuid`)
     out.push(`${r.code}: refund due, email ${status}`)
   }
-  // Bank transfers a cheaper change leaves above the total. Marked once it is raised, so a stop in between only looks again
+  // Bank transfers a cheaper change leaves above the total. Marked once the alert is on record, so a stop or a failure in between only looks again
   const byBank = (await db.execute(sql`
     select c.id, b.code from weather_change c join booking b on b.id = c.booking_id
     where c.status = 'applied' and c.difference_pesewas < 0 and b.on_credit_at is not null and c.told->'bank_due' is null
       and exists (select 1 from bank_transfer t where t.booking_id = b.id and t.status = 'received')
     order by c.applied_at limit 50`)).rows as Array<{ id: string, code: string }>
   for (const r of byBank) {
-    await settleStayOver(r.code)
+    if (!await settleStayOver(r.code)) continue
     await db.execute(sql`update weather_change set told = told || '{"bank_due":{"looked":"done"}}'::jsonb where id = ${r.id}::uuid`)
     out.push(`${r.code}: bank transfers looked at`)
   }
