@@ -21,7 +21,7 @@ defineProps<{
         </h2>
       </div>
       <p class="mt-2 text-[0.9375rem] leading-relaxed text-white">
-        Days by the lake end late. Stay over, and take the next morning slowly.
+        Days out end late. Stay over, and take the next morning slowly.
       </p>
       <NuxtLink :to="`/experiences/${stay.slug}`" class="mt-4 flex items-center gap-3 rounded-ds-l bg-white p-3 text-ds-ink">
         <span class="relative size-20 shrink-0 overflow-hidden rounded-ds-m bg-ds-surface-muted">

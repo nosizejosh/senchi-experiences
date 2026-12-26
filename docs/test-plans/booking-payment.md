@@ -191,7 +191,7 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 ### D3. Partial refund of a booking payment · 4 min · sysadmin
 **Steps:** Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 100 → Refund
 
-**Expected:** Refund pending. Later card 5 shows refund.processed, Handled processed, "refund processed" (Paystack's test refunds can take a while)
+**Expected:** Refund pending. Later card 5 shows refund.processed, Handled processed, "refund processed" and how it was found (Paystack's test refunds can take a while)
 
 ### D4. Refund larger than what is left is refused · 2 min · sysadmin
 **Steps:** Card 3: the same reference, amount 400
@@ -207,6 +207,13 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 **Steps:** Look through every row of card 5
 
 **Expected:** No guest name, email or phone anywhere
+
+### D7. What Paystack's news of a refund carries · 5 min · sysadmin
+**Steps:**
+1. Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 2 → Refund. A console test charge (`TEST-…`) won't do: its refund is ignored.
+2. Wait for a `refund.processed` row in card 5 (Paystack's test refunds can take a while) and read the small print under **Handled**.
+
+**Expected:** Handled **processed**, "refund processed (by …)": **by Paystack's id**, **by our own reference** or **by its payment and amount**, with "the notice had no id" when it had none. Report the exact words: any of the three passes, and they tell us what Paystack really sends. A second refund of the same amount on the same payment may be listed in card 8 instead when the words are "by its payment and amount"
 
 ## E. Late payments
 

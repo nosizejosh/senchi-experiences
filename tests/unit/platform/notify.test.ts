@@ -262,4 +262,37 @@ describe('WhatsApp first while it is on (#43, D299)', () => {
     await expect(notifyGuest(msg(both).m)).rejects.toThrow('another job has it')
     expect(sms).not.toHaveBeenCalled()
   })
+
+  /* #817, D349: jobs that look for work in their own ledger must find WhatsApp there */
+  describe('the caller\'s ledger notes WhatsApp once it has the message', () => {
+    const noting = () => {
+      const l = ledger()
+      const noted: Array<{ status: string, after: string[] }> = []
+      return { l: { ...l, noteWhatsApp: async (status: string) => { noted.push({ status, after: Object.keys(l.rows) }) } }, noted }
+    }
+    beforeEach(() => { wa.on = true })
+
+    it.each([['sent', 'sent'], ['unclear', 'sent'], ['held', 'held']])('%s is noted as %s, with no text', async (outcome, noted) => {
+      wa.send.mockResolvedValue({ outcome, retry: false })
+      const n = noting()
+      await notifyGuest(msg({ email: null, phone: '+233240000001' }, n.l).m)
+      expect(n.noted).toEqual([{ status: noted, after: [] }])
+      expect(sms).not.toHaveBeenCalled()
+    })
+
+    it('noted after the email copy, even one refused: a crash in between never hides an email still to send', async () => {
+      email.mockResolvedValueOnce({ data: null, error: { name: 'validation_error', message: 'No' } })
+      const n = noting()
+      await expect(notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, n.l).m)).rejects.toBeInstanceOf(MessageRetry)
+      expect(n.noted).toEqual([{ status: 'sent', after: ['email'] }])
+      expect(n.l.rows.email?.status).toBe('failed')
+    })
+
+    it.each(['sending', 'failed', 'skipped', 'not_configured'])('%s isn\'t noted: the job must look again, or a text has it', async (outcome) => {
+      wa.send.mockResolvedValue({ outcome, retry: false })
+      const n = noting()
+      await notifyGuest(msg({ email: null, phone: '+233240000001' }, n.l).m).catch(() => {})
+      expect(n.noted).toEqual([])
+    })
+  })
 })

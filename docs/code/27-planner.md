@@ -16,6 +16,7 @@ The planner is the first piece of "the experience before the experience" (D40). 
 | `layers/catalogue/shared/utils/dayLayout.ts` | `layoutDay(stops)`: times for each stop (the guest's own where they chose one), drives, free gaps, clashes and the end of the day. `moveStop`, `nudgeStop`, `insertStop` change the order and times. `guessKind()` reads the kind of an unpublished stop from its slug and label |
 | `layers/catalogue/shared/utils/planChange.ts` | `parsePlanChange(text, today)`: a group size and a date. `parseStopChange(text, stops)`: "move lunch to 3pm", "skip the cruise" |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Keeps the plan (occasion, date, group) in IndexedDB `senchi-planner`, falling back to memory |
+| `layers/catalogue/app/composables/usePlannerDock.ts` | The dock's real height for the page's bottom padding, and where the chat's newest line lands: `chatPlace()` (#826) |
 | `layers/themes/app/composables/useSpeech.ts` | The mic: Web Speech API (en-GB), only when tapped, hidden where the browser has none |
 | `layers/themes/server/api/themes/[slug].get.ts` | Now returns each published stop's `kind` |
 
@@ -131,12 +132,23 @@ Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups 
 
 `?g=<code>` opens the group's plan instead of the phone's, for an organiser only (the member's token is on this phone and the group says `me.organiser`). It is never saved on the phone; a bar says "You're changing the group's plan" with **Save for the group** (the `plan` action with the `planRev` it opened with; 409 when another organiser saved first) and **Back without saving**. Book works as usual from here.
 
+## The dock (#826)
+
+The meter, its hints, the reply and the talk bar are one bar fixed to the bottom (`.dock`). Its height changes as the plan does: about 180 px at rest, 290 with a reply and a flight to add, 380 with the line about the AI helper. Nothing assumes a height.
+
+- **The page ends above it:** `usePlannerDock()` watches the dock with a `ResizeObserver` and sets `--dock`; the page's bottom padding (`.plan`) follows. The server draws 16rem until it's measured.
+- **In the chat, the newest line shows whole:** after each message, each new set of tiles and each change in the dock's height, `showNewest()` scrolls the newest bubble, with the tiles that answer it, into the room between the pass and the dock.
+- **The pass gives way when that room is too small** (a browser's bars, a tall dock): it slides up under the header by `--pass-up`, its last stops staying in view longest. With still too little room, the bubble shows whole and the tiles run on under the dock, a scroll away.
+- **As the chat opens** the page stays put unless the dock covers the first question.
+- `scripts/flow-check.mjs` walks the chat at 390 × 844 and 390 × 664.
+
 ## Take the plan with you (#96)
 
 Under the day, **Share this plan** and **Add to my calendar**; occasion pages have **Share** by the breadcrumb.
 
 - **Share** (`ShareButton.vue`, themes layer): the phone's own share sheet (`navigator.share`, so WhatsApp and the rest) with a title, one line and the link. Without a share sheet (most laptops) it copies the link and says "Link copied. Paste it in WhatsApp or anywhere."; if copying isn't allowed it opens WhatsApp with the link.
 - **The plan's link** (`planShareUrl()`, `tripShare.ts`): the planner's own address, `/plan/<occasion>?stay=&with=a,b@1&date=&guests=&nights=`, the one the Stays door, saved lists and keep-or-skip use. It names stops by slug and carries no prices or times; whoever opens it gets the same stops, date and group, priced fresh by the quote engine, and shapes their own copy. A stay I picked is sent as the stay. An occasion page shares its own address without anything added to it.
+- **Opening the link (#808, D346):** `readPlanLink()` reads the address as the page is made, and the server draws the link's own day: its stops, date, group and nights, the drop-off offer and the night I'd offer. Only the products it names (and the airport drives) travel with the page. The phone prices the day, and once it's idle clears the address and loads the full list for swaps: all of it at once kept a phone busy for half a second. If the products can't be read on the server, the phone lays the day out as it opens. A group's plan (`?g=`) comes first.
 - **Calendar** (`calendarEvents()`, `buildIcs()`): a `.ics` file, `<occasion>-<date>.ics`, made in the browser from the day's layout. One event per stop at its time (an hour when it has no end), the pick-up as 15 minutes, each drive for its minutes, and a stay from check-in to 11:00 on the day you leave. Times are written in UTC (Ghana's time all year). Each event has the meeting point as its location when the product has one, the plan's link, and "Times are my suggestions until you book and each partner confirms theirs." Event ids are `<occasion>-<date>-<n>@senchi`, so adding the same plan again replaces events in calendars that follow ids. Text is escaped and lines folded at 75 bytes without splitting a character.
 - **Directions** (`mapsLink()`, `maps.ts`): a Google Maps search for the meeting point with ", Ghana" added, which opens the maps app on a phone. On product pages and in the planner's stop sheet. `GET /api/experiences` now carries `meetingPoint`.
 

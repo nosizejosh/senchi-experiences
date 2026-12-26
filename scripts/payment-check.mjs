@@ -29,6 +29,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { refundNotice } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -257,9 +258,9 @@ try {
   codes.add(b4.code)
 
   console.log('== refund.processed marks it refunded')
-  const rp = await notify('refund.processed', { id: Number(rf3[0].paystack_refund_id), transaction_reference: ref3, amount: b3.depositPesewas, currency: 'GHS', status: 'processed' })
-  eventKeys.push(`refund.processed:${rf3[0].paystack_refund_id}`)
-  ev = await handled(`refund.processed:${rf3[0].paystack_refund_id}`)
+  const rp = await refundNotice(H, sk, db, 'refund.processed', { reference: ref3, amount: b3.depositPesewas })
+  eventKeys.push(rp.key)
+  ev = rp.row
   check(rp.status === 200 && (await bookingRow(b3.code)).status === 'refunded', `booking refunded (${ev?.note})`)
   r = await admin('GET', `/api/bookings/${b3.code}?token=${encodeURIComponent(b3.token)}`)
   check(r.json?.paidPesewas === b3.depositPesewas && r.json?.refundedPesewas === b3.depositPesewas && r.json?.netPesewas === 0, 'its page shows paid and refunded, nothing kept')

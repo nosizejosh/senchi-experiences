@@ -28,6 +28,8 @@ for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; d
 
 Walk by hand in one database and run the check scripts in another: paid bookings left by a walk change the payout, report and retention checks' totals, which then fail for no reason (#811).
 
+**Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
+
 A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
 
 ## 2. Run the checks for the area
@@ -44,6 +46,8 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
 | One smoke line | Copy it from `smoke.yml` with its `check` and `nogrep` helpers |
+
+Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817).
 
 Paste each script's last line ("All booking checks passed", counts) into Proof.
 

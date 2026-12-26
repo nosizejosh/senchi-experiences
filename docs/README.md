@@ -13,7 +13,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 | `test-plans/` | 82Brands staff, testers (through the app), Claude | The master test plan: one file per area, loaded by the Test Lab (D156); format in its README |
-| `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
+| `brand-shortlist.md` | Josh | Brand name options with domain checks (#21). Chosen on 25 Dec 2026: Show Up And Go (D355) |
 
 ## The manual
 

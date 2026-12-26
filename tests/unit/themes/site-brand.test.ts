@@ -51,6 +51,9 @@ describe('siteBrand()', () => {
   it('signs off with the tagline when there is one, leads a text with the short form, and names alerts', () => {
     expect(brandSignOff({ name: 'Harbour', tagline: '' })).toBe('Harbour')
     expect(brandSignOff({ name: 'Harbour', tagline: 'All arranged' })).toBe('Harbour: All arranged')
+    // Too long for a text: whole words, never a cut one
+    expect(brandLead({ short: 'Weekends Away Together Company Limited' })).toBe('Weekends Away Together Company')
+    expect(brandLead({ short: 'Weekends Away Together Companions' })).toBe('Weekends Away Together')
     expect(brandLead({ short: 'x'.repeat(60) })).toHaveLength(30)
     expect(brandSubject('A payment was refunded', { name: 'Harbour' })).toBe('Harbour: A payment was refunded')
   })
@@ -92,12 +95,18 @@ describe('the name is written in one place only', () => {
     const found = files.flatMap(f => [...readFileSync(join(root, f), 'utf8').matchAll(/Senchi Experiences|Show Up And Go|ShowUpGo/gi)].map(m => `${f}: ${m[0]}`))
     expect(found, 'read siteBrand() on the server or useSiteBrand() on a page (D355)').toEqual([])
   })
+  it('nothing calls the platform by its first host\'s name', () => {
+    // Each waits for its own decision in #873: a privacy promise, a card's sender, a bank reference. Take a file out when it's done
+    const waiting = ['app/pages/privacy.vue', 'layers/memories/app/pages/m/[token].vue', 'layers/memories/app/pages/memories/[code].vue', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/payoutList.ts', 'layers/payments/app/pages/admin/[tenant_slug]/system/payments.vue']
+    const found = files.filter(f => /\.(vue|ts)$/.test(f) && /\b(Ask|Not|not|advertise) Senchi\b(?! Retreat)|\bSenchi('s staff| tried| (test )?payout)|fromName: 'Senchi'/.test(readFileSync(join(root, f), 'utf8')))
+    expect(found.sort()).toEqual(waiting.sort())
+  })
   it('nothing reads the settings around it', () => {
     const found = files.filter(f => f !== 'server/utils/runtimeConfig.ts' && f !== 'server/plugins/brand.ts')
-      .filter(f => /public\.(appName|brand[A-Z]\w*)|env\.NUXT_(PUBLIC_)?(APP_NAME|BRAND_\w+)/.test(readFileSync(join(root, f), 'utf8')))
+      .filter(f => /\b(public|config|pub)\??\.(appName|brand(Name|Short|Url|CampaignUrl|Tagline))\b|env\.NUXT_(PUBLIC_)?(APP_NAME|BRAND_\w+)/.test(readFileSync(join(root, f), 'utf8')))
     expect(found).toEqual([])
   })
-  it('WhatsApp\'s templates name no platform: Meta shows the display name above each, so a rename needs no new approval', () => {
+  it('WhatsApp\'s templates take the name as a value, and never write it', () => {
     for (const [name, t] of Object.entries(WHATSAPP_TEMPLATES)) expect(`${t.body} ${t.examples.join(' ')}`, name).not.toMatch(/Senchi Experiences|Show Up And Go|ShowUpGo/i)
   })
 })

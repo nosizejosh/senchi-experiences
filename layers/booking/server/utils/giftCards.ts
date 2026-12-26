@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { booking, bookingPayer, giftCard, giftCardEntry, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -344,6 +344,12 @@ async function everUsed(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>[
   return !!row
 }
 
+/** The card's latest try at sending its money back to the buyer */
+async function lastBuyerRefund(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], id: string) {
+  const [row] = await tx.select({ id: giftCardEntry.id }).from(giftCardEntry).where(and(eq(giftCardEntry.giftCardId, id), eq(giftCardEntry.kind, 'buyer_refund'))).orderBy(desc(giftCardEntry.createdAt), desc(giftCardEntry.id)).limit(1)
+  return row ?? null
+}
+
 /** The buyer's money back for a card not used at all, within its refund window: Paystack refunds the purchase */
 export async function refundGiftCardToBuyer(id: string, opts: { userId: string, reason: string }) {
   const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
@@ -356,12 +362,13 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
       throw new BookingError(409, 'Only a bought card not used at all can go back to the buyer, within its refund window.')
     }
     if (!c.paystackTransactionId) throw new BookingError(409, 'This card has no Paystack payment to refund.')
-    await moveBalance(tx, c, { kind: 'buyer_refund', amountPesewas: -c.balancePesewas, reason: opts.reason, byUser: opts.userId, set: { status: 'refunding' } })
-    return c
+    await moveBalance(tx, c, { kind: 'buyer_refund', amountPesewas: -c.balancePesewas, reason: opts.reason, byUser: opts.userId, set: { status: 'refunding', buyerRefundPaystackId: null } })
+    // An earlier try's Paystack id is gone, so late news of it can't settle this one. The entry is this try's own, so its id is the refund's reference at Paystack (#777, D341): a card refused once can be tried again
+    return { ...c, refundReference: (await lastBuyerRefund(tx, c.id))!.id }
   })
   let res: Awaited<ReturnType<typeof createRefund>>
   try {
-    res = await createRefund(card.paystackTransactionId!, secretKey)
+    res = await createRefund(card.paystackTransactionId!, secretKey, undefined, card.refundReference)
   }
   catch (err) {
     if (!(err instanceof RefundUnclear)) {
@@ -373,7 +380,7 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
       throw err
     }
     // No clear answer (a timeout, Paystack down): the refund may have gone, so the card stays on hold, refunding, for a person to check
-    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.id}`, reference: card.purchaseReference, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.refundReference}`, reference: card.purchaseReference, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
     throw err
   }
   // Paystack took it: from here the card never becomes spendable again by this path
@@ -382,14 +389,29 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
   return { status: 'refunding', paystackRefundId: res.id }
 }
 
-/** Paystack's answer on a buyer refund (from `settleRefund()`): refunded, or back to active with its balance */
-export async function settleBuyerRefund(paystackRefundId: number, status: 'processed' | 'failed'): Promise<string> {
+/**
+ * Paystack's answer on a buyer refund (from `settleRefund()`): refunded, or
+ * back to active with its balance. Found by Paystack's id, by our own
+ * reference (this try's ledger entry), or, for a notice with neither (#777,
+ * D341), by the purchase and the card's whole amount while it is `refunding`.
+ */
+export async function settleBuyerRefund(notice: { paystackRefundId: number | null, ours: string | null, reference: string | null, amountPesewas: number | null }, status: 'processed' | 'failed'): Promise<string> {
   const db = getAdminDB()
-  const [found] = await db.select({ id: giftCard.id }).from(giftCard).where(eq(giftCard.buyerRefundPaystackId, paystackRefundId)).limit(1)
+  const one = async (where: SQL) => (await db.select({ id: giftCard.id }).from(giftCard).where(where).limit(1))[0]
+  const byId = notice.paystackRefundId ? await one(eq(giftCard.buyerRefundPaystackId, notice.paystackRefundId)) : undefined
+  const byRef = !byId && notice.ours ? (await db.select({ id: giftCardEntry.giftCardId }).from(giftCardEntry).where(and(eq(giftCardEntry.id, notice.ours), eq(giftCardEntry.kind, 'buyer_refund'))).limit(1))[0] : undefined
+  const byPurchase = !byId && !byRef && notice.reference ? await one(and(eq(giftCard.purchaseReference, notice.reference), eq(giftCard.amountPesewas, notice.amountPesewas ?? -1), eq(giftCard.status, 'refunding'))!) : undefined
+  const found = byId ?? byRef ?? byPurchase
   if (!found) return 'not ours'
   const out = await db.transaction(async (tx) => {
     const c = (await lockCard(tx, { id: found.id }))!
-    if (c.status !== 'refunding') return { note: 'already settled', last4: c.codeLast4 }
+    // A repeat about an earlier try says nothing about this one
+    if (c.status !== 'refunding' || (byRef && (await lastBuyerRefund(tx, c.id))?.id !== notice.ours)) return { note: 'already settled', last4: c.codeLast4 }
+    // Failed, by the purchase alone: it could be an earlier try's news, or about one Paystack never answered (D318). The card stays on hold
+    if (byPurchase && status === 'failed') {
+      const tries = await tx.$count(giftCardEntry, and(eq(giftCardEntry.giftCardId, c.id), eq(giftCardEntry.kind, 'buyer_refund')))
+      if (c.buyerRefundPaystackId == null || tries > 1) return { note: 'a buyer refund may have failed; raised', last4: c.codeLast4, unsure: (await lastBuyerRefund(tx, c.id))!.id }
+    }
     if (status === 'processed') {
       await tx.update(giftCard).set({ status: 'refunded' }).where(eq(giftCard.id, c.id))
       return { note: 'gift card refunded to the buyer', last4: c.codeLast4 }
@@ -397,9 +419,34 @@ export async function settleBuyerRefund(paystackRefundId: number, status: 'proce
     await moveBalance(tx, c, { kind: 'refund_back', amountPesewas: c.amountPesewas, reason: 'Paystack: buyer refund failed', set: { status: 'active' } })
     return { note: 'buyer refund failed; the card is active again', last4: c.codeLast4, failed: true }
   })
-  await logAuditEvent({ category: 'payment', action: `gift_card.buyer_refund_${status}`, targetType: 'gift_card', targetId: `****${out.last4}`, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId }) })
-  if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${paystackRefundId}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
+  if ('unsure' in out) {
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}:failed`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    return out.note
+  }
+  await logAuditEvent({ category: 'payment', action: `gift_card.buyer_refund_${status}`, targetType: 'gift_card', targetId: `****${out.last4}`, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: notice.paystackRefundId }) })
+  if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${notice.paystackRefundId ?? notice.ours ?? `${found.id}:${Date.now()}`}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
   return out.note
+}
+
+/**
+ * Cards on hold for a refund to their buyer that has no answer on record
+ * after 10 minutes (#792, D343): the server stopped between putting the card
+ * on hold and asking Paystack, or before its answer was saved. Raised once
+ * for each try, never sent again: Paystack may have taken it. Called by the
+ * payment sweep.
+ */
+export async function raiseUnsentBuyerRefunds(): Promise<number> {
+  const rows = (await getAdminDB().execute(sql`
+    select e.id, c.code_last4, c.purchase_reference, c.amount_pesewas from gift_card c
+    join lateral (select id, created_at from gift_card_entry where gift_card_id = c.id and kind = 'buyer_refund' order by created_at desc, id desc limit 1) e on true
+    where c.status = 'refunding' and c.buyer_refund_paystack_id is null and e.created_at < now() - interval '10 minutes'
+      and not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id)
+    order by e.created_at limit 50
+  `)).rows as Array<{ id: string, code_last4: string, purchase_reference: string | null, amount_pesewas: number }>
+  for (const c of rows) {
+    await raiseAttention({ kind: 'refund_not_started', key: `gift_refund_unclear:${c.id}`, reference: c.purchase_reference, amountPesewas: c.amount_pesewas, detail: `Gift card ****${c.code_last4} is on hold for a refund to its buyer, and Paystack's answer was never kept (the server may have restarted), so it may or may not have gone. The card stays on hold until Paystack says the money is back with the buyer.` })
+  }
+  return rows.length
 }
 
 /** Freeze or unfreeze a card: a reason, audited, an entry (D170) */

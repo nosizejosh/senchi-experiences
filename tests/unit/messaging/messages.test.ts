@@ -1,11 +1,12 @@
 /** WhatsApp's templates, notices, partners' taps and Meta's payloads (#43, #507, #61, D299 to D302) */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
+import { numbered, TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
 import { canReply, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
+import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { gsmText } from '../../../server/utils/sms'
 import { whatsappBody } from '../../../server/utils/whatsapp'
 import { attentionPhones } from '../../../server/utils/attentionPhones'
@@ -17,12 +18,20 @@ import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 const LINE = '01a2a756-5a23-7351-9b0e-462e2ce6f42e'
 const OTHER = '01a2a756-5a23-7351-9b0e-462e2ce6f42f'
 const LINK = 'https://site.test/booking/SNCH-7KQ2MD?token=abc.def'
+/** A message's own values, without the platform's name, which is among them (D355) */
+const own = (t: { body: string[] }) => t.body.filter(v => v !== siteBrand().name)
 
 describe('templates, as Meta approves them (D299)', () => {
   it.each(TEMPLATE_NAMES)('%s follows Meta\'s rules', (name) => {
     const d = templateDefinition(name)
-    const slots = [...d.body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]))
-    expect(slots).toEqual(d.examples.map((_, i) => i + 1))
+    const slots = (words: string) => [...words.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]))
+    expect(slots(d.body)).toEqual(d.examples.map((_, i) => i + 1))
+    const { body, examples } = numbered(name)
+    expect(slots(body)).toEqual(examples.map((_, i) => i + 1))
+    expect(body).not.toContain('{{name}}')
+    // Meta refuses too many values for the words around them (it gives no number; WhatsApp's resellers use this one)
+    const words = body.replace(/\{\{\d+\}\}/g, ' ').split(/\s+/).filter(w => /[a-z]/i.test(w)).length
+    if (d.category !== 'AUTHENTICATION') expect(words, body).toBeGreaterThanOrEqual(2 * examples.length + 1)
     // A body can't start or end with a value, or hold two side by side. A code's words are Meta's own
     if (d.category !== 'AUTHENTICATION') expect(d.body).not.toMatch(/^\W*\{\{|\}\}\W*$|\}\}\s*\{\{(?!.*\w)/)
     expect(templatePreview(name).length).toBeLessThanOrEqual(1024)
@@ -51,6 +60,17 @@ describe('templates, as Meta approves them (D299)', () => {
     expect(() => template('balance_due', ['a'], { link: 'x' })).toThrow('takes 3 values')
     expect(() => template('balance_due', ['a', 'b', 'c'])).toThrow('buttons')
   })
+  it('every template says the platform\'s name as a value, so a rename needs nothing approved again; a code\'s words are Meta\'s (D355)', () => {
+    for (const name of TEMPLATE_NAMES) expect(templateDefinition(name).body.match(/\{\{name\}\}/g)?.length ?? 0, name).toBe(name === 'plan_code' ? 0 : 1)
+    expect(numbered('trip_today', 'Harbour')).toMatchObject({
+      body: 'Today is the day: {{1}}. {{2}} Your {{3}} booking is {{4}}: follow the day on its page.',
+      examples: ['Lake day-out', 'Pick-up at 07:00 with Volta Cabs, +233 20 000 0000.', 'Harbour', 'SNCH-7KQ2MD']
+    })
+    expect(numbered('trip_today', 'Harbour').fill(['a', 'b', 'c'])).toEqual(['a', 'b', 'Harbour', 'c'])
+    expect(template('balance_due', ['a', 'b', 'c'], { link: 'x' }).body).toEqual([siteBrand().name, 'a', 'b', 'c'])
+    expect(JSON.stringify(templateForMeta('balance_due', 'https://site.test'))).toContain(`"body_text":[["${siteBrand().name}","SNCH-7KQ2MD"`)
+    expect(templatePreview('booking_confirmed')).toMatch(new RegExp(`^You're booked with ${siteBrand().name}: Lake day-out on `))
+  })
   it('the doc lists every template and its words', () => {
     const doc = readFileSync('docs/code/58-whatsapp.md', 'utf8')
     for (const name of TEMPLATE_NAMES) expect(doc, name).toContain(`| \`${name}\` | ${WHATSAPP_TEMPLATES[name].to} | ${WHATSAPP_TEMPLATES[name].body} |`)
@@ -61,13 +81,14 @@ describe('guests\' messages', () => {
   const receipt = (o: Partial<ReceiptInput> = {}): ReceiptInput => ({ kind: 'payment', brand: { name: 'Site', short: 'Site', tagline: '' }, sellerName: '82Brands', link: LINK, code: 'SNCH-7KQ2MD', tripDate: '2027-02-13', amountPesewas: 60000, reference: 'SNCH-7KQ2MD-1', at: new Date('2027-01-01'), paidPesewas: 60000, refundedPesewas: 0, totalPesewas: 200000, balanceDueDate: '2027-02-06', ...o })
   it('a receipt says what was paid, what is left and when; the button is the booking\'s own link', () => {
     const t = receiptWhatsApp(receipt())
-    expect(t).toMatchObject({ name: 'payment_receipt', body: ['GH₵600.00', 'SNCH-7KQ2MD', 'SNCH-7KQ2MD-1', 'Paid GH₵600.00 of GH₵2,000.00. GH₵1,400.00 due by 6 Feb 2027.', '82Brands'], link: 'SNCH-7KQ2MD?token=abc.def' })
-    expect(receiptWhatsApp(receipt({ goingBack: 'late_payment' })).body[3]).toContain('refunded in full')
+    expect(own(t)).toEqual(['GH₵600.00', 'SNCH-7KQ2MD', 'SNCH-7KQ2MD-1', 'Paid GH₵600.00 of GH₵2,000.00. GH₵1,400.00 due by 6 Feb 2027.', '82Brands'])
+    expect(t).toMatchObject({ name: 'payment_receipt', link: 'SNCH-7KQ2MD?token=abc.def' })
+    expect(own(receiptWhatsApp(receipt({ goingBack: 'late_payment' })))[3]).toContain('refunded in full')
     expect(receiptWhatsApp(receipt({ kind: 'refund' })).name).toBe('refund_receipt')
     expect(bookingSuffix(LINK)).toBe('SNCH-7KQ2MD?token=abc.def')
   })
   it('a weather message keeps the text\'s words, without the site\'s name and the link', () => {
-    expect(weatherWhatsApp('SNCH-1', `Site: rain forecast for Cruise. Move to 10:00? ${LINK}`, { name: 'Site Name', short: 'Site', tagline: '' }, LINK).body).toEqual(['SNCH-1', 'rain forecast for Cruise. Move to 10:00?'])
+    expect(own(weatherWhatsApp('SNCH-1', `Site: rain forecast for Cruise. Move to 10:00? ${LINK}`, { name: 'Site Name', short: 'Site', tagline: '' }, LINK))).toEqual(['SNCH-1', 'rain forecast for Cruise. Move to 10:00?'])
   })
   const n = (o: Partial<GuestNotice>): GuestNotice => ({ kind: 'booking_confirmed', brand: { name: 'Site', short: 'Site', tagline: '' }, code: 'SNCH-7KQ2MD', link: LINK, occasion: 'Lake day-out', date: '2027-02-13', guests: 1, today: '2027-02-06', ...o })
   it('every notice builds its template and a text of plain characters, with no guest\'s name asked for', () => {
@@ -78,8 +99,8 @@ describe('guests\' messages', () => {
       expect(gsmText(m.sms)).not.toMatch(/₵/)
       expect(m.text).toContain(LINK)
     }
-    expect(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-06' })).template.body[2]).toBe('today')
-    expect(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-09' })).template.body[2]).toBe('by Tue 9 Feb 2027')
+    expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-06' })).template)[2]).toBe('today')
+    expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-09' })).template)[2]).toBe('by Tue 9 Feb 2027')
     expect(guestNotice(n({ kind: 'review_request' })).sms).toBe('')
   })
   it('the morning names the driver and their number; earlier messages don\'t', () => {
@@ -124,9 +145,9 @@ describe('partners (#507, D301)', () => {
   it('asks with Yes and No, what they\'re paid and the deadline, and says a surprise is one', () => {
     const now = new Date('2027-02-10T09:00:00Z')
     const t = askTemplate(stop, '2027-02-10T13:00:00Z', now)
-    expect(t.body).toEqual(['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', 'You\'re paid GH₵800.00.', '13:00 today', 'SNCH-7KQ2MD'])
+    expect(own(t)).toEqual(['Lake cruise', 'Sat 13 Feb, 10:00', '4 people', 'You\'re paid GH₵800.00.', '13:00 today', 'SNCH-7KQ2MD'])
     expect(t.replies).toEqual([`ask:yes:${LINE}`, `ask:no:${LINE}`])
-    expect(askTemplate({ ...stop, surprise: true }, '2027-02-10T13:00:00Z', now).body[3]).toContain('SURPRISE')
+    expect(own(askTemplate({ ...stop, surprise: true }, '2027-02-10T13:00:00Z', now))[3]).toContain('SURPRISE')
   })
   it('a no asks why, then says what it does before the button that does it', () => {
     const why = askReason(stop)
@@ -148,9 +169,9 @@ describe('weather moves and changes, openings and alerts (#715, D339)', () => {
   const move = { lineId: LINE, askedAt: 1798140000, label: 'Lake cruise', day: 'Sat 13 Feb', from: '14:00', to: '10:00', code: 'SNCH-7KQ2MD', surprise: false, slug: 'dodi-world' }
   it('a move asks Yes or No, says what stays the same, and each tap names the ask it answers', () => {
     const t = moveTemplate(move)
-    expect(t.body).toEqual(['Lake cruise', 'Sat 13 Feb', '14:00', '10:00', 'The guests and your pay stay the same.', 'SNCH-7KQ2MD'])
+    expect(own(t)).toEqual(['Lake cruise', 'Sat 13 Feb', '14:00', '10:00', 'The guests and your pay stay the same.', 'SNCH-7KQ2MD'])
     expect(t.replies!.map(readWeatherTap)).toEqual([{ kind: 'move', answer: 'yes', lineId: LINE, askedAt: 1798140000 }, { kind: 'move', answer: 'no', lineId: LINE, askedAt: 1798140000 }])
-    expect(moveTemplate({ ...move, surprise: true }).body[4]).toContain('SURPRISE')
+    expect(own(moveTemplate({ ...move, surprise: true }))[4]).toContain('SURPRISE')
     expect(changeTemplate({ changeId: LINE, partnerId: OTHER, what: 'one more night', code: 'SNCH-1', surprise: false, slug: 'x' }).replies!.map(readWeatherTap)).toEqual([{ kind: 'change', answer: 'yes', changeId: LINE, partnerId: OTHER }, { kind: 'change', answer: 'no', changeId: LINE, partnerId: OTHER }])
   })
   it('only the exact shape we sent is an answer, and never the other kind\'s', () => {
@@ -162,7 +183,7 @@ describe('weather moves and changes, openings and alerts (#715, D339)', () => {
   })
   it('an occasion that opens: its page, and that this is the only one', () => {
     const m = openingMessage({ occasion: 'Lake day-out', slug: 'lake-day-out', base: 'https://site.test', brand: { name: 'Site', short: 'Site', tagline: '' } })
-    expect(m.template).toMatchObject({ name: 'occasion_open', body: ['Lake day-out'], link: 'lake-day-out' })
+    expect(m.template).toMatchObject({ name: 'occasion_open', body: [siteBrand().name, 'Lake day-out'], link: 'lake-day-out' })
     expect(m.sms).toContain('https://site.test/lake-day-out')
     expect(m.text).toContain('the only message')
   })

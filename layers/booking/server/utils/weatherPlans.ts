@@ -118,23 +118,35 @@ async function lineQuantity(lineId: string, units: number | null): Promise<numbe
   return r?.q || units || 1
 }
 
-/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536) */
-function lineLedger(lineId: string, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
+/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536). `at`: the day and time it is about */
+function lineLedger(lineId: string, at: { date: string, time: string }, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
   const db = getAdminDB()
   const col = sql.raw(column)
   const retry = sql.join(again.map(a => sql`${a}`), sql`, `)
+  // Not on a stop that moved meanwhile: its record was cleared, and its new time has its own news (#817, D349)
+  const still = sql`id = ${lineId}::uuid and on_date = ${at.date}::date and start_time = ${at.time}`
   return {
     async claim(channel) {
       const got = (await db.execute(sql`
         update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, 'sending')
-        where id = ${lineId}::uuid and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
+        where ${still} and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
         returning id`)).rows[0]
       if (got) return { claimed: true }
       const [now] = (await db.execute(sql`select ${col}->>${channel}::text as s from booking_line where id = ${lineId}::uuid`)).rows as Array<{ s: string | null }>
       return { claimed: false, status: now?.s ?? 'sending' }
     },
     async mark(channel, status) {
-      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where id = ${lineId}::uuid`)
+      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where ${still}`)
+    },
+    /**
+     * Else the job finds nothing on the line and takes it up again every run
+     * (#817, D349). A text refused before isn't tried again, so its `failed`
+     * goes.
+     */
+    async noteWhatsApp(status) {
+      await db.execute(sql`
+        update booking_line set ${col} = (case when ${col}->>'sms' = 'failed' then ${col} - 'sms' else coalesce(${col}, '{}'::jsonb) end) || jsonb_build_object('whatsapp', ${status}::text)
+        where ${still}`)
     }
   }
 }
@@ -211,9 +223,9 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
         subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
         booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
         payer: { isOrganiser: true, email: null, phone: null },
-        ledger: lineLedger(r.line_id),
+        ledger: lineLedger(r.line_id, { date: r.on_date, time: r.start_time }),
         content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
+          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}-${r.on_date}-${r.start_time}` },
           sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
           whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
         }
@@ -425,7 +437,8 @@ async function tellStaffOfMove(r: { id: string, label: string, on_date: string, 
 /**
  * Every minute: the guest is told once, by text and email, when the move they
  * asked for is answered (#536, D229), each channel claimed on
- * `move_answer_told`; only a channel that failed is tried again (one that
+ * `move_answer_told`, where WhatsApp is noted once it has it (#817, D349);
+ * only a channel that failed is tried again (one that
  * can't be sent, such as SMS outside Ghana, isn't, every minute). Answers
  * from the last two days, before the stop's day has passed, on a booking
  * still going ahead; one log line per stop, no contacts.
@@ -460,7 +473,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
       subject: `${r.id}:${r.asked}`,
       booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
       payer: { isOrganiser: true, email: null, phone: null },
-      ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
+      ledger: lineLedger(r.id, { date: r.on_date, time: r.start_time }, 'move_answer_told', ['failed']),
       content: {
         email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
         sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },

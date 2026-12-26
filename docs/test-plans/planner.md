@@ -220,7 +220,7 @@ Lake day, Sat 12 Dec, 2 people, starting from the occasion's own day each time (
 ### C13. Pick a weekday (Wed 16 Dec), Start over, and tap the free time after… · 3 min · guest
 **Steps:** Pick a weekday (Wed 16 Dec), Start over, and tap the free time after lunch ("An hour free", 15:45).
 
-**Expected:** "Nothing I can book fits an hour yet. Keep it for doing nothing by the water, or tell me below what you'd like and I'll look into it."
+**Expected:** "Nothing I can book fits an hour yet. Keep it for doing nothing, or tell me what you'd like and I'll pass it to your host when you book."
 
 **Drag**
 
@@ -1061,6 +1061,11 @@ The When chips went with the sheet (#827): AS11.
 ### O18. Cancel the calendar · retired
 The date chip went with the sheet (#827): AS10.
 
+### O19. Make it a night, without the lake · 2 min · guest
+**Steps:** On the home page find the green **Make it a night?** card. Then open `/plan/lake-day-out` and read the green card under the day, and any free time in it.
+
+**Expected:** Home: "Days out end late. Stay over, and take the next morning slowly." Planner: "Stay over and go back after breakfast.", or "Sleep nearby instead of driving home in the dark, and go back after breakfast." when the day ends late. Free time says "Time to slow down, or tap to add something." None of them says "by the lake" or "by the water".
+
 ## P. More stays (#203)
 
 After #202 (two doors) and #204 (test lodges) are merged and live. The deploy adds three made-up lodges, each with a published stay: Test lodge: Riverside Rooms, Hilltop Chalets and Lakeside Guesthouse. Prices below come from running the quote engine; GH₵939 is the stay you published in O0.
@@ -1475,7 +1480,7 @@ After the pull request for #226 to #228 is merged and on staging. Use a laptop (
 
 After the pull request for #33 is merged and on staging. You need an Android phone with Chrome and, if you have one, an iPhone. Steps for guests and the rollback are in docs/manual/10-guest-app.md.
 
-- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the sun-over-the-lake icon, "ShowUpGo on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
+- [ ] X1 Android, Chrome: open the staging site and scroll to the footer. **Get the app** sits before Privacy. Tap it: a sheet with the ShowUpGo icon (white people around a yellow exclamation mark, on green), "ShowUpGo on your home screen", and **Install**. (If Chrome hasn't offered it yet, the sheet says to use the ⋮ menu instead; reload once and wait a few seconds, then try again.)
 - [ ] X2 Tap Install, confirm: the icon is on the home screen as **ShowUpGo**. Open it: full screen, no address bar, a lagoon-green status bar. Get the app is gone from the footer.
 - [ ] X3 iPhone, Safari: Get the app shows the three steps (⋯ next to the address bar, Share, Add to Home Screen, leave Open as Web App on, Add). Follow them: ShowUpGo opens from the home screen full screen.
 - [ ] X4 In the installed app, open the home page, an occasion, its planner (change something), and an experience page. Turn on flight mode and close the app. Open it again: those pages open as you left them, and the planner shows your change. A page you never opened shows the phone's own "no internet" page.
@@ -1881,7 +1886,7 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 ### AK6. The pass stays in view · 2 min · guest
 **Steps:** Scroll the conversation.
 
-**Expected:** The pass and its strip stay at the top under the site header, and each new line comes into view above the talk box.
+**Expected:** The pass and its strip stay at the top under the site header, and each new line comes into view above the bar at the bottom. On a short screen the pass slides up under the header to make room, and its last stops stay in view.
 
 ### AK7. That's it · 3 min · guest
 **Steps:** Tap That's it.
@@ -1952,6 +1957,11 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 **Steps:** In a private tab, open Romantic weekend and tap Plan your trip. Look at the day tiles. Then open Lake day-out the same way.
 
 **Expected:** Romantic weekend offers "This Friday" and "Next Friday". Lake day-out still offers "This Saturday" and "Next Saturday".
+
+### AK21. Nothing hides under the bar · 5 min · guest
+**Steps:** On a phone, in a private tab, open `/plan/lake-day-out?chat=1`. Tap **This Saturday**, then **Two of us**. Type `add the kotoka pick-up` and send, then type `continuing my testing` and send. Then tap **That's it** and scroll to the end of the day.
+
+**Expected:** After every step the newest bubble shows whole, under the blue pass and above the bar at the bottom, with the first tiles under it. That holds when the bar grows to ask "Add each flight's number and time to book." At the end of the day, "Nothing to pay yet. The price you see has no booking fee on top." sits above the bar.
 
 ## AL. Who a stay suits, set in the back office (#208)
 
@@ -2316,6 +2326,18 @@ People on one trip who land on different flights can share cars when that takes 
 3. Put it back to 60.
 
 **Expected:** 1: no offer at 16:45; at 16:40 the offer says "waits about 20 minutes for the last one". 2: no offer. AQ7's booking still shares: it keeps the 60 minutes it was made with.
+
+## AR. A shared link opens as the plan it names (#808, D346)
+
+### AR1. An airport pick-up for three · 3 min · guest
+**Steps:** Open `/plan/lake-day-out?with=test-kotoka-pickup&guests=3` in a private tab, and watch the page as it opens. Then reload it.
+
+**Expected:** The airport pick-up is there from the first moment: the lake day's cruise and lunch never show, and the page doesn't jump. Who is 3, the bar says "Here's your day: kotoka arrivals to Senchi. Shape it however you like.", and the address ends `/plan/lake-day-out`. The reload keeps the pick-up and the 3 people.
+
+### AR2. A link to something that isn't there · 2 min · guest
+**Steps:** In a private tab, open `/plan/lake-day-out?with=no-such-thing`.
+
+**Expected:** The lake day-out opens as laid out, with its own stops, and nothing says a stop is missing.
 
 ## AS. The slide-up sheet: Tell me, and when and who (#827, D351 to D354)
 

@@ -387,6 +387,52 @@ try {
     await chatCtx.close()
   }
 
+  // The chat above the dock (#826): the dock grows as the day does (a flight to add, the line about the AI helper), and the newest
+  // bubble stays whole between the pass and the dock, on a tall phone and with a browser's bars taking their share
+  for (const height of [844, 664]) {
+    const dockCtx = await browser.newContext({ viewport: { width: 390, height }, hasTouch: true, isMobile: true })
+    await dockCtx.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await dockCtx.newPage()
+    p.on('pageerror', e => errors.push(e.message))
+    const seen = async (what) => {
+      await p.waitForTimeout(1500) // the answer, its price and the scroll
+      const m = await p.evaluate(() => {
+        const box = el => el?.getBoundingClientRect()
+        const line = box([...document.querySelectorAll('.chat [role="log"] .say')].at(-1))
+        return { top: Math.round(line?.top), bottom: Math.round(line?.bottom), pass: Math.round(box(document.querySelector('.chat-top'))?.bottom), dock: Math.round(box(document.querySelector('.dock'))?.top), tile: Math.round(box(document.querySelector('.chat .tile'))?.bottom) }
+      })
+      expect(m.bottom <= m.dock && m.top >= m.pass && m.tile <= m.dock, `Chat, 390 × ${height}: ${what}, the newest bubble (${m.top} to ${m.bottom}) and its first tile (to ${m.tile}) sit between the pass (${m.pass}) and the dock (${m.dock})`)
+    }
+    const say = async (text) => { await p.locator('#plan-talk').fill(text); await p.locator('#plan-talk').press('Enter') }
+    await p.goto(`${base}/plan/lake-day-out?chat=1`, { waitUntil: 'networkidle' })
+    await seen('as it opens')
+    await p.locator('.chat .tile', { hasText: 'This Saturday' }).tap()
+    await seen('after a day')
+    await p.locator('.chat .tile', { hasText: 'Two of us' }).tap()
+    await seen('after a group')
+    await say('add the kotoka pick-up')
+    await p.getByText('Add each flight\'s number and time to book.').waitFor({ timeout: 5000 }).catch(() => {})
+    expect(await p.locator('.dock').getByText('Add each flight\'s number and time to book.').count() === 1, `Chat, 390 × ${height}: the pick-up is in, and the dock asks for its flight (is the seeded test-kotoka-pickup published?)`)
+    await seen('with a flight to add')
+    await say('continuing my testing of the chat')
+    await seen('after the guest\'s own words')
+    // Out of the chat, the page ends above the dock too
+    await p.locator('.chat .tile', { hasText: 'That\'s it' }).tap()
+    await p.waitForTimeout(800)
+    const end = await p.evaluate(() => ({ space: parseFloat(getComputedStyle(document.querySelector('.dock').parentElement).paddingBottom), dock: document.querySelector('.dock').offsetHeight }))
+    expect(end.space >= end.dock, `Planner, 390 × ${height}: the page keeps ${end.space} px under the day for a dock of ${end.dock} px`)
+    await dockCtx.close()
+  }
+
+  // A shared planner link (#808): the server draws the link's own day, never the occasion's first; Lighthouse measures the shift
+  {
+    const html = await (await fetch(`${base}/plan/lake-day-out?with=test-kotoka-pickup&guests=3`)).text()
+    const drawn = html.replace(/<script[\s\S]*?<\/script>/g, ' ')
+    expect(/Here(&#39;|')s your day: kotoka/.test(drawn) && /class="pick-wrap"/.test(drawn) && !/Island cruise on the Volta/.test(drawn), 'Shared planner link: the page arrives with the link\'s pick-up drawn, not the occasion\'s own stops')
+    await page.goto(`${base}/plan/lake-day-out?with=test-kotoka-pickup&guests=3`, { waitUntil: 'networkidle' })
+    expect(!page.url().includes('?') && await page.locator('.pick-wrap').count() === 1 && (await page.locator('.stub-value').nth(1).innerText()) === '3', `Shared planner link: opened, it keeps the pick-up and the group, and the address is cleared (${page.url()})`)
+  }
+
   // A stay's page: the booking box's line opens the same sheet, on the calendar with that stay's own prices (#827)
   const list = await (await fetch(`${base}/api/experiences`)).json().catch(() => [])
   const stay = Array.isArray(list) ? list.find(p => p.kind === 'stay_night') : null
@@ -473,6 +519,15 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
+  // The logo (#870, D355): with its exclamation, except on a quiet occasion, and never read out
+  const logo = async (path) => {
+    await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
+    const link = page.locator('header [data-site-brand]')
+    return { loud: await link.locator('svg.wm-loud:visible').count(), quiet: await link.locator('svg.wm-quiet:visible').count(), says: (await link.ariaSnapshot()).match(/link "([^"]*)"/)?.[1] ?? '' }
+  }
+  const [home, funeral] = [await logo('/'), await logo('/funeral-weekend')]
+  expect(home.loud === 2 && home.quiet === 0 && funeral.loud === 0 && funeral.quiet === 1, `the logo is calm on Funeral weekend and only there (got ${JSON.stringify({ home, funeral })})`)
+  expect(home.says !== '' && !home.says.includes('!') && home.says === funeral.says, `the logo's link is read as the name, without the exclamation ("${home.says}")`)
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {
@@ -515,6 +570,11 @@ async function structuredData() {
   const lake = await graphOf('/lake-day-out')
   const trip = lake.nodes.find(n => n['@type'] === 'TouristTrip')
   const lakeFaq = faqOnPage(lake)
+  // An experience with a schedule says when it runs, not that its partner confirms the day and time (#780); one without says that
+  const walk = await graphOf('/experiences/test-gorge-walk')
+  expect(/When it runs\s+[^.]*07:30/.test(walk.text) && !walk.text.includes('confirms the day and time'), '/experiences/test-gorge-walk: When it runs has its days and times, and not "confirms the day and time when you ask"')
+  const asked = await graphOf('/stays/test-riverside-room')
+  expect(asked.text.includes('confirms the day and time when you ask'), '/stays/test-riverside-room: no schedule, so its partner confirms the day and time')
   expect(lake.ok && trip?.itinerary?.itemListElement?.length > 0 && types(lake.nodes).includes('BreadcrumbList'), `/lake-day-out: a trip with its ${trip?.itinerary?.itemListElement?.length ?? 0} stops as its itinerary, and breadcrumbs`)
   expect(lakeFaq.count > 0 && lakeFaq.missing.length === 0, `/lake-day-out: all ${lakeFaq.count} FAQ questions and answers are on the page${lakeFaq.missing.length ? ` (missing: ${lakeFaq.missing.join(' | ')})` : ''}`)
 

@@ -29,6 +29,24 @@ export function planShareUrl(origin: string, theme: string, stops: Array<{ produ
   return `${origin.replace(/\/$/, '')}${planPath(theme)}?${q.toString()}`
 }
 
+const SLUG = /^[a-z0-9-]{2,80}$/
+const whole = (v: unknown, digits: number) => typeof v === 'string' && new RegExp(`^\\d{1,${digits}}$`).test(v) ? Number(v) : null
+
+/**
+ * The same address read back (#808): the stay, each other stop once with its day
+ * (at most ten), and the date, group and nights as asked, for the planner to
+ * check against its own limits. Null when it names no stop at all.
+ */
+export function readPlanLink(q: Record<string, unknown>): { stay: string | null, stops: Array<{ product: string, day: number }>, date: string | null, guests: number | null, nights: number | null } | null {
+  const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
+  if (!stay && typeof q.with !== 'string') return null
+  const stops = (typeof q.with === 'string' ? q.with.split(',') : []).map((x) => {
+    const [product, d] = x.split('@')
+    return { product: product ?? '', day: whole(d, 2) ?? 0 }
+  }).filter(x => SLUG.test(x.product) && x.product !== stay).slice(0, 10)
+  return { stay, stops: [...new Map(stops.map(x => [x.product, x])).values()], date: typeof q.date === 'string' ? q.date : null, guests: whole(q.guests, 3), nights: whole(q.nights, 2) }
+}
+
 export interface CalendarEvent {
   /** YYYY-MM-DD, Ghana time */
   date: string
