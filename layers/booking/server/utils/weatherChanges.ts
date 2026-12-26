@@ -892,6 +892,12 @@ function changeLedger(changeId: string, key: string, again: string[] = ['failed'
     },
     async mark(channel, status) {
       await db.execute(sql`update weather_change set told = jsonb_set(told, array[${key}::text], coalesce(told->${key}::text, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text)) where id = ${changeId}::uuid`)
+    },
+    // Else the job finds nothing for the event and takes it up again every minute (#817, D349). A text refused before isn't tried again, so its `failed` goes
+    async noteWhatsApp(status) {
+      await db.execute(sql`
+        update weather_change set told = jsonb_set(told, array[${key}::text], (case when told->${key}::text->>'sms' = 'failed' then (told->${key}::text) - 'sms' else coalesce(told->${key}::text, '{}'::jsonb) end) || jsonb_build_object('whatsapp', ${status}::text))
+        where id = ${changeId}::uuid`)
     }
   }
 }
@@ -987,7 +993,8 @@ export async function notifyChangeAsks(): Promise<string[]> {
  * Every minute: the guest is told each step of their change once per channel
  * (D261): the ask sent, each yes, a no, the hold with its pay-by time,
  * applied, ended, and the refund sent; a failed channel is tried again. When
- * it applies or ends, its suppliers are told by email too. Through `notifyGuest()`.
+ * it applies or ends, its suppliers are told by email too, once, on a later
+ * run if the server stopped after the guest's (#817). Through `notifyGuest()`.
  */
 export async function tellChangeEvents(): Promise<string[]> {
   const db = getAdminDB()
@@ -995,7 +1002,8 @@ export async function tellChangeEvents(): Promise<string[]> {
     select c.id from weather_change c
     where c.updated_at > now() - interval '3 days' and exists (
       select 1 from jsonb_array_elements(c.events) e
-      where c.told->(e->>'key') is null or exists (select 1 from jsonb_each_text(c.told->(e->>'key')) t where t.value = 'failed'))
+      where c.told->(e->>'key') is null or exists (select 1 from jsonb_each_text(c.told->(e->>'key')) t where t.value = 'failed')
+        or (e->>'kind' in ('applied', 'ended') and c.told->('suppliers:' || (e->>'kind')) is null))
     order by c.updated_at limit 50`)).rows as Array<{ id: string }>
   const s = receiptSettings()
   const out: string[] = []
@@ -1008,25 +1016,27 @@ export async function tellChangeEvents(): Promise<string[]> {
     const link = `${s.base}/booking/${b!.code}?token=${encodeURIComponent(bookingToken(b!.id, b!.onDate, await linkKeep()))}`
     for (const e of c.events) {
       const told = c.told[e.key]
-      if (told && !Object.values(told).includes('failed')) continue
-      const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, brand: s.brand })
-      const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
-      const { summary } = await notifyGuest({
-        kind: 'weather_change',
-        subject: `${c.id}:${e.key}`,
-        booking: { id: b!.id, code: b!.code, contactEmail: b!.contactEmail, contactPhone: b!.contactPhone },
-        payer: { isOrganiser: true, email: null, phone: null },
-        ledger: changeLedger(c.id, e.key),
-        content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `change-${c.id}-${e.key}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b!.code}` },
-          whatsapp: () => weatherWhatsApp(b!.code, msg.sms, s.brand, link)
-        }
-      }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
-      out.push(`${b!.code} ${e.key}: ${summary}`)
+      if (!told || Object.values(told).includes('failed')) {
+        const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, brand: s.brand })
+        const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
+        const { summary } = await notifyGuest({
+          kind: 'weather_change',
+          subject: `${c.id}:${e.key}`,
+          booking: { id: b!.id, code: b!.code, contactEmail: b!.contactEmail, contactPhone: b!.contactPhone },
+          payer: { isOrganiser: true, email: null, phone: null },
+          ledger: changeLedger(c.id, e.key),
+          content: {
+            email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `change-${c.id}-${e.key}` },
+            sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b!.code}` },
+            whatsapp: () => weatherWhatsApp(b!.code, msg.sms, s.brand, link)
+          }
+        }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
+        out.push(`${b!.code} ${e.key}: ${summary}`)
+      }
       // The suppliers hear the outcome too (D261): applied, or ended; on a swap, the partner whose stop goes as well
       if ((e.kind === 'applied' || e.kind === 'ended') && !c.told[`suppliers:${e.kind}`]) {
-        await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'sending')) where id = ${c.id}::uuid`)
+        const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'sending')) where id = ${c.id}::uuid and told->${`suppliers:${e.kind}`}::text is null returning id`)).rows
+        if (!claimed) continue
         const word = e.kind === 'applied' ? `Confirmed: ${changeWords(change)}.` : `Not going ahead: ${changeWords(change)}. Everything stays as it was.`
         const to: Array<{ organizationId: string, name: string, key: string, text: string }> = c.suppliers.map(sup => ({ organizationId: sup.organizationId, name: sup.name, key: sup.role, text: word }))
         if (e.kind === 'applied' && c.kind === 'swap') {
