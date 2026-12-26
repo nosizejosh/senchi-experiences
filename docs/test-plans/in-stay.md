@@ -261,7 +261,7 @@ Use the stay from 01, with breakfast ordered for tomorrow. Settings → Booking 
 ### H2. The host sees it as new · 2 min · backoffice
 **Steps:** Tap **I've seen it** on the breakfast before H1, then look at the host app after it.
 
-**Expected:** the breakfast is back under **New**, at its new time, with "Moved here by the guest at …" and **I've seen it** to tap again.
+**Expected:** the breakfast is back under **New**, at its new time, with "Moved here at …" and **I've seen it** to tap again.
 
 ### H3. Cancel it · 3 min · guest
 **Steps:** Tap **Move or cancel**, **Cancel it**, then **Yes, cancel it**.

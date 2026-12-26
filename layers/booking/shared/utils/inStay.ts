@@ -126,11 +126,12 @@ export const CANT_WORDS: Record<CantReason, string> = { cook: 'the cook isn\'t f
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** What the guest reads about one item (canvas "after paying"): the host's last tap, with its time. `onCredit`: nothing was paid, it is on the company's bill (#723) */
-export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string, onCredit?: boolean, guestCancelled?: boolean, moved?: boolean }, o: { host: string, unseenMinutes: number, now: Date, /** The whole booking was cancelled: that decided what goes back */ ended?: boolean }): { title: string, line: string | null, askPerson: boolean } {
+export function guestItemWords(i: { status: ItemStatus, statusAt: string | null, paidAt: string | null, cantReason?: CantReason | null, refundSent?: boolean, amount: string, onCredit?: boolean, guestCancelled?: boolean, moved?: boolean, /** The stay moved to days it isn't offered on (#793) */ stayMoved?: boolean }, o: { host: string, unseenMinutes: number, now: Date, /** The whole booking was cancelled: that decided what goes back */ ended?: boolean }): { title: string, line: string | null, askPerson: boolean } {
   const at = i.statusAt ? i.statusAt.slice(11, 16) : ''
   if (o.ended && i.status !== 'done') return { title: 'Cancelled with your booking', line: null, askPerson: false }
   const back = i.onCredit ? `${i.amount} is off your company's bill.` : `${i.amount} ${i.refundSent ? 'is on its way back to you.' : 'is coming back to you; your host is sending it.'}`
   if (i.status === 'cant' && i.guestCancelled) return { title: 'You cancelled this', line: back, askPerson: false }
+  if (i.status === 'cant' && i.stayMoved) return { title: 'Off, as your stay moved', line: `It isn't offered on your new dates. ${back}`, askPerson: false }
   if (i.status === 'cant') return { title: 'Not this time, sorry', line: `${capital(o.host)} can't do it: ${CANT_WORDS[i.cantReason ?? 'other']}. ${back}`, askPerson: true }
   if (i.status === 'done') return { title: 'Done. Enjoy it', line: at ? `From ${o.host}'s tap at ${at}.` : null, askPerson: false }
   if (i.status === 'on_way') return { title: 'On its way', line: `From ${o.host}'s tap at ${at}.`, askPerson: false }

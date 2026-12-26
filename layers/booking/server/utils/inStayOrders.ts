@@ -243,7 +243,7 @@ export async function ordersOf(bookingId: string, unitId?: string, now = new Dat
     items: items.filter(i => i.orderId === o.id).map((i) => {
       const status = i.status as ItemStatus
       // Told afresh after a move, so an order isn't late the moment it is moved (#724)
-      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: (i.movedAt ?? o.paidAt)?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas), onCredit: o.onCredit, guestCancelled: !!i.guestCancelledAt, moved: !!i.movedAt }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
+      const words = guestItemWords({ status, statusAt: i.statusAt?.toISOString() ?? null, paidAt: (i.movedAt ?? o.paidAt)?.toISOString() ?? null, cantReason: i.cantReason as CantReason | null, refundSent: !!i.refundId, amount: cedis(i.amountPesewas), onCredit: o.onCredit, guestCancelled: !!i.guestCancelledAt, moved: !!i.movedAt, stayMoved: !!i.stayMovedAt }, { host: who.get(i.id) ?? 'your host', unseenMinutes, now, ended })
       const change = ended || o.status !== 'paid' ? { why: 'going' as const } : guestChange({ status, date: i.onDate, time: i.startTime, partner: i.supplierOrganizationId !== i.organizationId, partnerTerms: i.partnerTerms }, { changeHours: o.changeHours, now })
       return { id: i.id, product: i.productSlug, units: i.units, label: forPeople(i.label, i.priceBasis, i.people), date: i.onDate, time: i.startTime, amountPesewas: i.amountPesewas, status, refundSent: !!i.refundId, cancelled: !!i.guestCancelledAt, change: 'why' in change ? { why: CHANGE_WHY[change.why] } : change, ...words }
     })
@@ -590,13 +590,13 @@ async function pushToHost(organizationId: string, m: { title: string, body: stri
   return { phones: phones.length, count }
 }
 
-/** The host's phones hear that a guest moved or cancelled a thing (#724, D338): the flat, what and when, never who */
-export async function tellHostChange(itemId: string, change: 'moved' | 'cancelled', now = new Date()) {
+/** The host's phones hear that a guest moved or cancelled a thing (#724, D338), or that it moved or went with the stay (#793, D366): the flat, what and when, never who */
+export async function tellHostChange(itemId: string, change: 'moved' | 'cancelled' | 'stay_moved', now = new Date()) {
   const [r] = await getAdminDB().select({ i: stayOrderItem, unit: stayUnit.label, slug: organization.slug, code: booking.code }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId))
     .innerJoin(organization, eq(organization.id, stayOrderItem.organizationId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId)).where(eq(stayOrderItem.id, itemId)).limit(1)
   if (!r) return
   const what = `${forPeople(r.i.label, r.i.priceBasis, r.i.people)}, ${when(r.i.onDate, r.i.startTime, now)}`
-  const { phones, count } = await pushToHost(r.i.organizationId, { title: change === 'moved' ? `Moved for ${r.unit}` : `Cancelled for ${r.unit}`, body: change === 'moved' ? `Now ${what}.` : `The guest cancelled ${what}. Please don't make it.`, url: `/host/${r.slug}`, tag: `item-${r.i.id}` }, now)
+  const { phones, count } = await pushToHost(r.i.organizationId, { title: change === 'moved' ? `Moved for ${r.unit}` : `Cancelled for ${r.unit}`, body: change === 'moved' ? `Now ${what}.` : `${change === 'cancelled' ? `The guest cancelled ${what}` : `The stay moved, so ${what} is off`}. Please don't make it.`, url: `/host/${r.slug}`, tag: `item-${r.i.id}` }, now)
   await logAuditEvent({ category: 'messages', action: 'push_in_stay_change', targetType: 'booking', targetId: r.code, status: count.failed ? 'failure' : 'success', details: JSON.stringify({ change, phones, ...count }) })
 }
 
@@ -680,13 +680,13 @@ export async function tellPartnerOrders(now = new Date()): Promise<string[]> {
   return rows.map(r => `${r.code} ${r.label}`)
 }
 
-/** A partner who was told to come is told the new time, when the guest moved it (#724, D338) */
-export async function tellPartnerMoved(lineId: string, movedAt: Date, now = new Date()) {
+/** A partner who was told to come is told the new time, when the guest moved it (#724, D338) or the stay moved (#793) */
+export async function tellPartnerMoved(lineId: string, movedAt: Date, now = new Date(), withStay = false) {
   const [r] = (await getAdminDB().execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, b.code, p.id as partner_id, p.slug, h.name as host
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = l.organization_id
     where l.id = ${lineId}::uuid and l.status = 'accepted' and l.partner_notified_at is not null and l.supplier_organization_id <> l.organization_id`)).rows as unknown as PartnerLine[]
-  if (r) await tellPartner(r, { key: `in-stay-partner-moved-${movedAt.getTime()}`, action: 'partner.in_stay_moved', subject: `New time: ${r.label} (${r.code})`, body: [`A guest at ${r.host} has moved ${r.label}. It is now ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer.`], sms: `New time: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
+  if (r) await tellPartner(r, { key: `in-stay-partner-moved-${movedAt.getTime()}`, action: 'partner.in_stay_moved', subject: `New time: ${r.label} (${r.code})`, body: [`${withStay ? `${r.host} has moved a guest's stay, and ${r.label} with it` : `A guest at ${r.host} has moved ${r.label}`}. It is now ${whatOf(r, now)}.`, '', `Booking ${r.code}. There is nothing to answer.`], sms: `New time: ${whatOf(r, now)}. ${r.code}, a guest at ${r.host}. Nothing to answer.` })
 }
 
 /** A partner who was told to come is told not to, when the host said no to it (D312) or the guest cancelled it (#724) */

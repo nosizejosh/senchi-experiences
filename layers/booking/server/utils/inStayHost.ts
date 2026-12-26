@@ -204,7 +204,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
 }
 
 /** A booking still owes a refused item's money while it stands or is over; once cancelled, the cancellation sent it (`planCancel()`) */
-const OWES = ['paid', 'completed'] as const
+const OWES = ['confirmed', 'balance_due', 'paid', 'completed'] as const
 
 /**
  * Sends an item's money back (D312): exactly what was paid for it, from the
@@ -365,7 +365,7 @@ export async function todayOrders(organizationId: string, now = new Date()) {
   const { unseenMinutes } = await rulesNow(IN_STAY_RULES, organizationId)
   const rows = await getAdminDB().select({ i: stayOrderItem, paidAt: stayOrder.paidAt, unit: stayUnit.label, code: booking.code, who: booking.contactName }).from(stayOrderItem)
     .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId)).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId))
-    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`(((${booking.status} = 'paid' or (${booking.onCreditAt} is not null and ${booking.status} in ('confirmed', 'balance_due'))) and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
+    .where(and(eq(stayOrderItem.organizationId, organizationId), sql`(((${booking.status} = 'paid' or (${booking.onCreditAt} is not null and ${booking.status} in ('confirmed', 'balance_due'))) and ${stayOrderItem.status} in ('new', 'seen', 'on_way')) or (${booking.status} in ('confirmed', 'balance_due', 'paid', 'completed') and ${stayOrderItem.status} = 'cant' and ${stayOrderItem.refundId} is null and not ${stayOrder.onCredit}))`))
     .orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime)).limit(100)
   const today = isoDay(now)
   const STATE: Record<string, string> = { new: 'not seen yet', seen: 'seen', on_way: 'on its way' }
