@@ -2,11 +2,12 @@
  * The pull request guard (scripts/pr-guard.mjs) that the docs guard runs.
  * Each rule is shown failing on a bad description before passing a good one.
  */
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, checkUnreleasedFiles, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, checkUnreleasedFiles, DOORS, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -181,6 +182,11 @@ describe('one-way doors (D88, #329)', () => {
     for (const f of ['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/giftCardLedger.ts', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/codeSettings.ts', 'layers/booking/server/api/bookings/[code]/gift-card.post.ts', 'layers/booking/server/api/gift/index.post.ts', 'layers/booking/server/api/admin/gift-cards/[id]/action.post.ts', 'layers/booking/server/api/admin/affiliates/[id]/paid.post.ts', 'layers/booking/shared/utils/codes.ts']) {
       expect(doorsOpened([f])).toEqual(['Money moving'])
     }
+    // Which refund a notice settles (D341), and whether a changed booking is paid (#848)
+    for (const f of ['refundNotice', 'weatherChange', 'weatherRules', 'termsFeesRules', 'companyRules']) expect(doorsOpened([`layers/booking/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
+    // Two that sat inside the booking layer's brackets and so matched nothing (#895)
+    for (const f of ['layers/catalogue/shared/utils/plannerRules.ts', 'layers/manual/shared/utils/askHelpRules.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
+    expect(doorsOpened(['layers/manual/shared/utils/askHelp.ts'])).toEqual(['Money moving', 'Guests\' words to an AI provider'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
     const r = 'layers/booking/server/utils/receipts.ts'
@@ -204,6 +210,24 @@ describe('one-way doors (D88, #329)', () => {
     // Production's backup reads its database and uploads a copy (D245): any change to it, with or without a secret
     expect(doorsOpened(['.github/workflows/backup.yml'])).toEqual(['Secrets and env'])
     expect(doorsOpened(['scripts/db-backup.sh'])).toEqual(['Secrets and env'])
+  })
+
+  it('every name in a door\'s paths still finds a file, so a misplaced bracket or a renamed file can\'t close a door unnoticed (#895)', () => {
+    const tracked = execFileSync('git', ['ls-files'], { cwd: join(__dirname, '../../..'), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\n')
+    // Listed ahead of the code: publishing a memory (#133) isn't built, and is a door the day it is
+    const notBuilt = /publishStory|\(link\|publish\)/
+    const dead: string[] = []
+    for (const d of DOORS) {
+      for (const p of d.paths) {
+        const found = tracked.filter(f => p.test(f)).length
+        for (const m of p.source.matchAll(/[A-Za-z][\w-]+/g)) {
+          // With the name spoilt the pattern must find fewer files; if it doesn't, the name does nothing
+          const without = new RegExp(`${p.source.slice(0, m.index)}~~${p.source.slice(m.index + m[0].length)}`)
+          if (tracked.filter(f => without.test(f)).length === found && !(notBuilt.test(m[0]) || (!found && notBuilt.test(p.source)))) dead.push(`${d.door}: ${m[0]}`)
+        }
+      }
+    }
+    expect(dead).toEqual([])
   })
 
   it('finds doors from added lines: destructive SQL, policies, deletes, sends, secrets', () => {
