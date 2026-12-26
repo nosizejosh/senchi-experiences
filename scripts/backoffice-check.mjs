@@ -48,7 +48,7 @@ async function homeCards(ctx) {
     await page.getByRole('option', { name: /weekly/i }).click()
     const shown = await page.getByText('GH₵1,234,567', { exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
     const { n, spilled } = await page.evaluate(() => {
-      const found = [...document.querySelectorAll('main [class*="first:rounded-l-lg"], [id*=home] [class*="first:rounded-l-lg"]')]
+      const found = [...document.querySelectorAll('[data-slot=root][class*="first:rounded-l-lg"]')]
       const spilled = []
       for (const card of found) {
         const c = card.getBoundingClientRect()
