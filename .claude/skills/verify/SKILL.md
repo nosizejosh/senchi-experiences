@@ -50,6 +50,10 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 
 Run every check script that calls the route or function you changed (`grep -l` in `scripts/`), not the ones that come to mind (#973: `weather-shares-check.mjs` moves a booking and wasn't run; it would have failed in CI).
 
+Run nothing else beside Lighthouse: a lint or a unit run beside it took pages from 100 to 85 (#972).
+
+**Red first for a chain** of branches: run the next branch's checks on the build of the branch below it. One build each, and every check is seen failing.
+
 Let a check finish: one that is killed leaves its bookings behind, the next runs can fail on them, and a failed forecast is remembered for 30 minutes. If one was killed, start again on a new database (#817).
 
 Paste each script's last line ("All booking checks passed", counts) into Proof.
