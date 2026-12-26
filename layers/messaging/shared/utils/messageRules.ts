@@ -48,7 +48,7 @@ export const MESSAGE_RULES: RuleGroup<MessageRules> = {
     { key: 'tripTodayLead', kind: 'number', label: '…or this long before the day starts, if that is earlier', help: 'So a 07:00 pick-up hears before it leaves.', unit: 'minutes', min: 30, max: 180, step: 15 },
     { key: 'balanceDaysAhead', kind: 'number', label: 'A balance\'s reminder, before it is due', help: 'Another goes on the day itself.', unit: 'days', min: 1, max: 14 },
     { key: 'partnerReconfirmHours', kind: 'number', label: 'A partner\'s reminder, before the stop starts', unit: 'hours', min: 12, max: 72 },
-    { key: 'reviews', kind: 'choice', label: 'Ask guests how it was', options: [{ value: 'on', label: 'Ask' }, { value: 'off', label: 'Don\'t ask' }] },
+    { key: 'reviews', kind: 'choice', label: 'Ask guests how it was', help: 'By WhatsApp, and on their booking page whether WhatsApp is on or not. Never after a funeral weekend.', options: [{ value: 'on', label: 'Ask' }, { value: 'off', label: 'Don\'t ask' }] },
     { key: 'reviewDays', kind: 'number', label: '…this long after the trip ends', unit: 'days', min: 1, max: 7, showIf: { key: 'reviews', equals: 'on' } },
     { key: 'openings', kind: 'choice', label: 'When an occasion can be booked, people who asked to hear', help: 'Once each, by WhatsApp or text, or by email. Nobody is told while its page is only collecting names.', options: [{ value: 'on', label: 'Are told' }, { value: 'off', label: 'Aren\'t told' }] },
     { key: 'openingWaitMinutes', kind: 'number', label: '…this long after it opens', help: 'Closed again before then, nobody is told.', unit: 'minutes', min: 15, max: 1440, step: 15, showIf: { key: 'openings', equals: 'on' } },
