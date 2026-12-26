@@ -16,8 +16,8 @@ const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
 const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
-// nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66)
-const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+)(\\?.*)?$'
+// nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66), nor a group's hunt (#934)
+const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+|hunt/[a-z0-9]+)(\\?.*)?$'
 
 module.exports = {
   ci: {

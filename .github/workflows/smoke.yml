@@ -1616,6 +1616,24 @@ jobs:
           # The album the memories check kept takes a clip (D307); missing, the check fails rather than skipping it
           ALBUM_PAGE="$(cat .memories-page 2>/dev/null)" ALBUM_KEY="$(cat .memories-key 2>/dev/null)" node scripts/trail-flow-check.mjs http://localhost:3000
 
+      - name: Go hunts, a hunt between one group's teams (#934, D383, D386)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== who opens one, what a player is never sent, words, the wait, forgetting"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          # Leaves one hunt: the guest group plays it in a browser, the lighthouse group scores its page (.hunt-page)
+          KEEP_HUNT=1 SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-check.mjs http://localhost:3000
+
+      - name: A hunt played on a phone (#934)
+        if: matrix.group == 'guest'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/hunt-flow-check.mjs http://localhost:3000
+
       - name: Each occasion's signature moment (#360, D297)
         if: matrix.group == 'guest'
         run: |
@@ -1689,7 +1707,7 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED"
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} $GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }

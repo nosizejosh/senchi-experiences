@@ -378,6 +378,11 @@ try {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }
 
+  // Hunts and the words on their cards (#934, D386): sys-admins only
+  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`]]) {
+    r = await b.call(method, path, method === 'POST' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
+  }
+
   // The 82Brands Home (#524, D188): every host's figures, sys-admins only; a host owner and a signed-out caller are refused
   const phQuery = `from=2026-01-01&to=${new Date().toISOString().slice(0, 10)}`
   r = await b.call('GET', `/api/admin/platform/home?${phQuery}`)
