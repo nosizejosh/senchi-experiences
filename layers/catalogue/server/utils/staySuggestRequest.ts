@@ -14,7 +14,9 @@ const ask = z.object({
   children: z.coerce.number().int().min(0).max(199).default(0),
   occasion: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(),
   spend: z.enum(['light', 'middle', 'treat']).optional(),
-  feel: z.enum(['quiet', 'lively']).optional()
+  feel: z.enum(['quiet', 'lively']).optional(),
+  /** The stays the guest has, joined by +: in the answer while they fit, however they rank (#867) */
+  keep: z.string().max(400).regex(/^[a-z0-9-]+(\+[a-z0-9-]+)*$/).optional()
 })
 const askForCompany = ask.extend({ company: z.string().regex(COMPANY_TOKEN) })
 
@@ -30,7 +32,7 @@ export async function suggestFor(event: H3Event, input: unknown, withCompany: bo
   }
   const parsed = (withCompany ? askForCompany : ask).safeParse(input)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights, 1 to 200 guests, and optionally an occasion, a spend (light, middle, treat) and a feel (quiet, lively).' })
-  const { date, nights, guests, children, occasion, spend, feel } = parsed.data
+  const { date, nights, guests, children, occasion, spend, feel, keep } = parsed.data
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
@@ -45,5 +47,5 @@ export async function suggestFor(event: H3Event, input: unknown, withCompany: bo
     agreed = { organizationId: company.organizationId, prices: await linkPrices(company, date) }
   }
   // The points come from System → Suggestions (#216), cached for a minute
-  return await stayOptions({ date, nights, guests, children, occasion, spend, feel }, await getSuggestWeights(), { agreed })
+  return await stayOptions({ date, nights, guests, children, occasion, spend, feel, keep }, await getSuggestWeights(), { agreed })
 }

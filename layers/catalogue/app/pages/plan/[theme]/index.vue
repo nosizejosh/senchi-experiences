@@ -15,6 +15,7 @@ import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
 import type { GroupView } from '../../../../../groups/app/composables/useGroup'
+import { sameRooms } from '../../../../shared/utils/staySuggest'
 
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -775,7 +776,7 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, ...(children.value ? { children: children.value } : {}), occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) }
+    const ask = { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, ...(children.value ? { children: children.value } : {}), occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}), ...(stayStops.value.length && !stayStops.value.every(s => s.auto) ? { keep: keyOf(stayStops.value) } : {}) }
     type Stays = { options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }>, taken?: string[], adultsOnly?: string[] }
     const usual = () => $fetch<Stays>('/api/stays/suggest', { query: ask })
     // Through a company's link (#641, D285): its stays at its prices; the token goes in the body, never the address. Only a link that has ended means the usual prices; any other failure shows no stays, and the signal coming back asks again
@@ -805,8 +806,6 @@ watch([date, guests, children, nights, spend, feel, ready, hasStay], () => {
 })
 const isStay = (s: PlanStop) => kindOf({ product: s.product, label: s.label, kind: infoFor(s.product).kind }) === 'stay_night'
 const stayStops = computed(() => stops.value.filter(isStay))
-/** The same rooms in any order are the same option: a link may name them another way round (#867) */
-const sameRooms = (key: string) => key.split('+').sort().join('+')
 const keyOf = (list: Array<{ product?: string, slug?: string }>) => sameRooms(list.map(x => x.product ?? x.slug).join('+'))
 /** The option the current stay is, if it's one of the suggestions */
 const currentStay = computed(() => suggestions.value.find(o => sameRooms(o.key) === keyOf(stayStops.value)) ?? null)
