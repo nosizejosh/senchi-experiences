@@ -27,6 +27,8 @@ interface StayResult {
   /** All its rooms together sleep fewer than the group, whatever the date (#210) */
   tooSmall?: boolean
   sleepsUpTo?: number | null
+  /** For adults only (#866, D375) */
+  adultsOnly?: boolean
 }
 interface Fit {
   slug: string
@@ -39,23 +41,39 @@ interface Fit {
 }
 interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
 
-/** The first and the last day people can book from (System → Bookings, #657, #858) */
+/** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
 const words = useBookingWords().value
-const today = new Date().toISOString().slice(0, 10)
-const earliest = addDays(today, words.earliestDays ?? 0)
-const latest = addDays(today, words.horizonDays)
+const { earliest, latest } = useBookableDays()
 
 /* This weekend for two until the guest says otherwise; what they choose goes in the address, so Back and a reload keep it */
 const route = useRoute()
-const when = ref<WhenWho>({ ...stayRangeFrom(route.query, { earliest, latest }) ?? quickAnswers({ earliest, latest, weekend: words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!, ...whoFrom(route.query) })
+const thisWeekend = () => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend: words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!
+const asked = stayRangeFrom(route.query, { earliest: earliest.value, latest: latest.value })
+const when = ref<WhenWho>({ ...asked ?? thisWeekend(), ...whoFrom(route.query) })
 const arrival = computed(() => when.value.date)
 const nights = computed(() => when.value.nights)
 const guests = computed(() => guestsOf(when.value))
 const setNights = (n: number) => chose({ ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) })
+/** The guest picked these nights, here or in the address; until then this weekend stands for them */
+let picked = !!asked
 function chose(v: WhenWho) {
   when.value = v
+  picked = true
+  gone.value = null
   void navigateTo({ path: route.path, query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } }, { replace: true })
 }
+
+/* The day they had can't be booked any more (#863): their nights move to the first that can, and I say so; a weekend nobody picked just moves on */
+const gone = ref<string | null>(null)
+watch(earliest, (first) => {
+  const m = movedOn(when.value, first)
+  if (!m) return
+  if (!picked) when.value = { ...when.value, ...thisWeekend() }
+  else {
+    chose({ ...when.value, ...m.range })
+    gone.value = m.note
+  }
+})
 
 /* Asked in the browser, after the page loads, and again 250 ms after a change */
 const data = ref<StaysReply | null>(null)
@@ -73,9 +91,13 @@ async function load() {
 // them or taps "Show all", so a phone never spends one long stretch drawing
 // cards nobody has reached (#239, #259). Drawing them at idle landed a 280 ms
 // task inside the page's first seconds on slow phones.
+/* Children coming (#866, D375): the stays for adults only are left out, and I say so */
+const fitting = computed(() => (data.value?.stays ?? []).filter(s => takesChildren(s, when.value.children)))
+const leftOut = computed(() => (data.value?.stays ?? []).filter(s => !fitting.value.includes(s)).map(s => s.name))
+const leftOutWords = computed(() => !leftOut.value.length ? null : leftOut.value.length > 1 ? `I've left out ${leftOut.value.length} stays: they're for adults only.` : `I've left out ${leftOut.value[0]}: it's for adults only.`)
 const allShown = ref(false)
-const shownStays = computed(() => allShown.value ? data.value?.stays ?? [] : (data.value?.stays ?? []).slice(0, 4))
-const hiddenCount = computed(() => allShown.value ? 0 : Math.max(0, (data.value?.stays.length ?? 0) - 4))
+const shownStays = computed(() => allShown.value ? fitting.value : fitting.value.slice(0, 4))
+const hiddenCount = computed(() => allShown.value ? 0 : Math.max(0, fitting.value.length - 4))
 const moreMarker = ref<HTMLElement | null>(null)
 let nearObserver: IntersectionObserver | undefined
 let stopWatching = () => {}
@@ -132,6 +154,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         Change the nights or who's coming, and I'll show what's free.
       </p>
       <WhenWho :model-value="when" class="mt-5 max-w-md" @update:model-value="chose" />
+      <p class="max-w-md text-sm font-semibold" :class="{ 'mt-2': gone }" role="status" data-day-gone>{{ gone }}</p>
     </section>
 
     <section class="mx-auto mt-10 max-w-5xl px-4" aria-labelledby="free-heading" aria-live="polite">
@@ -153,12 +176,18 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
           <AskWhatsApp class="mt-4" />
         </div>
         <template v-else>
-          <p class="mt-1 text-sm text-ds-ink-muted">
+          <p v-if="fitting.length" class="mt-1 text-sm text-ds-ink-muted">
             Tap a stay to see it, then book it on its own or plan things to do around it.
           </p>
+          <p v-if="leftOutWords" class="mt-1 text-sm" data-left-out>{{ leftOutWords }}</p>
+          <div v-if="!fitting.length" class="mt-3 max-w-xl rounded-ds-xl bg-ds-surface-muted p-5">
+            <p class="font-bold">None of these stays takes children yet.</p>
+            <p class="mt-1 text-sm text-ds-ink-muted">Tell me your dates and I'll find you somewhere that does.</p>
+            <AskWhatsApp class="mt-4" />
+          </div>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->
           <!-- The placeholders stay until the cards' code has loaded, so nothing below jumps (#243) -->
-          <Suspense>
+          <Suspense v-if="fitting.length">
             <ul class="stay-grid mt-5">
               <LazyStayCard v-for="s in shownStays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
             </ul>

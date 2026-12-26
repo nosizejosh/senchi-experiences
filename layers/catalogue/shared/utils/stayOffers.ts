@@ -5,7 +5,7 @@
  * and unit-tested (tests/unit/catalogue/stay-offers.test.ts).
  */
 import { addDaysIso, minNightsOn, quoteDay, type QuoteLine, type QuoteStop } from './quote'
-import type { NightOffer, RangeOffer, StayRange } from './stayNights'
+import type { NightOffer, NoNight, RangeOffer, StayRange } from './stayNights'
 import { nightRateOn, peakOn } from './stayRates'
 
 const open = (l: Pick<QuoteLine, 'availability'>) => l.availability === 'open' || l.availability === 'on_request'
@@ -19,21 +19,22 @@ const anyLength = (s: QuoteStop): QuoteStop => ({ ...s, minNights: 1, rules: s.r
 /** All its rooms together sleep fewer than the group, whatever the date (#210) */
 const small = (s: QuoteStop, guests: number) => !!s.maxGuests && !!s.rules.length && s.maxGuests * Math.max(...s.rules.map(r => r.capacityPerSlot)) < guests
 
-function whyNot(stops: QuoteStop[], lines: QuoteLine[], guests: number): 'taken' | 'closed' | 'small' {
-  if (!stops.length) return 'closed'
+/** `none`: why there is no stay to look at, when it isn't that nothing is on sale (they are all for adults only, #866) */
+function whyNot(stops: QuoteStop[], lines: QuoteLine[], guests: number, none?: 'adults'): NoNight {
+  if (!stops.length) return none ?? 'closed'
   const fits = lines.filter((_, i) => !small(stops[i]!, guests))
   return !fits.length ? 'small' : fits.some(l => l.availability === 'full') ? 'taken' : 'closed'
 }
 
 /** Each night from `from` to `to`, both included */
-export function nightOffers(stops: QuoteStop[], o: { from: string, to: string, guests: number }): NightOffer[] {
+export function nightOffers(stops: QuoteStop[], o: { from: string, to: string, guests: number, none?: 'adults' }): NightOffer[] {
   const bare = stops.map(anyLength)
   const out: NightOffer[] = []
   for (let date = o.from; date <= o.to; date = addDaysIso(date, 1)) {
     const lines = bare.map(s => line(s, { date, nights: 1 }, o.guests))
     const free = lines.map((l, i) => ({ l, s: stops[i]! })).filter(x => open(x.l)).sort(byPrice)
     if (!free.length) {
-      out.push({ date, free: false, pricePesewas: null, why: whyNot(bare, lines, o.guests), minNights: 1 })
+      out.push({ date, free: false, pricePesewas: null, why: whyNot(bare, lines, o.guests, o.none), minNights: 1 })
       continue
     }
     const { l, s } = free[0]!
@@ -47,13 +48,13 @@ export function nightOffers(stops: QuoteStop[], o: { from: string, to: string, g
 }
 
 /** One range: the lowest price on a single stay that is free every night of it */
-export function rangeOffer(stops: QuoteStop[], r: StayRange, guests: number): RangeOffer {
+export function rangeOffer(stops: QuoteStop[], r: StayRange, guests: number, none?: 'adults'): RangeOffer {
   const lines = stops.map(s => line(s, r, guests))
   const free = lines.map((l, i) => ({ l, s: stops[i]! })).filter(x => open(x.l)).sort(byPrice)
   if (!free.length) {
     const short = lines.filter(l => l.availability === 'too_short' && l.minNights)
     if (short.length) return { ...r, pricePesewas: null, free: false, why: 'too_short', minNights: Math.min(...short.map(l => l.minNights!)) }
-    return { ...r, pricePesewas: null, free: false, why: whyNot(stops, lines, guests) }
+    return { ...r, pricePesewas: null, free: false, why: whyNot(stops, lines, guests, none) }
   }
   const { l, s } = free[0]!
   const rooms = s.maxGuests ? Math.ceil(guests / s.maxGuests) : 1

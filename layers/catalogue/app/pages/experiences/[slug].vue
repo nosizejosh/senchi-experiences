@@ -78,7 +78,7 @@ const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
 const isStay = computed(() => e.value.kind === 'stay_night')
-const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
+const guests = computed(() => `${e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`}${e.value.adultsOnly ? ', adults only' : ''}`)
 
 useSeoMeta({
   title: () => `${e.value.name} with ${e.value.partnerName} · ${appName}`,
@@ -144,7 +144,7 @@ useHead(() => ({
       </div>
       <div class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Guests</dt>
-        <dd class="font-semibold">{{ guests }}</dd>
+        <dd class="font-semibold">{{ guests }}<span v-if="e.cots" class="block text-[0.8125rem] font-normal text-theme-muted">{{ e.cots === 1 ? 'A cot' : `${e.cots} cots` }} if you ask</span></dd>
       </div>
       <div v-if="hours" class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Takes</dt>

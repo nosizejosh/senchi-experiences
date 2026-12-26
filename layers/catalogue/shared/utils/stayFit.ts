@@ -1,7 +1,8 @@
 /**
  * Who a stay suits, as the back office edits it (#208, D263): the occasions,
  * the feel, the price band, the `together` key for units at one place, and
- * how many it suits when fewer than it sleeps. Pure and unit-tested
+ * how many it suits when fewer than it sleeps; and who may stay: adults only,
+ * and its cots (#866, D375). Pure and unit-tested
  * (tests/unit/catalogue/stay-fit.test.ts); the product PATCH route checks
  * the occasions against the themes before saving.
  *
@@ -25,7 +26,19 @@ export interface StayFitInput {
   band?: unknown
   together?: unknown
   comfortableFor?: unknown
+  adultsOnly?: unknown
+  cots?: unknown
 }
+
+/** The most cots a stay can say it has */
+export const COTS_MOST = 10
+
+/** Whether a stay takes this group (#866, D375): an adults-only one takes no children */
+export const takesChildren = (fit: { adultsOnly?: boolean } | null | undefined, children: number) => !(children > 0 && fit?.adultsOnly)
+
+/** Who may stay, as every public page and the API say it (#866, D375); nothing for anything but a stay */
+export const stayRules = (kind: string | null | undefined, fit: Pick<StayFit, 'adultsOnly' | 'cots'> | null | undefined): { adultsOnly?: boolean, cots?: number | null } =>
+  kind === 'stay_night' ? { adultsOnly: !!fit?.adultsOnly, cots: fit?.cots ?? null } : {}
 
 /**
  * Checks a fit from the form. `occasions` is every theme slug a stay may
@@ -67,6 +80,15 @@ export function cleanStayFit(input: StayFitInput, occasions: readonly string[], 
     if (sleeps != null && n > sleeps) return { error: `Best for can't be more than it sleeps (${sleeps})` }
     // Best for as many as it sleeps says nothing: leave it out
     if (sleeps != null && n < sleeps) fit.comfortableFor = n
+  }
+
+  if (input.adultsOnly != null && typeof input.adultsOnly !== 'boolean') return { error: 'Adults only is yes or no' }
+  if (input.adultsOnly) fit.adultsOnly = true
+  if (input.cots != null && input.cots !== '') {
+    const n = input.cots
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > COTS_MOST) return { error: `Cots is a whole number from 0 to ${COTS_MOST}` }
+    // Nobody to sleep in one where no children stay: left out, as the box is locked then
+    if (!fit.adultsOnly) fit.cots = n
   }
   return { fit }
 }

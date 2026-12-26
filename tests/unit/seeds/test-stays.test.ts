@@ -55,6 +55,12 @@ describe('seeds/test-stays.json (#203)', () => {
     }
   })
 
+  it('F2 and F3 are for couples, so adults only; the family room has cots and the chalet none (#866, D375)', () => {
+    const fits = Object.fromEntries([...file.lodges.map((l: { product: unknown }) => l.product), ...file.hostUnits].map((p: { slug: string, fit: { adultsOnly?: boolean, cots?: number } }) => [p.slug, p.fit]))
+    expect(Object.keys(fits).filter(k => fits[k].adultsOnly).sort()).toEqual(['senchi-f2', 'senchi-f3'])
+    expect([fits['test-lakeside-family-room'].cots, fits['test-hilltop-chalet'].cots]).toEqual([2, 0])
+  })
+
   it('the deck studio sleeps four and suits two; the weekend cabin takes 2 nights from Friday and Saturday (#214, #215)', () => {
     const studio = file.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f5b')
     expect(studio.maxGuests).toBe(4)

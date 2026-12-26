@@ -948,6 +948,18 @@ jobs:
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Smoke-Stay","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
           check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"smoke-stay","comfortableFor":1}' /tmp/body
           sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
+          # Who may stay (#866, D375): cots kept or refused; adults only leaves the stay out for children, in suggestions and prices, and its page and the API say so
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"together":"smoke-stay","cots":11}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]; grep -q 'Cots is a whole number from 0 to 10' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"together":"smoke-stay","adultsOnly":true,"cots":2}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"together":"smoke-stay","adultsOnly":true}' /tmp/body
+          check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; jq -e '.options | map(.key) | index("smoke-stay-eight") != null' /tmp/body
+          check "$H/api/stays/suggest?date=$sat&nights=1&guests=8&children=3"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("smoke-stay-eight"))) | length) == 0 and (.adultsOnly | index("smoke-stay-eight") != null)' /tmp/body
+          check "$H/api/stays/nights?guests=8&children=3&stay=smoke-stay-eight&ranges=$sat:1"; [ "$code" = 200 ]; jq -e '.ranges[0] | .free == false and .why == "adults"' /tmp/body
+          check "$H/api/stays/nights?guests=2&children=2"; [ "$code" = 400 ]
+          check $H/stays/smoke-stay-eight; [ "$code" = 200 ]; grep -q '1 to 8, adults only' /tmp/body
+          check $H/api/experiences/smoke-stay-eight; jq -e '.adultsOnly == true and .cots == null and (has("stayFit") | not)' /tmp/body
+          check "$H/api/v1/experiences/smoke-stay-eight"; [ "$code" = 200 ]; jq -e '.adultsOnly == true and (tostring | test("stayFit|together") | not)' /tmp/body
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"together":"smoke-stay"}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=14"; [ "$code" = 200 ]; jq -e '[.options[].key | select(test("smoke-stay"))] as $k | ($k | map(select(test("eight") and test("six"))) | length) == 1 and ($k | map(select(test("partner"))) | length) == 0' /tmp/body  # one key, two suppliers: Senchi's two meet, the partner's never joins them
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; [ "$code" = 200 ]; jq -e '.options | map(.key) | index("smoke-stay-partner") != null' /tmp/body  # and the partner's is on sale by itself, so the line above could have seen it
           for x in $s6 $sp $sid; do check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"unpublished"}' $H/api/host/senchi/products/$x; [ "$code" = 200 ]; done

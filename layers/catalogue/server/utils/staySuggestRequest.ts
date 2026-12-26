@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isIsoDate } from '../../shared/utils/quote'
-import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink } from '../../../booking/server/utils/companyLinks'
 
@@ -11,6 +11,7 @@ const ask = z.object({
   date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
   nights: z.coerce.number().int().min(1).max(14).default(1),
   guests: z.coerce.number().int().min(1).max(200).default(2),
+  children: z.coerce.number().int().min(0).max(199).default(0),
   occasion: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(),
   spend: z.enum(['light', 'middle', 'treat']).optional(),
   feel: z.enum(['quiet', 'lively']).optional()
@@ -29,11 +30,11 @@ export async function suggestFor(event: H3Event, input: unknown, withCompany: bo
   }
   const parsed = (withCompany ? askForCompany : ask).safeParse(input)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights, 1 to 200 guests, and optionally an occasion, a spend (light, middle, treat) and a feel (quiet, lively).' })
-  const { date, nights, guests, occasion, spend, feel } = parsed.data
+  const { date, nights, guests, children, occasion, spend, feel } = parsed.data
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(ahead)}.` }) // #858, D350
+  if (date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: tooSoonWords(ahead) }) // #858, D350
   if (date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   setHeader(event, 'cache-control', 'no-store')
@@ -44,5 +45,5 @@ export async function suggestFor(event: H3Event, input: unknown, withCompany: bo
     agreed = { organizationId: company.organizationId, prices: await linkPrices(company, date) }
   }
   // The points come from System → Suggestions (#216), cached for a minute
-  return await stayOptions({ date, nights, guests, occasion, spend, feel }, await getSuggestWeights(), { agreed })
+  return await stayOptions({ date, nights, guests, children, occasion, spend, feel }, await getSuggestWeights(), { agreed })
 }
