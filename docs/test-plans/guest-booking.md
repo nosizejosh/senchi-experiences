@@ -547,3 +547,52 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 **Steps:** If the site says a new version is ready, tap **Refresh** first. On a laptop look at the browser tab in a private window. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
 
 **Expected:** The tab and the home screen show a white G and a white location pin with a yellow dot between them, on green, and the phone's label is **ShowUpGo**. Neither the G nor the pin is cut off by the phone's rounded or circular shape.
+
+## N. The app on your phone (#980)
+
+You need a phone. The card shows only on phones, only when the app isn't on it yet, and not again after **Not now**: to see it again, clear the browser's data for the site. Uninstall ShowUpGo first (Android: hold the icon, **Uninstall**).
+
+### N1. Once booked, on Android · 8 min · guest
+**Steps:**
+1. In Chrome on the phone, book and pay a deposit as in section B, and stay on the booking page.
+2. Read the page for half a minute, then tap **Add to home screen** on the card.
+3. Open ShowUpGo from the home screen.
+4. Turn on flight mode, close the app and open it again.
+
+**Expected:** 1: under **Next up**, a card "Your trip, one tap away" with the icon in a yellow pocket. Nothing jumps as the page loads. 2: Chrome asks to install; say yes, and it says "Done. ShowUpGo is on your home screen." and the card goes. (Tapped sooner, it may show "Two taps in your browser" instead: follow them.) 3: it opens on the booking, full screen, with no card and no **Get the app**. 4: the booking again, with a line saying there is no signal.
+
+### N2. A plan you come back to · 6 min · guest
+**Steps:**
+1. On an Android phone with no ShowUpGo, open Lake day-out's planner, take a stop off and scroll to the end.
+2. Close the tab, open the same planner again and scroll to the end.
+3. Tap **Add to home screen** and open the app.
+
+**Expected:** 1: no card. 2: after "What happens when you book", a card "Keep this plan in your pocket". 3: it opens on your plan as you left it.
+
+### N3. On an iPhone · 10 min · guest
+**Steps:**
+1. In Safari, do N2's first two steps, then tap **Add to home screen**. Follow the three steps with the sheet open.
+2. Open ShowUpGo from the home screen. Change how many of you there are, close it and open it again.
+3. In Safari, open a paid booking's page, tap **Add to home screen** on its card and follow the steps. Open the new icon.
+
+**Expected:** 1: "Three taps on iPhone": the three dots, Share, Add to Home Screen. 2: your plan, with your change kept. 3: it opens on the booking.
+
+### N4. Not now · 3 min · guest
+**Steps:** On a booking's page tap **Not now**. Reload. Then open a plan you have come back to (N2).
+
+**Expected:** The card goes and doesn't come back on the booking. The plan still offers its own. **Get the app** is still at the bottom of both.
+
+### N5. The icon taken off · 4 min · guest
+**Steps:** On Android with ShowUpGo installed, hold its icon and choose **Remove** (not Uninstall). Open the site in Chrome, scroll to the bottom and tap **Get the app**.
+
+**Expected:** "It's still on this phone.", how to drag it back from the full list of apps, and to uninstall it if the old icon shows. There is no card on a booking.
+
+### N6. A funeral and a laptop · 4 min · guest
+**Steps:** On a phone, come back to a Funeral weekend plan you changed. Then open any paid booking on a laptop.
+
+**Expected:** No card on either. (Once booked, a funeral's card on a phone says "Keep the plan on your phone", with no picture.)
+
+### N7. The settings · 5 min · sysadmin
+**Steps:** System → Planner → **The app on the home screen**: set **Show the card** to **Once booked only**, with a reason. On a phone, reload a plan you came back to and a paid booking. Then **Never**. Put it back.
+
+**Expected:** With the first, only the booking has the card. With **Never**, neither does, and **Get the app** is still at the bottom.

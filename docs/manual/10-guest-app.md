@@ -10,23 +10,29 @@ The guest site installs on a phone as an app (#33, #96, D50). It's the same site
 
 ## Installing
 
-Guests tap **Get the app** at the bottom of any guest page. It's hidden once the app is installed (opened from the home screen).
+A card offers it on phones at two moments (#980): on the booking page once booked, and on a plan the guest comes back to. **Not now** and it doesn't ask again. **System → Planner → The app on the home screen** says when it shows. On a funeral it has plain words and no picture, and only once booked.
+
+**Get the app**, at the bottom of any guest page, is always there except inside the app.
+
+The app opens on the trip or the plan the guest put on the home screen, until its last day, and on the home page after that. Added from anywhere else, it opens on the home page until they book in it. Someone who added it before this change needs to add it again.
 
 **Android (Chrome, Edge, Samsung Internet)**
-1. Tap **Get the app**, then **Install**.
+1. Tap **Add to home screen** on the card, or **Get the app**, then **Install**.
 2. The phone asks to confirm; tap **Install**.
 3. The icon, a G and a location pin on lagoon green, appears on the home screen as **ShowUpGo** and in the app drawer. It opens full screen, with the lagoon-green bar at the top.
 
 If the Install button doesn't show (some browsers, or the guest dismissed it before), the sheet says where to look instead: the browser's **⋮** menu → **Install app** or **Add to Home screen**.
 
 **iPhone and iPad (Safari; Chrome and Edge on iPhone work the same way)**
-Apple doesn't let a website offer an Install button, so the sheet shows the steps:
+Apple doesn't let a website offer an Install button, so a sheet shows the steps with pictures. Follow them with the sheet open: the icon opens the page it was added from.
 1. Tap **⋯** next to the address bar. On iPhones before iOS 26, tap the **Share** button at the bottom instead and skip to step 3.
 2. Tap **Share**.
 3. Scroll down and tap **Add to Home Screen**.
 4. Leave **Open as Web App** on (iOS 26 and later) and tap **Add**.
 
 **Laptops (Chrome, Edge)**: **Get the app** → **Install**, or the install icon at the right of the address bar. Safari on a Mac: **File** → **Add to Dock**.
+
+**The icon was taken off and there's no Install (Android).** The app is still on the phone. **Get the app** says so: open the full list of apps, hold **ShowUpGo** and drag it back, or uninstall it there and add it again (that also brings a new icon).
 
 To remove it: press and hold the icon and choose **Remove app** (iPhone) or **Uninstall** (Android). Saved plans stay in the browser until the guest clears its data.
 
