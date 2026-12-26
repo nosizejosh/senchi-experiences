@@ -29,6 +29,7 @@
  *   its caches, unregisters and reloads open pages (server/sw-self-destroy.ts).
  *   The module's own selfDestroying option is gone in v2, so it's ours.
  */
+import { appManifest } from './layers/themes/shared/utils/appManifest'
 import { siteBrand } from './layers/themes/shared/utils/siteBrand'
 
 /** The platform's brand when the site was built (#870, D355): a new name needs a redeploy, which Railway does when a variable changes */
@@ -46,28 +47,8 @@ export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
 export const pwaOptions = {
   registerType: 'prompt' as const,
   disable: pwaOff,
-  manifest: {
-    id: '/',
-    name: brand.name,
-    short_name: brand.label,
-    description: `${brand.tagline ? `${brand.tagline.replace(/[.!?]?$/, '.')} ` : ''}Plan and book trips at Senchi and the Volta: stays, day trips, food and boat cruises, priced in cedis.`,
-    lang: 'en-GH',
-    start_url: '/?source=app',
-    scope: '/',
-    display: 'standalone' as const,
-    orientation: 'portrait' as const,
-    background_color: '#ffffff',
-    theme_color: '#0b7a78',
-    categories: ['travel', 'lifestyle'],
-    icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-    ],
-    shortcuts: [
-      { name: 'Stays', url: '/?start=stays', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }
-    ]
-  },
+  // What it holds, and why it starts at /open.htm: layers/themes/shared/utils/appManifest.ts (#980, D387)
+  manifest: appManifest(brand),
   client: {
     // Look for a new service worker every hour while the app is open (AppUpdate also looks when it comes back to the front)
     periodicSyncForUpdates: 3600,
@@ -75,8 +56,8 @@ export const pwaOptions = {
     installPrompt: 'senchi:hide-install'
   },
   generateSW: {
-    // Precache only the icons and the offline page (about 5 KB): pages and build files are cached as they're used, so installing costs a guest almost no data
-    globPatterns: ['icons/*.png', 'offline.htm', 'offline.js'],
+    // Precache only the icons, the offline page and the app's first page (about 6 KB): pages and build files are cached as they're used, so installing costs a guest almost no data
+    globPatterns: ['icons/*.png', 'offline.htm', 'offline.js', 'open.htm', 'open.js'],
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [
@@ -93,6 +74,12 @@ export const pwaOptions = {
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && !url.searchParams.has('preview') && url.pathname.startsWith('/trail/'),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
+      },
+      {
+        // A booking (#980): on the home screen from weeks before the trip, so it is kept 60 days in a store of its own. Always the latest with a signal
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && url.pathname.startsWith('/booking/'),
+        handler: 'NetworkFirst' as const,
+        options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 5, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview

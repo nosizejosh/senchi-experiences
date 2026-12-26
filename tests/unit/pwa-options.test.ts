@@ -15,6 +15,16 @@ describe('pwa-options (#33, D50)', () => {
   it('keeps guest pages for offline', () => {
     for (const p of ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2']) expect(nav(p), p).toBe(true)
   })
+  it('keeps a booking for 60 days in a store of its own, before the week every other page gets (#980)', () => {
+    const trips = rules.findIndex(r => r.options.cacheName === 'senchi-trips')
+    expect(trips).toBeGreaterThan(-1)
+    expect(trips).toBeLessThan(rules.findIndex(r => r.options.cacheName === 'senchi-pages'))
+    expect((rules[trips] as unknown as { options: { expiration: { maxAgeSeconds: number } } }).options.expiration.maxAgeSeconds).toBe(60 * 24 * 3600)
+    const kept = (path: string, mode = 'navigate') => rule('senchi-trips')({ request: { mode }, url: new URL(`https://senchi.test${path}`), sameOrigin: true })
+    expect([kept('/booking/SNCH-7KQ2MD?token=x'), kept('/api/bookings/SNCH-7KQ2MD'), kept('/plan/lake-day-out'), kept('/booking/SNCH-7KQ2MD', 'cors')]).toEqual([true, false, false, false])
+    // The page the app starts on is on the phone from the first visit
+    expect(pwaOptions.generateSW.globPatterns).toEqual(expect.arrayContaining(['open.htm', 'open.js']))
+  })
   it('never keeps the back office, sign-in, accounts, the API or a draft preview', () => {
     for (const p of ['/admin', '/admin/senchi/catalogue', '/host/senchi', '/signin', '/signup', '/logout', '/forgot-password', '/reset-password', '/accept-invitation', '/pricing', '/upgrade', '/403', '/api/auth/session', '/experiences/x?preview=1']) expect(nav(p), p).toBe(false)
     expect(nav('/', false)).toBe(false)
@@ -80,7 +90,7 @@ describe('pwa-options (#33, D50)', () => {
     expect(nav('/offline.htm')).toBe(false)
     expect(nav('/offline.htm?x=1')).toBe(false)
     // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
-    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails', 'senchi-trips'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
   })
   it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
     const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')

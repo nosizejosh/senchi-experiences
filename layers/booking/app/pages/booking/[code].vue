@@ -16,6 +16,7 @@
  */
 import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
+import type { KeepRules } from '../../../../themes/shared/utils/keepOnPhone'
 
 definePageMeta({ layout: 'guest', auth: false })
 /** The terms' version under System → Bookings (#657) */
@@ -28,6 +29,8 @@ interface View {
   weatherOffers?: Record<string, GuestOffers>
   /** Push reminders go this many days ahead (System → Reminders, #660) */
   reminderDays: number
+  /** When the app is offered (System → Planner, #980) */
+  keep: KeepRules
   status: string
   theme: string
   /** Booked from a surprise plan (#134, D180) */
@@ -98,6 +101,7 @@ const v = computed(() => view.value!)
 // The occasion's look, from the cached list
 const { data: themes } = await useFetch<Array<{ slug: string, name: string, tokens: ThemeTokens }>>('/api/themes', { default: () => [], key: 'themes-list' })
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
+usePageManifest()
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
 
@@ -120,6 +124,20 @@ const tripOver = computed(() => TRIP_STATUSES.has(v.value.status) && new Date().
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
 const remindable = computed(() => !!v.value && TRIP_STATUSES.has(v.value.status) && v.value.status !== 'completed' && v.value.date >= new Date().toISOString().slice(0, 10))
+/*
+ * The app on this phone (#980, D387): offered once booked, until the trip is over, and not on the day itself, when the Now card leads.
+ * Where the app is already on the phone, it opens on this trip from now on; a trip called off no longer does.
+ */
+const pocket = usePocket()
+const keepable = computed(() => BOOKED.has(v.value.status) && !tripOver.value && !liveOn.value)
+const pocketed = computed(() => ({ to: `/booking/${code}?token=${encodeURIComponent(token)}`, until: new Date(Date.parse(`${v.value.date}T00:00:00Z`) + ((v.value.nights ?? 0) + 1) * 86_400_000).toISOString().slice(0, 10) }))
+function repocket() {
+  const kept = pocket.read()
+  if (BOOKED.has(v.value.status)) {
+    if (kept || window.matchMedia('(display-mode: standalone)').matches) pocket.put(pocketed.value)
+  }
+  else if (kept?.to === pocketed.value.to && ['cancelled', 'refunded', 'expired'].includes(v.value.status)) pocket.empty()
+}
 const CELEBRATED = 'senchi:celebrated'
 const celebrating = ref(false)
 const buzz = useBuzz()
@@ -287,8 +305,13 @@ onMounted(() => {
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   if (WATCHED.has(v.value.status)) poll = setTimeout(check, 1500)
   celebrateOnce()
+  repocket()
 })
-watch(() => v.value.status, () => { if (ready.value) celebrateOnce() })
+watch(() => [v.value.status, v.value.date, v.value.nights], () => {
+  if (!ready.value) return
+  celebrateOnce()
+  repocket()
+})
 onBeforeUnmount(() => {
   clearInterval(tick)
   clearTimeout(poll)
@@ -411,6 +434,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="planPath(v.theme)" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
+
+      <!-- The app, offered in the page (#980): never beside a payment that has to be made first -->
+      <KeepOnPhone v-if="keepable" kind="trip" :rules="v.keep" :pocket="pocketed" :quiet="mood === 'still'" />
 
       <!-- How was it? (#742, D334): stars and a few words, once the trip is over -->
       <LazyHowWasIt v-if="tripOver" :code="v.code" :token="token" class="mt-3" />

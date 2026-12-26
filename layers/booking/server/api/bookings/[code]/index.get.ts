@@ -8,6 +8,7 @@ import { bookingView } from '../../../utils/bookingView'
 import { checkBookingToken } from '../../../utils/bookingLink'
 import { queueVerify } from '../../../utils/paymentJobs'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { KEEP_RULES } from '../../../../../themes/shared/utils/keepOnPhone'
 import { REMINDER_RULES } from '../../../../shared/utils/reminderRules'
 
 /**
@@ -52,5 +53,6 @@ export default defineEventHandler(async (event) => {
     }
   }
   // Remind me on this phone says when reminders go: System → Reminders' days (#660, D274)
-  return { ...view, weatherOffers, reminderDays: (await rulesNow(REMINDER_RULES)).pushDaysAhead }
+  const [reminders, keep] = await Promise.all([rulesNow(REMINDER_RULES), rulesNow(KEEP_RULES)])
+  return { ...view, weatherOffers, reminderDays: reminders.pushDaysAhead, /** When the app is offered (#980) */ keep }
 })
