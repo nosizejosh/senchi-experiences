@@ -7,6 +7,8 @@
  *   money already paid stays; the reason is in the history;
  * - keeping the price, a cheaper day than what's paid (refused), a full new day
  *   (refused, nothing changes), a booking being paid, a past day, no reason;
+ * - a stop for part of the group, moved or swapped for the weather, is priced and
+ *   counted for those few (#829, D363);
  * - partner stops need staff to say the partners agreed;
  * - a product that now takes fewer people a car (or a group): the new number is
  *   priced, held and written on the stop, or the move is refused; a kept price
@@ -227,6 +229,47 @@ try {
   r = await move(f, { date: d2, reason: 'Guest asked' })
   check(r.status === 200 && await counted(f.code) === '2/2/2 cars/40000,1/1/1 car/20000' && await slotBooked(pickId, d2) === 3, `moved: two cars for the three, still one for the other (${r.status}; ${await counted(f.code)})`)
 
+  console.log('== a stop for part of the group is moved for those few, not for everyone (#829, D363)')
+  const shareOf = async code => (await db.query(`SELECT l.guests FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 ORDER BY l.sort_order, l.created_at`, [code])).rows.map(x => x.guests ?? 'all').join()
+  const someId = await perCar(`${SLUG}-some`, 'car', 3)
+  const flat = { kind: 'stay_night', allDay: true }
+  const flatA = await perCar(`${SLUG}-flat-a`, 'night', 2, flat)
+  const flatB = await perCar(`${SLUG}-flat-b`, 'night', 2, flat)
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 8, nights: 2, stops: [{ product: `${SLUG}-some`, guests: 2 }, { product: `${SLUG}-flat-a`, guests: 5 }, { product: `${SLUG}-flat-b`, guests: 3 }] })
+  const w = r.json
+  await payNow(w)
+  const shared = '1/1/1 car/20000,4/4/2 rooms × 2 nights/80000,2/2/1 room × 2 nights/40000'
+  check(await counted(w.code) === shared && await shareOf(w.code) === '2,5,3', `8 people: a car for 2, a flat for 5 and one for 3, each kept on its stop (${r.status}; ${await counted(w.code)}; ${await shareOf(w.code)})`)
+  r = await preview(w, d2)
+  check(r.json?.totalPesewas === 140000 && r.json?.counts?.length === 0, `the preview prices each for its own few, and says nothing changes (${r.json?.totalPesewas ?? r.json?.message}, ${JSON.stringify(r.json?.counts)})`)
+  r = await move(w, { date: d2, reason: 'Guest asked' })
+  check(r.status === 200 && await counted(w.code) === shared && await slotBooked(someId, d2) === 1 && await slotBooked(flatA, d2) === 2 && await slotBooked(flatB, d2) === 1, `moved: one car, two rooms and one room, priced and held as they were (${r.status} ${r.json?.message ?? ''}; ${await counted(w.code)})`)
+  await db.query(`UPDATE product SET max_guests = 1 WHERE id = $1`, [someId])
+  r = await preview(w, inDays(44))
+  check(JSON.stringify(r.json?.counts) === JSON.stringify([{ label: 'Move check car', from: '1 car', to: '2 cars' }]), `cars that now take one: two for the two of them, not eight (${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+  await db.query(`UPDATE product SET max_guests = 4 WHERE id = $1`, [someId])
+  // Made before the share was kept: nothing says how many, so everyone, as before
+  await db.query(`UPDATE booking_line l SET guests = NULL FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [w.code, `${SLUG}-some`])
+  r = await preview(w, inDays(44))
+  check(JSON.stringify(r.json?.counts) === JSON.stringify([{ label: 'Move check car', from: '1 car', to: '2 cars' }]), `a booking from before it was kept is still counted for all eight, and staff are told (${JSON.stringify(r.json?.counts ?? r.json?.message)})`)
+  // The weather's swap is priced for the same few, and the new stop is theirs
+  await db.query(`UPDATE product SET guest_price_pesewas = 20000, outdoors = true WHERE id = $1`, [pid])
+  const classSlug = `${SLUG}-class`
+  await perCar(classSlug, 'per_person', 8, { kind: 'meal' })
+  r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 8, stops: [{ product: SLUG, guests: 2 }] })
+  const rain = r.json
+  const paidRain = await payNow(rain)
+  if (paidRain.checkout.json?.amountPesewas < 40000) await payNow(rain)
+  await db.query(`UPDATE booking_line l SET weather = jsonb_build_object('checkedAt', now(), 'rainMm', 4.2, 'windKmh', 36, 'tempC', 29, 'over', true, 'better', null, 'options', '[]'::jsonb, 'askable', true) FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [rain.code])
+  r = await admin('GET', `/api/bookings/${rain.code}/weather-change?token=${encodeURIComponent(rain.token)}&product=${SLUG}&day=0`)
+  const swap = r.json?.swaps?.find(x => x.product === classSlug)
+  check(swap?.pricePesewas === 40000, `a weather swap for 2 of the 8 is priced for 2 (${r.status} ${swap?.pricePesewas ?? JSON.stringify(r.json)?.slice(0, 200)})`)
+  await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":100}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [rain.code])
+  await admin('POST', `/api/bookings/${rain.code}/weather-change`, { token: rain.token, product: SLUG, day: 0, kind: 'swap', swap: classSlug }, `10.75.0.${++ip}`)
+  const asked = (await db.query(`SELECT c.id FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = $1`, [rain.code])).rows[0]
+  r = asked && await admin('POST', `/api/host/senchi/bookings/${rain.code}/weather-changes/${asked.id}/answer`, { answer: 'yes', supplier: host })
+  check(r?.status === 200 && await shareOf(rain.code) === '2,2', `swapped: the new stop is for the same 2 (${r?.status} ${r?.json?.status}; ${await shareOf(rain.code)})`)
+
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })
   const p = r.json
@@ -270,6 +313,7 @@ finally {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM weather_change WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])

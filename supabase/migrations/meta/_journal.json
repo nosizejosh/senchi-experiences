@@ -785,6 +785,13 @@
       "when": 1798180579798,
       "tag": "0113_messages_about_no_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798274703412,
+      "tag": "0115_stop_share",
+      "breakpoints": true
     }
   ]
 }
