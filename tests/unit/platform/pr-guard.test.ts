@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, checkUnreleasedFiles, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -273,14 +273,16 @@ describe('What\'s new before ready (D93, #357)', () => {
   const planned = filled.replace('- Plan:', '- Plan: Senchi test plan: the planner (link)').replace('- Changed sections:', '- Changed sections: C (C4)')
   const page = ['layers/booking/app/pages/booking/[code].vue', 'tests/unit/booking/x.test.ts', 'docs/decisions.md']
 
-  it('fails a ready pull request that changes a page and names a plan but leaves docs/unreleased.md alone', () => {
-    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*docs\/unreleased\.md is unchanged/)])
+  it('fails a ready pull request that changes a page and names a plan but adds nothing to docs/unreleased/', () => {
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*adds nothing to docs\/unreleased\//)])
     for (const f of ['app/components/BookSheet.vue', 'layers/themes/app/layouts/guest.vue', 'layers/booking/server/api/bookings/index.post.ts', 'server/routes/robots.txt.ts']) {
       expect(checkUnreleased({ body: planned, files: [f, 'docs/decisions.md'], draft: false }), f).toHaveLength(1)
     }
   })
 
-  it('passes when docs/unreleased.md changed, or the line says no person-facing change', () => {
+  it('passes with a file of its own in docs/unreleased/ (D379), a line in the old file, or no person-facing change', () => {
+    expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased/711-change-your-email.md'], draft: false })).toEqual([])
+    for (const f of ['docs/unreleased/README.md', 'docs/unreleased/notes.md']) expect(checkUnreleased({ body: planned, files: [...page, f], draft: false }), f).toHaveLength(1)
     expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased.md'], draft: false })).toEqual([])
     expect(checkUnreleased({ body: planned.replace("- What's new:", "- What's new: no person-facing change"), files: page, draft: false })).toEqual([])
   })
@@ -301,6 +303,36 @@ describe('What\'s new before ready (D93, #357)', () => {
   it('runs with the other rules', () => {
     const body = planned.replace('- Commands run, with their result lines:', '- Commands run, with their result lines: 3 passed').replace('- Red first:', '- Red first: no new check').replace('- Screenshots:', '- Screenshots: no UI change').replace('- Test plan on the production build:', '- Test plan on the production build: none')
     expect(checkPullRequest({ body, files: page, draft: false, base: 'develop', head: 'feature/1-x', doors: [] }).join('\n')).toMatch(/unreleased/)
+  })
+})
+
+describe('the files in docs/unreleased/ (D379, #799)', () => {
+  const good = '**Your profile** <!-- for: tester, host, partner -->\n- Something new (#711).\n\n**Platform**\n- A setting.\n'
+  const one = (name: string, md = good) => checkUnreleasedFiles({ unreleased: { [name]: md }, base: 'develop', head: 'feature/711-x' })
+
+  it('passes one written as the README says', () => {
+    expect(one('711-change-your-email.md')).toEqual([])
+    expect(checkUnreleasedFiles({ base: 'develop', head: 'feature/1-x' })).toEqual([])
+  })
+
+  it('fails a name, a start, a heading or a reader the app would not read', () => {
+    for (const name of ['change-your-email.md', '711.md', '711-Change.md', '711-x.txt']) expect(one(name), name).toEqual([expect.stringMatching(/name it <issue>-<short-title>\.md/)])
+    expect(one('711-x.md', '- Something new.\n')).toEqual([expect.stringMatching(/start with a group/)])
+    expect(one('711-x.md', '')).toEqual([expect.stringMatching(/start with a group/)])
+    expect(one('711-x.md', `${good}\n## 0.9.0\n`)).toEqual([expect.stringMatching(/no headings/)])
+    expect(one('711-x.md', '**Retest** <!-- for: tester -->\n- x\n')).toEqual([expect.stringMatching(/say what changed first/)])
+    for (const tag of ['for: hosts', 'for:', 'tester']) expect(one('711-x.md', `**A** <!-- ${tag} -->\n- B\n`), tag).toEqual([expect.stringMatching(/names no reader/)])
+  })
+
+  it('a release leaves none behind; a hotfix may, since they aren\'t on master', () => {
+    const left = { unreleased: { '711-x.md': good }, base: 'master' }
+    expect(checkUnreleasedFiles({ ...left, head: 'release/0.8.0' })).toEqual([expect.stringMatching(/leaves 1 in docs\/unreleased\/ \(711-x\.md\)/)])
+    expect(checkUnreleasedFiles({ ...left, unreleased: {}, head: 'release/0.8.0' })).toEqual([])
+    expect(checkUnreleasedFiles({ ...left, head: 'hotfix/0.7.1' })).toEqual([])
+  })
+
+  it('runs with the other rules', () => {
+    expect(checkPullRequest({ body: '', files: ['docs/x.md'], draft: true, unreleased: { 'x.md': good } }).join()).toMatch(/docs\/unreleased\/x\.md/)
   })
 })
 
