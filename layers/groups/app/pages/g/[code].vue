@@ -243,7 +243,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <section v-if="view.wishes.length" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm text-ds-ink" aria-labelledby="wishes-h" data-wishes>
         <h2 id="wishes-h" class="font-bold">{{ wishesSent ? 'What you asked your host for' : 'Your wishes for your host' }}</h2>
         <ul class="mt-1 space-y-1">
-          <li v-for="w in view.wishes" :key="w.at + w.text"><span v-if="w.at" class="font-semibold tabular-nums">{{ w.at }} </span>{{ w.text }}</li>
+          <li v-for="w in view.wishes" :key="w.at + w.text"><span v-if="w.at" class="mr-1.5 font-semibold tabular-nums">{{ w.at }}</span>{{ w.text }}</li>
         </ul>
         <p v-if="!wishesSent" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">I'll pass these on when the trip is booked. {{ me?.organiser ? 'Change or book opens them.' : 'The organisers can change them.' }}</p>
       </section>
