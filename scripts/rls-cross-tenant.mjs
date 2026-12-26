@@ -394,6 +394,12 @@ try {
       check(n === counts[i], `${table}: ${names[i]} sees ${counts[i]} (got ${n})`)
     }
   }
+  // The event log (#990, D402): only the server reads it until the Activity pages (#991)
+  await client.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action) VALUES ($1, 'tenant', 'booking', $2, $3, 'guest', 'booking.submitted')`, [id(), A, P])
+  for (const [user, who] of [[uA, 'host A'], [uB, 'host B'], [uP, 'partner P'], [uNone, 'no organisation'], [null, 'signed out']]) {
+    const n = await visible('activity_event', user)
+    check(n === 0 || String(n).startsWith('error: permission denied'), `activity_event: ${who} sees nothing (got ${n})`)
+  }
   check(await visible('interest_signup', null) === 0, 'interest_signup: signed out sees nothing')
   check(await visible('product', null) === 0 || String(await visible('product', null)).startsWith('error'), 'product: signed out sees nothing')
   check((await visible('theme', null)) >= 1, 'theme: signed out can read themes')

@@ -1,10 +1,11 @@
 import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { booking, bookingLine, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { sentPesewas } from '../../shared/utils/refundRules'
-import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { bookingTimeline } from '../../../activity/server/utils/bookingTimeline'
 import { moneyIn } from './moneyIn'
 import { todayOrders } from './inStayHost'
 import { staffChanges } from './weatherChanges'
@@ -164,7 +165,7 @@ export async function todayForHost(organizationId: string, now = new Date()) {
 /**
  * One booking for staff: the guest's view (bookingView) plus the contact,
  * who supplies each stop, each payment's refunds, the history from the
- * audit log, and for owners and admins the guest's own link and a WhatsApp
+ * event log, and for owners and admins the guest's own link and a WhatsApp
  * message to send it. Another host's booking is not found.
  */
 export async function staffBooking(organizationId: string, code: string, opts: { canEdit: boolean, origin: string }) {
@@ -173,19 +174,14 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   if (!b) return null
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const [lines, payments, refunds, history, notes] = await Promise.all([
+  const [lines, payments, refunds, history] = await Promise.all([
     db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, supplierId: bookingLine.supplierOrganizationId, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, b.id)).orderBy(asc(payment.createdAt)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)).orderBy(asc(paymentRefund.createdAt)),
-    db.select({ at: auditLog.createdAt, action: auditLog.action, details: auditLog.details, by: user.name })
-      .from(auditLog).leftJoin(user, sql`${user.id} = ${auditLog.userId}`)
-      .where(and(eq(auditLog.targetType, 'booking'), eq(auditLog.targetId, b.code)))
-      .orderBy(asc(auditLog.createdAt), asc(auditLog.id)).limit(200),
-    // Staff notes (#379, D147): with who wrote them, in the history; never in the guest's view
-    db.select({ at: bookingNote.createdAt, body: bookingNote.body, by: user.name }).from(bookingNote).leftJoin(user, eq(user.id, bookingNote.authorId))
-      .where(eq(bookingNote.bookingId, b.id)).orderBy(desc(bookingNote.createdAt)).limit(200)
+    // What happened, from the one event log, with staff's notes (#990, D402)
+    bookingTimeline(b)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
@@ -234,10 +230,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
     onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
     ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
-    history: [
-      ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
-      ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))
-    ].sort((x, y) => x.at.getTime() - y.at.getTime()),
+    history,
     company: company ?? null,
     cardPrices,
     invoices,

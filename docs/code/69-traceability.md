@@ -1,0 +1,66 @@
+# 69 Traceability: the one event log
+
+Decision D402 (#989, #990). Everything that happens leaves one row in `activity_event`, written by `trace()`. Hosts and partners will read their own (#991), 82Brands reads all of it, and a booking's **History** is drawn from it. The starter's audit log ([04](04-audit-logging.md)) runs beside it until its callers have moved (#989, slice 5).
+
+## Write an event
+
+```ts
+import { trace } from '../../../activity/server/utils/trace'
+
+await trace({
+  action: 'payment.received',                       // <what>.<happened>
+  subject: { type: 'payment', id: reference },      // whose it is, and which booking's, are read from this
+  facts: { amountPesewas: verified.amount, channel: verified.channel }
+})
+```
+
+- **After the transaction**, as here, when the work matters more than its record: a failure is one line in the server log (`[trace] … not kept: <code>`), and nothing is thrown.
+- **Inside it**, `trace(input, tx)`, when the record must be kept or lost with the change: a failure is thrown.
+- **`userId`** when someone was signed in. Without it, who did it comes from the way in: a job, a webhook, an AI agent (`/api/v1`, `/mcp`), else the guest.
+- **`level: 'platform'`** keeps an event from the host. You can't ask for the opposite: an event reaches a tenant only when `trace()` finds whose it is.
+- **`change`** for a setting or a field: `[{ field, before, after }]`. A field about a person, and any value that isn't a number, yes or no, a day or one of our own words, says only that it changed.
+
+## What an event may hold
+
+`layers/activity/shared/utils/activity.ts` is the whole rule, and `tests/unit/activity/activity.test.ts` gives it names, phones, emails, cards, addresses and notes in every place a caller could put them.
+
+- `FACTS` names each fact and its kind: amount, count, word, slug, reference, id, day, time, yes or no. A key that isn't there is left out.
+- `WORDS` are the states, channels and reasons our own code writes. A new status or reason code goes there, or it is left out.
+- **Never add a kind for text.** Words a person typed stay in their own table, where forgetting a guest can reach them. A public address made of lower-case words (a product's slug) can't be told from a name written in lower case, so never put anything typed in a `slug` fact.
+
+## What each row says
+
+| Column | What |
+| --- | --- |
+| `level` | `tenant` or `platform`. A tenant's row always has an organisation (a database check) |
+| `kind` | booking, money, partner, message, product, settings, team, access, system: the filter, and what will decide how long it is kept (slice 3). From the action, `activityKind()` |
+| `organization_id` | the host of the booking or product, else the organisation the event is about |
+| `supplier_organization_id` | the partner, only for the actions in `PARTNER_SEES`; then `factsForPartner()` takes off every amount but a payout's |
+| `actor_kind`, `actor_user_id`, `actor_organization_id`, `actor_ref` | user, partner, guest, agent, job or system; the person's id; the organisation whose route they used; the job or way in |
+| `subject_type`, `subject_id` | what it is about. No id for a contact, an email or a guest, even hashed |
+| `booking_id`, `booking_code`, `payment_reference`, `request_id`, `job_run_id`, `webhook_event_id` | the keys a story is pulled by. `webhook_event_id` is `payment_event.id` |
+| `audit_id` | the audit row `logAuditEvent()` wrote beside it |
+
+To pull a story in Supabase: `select at, action, actor_kind, facts from activity_event where booking_code = 'SNCH-7KQ2MD' order by at`; or by `payment_reference`, `request_id` or `job_run_id`.
+
+## How the ids travel
+
+`layers/activity/server/utils/traceContext.ts` keeps them for the length of a request or a job (`AsyncLocalStorage`), so no caller passes them.
+
+- **Requests:** `layers/activity/server/plugins/traceRequests.ts` wraps the app's handler. A call the server makes to itself while drawing a page keeps the page's id.
+- **Jobs:** `traceJobs()` wraps pg-boss's `work()` in `server/plugins/pgboss.ts`, before any layer registers a job, so a new job needs nothing.
+
+## The booking's history
+
+`bookingTimeline()` (`layers/activity/server/utils/bookingTimeline.ts`) reads the booking's events, the audit rows with no event (from before 26 December 2026, by code or by id) and staff's notes. `BookingTimeline.vue` draws it; its words are in `activityWords.ts`. An action with no words of its own shows its last part, so give a new one words there.
+
+## Checks
+
+`tests/unit/activity/activity.test.ts`; `scripts/activity-check.mjs` (a booking booked, paid, answered, messaged, cancelled and forgotten, with every row read for personal data; the log refusing every insert while a booking is made); `scripts/rls-cross-tenant.mjs` (no tenant reads the table yet).
+
+## Still to come (#989)
+
+- **#991:** Settings → Activity for hosts and partners, the policies.
+- **Slice 3:** append-only by the database, the daily digest, how long each kind is kept, who looked.
+- **Slice 4:** System → Activity, the API, alerts.
+- **Slice 5:** the callers of `logAuditEvent()` and the direct inserts into `audit_log` move over.
