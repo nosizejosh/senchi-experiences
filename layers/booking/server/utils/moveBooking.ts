@@ -172,7 +172,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     // Its stops too: a weather change that cost nothing leaves the total as it was
     const stopsNow = (list: LineRow[]) => list.map(l => `${l.id} ${l.day} ${l.units}`).sort().join()
     if (stopsNow(lines) !== stopsNow(lines0)) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
-    if (plan) await movePlaces(tx, b!.id, lines, plan, planned, delta, preview.priceKept)
+    if (plan) await movePlaces(tx, b!.id, lines, plan, planned, delta, { priceKept: preview.priceKept, staffPriced: staffPriced(b!) })
     for (const l of lines) {
       const p = preview.priceKept ? undefined : planned.get(l.id)
       await tx.update(bookingLine).set({
@@ -209,58 +209,83 @@ export async function moveBooking(organizationId: string, code: string, input: M
 
 /**
  * Moves a booked day's places (#377, D145): each line's converted holds are
- * released from the old slots and booked on the slots `delta` days later, at
- * the same departure (refused where the new day doesn't run it). As many as
- * the new day's quote counts, since that is what is priced (a car may take
- * fewer people than when it was booked, #809, D348); a kept price keeps the
- * number it was sold with. Slots are made from the stops' schedules if
+ * released from the old slots and booked on the slots `delta` days later. As
+ * many as the new day's quote counts, since that is what is priced (a car may
+ * take fewer people than when it was booked, #809, D348); a kept price keeps
+ * the number it was sold with. Slots are made from the stops' schedules if
  * missing and locked in id order, like submit. If any stop doesn't fit,
  * nothing moves.
+ *
+ * A departure keeps its time, and the move is refused where the new day
+ * doesn't run it. A stay's night is taken on the slot that night has, whatever
+ * its check-in time is now. A stop that held nothing because its product had
+ * no schedule when it was booked takes places like a new booking's, now that
+ * it has one; but a departure on a booking staff priced holds none, as when it
+ * was paid: the host arranged it (#836, D365).
  */
-async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: PlannedDay, planned: Map<string, PlannedLine>, delta: number, priceKept: boolean) {
+async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: PlannedDay, planned: Map<string, PlannedLine>, delta: number, how: { priceKept: boolean, staffPriced: boolean }) {
   const old = (await tx.execute(sql`
     select h.id, h.booking_line_id, h.slot_id, h.quantity, s.product_id, s.on_date::text as on_date, s.start_time, h.organization_id
     from hold h join slot s on s.id = h.slot_id
     where h.booking_id = ${bookingId}::uuid and h.status = 'converted'
     order by s.on_date, s.start_time`)).rows as Array<{ id: string, booking_line_id: string, slot_id: string, quantity: number, product_id: string, on_date: string, start_time: string, organization_id: string }>
-  if (!old.length) return
-  const lineIndex = new Map(lines.map((l, i) => [l.id, i]))
-  const count = priceKept ? null : placesPlanned(plan)
+  const count = placesPlanned(plan)
   const arrivalNo = arrivalIndexes(lines)
-  const needs: HoldNeed[] = []
+  const wanted: Array<HoldNeed & { night: boolean }> = []
   const productIds = new Map<string, string>()
-  for (const l of lines) {
+  for (const [i, l] of lines.entries()) {
     const mine = old.filter(h => h.booking_line_id === l.id)
-    if (!mine.length) continue
-    productIds.set(l.productSlug, mine[0]!.product_id)
-    const sameTime = mine.every(h => h.start_time === mine[0]!.start_time)
-    needs.push({ line: lineIndex.get(l.id)!, product: l.productSlug, dates: mine.map(h => addDaysIso(h.on_date, delta)), startTime: sameTime ? mine[0]!.start_time : null, quantity: count?.get(lineKey(l.productSlug, arrivalNo.get(l.id))) ?? mine[0]!.quantity })
+    const night = l.priceBasis === 'night'
+    const now = count.get(lineKey(l.productSlug, arrivalNo.get(l.id)))
+    // Nothing held and nothing to hold: no schedule, a flight in another's cars, or a departure the host arranged
+    if (!mine.length && (now == null || !l.productId || (how.staffPriced && !night))) continue
+    productIds.set(l.productSlug, mine[0]?.product_id ?? l.productId!)
+    const nights = nightsOf(l, lines, plan.quote.nights)
+    const sold = mine[0]?.quantity ?? Math.max(1, Math.round((l.units ?? 1) / (night ? nights.length : 1)))
+    wanted.push({
+      line: i,
+      product: l.productSlug,
+      dates: mine.length ? mine.map(h => addDaysIso(h.on_date, delta)) : night ? nights.map(n => addDaysIso(plan.quote.date, n)) : [addDaysIso(plan.quote.date, l.day)],
+      startTime: mine[0]?.start_time ?? null,
+      quantity: how.priceKept ? sold : now ?? sold,
+      night
+    })
   }
+  if (!wanted.length) return
   // The new days' slots, made from each stop's schedule where the nightly job hasn't yet
-  for (const need of needs) {
+  for (const need of wanted) {
     const stop = plan.stops.find(s => s.product === need.product)
     if (!stop) continue
     const productId = productIds.get(need.product)!
-    const orgId = plan.products.get(need.product)?.organizationId ?? old.find(h => h.product_id === productId)!.organization_id
+    const orgId = plan.products.get(need.product)?.organizationId ?? lines[need.line]!.organizationId
     for (const d of need.dates) {
       const made = slotsFor(stop.rules, stop.exceptions, d, 1)
       if (made.length) await tx.insert(slot).values(made.map(m => ({ organizationId: orgId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
     }
   }
-  const dates = [...new Set(needs.flatMap(n => n.dates))]
-  const pids = [...productIds.values()]
+  const dates = [...new Set(wanted.flatMap(n => n.dates))]
+  const pids = [...new Set(productIds.values())]
   const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
   if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
   await lockSlotsAndKin(tx, ids)
   // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
   const locked = await readSlots(tx, { ids: fresh.map(s => s.id) }, { bookingId })
+  const on = (product: string, date: string) => locked.filter(s => s.productId === productIds.get(product) && s.onDate === date).sort((a, b) => Number(a.closed) - Number(b.closed) || a.startTime.localeCompare(b.startTime))
+  const gone = wanted.find(n => !n.night && n.startTime && on(n.product, n.dates[0]!).length && !on(n.product, n.dates[0]!).some(s => s.startTime === n.startTime))
+  if (gone) throw new BookingError(409, `${lines[gone.line]!.label} doesn't run at ${gone.startTime} on the new day. Pick another day, or cancel and book again at another time.`)
+  const needs: HoldNeed[] = wanted.flatMap(({ night, ...n }) => {
+    // Each night on its own slot: check-in times change, and may differ by weekday
+    if (night) return n.dates.map(d => ({ ...n, dates: [d], startTime: on(n.product, d)[0]?.startTime ?? '' }))
+    // An all-day place has no time to keep: where the stop has departures now, the first with room
+    return [n.startTime === '' && !on(n.product, n.dates[0]!).some(s => s.startTime === '') ? { ...n, startTime: null } : n]
+  })
   const sorted = [...dates].sort()
   const fit = allocate(needs, productIds, locked, await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!, { bookingId }))
   if (!fit.ok) {
-    const counts = priceKept ? [] : countChanges(lines, planned)
+    const counts = how.priceKept ? [] : countChanges(lines, planned)
     const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => needsNow(l.label, counts.find(c => c.line === l.id)))
-    throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })
+    throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: [...new Set(fit.full)] })
   }
   for (const h of old) {
     await tx.execute(sql`update slot set booked = greatest(0, booked - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
@@ -270,8 +295,11 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     const line = lines[h.line]!
     await tx.insert(hold).values({ organizationId: line.organizationId, bookingId, bookingLineId: line.id, slotId: h.slotId, quantity: h.quantity, expiresAt: new Date(), status: 'converted' })
     await tx.execute(sql`update slot set booked = booked + ${h.quantity}, updated_at = now() where id = ${h.slotId}::uuid`)
-    // A pick-up keeps its landing time (#540)
-    if (!line.arrival) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, line.id))
+  }
+  for (const [i, line] of lines.entries()) {
+    const first = fit.holds.find(h => h.line === i)
+    // A pick-up keeps its landing time (#540); a stay arrives at its first night's check-in time
+    if (first && !line.arrival) await tx.update(bookingLine).set({ startTime: first.startTime }).where(eq(bookingLine.id, line.id))
   }
 }
 
@@ -302,6 +330,12 @@ function placesPlanned(plan: PlannedDay): Map<string, number> {
   }))
 }
 
+/** The nights of the trip a stay's line covers, 0 the first: from its day to the next line of the same stay (D261), else to the day they leave */
+function nightsOf(l: LineRow, lines: LineRow[], nights: number): number[] {
+  const until = Math.max(l.day + 1, Math.min(nights, ...lines.filter(x => x.productSlug === l.productSlug && x.day > l.day).map(x => x.day)))
+  return Array.from({ length: until - l.day }, (_, n) => l.day + n)
+}
+
 /** What one of the booking's lines is on the new day: its own nights where a stay is on two lines (#834), and what its partner is paid at the catalogue's rates (#835) */
 type PlannedLine = QuoteLine & { partner: { unitNetPesewas: number | null, netPesewas: number | null } | null }
 
@@ -319,13 +353,12 @@ async function planLines(b: typeof booking.$inferSelect, lines: LineRow[], plan:
     return p ? { unitNetPesewas: p.unitNetPesewas, netPesewas: p.netPesewas } : null
   }
   for (const l of lines) {
-    const mine = lines.filter(x => x.productSlug === l.productSlug && !x.arrival)
-    if (l.arrival || mine.length < 2) {
+    if (l.arrival || lines.filter(x => x.productSlug === l.productSlug).length < 2) {
       const line = plan.quote.lines.find(q => lineKey(q.product, q.arrival) === lineKey(l.productSlug, arrivalNo.get(l.id)))
       if (line) out.set(l.id, { ...line, partner: partnerOf(plan, l.productSlug) })
       continue
     }
-    const until = Math.min(plan.quote.nights, ...mine.filter(x => x.day > l.day).map(x => x.day))
+    const until = nightsOf(l, lines, plan.quote.nights).at(-1)! + 1
     const part = await planDay({ theme: b.themeSlug, date: plan.quote.date, guests: b.guests, nights: until, stops: [{ product: l.productSlug, day: l.day, guests: l.guests ?? undefined }] }, { bookingId: b.id })
     out.set(l.id, { ...part.quote.lines[0]!, partner: partnerOf(part, l.productSlug) })
   }
