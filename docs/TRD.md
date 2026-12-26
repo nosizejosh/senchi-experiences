@@ -127,7 +127,7 @@ Booking messages go out on WhatsApp as approved utility templates, with an email
 | trip_reminder | 7 and 2 days before, with directions and pickup time | Guest |
 | driver_details | 08:00 on the day | Guest |
 | booking_refunded | Refund processed | Guest |
-| review_request | Day after the trip | Guest |
+| review_request | Day after the trip, with a button to rate it; never after a funeral weekend (D372) | Guest |
 | theme_open | An interest-list theme opens | Guest who opted in |
 | access_code | "Find my booking" one-time code | Guest |
 | needs_attention | Overdue partner answer, payment mismatch, late payment clash (emailed and listed in System → Payments until this template exists, D83) | Josh |

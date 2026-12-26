@@ -113,7 +113,7 @@ export async function getAccount(orgId: string, id: string) {
 
 /**
  * A company's trips, the latest 100 (#614, D253): each booking named for it,
- * with what the company paid towards it, less refunds. On a team trip split
+ * with what the company paid towards it, less refunds, and on credit those on their way too (#844, D342). On a team trip split
  * by its budget that is the company's own share (payer 1's payments); on any
  * other booking, everything the booking received.
  */
@@ -121,7 +121,7 @@ export async function tripsOf(orgId: string, accountId: string) {
   const r = await getAdminDB().execute(sql`
     select b.code, b.on_date::text as on_date, b.status, b.total_pesewas - b.in_stay_pesewas as total_pesewas, b.guests,
       (b.team_budget is not null and b.split is not null) as team,
-      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
+      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and (f.status = 'processed' or (f.status = 'pending' and b.on_credit_at is not null))), 0))
         from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
       + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
@@ -499,19 +499,21 @@ export async function voidInvoice(orgId: string, number: string, reason: string,
   return { number, status: 'void' as const }
 }
 
-/** What a booking has received, less refunds paid back; with `payer`, only that payer's payments (a company's share, #614, D253) */
+/** What a booking has received, less refunds; on credit less those on their way too, as its pay link asks for them again (#844, D342); with `payer`, only that payer's payments (a company's share, #614, D253) */
 async function received(bookingId: string, payer: number | null = null) {
   const db = getAdminDB()
-  const [all, refunds, payers] = await Promise.all([
+  const [all, refunds, payers, [b]] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
-    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer)))
+    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))),
+    db.select({ at: booking.onCreditAt }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   ])
   // What a guest ordered in their flat is their own (#66), never the company's
   const payments = (payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))).filter(p => !p.stayOrderId)
   // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
   const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
-  return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas + transfers
+  const m = bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId)))
+  return m.netPesewas - (b?.at ? m.refundPendingPesewas : 0) + transfers
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */

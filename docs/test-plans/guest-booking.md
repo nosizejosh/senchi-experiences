@@ -509,6 +509,11 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 
 **Expected:** The walk's page shows no rating.
 
+### L14. Not after a funeral · 8 min · sysadmin
+**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Sunday open its page, then A's from L1.
+
+**Expected:** A asks **How was it?**; the funeral's page doesn't.
+
 ## M. The platform's name (#870)
 
 The platform trades as **Show Up And Go**, **ShowUpGo** where there is little room (D355). Senchi Retreat is a host and keeps its own name. Set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT` on staging first.
@@ -516,7 +521,7 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 ### M1. The header and the browser tab · 3 min · guest
 **Steps:** Open the home page, Lake day-out, a stay, Help and Gift cards. Look at the top left of each page and at the browser tab.
 
-**Expected:** The top left has the logo, a ring of green people around an orange exclamation mark, and "Show Up / And Go" on two lines ending in an orange exclamation mark. Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
+**Expected:** The top left has the logo, a green G with a tilted green location pin at its top right and an orange dot under the pin's tip, then "Show Up / And Go" on two lines in black, with no exclamation mark after "Go". Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
 
 ### M2. A text message · 6 min · guest
 **Steps:** Book and pay a deposit with a phone number on the allowlist, as in section B.
@@ -536,9 +541,9 @@ The platform trades as **Show Up And Go**, **ShowUpGo** where there is little ro
 ### M5. The logo on a funeral page · 2 min · guest
 **Steps:** From the home page open Funeral weekend, then go back to the home page and open Lake day-out.
 
-**Expected:** On Funeral weekend the logo is calm: six people in black, and no exclamation mark on the ring or after "Go". On the home page and Lake day-out it is green and orange with both exclamation marks. Nothing in the header jumps as the page loads.
+**Expected:** On Funeral weekend the logo is calm: a black G alone, with no pin and no dot. On the home page and Lake day-out it is green and orange, with the pin and the dot. Nothing in the header jumps as the page loads.
 
 ### M6. The icon · 3 min · guest
-**Steps:** On a laptop look at the browser tab. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
+**Steps:** If the site says a new version is ready, tap **Refresh** first. On a laptop look at the browser tab in a private window. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
 
-**Expected:** The tab and the home screen show white people around a yellow exclamation mark on green, and the phone's label is **ShowUpGo**. No person is cut off by the phone's rounded or circular shape.
+**Expected:** The tab and the home screen show a white G and a white location pin with a yellow dot between them, on green, and the phone's label is **ShowUpGo**. Neither the G nor the pin is cut off by the phone's rounded or circular shape.
