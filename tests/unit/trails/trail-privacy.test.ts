@@ -39,11 +39,21 @@ describe('nothing leaves the phone', () => {
     expect(s).toMatch(/getUserMedia\(\{ audio: false,/)
   })
   it('no guest file here posts anything; the clip goes only through the album\'s own queue, on a tap', () => {
-    for (const f of guest) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
+    // A hunt (#934) does send: a team, a yes, a word. What, is the next test's
+    for (const f of guest.filter(f => !f.endsWith('useHunt.ts'))) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
     const clip = code(read('layers/trails/app/components/TrailClip.vue'))
     expect(clip).toMatch(/@click="addToAlbum\(\)"/)
     // Its definition, the button, and a button for each trip: never called by itself
     expect(clip.match(/addToAlbum/g)).toHaveLength(3)
+  })
+  it('a hunt sends what its player typed or tapped, to its own route, and never where the phone is (#934, D386)', () => {
+    const s = code(read('layers/trails/app/composables/useHunt.ts'))
+    expect(s.match(/\$fetch[^(]*\(`([^`]+)`/g)?.map(m => m.split('`')[1])).toEqual(['/api/hunts/${code}', '/api/hunts/${code}/act'])
+    expect(s).not.toMatch(/geolocation|coords|\blat\b|\blng\b|trailSensors/)
+    const route = code(read('layers/trails/server/api/hunts/[code]/act.post.ts'))
+    expect(route.match(/z\.literal\('(\w+)'\)/g)).toHaveLength(5)
+    expect(route.match(/\.strict\(\)/g)).toHaveLength(5)
+    expect(route).not.toMatch(/\blat\b|\blng\b|coords/)
   })
   it('the guest route takes a slug and nothing else', () => {
     const r = code(read('layers/trails/server/api/trails/[slug].get.ts'))

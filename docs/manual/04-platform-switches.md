@@ -205,6 +205,19 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Treasure trails | Treasures on one trail | 12 | 3 to 30 |
 | The app on the home screen | Show the card that offers it (#980) | Once booked, and on a plan they come back to | or once booked only, or never |
 | | After Not now, offer it again after | 0 days (not again) | 0 to 365 days |
+| Go hunts | Between a team's finds | 10 minutes | 2 to 30 minutes |
+| Go hunts | People in a team, at most | 4 | 2 to 10 |
+| Go hunts | People one marshal looks after | 6 | 2 to 15 |
+| Go hunts | Ends before sunset by at least | 60 minutes | 30 to 180 minutes |
+| Go hunts | The longest a hunt runs | 3 hours | 1 to 6 hours |
+| People around | People around ([40](40-people-around.md)) | Off | On or off; the live site stays off until its chat and reports are built |
+| People around | Others can see a guest from | 3 days before | 0 to 14 days |
+| People around | Things a guest can be up for, at most | 3 | 1 to 5 |
+| People around | A number shows from this many people | 3 | 3 to 20 |
+| People around | Seats a guest can offer at a table, at most | 4 | 1 to 10 |
+| People around | Tables a guest can have open at once | 2 | 1 to 5 |
+| People around | Seats a guest can be waiting to hear about at once | 3 | 1 to 10 |
+| People around | Their name and tables are cleared after the trip by | 30 days | 7 to 90 days |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

@@ -6,6 +6,7 @@ import { isBookingCode } from '../../../../shared/utils/holds'
 import { changeOffers } from '../../../utils/weatherChanges'
 import { bookingView } from '../../../utils/bookingView'
 import { checkBookingToken } from '../../../utils/bookingLink'
+import { aroundOnBooking } from '../../../../../around/server/utils/aroundData'
 import { queueVerify } from '../../../utils/paymentJobs'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { KEEP_RULES } from '../../../../../themes/shared/utils/keepOnPhone'
@@ -54,5 +55,6 @@ export default defineEventHandler(async (event) => {
   }
   // Remind me on this phone says when reminders go: System → Reminders' days (#660, D274)
   const [reminders, keep] = await Promise.all([rulesNow(REMINDER_RULES), rulesNow(KEEP_RULES)])
-  return { ...view, weatherOffers, reminderDays: reminders.pushDaysAhead, /** When the app is offered (#980) */ keep }
+  // People around (#935, D387): nothing at all unless it's on and this trip can have it
+  return { ...view, around: await aroundOnBooking(b.id), weatherOffers, reminderDays: reminders.pushDaysAhead, /** When the app is offered (#980) */ keep }
 })

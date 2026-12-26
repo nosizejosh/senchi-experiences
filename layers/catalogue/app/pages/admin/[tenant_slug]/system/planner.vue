@@ -23,5 +23,7 @@
     <AdminRuleSettings group="planner" />
     <AdminRuleSettings group="trails" />
     <AdminRuleSettings group="keep_on_phone" />
+    <AdminRuleSettings group="hunts" />
+    <AdminRuleSettings group="people-around" />
   </div>
 </template>
