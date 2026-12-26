@@ -600,18 +600,29 @@ try {
     check(told === 1, `in its history once, however often it runs (${told})`)
 
     // A cheaper weather change came off the price: a dearer date later is owed in full. The change's row as applyChange() leaves it
-    await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 4000 WHERE code = $1`, [h.code])
-    await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, refund_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers, applied_at)
-      SELECT gen_random_uuid(), b.organization_id, b.id, l.id, 'next_day', 'applied', b.on_date, '10:00', b.on_date, '14:00', 0, 1, 0, 4000, -4000, b.total_pesewas + 4000, b.total_pesewas, 4000, '{}', '[]', now()
-      FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1`, [h.code])
+    const cheaperBy4000 = async (y) => {
+      await db.query(`UPDATE booking SET total_pesewas = total_pesewas - 4000 WHERE code = $1`, [y.code])
+      await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, refund_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers, applied_at)
+        SELECT gen_random_uuid(), b.organization_id, b.id, l.id, 'next_day', 'applied', b.on_date, '10:00', b.on_date, '14:00', 0, 1, 0, 4000, -4000, b.total_pesewas + 4000, b.total_pesewas, 4000, '{}', '[]', now()
+        FROM booking b JOIN booking_line l ON l.booking_id = b.id WHERE b.code = $1 LIMIT 1`, [y.code])
+    }
+    await cheaperBy4000(h)
     check((await viewOf(h)).leftPesewas === 0, 'GH₵40 cheaper, still to be sent back: nothing left to pay')
     // Staff move it to a day that costs GH₵30 more, by the box
     await db.query('UPDATE product SET guest_price_pesewas = guest_price_pesewas - 500 WHERE slug = $1', [SLUG])
     const dearer = await admin('POST', `/api/host/senchi/bookings/${h.code}/move`, { date: inDays(48), reason: 'Lost refund check' })
     await db.query('UPDATE product SET guest_price_pesewas = guest_price_pesewas + 500 WHERE slug = $1', [SLUG])
-    check(dearer.status === 200 && dearer.json?.leftPesewas === 3000 && dearer.json?.status === 'confirmed', `the refund not sent doesn't stop a new date (#999), and the box says GH₵30 is left (${dearer.status}, ${dearer.json?.leftPesewas ?? dearer.json?.message})`)
+    check(dearer.status === 200 && dearer.json?.leftPesewas === 3000 && dearer.json?.status === 'confirmed', `moved to a dearer day, the box says GH₵30 is left (${dearer.status}, ${dearer.json?.leftPesewas ?? dearer.json?.message})`)
     asks = await asksFor(h)
     check(asks.json?.amountPesewas === 3000 && (await viewOf(h)).leftPesewas === 3000, `then GH₵30 dearer: GH₵30 is asked for, not taken from the GH₵40 going back (${asks.json?.amountPesewas ?? asks.status})`)
+
+    // Paid in full, GH₵40 cheaper and not sent back yet: a new date at the same price isn't refused as costing less than was paid (#999)
+    const x = await book([SLUG], 2, inDays(50))
+    await paid(await checkout(x))
+    await paid(await checkout(x))
+    await cheaperBy4000(x)
+    const same = await admin('GET', `/api/host/senchi/bookings/${x.code}/move?date=${inDays(51)}&keepPrice=true`)
+    check(same.status === 200 && same.json?.leftPesewas === 0 && same.json?.status === 'paid', `a change's refund not sent yet doesn't stop a new date (${same.status} ${same.json?.message ?? ''}, ${same.json?.leftPesewas})`)
 
     // All of the deposit given back: the page still says what is left, not that everything is paid
     const w = await book([SLUG], 2, inDays(49))
