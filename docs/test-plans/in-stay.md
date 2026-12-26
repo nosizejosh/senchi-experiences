@@ -245,7 +245,7 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 **Steps:**
 1. Make another stay as in 01, in F3. Open its menu and order **Breakfast** for 2 tomorrow at 08:30 and **Chef dinner in your flat** for 2 tomorrow at 19:00. Pay the GH₵800.
 2. In the Catalogue close **Chef dinner in your flat** on the day 8 days from today.
-3. On the booking tap **Change the date** and pick the day 7 days from today. Read the box.
+3. On the booking tap **Change the date**, pick the day 7 days from today and tick **Keep today's price**. Read the box.
 4. As the owner with two-step sign-in, say why and move it. Open the guest's booking page, and the host app.
 5. Open the dinner's day again in the Catalogue.
 

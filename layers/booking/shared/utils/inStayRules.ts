@@ -35,8 +35,8 @@ export const IN_STAY_RULES: RuleGroup<InStayRules> = {
   title: 'In-stay ordering',
   intro: 'What guests order from the QR card in their flat, and the host app. An order keeps the time to pay it was given; new orders follow these.',
   hostOwned: true,
-  applies: 'New orders follow them; earlier ones keep theirs. A change of dates follows the rule of the day it is made.',
-  appliesTo: 'New orders follow them; earlier ones keep theirs.',
+  applies: 'New orders follow them; earlier ones keep theirs.',
+  appliesTo: 'New orders follow them; earlier ones keep theirs. A change of dates follows the rule of the day it is made.',
   fields: [
     { key: 'payMinutes', kind: 'number', label: 'Time to pay for an order', help: 'Its places are held this long. Paystack\'s checkout must fit inside it, and no longer than a checkout link is reused (30 minutes).', unit: 'minutes', min: 10, max: 30 },
     { key: 'unseenMinutes', kind: 'number', label: 'An order nobody has seen is late after', help: 'The guest is told to ask a person, and it turns red on Today.', unit: 'minutes', min: 5, max: 120 },

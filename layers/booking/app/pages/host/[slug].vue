@@ -287,7 +287,7 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/host/${slug}/ma
         <section v-if="rows!.owed.length && day.canRefund" class="card is-now" aria-label="Money to send back">
           <h2>Money to send back</h2>
           <div v-for="i in rows!.owed" :key="i.id" class="mt">
-            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} {{ i.byGuest ? 'was cancelled in time' : 'couldn\'t be done' }}.</p>
+            <p>{{ i.unit }}, {{ i.who }}: {{ i.label }} {{ i.byGuest ? 'was cancelled in time' : i.stayMoved ? 'came off when the stay moved' : 'couldn\'t be done' }}.</p>
             <button type="button" class="big" :disabled="acting || state === 'offline'" @click="sendBack(i)">{{ state === 'offline' ? 'Needs signal' : `Send ${money(i.paid)} back` }}</button>
           </div>
           <p v-if="sendProblem" class="problem" role="alert">{{ sendProblem }}</p>

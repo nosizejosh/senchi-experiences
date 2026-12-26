@@ -146,7 +146,7 @@ export function guestItemWords(i: { status: ItemStatus, statusAt: string | null,
 
 /* ------------------------------------------------------------ the host app */
 
-export interface HostItem { id: string, unit: string, who: string, label: string, date: string, time: string, status: ItemStatus, statusAt: string | null, paidAt: string, paid: number, note: string | null, owed: boolean, cantReason: CantReason | null, /** On the company's bill: nothing was paid (#723) */ onCredit?: boolean, /** The guest moved it, then (#724) */ movedAt?: string | null, /** The guest cancelled it */ byGuest?: boolean }
+export interface HostItem { id: string, unit: string, who: string, label: string, date: string, time: string, status: ItemStatus, statusAt: string | null, paidAt: string, paid: number, note: string | null, owed: boolean, cantReason: CantReason | null, /** On the company's bill: nothing was paid (#723) */ onCredit?: boolean, /** The guest moved it, then (#724) */ movedAt?: string | null, /** The guest cancelled it */ byGuest?: boolean, /** It came off when staff moved the stay (#793) */ stayMoved?: boolean }
 export interface HostStay { lineId: string, unit: string, who: string, guests: number, from: string, until: string, arriveTime: string, arrivedAt: string | null, leftAt: string | null }
 export interface HostStop { id: string, unit: string | null, who: string, label: string, date: string, time: string, guests: number }
 export interface HostDay { user: string, at: string, today: string, keepDays: number, unseenMinutes: number, canRefund: boolean, items: HostItem[], stays: HostStay[], stops: HostStop[] }

@@ -474,6 +474,9 @@ try {
   const eggs = await thing('eggs', 'per_person', 15000, '{08:30}', 2)
   const flowers = await thing('flowers', 'group', 20000)
   const picnic = await thing('picnic', 'group', 30000, '{12:00}', 1)
+  // The flowers and the picnic are a partner's, the breakfast the host's own
+  await db.query(`UPDATE product SET supplier_organization_id = $2, partnership_id = $3 WHERE id = ANY($1)`, [[flowers.id, picnic.id], deal.partner_organization_id, deal.id])
+  const partnerTold = async code => (await db.query(`SELECT a.action FROM audit_log a WHERE a.target_id = $1 AND a.action IN ('partner.in_stay_moved', 'partner.in_stay_off') ORDER BY a.action`, [code])).rows.map(x => x.action.slice(16))
   const unitCode = Array.from({ length: 12 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')
   await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4)`, [host, roomId, `Move ${RUN}`, unitCode])
   r = await book({ theme: 'anniversary-or-birthday', date: inDays(0), guests: 2, nights: 3, stops: [roomSlug] })
@@ -490,6 +493,8 @@ try {
   const isIn = (await todayIn()).stays.find(x => x.lineId === line793)
   check(!!wasIn && r.status === 200 && isIn?.from === inDays(1) && isIn.arrivedAt === null, `moved after "They're in": the host app has them arriving on the new day (${wasIn}, ${r.status}, ${JSON.stringify(isIn)})`)
   await move(stay, { date: inDays(0), reason: 'Today after all' })
+  r = await admin('POST', '/api/host/senchi/in-stay/taps', { user: hostDay793.user, taps: [{ id: randomUUID(), kind: 'left', line: line793, at: `${inDays(-1)}T23:00:00.000Z` }] })
+  check(r.json?.results?.[0]?.result === 'too_late', `tapped with no signal the day before the stay as it is now, and sent today: it doesn't count (${JSON.stringify(r.json?.results ?? r.json?.message)})`)
   const flat793 = async (method, path, body, pass) => admin(method, `/api/in-stay/${unitCode}${path}`, body, `10.76.0.${++ip}`, pass ? { 'x-stay-pass': pass } : {})
   const pass = (await flat793('POST', '/open', { booking: stay.code, token: stay.token })).json?.pass
   const orderNow = (items, total) => flat793('POST', '/orders', { items, idempotencyKey: randomUUID(), expectedTotalPesewas: total }, pass)
@@ -513,6 +518,7 @@ try {
   check(r.status === 409 && /paying for something they ordered/.test(r.json?.message), `while the guest is paying for it, the stay doesn't move (${r.status} ${r.json?.message})`)
   await payOrder(first)
   const before = await bk()
+  await db.query(`UPDATE booking_line l SET partner_notified_at = now() FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.supplier_organization_id <> l.organization_id`, [stay.code])
   check(before.status === 'paid' && before.stay === 110000, `paid, and on the booking (${JSON.stringify(before)})`)
   const e1 = (await things()).find(i => i.p === eggs.slug)
   await db.query(`UPDATE stay_order_item SET status = 'seen', status_at = now() WHERE id = $1`, [e1.id])
@@ -523,10 +529,12 @@ try {
   check(r.status === 200 && same(box.orders.going.map(o => `${o.label} ${o.from} > ${o.to} ${o.time}`.trim()), [`Move check flowers ${inDays(1)} > ${inDays(8)}`, `Move check eggs for 2 ${inDays(1)} > ${inDays(8)} 08:30`, `Move check eggs for 2 ${inDays(2)} > ${inDays(9)} 08:30`]) && same(box.orders.off.map(o => `${o.label} ${o.amountPesewas}`), ['Move check picnic 30000']), `the box: three move, the picnic is cancelled and refunded (${r.status} ${JSON.stringify(box?.orders ?? box?.message)})`)
   check(box.totalBeforePesewas === before.total && box.totalPesewas === before.total - 30000 && box.paidPesewas === before.total - 30000 && box.leftPesewas === 0 && box.stops.length === 1, `its money: the total less the picnic, all paid, and only the stay among the stops (${box.totalBeforePesewas}, ${box.totalPesewas}, ${box.paidPesewas}, ${box.leftPesewas}, ${box.stops?.length})`)
   check((await bk()).d === inDays(0) && (await things()).every(i => !i.moved), 'a preview changes nothing')
-  r = await move(stay, { date: inDays(7), reason: 'Guest is ill' })
+  r = await move(stay, { date: inDays(7), reason: 'Guest is ill', ordersOff: box.orders.off.map(o => o.id) })
+  check(box.needsPartners === true && r.status === 400 && r.json?.data?.needsPartners === true, `a partner brings the flowers, so staff tick that they agreed (${box.needsPartners}, ${r.status})`)
+  r = await move(stay, { date: inDays(7), reason: 'Guest is ill', partnersAgreed: true })
   check(r.status === 409 && r.json?.data?.orders === true && (await bk()).d === inDays(0) && paystack.state.refunds.length === 0, `not told that the picnic goes back: refused, nothing moved or refunded (${r.status} ${r.json?.message})`)
   await twoStep(true)
-  r = await move(stay, { date: inDays(7), reason: 'Guest is ill', ordersOff: box.orders.off.map(o => o.id) })
+  r = await move(stay, { date: inDays(7), reason: 'Guest is ill', partnersAgreed: true, ordersOff: box.orders.off.map(o => o.id) })
   await twoStep(false)
   let now = await things()
   check(r.status === 200 && r.json?.refunds === 'sent' && same(now.map(i => `${i.p.replace(`${SLUG}-`, '')} ${i.d} ${i.s} ×${i.held}`), [`picnic ${inDays(1)} cant ×0`, `flowers ${inDays(8)} new ×0`, `eggs ${inDays(8)} new ×2`, `eggs ${inDays(9)} new ×2`]), `moved a week: new again for the host, on their new mornings, the picnic off (${r.status} ${r.json?.message ?? r.json?.refunds}; ${JSON.stringify(now.map(i => [i.p.slice(-6), i.d, i.s, i.held]))})`)
@@ -539,6 +547,9 @@ try {
   check(told.some(i => i.title === 'Off, as your stay moved' && /on its way back/.test(i.line)) && told.filter(i => /^Moved/.test(i.title)).length === 3, `the guest reads both (${told.map(i => i.title).join(' | ')})`)
   const kept = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.date_changed' ORDER BY id DESC LIMIT 1`, [stay.code])).rows[0].details
   check(/"moved":\["Move check flowers","Move check eggs"/.test(kept) && /"amountPesewas":30000/.test(kept) && !/move-check@|Move check guest/.test(kept), 'the history has what moved and what went back, no guest details')
+  check(same(await partnerTold(stay.code), ['moved', 'off']), `the partner hears of both: a new time for the flowers, the picnic not needed (${(await partnerTold(stay.code)).join()})`)
+  const why = (await db.query(`SELECT r.reason FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [stay.code])).rows.map(x => x.reason)
+  check(same(why, ['cancelled']), `nobody said no, so the refund doesn't say a partner did (${why.join()})`)
   // One day on, the first morning is the second's old one: its own places don't stand in its way. The second morning's eggs move past them
   r = await preview(stay, inDays(8))
   check(r.json?.orders?.off.length === 0 && r.json.orders.going.length === 3, `a day later: its own two places on the next morning don't count against it (${JSON.stringify(r.json?.orders ?? r.json?.message)})`)
@@ -547,16 +558,26 @@ try {
   await db.query(`UPDATE product SET guest_price_pesewas = 25000 WHERE id = $1`, [roomId])
   r = await preview(stay, inDays(14))
   check(same(r.json?.orders?.off.map(o => o.date), [inDays(8)]) && r.json.leftPesewas === 15000, `the first morning has one place left, for two: that breakfast goes back; three nights cost GH₵150 more (${JSON.stringify(r.json?.orders?.off ?? r.json?.message)}, ${r.json?.leftPesewas})`)
-  r = await move(stay, { date: inDays(14), reason: 'Later still', ordersOff: r.json.orders.off.map(o => o.id) })
+  r = await move(stay, { date: inDays(14), reason: 'Later still', partnersAgreed: true, ordersOff: r.json.orders.off.map(o => o.id) })
   now = await things()
   const owed = now.find(i => i.p === eggs.slug && i.s === 'cant')
   check(r.status === 200 && r.json?.refunds === 'owed' && owed && !owed.sent && (await bk()).status === 'confirmed' && paystack.state.refunds.length === 1, `without two-step sign-in it is owed, not sent; the stay has GH₵150 to pay (${r.status} ${r.json?.message ?? r.json?.refunds}, ${(await bk()).status})`)
+  // Its GH₵300 waits to go back: it neither hides the GH₵150 from the guest nor pays it
+  v = await view(stay)
+  check(v.totalPesewas - v.netPesewas === 15000, `the guest's page asks for the GH₵150 while the refund waits (total ${v.totalPesewas}, paid ${v.netPesewas})`)
+  const part = await admin('POST', `/api/bookings/${stay.code}/pay`, { token: stay.token }, `10.74.0.${++ip}`)
+  await db.query(`UPDATE payment SET amount_pesewas = 1000 WHERE reference = $1`, [part.json?.reference])
+  await payOrder({ reference: part.json?.reference, amountPesewas: 1000 })
+  check(part.json?.amountPesewas === 15000 && (await bk()).status === 'confirmed', `GH₵10 of it paid, as a small gift card would: still GH₵140 to pay (${part.json?.amountPesewas}, ${(await bk()).status})`)
+  const today793 = (await admin('GET', '/api/host/senchi/in-stay/day')).json
+  check(today793.items.find(i => i.id === owed?.id)?.stayMoved === true, `the host app is told it came off with the move, not that it could not be done (${JSON.stringify(today793.items.find(i => i.id === owed?.id))})`)
   const raised = (await db.query(`SELECT count(*)::int AS n FROM money_attention WHERE booking_code = $1 AND dedupe_key = $2 AND status = 'open'`, [stay.code, `in_stay_cant:${owed?.id}`])).rows[0].n
   await twoStep(true)
   r = await admin('POST', `/api/host/senchi/in-stay/items/${owed?.id}/refund`, { confirm: true })
   await twoStep(false)
   check(raised === 1 && r.status === 200 && paystack.state.refunds.length === 2 && paystack.state.refunds[1].amount === 30000, `raised to 82Brands, and an owner sends it though the stay isn't paid in full (${raised}, ${r.status} ${r.json?.message ?? ''})`)
-  await payNow(stay)
+  const rest = await payNow(stay)
+  check(rest.checkout.json?.amountPesewas === 14000 && (await bk()).status === 'paid', `the last GH₵140 pays it off (${rest.checkout.json?.amountPesewas}, ${(await bk()).status})`)
   // One let go unpaid can't come back for days that aren't the stay's any more
   await db.query(`UPDATE booking SET on_date = $2 WHERE code = $1`, [stay.code, inDays(0)])
   await db.query(`UPDATE booking_line l SET on_date = $2::date + l.day FROM booking b WHERE b.id = l.booking_id AND b.code = $1`, [stay.code, inDays(0)])
@@ -565,11 +586,32 @@ try {
   const slow = r.json
   await db.query(`UPDATE stay_order SET status = 'ended', ended_reason = 'unpaid' WHERE id = $1`, [slow.order])
   await db.query(`UPDATE stay_order_item i SET on_date = l.on_date FROM booking_line l WHERE l.id = i.booking_line_id AND i.booking_id = (SELECT id FROM booking WHERE code = $1)`, [stay.code])
-  r = await move(stay, { date: inDays(21), reason: 'Moved with one unpaid', keepPrice: true })
+  r = await move(stay, { date: inDays(21), reason: 'Moved with one unpaid', keepPrice: true, partnersAgreed: true })
   const stayBefore = (await bk()).stay
   await payOrder(slow)
   const slowBack = (await db.query(`SELECT r.amount_pesewas AS a FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [slow.reference])).rows
   check(r.status === 200 && (await bk()).stay === stayBefore && same(slowBack.map(x => x.a), [20000]), `an order let go unpaid, its payment coming in after the move: it goes back in full (${r.status} ${r.json?.message ?? ''}; ${JSON.stringify(slowBack)})`)
+  // The trip has its own breakfast and the guest orders two more: the new morning has three places, so the trip's go first
+  const brunch = await thing('brunch', 'per_person', 10000, '{10:00}', 4)
+  await db.query(`UPDATE product SET in_stay = 'also' WHERE id = $1`, [brunch.id])
+  const room2 = `${SLUG}-orders-2`
+  const room2Id = await perCar(room2, 'night', 1, { kind: 'stay_night', allDay: true })
+  const unit2 = Array.from({ length: 12 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('')
+  await db.query(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4)`, [host, room2Id, `M2 ${RUN}`, unit2])
+  r = await book({ theme: 'anniversary-or-birthday', date: inDays(0), guests: 2, nights: 2, stops: [room2, { product: brunch.slug, day: 1 }] })
+  const twice = r.json
+  await payNow(twice)
+  if ((await view(twice)).status !== 'paid') await payNow(twice)
+  const door = (path, body, headers = {}) => admin('POST', `/api/in-stay/${unit2}${path}`, body, `10.76.0.${++ip}`, headers)
+  const pass3 = (await door('/open', { booking: twice.code, token: twice.token })).json?.pass
+  r = await door('/orders', { items: [{ product: brunch.slug, date: inDays(1), time: '10:00', people: 2 }], idempotencyKey: randomUUID(), expectedTotalPesewas: 20000 }, { 'x-stay-pass': pass3 })
+  await payOrder(r.json)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, booked) VALUES (gen_random_uuid(), $1, $2, $3, '10:00', 4, 1)`, [host, brunch.id, inDays(8)])
+  r = await preview(twice, inDays(7))
+  const offBoth = r.json?.orders?.off ?? []
+  check(r.status === 200 && offBoth.length === 1 && r.json.orders.going.length === 0, `three places for the trip's two and the order's two: the order goes back (${r.status} ${JSON.stringify(r.json?.orders ?? r.json?.message)})`)
+  r = await move(twice, { date: inDays(7), reason: 'Guest asked', ordersOff: offBoth.map(o => o.id) })
+  check(r.status === 200 && await slotBooked(brunch.id, inDays(8)) === 3 && await slotBooked(brunch.id, inDays(1)) === 0, `and the stay moves, with the trip's own two (${r.status} ${r.json?.message ?? ''}, ${await slotBooked(brunch.id, inDays(8))})`)
   // The host's own rule, and something already served
   const rules = (await admin('GET', '/api/admin/rules/in-stay')).json
   rulesWere = rules.settings

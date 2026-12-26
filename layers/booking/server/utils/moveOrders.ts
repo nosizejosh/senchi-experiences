@@ -7,7 +7,7 @@
  * `planMove()` asks what would happen, `moveBooking()` saves it under its lock.
  */
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { bookingLine, stayOrder, stayOrderItem, stayUnit, type booking } from '~~/server/database/schema'
+import { booking, bookingLine, stayOrder, stayOrderItem, stayUnit } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
@@ -39,8 +39,11 @@ const paidItems = (db: Db | Tx, bookingId: string) => db.select({ i: stayOrderIt
   .innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).innerJoin(stayUnit, eq(stayUnit.id, stayOrder.unitId))
   .where(and(eq(stayOrderItem.bookingId, bookingId), eq(stayOrder.status, 'paid'))).orderBy(asc(stayOrderItem.onDate), asc(stayOrderItem.startTime), asc(stayOrderItem.id))
 
+/** Places the trip's own stops take on the new day: `movePlaces()` gives them theirs first */
+export type StopPlaces = Array<{ productId: string, date: string, time: string, quantity: number }>
+
 /** What happens to a stay's orders if it moves to `date`; throws where they stop the move */
-export async function planOrders(b: typeof booking.$inferSelect, stops: LineRow[], date: string, now = new Date()): Promise<OrdersMove> {
+export async function planOrders(b: typeof booking.$inferSelect, stops: LineRow[], date: string, taken: StopPlaces, now = new Date()): Promise<OrdersMove> {
   const db = getAdminDB()
   const [paying] = await db.select({ id: stayOrder.id }).from(stayOrder).where(and(eq(stayOrder.bookingId, b.id), eq(stayOrder.status, 'awaiting_payment'))).limit(1)
   if (paying) throw new BookingError(409, 'The guest is paying for something they ordered in the flat. Wait until it\'s paid, or its time to pay runs out.')
@@ -62,7 +65,7 @@ export async function planOrders(b: typeof booking.$inferSelect, stops: LineRow[
     let fits = menu.offered
     if (fits && menu.scheduled) {
       const key = `${i.productId} ${to} ${i.startTime}`
-      if (!left.has(key)) for (const s of await readSlots(db, { productIds: [i.productId], from: to, to }, { bookingId: b.id })) left.set(`${s.productId} ${s.onDate} ${s.startTime}`, freeSpace(s))
+      if (!left.has(key)) for (const s of await readSlots(db, { productIds: [i.productId], from: to, to }, { bookingId: b.id })) left.set(`${s.productId} ${s.onDate} ${s.startTime}`, freeSpace(s) - taken.filter(t => t.productId === s.productId && t.date === s.onDate && t.time === s.startTime).reduce((n, t) => n + t.quantity, 0))
       fits = (left.get(key) ?? 0) >= i.units
       if (fits) left.set(key, left.get(key)! - i.units)
     }
@@ -101,6 +104,12 @@ export async function saveOrders(tx: Tx, plan: OrdersMove, now: Date) {
   }
 }
 
+/** Whether an item's money is on its way without us: its own refund, or the cancelled booking's */
+async function goneBack(itemId: string): Promise<boolean> {
+  const [i] = await getAdminDB().select({ refundId: stayOrderItem.refundId, status: booking.status }).from(stayOrderItem).innerJoin(booking, eq(booking.id, stayOrderItem.bookingId)).where(eq(stayOrderItem.id, itemId)).limit(1)
+  return !!i && (!!i.refundId || i.status === 'cancelled' || i.status === 'refunded')
+}
+
 /**
  * After the move is saved: each thing that came off is refunded, by the path
  * of the host's no (`refundItem()`, D312), at once when whoever moved the stay
@@ -118,6 +127,8 @@ export async function settleOrders(plan: OrdersMove, by: { organizationId: strin
       }
       catch (err) {
         if ((err as { statusCode?: number }).statusCode === 502) state = 'unclear'
+        // Someone sent it from Today, or cancelled the booking, in between: it is on its way already
+        else if (await goneBack(i.id)) state = 'sent'
         else console.error(`[in-stay] Refund for ${by.code} did not start: ${String((err as Error).message).slice(0, 160)}`)
       }
     }

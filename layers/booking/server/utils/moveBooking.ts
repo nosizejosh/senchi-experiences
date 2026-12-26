@@ -17,7 +17,7 @@ import { allocate, holdNeeds, type HoldNeed } from '../../shared/utils/holds'
 import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { freshenFeeds } from './channelSync'
 import { bookingMoney, tripMoney, tripTotal } from '../../shared/utils/payments'
-import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove } from './moveOrders'
+import { lockOrders, ordersPreview, planOrders, saveOrders, settleOrders, type OrdersMove, type StopPlaces } from './moveOrders'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
@@ -104,7 +104,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   ])
   // The trip's own money: orders were paid by themselves, at the price they keep (#793, D310)
   const netPaid = tripPaid(payments, refunds)
-  const orders = await planOrders(b, lines, input.date)
+  const orders = await planOrders(b, lines, input.date, plan ? await stopPlaces(b, lines, plan, keepPrice) : [])
   const inStay = b.inStayPesewas - orders.off.reduce((n, i) => n + i.amountPesewas, 0)
   const result = moveMoney({
     status: b.status as BookingStatus,
@@ -340,6 +340,18 @@ async function movePlaces(tx: Tx, bookingId: string, lines: LineRow[], plan: Pla
     // A pick-up keeps its landing time (#540); a stay arrives at its first night's check-in time
     if (first && !line.arrival && (first.startTime || line.priceBasis === 'night')) await tx.update(bookingLine).set({ startTime: first.startTime }).where(eq(bookingLine.id, line.id))
   }
+}
+
+/** Where the trip's own departures go on the new day, and how many places each takes there, as `movePlaces()` gives them */
+async function stopPlaces(b: typeof booking.$inferSelect, lines: LineRow[], plan: PlannedDay, priceKept: boolean): Promise<StopPlaces> {
+  const held = new Map((await getAdminDB().select({ line: hold.bookingLineId, n: hold.quantity }).from(hold).where(and(eq(hold.bookingId, b.id), eq(hold.status, 'converted')))).map(h => [h.line, h.n]))
+  const count = placesPlanned(plan)
+  return lines.flatMap((l) => {
+    const now = count.get(l.productSlug)
+    const sold = held.get(l.id)
+    if (!l.productId || l.priceBasis === 'night' || now == null || (sold == null && staffPriced(b))) return []
+    return [{ productId: l.productId, date: addDaysIso(plan.quote.date, l.day), time: l.startTime, quantity: priceKept ? sold ?? l.units ?? 1 : now }]
+  })
 }
 
 /** What has been paid for the trip itself, less refunds sent or on their way (D310) */
