@@ -38,6 +38,8 @@ How to write it:
 
 **Same-day cut-off**
 - System → Bookings → **Same-day bookings close at**: No cut-off, or 06:00 to 23:00 Ghana time (#863, D374). Plan: booking and payment, T10 (new, sys-admin).
+**The foot of the page** <!-- for: everyone -->
+- In the planner, keep or skip, a group's plan and a trip's album, the links at the foot of the page (Help, Privacy, Terms, Staff sign in) now end above the bar instead of under it (#841). Plan: planner, H12 (new).
 
 **A new name: Show Up And Go** <!-- for: everyone -->
 - The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
