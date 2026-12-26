@@ -119,7 +119,7 @@ export async function checkPlan(input: unknown, day?: string): Promise<GroupPlan
   }
   const parsed = planRequest.safeParse(request)
   if (!parsed.success || !stops.length) throw createError({ statusCode: 400, statusMessage: 'Give the plan\'s occasion, date, group size and 1 to 12 different stops.' })
-  await planDay(parsed.data, { exists: parsed.data.date === day })
+  await planDay(parsed.data, {}, { exists: parsed.data.date === day })
   return {
     theme: parsed.data.theme,
     ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim().slice(0, 60) } : {}),

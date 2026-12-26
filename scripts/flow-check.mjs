@@ -941,7 +941,7 @@ async function offerCode() {
       const was = await words()
       await q.clock.runFor(4 * 60_000)
       await q.waitForTimeout(500)
-      const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+      const day = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
       expect(was.includes(day(inDays(0))) && (await words()).includes(day(inDays(0))) && await q.locator('[aria-label="Choose the date"]').inputValue() === inDays(0), `Book sheet, open past midnight: it keeps its day (${day(inDays(0))})`)
       await q.getByRole('button', { name: 'Close' }).click()
       await q.clock.runFor(2000)
