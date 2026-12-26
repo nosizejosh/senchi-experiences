@@ -284,7 +284,7 @@ try {
   const late = randomUUID()
   await db.query(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paid_at, paystack_transaction_id) SELECT $1, organization_id, booking_id, payer_id, purpose, 90, $2, 300000, 'success', now(), $3 FROM payment WHERE id = $4`, [late, `${a.code}-1-90`, paystack.state.nextId++, card.id])
   const lateRefund = randomUUID()
-  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) VALUES ($1, $2, $3, $4, 300000, 'late_payment', 'pending')`, [lateRefund, card.organization_id, card.booking_id, late])
+  await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, paystack_refund_id) VALUES ($1, $2, $3, $4, 300000, 'late_payment', 'pending', $5)`, [lateRefund, card.organization_id, card.booking_id, late, paystack.state.nextId++])
   await refundNotice(H, sk, db, 'refund.failed', { reference: `${a.code}-1-90`, amount: 300_000 })
   const failedLate = (await db.query('SELECT status FROM payment_refund WHERE id = $1', [lateRefund])).rows[0].status
   check(failedLate === 'failed' && await status() === 'confirmed', `a late payment's refund fails: the booking still owes GH₵1,000, not Paid (${failedLate}, ${await status()})`)
