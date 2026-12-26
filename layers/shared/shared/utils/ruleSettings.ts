@@ -10,7 +10,7 @@
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
 /** `clock`: an hour of the day in Accra (GMT), 0 to 23, read as "07:00"; `basisPoints`: hundredths of a percent, 195 read as "1.95%" */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'kmh' | 'seconds' | 'megabytes' | 'time' | 'cedis' | 'clock' | 'basisPoints'
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'km' | 'kmh' | 'seconds' | 'megabytes' | 'time' | 'cedis' | 'clock' | 'basisPoints'
 
 interface FieldBase {
   key: string
@@ -87,6 +87,7 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   count: ['', ''],
   pesewas: ['', ''],
   metres: ['metre', 'metres'],
+  km: ['km', 'km'],
   kmh: ['', ''],
   seconds: ['second', 'seconds'],
   megabytes: ['', ''],

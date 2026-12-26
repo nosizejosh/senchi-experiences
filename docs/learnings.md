@@ -377,3 +377,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 |---|---|---|---|
 | A family would have been thanked for travelling and asked how it was the day after a funeral, by WhatsApp and on their booking page | A new message to every guest was written with a day out in mind; `isQuiet()` was only known to the pages' looks | Both leave quiet occasions out (D372). A new message or card for every booking says what it does on a funeral weekend | `whatsapp-check.mjs` and `ratings-check.mjs` each have a funeral booking |
 | `docs/code/58-whatsapp.md` held its second half twice and nothing failed | A merge added a second copy after the last line; the test looked for each template's row and found the first | One copy | `messages.test.ts` fails on a second row for a template, or a section named twice |
+
+## Senchi 5 km too far north (26 Dec 2026, #975)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Travel times, the weather and Near you's town were for a point near Atimpoku, not Senchi | The seeds' point was typed in and never checked against a map or with Josh, and the town list was then made to agree with it | The retreat's own point (kept to about a kilometre, since a stay's point is public) and the town's; the seed corrects a saved product only if it still has the old one | Josh's pin; now `near-map.test.ts` checks the retreat and the partners against the town |
