@@ -356,31 +356,51 @@ export function marginOfBooking(lines: Array<{ amountPesewas: number | null, uni
   return { soldPesewas, taxesPesewas, partnersPesewas, discountPesewas, feePesewas, marginPesewas: Math.max(0, soldPesewas - taxesPesewas - partnersPesewas - discountPesewas - feePesewas) }
 }
 
+/** A part of a booking's money, the trip's or its in-stay orders': what it costs, what is kept of it, and what of its price Paystack took its fee on */
+export interface KeptPart { keptPesewas: number, totalPesewas: number, paystackPesewas: number }
+
 /**
- * The same after a part refund (#845, D367): the trip's own stops count in
- * proportion to what was kept of it, and nothing counts when none of it was.
- * An in-stay order kept beside it counts as it stands: an item given back is
- * cancelled, so it isn't there. `whole` counts the trip as if none of it went
- * back. Paystack's fee is on its part of the money that counts.
+ * What of a price came in one way (Paystack; a gift card taxed at its sale),
+ * for the fee and the taxes: what stays of it while the whole price was kept,
+ * since a second payment sent back was never part of it; after a part refund,
+ * what came in before that, up to the price, as Paystack keeps its fee and
+ * only then does "in proportion" mean all of it.
  */
-export function marginOfKept(lines: Array<Parameters<typeof marginOfBooking>[0][number] & { inStay?: boolean }>, discountPesewas: number, trip: TripKept & { paystackPesewas: number, ordersPaystackPesewas: number }, rule: PartRefund, fee = PAYSTACK_FEE_GH) {
+export const countedOf = (part: { keptPesewas: number, totalPesewas: number }, came: { inPesewas: number, staysPesewas: number }): number =>
+  part.keptPesewas >= part.totalPesewas ? came.staysPesewas : Math.min(came.inPesewas, part.totalPesewas)
+
+/**
+ * The same after a part refund (#845, D367): what the trip's own stops made,
+ * after money off and Paystack's fee, counts in proportion to what was kept
+ * of the trip, and nothing counts when none of it was. Its in-stay orders the
+ * same, by what was kept of them. A loss counts whole, so giving money back
+ * never raises a share. `whole` counts each as if none of it went back.
+ */
+export function marginOfKept(lines: Array<Parameters<typeof marginOfBooking>[0][number] & { inStay?: boolean }>, discountPesewas: number, trip: KeptPart, inStay: KeptPart, rule: PartRefund, fee = PAYSTACK_FEE_GH) {
   const kept = Math.max(0, Math.min(trip.keptPesewas, trip.totalPesewas))
   if (!kept) return { ...marginOfBooking([], 0, 0, fee), keptPesewas: 0, totalPesewas: trip.totalPesewas }
-  const counts = rule === 'whole' ? trip.totalPesewas : kept
-  const own = marginOfBooking(lines.filter(l => !l.inStay), 0, 0, fee)
-  const orders = marginOfBooking(lines.filter(l => l.inStay), 0, 0, fee)
-  // A code can take more off than the trip's own margin: the loss comes off what the orders made, as it did before
-  const before = (own.soldPesewas - own.taxesPesewas - own.partnersPesewas - discountPesewas) * counts / trip.totalPesewas + orders.soldPesewas - orders.taxesPesewas - orders.partnersPesewas
-  const feePesewas = Math.round((trip.paystackPesewas * counts / kept + trip.ordersPaystackPesewas) * fee)
+  const own = marginOfBooking(lines.filter(l => !l.inStay), 0, trip.paystackPesewas, fee)
+  const orders = marginOfBooking(lines.filter(l => l.inStay), 0, inStay.paystackPesewas, fee)
+  const made = own.soldPesewas - own.taxesPesewas - own.partnersPesewas - discountPesewas - own.feePesewas
+  const ordersMade = orders.soldPesewas - orders.taxesPesewas - orders.partnersPesewas - orders.feePesewas
+  const counts = (pesewas: number, part: KeptPart) => {
+    // Orders on a company's credit are in the trip's bill, not here
+    if (pesewas <= 0 || part.keptPesewas >= part.totalPesewas) return pesewas
+    if (part.keptPesewas <= 0) return 0
+    return rule === 'whole' ? pesewas : pesewas * part.keptPesewas / part.totalPesewas
+  }
+  const [ownCounts, ordersCount] = [counts(made, trip), counts(ordersMade, inStay)]
   return {
     soldPesewas: own.soldPesewas + orders.soldPesewas,
     taxesPesewas: own.taxesPesewas + orders.taxesPesewas,
     partnersPesewas: own.partnersPesewas + orders.partnersPesewas,
     discountPesewas,
-    feePesewas,
-    keptPesewas: counts,
+    feePesewas: own.feePesewas + orders.feePesewas,
+    keptPesewas: kept,
     totalPesewas: trip.totalPesewas,
-    marginPesewas: Math.max(0, Math.round(before - feePesewas))
+    // What a part refund took off, so the sum on the Earnings window adds up
+    refundedPesewas: Math.round(Math.max(0, made + ordersMade) - Math.max(0, ownCounts + ordersCount)),
+    marginPesewas: Math.max(0, Math.round(ownCounts + ordersCount))
   }
 }
 

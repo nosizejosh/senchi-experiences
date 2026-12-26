@@ -35,7 +35,7 @@ How to write it:
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
 
 **Affiliates and friends' codes** <!-- for: everyone -->
-- When part of a trip is refunded, what an affiliate earns on it, and the gift card for sending a friend, now fall in proportion to what was kept. A trip refunded in full earns nothing, even if something ordered in the flat was kept. Sys-admins can keep either whole in System → Gift cards and codes → Settings (#845, D367). Plan: gift cards and codes, G6, G7, H5 (new, sys-admin).
+- When part of a trip is refunded, what an affiliate earns on it, and the gift card for sending a friend, now fall in proportion to what was kept. A trip refunded in full earns nothing, even if something ordered in the flat was kept. Sys-admins can keep either whole in System → Gift cards and codes → Settings. A trip a company paid by bank transfer now earns too (#845, D367). Plan: gift cards and codes, G6, G7, G8, H5 and H6 (new, sys-admin).
 
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
@@ -87,7 +87,7 @@ How to write it:
 - **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
 
 **Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
-- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits only while all of that trip's money may be going back, or a failed refund is still owed. A company's credit left counts that money as owed again at once (#791, D342).
+- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits too. A company's credit left counts that money as owed again at once (#791, D342).
 
 **Reports** <!-- for: host -->
 - The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).

@@ -172,12 +172,17 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### G6. Part of a trip refunded · 8 min · sysadmin
 **Steps:** Repeat F1 and F2 with another phone. In System → Payments, card 3, refund **GH₵400** of it (over its two payments if the deposit was paid first). Once Paystack says it is paid back and the trip date has passed (or ask Claude to move it in the test database), wait for the job and open **Affiliates** → Test Creator → **Earnings**.
 
-**Expected:** Margin **GH₵4.58**, "all but Paystack's fee in proportion: GH₵50.00 of GH₵450.00 was kept", share **GH₵0.45**. Refund the last GH₵50 of another one instead, before the job runs: it earns nothing.
+**Expected:** Paystack GH₵8.78, "for what was refunded GH₵36.64", margin **GH₵4.58**, "GH₵50.00 of the trip's GH₵450.00 was kept", share **GH₵0.45**. Do it again and refund all GH₵450, before the job runs: it earns nothing.
 
 ### G7. A friend's trip refunded in part · 8 min · sysadmin
-**Steps:** As E3 with a new phone, then refund **GH₵200** of its GH₵400. While the refund is on its way, wait for the job; then again once it is paid back and the trip date has passed.
+**Steps:** As E3 with a new phone. Once the trip date has passed (or ask Claude to move it in the test database) and before the job at 20 past, refund **GH₵200** of its GH₵400. Wait for the job while the refund is on its way, then again once it is paid back.
 
 **Expected:** Nothing while it is on its way. After it, phone A gets a gift card of **GH₵50.00**, not GH₵100.
+
+### G8. A trip refunded in full beside an order in the flat · 10 min · sysadmin
+**Steps:** Book a stay by Test Creator's link and pay for it. Order something in the flat and pay (in-stay plan). Refund every payment of the stay and none of the order. Once the refunds are paid back and the dates have passed, wait for the job.
+
+**Expected:** Test Creator's **Earnings** has no line for it, though the order was kept.
 
 ## H. Settings
 
@@ -205,6 +210,11 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 **Steps:** In **Settings**, under **Affiliates**, choose **Their share stays whole** for "When part of the trip is refunded", **Review and save** with a reason. Make G6's booking again and refund GH₵400 of it. Set it back after.
 
 **Expected:** The review lists **affiliate.partRefund: in_proportion → whole**. The new booking earns **GH₵4.12**, as if nothing went back; one made before the change still falls.
+
+### H6. A friend's reward set to stay whole · 6 min · sysadmin
+**Steps:** In **Settings**, under **Referral codes**, choose the reward that stays whole for "When part of the trip is refunded", **Review and save** with a reason. Do G7 again with a new phone, then set it back.
+
+**Expected:** Phone A gets the whole **GH₵100.00**, as the booking keeps the rule it was made under, even if you set it back before the trip.
 
 ## I. Monthly totals for Finance
 

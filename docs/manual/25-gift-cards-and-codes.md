@@ -59,10 +59,11 @@ An affiliate is a partner organisation or a person (a creator, an HR contact) wi
 
 - A booking that came by the link within the window (30 days after the first click) is theirs. Settings can give the guest money off on the link too (none at first).
 - Once the trip is done and not refunded, and no refund of it is still on its way, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's fee (1.95%, System → Payments) on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
-- **If part of the trip is refunded,** their share falls in proportion to what was kept, a fixed amount too. System → Gift cards and codes → **Settings** can keep it whole instead, for bookings made after you change it. A trip refunded in full earns nothing, whatever was ordered in the flat.
+- **If part of the trip is refunded,** their share falls in proportion to what was kept, a fixed amount too. System → Gift cards and codes → **Settings** can keep it whole instead, for bookings made after you change it. A trip refunded in full earns nothing, whatever was ordered in the flat. Beside a trip that was kept, an order in the flat counts by what was kept of it.
+- **A trip a company paid by bank transfer** earns too, as one paid by Paystack does.
 - What they're owed is listed under **Affiliates**. Pay them by Paystack transfer or by hand, then **Mark paid** with the transfer's reference. Less than GH₵50 carries to next month.
 
-Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**. If GH₵400 of the GH₵450 is refunded, a ninth of the GH₵50 counts, less Paystack's fee on GH₵50: **GH₵4.58** margin; 10% = **GH₵0.45**.
+Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**. If GH₵400 of the GH₵450 is refunded, a ninth of that margin counts: **GH₵4.58**; 10% = **GH₵0.45**.
 
 ## In the back office (82Brands)
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  affiliateShare, afterRefund, bookingMargin, marginOfKept, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil, foundingCode, foundingOff, foundingUntil,
+  affiliateShare, afterRefund, bookingMargin, countedOf, marginOfKept, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil, foundingCode, foundingOff, foundingUntil,
   giftCardCode, looksLikeGiftCard, normaliseGiftCode, settingsDiff, settingsProblems, spendRefusal, withDefaults
 } from '../../../layers/booking/shared/utils/codes'
 import { nextCharge } from '../../../layers/booking/shared/utils/payments'
@@ -227,34 +227,53 @@ describe('what 82Brands kept, for an affiliate (D171)', () => {
 describe('a trip refunded in part (#845, D367)', () => {
   // The manual's example: GH₵450 paid for 2 × GH₵250 less GH₵50 off, the partner paid 2 × GH₵200
   const lines = [{ amountPesewas: 50000, units: 2, unitNetPesewas: 20000, status: 'accepted' }]
-  const trip = (keptPesewas: number, ordersPaystackPesewas = 0) => ({ keptPesewas, totalPesewas: 45000, paystackPesewas: keptPesewas, ordersPaystackPesewas })
+  const trip = (keptPesewas: number, paystackPesewas = 45000) => ({ keptPesewas, totalPesewas: 45000, paystackPesewas })
+  const none = { keptPesewas: 0, totalPesewas: 0, paystackPesewas: 0 }
   const order = { amountPesewas: 6000, units: 1, unitNetPesewas: 5000, status: 'accepted', inStay: true }
+  const orders = (keptPesewas = 6000) => ({ keptPesewas, totalPesewas: 6000, paystackPesewas: 6000 })
+  const margin = (kept: number, rule: 'in_proportion' | 'whole' = 'in_proportion') => marginOfKept(lines, 5000, trip(kept), none, rule).marginPesewas
 
   it('is the margin as it was when nothing went back', () => {
-    expect(marginOfKept(lines, 5000, trip(45000), 'in_proportion').marginPesewas).toBe(4122)
-    expect(marginOfKept(lines, 5000, trip(45000), 'whole').marginPesewas).toBe(4122)
+    expect(margin(45000)).toBe(4122)
+    expect(margin(45000, 'whole')).toBe(4122)
+    expect(marginOfKept([...lines, order], 5000, trip(45000), orders(), 'in_proportion')).toMatchObject({ marginPesewas: 4122 + 883, refundedPesewas: 0 })
   })
-  it('falls in proportion to what was kept, and never rises', () => {
-    expect(marginOfKept(lines, 5000, trip(5000), 'in_proportion').marginPesewas).toBe(458)
-    let last = 4122
-    for (let kept = 44000; kept >= 0; kept -= 1000) {
-      const m = marginOfKept(lines, 5000, trip(kept), 'in_proportion').marginPesewas
-      expect(m).toBeLessThanOrEqual(last)
-      last = m
+  it('falls in proportion to what was kept, and what was taken off is kept with it', () => {
+    expect(marginOfKept(lines, 5000, trip(5000), none, 'in_proportion')).toMatchObject({ marginPesewas: 458, feePesewas: 878, refundedPesewas: 3664, keptPesewas: 5000 })
+  })
+  it('never rises: with an order, with money off above what the trip made, whatever way it was paid', () => {
+    for (const [off, paystack, withOrder] of [[5000, 45000, false], [5000, 45000, true], [5000, 20000, true], [10000, 40000, true], [12000, 38000, true], [12000, 0, true]] as const) {
+      const at = (kept: number, ordersKept: number) => marginOfKept(withOrder ? [...lines, order] : lines, off, { keptPesewas: kept, totalPesewas: 50000 - off, paystackPesewas: paystack }, withOrder ? orders(ordersKept) : none, 'in_proportion').marginPesewas
+      let last = at(50000 - off, 6000)
+      for (let kept = 49000 - off; kept >= 0; kept -= 1000) {
+        const m = at(kept, 6000)
+        expect(m, `${off} off, GH₵${kept / 100} kept`).toBeLessThanOrEqual(last)
+        expect(at(kept, 0), 'the order given back too').toBeLessThanOrEqual(m)
+        last = m
+      }
+      expect(last).toBe(0)
     }
-    expect(last).toBe(0)
   })
-  it('stays whole when set so, with Paystack\'s fee as if nothing went back, while anything is kept', () => {
-    expect(marginOfKept(lines, 5000, trip(5000), 'whole').marginPesewas).toBe(4122)
-    expect(marginOfKept(lines, 5000, trip(0), 'whole').marginPesewas).toBe(0)
+  it('stays whole when set so, while anything is kept, and says what was kept', () => {
+    expect(marginOfKept(lines, 5000, trip(5000), none, 'whole')).toMatchObject({ marginPesewas: 4122, keptPesewas: 5000, refundedPesewas: 0 })
+    expect(margin(0, 'whole')).toBe(0)
   })
-  it('counts an in-stay order as it stands beside a trip that was kept, and not beside one that wasn\'t', () => {
-    // The trip's 556 and the order's 1,000, less 1.95% of the 110.00 that came in and stays
-    expect(marginOfKept([...lines, order], 5000, trip(5000, 6000), 'in_proportion').marginPesewas).toBe(1341)
-    expect(marginOfKept([...lines, order], 5000, trip(0, 6000), 'in_proportion').marginPesewas).toBe(0)
+  it('counts an in-stay order by what was kept of it, and not beside a trip refunded in full', () => {
+    // A ninth of the trip's 41.22, and the order's 10.00 less Paystack's 1.17
+    expect(marginOfKept([...lines, order], 5000, trip(5000), orders(), 'in_proportion').marginPesewas).toBe(1341)
+    expect(marginOfKept([...lines, order], 5000, trip(5000), orders(3000), 'in_proportion').marginPesewas).toBe(900)
+    expect(marginOfKept([...lines, order], 5000, trip(5000), orders(0), 'in_proportion').marginPesewas).toBe(458)
+    expect(marginOfKept([...lines, order], 5000, trip(0), orders(), 'in_proportion').marginPesewas).toBe(0)
+  })
+  it('puts the fee on what came by Paystack before a part refund, and never on a second payment sent back', () => {
+    // Half by gift card: the fee is on the other half, whichever half went back
+    expect(countedOf({ keptPesewas: 22500, totalPesewas: 45000 }, { inPesewas: 22500, staysPesewas: 0 })).toBe(22500)
+    expect(countedOf({ keptPesewas: 22500, totalPesewas: 45000 }, { inPesewas: 22500, staysPesewas: 22500 })).toBe(22500)
+    expect(countedOf({ keptPesewas: 45000, totalPesewas: 45000 }, { inPesewas: 67500, staysPesewas: 45000 })).toBe(45000)
+    expect(countedOf({ keptPesewas: 5000, totalPesewas: 45000 }, { inPesewas: 90000, staysPesewas: 5000 })).toBe(45000)
   })
   it('takes no more for a trip that cost less than was paid', () => {
-    expect(marginOfKept(lines, 5000, { ...trip(45000), keptPesewas: 50000 }, 'in_proportion').keptPesewas).toBe(45000)
+    expect(marginOfKept(lines, 5000, trip(50000), none, 'in_proportion')).toMatchObject({ keptPesewas: 45000, marginPesewas: 4122 })
   })
   it('does the same to a fixed amount, rounded down', () => {
     const k = (keptPesewas: number) => ({ keptPesewas, totalPesewas: 45000 })

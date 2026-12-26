@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { affiliate, affiliateEarning, booking, giftCard, organization, payout, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { affiliateShare, afterRefund, marginOfKept, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type PartRefund, type ShareKind } from '../../shared/utils/codes'
+import { affiliateShare, afterRefund, countedOf, marginOfKept, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type PartRefund, type ShareKind } from '../../shared/utils/codes'
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -25,6 +25,8 @@ const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_dat
 /** Successful payments of a booking, not one held for a refund (D268), less refunds paid out or on their way, as `paymentNet()`'s `refundable` counts it (#791, D342) */
 const netOf = (which: SQL) => sql`((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})
   - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status in ('processed', 'pending') and p.refund_held_at is null and ${which}))`
+/** The same before any refund */
+const cameIn = (which: SQL) => sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})`
 /** In-stay orders on a company's credit are in the booking's total (#723, D336): one bill, paid together */
 const CREDIT_ORDERS = sql`(case when b.on_credit_at is null then 0 else greatest(0, (select coalesce(sum(l.amount_pesewas), 0) from booking_line l where l.booking_id = b.id and l.stay_order_id is not null and l.status = 'accepted') - b.in_stay_pesewas) end)`
 /**
@@ -218,6 +220,9 @@ async function freshCardCode(tx: Tx) {
 // ---------------------------------------------------------------------------
 
 interface AffiliateTerms { shareKind: ShareKind, shareValue: number, partRefund?: PartRefund }
+/** The trip's own payments, and its in-stay orders' (D310) */
+const TRIP = sql`p.stay_order_id is null`
+const ORDERS = sql`p.stay_order_id is not null`
 /** A gift card taxed when it was sold (#568, D215) */
 const TAXED_CARD = sql`exists (select 1 from gift_card g where g.id = p.gift_card_id and g.tax_breakdown is not null)`
 
@@ -226,21 +231,24 @@ async function recordAffiliateEarnings() {
   const db = getAdminDB()
   const due = (await db.execute(sql`
     select b.id, b.code, b.affiliate_id, b.code_terms, b.tax_terms, b.discount_pesewas, (select max(l.on_date) from booking_line l where l.booking_id = b.id)::text as on_date,
-      -- The trip's own money and its in-stay orders', apart (#845, D367); of each, what came by Paystack
-      ${TRIP_KEPT}::int as kept, ${TRIP_TOTAL}::int as total,
-      ${netOf(sql`p.stay_order_id is null and p.method = 'paystack'`)}::int as trip_paystack, ${netOf(sql`p.stay_order_id is not null and p.method = 'paystack'`)}::int as orders_paystack,
-      -- Paid by gift cards taxed at their sale (#568, D215), less what went back onto them: those taxes were charged at the sale
-      ${netOf(sql`p.stay_order_id is null and ${TAXED_CARD}`)}::int as trip_taxed, ${netOf(sql`p.stay_order_id is not null and ${TAXED_CARD}`)}::int as orders_taxed
+      -- The trip's own money and its in-stay orders', apart (#845, D367); of each, what came by Paystack, before and after refunds
+      ${TRIP_KEPT}::int as kept, ${TRIP_TOTAL}::int as total, ${netOf(ORDERS)}::int as orders_kept, b.in_stay_pesewas as orders_total,
+      ${cameIn(sql`${TRIP} and p.method = 'paystack'`)}::int as trip_paystack_in, ${netOf(sql`${TRIP} and p.method = 'paystack'`)}::int as trip_paystack,
+      ${cameIn(sql`${ORDERS} and p.method = 'paystack'`)}::int as orders_paystack_in, ${netOf(sql`${ORDERS} and p.method = 'paystack'`)}::int as orders_paystack,
+      -- Paid by gift cards taxed at their sale (#568, D215): those taxes were charged at the sale
+      ${cameIn(sql`${TRIP} and ${TAXED_CARD}`)}::int as trip_taxed_in, ${netOf(sql`${TRIP} and ${TAXED_CARD}`)}::int as trip_taxed,
+      ${cameIn(sql`${ORDERS} and ${TAXED_CARD}`)}::int as orders_taxed_in, ${netOf(sql`${ORDERS} and ${TAXED_CARD}`)}::int as orders_taxed
     from booking b
     where b.affiliate_id is not null and ${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED}
       and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
-    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: ({ kind: string, affiliate?: AffiliateTerms } & Partial<AffiliateTerms>) | null, discount_pesewas: number, tax_terms: unknown, on_date: string, kept: number, total: number, trip_paystack: number, orders_paystack: number, trip_taxed: number, orders_taxed: number }>
+    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: ({ kind: string, affiliate?: AffiliateTerms } & Partial<AffiliateTerms>) | null, discount_pesewas: number, tax_terms: unknown, on_date: string, kept: number, total: number, orders_kept: number, orders_total: number } & Record<`${'trip' | 'orders'}_${'paystack' | 'taxed'}${'' | '_in'}`, number>>
   let made = 0
   for (const d of due) {
     // The affiliate's terms: the booking's own, or nested under a friend's code on the same booking
     const terms = d.code_terms?.kind === 'affiliate' ? d.code_terms : d.code_terms?.affiliate
     if (d.kept <= 0 || !terms?.shareKind || terms.shareValue == null) continue
     const trip = { keptPesewas: Number(d.kept), totalPesewas: Number(d.total) }
+    const inStay = { keptPesewas: Number(d.orders_kept), totalPesewas: Number(d.orders_total) }
     // One made before there was a choice falls in proportion
     const rule = terms.partRefund ?? 'in_proportion'
     const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.net_pesewas, l.status, l.stay_order_id is not null as in_stay, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, net_pesewas: number | null, status: string, in_stay: boolean, kind: string | null }>
@@ -250,12 +258,14 @@ async function recordAffiliateEarnings() {
     const live = lines.map(l => ({ kind: l.kind, amountPesewas: ['cancelled', 'declined'].includes(l.status) ? null : l.amount_pesewas }))
     const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
     // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold.
-    // Of the trip, their part of what was kept; of the in-stay orders, their part of those
+    // Of the trip, their part of its price; of the in-stay orders, their part of theirs
     const taxOf = lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0)
-    const ordersPesewas = lines.filter(l => l.in_stay && !['cancelled', 'declined'].includes(l.status)).reduce((n, l) => n + (l.amount_pesewas ?? 0), 0)
-    const ofTrip = taxesLessCardPart(taxOf, Number(d.trip_taxed), Math.min(trip.keptPesewas, trip.totalPesewas))
-    const ofOrders = taxesLessCardPart(taxOf, Number(d.orders_taxed), ordersPesewas)
-    const parts = marginOfKept(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, netPesewas: l.net_pesewas, status: l.status, inStay: l.in_stay, taxPesewas: (l.in_stay ? ofOrders : ofTrip)[i] })), d.discount_pesewas, { ...trip, paystackPesewas: Number(d.trip_paystack), ordersPaystackPesewas: Number(d.orders_paystack) }, rule, feeRate(await rulesNow(PAYSTACK_RULES)))
+    const ofTrip = taxesLessCardPart(taxOf, countedOf(trip, { inPesewas: Number(d.trip_taxed_in), staysPesewas: Number(d.trip_taxed) }), trip.totalPesewas)
+    const ofOrders = taxesLessCardPart(taxOf, countedOf(inStay, { inPesewas: Number(d.orders_taxed_in), staysPesewas: Number(d.orders_taxed) }), inStay.totalPesewas)
+    const parts = marginOfKept(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, netPesewas: l.net_pesewas, status: l.status, inStay: l.in_stay, taxPesewas: (l.in_stay ? ofOrders : ofTrip)[i] })), d.discount_pesewas,
+      { ...trip, paystackPesewas: countedOf(trip, { inPesewas: Number(d.trip_paystack_in), staysPesewas: Number(d.trip_paystack) }) },
+      { ...inStay, paystackPesewas: countedOf(inStay, { inPesewas: Number(d.orders_paystack_in), staysPesewas: Number(d.orders_paystack) }) },
+      rule, feeRate(await rulesNow(PAYSTACK_RULES)))
     const margin = parts.marginPesewas
     // A share of margin follows it down; a fixed amount falls by itself
     const share = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
