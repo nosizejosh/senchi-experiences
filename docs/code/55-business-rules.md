@@ -146,6 +146,8 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/catalogue/server/api/host/[slug]/assistants.get.ts` | 1 | the same |
 | `layers/booking/server/utils/cardTotals.ts` | 3 | months in a report (technical) |
 | `layers/booking/server/utils/monthlyTotals.ts` | 2 | the same |
+| `layers/booking/server/utils/moneyIn.ts` | 2 | a day ends at the next midnight (unit) |
+| `layers/booking/server/utils/platformHome.ts` | 4 | a month's last day (unit) |
 | `layers/booking/server/utils/groupTaps.ts` | 1 | the same (a double tap within 10 seconds counts once: technical, D293) |
 | `layers/booking/server/utils/withheld.ts` | 3 | the same |
 | `layers/booking/server/utils/giftCards.ts` | 2 | cards a buyer a day (the day of `cardsPerBuyerPerDay`, a setting); a buyer's refund with no answer kept is raised after 10 minutes, as `paymentJobs.ts` does (technical, D343) |
