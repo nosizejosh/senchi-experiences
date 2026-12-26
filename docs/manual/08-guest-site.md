@@ -83,6 +83,10 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
 
+### A treasure hunt for the group
+
+When 82Brands has opened a hunt for a group (#934), its name shows on the shared plan's page. Each person picks a team and says yes to the safety lines there; it starts for everyone at once, and the same link shows the result afterwards, or why it was called off. How to open one: [39 Go hunts](39-go-hunts.md).
+
 ### Memories: the group's album
 
 From the trip's first day, members of a shared plan see **Memories** on the group page (#133, D208, D240). It opens the group's own album at `/g/<code>/memories`: the photos and clips everyone on the trip adds, opened by them and no one else: no page of ours, a host's or a partner's shows it. A system administrator could reach a stored file through the database or storage, and does so only to fix a fault, to remove something reported, to copy out a photo everyone agreed in writing we may use, or when the law requires it (D358).
@@ -133,6 +137,10 @@ From the trip's first day to the day after its last, the guest's booking page le
 ## How was it?
 
 The day after a trip (System → Reminders sets the day), the booking page asks **How was it?** (#742). The guest gives each stop 1 to 5 stars and a few words if they like, and can change them for 30 days by default (System → Bookings). Nobody's name shows: a product's page has the average and the number of ratings, once there are 5 by default, and the words its host has read ([09 Ratings](09-catalogue.md#ratings)). After a **Funeral weekend** nobody is asked, on the page or on WhatsApp.
+
+## People around
+
+Off for now. Once it is on, a booked guest finds **People around** under **Group** on their booking page: they can turn it on for that trip, see how many others in the region are up for something, and join or open a table (#935). [40 People around](40-people-around.md) says what others see and what they never do.
 
 ## In the flat
 

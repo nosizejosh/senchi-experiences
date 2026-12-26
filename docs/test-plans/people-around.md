@@ -71,14 +71,14 @@ Tests for guests meeting guests on a trip (#935, D384, D387). Expected results w
 **Steps:**
 1. On Dela's booking turn it on with **Early hike**. Tap the **Early hike** bubble, then **Ask to join**.
 
-**Expected:** the bubble says "1 table". The table has the day, the time, the partner, "Started by Esi", the price a person and the seat, and not where to meet. After asking: "Esi hasn't answered yet."
+**Expected:** the bubble says "1 table". The table has the day "in the morning", "Early hike. Started by Esi", "1 of 1 seats left" and "About GH₵240 a person". It doesn't say Guided gorge walk, the partner, the time or where to meet. After asking: "Esi hasn't answered yet. If they say yes, you'll see exactly what it is, when and where to meet."
 
 ### C3. Say yes · 2 min · guest
 **Steps:**
 1. Open Esi's booking, **Group**, and tap **Someone wants to join your table**. Tap **Yes**.
 2. Look at Dela's page.
 
-**Expected:** 1: "Dela, here for: lake day-out" with her days, then "Dela is joining you." 2: within 20 seconds "Esi said yes. Meet at Atimpoku, by the bridge." with a map and **Book your place** with the walk's time.
+**Expected:** 1: "Dela, here for: lake day-out" with her days, with "If you say yes, they see what it is, when, with whom and where to meet.", then "Dela is joining you." 2: within 20 seconds the table turns into **Guided gorge walk** with its time, partner and "GH₵235 a person", and "Esi said yes. Meet at Atimpoku, by the bridge." with a map and **Book your place** with the walk's time.
 
 ### C4. Book your own · 2 min · guest
 **Steps:**
@@ -90,7 +90,7 @@ Tests for guests meeting guests on a trip (#935, D384, D387). Expected results w
 **Steps:**
 1. As Esi close the table and open it again. As Dela tap **Clear this**, then ask at the new one. As Esi tap **Not this time**.
 
-**Expected:** after closing, Dela reads "Guided gorge walk: the table you were joining has closed. If you booked your own place, it still stands." After the no: "Guided gorge walk: not this time. There may be other tables." **Clear this** takes the line away, and Esi's table isn't offered to her again, even if Esi closes it and opens another.
+**Expected:** after closing, Dela reads "Guided gorge walk: the table you were joining has closed. If you booked your own place, it still stands." After the no: "Early hike: not this time. There may be other tables." **Clear this** takes the line away, and Esi's table isn't offered to her again, even if Esi closes it and opens another.
 
 ### C6. Change what you're up for · 1 min · guest
 **Steps:**

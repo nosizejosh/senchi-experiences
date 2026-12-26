@@ -2,7 +2,7 @@
 
 - **Decision (Josh, #891; canvas "People around", C and B combined):** not built yet; #891 gets its own chat.
   - **It opens on what you're up for** (canvas B): lake day, early hike, dinner out. A number shows only from three people up.
-  - **Under it, open tables for what you tapped** (canvas C): something with a time, a partner and a price, that someone is going to and has seats at. You ask to join, they say yes, and you book your own place.
+  - **Under it, open tables for what you tapped** (canvas C): something with a time, a partner and a price, that someone is going to and has seats at. (D388 holds the name, partner, time and exact price back until the yes.) You ask to join, they say yes, and you book your own place.
   - **No table yet:** open one, or wait for a match. Two people are introduced only when both said yes to the same thing on the same day.
   - **There is never a list of people to look through** (canvas A isn't built).
   - **The meeting place shows only after the yes,** because a table says when someone will be out.

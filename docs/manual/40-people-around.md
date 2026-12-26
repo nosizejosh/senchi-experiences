@@ -27,9 +27,9 @@ Guests on a trip who choose to can see what others in the region are up for, and
 ## Tables
 
 - **Open a table** offers seats beside them at something they booked with a partner at a set time. Nothing run by the place they're staying can be one: that would say where it is.
-- Others see what, when, with which partner, the price a person and the seats left, and **Ask to join**.
+- Others see the kind of thing (Early hike), the day, morning, afternoon or evening, about what it costs and the seats left, and **Ask to join**. They don't see what it is exactly, the partner or the time: that would tell a stranger where to find someone (D388).
 - Whoever opened it says **Yes** or **Not this time**. After a no, that person can't ask them again, at that table or another. Their booking page says when someone is waiting.
-- After a yes, the other guest sees where to meet and **Book your place**. Each books and pays for their own; nobody pays another guest.
+- After a yes, that guest sees what it is, when, with which partner, the price, where to meet and **Book your place**. Each books and pays for their own; nobody pays another guest.
 - A cancelled booking, a full departure or **Close this table** takes it away.
 
 ## What we keep

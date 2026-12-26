@@ -1,6 +1,6 @@
 # 68 People around
 
-Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md) (what it is) and [D387](../decisions/D387-people-around-off-by-default-and-only-tables.md) (the first slice, #935). Manual: [40 People around](../manual/40-people-around.md). Test plan: `docs/test-plans/people-around.md`.
+Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md) (what it is), [D387](../decisions/D387-people-around-off-by-default-and-only-tables.md) (the first slice, #935) and [D388](../decisions/D388-a-table-says-little-before-the-yes.md) (what a table says before the yes). Manual: [40 People around](../manual/40-people-around.md). Test plan: `docs/test-plans/people-around.md`.
 
 | What | Where |
 | --- | --- |
@@ -22,6 +22,7 @@ Decisions [D384](../decisions/D384-people-around-meets-round-something-to-do.md)
 ## Things to keep
 
 - **`seenAs()` and `card()` are all one guest is given of another,** and are built field by field (a unit test reads their source). A new field there is a decision.
+- **Everything exact about a table is in `TableCard.told`,** null for anyone but whoever opened it and whoever they said yes to (D388). The same goes for `MyAsk.what`, and tables are sorted by the part of the day, since an order by time would tell. `around-check.mjs` searches every answer a stranger got for the name, partner, time, price and meeting point.
 - **Nothing is copied from the booking** but the day a table was on when someone asked (`for_date`), to say when it moves. Days, status, occasion, region, the stop's time and partner are read each time, so a move or a cancellation needs no code here.
 - **`REPORTS_BUILT`** keeps the live site off whatever the switch says. Slice 2 turns it on, with Josh's review.
 - **`COUNT_FLOOR` is 3** and not a setting: one or two would say who.
