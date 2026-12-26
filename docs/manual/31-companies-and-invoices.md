@@ -32,6 +32,8 @@ A rate card holds a price for each product the company agreed, per the product's
 - Draft products can be on a card (a team day's stops are often priced only by quote); unpublished ones can't.
 - A product priced per car or per room night needs its seats a car or room set in the catalogue for the card to start its quote; without them you type that stop's price.
 - **Change** a card at any time. Quotes already sent keep their prices.
+- **Say why.** A new card, a new price, a product added or taken off, or new days asks for a few words on why, and needs your two-step sign-in on (**Settings → Security**). A new note doesn't.
+- **Price history**, under the cards, shows each change: when, who, why, and what it was before. If someone else changed the card while you had it open, yours isn't saved: reload the page and look again.
 
 ## A booking for a company
 

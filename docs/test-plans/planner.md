@@ -2159,7 +2159,7 @@ F2 and F3 carry the brief's rates: GH₵704 a night, GH₵880 on Friday and Satu
 **Expected:** Still **GH₵2,464**, with "1 weekday night × GH₵704 + 2 weekend nights × GH₵880" under Pay on the guest's page and under the stop in the back office. A new quote for the same nights said GH₵2,582 while the rate was 800.
 
 ### AN13. A company's agreed price is for any night · 6 min · sysadmin
-**Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, and open the company's booking link for the Thursday, 3 nights, F3.
+**Steps:** On a test company's rate card (companies and invoices test plan) price F3 at GH₵650, with a reason (two-step sign-in on), and open the company's booking link for the Thursday, 3 nights, F3.
 
 **Expected:** GH₵1,950: 3 × GH₵650, no weekend or peak price and no line of nights.
 
