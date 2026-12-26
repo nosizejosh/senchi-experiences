@@ -81,6 +81,12 @@ try {
   await axe(p, 'the menu with things picked')
   await p.click('.bar button')
   await p.waitForSelector('h1:has-text("Your order for")')
+  // Tomorrow's breakfast at any hour (#908): today's is offered until 09:30, but can't be moved from 07:30
+  const eggDay = day => p.locator('section[aria-label="Check eggs"] label.chip', { hasText: day })
+  if (await eggDay('Today').count()) {
+    await eggDay('Tomorrow').click()
+    await eggDay('Today').click()
+  }
   await p.click('label.chip:has-text("09:30")')
   await p.fill('input[name=note]', 'No fish, please')
   await shot(p, 'guest-4-order')
