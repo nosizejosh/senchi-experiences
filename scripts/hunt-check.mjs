@@ -186,7 +186,8 @@ try {
   await q(`UPDATE hunt_find SET found_at = found_at - interval '11 minutes' WHERE hunt_id = $1`, [id])
   check((await efua.act({ do: 'word', word: word(0) })).status === 409, 'the same card twice is one find')
   const tries = []
-  for (let i = 0; i < 7; i++) tries.push((await yaa.act({ do: 'word', word: `YAM ${i}${i}` })).status)
+  // A 0 is on no card (digits 2 to 9), so none of these can be right by chance (#1020)
+  for (let i = 0; i < 7; i++) tries.push((await yaa.act({ do: 'word', word: `YAM ${i}0` })).status)
   check(tries.slice(0, 5).every(s => s === 422) && tries.at(-1) === 429, `guessing is stopped (${tries.join(' ')})`)
   r = await yaa.act({ do: 'word', word: word(3) })
   check(r.status === 429 && !(await q('SELECT 1 FROM hunt_find WHERE team_id = $1', [two])).length, `a right word while the team waits for guessing counts for nothing (${r.status})`)
