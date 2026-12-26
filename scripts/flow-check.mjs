@@ -418,7 +418,7 @@ try {
     await p.waitForFunction(() => /Sleeps/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
     expect(/Sleeps 6 · F5a, the garden studio \+ F5b, the deck studio/.test(await p.locator('[data-summary]').innerText()), 'Stays door: the sheet says the rooms its price is for')
     await p.keyboard.press('Escape')
-    await p.waitForTimeout(500)
+    await p.locator('dialog.slide-sheet[open]').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
     await panel.getByRole('link', { name: 'Plan a stay in these' }).click()
     await p.waitForURL(/\/plan\/stay-at-senchi/, { timeout: 8000 }).catch(() => {})
     // Settled: the suggestions are in, and each room has its share of the five
