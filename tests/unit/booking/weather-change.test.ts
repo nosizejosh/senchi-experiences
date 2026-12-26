@@ -152,6 +152,23 @@ describe('changeAskNotice', () => {
     expect(sw.subject).toBe('Surprise · Weather change: Chef\'s cooking class instead? (SNCH-ABC234)')
     expect(sw.text.startsWith('It\'s a SURPRISE')).toBe(true)
   })
+  it('says when a moved stop now takes another number than was booked (#828, D359)', () => {
+    const more = { ...next, extraNight: false, count: { from: '1 car', to: '2 cars' } }
+    expect(changeWords(more)).toBe('Island cruise moved to Mon 15 Mar 14:00, now 2 cars (1 car booked)')
+    expect(changeWords({ ...more, extraNight: true })).toBe('Island cruise moved to Mon 15 Mar 14:00, now 2 cars (1 car booked), with one more night')
+    const ask = (role: 'stop' | 'stay') => changeAskNotice({ role, change: more, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
+    expect(ask('stop').text).toContain('instead of Sun 14 Mar 14:00, now 2 cars (1 car booked).')
+    expect(ask('stop').sms).toContain('now 2 cars')
+    // The stay's own ask says its rooms, not the stop's cars
+    expect(ask('stay').what).not.toContain('cars')
+    const twoRooms = { ...next, nightCount: { from: '1 room', to: '2 rooms' } }
+    expect(changeWords(twoRooms)).toBe('Island cruise moved to Mon 15 Mar 14:00, with one more night, now 2 rooms (1 room booked)')
+    const stay = changeAskNotice({ role: 'stay', change: twoRooms, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
+    expect(stay.what).toBe('one more night for the booking, the night of Sun 14 Mar, now 2 rooms (1 room booked)')
+    expect(stay.sms).toContain('One more night, now 2 rooms')
+    // A swap is another product: there is no number to compare
+    expect(changeWords({ ...swap, count: more.count })).not.toContain('cars')
+  })
   it('asks staff to call a partner with no login, or to answer for their own stop', () => {
     expect(changeAskNotice({ role: 'stop', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: 'Dodi World' }).text).toContain('Dodi World can\'t answer here yet: call them')
     expect(changeAskNotice({ role: 'stay', change: next, code: 'C', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, staffFor: null }).text).toContain('You run this: record your yes or no')

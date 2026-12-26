@@ -24,6 +24,9 @@
 **Changing a booking's date** <!-- for: tester, host -->
 - When a car, a group or a room now takes fewer people than when it was booked, moving the booking books the new number as well as pricing it, and tells you before you move it. If the new day hasn't room for that many, it says so and nothing changes (#809, D348).
 
+**Keeping your day dry** <!-- for: everyone -->
+- Moving a stop to the next day, or swapping it for one indoors, now books as many cars, tables or places as you pay for. If a car now takes fewer people, you see "now 2 cars (1 car booked)" before you ask, and so does whoever runs it (#828, D359). Plan: weather, F7 (new).
+
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
 
