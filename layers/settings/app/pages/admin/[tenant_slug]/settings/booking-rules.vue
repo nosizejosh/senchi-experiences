@@ -23,6 +23,7 @@ const { profile } = useOrgProfile()
       <AdminRuleSettings group="partner-schedule" :host="slug" />
       <AdminRuleSettings group="in-stay" :host="slug" />
       <AdminRuleSettings group="channels" :host="slug" />
+      <AdminRuleSettings group="people-around-stays" :host="slug" />
     </template>
     <p v-else-if="profile" class="text-sm text-muted">Only hosts have booking rules.</p>
   </div>
