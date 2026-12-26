@@ -427,3 +427,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | A PowerShell block pasted line by line ran as one broken line | The paste lost its line breaks, and `Read-Host` would have taken the next line as its answer | One line, with `;` between the steps, run in PowerShell before it is given to Josh | Josh |
 | The production build didn't start ("Cannot access 'BookingError' before initialization") while every unit test passed | A new class in `refundPayment.ts` extended one from `submitBooking.ts`, and the two files import each other | No `extends` across them; the error is marked instead | Starting the production build locally; CI's smoke test starts it too |
 | The in-stay check said the guest's phone was in the host's list and the audit rows, once in CI | It looked for the last four digits anywhere, and about one random id in 5,000 has them | It skips ids, and prints what is around a match, so a real one names itself | CI on #986 |
+
+## "Three of us" added a room (26 Dec 2026, #957, #993)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| "Three kids" in the planner's chat put the Family room for three on the day | Words are matched to a stop's name by any word of four letters or more, and "three" and "four" are in the names of rooms | Number words never name a stop | Reading the chat on the production build; now `plan-change.test.ts` |
