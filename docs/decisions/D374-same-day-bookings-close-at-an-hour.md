@@ -1,0 +1,9 @@
+## 2026-12-26 — D374: Same-day bookings can close at an hour, and a page left open follows the day
+
+- **Decision (#863, under D267; follows D350):**
+  - **A setting in System → Bookings, "Same-day bookings close at":** no cut-off by default, or an hour from 06:00 to 23:00, Ghana time. From that hour the first day anyone can book is tomorrow. It covers stays and days out alike, as "The first day people can book from" does, and does nothing when that is already tomorrow or later.
+  - **Read in one place** (`earliestBookable()`), so the Stays door, a stay's page, the calendar's prices, suggestions, the planner, the public API and booking itself agree. The refusal says why: "Bookings for today closed at 18:00. The first day now is tomorrow." The API's description and the assistants' tools say the rule ("today (until 18:00, then tomorrow)"), since they are kept for minutes.
+  - **It is for new bookings.** What already exists carries on: a host adding a stop to today's request, a weather change on the day, a group's own plan (#916). A booking held just before the hour can still be paid. Moving a booking to today is making a day of it, so it follows the cut-off, as it follows the first day (D350).
+  - **A page left open follows the day.** At each hour, and when a phone comes back to it, the Stays door, a stay's booking box, the When and who sheet and the planner look again. Nights or a day the guest had chosen that can't be booked any more move to the first day that can, the same number of nights, and I say so. A weekend nobody picked just moves on.
+- **Why:** with today bookable (D350), a guest could book a stay at 23:00 for the same night, with nobody there to let them in; and a tab open past midnight offered yesterday. An hour is the host's staffing, not the software's, so there is none until 82Brands sets one.
+- **Replaces:** nothing. It narrows D350's "today" by the clock when set.

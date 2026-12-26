@@ -2495,3 +2495,8 @@ One sheet, two uses. Prices are the seeds' and the test lodges', worked out by r
 **Steps:** Open `/stay-by-the-volta`, then `/plan/stay-by-the-volta?stay=senchi-f2&guests=2`. Open `/stay-at-senchi` and tap **Plan your trip**. If you had a plan saved for A stay by the Volta before the change, open `/plan/stay-at-senchi`.
 
 **Expected:** The first two become `/stay-at-senchi` and `/plan/stay-at-senchi`, the second with F2 in the plan for two. The page is called **A stay at Senchi**, and nothing on it says by the lake or by the Volta. A plan saved before is still there.
+
+### AS31. A page left open past midnight · 5 min · guest
+**Steps:** Just before midnight (Ghana time), open the Stays door, tap the line and choose tonight for two nights. In another tab open the Lake day-out planner and set the day to today. Leave both open until after midnight, then look at them again.
+
+**Expected:** The Stays door's line starts on the new day, still 2 nights, and under it: "Fri 1 can't be booked any more, so your nights now start on Sat 2." (with your days). The planner's day is the new day, and it says "Friday 1 January can't be booked any more, so your day is now on Saturday 2 January." Neither calendar offers the day that has gone.
