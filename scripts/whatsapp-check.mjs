@@ -22,6 +22,9 @@
  * - partners' Yes and No to a move and a change for the weather, only to the
  *   ask they were sent, and no late text once answered (#715);
  * - a shared plan's code: the second by text, and in no table or log;
+ * - a split bill: a payer reached by WhatsApp alone gets the first reminder once
+ *   and the last one, and an organiser's Remind keeps its gap; one abroad who
+ *   isn't on WhatsApp is said to be out of reach, never "sent" (#830);
  * - an occasion that opens: only after the wait, only those who asked before,
  *   not after a STOP or being forgotten, once, and never while something in
  *   it is off sale;
@@ -77,6 +80,8 @@ const HELD = '+233240000095'
 const TEAM = '+233240000096'
 const WAITING = '+233240000097'
 const CODE_PHONE = '+233240000098'
+/* Abroad, so no text can reach it */
+const ABROAD = '+447700900195'
 const suffix = randomUUID().slice(0, 6)
 
 /* Meta: every call kept; a number can be made to refuse */
@@ -112,10 +117,12 @@ const meta = createServer((req, res) => {
 await new Promise(r => meta.listen(4014, '127.0.0.1', r))
 /* Arkesel */
 const sms = []
+/* Numbers Arkesel refuses, with a 400 and its reason */
+const noText = new Set()
 const arkesel = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
-  req.on('end', () => { sms.push(JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] })) })
+  req.on('end', () => { if (noText.has(JSON.parse(raw).recipients[0])) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ status: 'error', message: 'Refused' })) } sms.push(JSON.parse(raw)); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] })) })
 })
 await new Promise(r => arkesel.listen(4011, '127.0.0.1', r))
 /* The model: scripted on the guest's last words */
@@ -156,7 +163,7 @@ const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false',
-    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE].join(','),
+    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE, ABROAD].join(','),
     NUXT_ATTENTION_PHONES: TEAM, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_GROUP_JOIN_CODE: 'true',
     NUXT_SMS_PROVIDER: 'arkesel', NUXT_SMS_API_KEY: 'ci-sms-dummy', NUXT_SMS_SENDER_ID: 'SenchiCI', NUXT_SMS_API_BASE: 'http://localhost:4011',
     NUXT_CONCIERGE_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: 'ci-concierge-dummy', NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_CONCIERGE_WHATSAPP_ENABLED: 'true',
@@ -598,11 +605,89 @@ try {
   r = await start(code2 === '000000' ? '111111' : '000000')
   check(r.status === 403, `a wrong code → 403 (got ${r.status})`)
   r = await start(code2)
+  const amaToken = r.json?.token
   if (r.json?.code) made.groups.push(r.json.code)
   check(r.status === 201 && !!r.json?.code, `the right one starts the plan (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await askCode(GUEST_REFUSED)
   check(r.json?.sent === true && texts(GUEST_REFUSED).some(t => /^\d{6} is your code/.test(t.message)), 'a number that isn\'t on WhatsApp gets the code by text at once')
   check(!JSON.stringify((await db.query(`SELECT * FROM message_log WHERE created_at > now() - interval '1 hour'`)).rows).includes(code1) && !(await db.query(`SELECT 1 FROM message_log WHERE kind = 'plan_code'`)).rows.length, 'and no code is in the message log')
+
+  console.log('== a split bill: reminders by WhatsApp alone (#830)')
+  {
+    // The plan above, with Kwame, who has WhatsApp and no email. The admin books as its organiser
+    const plan = made.groups.at(-1)
+    const ama = amaToken
+    await askCode(WAITING)
+    const kwame = (await person(H)('POST', `/api/groups/${plan}/join`, { firstName: 'Kwame', phone: WAITING, code: values(sent(WAITING, 'plan_code')[0])[0] }, `10.95.0.${++ip}`)).json?.token
+    const as = (token, method, path, body) => admin(method, path, body, `10.95.0.${++ip}`, { 'x-group-member': token })
+    for (const t of [ama, kwame]) await as(t, 'POST', `/api/groups/${plan}/act`, { do: 'coming' })
+    r = await as(ama, 'POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(39), guests: 3, stops: [INSTANT], group: plan, idempotencyKey: randomUUID(), contact: { name: `Wa Guest ${suffix}`, phone: CODE_PHONE }, acceptTerms: true })
+    if (r.status !== 201) throw new Error(`booking the plan returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const code = r.json.code
+    codes.add(code)
+    const view = async () => (await as(ama, 'GET', `/api/groups/${plan}`)).json
+    const friend = (await view()).members.find(m => m.firstName === 'Kwame').id
+    const split = body => as(ama, 'POST', `/api/groups/${plan}/split`, body)
+    const shares = (await split({ do: 'preview', method: 'equal', members: [friend] })).json?.shares?.map(s => s.sharePesewas)
+    r = await split({ do: 'start', method: 'equal', members: [friend], expect: shares })
+    if (r.status !== 200) throw new Error(`splitting returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const payer = (await db.query(`SELECT p.id FROM booking_payer p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.number = 2`, [code])).rows[0].id
+    const reminders = () => sent(WAITING, 'split_reminder')
+    const rows = async () => (await db.query(`SELECT round, channel, status FROM payer_reminder WHERE payer_id = $1 ORDER BY created_at`, [payer])).rows.map(x => `${x.round}:${x.channel}:${x.status}`).join()
+    const handled = round => readFileSync(LOG, 'utf8').slice(logFrom).split('\n').filter(x => x.includes(`[split-reminders] ${code} P2 ${round}`)).length
+    // One run of the five-minute job, waited for to its end
+    const run = async () => {
+      const id = await boss.send('booking.split_reminders', {})
+      await waitFor(async () => (await boss.getJobById('booking.split_reminders', id))?.state === 'completed', 30_000)
+    }
+    const ago = hours => db.query(`UPDATE payer_reminder SET created_at = created_at - make_interval(hours => $2) WHERE payer_id = $1`, [payer, hours])
+
+    await run()
+    await run()
+    check(reminders().length === 1 && button(reminders()[0], 0)?.text === plan, `the first reminder goes by WhatsApp, once, with the group's page (${reminders().length})`)
+    check(await rows() === 'start:whatsapp:sent' && handled('start') === 1, `it is noted, and the next run leaves it alone (${await rows()}; handled ${handled('start')} times)`)
+    check(!!(await view()).booking.payers.find(p => p.number === 2)?.remindedAt, 'the organisers see that he was reminded')
+
+    // Two hours before the deadline, with Meta too busy and the text refused: neither has it, so the job tries again
+    await db.query(`UPDATE booking SET hold_expires_at = now() + interval '2 hours' WHERE code = $1`, [code])
+    await db.query(`UPDATE hold SET expires_at = now() + interval '2 hours' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+    await ago(2)
+    busy.set('split_reminder', { code: 130429, message: 'Rate limit hit' })
+    noText.add(WAITING.slice(1))
+    await run()
+    const tried = await rows()
+    const refused = handled('last')
+    busy.clear()
+    noText.clear()
+    await run()
+    await run()
+    check(tried === 'start:whatsapp:sent,last:sms:failed' && reminders().length === 2 && values(reminders()[1])[3].startsWith('3 hours left.'), `the last one goes too, once WhatsApp takes it (${tried}; ${reminders().length} sent)`)
+    check(await rows() === 'start:whatsapp:sent,last:whatsapp:sent' && handled('last') === refused + 1 && texts(WAITING).length === 0, `and the refused text isn't tried again (${await rows()}; handled ${handled('last') - refused} times since; ${texts(WAITING).length} texts)`)
+
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 200 && r.json.sent === 1 && reminders().length === 3, `an organiser's Remind goes (${r.status}, ${reminders().length})`)
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 409 && reminders().length === 3, `not again within the gap (${r.status}, ${r.json?.statusMessage ?? r.json?.sent})`)
+    await ago(7)
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 200 && r.json.sent === 1 && reminders().length === 4 && (await rows()).endsWith('nudge:1:whatsapp:sent,nudge:2:whatsapp:sent'), `after the gap a second one really goes (${r.status}, ${reminders().length}; ${await rows()})`)
+
+    // A number abroad: Meta takes it, then says it isn't on WhatsApp, and no text can stand in for it
+    const him = async () => (await view()).booking.payers.find(p => p.number === 2)
+    await db.query(`DELETE FROM payer_reminder WHERE payer_id = $1`, [payer])
+    await db.query(`DELETE FROM message_log WHERE kind = 'split_reminder' AND subject LIKE $1`, [`${payer}:%`])
+    await db.query(`UPDATE booking_payer SET phone = $2 WHERE id = $1`, [payer, ABROAD])
+    await run()
+    const abroad = sent(ABROAD, 'split_reminder')
+    const told = await him()
+    await status(abroad[0], 'failed', [{ code: 131026, title: 'Message undeliverable' }])
+    await waitFor(async () => (await db.query(`SELECT cover FROM message_log WHERE subject = $1`, [`${payer}:start`])).rows[0]?.cover === 'not_configured', 15_000)
+    const after = await him()
+    check(abroad.length === 1 && !!told.remindedAt && !told.unreachable && !after.remindedAt && after.unreachable, `WhatsApp didn't deliver it and no text can go: the organisers see that nothing reached him (${JSON.stringify([told.remindedAt && 'reminded', after.remindedAt, after.unreachable])})`)
+    refuse.set(ABROAD.slice(1), { code: 131026, message: 'Message undeliverable' })
+    r = await split({ do: 'remind', payer: 2 })
+    check(r.status === 409 && /couldn't be reached/.test(r.json?.statusMessage ?? ''), `and Remind says so when WhatsApp refuses the number, not "sent" (${r.status}, ${r.json?.statusMessage ?? r.json?.sent})`)
+  }
 
   console.log('== an occasion opens')
   await says(GUEST_STOP, 'STOP')
@@ -758,7 +843,6 @@ finally {
   await db.query(`DELETE FROM theme WHERE slug = $1`, [OCCASION])
   // This server had booking open; the next one works out for itself what is
   await db.query(`UPDATE theme SET opened_at = NULL`)
-  await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [made.groups])
   await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
@@ -769,6 +853,7 @@ finally {
     for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [list])
   }
+  await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [made.groups])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (made.products.length) {
     await db.query(`DELETE FROM slot WHERE product_id = ANY($1)`, [made.products])
