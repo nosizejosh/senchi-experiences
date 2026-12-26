@@ -45,7 +45,7 @@ export function usePlannerDock(dock: Ref<HTMLElement | null>, pass: Ref<HTMLElem
     nextTick(() => window.scrollTo({ top: to.y, behavior: still ? 'auto' : 'smooth' }))
   }
 
-  /** The first question is on the page as it opens, so the page moves then only if the dock covers it */
+  /** The first question is on the page as it opens, so the page moves then only if the dock covers it or the tiles that answer it */
   let answered = false
   onMounted(() => {
     if (!dock.value || !('ResizeObserver' in window)) return
@@ -54,7 +54,7 @@ export function usePlannerDock(dock: Ref<HTMLElement | null>, pass: Ref<HTMLElem
       if (!chatting.value) return
       if (answered) return showNewest()
       const p = parts()
-      if (p && p.line.bottom > window.innerHeight - p.dock) showNewest(false)
+      if (p && (p.tiles?.bottom ?? p.line.bottom) > window.innerHeight - p.dock) showNewest(false)
     })
     watching.observe(dock.value)
     if (pass.value) watching.observe(pass.value)
