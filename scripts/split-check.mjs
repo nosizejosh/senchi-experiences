@@ -58,7 +58,7 @@ import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, fakePaystack, handled, inDays, notify, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, runJob, sleep, waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -227,15 +227,10 @@ try {
     const rb = new PgBoss({ connectionString: url })
     rb.on('error', () => {})
     await rb.start()
-    await rb.send('booking.split_reminders', {})
-    let rows = []
-    for (let i = 0; i < 20 && rows.length < 2; i++) {
-      await sleep(1000)
-      rows = (await db.query("SELECT bp.number, pr.round, pr.channel, pr.status FROM payer_reminder pr JOIN booking_payer bp ON bp.id = pr.payer_id JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1 ORDER BY bp.number", [codeA])).rows
-    }
+    await runJob(db, rb, 'booking.split_reminders')
+    const rows = (await db.query("SELECT bp.number, pr.round, pr.channel, pr.status FROM payer_reminder pr JOIN booking_payer bp ON bp.id = pr.payer_id JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1 ORDER BY bp.number", [codeA])).rows
     check(rows.map(x => `${x.number}:${x.round}:${x.channel}`).join() === '2:start:sms,3:start:sms', `the first reminder goes by text to Kwame and Esi, not to Ama who split it (${rows.map(x => `${x.number}:${x.round}:${x.channel}:${x.status}`).join()})`)
-    await rb.send('booking.split_reminders', {})
-    await sleep(3000)
+    await runJob(db, rb, 'booking.split_reminders')
     const again = (await db.query('SELECT count(*)::int AS n FROM payer_reminder pr JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1', [codeA])).rows[0].n
     check(again === 2, `the next run sends nothing more (${again} rows)`)
     const seen = (await view(A.code, A.tokens[0])).booking.payers
@@ -282,7 +277,7 @@ try {
   let s = await slot()
   check(p.row?.state === 'processed' && b.status === 'awaiting_payment' && s.held === 3 && s.booked === 0, `Kwame's share is in; the booking waits for the rest, places still held (${b.status}, held ${s.held}, booked ${s.booked})`)
   await p.again()
-  await sleep(1500)
+  await sleep(1500) // nothing should happen, so there is nothing to wait for
   check((await db.query('SELECT count(*)::int AS n FROM payment_event WHERE event_key = $1', [`charge.success:${p.id}`])).rows[0].n === 1 && (await db.query("SELECT count(*)::int AS n FROM payment WHERE reference = $1 AND status = 'success'", [`${codeA}-P2-1`])).rows[0].n === 1, 'the same notice twice is stored and applied once')
   r = await payShare(A.code, A.tokens[1])
   check(r.status === 409, `Kwame has nothing more to pay (${r.status})`)
@@ -293,7 +288,7 @@ try {
     SELECT gen_random_uuid(), organization_id, booking_id, payer_id, 'full', 99, $1 || '-order', 5000, 'success', now(), $2 FROM payment WHERE reference = $1`, [`${codeA}-P2-1`, order])
   const sentBefore = fake.state.refunds.length
   p = await paid(`${codeA}-P2-1`)
-  await sleep(1500)
+  await sleep(1500) // time for a refund that should not be sent
   check(p.row?.state === 'processed' && fake.state.refunds.length === sentBefore, `his in-stay order isn't an extra share: nothing goes back (${p.row?.note}, ${fake.state.refunds.length - sentBefore} sent)`)
   await db.query('DELETE FROM payment WHERE stay_order_id = $1', [order])
   await db.query('DELETE FROM stay_order WHERE id = $1', [order])
@@ -307,7 +302,7 @@ try {
   // Her first attempt goes through as well (both checkouts were open): it's extra, and goes back to her
   const refundsBefore = fake.state.refunds.length
   p = await paid(`${codeA}-P3-1`)
-  await sleep(1500)
+  await waitFor(() => fake.state.refunds.length, n => n > refundsBefore)
   b = await bookingRow(codeA)
   check(b.status === 'awaiting_payment' && fake.state.refunds.length === refundsBefore + 1 && fake.state.refunds.at(-1).transaction === p.id, `her second payment never stands in for Ama's share: refunded in full, the booking still waits (${b.status}, ${p.row?.note})`)
 
@@ -336,8 +331,7 @@ try {
   check(v.booking.status === 'paid' && v.booking.payers.every(x => x.leftPesewas === 0) && v.booking.paidPesewas === 3 * PRICE, `the group page shows everyone paid, the refunded extra not counted (${v.booking.paidPesewas})`)
   v = await view(A.code, A.tokens[2])
   check(v.booking.payers.every(x => x.state === 'paid') && v.booking.paidCount.paid === 3, 'a member sees everyone has paid')
-  await sleep(2000)
-  const receipts = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeA]).catch(() => ({ rows: [{ n: -1 }] }))).rows[0].n
+  const receipts = await waitFor(async () => (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeA])).rows[0].n, n => n >= 3)
   check(receipts >= 3, `a receipt for each payer's payment (${receipts})`)
   const stored = (await db.query('SELECT data::text AS d FROM payment_event WHERE event_key = ANY($1)', [eventKeys])).rows.map(x => x.d).join()
   check(!/447700900|payer@|Kwame/.test(stored), 'no payer\'s number, email or name in a stored notice')
@@ -376,7 +370,7 @@ try {
   // and the booking never confirms on money that went back (#690, D283)
   await db.query("UPDATE payment SET status = 'initialized' WHERE reference = $1", [ama2])
   const amaTwice = await paid(ama2)
-  await sleep(1500)
+  await waitFor(() => fake.state.refunds.some(x => x.transaction === amaTwice.id), Boolean)
   r = await split(P.code, P.tokens[0], { do: 'cover', payer: 3 })
   const took = (await call('GET', `/api/bookings/${codeP}?token=${encodeURIComponent(tokenP)}`)).json
   const more = await call('POST', `/api/bookings/${codeP}/pay`, { token: tokenP })
@@ -407,8 +401,7 @@ try {
   check(adjoa2 !== adjoa1, `her share rose, so a new checkout (${adjoa1} then ${adjoa2})`)
   await paid(adjoa1, PRICE)
   const a2 = await paid(adjoa2, PRICE + 10_275)
-  await sleep(1500)
-  const partial = fake.state.refunds.find(x => x.transaction === a2.id)
+  const partial = await waitFor(() => fake.state.refunds.find(x => x.transaction === a2.id), Boolean)
   check(partial?.amount === PRICE, `what she paid beyond her share goes back, though it's only part of the second payment (${partial?.amount})`)
   await call('POST', `/api/groups/${B.code}/act`, { do: 'leave' }, B.tokens[3])
   v = await view(B.code, B.tokens[0])
@@ -425,19 +418,15 @@ try {
   await db.query("UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1", [codeB])
   const booked = (await slot()).booked
   let p2 = await paid(yaaRef, yaaShare)
-  await sleep(1500)
+  await waitFor(() => fake.state.refunds.some(x => x.transaction === p2.id), Boolean)
   b = await bookingRow(codeB)
   check(b.status === 'expired' && (await slot()).booked === booked && fake.state.refunds.some(x => x.transaction === p2.id), `the last share after the deadline never confirms it: the booking ends and that share goes back (${b.status}, ${p2.row?.note})`)
   await db.query("UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'active'", [codeB])
   const boss = new PgBoss({ connectionString: url })
   boss.on('error', () => {})
   await boss.start()
-  await boss.send('bookings.holds', {})
-  let refunded = false
-  for (let i = 0; i < 30 && !refunded; i++) {
-    await sleep(1000)
-    refunded = fake.state.refunds.some(x => x.transaction === kojoPaid) && fake.state.refunds.filter(x => x.transaction === a2.id).length === 2
-  }
+  await runJob(db, boss, 'bookings.holds')
+  const refunded = await waitFor(() => fake.state.refunds.some(x => x.transaction === kojoPaid) && fake.state.refunds.filter(x => x.transaction === a2.id).length === 2, Boolean)
   b = await bookingRow(codeB)
   const back = (await db.query("SELECT coalesce(sum(r.amount_pesewas), 0)::int AS n FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status <> 'failed'", [codeB])).rows[0].n
   const inB = (await db.query("SELECT coalesce(sum(p.amount_pesewas), 0)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n
@@ -446,19 +435,16 @@ try {
   // A refund Paystack refused is never sent again by the sweep
   const asked = fake.state.refunds.length
   await db.query("UPDATE payment_refund SET status = 'failed' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)", [codeB])
-  await boss.send('bookings.holds', {})
-  await sleep(4000)
+  await runJob(db, boss, 'bookings.holds')
   check(fake.state.refunds.length === asked, `a refused refund isn't sent again by the minute's sweep (${fake.state.refunds.length - asked} sent)`)
   // The same refunds as if new, with Paystack's answers lost (#752): each asked once over two sweeps, pending and raised
   const paidB = (await db.query("SELECT count(*)::int AS n FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success'", [codeB])).rows[0].n
   await db.query('DELETE FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])
   await db.query("UPDATE booking SET status = 'expired' WHERE code = $1", [codeB])
   fake.state.refundLost = true
-  await boss.send('bookings.holds', {})
-  await sleep(4000)
+  await runJob(db, boss, 'bookings.holds')
   fake.state.refundLost = false
-  await boss.send('bookings.holds', {})
-  await sleep(4000)
+  await runJob(db, boss, 'bookings.holds')
   await boss.stop({ graceful: false })
   const lost = (await db.query('SELECT id, status FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [codeB])).rows
   const raisedB = (await db.query('SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1', [codeB])).rows
@@ -566,8 +552,7 @@ try {
     const gc = await call('POST', `/api/bookings/${codeD}/gift-card`, { token: decodeURIComponent(linkD.split('token=')[1]), code: cardCode })
     check(gc.status === 200 && gc.json?.paidPesewas === partOf[0] && gc.json.stillDuePesewas === 0, `a gift card pays Afua's deposit part, ${partOf[0]}, as her checkout would, not her whole share (${gc.status}, ${gc.json?.paidPesewas ?? gc.json?.statusMessage})`)
     let co
-    await sleep(1500)
-    b = await bookingRow(codeD)
+    b = await waitFor(() => bookingRow(codeD), x => x.status === 'confirmed')
     v = await view(D.code, D.tokens[0])
     check(b.status === 'confirmed' && v.booking.phase === 'share' && v.booking.payers.every((x, i) => x.nowPesewas === sharesD[i] - partOf[i]), `the last deposit part confirms it; each now owes the rest of their share (${b.status}, ${v.booking.payers.map(x => x.nowPesewas)})`)
     // The booker's page asks for the rest of her own share, in the words and on the button (#600), not the group's balance
@@ -619,11 +604,7 @@ try {
     check(co?.amountPesewas === 3 * PRICE - 2 * over, `the company pays its share in one payment (${co?.amountPesewas})`)
     await paid(co.reference, co.amountPesewas)
     // Receipts are a queued job: wait up to 20 s for the third, not a fixed 2 s (#631's CI run counted 2 with the queue busier)
-    let n = 0
-    for (let i = 0; i < 40 && n < 3; i++) {
-      await sleep(500)
-      n = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeE])).rows[0].n
-    }
+    const n = await waitFor(async () => (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeE])).rows[0].n, x => x >= 3)
     check((await bookingRow(codeE)).status === 'paid' && n === 3, `paid; one receipt for the company and one for each person who paid over it (${n})`)
     // Everyone within the allowance: nothing to split
     const F = await group(['Akua', 'Yaw'], 0)
@@ -696,15 +677,14 @@ try {
       const co = (await payShare(L.code, t)).json
       await paid(co.reference, co.amountPesewas)
     }
-    await sleep(1500)
+    await sleep(1500) // the invoice should not change
     s = await staff(codeL)
     const inForce = () => s.json?.invoices?.find(i => i.number === newShareNo)
     check(inForce()?.paid?.state === 'unpaid' && inForce()?.share === true, `the team members' payments don't count on the company's invoice (${inForce()?.paid?.state})`)
     const co = (await call('POST', `/api/bookings/${codeL}/pay`, { token: decodeURIComponent(v.booking.link.split('token=')[1]) })).json
     check(co?.amountPesewas === coShare, `the invoice's link pays the company's share (${co?.amountPesewas})`)
     await paid(co.reference, co.amountPesewas)
-    await sleep(2000)
-    s = await staff(codeL)
+    s = await waitFor(() => staff(codeL), x => x.json?.invoices?.find(i => i.number === newShareNo)?.paid?.state === 'paid')
     check(inForce()?.paid?.state === 'paid', `the company's payment pays its invoice (${inForce()?.paid?.state})`)
     const pdf = (await call('GET', `/api/host/${hostSlug}/invoices/${newShareNo}`)).text.replace(/\\\(/g, '(').replace(/\\\)/g, ')')
     check(pdf.includes('share of the team') && pdf.includes('Team allowances, GHS 300.00 each') && pdf.includes('Paid in full'), 'the PDF says whose share it is, its allowances, and paid in full')
@@ -802,17 +782,13 @@ try {
     check(r.status === 409 && /quote has ended/.test(r.json?.statusMessage ?? ''), `after the split's deadline the quote can't be paid (${r.json?.statusMessage})`)
     // Abena's checkout, opened before the deadline, goes through after it and before the minute's sweep: it never confirms the quote
     const lateShare = await paid(coA.reference, coA.amountPesewas)
-    await sleep(1500)
+    await waitFor(() => fake.state.refunds.some(x => x.transaction === lateShare.id), Boolean)
     check((await bookingRow(codeS)).status === 'expired' && fake.state.refunds.some(x => x.transaction === lateShare.id), `the last share after the deadline never confirms a split quote: it ends and that share goes back (${(await bookingRow(codeS)).status})`)
     const sb = new PgBoss({ connectionString: url })
     sb.on('error', () => {})
     await sb.start()
-    await sb.send('bookings.holds', {})
-    let back = false
-    for (let i = 0; i < 20 && !back; i++) {
-      await sleep(1000)
-      back = fake.state.refunds.some(x => x.transaction === kwesiPaid)
-    }
+    await runJob(db, sb, 'bookings.holds')
+    const back = await waitFor(() => fake.state.refunds.some(x => x.transaction === kwesiPaid), Boolean)
     await sb.stop({ graceful: false })
     check((await bookingRow(codeS)).status === 'expired' && back, 'at the deadline the split quote ends and everyone who paid is refunded')
   }

@@ -798,14 +798,14 @@ jobs:
           # A9 (#472, D175): no self-service delete (Better-Auth's deleteUser stays off): 404, the account is still there
           check -X POST -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"password":"Acct-Third-9x!"}' $H/api/auth/delete-user; [ "$code" = 404 ]
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email='acct@example.com'"); [ "$n" = 1 ]
-          # No photo and no email change through the API; a name is 2 to 80 characters and saved trimmed
+          # No photo and no email change through update-user, and no change of email without the password (#711; the rest in change-email-check.mjs); a name is 2 to 80 characters and saved trimmed
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"image":"https://tracker.example/x.png"}' $H/api/auth/update-user; [ "$code" = 400 ]
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"other@example.com"}' $H/api/auth/update-user; [ "$code" = 400 ]
-          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" != 200 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" = 400 ]; grep -q 'your password' /tmp/body
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"x"}' $H/api/auth/update-user; [ "$code" = 400 ]
           check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"  Acct Trimmed  "}' $H/api/auth/update-user; [ "$code" = 200 ]
           row=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select name || '|' || coalesce(image, '') || '|' || email from \"user\" where email='acct@example.com'"); echo "$row"; [ "$row" = 'Acct Trimmed||acct@example.com' ]
-          # The page (an admin's: acct is in no organisation) offers no delete and no file picker, and says ask 82Brands
+          # The page (an admin's: acct is in no organisation) offers no delete and no file picker, and says ask 82Brands to close the account
           check -b /tmp/cj $H/admin/82brands/settings; [ "$code" = 200 ]; nogrep -q 'Delete account' /tmp/body; nogrep -q 'type="file"' /tmp/body; grep -q 'ask 82Brands' /tmp/body
           # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
           check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
@@ -910,6 +910,8 @@ jobs:
           check $H/api/whats-new; [ "$code" = 401 ]
           check -b /tmp/cjp $H/api/whats-new; [ "$code" = 200 ]; jq -e '.releases == []' /tmp/body
           check -b /tmp/cj $H/api/whats-new; [ "$code" = 200 ]; jq -e '(.releases | map(.version) | index("0.1.0")) != null and ([.releases[].groups[].label] | index("Platform")) != null' /tmp/body
+          # A file in docs/unreleased/ reaches the page (#799, D379): the first one's first label, when there is one
+          f=$(ls docs/unreleased/ | grep '^[0-9]' | head -1); if [ -n "$f" ]; then l=$(sed -n 's/^\*\*\(.*\)\*\*.*/\1/p' "docs/unreleased/$f" | head -1); [ "$l" != Retest ] || { echo "$f has a Retest list alone; put what changed first"; exit 1; }; echo "$f: $l"; jq -e --arg l "$l" '.releases[0].unreleased and ([.releases[0].groups[].label] | index($l)) != null' /tmp/body; fi
           for p in /admin/82brands/whats-new /lab/whats-new; do loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H$p); echo "signed-out $p -> $loc"; echo "$loc" | grep -q '/signin'; done
           check -b /tmp/cj $H/admin/82brands/whats-new; [ "$code" = 200 ]; grep -q 'Slice 0 foundation' /tmp/body; nogrep -q '<ManualWhatsNewView' /tmp/body  # the notes are drawn on the server, not left as an unknown tag
 
@@ -1392,6 +1394,14 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corporate-check.mjs http://localhost:3000
 
+      - name: A company's agreed prices change with two-step sign-in, a reason and their history (#779, D380)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/rate-card-change-check.mjs http://localhost:3000
+
       - name: Credit terms and bank transfers (#583)
         if: matrix.group == 'company'
         run: |
@@ -1640,6 +1650,14 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/google-link-check.mjs http://localhost:3000
+
+      - name: Changing the email you sign in with, by the link sent to the new one (#711, D381)
+        if: matrix.group == 'guest'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          # On a server of its own, so its sign-ins count against nobody's limit
+          NODE_ENV=test node scripts/change-email-check.mjs http://localhost:3000
 
       - name: The AI concierge in the planner, in a real browser (#61, D248)
         if: matrix.group == 'guest'

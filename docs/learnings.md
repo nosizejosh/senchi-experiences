@@ -328,7 +328,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | `weather-shares-check`: `Esi was told her part; Kofi had paid already` failed on every run (#823) | A merge left two reads of Kofi's told parts and a chained `a === b === c`, which is `(a === b) === c` and false whenever Kofi was never asked | One read after Kofi paid, one `===` | Running the check on the production build before merging the fix to it |
 | `in-stay-flow-check`: no **Move or cancel** on the eggs, only between 07:30 and 09:30 (#908) | It ordered breakfast for the first day offered, which is today until 09:30, and an order can't be moved in its last 2 hours | It orders tomorrow's | Two pull requests that ran at 08:57. A check that orders for a day says which day |
 
-A check that has to wait waits for the thing it reads, with a ceiling that fails with what was there. A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
+A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()` for one of the server's jobs), with a ceiling that fails with what was there. `tests/unit/platform/fixed-waits.test.ts` fails a script whose fixed waits rise above `scripts/lib/fixed-waits.json` (#850). A fixed sleep is right only where nothing can be observed (the server keeps its rules 15 s, and a sign-in's rate-limit window).
 
 ## A floor written into the pages and not the server (25 Dec 2026, #858)
 
