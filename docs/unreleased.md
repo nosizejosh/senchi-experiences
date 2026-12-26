@@ -37,6 +37,7 @@
 
 **Weather messages on WhatsApp**
 - With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+- News about the weather that WhatsApp puts off is tried again every 10 minutes while it still matters. Before, a guest outside Ghana with no email never got it (#831, D362).
 
 **Reminders to pay a share, on WhatsApp**
 - With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
