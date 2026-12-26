@@ -239,6 +239,16 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 
 **Expected:** the **Weather changes** card shows the change and its answers without **Yes** and **No**.
 
+### F7. A car that now takes fewer people · 12 min · sysadmin
+**Steps:**
+1. In Catalogue, add a published product of a partner's, kind **Experience**, priced **per car** at GH₵400, **Max guests** 4, outdoors, with the cruise's place and a wind line of 1 km/h, at 14:00 every day with room for 3. Call it "Test open car".
+2. Book it for 4 people on the second day of a two-night trip 2 to 4 days ahead, and pay in full. Wait for the next hour's run, then set its wind line to `200`.
+3. Change **Max guests** on the product to 2, and open the booking page.
+4. Pick the next day and ask. Open the booking in the back office, and record the partner's yes.
+5. Pay on the booking page.
+
+**Expected:** 3: under "Test open car on <the next weekday> at 14:00" it says "Dry, wind … km/h · now 2 cars (1 car booked)" and "GH₵400 more · you pay it once they say yes". 4: the **Weather changes** card says "Test open car moved to <date> 14:00, now 2 cars (1 car booked)" and GH₵400.00 more. 5: under Stops it says "2 cars" at GH₵800.00, and the next day has room for one car.
+
 ## G. Paying, the deadline and money back (#590, D261)
 
 ### G1. Held for you · 3 min · guest
