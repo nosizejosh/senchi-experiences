@@ -1,4 +1,4 @@
-import { TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES } from './weatherChange'
+import { CALL_AFTER_MINUTES, TRY_AGAIN_HOURS, TRY_AGAIN_MINUTES } from './weatherChange'
 
 /** One channel's row in `message_log`, as `messageState()` reads it */
 export interface MessageRow { channel: string, status: string, retry: boolean, cover: string | null, createdAt: Date, updatedAt: Date }
@@ -41,4 +41,4 @@ export const openSince = (rows: MessageRow[]): Date | null => {
  * be too late. The tries go on meanwhile.
  */
 export const callNow = (since: Date | null, stopDay: string, now: Date): boolean =>
-  !!since && now.getTime() - since.getTime() >= 3_600_000 && since.getTime() + TRY_AGAIN_HOURS * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)
+  !!since && now.getTime() - since.getTime() >= CALL_AFTER_MINUTES * 60_000 && since.getTime() + TRY_AGAIN_HOURS * 3_600_000 > Date.parse(`${stopDay}T00:00:00Z`)

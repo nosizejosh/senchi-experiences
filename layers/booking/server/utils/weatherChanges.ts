@@ -1142,6 +1142,9 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'app
   return `${code} suppliers told ${kind}: ${results.join('; ')}`
 }
 
+/** How far back outcomes nobody heard are looked for: a job off for a few days still finds them, older ones are past their day */
+const UNHEARD_DAYS = 4
+
 /**
  * Every minute: a change's outcome a supplier still hasn't heard after a day of
  * tries (D361) is raised for a person, who calls them (#949, D398): a partner
@@ -1154,7 +1157,7 @@ export async function raiseUntoldOutcomes(): Promise<string[]> {
   const rows = (await db.execute(sql`
     select c.id, b.code, l.label, l.supplier_organization_id as dropped_id, o.name as dropped_name from weather_change c join booking b on b.id = c.booking_id join booking_line l on l.id = c.line_id left join organization o on o.id = l.supplier_organization_id
     where c.status in ('applied', 'ended') and ${round}->>'email' in ('sending', 'failed')
-      and coalesce((${round}->>'since')::timestamptz, c.applied_at, c.ended_at) between now() - interval '4 days' and now() - make_interval(hours => ${TRY_AGAIN_HOURS})
+      and coalesce((${round}->>'since')::timestamptz, c.applied_at, c.ended_at) between now() - make_interval(days => ${UNHEARD_DAYS}) and now() - make_interval(hours => ${TRY_AGAIN_HOURS})
     order by c.updated_at limit 50`)).rows as Array<{ id: string, code: string, label: string, dropped_id: string | null, dropped_name: string | null }>
   const out: string[] = []
   for (const r of rows) {

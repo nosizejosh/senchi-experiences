@@ -32,6 +32,8 @@ const HOUR = 3_600_000
 export const TRY_AGAIN_MINUTES = 10
 /** …and never past this after its first try: Resend drops a repeat by its key for 24 hours (#839, D361) */
 export const TRY_AGAIN_HOURS = 23
+/** With the stop's day too close for a day of tries, a person is asked to call after this many minutes of refusals (#949, D398) */
+export const CALL_AFTER_MINUTES = 60
 
 /**
  * Why a stop can't be changed, in the guest's words; null when it can. The
