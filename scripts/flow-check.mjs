@@ -321,9 +321,10 @@ try {
     const adults = list.filter(s => s.adultsOnly).map(s => s.slug)
     expect(adults.includes('senchi-f2') && list.some(s => !s.adultsOnly), `Stays: the list says which are for adults only (${adults.join(', ')})`)
     const cards = async () => {
-      await p.waitForTimeout(600)
-      await p.getByRole('button', { name: /^Show all/ }).click({ timeout: 1500 }).catch(() => {})
-      await p.waitForTimeout(300)
+      await p.locator('ul.stay-grid:not([aria-hidden]) .card-link').first().waitFor({ timeout: 8000 }).catch(() => {})
+      const all = p.getByRole('button', { name: /^Show all/ })
+      await all.click({ timeout: 1500 }).catch(() => {})
+      await all.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {})
       return p.locator('ul.stay-grid:not([aria-hidden]) .card-link').evaluateAll(els => els.map(e => new URL(e.href).pathname.split('/').at(-1)))
     }
     await p.goto(`${base}/?start=stays&${at}`, { waitUntil: 'networkidle' })
