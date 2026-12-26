@@ -58,9 +58,9 @@ const date = computed(() => when.value.date)
 const nights = computed(() => when.value.nights)
 const guests = computed(() => guestsOf(when.value))
 const setNights = (n: number) => { picked = true; when.value = { ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) } }
-// The address follows, so a reload or a shared link shows the same price
+// The address follows, so a reload or a shared link shows the same price. With its path: /stays/… is an alias, and without one it turns into /experiences/… and the page is drawn again (#950)
 watch(when, (v) => {
-  router.replace({ query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } })
+  router.replace({ path: route.path, query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } })
 })
 
 const line = ref<StayLine | null>(null)
