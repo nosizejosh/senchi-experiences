@@ -104,6 +104,8 @@ const body = z.object({
   seenAt: z.iso.datetime().optional(),
   /** Work the guest price out again from the same rate, after Paystack's fee or the agreement changed (#710) */
   reprice: z.boolean().optional(),
+  /** The companies' rate cards the page said a new unit changes (#920): any other, and nothing is saved */
+  agreedSeen: z.array(z.string().uuid()).max(500).optional(),
   /** Why the price changes (#710): needed only when it does */
   reason: z.string().trim().max(300).optional()
 })
@@ -113,7 +115,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, seenAt, reason, reprice, ...input } = parsed.data
+  const { tested, photos, scenes, licenceOnFile: _ticked, stayFit, weekendNights, peakDates, seenAt, reason, reprice, agreedSeen = [], ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (scenes) {
     const checked = cleanScenes(scenes)
@@ -211,23 +213,24 @@ export default defineEventHandler(async (event) => {
   const newUnit = next.priceBasis !== p.priceBasis
   const onCards = newUnit ? await agreedPrices(db, p.id) : []
   const prices = pricesToExplain(p, next, onCards.length > 0)
+  // Whoever saves has read whose agreed prices it changes; looked at again under the locks below
+  const onOtherCards = (cards: { cardId: string }[]) => cards.some(c => !agreedSeen.includes(c.cardId))
+  const cardsMoved = () => createError({ statusCode: 409, statusMessage: 'This is on a company\'s rate card that the page didn\'t show. Reload it, read what the agreed price becomes, then change it again.' })
   if (prices.length) {
     await requireTwoStep(user.id, 'change a price')
+    // Before asking why: a page that didn't show the card has no box to say it in
+    if (onOtherCards(onCards)) throw cardsMoved()
     if (!seenAt) throw createError({ statusCode: 400, statusMessage: 'Reload the page, then change the price again.' })
-    if ((reason?.length ?? 0) < 3) {
-      const whose = [...new Set(onCards.map(c => c.company))].join(', ')
-      throw createError({ statusCode: 400, statusMessage: `Say why the price changes, in a few words (up to 300 characters).${whose ? ` It is on agreed prices for ${whose}: reload the page if it doesn't ask.` : ''}`, data: { prices } })
-    }
+    if ((reason?.length ?? 0) < 3) throw createError({ statusCode: 400, statusMessage: 'Say why the price changes, in a few words (up to 300 characters).', data: { prices } })
   }
-
   const cards = await db.transaction(async (tx) => {
     if (newUnit) await lockCardCompanies(tx, p.id)
     // Another save may have finished since this one read the product
     const [now] = await tx.select({ updatedAt: product.updatedAt }).from(product).where(eq(product.id, p.id)).for('update').limit(1)
     if (now?.updatedAt.toISOString() !== p.updatedAt.toISOString()) throw stale()
-    // Put on a company's card meanwhile, so nobody asked why
+    // Put on another card meanwhile: nobody has read that one, and its company isn't locked
     const agreed = newUnit ? await agreedPrices(tx, p.id) : []
-    if (agreed.length && !prices.length) throw stale()
+    if (onOtherCards(agreed)) throw cardsMoved()
     await keepUnitChange(tx, { productId: p.id, to: next.priceBasis, cards: agreed, reason: reason ?? '', by: user.id })
     if (prices.length) await keepPriceChange(tx, p.id, { before: p, after: next, reason: reason!, userId: user.id })
     await tx.update(product).set({

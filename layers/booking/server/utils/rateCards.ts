@@ -1,4 +1,4 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { product, rateCard, rateCardPrice, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -35,8 +35,14 @@ export async function keepCardChange(tx: Tx, c: { accountId: string, cardId: str
   if (stale) throw createError({ statusCode: 409, statusMessage: 'Someone changed this card since you opened it. Reload the page and look again.' })
   const known = new Map(c.names.map(n => [n.id, n]))
   const after: CardFacts = { cardId: id, validFrom: c.card.validFrom, validTo: c.card.validTo, prices: Object.fromEntries(c.card.prices.map(p => [p.productId, { name: known.get(p.productId)?.name ?? '', basis: known.get(p.productId)?.priceBasis, pesewas: p.unitPricePesewas }])) }
+  if (!cardChanges(before, after).length) return { id, changes: [] }
+  // A card that was over can come back after a product's unit changed, which asked for nothing then (#920): what each price was for is what the history last said
+  if (before) {
+    const [last] = await tx.select({ after: settingChange.after }).from(settingChange).where(and(eq(settingChange.key, historyKey(c.accountId)), sql`${settingChange.after}->>'cardId' = ${id}`)).orderBy(desc(settingChange.createdAt)).limit(1)
+    const said = (last?.after as CardFacts | undefined)?.prices ?? {}
+    for (const [product, p] of Object.entries(before.prices)) if (said[product]?.basis) p.basis = said[product].basis
+  }
   const changes = cardChanges(before, after)
-  if (!changes.length) return { id, changes }
   await requireTwoStep(c.by, 'change agreed prices', tx)
   if (version && !c.said.seenAt) throw createError({ statusCode: 400, statusMessage: 'Reload the page, then change the card again.' })
   const reason = c.said.reason?.trim() ?? ''

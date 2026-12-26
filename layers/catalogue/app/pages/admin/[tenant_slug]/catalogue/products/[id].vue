@@ -291,6 +291,7 @@ async function save(extra: Record<string, unknown> = {}) {
       method: 'PATCH',
       body: {
         seenAt: data.value?.product.updatedAt,
+        ...(agreedMoves.value.length ? { agreedSeen: data.value!.agreedPrices.map(c => c.cardId) } : {}),
         ...(priceMoves.value && reason.value.trim() ? { reason: reason.value.trim() } : {}), ...(reprice.value ? { reprice: true } : {}),
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
