@@ -178,7 +178,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             // A friend's code (D171): not on the owner's own phone or email, and only for a first booking
             const refusal = await referralRefusal(tx, row.owner_booking_id, { phone, email: body.contact.email?.toLowerCase() ?? null })
             if (refusal) throw new BookingError(409, `${refusal} The price is without it now.`, { promo: 'referral', code: promo.code })
-            codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
+            codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear, partRefund: settings.referral.partRefund }
           }
           else if (row.founding) {
             // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D315)

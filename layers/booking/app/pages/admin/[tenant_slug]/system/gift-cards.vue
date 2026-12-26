@@ -371,6 +371,9 @@ async function saveSettings() {
           <UFormField label="A code is given after">
             <USelect v-model="draft.referral.codeAfter" :items="[{ label: 'The first completed trip', value: 'completed_trip' }, { label: 'The first paid booking', value: 'paid_booking' }]" class="w-full" />
           </UFormField>
+          <UFormField label="When part of the friend's trip is refunded" help="Refunded in full, it earns nothing">
+            <USelect v-model="draft.referral.partRefund" :items="[{ label: 'The gift card falls in proportion', value: 'in_proportion' }, { label: 'The gift card stays whole', value: 'whole' }]" class="w-full" />
+          </UFormField>
         </fieldset>
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
           <legend class="px-1 text-sm font-semibold">Affiliates</legend>
@@ -384,6 +387,9 @@ async function saveSettings() {
             <UFormField label="A link counts for (days)"><UInputNumber v-model="draft.affiliate.linkDays" :min="1" :max="90" /></UFormField>
             <UFormField label="Smallest payout (GH₵)"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" /></UFormField>
           </div>
+          <UFormField label="When part of the trip is refunded" help="Refunded in full, it earns nothing">
+            <USelect v-model="draft.affiliate.partRefund" :items="[{ label: 'Their share falls in proportion', value: 'in_proportion' }, { label: 'Their share stays whole', value: 'whole' }]" class="w-full" />
+          </UFormField>
           <p class="text-xs text-muted">The link window is also how long a campaign link's tags count, and the privacy notice says so.</p>
         </fieldset>
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
@@ -481,7 +487,7 @@ async function saveSettings() {
           <li v-for="e in earningsOf.rows" :key="e.bookingCode" class="py-2">
             <div class="flex justify-between gap-2"><span>{{ e.onDate }} · {{ e.bookingCode }}</span><span>{{ money(e.amountPesewas) }} · {{ e.status }}</span></div>
             <!-- How the margin was worked out (#549, D215): sold, the taxes in it, partners, money off, Paystack's fee -->
-            <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }} = margin {{ money(e.marginPesewas) }}</p>
+            <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }} = margin {{ money(e.marginPesewas) }}<template v-if="e.marginParts.keptPesewas != null && e.marginParts.totalPesewas != null && e.marginParts.keptPesewas < e.marginParts.totalPesewas">, all but Paystack's fee in proportion: {{ money(e.marginParts.keptPesewas) }} of {{ money(e.marginParts.totalPesewas) }} was kept</template></p>
             <p v-if="e.withheldPesewas" class="text-xs text-muted">Withholding tax {{ percentOf(e.whtRateBp) }}: −{{ money(e.withheldPesewas) }}, sent {{ money(e.amountPesewas - e.withheldPesewas) }}</p>
           </li>
         </ul>

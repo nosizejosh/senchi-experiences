@@ -63,7 +63,7 @@ interface View {
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
-  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
+  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number, rewardFalls?: boolean } | null
   /** In-stay orders, and the menu of a flat they are staying in now (#66, D310) */
   inStay?: { orders: Array<{ id: string, status: string, items: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number, status: string, refundSent: boolean, title: string }> }>, menus: Array<{ unit: string, path: string }> }
   /** A quote's last day to pay, and the host's note (#39) */

@@ -25,7 +25,8 @@
  *   the referrer's gift card comes once the friend's trip is done, once;
  * - affiliates: added with two-step sign-in; their link takes the setting's
  *   money off inside the window only; the booking is theirs (medium
- *   `affiliate`, terms copied); a completed trip earns the share of margin;
+ *   `affiliate`, terms copied); a completed trip earns the share of margin,
+ *   less after a part refund and nothing after a full one (#845);
  *   less than the smallest payout carries;
  * - offer codes: added and changed in the dashboard, kept from the seed;
  * - no full card code or buyer contact in the audit log.
@@ -39,7 +40,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, paidOrder, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 
@@ -443,12 +444,16 @@ try {
   await runCodeJobs()
   check(!(await bookingRow(friend.code)).referral_settled_at, 'that refund failed and nobody has dealt with it: still no reward')
   await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE id = $1`, [owed])
-  // A part on its way beside money that stays doesn't hold a fixed reward back
-  await onItsWay(friend.code, 1000)
+  // Part of it on its way (#845, D367): the card depends on how much stays, so it waits for that too
+  const partBack = await onItsWay(friend.code, 1000)
+  await runCodeJobs()
+  check(!(await bookingRow(friend.code)).referral_settled_at, 'GH₵10 of it on its way back: the reward waits to know what was kept')
+  await db.query(`UPDATE payment_refund SET status = 'processed', processed_at = now() WHERE id = ANY($1)`, [partBack])
+  // The friend paid GH₵400 in two parts, so GH₵20 went back: 38,000 of 40,000 kept
   await runCodeJobs()
   const reward = (await db.query(`SELECT * FROM gift_card WHERE referral_code = $1 AND source = 'referral'`, [ref])).rows
   for (const c of reward) cardIds.add(c.id)
-  check(reward.length === 1 && reward[0].status === 'active' && reward[0].balance_pesewas === 10000 && reward[0].send_to === '+233245550201', `the trip done, the referrer gets a 100.00 card by SMS (${reward.length})`)
+  check(reward.length === 1 && reward[0].status === 'active' && reward[0].balance_pesewas === 10000 - 250 * partBack.length && partBack.length > 0 && reward[0].send_to === '+233245550201', `the trip done and GH₵${partBack.length * 10} of GH₵400 paid back: the referrer gets their card by SMS, smaller in proportion (${reward.length}, ${reward[0]?.balance_pesewas})`)
   check(reward[0]?.from_name === siteBrand().name, `from the platform, not its host (${reward[0]?.from_name})`)
   await runCodeJobs()
   check((await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 1, 'once')
@@ -503,6 +508,63 @@ try {
   check(r.status === 409 && /carries|payout list/.test(r.text), `less than the smallest payout carries to next month, or last month's goes on the payout list (got ${r.status})`)
   r = await admin('GET', '/api/admin/affiliates')
   check(r.json?.find(a => a.id === affiliateId)?.owedPesewas === 412, 'the list shows what\'s owed')
+
+  console.log('== a trip refunded in part, or in full beside an in-stay order (#845, D367)')
+  /** A trip by the affiliate's link, paid GH₵450 and over */
+  const linkedTrip = async (n) => {
+    const b = await book({ guests: 2, ref: { slug: AFF, days: 1 }, attribution: { source: AFF, medium: 'partner', days: 1 }, contact: { name: 'Ama Refunded', phone: `024 555 03${n}` } })
+    if (b.status !== 201) throw new Error(`booking returned ${b.status}: ${b.text.slice(0, 200)}`)
+    await payInFull(b.json)
+    return b.json
+  }
+  /** This much of the trip paid back, over its payments */
+  const paidBack = async (code, pesewas) => {
+    for (const p of (await db.query(`SELECT p.id, p.organization_id, p.booking_id, p.amount_pesewas AS amount FROM payment p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1 AND p.status = 'success' AND p.stay_order_id IS NULL ORDER BY p.amount_pesewas DESC`, [code])).rows) {
+      const back = Math.min(pesewas, p.amount)
+      if (back > 0) await db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status, processed_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, 'admin', 'processed', now())`, [p.organization_id, p.booking_id, p.id, back])
+      pesewas -= back
+    }
+  }
+  const earnedOn = async code => (await db.query('SELECT margin_pesewas AS margin, amount_pesewas AS amount, margin_parts AS parts FROM affiliate_earning WHERE booking_code = $1', [code])).rows[0] ?? null
+  const partly = await linkedTrip('01')
+  await happened(partly)
+  await paidBack(partly.code, 40000)
+  // Kept 50.00 of 450.00: (100.00 - 50.00) x 50/450 = 5.56, less 1.95% of 50.00 (0.98) = 4.58; 10% = 0.45
+  await runCodeJobs()
+  let e = await earnedOn(partly.code)
+  check(e?.margin === 458 && e.amount === 45 && e.parts.keptPesewas === 5000 && e.parts.totalPesewas === 45000, `GH₵400 of GH₵450 paid back: margin 4.58, share 0.45, not more than before (${e?.margin} ${e?.amount})`)
+  // A trip refunded in full beside an order in the flat that was kept: the order alone earns nothing
+  const inFlat = await linkedTrip('02')
+  await paidOrder(db, inFlat.code, 6000, paystack.state.nextId++)
+  await happened(inFlat)
+  await paidBack(inFlat.code, 45000)
+  const kept = (await db.query(`UPDATE booking SET code_terms = code_terms || $2::jsonb WHERE code = $1 RETURNING status`, [inFlat.code, JSON.stringify({ kind: 'referral', code: ref, ownerBookingId: (await bookingRow(ownerBooking.code)).id, referrerRewardPesewas: 10000, referrerCapPerYear: 10, affiliate: { shareKind: 'margin_percent', shareValue: 1000, partRefund: 'in_proportion' } })])).rows[0].status
+  const cardsBefore = (await db.query('SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1', [ref])).rows[0].n
+  await runCodeJobs()
+  row = await bookingRow(inFlat.code)
+  check(kept === 'paid' && await earnedOn(inFlat.code) === null, 'a trip refunded in full beside a kept order: the affiliate earns nothing')
+  check(!!row.referral_settled_at && (await db.query('SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1', [ref])).rows[0].n === cardsBefore, 'nor does a friend who sent them')
+  // A fixed amount a booking falls the same way
+  r = await admin('PUT', `/api/admin/affiliates/${affiliateId}`, { slug: AFF, name: 'Check Creator', shareKind: 'fixed', shareValue: 5000, active: true, reason: 'gift card check' })
+  const fixed = await linkedTrip('03')
+  check(r.status === 200 && (await bookingRow(fixed.code)).code_terms?.partRefund === 'in_proportion', `a fixed GH₵50 a booking, and what a part refund does is copied with it (${r.status})`)
+  await happened(fixed)
+  await paidBack(fixed.code, 40000)
+  await runCodeJobs()
+  e = await earnedOn(fixed.code)
+  check(e?.amount === 555, `GH₵400 of GH₵450 paid back: GH₵5.55 of the fixed GH₵50 (${e?.amount})`)
+  // The setting the other way: whole while anything is kept, for bookings made after it
+  r = await save((x) => { x.affiliate.partRefund = 'nearly' })
+  check(r.status === 422 && /affiliate\.partRefund/.test(r.text), `only the two choices are taken (${r.status})`)
+  r = await save((x) => { x.affiliate.partRefund = 'whole' })
+  const whole = await linkedTrip('04')
+  await happened(whole)
+  await paidBack(whole.code, 40000)
+  await runCodeJobs()
+  e = await earnedOn(whole.code)
+  check(r.status === 200 && e?.amount === 5000 && e.margin === 4122, `set to stay whole: GH₵50, on the margin as if nothing went back (${e?.amount} ${e?.margin})`)
+  await save((x) => { x.affiliate.partRefund = 'in_proportion' })
+  await admin('PUT', `/api/admin/affiliates/${affiliateId}`, { slug: AFF, name: 'Check Creator', shareKind: null, shareValue: null, active: true, reason: 'gift card check' })
 
   console.log('== offer codes are set in the dashboard')
   const offer = { code: OFFER, create: true, label: 'Check offer', amounts: { 'anniversary-or-birthday': 5000 }, minSpend: {}, maxUses: 5, startsOn: null, endsOn: null, active: true, reason: 'gift card check' }
@@ -590,6 +652,8 @@ finally {
     await db.query(`DELETE FROM gift_card_entry WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM hold WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`UPDATE payment SET stay_order_id = NULL WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM stay_order WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking_line WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking_payer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

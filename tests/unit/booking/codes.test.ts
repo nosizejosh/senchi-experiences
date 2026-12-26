@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  affiliateShare, bookingMargin, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil, foundingCode, foundingOff, foundingUntil,
+  affiliateShare, afterRefund, bookingMargin, marginOfKept, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil, foundingCode, foundingOff, foundingUntil,
   giftCardCode, looksLikeGiftCard, normaliseGiftCode, settingsDiff, settingsProblems, spendRefusal, withDefaults
 } from '../../../layers/booking/shared/utils/codes'
 import { nextCharge } from '../../../layers/booking/shared/utils/payments'
@@ -221,6 +221,56 @@ describe('what 82Brands kept, for an affiliate (D171)', () => {
     expect(bookingMargin(lines, 0, 0)).toBe(12000)
     expect(bookingMargin(lines, 5000, 160000)).toBe(12000 - 5000 - 3120)
     expect(bookingMargin(lines, 20000, 0)).toBe(0)
+  })
+})
+
+describe('a trip refunded in part (#845, D367)', () => {
+  // The manual's example: GH₵450 paid for 2 × GH₵250 less GH₵50 off, the partner paid 2 × GH₵200
+  const lines = [{ amountPesewas: 50000, units: 2, unitNetPesewas: 20000, status: 'accepted' }]
+  const trip = (keptPesewas: number, ordersPaystackPesewas = 0) => ({ keptPesewas, totalPesewas: 45000, paystackPesewas: keptPesewas, ordersPaystackPesewas })
+  const order = { amountPesewas: 6000, units: 1, unitNetPesewas: 5000, status: 'accepted', inStay: true }
+
+  it('is the margin as it was when nothing went back', () => {
+    expect(marginOfKept(lines, 5000, trip(45000), 'in_proportion').marginPesewas).toBe(4122)
+    expect(marginOfKept(lines, 5000, trip(45000), 'whole').marginPesewas).toBe(4122)
+  })
+  it('falls in proportion to what was kept, and never rises', () => {
+    expect(marginOfKept(lines, 5000, trip(5000), 'in_proportion').marginPesewas).toBe(458)
+    let last = 4122
+    for (let kept = 44000; kept >= 0; kept -= 1000) {
+      const m = marginOfKept(lines, 5000, trip(kept), 'in_proportion').marginPesewas
+      expect(m).toBeLessThanOrEqual(last)
+      last = m
+    }
+    expect(last).toBe(0)
+  })
+  it('stays whole when set so, with Paystack\'s fee as if nothing went back, while anything is kept', () => {
+    expect(marginOfKept(lines, 5000, trip(5000), 'whole').marginPesewas).toBe(4122)
+    expect(marginOfKept(lines, 5000, trip(0), 'whole').marginPesewas).toBe(0)
+  })
+  it('counts an in-stay order as it stands beside a trip that was kept, and not beside one that wasn\'t', () => {
+    // The trip's 556 and the order's 1,000, less 1.95% of the 110.00 that came in and stays
+    expect(marginOfKept([...lines, order], 5000, trip(5000, 6000), 'in_proportion').marginPesewas).toBe(1341)
+    expect(marginOfKept([...lines, order], 5000, trip(0, 6000), 'in_proportion').marginPesewas).toBe(0)
+  })
+  it('takes no more for a trip that cost less than was paid', () => {
+    expect(marginOfKept(lines, 5000, { ...trip(45000), keptPesewas: 50000 }, 'in_proportion').keptPesewas).toBe(45000)
+  })
+  it('does the same to a fixed amount, rounded down', () => {
+    const k = (keptPesewas: number) => ({ keptPesewas, totalPesewas: 45000 })
+    expect(afterRefund(5000, k(5000), 'in_proportion')).toBe(555)
+    expect(afterRefund(10000, k(5000), 'in_proportion')).toBe(1111)
+    expect(afterRefund(5000, k(5000), 'whole')).toBe(5000)
+    expect(afterRefund(5000, k(0), 'whole')).toBe(0)
+    expect(afterRefund(5000, k(50000), 'in_proportion')).toBe(5000)
+  })
+  it('takes only the two choices, and gives settings saved before there was one the first', () => {
+    const s = copy()
+    s.affiliate.partRefund = 'nearly' as never
+    s.referral.partRefund = undefined as never
+    expect(fields(s)).toEqual(['referral.partRefund', 'affiliate.partRefund'])
+    const { partRefund: _p, ...before } = copy().affiliate
+    expect(withDefaults({ ...copy(), affiliate: before }).affiliate.partRefund).toBe('in_proportion')
   })
 })
 
