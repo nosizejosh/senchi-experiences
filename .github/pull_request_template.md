@@ -20,7 +20,7 @@
 - Plan: <!-- e.g. docs/test-plans/planner.md -->
 - New sections: <!-- e.g. AH, AI -->
 - Changed sections: <!-- e.g. C (C4, C7), F -->
-- What's new: <!-- the group you added to in docs/unreleased.md, with its Retest line naming the file and the sections testers can run (D93); or "no person-facing change" -->
+- What's new: <!-- your file in docs/unreleased/ (its README says how, D379), with its Retest line naming the file and the sections testers can run (D93); or "no person-facing change" -->
 
 ## One-way door
 
