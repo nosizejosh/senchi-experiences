@@ -79,3 +79,5 @@ Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the comp
 ## Check scripts refuse a stale local build (#442, D138)
 
 Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked. The smoke test's groups set `FRESH_BUILD_SKIP=1`: their build comes from the run's build job, so it always looks older than the checkout, and its commit is checked against the run's when it's unpacked (D233). `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.
+
+**One step of the smoke test, here (#798):** `node scripts/smoke-step.mjs "words from its name"` runs it from `smoke.yml` with the smoke test's env (`--list` names them, `--print` shows the command). What the shell sets wins, except a database that isn't on this machine, which is refused.
