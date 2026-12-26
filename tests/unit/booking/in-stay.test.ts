@@ -127,6 +127,8 @@ describe('what the guest reads', () => {
   })
   it('says a cancelled booking\'s orders went with it, not that the host is still being told', () => {
     expect(guestItemWords({ ...i, status: 'new' }, { ...o, ended: true }).title).toBe('Cancelled with your booking')
+    // The stay moved to days it isn't offered on: neither the host's no nor the guest's own (#793, D366)
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'other', stayMoved: true, refundSent: true }, o)).toEqual({ title: 'Off, as your stay moved', line: `It isn't offered on your new dates. ${i.amount} is on its way back to you.`, askPerson: false })
   })
   it('says nothing was paid when it is on the company\'s bill (#723)', () => {
     expect(guestItemWords({ ...i, status: 'new', onCredit: true }, o).title).toBe('Ordered. I\'m letting Ama know')

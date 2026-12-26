@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookingMoney, nextAttempt, nextCharge, parseReference, paymentNet, paymentReference } from '../../../layers/booking/shared/utils/payments'
+import { bookingMoney, nextAttempt, nextCharge, parseReference, paymentNet, paymentReference, towardTotal } from '../../../layers/booking/shared/utils/payments'
 
 describe('payment references (#104, D31)', () => {
   it('keeps <code>-<attempt> for the organiser and adds P<n> for other payers', () => {
@@ -152,5 +152,11 @@ describe('in-stay orders and the trip\'s balance (#66, D310)', () => {
   })
   it('nor does a dinner still owed back make the trip look paid', () => {
     expect(nextCharge({ totalPesewas: 100_000, inStayPesewas: 0, depositPesewas: 50_000, status: 'confirmed' }, payer, [trip, order])).toEqual({ amountPesewas: 50_000, purpose: 'balance' })
+  })
+  it('what counts toward the total is the trip\'s money and the orders on it, never one that came off (#793)', () => {
+    expect(towardTotal({ inStayPesewas: 30_000 }, [trip, order], [])).toEqual({ paidPesewas: 80_000, netPesewas: 80_000 })
+    // Came off, its refund not sent, on its way, or back: the same
+    for (const refunds of [[], [{ paymentId: 'o', amountPesewas: 30_000, status: 'pending' }], [{ paymentId: 'o', amountPesewas: 30_000, status: 'processed' }]]) expect(towardTotal({ inStayPesewas: 0 }, [trip, order], refunds)).toEqual({ paidPesewas: 50_000, netPesewas: 50_000 })
+    expect(towardTotal({ inStayPesewas: 0 }, [trip], [{ paymentId: 'a', amountPesewas: 5_000, status: 'processed' }])).toEqual({ paidPesewas: 50_000, netPesewas: 45_000 })
   })
 })

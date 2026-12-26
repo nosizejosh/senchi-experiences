@@ -1,0 +1,2 @@
+ALTER TABLE "booking_line" ADD COLUMN "guests" smallint;--> statement-breakpoint
+ALTER TABLE "booking_line" ADD CONSTRAINT "booking_line_guests_check" CHECK ("booking_line"."guests" is null or "booking_line"."guests" >= 1);
