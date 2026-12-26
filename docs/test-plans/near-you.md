@@ -6,7 +6,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### 0. Places on the products · 10 min · sysadmin
 **Steps:**
-1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.2546, 0.0839` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
+1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.221, 0.087` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
 2. Leave one published experience without a place.
 3. In Catalogue, check **Kotoka arrivals to Senchi** from **Test driver: Airport Cars** is published (the seed adds it): **Picks up from the airport** ticked, Max guests 4, **Big bags a car** 4, **Children's seats** 1, **Minutes after landing** 45, guest price GH₵1,408 a car, and a schedule of 10 cars every day.
 
@@ -286,7 +286,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 2. Tap somewhere else, drag the map, then drag the pin. Tap **+** and **−**.
 3. Tap **Use this place**. Then open the map again, move the pin and tap **Back**.
 
-**Expected:** 1: a map with the coast, the lake, main roads and town names, and a pin on your place. 2: a tap moves the pin, and the name under the map changes with it ("Near Tema"); dragging the map moves only the map. taking the pin by its head moves it as far as your finger goes, and a tap on it moves nothing. **−** goes out to most of Ghana and then greys out; **+** stops at about 25 km across. 3: the chip says the name that was under the map. **Back** changes nothing.
+**Expected:** 1: a map with the coast, the lake, main roads and town names, and a pin on your place. 2: a tap moves the pin, and the name under the map changes with it ("Near Tema"); dragging the map moves only the map; taking the pin by its head moves it as far as your finger goes, and a tap on it moves nothing. **−** goes out to most of Ghana and then greys out; **+** stops at about 25 km across. 3: the chip says the name that was under the map. **Back** changes nothing.
 
 ### G6. Forget it · 1 min · guest
 **Steps:**

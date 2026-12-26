@@ -9,7 +9,7 @@ import { GHANA_MAP } from '../../../layers/catalogue/app/lib/ghanaMap'
 import { CLOSEST, FURTHEST, fromUnits, keepView, labelsFor, MAP_TILES, pixelsOf, placeAt, tilesFor, toUnits } from '../../../layers/catalogue/app/lib/nearMap'
 import { roadStops, roadX } from '../../../layers/catalogue/app/lib/nearRoad'
 import { ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
-import { AIRPORT_SLUG, inAccra, keptPlace, leavesAccra, placeWords, roadReaches, START_PLACES, startPlace, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
+import { AIRPORT_SLUG, inAccra, keptPlace, leavesAccra, placeWords, roadReaches, roundSpot, START_PLACES, startPlace, startWords, straightKm, travelMinutes } from '../../../layers/catalogue/shared/utils/nearYou'
 
 /** Rings of an SVG path made of absolute M and relative l */
 const rings = (d: string) => d.split('M').filter(Boolean).map((part) => {
@@ -32,7 +32,7 @@ describe('the towns', () => {
   })
   it('the corridor\'s towns are in their order on the road, on the right side of the meridian', () => {
     const at = (n: string) => TOWNS.find(t => t.name === n)!
-    expect(['Tema', 'Afienya', 'Kpong', 'Atimpoku', 'Senchi', 'Akosombo'].map(at).every((t, i, a) => !i || t.lat > a[i - 1]!.lat)).toBe(true)
+    expect(['Tema', 'Afienya', 'Kpong', 'Senchi', 'Atimpoku', 'Akosombo'].map(at).every((t, i, a) => !i || t.lat > a[i - 1]!.lat)).toBe(true)
     expect(at('Dodowa').lng).toBeLessThan(0)
     expect(at('Atimpoku').lng).toBeGreaterThan(0)
     expect(straightKm(at('Atimpoku'), at('Senchi'))).toBeLessThan(5)
@@ -93,6 +93,27 @@ describe('what the phone kept', () => {
   })
 })
 
+describe('Senchi is where Senchi is (#975)', () => {
+  const read = (f: string) => JSON.parse(readFileSync(f, 'utf8'))
+  const senchi = TOWNS.find(t => t.name === 'Senchi')!
+  const stays = read('seeds/test-stays.json').hostUnits as { slug: string, place: { lat: number, lng: number } }[]
+  it('the retreat is by Senchi town, on its Kpong side, and goes by Senchi', () => {
+    for (const s of stays) {
+      expect(straightKm(s.place, senchi), s.slug).toBeLessThan(2)
+      expect(s.place.lat, s.slug).toBeLessThan(senchi.lat)
+      expect(nameSpot(s.place, 25).name, s.slug).toBe('Senchi')
+    }
+  })
+  it('its exact spot is never in the seeds: a stay\'s point is public', () => {
+    for (const s of stays) expect(roundSpot(s.place.lat, s.place.lng), s.slug).toEqual({ lat: s.place.lat, lng: s.place.lng })
+  })
+  it('partners said to be at Senchi are at Senchi', () => {
+    const all = [...readFileSync('seeds/partners.json', 'utf8').matchAll(/"lat": ([\d.]+), "lng": ([\d.]+), "note": "Senchi/g)]
+    expect(all.length).toBeGreaterThan(0)
+    for (const m of all) expect(straightKm({ lat: Number(m[1]), lng: Number(m[2]) }, senchi)).toBeLessThan(1)
+  })
+})
+
 describe('Accra, and too far to drive (D382)', () => {
   const town = (n: string) => TOWNS.find(t => t.name === n)!
   const km = ROAD_DEFAULTS.accraKm
@@ -114,7 +135,7 @@ describe('Accra, and too far to drive (D382)', () => {
 })
 
 describe('the road from here', () => {
-  const senchi = { lat: 6.2546, lng: 0.0839 }
+  const senchi = { lat: 6.21, lng: 0.08 }
   const cruise = { name: 'Island cruise', place: { lat: 6.2959, lng: 0.051 } }
   const from = { lat: 5.67, lng: -0.02 }
   it('gathers things by town, furthest first, with the time the cards show', () => {
