@@ -19,7 +19,7 @@
  * Usage: node scripts/receipt-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
- * catalogue seeds; the server needs NUXT_PUBLIC_SELLER_NAME, NUXT_APP_NAME,
+ * catalogue seeds; the server needs NUXT_PUBLIC_SELLER_NAME, NUXT_PUBLIC_BRAND_NAME,
  * NUXT_APP_NOTIFY_EMAIL and NUXT_APP_URL, and for SMS NUXT_SMS_PROVIDER=arkesel,
  * NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID, NUXT_SMS_API_BASE=http://localhost:4011
  * and +233240000099 on NUXT_MESSAGES_ALLOWLIST. Removes what it made. Refuses to
@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -241,9 +241,7 @@ try {
   const pending = (await db.query(`SELECT id, paystack_refund_id FROM payment_refund WHERE payment_id = $1`, [p1])).rows[0]
   rows = await receiptFor('refund', pending.id)
   check(rows.length === 0, 'nothing before Paystack processes it')
-  await notify(H, sk, 'refund.processed', { id: Number(pending.paystack_refund_id), transaction_reference: ref, amount: 5000, currency: 'GHS', status: 'processed' })
-  eventKeys.push(`refund.processed:${pending.paystack_refund_id}`)
-  await handled(db, `refund.processed:${pending.paystack_refund_id}`, 80)
+  eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: ref, amount: 5000 })).key)
   rows = await receiptFor('refund', pending.id)
   check(rows.length === 1 && rows[0].status === 'held', `the refund's receipt, held for the guest (${rows[0]?.status})`)
 }

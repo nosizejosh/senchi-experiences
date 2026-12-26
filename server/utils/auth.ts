@@ -17,6 +17,7 @@ import { runtimeConfig, isNodeServer } from './runtimeConfig'
 import { slugProblem } from './orgSlug'
 import { businessNameProblem, escapeText } from './plainText'
 import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
+import { siteBrand } from '../../layers/themes/shared/utils/siteBrand'
 
 // The app URL is baked into runtime config at build time. Fall back to the
 // environment at start-up so a variable added after the build still applies.
@@ -90,7 +91,7 @@ export const createBetterAuth = () => betterAuth({
     requireEmailVerification: true,
     sendResetPassword: async ({ user, url }) => {
       const response = await resendInstance.emails.send({
-        from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+        from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
         to: user.email,
         subject: 'Reset your password',
         text: `Click the link to reset your password: ${url}`
@@ -117,7 +118,7 @@ export const createBetterAuth = () => betterAuth({
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
-      const appName = runtimeConfig.public.appName
+      const appName = siteBrand().name
       const response = await resendInstance.emails.send({
         from: `${appName} <${runtimeConfig.public.appNotifyEmail}>`,
         to: user.email,
@@ -358,7 +359,7 @@ export const createBetterAuth = () => betterAuth({
     // backup codes are stored encrypted in two_factor. Applies to email and
     // password sign-in; money routes refuse sys-admins who haven't turned it on.
     twoFactor({
-      issuer: runtimeConfig.public.appName as string | undefined,
+      issuer: siteBrand().short,
       // Ten single-use backup codes, shown once when it's turned on
       backupCodeOptions: { amount: 10 }
     }),
@@ -411,11 +412,11 @@ export const createBetterAuth = () => betterAuth({
       sendInvitationEmail: async (data) => {
         const inviteLink = `${baseURL}/accept-invitation/${data.id}`
         const response = await resendInstance.emails.send({
-          from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+          from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
           to: data.email,
           subject: `You've been invited to join ${data.organization.name}`,
           text: `${data.inviter.user.name} has invited you to join ${data.organization.name}. Click here to accept: ${inviteLink}`,
-        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${runtimeConfig.public.appName}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#09090b">You've been invited</h2><p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6"><strong style="color:#09090b">${escapeText(data.inviter.user.name)}</strong> has invited you to join <strong style="color:#09090b">${escapeText(data.organization.name)}</strong> as a <strong style="color:#09090b">${data.role}</strong>.</p><a href="${inviteLink}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Accept Invitation</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link:<br><a href="${inviteLink}" style="color:#71717a;word-break:break-all">${inviteLink}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you weren't expecting this invitation, you can ignore this email.</p></td></tr></table></td></tr></table></body></html>`
+        html: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"><table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 20px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)"><tr><td style="padding:36px 40px 24px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:20px;font-weight:700;color:#09090b">${siteBrand().name}</p></td></tr><tr><td style="padding:32px 40px"><h2 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#09090b">You've been invited</h2><p style="margin:0 0 20px;font-size:15px;color:#71717a;line-height:1.6"><strong style="color:#09090b">${escapeText(data.inviter.user.name)}</strong> has invited you to join <strong style="color:#09090b">${escapeText(data.organization.name)}</strong> as a <strong style="color:#09090b">${data.role}</strong>.</p><a href="${inviteLink}" style="display:inline-block;background:#09090b;color:#ffffff;padding:13px 28px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:600">Accept Invitation</a><p style="margin:24px 0 0;font-size:13px;color:#a1a1aa">Or copy this link:<br><a href="${inviteLink}" style="color:#71717a;word-break:break-all">${inviteLink}</a></p></td></tr><tr><td style="padding:20px 40px;background:#fafafa;border-top:1px solid #e4e4e7"><p style="margin:0;font-size:12px;color:#a1a1aa">If you weren't expecting this invitation, you can ignore this email.</p></td></tr></table></td></tr></table></body></html>`
         })
         if (response.error) {
           console.error(`Failed to send invitation email: ${response.error.message}`)

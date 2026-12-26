@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { v1Experience, v1Partner } from '../../../layers/catalogue/shared/utils/apiV1'
 import { experienceLd, llmsFullTxt, llmsTxt, sitemapXml, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
 
-const site: GeoSite = { origin: 'https://example.test', appName: 'Senchi Experiences', bookingOpen: false, bookingOpensText: 'soon' }
+const site: GeoSite = { origin: 'https://example.test', appName: 'Show Up And Go', bookingOpen: false, bookingOpensText: 'soon' }
 const base = { description: null, priceBasis: 'per_person', guestPricePesewas: 30000, priceFrom: false, included: [], excluded: [], photos: [], meetingPoint: null, lat: null, lng: null, durationMinutes: 120, minGuests: 1, maxGuests: 6, noticeHours: 24, bookingMode: 'instant', updatedAt: '2026-12-24T00:00:00.000Z' }
 const own = { ...base, slug: 'garden-supper', name: 'Garden supper', kind: 'experience', partnerName: 'Senchi Retreat', partnerSlug: 'senchi', partnerType: null, ownProduct: true }
 const partners = { ...base, slug: 'dodi-island-cruise', name: 'Cruise', kind: 'experience', partnerName: 'Dodi World', partnerSlug: 'dodi-world', partnerType: 'cruise', ownProduct: false }

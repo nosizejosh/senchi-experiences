@@ -57,6 +57,7 @@ import { lockSlotsAndKin, nightSlot, placesFit } from './staySpace'
 import { departuresWithRoom, ensureSlots, forecastHours, groupLooksAgain } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
 import { transfersPesewas } from './transfers'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -528,12 +529,14 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts:
  * The shares of a booking paid in shares once a change applies (#642, D288):
  * whoever paid what is more has that much more share, or every share shrinks
  * and each payer is owed what they paid above theirs, spread over their own
- * payments newest first (D179). The shares add up to the new total.
+ * payments newest first (D179). The shares add up to the trip's new total:
+ * in-stay orders are paid, kept and refunded by themselves (D310), so their
+ * money and their part of `newTotal` are no part of a share (#776).
  */
-async function moveShares(tx: Tx, b: BookingRow, c: ChangeRow, total: number): Promise<{ backs: WeatherChangeBack[], paidInFull: boolean }> {
+async function moveShares(tx: Tx, b: BookingRow, c: ChangeRow, newTotal: number): Promise<{ backs: WeatherChangeBack[], paidInFull: boolean }> {
   const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
-  const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
-  const refunds = [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)]
+  const total = newTotal - b.inStayPesewas
+  const { payments, refunds } = tripMoney(await tx.select().from(payment).where(eq(payment.bookingId, b.id)), [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)])
   const added = c.differencePesewas <= 0
     ? []
     : c.parts ? c.parts.map(p => ({ payerId: p.paidById ?? p.payerId, amountPesewas: p.payPesewas })) : [{ payerId: payers.find(p => p.number === 1)!.id, amountPesewas: c.payPesewas }]
@@ -908,7 +911,7 @@ async function emailOwners(orgId: string, msg: { subject: string, text: string }
   const to = staff.length ? staff : fallback ? attentionRecipients() : []
   if (!to.length) return 'no_address'
   if (s.missing.length) return 'not_configured'
-  const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to, subject: msg.subject, text: msg.text }, { idempotencyKey: key })
+  const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: msg.subject, text: msg.text }, { idempotencyKey: key })
     .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
   return res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
 }
@@ -966,16 +969,16 @@ export async function notifyChangeAsks(): Promise<string[]> {
         from organization o where o.id = ${sup.organizationId}::uuid`)).rows as Array<{ slug: string, is_partner: boolean, has_login: boolean }>
       if (org?.is_partner) {
         const p = phones.get(sup.organizationId) ?? { slug: org.slug, login: org.has_login, asks: [] }
-        p.asks.push(changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise }))
+        p.asks.push(changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, brand: s.brand, surprise: r.surprise }))
         phones.set(sup.organizationId, p)
       }
       if (org?.has_login) {
-        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise })
+        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${org.slug}/partner`, brand: s.brand, surprise: r.surprise })
         const email = await emailOwners(sup.organizationId, msg, `change-ask-${c!.id}-${sup.role}`, false)
         results.push(`${sup.role} email ${email}`)
       }
       else {
-        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })
+        const msg = changeAskNotice({ role: sup.role, change, code: r.code, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: r.surprise, staffFor: sup.organizationId === c!.organizationId ? null : sup.name })
         results.push(`${sup.role} staff email ${await emailOwners(c!.organizationId, msg, `change-ask-staff-${c!.id}-${sup.role}`, true)}`)
       }
     }
@@ -1014,7 +1017,7 @@ export async function tellChangeEvents(): Promise<string[]> {
     for (const e of c.events) {
       const told = c.told[e.key]
       if (!told || Object.values(told).includes('failed')) {
-        const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, appName: s.appName || 'Senchi Experiences' })
+        const msg = changeGuestMessage({ kind: e.kind, change, shared: !!b!.split, group: c.parts ? partsView(c.parts) : null, suppliers: c.suppliers.map(x => x.name), supplier: e.supplier, answer: e.answer, payPesewas: c.payPesewas, backPesewas: c.backPesewas, holdUntil: c.holdUntil, endedReason: c.endedReason, link, brand: s.brand })
         const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
         const { summary } = await notifyGuest({
           kind: 'weather_change',
@@ -1023,9 +1026,9 @@ export async function tellChangeEvents(): Promise<string[]> {
           payer: { isOrganiser: true, email: null, phone: null },
           ledger: changeLedger(c.id, e.key),
           content: {
-            email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `change-${c.id}-${e.key}` },
+            email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `change-${c.id}-${e.key}` },
             sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b!.code}` },
-            whatsapp: () => weatherWhatsApp(b!.code, msg.sms, s.appName || 'Senchi Experiences', link)
+            whatsapp: () => weatherWhatsApp(b!.code, msg.sms, s.brand, link)
           }
         }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
         out.push(`${b!.code} ${e.key}: ${summary}`)
@@ -1041,7 +1044,7 @@ export async function tellChangeEvents(): Promise<string[]> {
           to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${l?.label ?? 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
         }
         const results: string[] = []
-        for (const t of to) results.push(`${t.key} ${await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${e.kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${b!.code})`, text: [t.text, '', `Booking ${b!.code}.`, s.appName || 'Senchi Experiences'].join('\n') }, `change-${e.kind}-${c.id}-${t.key}`)}`)
+        for (const t of to) results.push(`${t.key} ${await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${e.kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${b!.code})`, text: [t.text, '', `Booking ${b!.code}.`, brandSignOff(s.brand)].join('\n') }, `change-${e.kind}-${c.id}-${t.key}`)}`)
         await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'done')) where id = ${c.id}::uuid`)
         await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ change: c.id, outcome: e.kind, told: results }) })
       }
@@ -1072,14 +1075,14 @@ export async function askPartPayers(): Promise<string[]> {
       if (told && !Object.values(told).includes('failed')) continue
       const [p] = await db.select().from(bookingPayer).where(eq(bookingPayer.id, part.payerId)).limit(1)
       if (!p) continue
-      const msg = changePartMessage({ change: summaryOf(c, label), firstName: p.name, payPesewas: part.payPesewas, holdUntil: c.holdUntil!, link: `${s.base}/g/${group}`, appName: s.appName || 'Senchi Experiences' })
+      const msg = changePartMessage({ change: summaryOf(c, label), firstName: p.name, payPesewas: part.payPesewas, holdUntil: c.holdUntil!, link: `${s.base}/g/${group}`, brand: s.brand })
       const { summary } = await notifyGuest({
         kind: 'weather_change',
         booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone },
         payer: { isOrganiser: false, email: p.email, phone: p.phone },
         ledger: changeLedger(c.id, key),
         content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `change-${c.id}-${key}` },
+          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `change-${c.id}-${key}` },
           sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Change for ${b.code}` }
         }
       }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
@@ -1115,7 +1118,7 @@ export async function tellRefundsToSend(): Promise<string[]> {
     const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', 'sending')) where id = ${r.id}::uuid and told->'refund_due' is null returning id`)).rows
     if (!claimed) continue
     const amount = `GH₵${(r.back_pesewas / 100).toFixed(2)}`
-    const status = await emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', s.appName || 'Senchi Experiences'].join('\n') }, `change-refund-due-${r.id}`, true)
+    const status = await emailOwners(r.organization_id, { subject: `Send a refund of ${amount} (${r.code})`, text: [`A weather change on booking ${r.code} owes the guest ${amount} back under the terms.`, 'An owner or admin sends it from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-refund-due-${r.id}`, true)
     await db.execute(sql`update weather_change set told = told || jsonb_build_object('refund_due', jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.id}::uuid`)
     out.push(`${r.code}: refund due, email ${status}`)
   }
@@ -1131,7 +1134,7 @@ export async function tellRefundsToSend(): Promise<string[]> {
     const [claimed] = (await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending')) where id = ${r.change_id}::uuid and not (told ? ${key}) returning id`)).rows
     if (!claimed) continue
     const amount = `GH₵${(r.amount_pesewas / 100).toFixed(2)}`
-    const status = await emailOwners(r.organization_id, { subject: `Refund a payment of ${amount} (${r.code})`, text: [`A payment of ${amount} on booking ${r.code} paid for a weather change that had ended or was already paid, so it bought nothing.`, 'System → Weather leaves it for an owner or admin to refund in full from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', s.appName || 'Senchi Experiences'].join('\n') }, `change-late-${r.id}`, true)
+    const status = await emailOwners(r.organization_id, { subject: `Refund a payment of ${amount} (${r.code})`, text: [`A payment of ${amount} on booking ${r.code} paid for a weather change that had ended or was already paid, so it bought nothing.`, 'System → Weather leaves it for an owner or admin to refund in full from the booking\'s page, with two-step sign-in:', `${s.base}/admin/${r.slug}/bookings/${r.code}`, '', brandSignOff(s.brand)].join('\n') }, `change-late-${r.id}`, true)
     await db.execute(sql`update weather_change set told = told || jsonb_build_object(${key}::text, jsonb_build_object('email', ${status.startsWith('failed') ? 'failed' : status}::text)) where id = ${r.change_id}::uuid`)
     out.push(`${r.code}: payment to refund, email ${status}`)
   }

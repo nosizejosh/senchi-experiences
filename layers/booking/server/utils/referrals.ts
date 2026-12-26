@@ -21,9 +21,17 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 
 /** Bookings whose trip happened: paid, and every day of it is behind us (Ghana's date) */
 const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
-/** What came in on a booking and stayed: successful payments less processed refunds */
-const NET_IN = sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success')
-  - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r where r.booking_id = b.id and r.status = 'processed')`
+/**
+ * What came in on a booking and stays, as `paymentNet()`'s `refundable`
+ * counts it (#791, D342): successful payments, not one held for a refund (D268), less refunds
+ * paid out or on their way.
+ */
+const NET_IN = sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null)
+  - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r where r.booking_id = b.id and r.status in ('processed', 'pending'))`
+/** A refund still on its way: what stays isn't known until Paystack says it was paid back or failed, so what is worked out only once waits for it (D342) */
+const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
+/** A refund that failed or didn't start, which a person hasn't dealt with yet: the guest is still owed it, and a retry may send it (D342) */
+const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
 
 // ---------------------------------------------------------------------------
 // At submit (submitBooking): who may use a code, and the terms a booking copies
@@ -125,13 +133,14 @@ async function issueReferralCodes(s: CodeSettings) {
  * The referrer's gift card once a friend's trip is completed (D171), never
  * before, under the terms the friend's booking copied, within the yearly
  * cap. A booking refunded in full earns nothing. Each friend's booking is
- * settled once (`referral_settled_at`), whatever the outcome.
+ * settled once (`referral_settled_at`), whatever the outcome, so one whose
+ * money may all be going back, or whose refund failed and is still owed, waits (D342).
  */
 async function rewardReferrers(s: CodeSettings) {
   const db = getAdminDB()
   const due = (await db.execute(sql`
     select b.id, b.code, b.status, b.code_terms, ${NET_IN}::int as net_in from booking b
-    where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (${TRIP_DONE} or b.status in ('cancelled', 'refunded', 'expired'))
+    where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (b.status in ('cancelled', 'refunded', 'expired') or (${TRIP_DONE} and not ${REFUND_STILL_OWED} and (${NET_IN} > 0 or not ${REFUND_ON_ITS_WAY})))
     limit 200`)).rows as Array<{ id: string, code: string, status: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number }, net_in: number }>
   let given = 0
   for (const d of due) {
@@ -194,12 +203,12 @@ async function freshCardCode(tx: Tx) {
 // Affiliates (D171)
 // ---------------------------------------------------------------------------
 
-/** Each completed, unrefunded affiliate booking earns its share once, under the terms it copied */
+/** Each completed, unrefunded affiliate booking earns its share once, under the terms it copied, and not while a refund of it is on its way or still owed (D342) */
 async function recordAffiliateEarnings() {
   const db = getAdminDB()
   const due = (await db.execute(sql`
     select b.id, b.code, b.affiliate_id, b.code_terms, b.tax_terms, b.discount_pesewas, (select max(l.on_date) from booking_line l where l.booking_id = b.id)::text as on_date,
-      (select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.method = 'paystack')
+      (select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and p.method = 'paystack')
         - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status = 'processed' and p.method = 'paystack') as paystack_in,
       ${NET_IN}::int as net_in,
       -- Paid by gift cards taxed at their sale (#568, D215), less what went back onto them: those taxes were charged at the sale
@@ -207,7 +216,7 @@ async function recordAffiliateEarnings() {
         - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id join gift_card g on g.id = p.gift_card_id where r.booking_id = b.id and r.status = 'processed' and g.tax_breakdown is not null) as card_taxed,
       b.total_pesewas
     from booking b
-    where b.affiliate_id is not null and ${TRIP_DONE}
+    where b.affiliate_id is not null and ${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED}
       and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
     limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { kind: string, shareKind?: ShareKind, shareValue?: number, affiliate?: { shareKind: ShareKind, shareValue: number } } | null, discount_pesewas: number, tax_terms: unknown, on_date: string, paystack_in: number, net_in: number, card_taxed: number, total_pesewas: number | null }>
   let made = 0

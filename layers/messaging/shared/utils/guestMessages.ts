@@ -7,6 +7,8 @@ import { cedis, ghanaDate, ghs, type ReceiptInput } from '../../../booking/share
 import type { WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 import type { BookingMessageInput } from '../../../booking/shared/utils/bookingMessage'
 import { template } from './templates'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** Sat 13 Feb 2027 */
@@ -32,8 +34,8 @@ export function receiptWhatsApp(r: ReceiptInput): WhatsAppTemplate {
 }
 
 /** A weather message from its text: the same words without the site's name in front and the link at the end */
-export function weatherWhatsApp(code: string, sms: string, appName: string, link: string): WhatsAppTemplate {
-  const words = sms.replace(`${appName}: `, '').replace(link, '').trim()
+export function weatherWhatsApp(code: string, sms: string, brand: BrandNames, link: string): WhatsAppTemplate {
+  const words = sms.replace(`${brandLead(brand)}: `, '').replace(link, '').trim()
   return template('weather_update', [code, /[.?!]$/.test(words) ? words : `${words}.`], { link: bookingSuffix(link) })
 }
 
@@ -54,7 +56,7 @@ export type NoticeKind = 'booking_received' | 'booking_confirmed' | 'booking_can
 
 export interface GuestNotice {
   kind: NoticeKind
-  appName: string
+  brand: BrandNames
   code: string
   link: string
   occasion: string
@@ -84,8 +86,8 @@ export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subje
   const link = bookingSuffix(n.link)
   const on = dayWords(n.date)
   const people = peopleWords(n.guests)
-  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', n.appName].join('\n') })
-  const sms = (words: string) => `${n.appName.slice(0, 30)}: ${words} ${n.link}`
+  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', brandSignOff(n.brand)].join('\n') })
+  const sms = (words: string) => `${brandLead(n.brand)}: ${words} ${n.link}`
   switch (n.kind) {
     case 'booking_received': {
       const status = n.waitingFor === 'quote' ? 'Your host is putting a price together for you.' : 'Your payment is in, and a partner is confirming your day; if they can\'t, you\'re refunded in full.'

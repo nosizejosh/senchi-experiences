@@ -10,7 +10,7 @@ definePageMeta({
 
 const { t } = useI18n()
 
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 useHead({
   title: t('signIn.signIn')
 })
