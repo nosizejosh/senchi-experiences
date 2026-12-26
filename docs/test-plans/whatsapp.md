@@ -96,9 +96,9 @@ With the variables in 01 not set.
 **Expected:** "The rest of your Show Up And Go booking …, GH₵…, is due by" the day. On the day itself another says it is due today. None once it is paid.
 
 ### B10. How was it? · 5 min · guest
-**Steps:** The day after a trip, answer the message with a few words.
+**Steps:** The day after a trip, read the message and tap **Rate my trip**. Go back to WhatsApp and answer it with a few words.
 
-**Expected:** The reply: "Thank you for telling us. A person reads every one, and will write back here if there's something to put right." It waits in the host's Inbox with why: they answered How was it?
+**Expected:** "Thank you for travelling with Show Up And Go on" the day, "How was it? Rate each stop on your booking page, or reply here with a few words, good or bad: a person reads every one." The button opens the booking's page, with **How was it?** and five stars for each stop. The reply to your words: "Thank you for telling us. A person reads every one, and will write back here if there's something to put right." It waits in the host's Inbox with why: they answered How was it?
 
 ### B11. Nothing at night · 3 min · guest
 **Steps:** Look at when B8 to B10 arrived.
@@ -114,6 +114,11 @@ With the variables in 01 not set.
 **Steps:** Send a quote to a guest who gave a phone and an email.
 
 **Expected:** It comes on WhatsApp with the price and what to pay by when, and by email too, with every stop.
+
+### B14. Not after a funeral · 5 min · guest
+**Steps:** Have a **Funeral weekend** booking that ended yesterday, made with the guest's phone. Look at the phone after 08:00, and open the booking's page.
+
+**Expected:** No message asking how it was, and no **How was it?** on the page. The trip's reminders came before it as for any trip.
 
 ## C. A partner's Yes
 

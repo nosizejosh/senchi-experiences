@@ -1,6 +1,6 @@
 {
-  "id": "ea36832b-784f-4d6f-9ef6-a099fe4735f6",
-  "prevId": "9a174583-fd5b-4bd7-905b-bd278a1fd5aa",
+  "id": "2dee902d-0905-4791-b271-7cc42c0b2474",
+  "prevId": "63217a3b-4c83-4d8f-a567-3351143c209a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8738,7 +8738,7 @@
         },
         "payer_reminder_channel_check": {
           "name": "payer_reminder_channel_check",
-          "value": "\"payer_reminder\".\"channel\" in ('email', 'sms')"
+          "value": "\"payer_reminder\".\"channel\" in ('email', 'sms', 'whatsapp')"
         },
         "payer_reminder_status_check": {
           "name": "payer_reminder_status_check",

@@ -787,9 +787,16 @@
       "breakpoints": true
     },
     {
+      "idx": 118,
+      "version": "7",
+      "when": 1798275624725,
+      "tag": "0118_split_reminders_on_whatsapp",
+      "breakpoints": true
+    },
+    {
       "idx": 119,
       "version": "7",
-      "when": 1798277450796,
+      "when": 1798289017673,
       "tag": "0119_group_wishes",
       "breakpoints": true
     }
