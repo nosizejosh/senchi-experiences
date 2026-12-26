@@ -1,7 +1,7 @@
 /**
  * Lighthouse gate (#115, D52), run by the smoke test against the production
  * build: a mobile profile (Lighthouse's default: a mid-range phone on a slow
- * 4G connection) on the home page, both doors, the planner, a stay and an
+ * 4G connection) on the home page, both doors, the planner (and one opened from a shared link, #808), a stay and an
  * experience, Saved and every occasion page.
  *
  * Fails a pull request when, on the median of three runs, performance is
@@ -14,7 +14,7 @@ const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
 const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug}`)
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
-const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
+const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out?with=test-kotoka-pickup', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
 // nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66)
 const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+)(\\?.*)?$'

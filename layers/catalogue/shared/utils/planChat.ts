@@ -59,7 +59,7 @@ const WHAT: Record<Mood | 'day', WhatTile[]> = {
   ],
   day: [
     { label: 'Celebrating', sub: 'A birthday, a win', name: 'A celebration' },
-    { label: 'Getting away', sub: 'Slow down by the lake', name: 'A getaway' },
+    { label: 'Getting away', sub: 'Slow down somewhere quiet', name: 'A getaway' },
     { label: 'With the team', sub: 'Colleagues or clients', name: 'A team day' }
   ]
 }
