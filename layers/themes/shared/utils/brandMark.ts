@@ -1,5 +1,5 @@
 /**
- * The platform's mark (#917, D355): "Go!" in one shape. The G, a location pin
+ * The platform's mark (#917, D385): "Go!" in one shape. The G, a location pin
  * leaning over it as the exclamation, and the dot where the pin lands: show up,
  * and go. Drawn on a 512 grid. The header (SiteWordmark), the logo files in
  * layers/themes/design/logo and the app icons (scripts/brand-icons.mjs) are all

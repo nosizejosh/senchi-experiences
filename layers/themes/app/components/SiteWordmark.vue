@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The platform's wordmark (#917, D355): the mark and the name on two lines. The
+ * The platform's wordmark (#917, D385): the mark and the name on two lines. The
  * name is text from the settings, so a rename shows here too; the drawing is
  * brandMark.ts. The pin is the logo's exclamation, not part of the name, so the
  * mark is hidden from screen readers. On quiet occasions (html's data-motion is

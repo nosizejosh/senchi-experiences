@@ -519,7 +519,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
-  // The logo (#870, #917, D355): with its pin, except on a quiet occasion, and never read out
+  // The logo (#870, #917, D355, D385): with its pin, except on a quiet occasion, and never read out
   const logo = async (path) => {
     await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' })
     const link = page.locator('header [data-site-brand]')

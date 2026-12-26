@@ -5,7 +5,7 @@ import { BRAND_MARK } from '../../../layers/themes/shared/utils/brandMark'
 import { nameLines, siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { files, MASKABLE_SCALE } from '../../../scripts/brand-icons.mjs'
 
-/** The logo has one drawing (#870, #917, D355): the header, the icons and the files all come from brandMark.ts */
+/** The logo has one drawing (#870, #917, D355, D385): the header, the icons and the files all come from brandMark.ts */
 const root = join(__dirname, '../../..')
 const read = (f: string) => readFileSync(join(root, f))
 const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)]

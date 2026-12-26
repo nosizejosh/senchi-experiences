@@ -15,7 +15,7 @@ The platform's design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8z
 | `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
 | `layers/themes/shared/utils/themeSkin.ts` | `DEFAULT_THEME_TOKENS` is the guest mode (surface, surface-muted, ink, primary, on-primary, Plus Jakarta Sans, radius-m). The test keeps it equal to the tokens. |
 
-## The logo (#917, D355)
+## The logo (#917, D385)
 
 "Go!" in one shape: a G, a location pin leaning over it as the exclamation, and the dot where the pin lands. Show up, and go. It replaced the ring of people on 26 December 2026.
 

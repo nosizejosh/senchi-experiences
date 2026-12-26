@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Draws the brand's files from the one drawing in
- * layers/themes/shared/utils/brandMark.ts (#870, D355):
+ * layers/themes/shared/utils/brandMark.ts (#917, D385):
  *
  * - layers/themes/design/logo/*.svg: the mark, for design work and print;
  * - public/icons/*.png and public/favicon.ico: the app's icons.
