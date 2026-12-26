@@ -4,11 +4,13 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { z } from '../../../shared/app/utils/zod'
 import { isIsoDate, quoteDay } from '../../shared/utils/quote'
 import { priceVaries } from '../../shared/utils/stayRates'
+import { takesChildren } from '../../shared/utils/stayFit'
+import { rangeOffer } from '../../shared/utils/stayOffers'
 import { readOnSale } from '../utils/readOnSale'
 import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 
 /**
- * GET /api/stays?date=&nights=&guests= — public (#196, the Stays door).
+ * GET /api/stays?date=&nights=&guests=&children= — public (#196, the Stays door).
  * Published stays for a first night, each priced for the nights and group by
  * the quote engine (D39), and the published experiences, meals and day passes
  * open on each day of the stay, from arrival to the day you leave (#201). A stay is only free when
@@ -20,7 +22,9 @@ import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWor
 const query = z.object({
   date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
   nights: z.coerce.number().int().min(1).max(14).default(1),
-  guests: z.coerce.number().int().min(1).max(200).default(2)
+  guests: z.coerce.number().int().min(1).max(200).default(2),
+  /** How many of them are children: only what may be put together leaves out the stays for adults only (#866); each stay in the list says it itself */
+  children: z.coerce.number().int().min(0).max(199).default(0)
 })
 
 const DAY_MS = 86_400_000
@@ -32,7 +36,7 @@ export default defineEventHandler(async (event) => {
   }
   const parsed = query.safeParse(getQuery(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights and 1 to 200 guests.' })
-  const { date, nights, guests } = parsed.data
+  const { date, nights, guests, children } = parsed.data
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
@@ -42,15 +46,20 @@ export default defineEventHandler(async (event) => {
 
   // From the arrival day to the day you leave: stays are checked on every night, the rest on every day (#201)
   const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)
-  const { chosen, rules, stopOf } = await readOnSale(getAdminDB(), { kinds: ['stay_night', ...FITS], from: date, leaving })
+  const { chosen, rules, stopOf, places } = await readOnSale(getAdminDB(), { kinds: ['stay_night', ...FITS], from: date, leaving })
   // One quote per product: units, amount, and availability (a stay on every night, #201)
   const quoted = chosen.map(p => ({ p, line: quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]! }))
+
+  // No one stay fits the group: the cheapest rooms of one place put together (#867, D376), the price the When and who sheet gives
+  const stays = quoted.filter(q => q.p.kind === 'stay_night' && takesChildren(q.p.stayFit, children))
+  const offer = stays.some(q => q.line.availability === 'open' || q.line.availability === 'on_request') ? null : rangeOffer(stays.map(q => stopOf(q.p)), { date, nights }, guests, { places })
 
   setHeader(event, 'cache-control', 'no-store')
   return {
     date,
     nights,
     guests,
+    together: offer?.together ? { rooms: offer.together, amountPesewas: offer.pricePesewas, sleeps: offer.sleeps } : null,
     stays: quoted.filter(q => q.p.kind === 'stay_night').map(({ p, line }) => ({
       slug: p.slug,
       name: p.name,

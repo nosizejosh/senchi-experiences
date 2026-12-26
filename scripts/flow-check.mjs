@@ -368,6 +368,44 @@ try {
     await kids.close()
   }
 
+  // No one stay fits, but rooms of one place do together (#867, D376): the sheet names them, and the door has a way on.
+  // The answers are made here (the seeds have a room that takes any number); the server's own are proven in room-inventory-check
+  {
+    const five = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await five.route(/images\.unsplash\.com/, r => r.abort())
+    const pair = [{ slug: 'senchi-f5a', name: 'F5a, the garden studio' }, { slug: 'senchi-f5b', name: 'F5b, the deck studio' }]
+    await five.route(/\/api\/stays\/nights\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      await r.fulfill({ response: res, json: { ...body, ranges: body.ranges.map(x => ({ date: x.date, nights: x.nights, free: true, pricePesewas: 123400, rooms: 2, sleeps: 6, together: pair })) } })
+    })
+    await five.route(/\/api\/stays\?/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json()
+      await r.fulfill({ response: res, json: { ...body, together: { rooms: pair, amountPesewas: 123400, sleeps: 6 }, stays: body.stays.map(s => ({ ...s, availability: 'full', tooSmall: true, sleepsUpTo: 2 })) } })
+    })
+    const p = await five.newPage()
+    p.on('pageerror', e => errors.push(e.message))
+    await p.goto(`${base}/?start=stays&date=${days(43)}&nights=2&guests=5`, { waitUntil: 'networkidle' })
+    const panel = p.locator('[data-together]')
+    await panel.waitFor({ timeout: 8000 }).catch(() => {})
+    const words = (await panel.innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(/^No one stay fits all 5 of you, but these do together F5a, the garden studio F5b, the deck studio GH₵1,234 for 2 nights\. They sleep 6\./.test(words), `Stays door: rooms put together are named with their price ("${words}")`)
+    await axeOn(p, 'Stays door, rooms put together')
+    await p.locator('[data-when-who]').click()
+    await p.locator('dialog.slide-sheet').waitFor({ timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /Sleeps/.test(document.querySelector('[data-summary]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {})
+    expect(/Sleeps 6 · F5a, the garden studio \+ F5b, the deck studio/.test(await p.locator('[data-summary]').innerText()), 'Stays door: the sheet says the rooms its price is for')
+    await p.keyboard.press('Escape')
+    await p.waitForTimeout(500)
+    await panel.getByRole('link', { name: 'Plan a stay in these' }).click()
+    await p.waitForURL(/\/plan\/stay-at-senchi/, { timeout: 8000 }).catch(() => {})
+    await p.waitForFunction(() => /for 5/.test(document.querySelector('.dock')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {})
+    const cards = await p.locator('.card').allInnerTexts()
+    expect(cards.some(c => /F5a/.test(c)) && cards.some(c => /F5b/.test(c)), 'Planner: both rooms are in the plan')
+    await five.close()
+  }
+
   // A tab left open past midnight (#863): the day that has gone isn't offered, and the nights the guest had move on and say so.
   // Only the browser's clock is moved; the hour same-day bookings close is the server's, proven in booking-rules-check
   {

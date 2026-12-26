@@ -133,7 +133,7 @@ export interface NightOffer {
 
 /** One range, as the same address prices it */
 export interface RangeOffer extends StayRange {
-  /** The lowest price for the whole range, on one stay free every night */
+  /** The lowest price for the whole range, on one stay free every night, or on rooms put together when no one stay fits */
   pricePesewas: number | null
   free: boolean
   why?: NoNight | 'too_short'
@@ -142,6 +142,8 @@ export interface RangeOffer extends StayRange {
   /** Rooms the cheapest takes for the group, and how many they sleep; only when it's more than one */
   rooms?: number
   sleeps?: number
+  /** No one stay fits: the rooms of one place put together, which the price is for (#867) */
+  together?: Array<{ slug: string, name: string }>
 }
 
 const fullDay = (d: string) => words(d, { weekday: 'long' })

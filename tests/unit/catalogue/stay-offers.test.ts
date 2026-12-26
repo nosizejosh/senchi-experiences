@@ -23,10 +23,54 @@ describe('nightOffers', () => {
   })
 })
 
+/* F5's two rooms, and F5 itself (#867, D376): one place, the rooms parts of the whole */
+describe('rooms put together when no one stay fits the group', () => {
+  const garden = stay({ product: 'f5a', label: 'F5a', guestPricePesewas: 60000, maxGuests: 2 })
+  const deck = stay({ product: 'f5b', label: 'F5b', guestPricePesewas: 90000, maxGuests: 4, rates: { weekendNights: [5, 6], weekendPricePesewas: 100000, peakPricePesewas: null, peakDates: [], peakMinNights: null } })
+  const whole = stay({ product: 'f5', label: 'F5', guestPricePesewas: 130000, maxGuests: 6 })
+  const places = new Map([['f5', { together: 'senchi', partOf: null }], ['f5a', { together: 'senchi', partOf: 'f5' }], ['f5b', { together: 'senchi', partOf: 'f5' }], ['f2', { together: 'senchi', partOf: null }], ['room', { together: null, partOf: null }]])
+  // Thursday 7 January 2027, and the Friday after it at F5b's weekend rate
+  const r = { date: '2027-01-07', nights: 2 }
+
+  it('with the whole off sale, five are priced in its two rooms, by the quote engine, and named', () => {
+    const got = rangeOffer([garden, deck], r, 5, { places })
+    expect(got).toEqual({ ...r, free: true, pricePesewas: 2 * 60000 + 90000 + 100000, rooms: 2, sleeps: 6, together: [{ slug: 'f5a', name: 'F5a' }, { slug: 'f5b', name: 'F5b' }] })
+    const q = quoteDay([{ ...garden, guests: 1 }, { ...deck, guests: 4 }], { ...r, guests: 5, depositPercent: 100 })
+    expect(got.pricePesewas).toBe(q.totalPesewas)
+  })
+  it('one stay that fits comes first, even when rooms would cost less', () => {
+    expect(rangeOffer([garden, deck, { ...whole, guestPricePesewas: 500000 }], r, 5, { places })).toMatchObject({ pricePesewas: 1000000 })
+    expect(rangeOffer([garden, deck, whole], r, 5, { places }).together).toBeUndefined()
+  })
+  it('the cheapest rooms that sleep everyone, never the whole with its own part', () => {
+    // Seven: F5b with F2 and F5a (8 beds); F5 with F2 is dearer; F5 with F5a isn't a choice
+    const got = rangeOffer([garden, deck, whole, flat], { date: '2027-01-05', nights: 1 }, 7, { places })
+    expect(got.together!.map(t => t.slug).sort()).toEqual(['f2', 'f5'])
+    expect(got.pricePesewas).toBe(130000 + 70400)
+  })
+  it('the calendar shows those nights at that price', () => {
+    expect(nightOffers([garden, deck], { from: '2027-01-07', to: '2027-01-08', guests: 5, places })).toEqual([{ date: '2027-01-07', free: true, pricePesewas: 150000, minNights: 1 }, { date: '2027-01-08', free: true, pricePesewas: 160000, minNights: 1 }])
+  })
+  it('one of them sold: taken, not too small; and too many of you even for all of them: too small', () => {
+    const sold = [garden, { ...deck, taken: { '2027-01-08': 1 } }]
+    expect(rangeOffer(sold, r, 5, { places })).toMatchObject({ free: false, why: 'taken' })
+    expect(nightOffers(sold, { from: '2027-01-08', to: '2027-01-08', guests: 5, places })[0]).toMatchObject({ free: false, why: 'taken' })
+    expect(rangeOffer([garden, deck], r, 7, { places })).toMatchObject({ free: false, why: 'small' })
+  })
+  it('one of them takes more nights: says how many', () => {
+    expect(rangeOffer([garden, { ...deck, minNights: 3 }], r, 5, { places })).toEqual({ ...r, free: false, pricePesewas: null, why: 'too_short', minNights: 3 })
+    expect(nightOffers([garden, { ...deck, minNights: 3 }], { from: '2027-01-07', to: '2027-01-07', guests: 5, places })[0]).toMatchObject({ free: true, minNights: 3 })
+  })
+  it('rooms of two places, or that nobody said go together, are never put together', () => {
+    expect(rangeOffer([garden, deck], r, 5, { places: new Map([['f5a', { together: 'a:x', partOf: null }], ['f5b', { together: 'b:x', partOf: null }]]) })).toMatchObject({ why: 'small' })
+    expect(rangeOffer([garden, deck], r, 5)).toMatchObject({ free: false, why: 'small' })
+  })
+})
+
 describe('children, and every stay asked about is for adults only (#866, D375)', () => {
   it('says that, not that nothing is open', () => {
     expect(nightOffers([], { from: '2027-01-07', to: '2027-01-07', guests: 3, none: 'adults' })).toEqual([{ date: '2027-01-07', free: false, pricePesewas: null, why: 'adults', minNights: 1 }])
-    expect(rangeOffer([], { date: '2027-01-07', nights: 2 }, 3, 'adults')).toEqual({ date: '2027-01-07', nights: 2, free: false, pricePesewas: null, why: 'adults' })
+    expect(rangeOffer([], { date: '2027-01-07', nights: 2 }, 3, { none: 'adults' })).toEqual({ date: '2027-01-07', nights: 2, free: false, pricePesewas: null, why: 'adults' })
     expect(rangeOffer([], { date: '2027-01-07', nights: 2 }, 3)).toMatchObject({ why: 'closed' })
   })
 })

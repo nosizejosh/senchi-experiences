@@ -100,6 +100,7 @@ const summaryLine = computed(() => {
 })
 const rooms = computed(() => {
   const o = chosen.value && offerOf(chosen.value)
+  if (o?.together) return `Sleeps ${o.sleeps} · ${o.together.map(t => t.name).join(' + ')}`
   return o?.rooms ? `Sleeps ${o.sleeps} · ${o.rooms} rooms` : null
 })
 /* A stay's page can't use nights that stay can't take; the door may still show what else there is */

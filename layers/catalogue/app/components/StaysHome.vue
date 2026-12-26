@@ -39,7 +39,7 @@ interface Fit {
   /** Each day of the stay it's open, 0 (arrival) to nights (the day you leave), #201 */
   days: Array<{ day: number, date: string, startTimes: string[], availability: 'open' | 'on_request' }>
 }
-interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
+interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[], /** No one stay fits: rooms of one place put together (#867) */ together?: { rooms: Array<{ slug: string, name: string }>, amountPesewas: number, sleeps: number } | null }
 
 /** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
 const words = useBookingWords().value
@@ -80,7 +80,7 @@ const data = ref<StaysReply | null>(null)
 const failed = ref(false)
 async function load() {
   try {
-    data.value = await $fetch<StaysReply>('/api/stays', { query: { date: arrival.value, nights: nights.value, guests: guests.value } })
+    data.value = await $fetch<StaysReply>('/api/stays', { query: { date: arrival.value, nights: nights.value, guests: guests.value, ...(when.value.children ? { children: when.value.children } : {}) } })
     failed.value = false
   }
   catch {
@@ -127,7 +127,7 @@ watch(moreMarker, (el) => {
 })
 onBeforeUnmount(() => stopWatching())
 let timer: ReturnType<typeof setTimeout> | undefined
-watch([arrival, nights, guests], () => {
+watch([arrival, nights, guests, () => when.value.children], () => {
   clearTimeout(timer)
   timer = setTimeout(load, 250)
 })
@@ -136,6 +136,9 @@ onMounted(load)
 const range = computed(() => stayRange(arrival.value, nights.value))
 const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const firstDay = computed(() => weekdayOf(arrival.value))
+
+/** The planner with the rooms put together, as the price is for (#867) */
+const togetherLink = computed(() => ({ path: planPath('stay-by-the-volta'), query: { stay: data.value?.together?.rooms[0]?.slug, with: data.value?.together?.rooms.slice(1).map(r => r.slug).join(','), date: arrival.value, nights: String(nights.value), ...whoQuery(when.value) } }))
 
 /** The listing (#227), carrying the dates and group so its price matches the card */
 const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query: { date: arrival.value, nights: String(nights.value), ...whoQuery(when.value) } })
@@ -184,6 +187,15 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
             <p class="font-bold">None of these stays takes children yet.</p>
             <p class="mt-1 text-sm text-ds-ink-muted">Tell me your dates and I'll find you somewhere that does.</p>
             <AskWhatsApp class="mt-4" />
+          </div>
+          <!-- No one stay fits, but rooms of one place do between them (#867, D376) -->
+          <div v-if="data.together" class="mt-4 max-w-xl rounded-ds-xl bg-ds-surface-tint p-5 text-ds-ink" data-together>
+            <p class="font-bold">No one stay fits all {{ guests }} of you, but these do together</p>
+            <ul class="mt-1 text-sm">
+              <li v-for="r in data.together.rooms" :key="r.slug">{{ r.name }}</li>
+            </ul>
+            <p class="mt-2 text-sm"><b>{{ formatCedis(data.together.amountPesewas) }}</b> for {{ nights === 1 ? '1 night' : `${nights} nights` }}. They sleep {{ data.together.sleeps }}.</p>
+            <NuxtLink :to="togetherLink" class="mt-3 inline-flex min-h-12 items-center rounded-ds-l bg-ds-primary px-5 font-bold text-ds-on-primary">Plan a stay in these</NuxtLink>
           </div>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->
           <!-- The placeholders stay until the cards' code has loaded, so nothing below jumps (#243) -->

@@ -19,9 +19,11 @@ const RANGES_AT_ONCE = 24
  * most) answers each night's lowest price for the group, whether it is free
  * and why not; `ranges` (`2026-12-25:2,2027-01-01:2`, 24 at most) the lowest
  * price for each on one stay free every night. With `stay`, that stay alone.
+ * When no one stay fits the group, the price is for rooms of one place put
+ * together, and a range names them (`together`, #867, D376).
  * With `children` (some of the guests), stays for adults only are left out (#866, D375).
  * Every amount is the quote engine's. Nights before the first day people can
- * book from, or past the last, are left out. No names, rates, markups or
+ * book from, or past the last, are left out. No rates, markups or
  * guest data; nothing is held. Rate-limited like the quote.
  */
 const day = z.string().refine(isIsoDate)
@@ -67,13 +69,13 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
   const dates = [...ranges.flatMap(r => [r.date, addDaysIso(r.date, r.nights)]), ...(calendar ? [calendar.from, addDaysIso(calendar.to, 1)] : [])].sort()
   if (!dates.length) return { guests, nights: [], ranges: [] }
-  const { chosen, stopOf } = await readOnSale(getAdminDB(), { kinds: ['stay_night'], from: dates[0]!, leaving: dates.at(-1)!, slug: stay })
+  const { chosen, stopOf, places } = await readOnSale(getAdminDB(), { kinds: ['stay_night'], from: dates[0]!, leaving: dates.at(-1)!, slug: stay })
   const stops = chosen.filter(p => takesChildren(p.stayFit, children)).map(stopOf)
   // Nothing left because of the children, not because nothing is on sale
   const none = chosen.length && !stops.length ? 'adults' : undefined
   return {
     guests,
-    nights: calendar ? nightOffers(stops, { ...calendar, guests, none }) : [],
-    ranges: ranges.map(r => rangeOffer(stops, r, guests, none))
+    nights: calendar ? nightOffers(stops, { ...calendar, guests, none, places }) : [],
+    ranges: ranges.map(r => rangeOffer(stops, r, guests, { none, places }))
   }
 })
