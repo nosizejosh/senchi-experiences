@@ -112,7 +112,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minNights: minNightsOn(stopOf(p), date).nights
   }))
   // Up to 12 by default, so a stay the guest picked is still recognised as fitting when it isn't in the top few
-  const ranked = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, limit, weights)
+  const all = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, Infinity, weights)
+  const ranked = all.slice(0, limit)
+  // And always the cheapest: it's what the Stays door prices for rooms put together (#867), so a plan opened from there keeps them
+  const cheapest = all.reduce<(typeof all)[number] | null>((best, o) => !best || o.estimatePesewas < best.estimatePesewas ? o : best, null)
+  if (cheapest && !withScore && !ranked.includes(cheapest)) ranked.push(cheapest)
 
   // Each option priced by the quote engine, every unit for its own share of the group
   const options = ranked.map((o) => {

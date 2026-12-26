@@ -366,3 +366,9 @@ A check that has to wait waits for the thing it reads, with a ceiling that fails
 | With a new address for one occasion, an organisation could take it, a saved plan wouldn't open with no signal, and a host's own brand would leave its page | Three places away from the pages read or write the address as if it were the id: `orgSlug.ts`, `public/offline.js`, `storefront.ts` | They ask `occasionAt()` or keep a tested copy of the list | The fresh review; now `occasion-address.test.ts` and the smoke test |
 | "Let's plan your a stay at Senchi. Which day?" | The occasion's name starts with "A" and went into the sentence whole, as "A stay by the Volta" always had | `occasionNoun()` and `anOccasion()` | Reading the planner after the rename |
 | `/constructor` answered 500, not 404, and the smoke test found an unhandled error in the server log | `defineCachedFunction` keeps its calls in flight in a plain object keyed by `getKey()`'s value; for the slug `constructor` it found `Object.prototype.constructor` there, "awaited" it and read a value that wasn't one. Any address a visitor types that is an Object property name (`constructor`, `toString`, `__proto__`) did the same | The key is prefixed (`slug-…`); a `getKey` that returns a request value raw is the same bug waiting | The smoke test's own `check $H/constructor` line, red on the first run |
+
+## A page at its second address (26 Dec 2026, #863, #950)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Past midnight a stay's page moved its nights on and never said so; any other nights picked there drew the page again at `/experiences/…` | `/stays/:slug` is an alias of the experience's page, and `router.replace({ query })` without a path goes to the page's first address, which Nuxt draws as another page | The path goes with the query. On a page with an alias, never replace the query alone | `scripts/flow-check.mjs` (open past midnight), on its first run |
