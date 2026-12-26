@@ -35,6 +35,7 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 
 - `productCosts()` works out each product's partner share the way the payout list does (net rate, or the guest price less the product's or partnership's commission; 0 for the host's own) and its taxes under today's settings. A card can price drafts (a team day's stops are often priced only by quote) but not unpublished products. A partner's product with no rate yet has no floor (`floorPesewas: null`) until it has one.
 - `saveCard()` refuses (422) a product not the host's, an unpublished one, a price below its floor (the whole cedi `floorPrice()`, as the page shows it) (`data.below` names each with `minPesewas`) and anything `cardProblems()` finds.
+- **Changing agreed prices (#779, D380):** `saveCard()` calls `keepCardChange()` (`layers/booking/server/utils/rateCards.ts`) in its transaction, under the company's lock, after the card's own rules and before it is written. It refuses a change without two-step sign-in (403), the version read (400, or 409 when it isn't the latest, a note included) or a reason (400), and keeps the rest in `setting_change` under `company.prices@<account id>`. Each row keeps the card's id, its days and each product's name and unit then. What counts is `cardChanges()` (`layers/booking/shared/utils/rateCardChange.ts`), which the page asks by too. `cardHistory()` gives the company page its `priceHistory`.
 - `cardPricesFor(booking)` returns the card's unit prices by product slug on the trip's day. The staff booking (`staffBooking()`) returns them as `cardPrices` while the booking is a request or quote; the page passes them to the quote builder as the stops' unit prices, and `quote.post.ts` compares a price with `cardPrefill()`, so a price off the card needs a reason (D104).
 - `setBookingCompany()` on a team trip (D253): a booking split by its budget takes the record's name into `team_budget.company` (and the plan's typed name back when unlinked); a plan with no budget gets the company's `default_allowance_pesewas`; the plan's version is bumped either way so the group page shows it. The group page reads the record's name through `linkedCompany()` (`layers/groups/server/utils/groupData.ts`), and the budget route keeps the organisers' typed name while linked.
 - `contentFor()` bills the company's share on a booking with `team_budget` and `split`: payer 1's `share_pesewas` through `shareInvoice()`, `share: { payer: 1 }` and `note` in the content. `received(bookingId, payer)` then counts only that payer's payments (less their refunds) for paid, part paid and unpaid. When payer 1's share changes after issue (covering or dropping, D178), `invoicesOf()` and `invoiceDocument()` mark the invoice out of date (`outOfDate`, the PDF says so) and never paid on the old amount; issuing again replaces it. `planSplit()` refuses any split while an invoice is in force (409 naming it), and `issueInvoice()` refuses a booking split any other way than by a team budget (each person pays their own share). The receipt reads the record's name live (`teamOf()` in `receipts.ts`).
@@ -51,7 +52,7 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 | `GET /api/host/:slug/companies` | members |
 | `POST /api/host/:slug/companies`, `PUT /api/host/:slug/companies/:id` | owners, admins, sys-admins |
 | `GET /api/host/:slug/companies/:id` | members (billing email only for owners and admins) |
-| `POST /api/host/:slug/companies/:id/cards`, `PUT …/cards/:cardId` | owners, admins, sys-admins |
+| `POST /api/host/:slug/companies/:id/cards`, `PUT …/cards/:cardId` | owners, admins, sys-admins; new prices or days with two-step sign-in, `reason` and (`PUT`) `seenAt`, the card's `updatedAt` (D380) |
 | `POST /api/host/:slug/bookings/:code/company` | owners, admins, sys-admins |
 | `POST /api/host/:slug/bookings/:code/invoices` | owners, admins, sys-admins |
 | `GET /api/host/:slug/invoices/:number` (PDF) | members; the pay link only for owners and admins |
@@ -68,7 +69,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 ## Checks
 
-`scripts/corporate-check.mjs` (smoke step "Companies, rate cards and invoices"), the team-trip section of `scripts/split-check.mjs` (D253), `tests/unit/booking/corporate.test.ts`, the RLS rows in `scripts/rls-cross-tenant.mjs`, and the cross-tenant routes in `scripts/api-cross-tenant.mjs`.
+`scripts/corporate-check.mjs` (smoke step "Companies, annual rate cards and invoices"), `scripts/rate-card-change-check.mjs` and `tests/unit/booking/rate-card-change.test.ts` (#779), the team-trip section of `scripts/split-check.mjs` (D253), `tests/unit/booking/corporate.test.ts`, the RLS rows in `scripts/rls-cross-tenant.mjs`, and the cross-tenant routes in `scripts/api-cross-tenant.mjs`.
 
 ## Company booking links (D256, #585)
 
