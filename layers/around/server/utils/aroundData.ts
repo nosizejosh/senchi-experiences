@@ -321,7 +321,7 @@ export async function aroundOnBooking(bookingId: string): Promise<{ on: boolean,
     const [person] = await getAdminDB().select().from(aroundPerson).where(eq(aroundPerson.bookingId, bookingId)).limit(1)
     const off = !person || !!person.offAt || !!person.forgottenAt
     if (why || off || !(await regionsOf([trip])).has(trip.id)) {
-      const chats = !!person && !person.forgottenAt && why !== 'hidden' && (await chatsOf(person, trip, rules, hidden)).length > 0
+      const chats = !!person && !person.forgottenAt && !hidden.has(trip.contact) && (await chatsOf(person, trip, rules, hidden)).length > 0
       return !chats && (why || !(await regionsOf([trip])).has(trip.id)) ? null : { on: false, waiting: 0, unread: 0, chats }
     }
     const v = await aroundView(bookingId)

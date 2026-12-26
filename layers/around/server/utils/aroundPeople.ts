@@ -34,7 +34,7 @@ export async function tripOf(bookingId: string): Promise<Trip | null> {
   return t ?? null
 }
 
-export type NotOffered = 'off' | 'host' | 'quiet' | 'surprise' | 'booking' | 'over' | 'hidden'
+export type NotOffered = 'off' | 'host' | 'quiet' | 'surprise' | 'booking' | 'over' | 'hidden' | 'kept_off'
 /** Why this trip can't have it, or null. A surprise is left out because its guest of honour would be the one to find out */
 export function notOffered(t: Trip, rules: AroundRules, hosts: Hosts, hidden: Hidden): NotOffered | null {
   if (!aroundOpen(rules)) return 'off'
@@ -42,7 +42,7 @@ export function notOffered(t: Trip, rules: AroundRules, hosts: Hosts, hidden: Hi
   if (t.surprise) return 'surprise'
   if (t.forgotten || !AROUND_STATUSES.has(t.status)) return 'booking'
   if (daysSeen(t, 0).until < today()) return 'over'
-  if (hidden.has(t.contact)) return 'hidden'
+  if (hidden.has(t.contact)) return hidden.get(t.contact)!
   return hosts.has(t.hostId) ? null : 'host'
 }
 /** The hosts who offer it. Read before any transaction: a second connection inside one can use up the pool */
@@ -123,12 +123,12 @@ const contactOf = (b: string) => sql.raw(`coalesce(${b}.contact_phone, lower(${b
  * and someone an admin has kept off. By number or email, so another trip of
  * theirs is hidden too.
  */
-export type Hidden = Set<string>
+export type Hidden = Map<string, 'hidden' | 'kept_off'>
 export async function hiddenPeople(db: Db | Tx = getAdminDB()): Promise<Hidden> {
   const rows = (await db.execute(sql`
-    select distinct ${contactOf('b')} as who from around_report r join around_person p on p.id = r.about_person_id join booking b on b.id = p.booking_id
-    where r.outcome is null or r.outcome = 'off'`)).rows as Array<{ who: string }>
-  return new Set(rows.map(r => r.who))
+    select ${contactOf('b')} as who, bool_or(r.outcome = 'off') as off from around_report r join around_person p on p.id = r.about_person_id join booking b on b.id = p.booking_id
+    where r.outcome is null or r.outcome = 'off' group by 1`)).rows as Array<{ who: string, off: boolean | null }>
+  return new Map(rows.map(r => [r.who, r.off ? 'kept_off' as const : 'hidden' as const]))
 }
 /** Whether either of two people has blocked the other, on any of their trips */
 export type Apart = (a: string, b: string) => boolean

@@ -23,7 +23,8 @@ const NOT_HERE: Record<string, string> = {
   off: 'People around is off for now. Your trip and your plans are just as they were. Nobody can see you.',
   over: 'This trip is over, so nobody can see you any more.',
   // Never that somebody reported them: with one chat, that would say who
-  hidden: 'People around is paused for you, and nobody can see you, while a person here looks at something. Your trip and your plans are just as they were.'
+  hidden: 'People around is paused for you, and nobody can see you, while a person here looks at something. Your trip and your plans are just as they were.',
+  kept_off: 'A person here has taken you off People around, and nobody can see you. Your trip and your plans are just as they were. If you think that\'s wrong, Ask a person at the top of this page.'
 }
 const picked = ref<string>(v.value.me.ups[0] ?? v.value.ups[0]!.key)
 /* Turned on just now: open on the first thing they picked */

@@ -26,7 +26,7 @@
  *
  *   node scripts/around-check.mjs http://localhost:3000
  * KEEP_AROUND=1 leaves it switched on with five trips for the browser checks
- * (.around-page: one's address; .around-keep: all). Refuses NODE_ENV=production.
+ * (.around-page: one's address, and a chat's; .around-keep: all). Refuses NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -272,7 +272,8 @@ try {
   check((await esi.on()).status === 200 && !(await esi.look()).json.myTables.length, 'on again takes a new yes, and starts with no table')
   hostWas ??= { key: `rules.people-around-stays@${base.organization_id}`, value: null }
   await save(HOST, { offered: 'off' })
-  check((await esi.look()).json.why === 'host' && (await own(esi))?.around === null, 'the host says no: gone from their guests, on or not')
+  r = (await own(esi))?.around
+  check((await esi.look()).json.why === 'host' && r?.on === false && r.chats === true && (await own(dela))?.around?.on !== true, 'the host says no: gone from their guests, on or not, but for the way to a closed chat')
   await save(HOST, { offered: 'on' })
   await save(RULES, { open: 'off' })
   r = await esi.look()
@@ -321,11 +322,10 @@ try {
   await third.on()
   const skipped = await joins(third)
   await waitFor(() => newsOf(second), x => x.length > 0, { ceilingMs: 30_000 })
-  // The job runs them in the order they came: once a later one is through, the one before it was looked at
-  await ama.act({ do: 'answer', ask: second, yes: true })
-  await waitFor(() => newsOf(second), x => x.some(m => m.kind === 'around_yes'), { ceilingMs: 30_000 })
-  check((await newsOf(second)).filter(m => m.kind === 'around_ask').length > 0 && !(await newsOf(skipped)).length, 'someone with an ask waiting already isn\'t told of the next')
+  const looked = await waitFor(async () => (await q(`SELECT state FROM pgboss.job WHERE name = 'around.tell' AND data->>'ask' = $1`, [skipped]))[0]?.state, x => x === 'completed', { ceilingMs: 30_000 })
+  check(looked === 'completed' && (await newsOf(second)).some(m => m.kind === 'around_ask') && !(await newsOf(skipped)).length, 'someone with an ask waiting already isn\'t told of the next')
   await third.act({ do: 'withdraw', ask: skipped })
+  await ama.act({ do: 'answer', ask: second, yes: true })
 
   console.log('== block')
   r = await lookOn.inChat(second, { do: 'block' })
@@ -352,6 +352,8 @@ try {
   check(r.json.why === 'hidden' && !/report/i.test(r.text) && (await own(ama)).around === null && (await ama.chat(chat)).json.closed === 'mine' && (await ama.on()).status === 409, 'she reads only that it is paused, and turning it on again doesn\'t bring her back')
   const herOther = await trip('Ama', undefined, { phone: ama.phone })
   check((await herOther.on()).status === 409 && (await herOther.look()).json.why === 'hidden', 'nor does another trip of hers')
+  const told2 = await waitFor(async () => (await q('SELECT notified_via AS via FROM around_report WHERE id = $1', [reports[0].id]))[0], x => !!x?.via, { ceilingMs: 45_000 })
+  check(!!told2?.via, `the team's alert goes at once (${told2?.via === 'none' ? 'none: no email service is set up here' : told2?.via})`)
   check((await guest('GET', REPORTS)).status === 401 && (await guest('GET', `${REPORTS}/${reports[0].id}`)).status === 401 && (await guest('POST', `${REPORTS}/${reports[0].id}`, { outcome: 'back', note: 'no' })).status === 401, 'the queue is the admins\'')
   r = await admin('GET', REPORTS)
   const card = r.json.waiting.find(x => x.id === reports[0].id)
@@ -365,13 +367,10 @@ try {
   check((await q(`SELECT 1 FROM audit_log WHERE action = 'around.report_read' AND target_id = $1`, [reports[0].id])).length === 1, 'and that they did is in the audit log')
   check(!JSON.stringify((await third.look()).json.ups).includes('Ama'), 'read and not settled: still hidden')
   check((await admin('POST', `${REPORTS}/${reports[0].id}`, { outcome: 'back', note: 'A joke between them' })).status === 403, 'settling it needs two-step sign-in')
-  check((await settle({ outcome: 'off', note: 'Asked for money' })).status === 200 && (await ama.look()).json.why === 'hidden', 'kept off: she stays hidden')
+  check((await settle({ outcome: 'off', note: 'Asked for money' })).status === 200 && (await ama.look()).json.why === 'kept_off', 'kept off: she stays hidden')
   check((await settle({ outcome: 'back', note: 'It was about the walk' })).status === 200 && (await ama.look()).json.why === null && third.up((await third.look()).json, 'early-hike').tables.some(k => k.startedBy === 'Ama'), 'put right: others see her again')
   check((await settle({ outcome: 'off', note: 'Changed my mind' })).status === 409, 'and that can\'t be turned round without a new report')
   check((await kojo.look()).json.myAsks.every(a => a.table === null) && (await kojo.chat(chat)).json.closed === 'blocked', 'never by whoever reported her')
-  const told2 = await waitFor(async () => (await q('SELECT notified_via AS via FROM around_report WHERE id = $1', [reports[0].id]))[0], x => !!x?.via, { ceilingMs: 45_000 })
-  // Once settled nobody needs telling: the alert goes at once, so it is through before that
-  check(!!told2?.via, `the team was told of it (${told2?.via})`)
 
   console.log('== a chat ends')
   const late = await joins(third)
@@ -447,7 +446,14 @@ try {
     made.codes = made.codes.filter(c => !keep.some(k => k.code === c))
     made.products = made.products.slice(1)
     was = { ...((await admin('GET', RULES)).json.settings) }
-    writeFileSync('.around-page', `/around/${keep[1].code}?token=${encodeURIComponent(keep[1].token)}`)
+    // A chat between two of them, for its page's own Lighthouse
+    const [, one, two, other3] = keep
+    await two.act({ do: 'open', stop: (await two.look()).json.stops[0].id, up: 'early-hike', seats: 1 })
+    await other3.act({ do: 'ask', table: (await two.look()).json.myTables[0].id })
+    const talk = (await other3.look()).json.myAsks[0].id
+    await two.act({ do: 'answer', ask: talk, yes: true })
+    for (const [x, t] of [[two, 'Hi! Are you doing the walk on Sunday too?'], [other3, 'Yes, first time. Shall we go up together?'], [two, 'Love that. My number is 0245550199']]) await x.say(talk, t)
+    writeFileSync('.around-page', `/around/${one.code}?token=${encodeURIComponent(one.token)} /around/${other3.code}/chat/${talk}?token=${encodeURIComponent(other3.token)}`)
     writeFileSync('.around-keep', JSON.stringify({ walk: WALK, trips: keep.map(k => ({ name: k.name, code: k.code, token: k.token })) }))
   }
 }

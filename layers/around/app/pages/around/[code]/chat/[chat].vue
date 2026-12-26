@@ -50,7 +50,11 @@ useDockSpace(bar, { guess: '5rem', on: () => !!view.value?.open })
 const end = ref<HTMLElement | null>(null)
 const toEnd = () => end.value?.scrollIntoView({ block: 'end' })
 onMounted(toEnd)
-watch(() => v.value.messages.at(-1)?.id, () => nextTick(toEnd))
+/* A new one comes into view, unless they have gone up to read older ones */
+watch(() => v.value.messages.at(-1), (m) => {
+  const near = !end.value || end.value.getBoundingClientRect().top < window.innerHeight + 160
+  if (m?.mine || near) nextTick(toEnd)
+})
 
 /** Which message is being reported: null for the whole chat, undefined while the sheet is away */
 const reporting = ref<string | null | undefined>(undefined)
@@ -91,7 +95,7 @@ const clock = (iso: string) => `${formatDate(new Date(iso), { weekday: 'short', 
       </li>
     </ol>
     <p v-else-if="v.open" class="mt-6">Say hello. Where to meet and what it costs are on your table.</p>
-    <span ref="end" class="block h-px" />
+    <span ref="end" class="end" />
 
     <form v-if="v.open" ref="bar" class="box-bar" @submit.prevent="send">
       <div class="box">
@@ -115,6 +119,7 @@ const clock = (iso: string) => `${formatDate(new Date(iso), { weekday: 'short', 
 .mine .say { border-radius: 18px 4px 18px 18px; background: var(--ds-lagoon-deep); color: #fff; }
 .left { margin-top: 0.375rem; padding: 0.625rem 0.875rem; border: 1px dashed var(--ds-line-strong); border-radius: var(--ds-radius-m); font-size: 0.875rem; }
 .report { min-height: 44px; font-size: 0.8125rem; font-weight: 600; text-decoration: underline; color: var(--ds-ink-muted); }
+.end { display: block; height: 1px; scroll-margin-bottom: calc(var(--dock, 5rem) + 0.75rem); }
 .box-bar { position: fixed; inset-inline: 0; bottom: 0; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--ds-line); background: #fff; }
 .box { display: flex; align-items: center; gap: 0.5rem; max-width: 36rem; min-height: 52px; margin-inline: auto; padding: 0 0.25rem 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; }
 .box input { flex: 1; min-width: 0; font-size: 1rem; color: var(--ds-ink); background: transparent; outline: none; }
