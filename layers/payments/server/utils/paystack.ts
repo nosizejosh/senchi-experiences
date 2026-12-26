@@ -232,6 +232,84 @@ export async function createRefund(
   }
 }
 
+/** A refund we asked for, or are about to: what tells it apart in Paystack's list */
+export interface OwnRefund {
+  transactionId: number
+  /** What it is for, in pesewas */
+  amountPesewas: number
+  /** The whole payment: sent without an amount, as Paystack prefers */
+  full: boolean
+  /** Our own reference for it, never used for another */
+  reference: string
+}
+
+/**
+ * Asks Paystack for a refund by our own reference (#778, D368): the refund,
+ * or null when Paystack says it has none. Anything else throws
+ * `RefundUnclear`: no answer, an answer that can't be read, or one that
+ * isn't this refund (another payment or amount, or more than one), so a
+ * filter Paystack ignored is never taken for a yes or a no. Its docs show
+ * only a found one, as a list; an empty list is the one no taken here.
+ */
+export async function findRefund(r: Pick<OwnRefund, 'transactionId' | 'amountPesewas' | 'reference'>, secretKey: string): Promise<CreateRefundResult | null> {
+  type Listed = { id?: number, reference?: string | null, transaction?: number | string | { id?: number } | null, amount?: number | string, currency?: string, status?: string }
+  let res: { status: boolean, data: Listed[] }
+  try {
+    res = await $fetch<{ status: boolean, data: Listed[] }>(`${paystackBase(secretKey)}/refund`, {
+      headers: { Authorization: `Bearer ${secretKey}` },
+      query: { reference: r.reference },
+      retry: 0,
+      timeout: 10_000
+    })
+  }
+  // A key this environment may not use counts too: whoever asks isn't told, so nothing is known
+  catch (err) { throw new RefundUnclear({ cause: err }) }
+  if (res?.status !== true || !Array.isArray(res.data)) throw new RefundUnclear()
+  if (!res.data.length) return null
+  const x = res.data[0]!
+  const transactionId = Number(x.transaction && typeof x.transaction === 'object' ? x.transaction.id : x.transaction)
+  const same = res.data.length === 1 && Number.isInteger(x.id) && transactionId === r.transactionId && Number(x.amount) === r.amountPesewas
+    && (x.reference == null || x.reference.toLowerCase() === r.reference.toLowerCase())
+  if (!same) throw new RefundUnclear()
+  return { id: x.id!, transactionId, amount: r.amountPesewas, currency: x.currency ?? 'GHS', status: x.status ?? 'pending' }
+}
+
+/** How a refund came to be known: Paystack answered; it was there when asked for by our reference; or it wasn't, and was sent once more */
+export type RefundOutcome = CreateRefundResult & { how: 'sent' | 'found' | 'sent_again' }
+
+/**
+ * Sends a refund and closes a lost answer by itself (#778, D368). With no
+ * clear answer it asks Paystack for our reference: there, so that is the
+ * answer; clearly not there, so it is sent once more with the same reference,
+ * which Paystack refuses (409) if the first got through after all. Throws
+ * `RefundUnclear` only when it is still not known, and any other error when
+ * Paystack said no. `askFirst`: it may have been sent before (the server
+ * stopped), so Paystack is asked before anything is sent.
+ */
+export async function refundOnce(r: OwnRefund, secretKey: string, opts: { askFirst?: boolean } = {}): Promise<RefundOutcome> {
+  const send = () => createRefund(r.transactionId, secretKey, r.full ? undefined : r.amountPesewas, r.reference)
+  if (!opts.askFirst) {
+    try {
+      return { ...await send(), how: 'sent' }
+    }
+    catch (err) {
+      if (!(err instanceof RefundUnclear)) throw err
+    }
+  }
+  const there = await findRefund(r, secretKey)
+  if (there) return { ...there, how: 'found' }
+  try {
+    return { ...await send(), how: 'sent_again' }
+  }
+  catch (err) {
+    if (!(err instanceof RefundUnclear)) throw err
+    // A 409 says the first one got there meanwhile
+    const now = await findRefund(r, secretKey)
+    if (now) return { ...now, how: 'found' }
+    throw err
+  }
+}
+
 export interface ListedTransaction {
   id: number
   reference: string

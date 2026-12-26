@@ -99,7 +99,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       const canSend = p.method !== 'paystack' || !!p.paystackTransactionId
       toRefund.push({ id: p.id, reference: p.reference, prepared: canSend ? await prepareRefund(tx, p.id, { reason: 'partner_declined' }) : null })
     }
-    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled, transferBack: settled ? await transfersPesewas(tx, b!.id) : 0 }
+    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund, lineId: line.id, settled, transferBack: settled ? await transfersPesewas(tx, b!.id) : 0, byHand: b!.onCreditAt && !settled ? await transfersPesewas(tx, b!.id) : 0 }
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
@@ -135,7 +135,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       await raiseAttention({ kind: 'refund_not_started', key: prepared?.giftCardId ? `gift_return:${prepared.refundId}` : `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but ${prepared?.giftCardId ? 'its refund couldn\'t be put back onto the gift card' : 'Paystack refused the refund'}: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
-  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}` })
+  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${[refunded.length ? `Refund started for ${refunded.join(', ')}.` : '', unclear ? `Paystack gave no clear answer to ${unclear === 1 ? 'a refund' : `${unclear} refunds`}: look for it in Paystack.` : ''].filter(Boolean).join(' ') || (result.transferBack > 0 || result.byHand > 0 || result.toRefund.length ? '' : 'Nothing had been paid.')}${result.transferBack > 0 ? ` GH₵${(result.transferBack / 100).toFixed(2)} of the company's bank transfers is to be paid back.` : ''}${result.byHand > 0 ? ` GH₵${(result.byHand / 100).toFixed(2)} had come by bank transfer: Finance pays it back by hand (System → Bookings).` : ''}` })
   return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}`, ...(unclear && !by?.supplierOrganizationId ? { refundsUnclear: unclear } : {}) }
 }
 
