@@ -4,11 +4,13 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { verifyTransaction } from '../../../payments/server/utils/paystack'
 import { processPaymentEvent, settleCharge } from './settleCharge'
-import { raiseAttention } from './attention'
+import { raiseAttention, tellUntold } from './attention'
 import { sweepStuckPayouts } from './payoutList'
 import { sweepUnearnedShares } from './splitCheckout'
-import { raiseUnsentBuyerRefunds } from './giftCards'
-import { finishCardRefund, type RefundReason } from './refundPayment'
+import { closeUnansweredBuyerRefunds } from './giftCards'
+import { raiseUntoldEndings } from './partnerAnswers'
+import { closeConsoleRefunds, closeUnansweredRefunds, finishCardRefund, raiseUntoldFailures, type RefundReason } from './refundPayment'
+import { raiseTransfersOwed } from './transferBack'
 
 /** One job per stored Paystack notice (#37) */
 export const PAYMENT_EVENT_QUEUE = 'payments.event'
@@ -32,6 +34,17 @@ export async function queuePaymentEvent(id: string) {
   }
 }
 
+/** Finishes each refund onto a gift card that has waited 10 minutes; how many there were */
+async function finishCardRefunds(): Promise<number> {
+  const rows = (await getAdminDB().execute(sql`
+    select r.id, r.amount_pesewas, r.reason, p.reference, p.gift_card_id, b.code from payment_refund r
+    join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
+    where r.status = 'pending' and p.method = 'gift_card' and r.created_at < now() - interval '10 minutes'
+    order by r.created_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, reason: RefundReason, reference: string, gift_card_id: string, code: string }>
+  for (const u of rows) await finishCardRefund({ refundId: u.id, reference: u.reference, amount: u.amount_pesewas, giftCardId: u.gift_card_id, reason: u.reason, code: u.code })
+  return rows.length
+}
+
 /** Notices left `received` for two minutes are queued again; after the retries they are `failed` */
 export async function sweepPaymentEvents() {
   const db = getAdminDB()
@@ -44,31 +57,24 @@ export async function sweepPaymentEvents() {
   const waiting = await db.select({ id: paymentEvent.id }).from(paymentEvent)
     .where(and(eq(paymentEvent.state, 'received'), lt(paymentEvent.receivedAt, sql`now() - interval '2 minutes'`))).limit(100)
   for (const w of waiting) await queuePaymentEvent(w.id)
-  // A refund reserved but never sent to Paystack (the process stopped in between, #323): tell Josh, never resend on our own,
-  // because Paystack may have taken it before the stop and a second send would refund twice
-  const unsent = (await db.execute(sql`
-    select r.id, r.amount_pesewas, r.reason, p.reference, case when p.method = 'gift_card' then p.gift_card_id end as gift_card_id, b.code from payment_refund r
-    join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
-    where r.status = 'pending' and r.paystack_refund_id is null and r.created_at < now() - interval '10 minutes'
-      -- One already raised (its answer was unclear, #752) stays pending: it must not crowd out a new one
-      -- One onto a gift card is finished below, whatever was raised
-      and (p.method = 'gift_card' or not exists (select 1 from money_attention a where a.dedupe_key = 'refund_unsent:' || r.id))
-    order by r.created_at limit 50
-  `)).rows as Array<{ id: string, amount_pesewas: number, reason: RefundReason, reference: string, gift_card_id: string | null, code: string }>
-  for (const u of unsent) {
-    // One for a gift card never goes to Paystack, so it is finished here instead (#792, D343)
-    if (u.gift_card_id) {
-      await finishCardRefund({ refundId: u.id, reference: u.reference, amount: u.amount_pesewas, giftCardId: u.gift_card_id, reason: u.reason, code: u.code })
-      continue
-    }
-    await raiseAttention({ kind: 'refund_not_started', key: `refund_unsent:${u.id}`, bookingCode: u.code, reference: u.reference, amountPesewas: u.amount_pesewas, detail: 'A refund was recorded as owed and Paystack\'s answer to it was never kept (the server may have restarted), so it may or may not have gone. Look for it in Paystack before refunding by hand.' })
-  }
-  // Gift cards on hold for their buyer's refund with no answer kept (#792)
-  const unsentCards = await raiseUnsentBuyerRefunds()
+  // One step's trouble never stops the others: each is money somebody is owed, or a word to Josh
+  const step = async <T>(what: string, run: () => Promise<T>): Promise<T | null> => run().catch((err: unknown) => {
+    console.error(`[payments] The sweep's ${what} failed; the next one tries again: ${String((err as Error)?.message ?? err).slice(0, 160)}`)
+    return null
+  })
+  // Refunds onto a gift card a stop left half done: they never go to Paystack, so they are finished here (#792, D343)
+  const halfDone = await step('gift card refunds', finishCardRefunds)
+  // Refunds with no answer from Paystack: asked for by our own reference, and closed, sent or raised (#778, D368)
+  const unanswered = await step('refunds with no answer', () => closeUnansweredRefunds())
+  // Gift cards on hold for their buyer's refund with no answer kept, the same way (#792)
+  const unsentCards = await step('gift card buyers\' refunds', closeUnansweredBuyerRefunds)
+  await step('refunds with no booking', () => closeConsoleRefunds())
+  // What a stop kept Josh from hearing (#847): refused refunds, bookings a partner ended, company transfers to pay back, items never sent
+  const untold = [await step('refused refunds', raiseUntoldFailures), await step('bookings a partner ended', raiseUntoldEndings), await step('company transfers', raiseTransfersOwed), await step('unsent alerts', tellUntold)].reduce<number>((n, x) => n + (x ?? 0), 0)
   // Pay-now transfers with no answer for 30 minutes (#46)
   const stuckPayouts = await sweepStuckPayouts()
   await sweepUnearnedShares()
-  return { queued: waiting.length, failed: failed.length, unsentRefunds: unsent.length, unsentCards, stuckPayouts }
+  return { queued: waiting.length, failed: failed.length, halfDone, unanswered, unsentCards, untold, stuckPayouts }
 }
 
 /** Verifying a payment the guest came back from (#36), in case the notice is slow */
