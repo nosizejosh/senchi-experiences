@@ -17,7 +17,7 @@ const read = (file: string) => readFileSync(join(root, file), 'utf8')
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** Nitro's defineCachedFunction and defineCachedEventHandler as they ship, with a plain map for its storage */
+/** Nitro's defineCachedFunction as it ships, with a plain map for its storage. The list's cached handler is the same code around the same key */
 async function nitroCache() {
   const store = new Map<string, unknown>()
   // unstorage writes every key with colons, and none in front
