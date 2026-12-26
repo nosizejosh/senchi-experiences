@@ -224,7 +224,8 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
     // Marked before the text goes, so a crash in between can't bring a second message on WhatsApp
     if (outcomes.whatsapp === 'failed') await markCovered(target, 'sending')
     outcomes.sms = await attempt(m, to, 'sms')
-    if (outcomes.whatsapp === 'failed') await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
+    // Also when WhatsApp was off or stopped this time: one it was told to send later must not follow the text (#831)
+    if (outcomes.whatsapp === 'failed' || reached(outcomes.sms)) await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
   }
   if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
   // Not while another job is sending it: that one may have crashed, so a phone with nothing else to go by is looked at again
