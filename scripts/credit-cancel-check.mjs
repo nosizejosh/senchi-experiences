@@ -3,7 +3,8 @@
  * Cancelling a booking on credit end to end (#632, D287), against a running
  * server, its database and the stand-in Paystack on port 4010:
  *
- * - by hand (the default): nothing is invoiced; the window says what the
+ * - by hand (the default): what Finance did by bank can be recorded (#801);
+ *   nothing is invoiced; the window says what the
  *   terms keep and that Finance settles it;
  * - with System → Bookings set to invoice it: the charge the terms keep is
  *   invoiced in the same step, replacing the trip's invoice, due by the
@@ -151,7 +152,44 @@ try {
   r = await cancel(hand2.code, { why: 'full_refund', reason: 'The boat operator stopped the day', expectRefundPesewas: 584_000 })
   await refundsDone(hand2.code)
   s = await view(hand2.code)
-  check(r.status === 200 && s.status === 'refunded' && s.credit.backPesewas === 0, `and by hand a booking whose card payment went back is refunded, as before this setting (${s.status})`)
+  check(r.status === 200 && s.status === 'cancelled' && s.credit.backPesewas === 0, `and by hand, its card payment gone back and GH₵10,000 still in by bank: cancelled, not refunded (#801) (${s.status})`)
+  // What Finance did by bank on those is recorded, so the month's totals are right (#801, D369); the app never says how much
+  const hand0 = await totals()
+  r = await transfer(hand.code, TOTAL + 1, 'GCB CHG 1')
+  check(r.status === 409 && /more than the trip had left to pay \(GH₵15,840\.00\)/.test(r.text), `settled by hand, a charge paid by bank is never more than the trip cost (${r.status} ${r.json?.statusMessage})`)
+  r = await payback(hand.code, { amountPesewas: 100 })
+  check(r.status === 409 && /no bank transfer to pay back/.test(r.text), `nothing in by bank, so nothing to pay back (${r.status})`)
+  r = await transfer(hand.code, HALF, 'GCB CHG 1')
+  s = await view(hand.code)
+  let byHand = change(await totals(), hand0)
+  check(r.status === 200 && s.status === 'cancelled' && s.credit.byHand?.backPesewas === HALF && s.credit.leftPesewas === 0 && byHand.takings === HALF && byHand.transfers === HALF && byHand.fees === 0, `the charge the company paid by bank is recorded, and in Takings (${r.status}, ${s.status}, ${byHand.takings})`)
+  check(!(await one('SELECT 1 FROM money_attention WHERE dedupe_key = $1', [`transfer_back:${hand.code}`])), 'and nobody is asked to pay it back')
+  s = await view(hand2.code)
+  check(s.credit.byHand?.backPesewas === 1_000_000 && s.credit.backPesewas === 0, `the card says what the company has in by bank, not what is owed (${JSON.stringify(s.credit.byHand)})`)
+  await twoStep(false)
+  r = await payback(hand2.code, { amountPesewas: 208_000, reference: 'GCB OUT 801' })
+  await twoStep(true)
+  check(r.status === 403 && /two-step/i.test(r.text) && (await payback(hand2.code, { amountPesewas: 208_000 }, owner)).status === 403, `a payback only by a sys-admin with two-step sign-in (${r.status})`)
+  r = await payback(hand2.code, { amountPesewas: 1_000_001, reference: 'GCB OUT 801' })
+  check(r.status === 409 && /more than the company has in by bank \(GH₵10,000\.00\)/.test(r.text), `never more than came by bank (${r.status} ${r.json?.statusMessage})`)
+  r = await payback(hand2.code, { amountPesewas: 208_000, reference: 'GCB OUT 801' })
+  byHand = change(await totals(), hand0)
+  check(r.status === 200 && byHand.refunds === 208_000 && byHand.kept === HALF - 208_000, `what Finance paid back is recorded, and in Refunds (${r.status}, ${byHand.refunds}, kept ${byHand.kept})`)
+  const again = await Promise.all([payback(hand2.code, { amountPesewas: 208_000, reference: 'gcb out 801' }), payback(hand2.code, { amountPesewas: 208_000, reference: 'GCB OUT 801' })])
+  check(again.every(x => x.status === 409 && /recorded already/.test(x.text)) && change(await totals(), hand0).refunds === 208_000, `the same payback again, twice at once, is refused (${again.map(x => x.status)})`)
+  r = await transfer(hand.code, HALF, 'GCB CHG 1')
+  check(r.status === 409, `nor the same charge (${r.status})`)
+  r = await payback(hand.code, { amountPesewas: HALF, reference: 'GCB OUT 802' })
+  const allBack = (await view(hand.code)).status
+  // A charge that arrives after all: cancelled again; reversed as a mistake: refunded again, as nothing is in
+  const lateOne = await transfer(hand.code, 50_000, 'GCB CHG 2')
+  const withCharge = (await view(hand.code)).status
+  const undo = await admin('POST', `${B}/transfers/${(await view(hand.code)).credit.transfers.find(t => t.reference === 'GCB CHG 2').id}/reverse`, { reason: 'Recorded on the wrong booking' })
+  check(lateOne.status === 200 && withCharge === 'cancelled' && undo.status === 200 && (await view(hand.code)).status === 'refunded', `a charge on a refunded one makes it cancelled, and reversing it refunded again (${withCharge}, ${(await view(hand.code)).status})`)
+  const wrong = (await view(hand.code)).credit.transfers.find(t => t.direction === 'out')
+  await admin('POST', `${B}/transfers/${wrong.id}/reverse`, { reason: 'Recorded on the wrong booking' })
+  s = await view(hand.code)
+  check(r.status === 200 && allBack === 'refunded' && s.status === 'cancelled' && s.credit.byHand.backPesewas === HALF, `all of it paid back: refunded; that entry reversed: cancelled again, with the money in (${allBack}, ${s.status})`)
   // A partner's no there: the notice names the transfer Finance has to pay back, never "Nothing had been paid" (#847)
   const q = await onCredit()
   await transfer(q.code, 300_000, 'GCB IN 847')
