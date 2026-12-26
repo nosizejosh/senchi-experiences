@@ -703,7 +703,7 @@ export const payerReminder = pgTable('payer_reminder', {
   bookingId: uuid('booking_id').notNull(),
   payerId: uuid('payer_id').notNull().references(() => bookingPayer.id, { onDelete: 'cascade' }),
   round: text('round').notNull(),
-  /** email | sms */
+  /** email | sms | whatsapp (noted once it has gone or was held; whether it arrived is in message_log, #830) */
   channel: text('channel').notNull(),
   /** sending | sent | held | no_address | not_configured | failed */
   status: text('status').notNull().default('sending'),
@@ -721,7 +721,7 @@ export const payerReminder = pgTable('payer_reminder', {
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('cascade'),
   check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
-  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms')`),
+  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms', 'whatsapp')`),
   check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])
 

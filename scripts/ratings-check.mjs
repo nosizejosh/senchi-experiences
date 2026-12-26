@@ -4,7 +4,7 @@
  * database, on an experience made for this run:
  *
  * - only the booking's own link can rate, only after the trip, only a stop
- *   that was on it, once a booking; a cancelled trip never;
+ *   that was on it, once a booking; a cancelled trip or a funeral (#885) never;
  * - the product's page, its API and its structured data show nothing until
  *   enough have rated it, then the same average and count;
  * - words wait for a person; the ones kept private, the ones waiting, the
@@ -58,8 +58,8 @@ let productId = null
 let twoStepWas = false
 
 /** A booking of the experience, moved into the past as a trip that went ahead `ago` days ago */
-async function went(ago = 1, status = 'paid', phone = PHONE) {
-  const r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date: inDays(20), guests: 1, stops: [SLUG], idempotencyKey: randomUUID(), contact: { name: `${NAME} Mensah`, phone }, acceptTerms: true }, from())
+async function went(ago = 1, status = 'paid', phone = PHONE, theme = 'lake-day-out') {
+  const r = await admin('POST', '/api/bookings', { theme, date: inDays(20), guests: 1, stops: [SLUG], idempotencyKey: randomUUID(), contact: { name: `${NAME} Mensah`, phone }, acceptTerms: true }, from())
   if (r.status !== 201) throw new Error(`booking returned ${r.status} ${r.text.slice(0, 200)}`)
   codes.push(r.json.code)
   await db.query(`UPDATE booking SET on_date = $2, status = $3 WHERE code = $1`, [r.json.code, inDays(-ago), status])
@@ -93,7 +93,7 @@ try {
   check((await see(first, other.token)).status === 404 && (await rate(first, 5, null, SLUG, other.token)).status === 404 && (await rate(first, 5, null, SLUG, '')).status === 404, 'another booking\'s link, or none: 404')
   check((await rate(first, 6)).status === 400 && (await rate(first, 0)).status === 400 && (await rate(first, 4.5)).status === 400, '6, 0 and 4.5 stars: 400')
   check((await rate(first, 5, null, 'senchi-f2')).status === 400, 'a stop that wasn\'t on the trip: 400')
-  for (const [label, b] of [['today\'s trip', await went(0)], ['a cancelled trip', await went(1, 'cancelled')], ['a trip 31 days ago', await went(31)]]) {
+  for (const [label, b] of [['today\'s trip', await went(0)], ['a cancelled trip', await went(1, 'cancelled')], ['a trip 31 days ago', await went(31)], ['a funeral weekend', await went(1, 'paid', PHONE, 'funeral-weekend')]]) {
     const s = await see(b)
     check(s.json?.open === false && s.json.stops.length === 0 && (await rate(b, 1)).status === 409, `${label} can't be rated (got ${JSON.stringify(s.json)})`)
   }

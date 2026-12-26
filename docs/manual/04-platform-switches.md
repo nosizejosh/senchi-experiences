@@ -23,7 +23,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |
-| `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. |
+| `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. To change the email one of you signs in with (#711): take the old address out of here, wait for the restart, change it in **Settings → Profile**, then add the new address here. You stay a sys-admin throughout. While messages aren't live, put both addresses in `NUXT_MESSAGES_ALLOWLIST` first, or the link is held. |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
 | `NUXT_PUBLIC_BRAND_NAME` | required | The platform's name (D355): browser tabs ("Payments · 82Brands · Show Up And Go"), the header, sign-in, emails, receipts and search engines. Until it is set, pages show Show Up And Go, and receipts and booking messages wait. |
 | `NUXT_PUBLIC_BRAND_SHORT` | not set | The short form where there is little room: texts, the two-step sign-in page and the home-screen icon (`ShowUpGo`). Not set: the full name everywhere. The icon's label is never over 12 characters; a longer one becomes the first words of the name that fit. |
@@ -86,7 +86,7 @@ A day's price on the site and in the API says its own host's group size; the API
 
 **Airbnb, Booking.com and other channels** (#65, D316), on the same page: how often each stay's channel calendars are read, how many of the nearest nights are kept off the channels, and when a host is told one has stopped ([17 Channel calendars](17-bookings.md#channel-calendars)). Each host follows these until its owner sets its own.
 
-**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders.
+**Ratings from guests** (#742, D334), on the same page. A change applies to every product's page at once. The day How was it? opens on the booking page, and whether it does, is **Ask guests how it was** in System → Reminders. It never opens after a funeral weekend.
 
 | Setting | Default | Range |
 | --- | --- | --- |
