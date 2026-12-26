@@ -71,3 +71,20 @@ export function moveMoney(i: MoveMoneyInput): MoveMoney {
   const quoteValidUntil = i.status === 'quoted' && i.quoteValidUntil ? (i.quoteValidUntil > i.newDate ? i.newDate : i.quoteValidUntil) : i.quoteValidUntil
   return { ok: true, totalPesewas: total, ...split, status, quoteValidUntil, changePesewas: (total ?? 0) - (i.totalPesewas ?? 0) }
 }
+
+/**
+ * What changes in a stay's partner's pay once it moved at the new day's price
+ * (#835, D364). The rate it was booked at stays (D145), for as many rooms as
+ * the stay has now. Where the nights are other ones than before (a weekend for
+ * weekdays), it is paid for each at its rate for that night, as a new booking
+ * is (D313); with a rate missing, the rate it was booked at.
+ */
+export function netAfterMove(
+  l: { priceBasis: string | null, units: number | null, unitNetPesewas: number | null, netPesewas: number | null },
+  now: { units: number | null, /** As many weekday, weekend and peak nights as before */ sameNights: boolean },
+  partner: { unitNetPesewas: number | null, netPesewas: number | null } | null
+): { unitNetPesewas?: number, netPesewas?: number | null } {
+  if (l.priceBasis !== 'night' || l.unitNetPesewas == null) return {}
+  if (now.sameNights) return l.netPesewas == null || !l.units || now.units == null ? {} : { netPesewas: Math.round(l.netPesewas * now.units / l.units) }
+  return partner?.unitNetPesewas == null ? { netPesewas: null } : { unitNetPesewas: partner.unitNetPesewas, netPesewas: partner.netPesewas }
+}

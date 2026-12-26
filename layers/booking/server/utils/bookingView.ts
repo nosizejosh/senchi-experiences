@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
-import { bookingMoney, parseReference, paymentNet } from '../../shared/utils/payments'
+import { bookingMoney, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -30,6 +30,8 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // With something still to pay, an order that came off isn't counted while its refund waits: checkout doesn't either (#793, D366)
+  if (!b.onCreditAt && (b.status === 'confirmed' || b.status === 'balance_due')) money.netPesewas = towardTotal(b, payments, refunds).netPesewas
   // A booking on credit: the bank transfers recorded on it count as paid (#583, D254)
   if (b.onCreditAt) {
     const t = await transfersPesewas(db, id)
