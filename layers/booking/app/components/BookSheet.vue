@@ -7,7 +7,8 @@
  * (POST /api/bookings/:code/pay). Nothing here sets an amount (D39, D72);
  * the server says if the price changed, and only the server marks anything
  * paid. The phone keeps one key per submission (keyFor) and sends it again
- * on a retry, so a second tap or no signal never books twice (D69).
+ * on a retry, so a second tap or no signal never books twice (D69); a key
+ * whose booking has ended is replaced (D396).
  * An offer code (#384, D100, D112) prices the day again through the quote
  * engine, with the code; the sheet then shows the day, the code's amount off
  * and the total, and the booking carries the code and where the guest came
@@ -271,7 +272,15 @@ async function submit() {
   state.value = 'sending'
   try {
     const groupToken = props.group ? readGroupToken(props.group) : null
-    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey: sheetKey.key } })
+    const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
+    let a = await send(sheetKey.key)
+    // The kept key's booking has ended (its time to pay ran out, or it was cancelled), so this is a new one (#958, D396).
+    // The new key is kept before it goes: no signal from here on still books once
+    if (BOOKING_ENDED.has(a.status)) {
+      sheetKey = keyAfterEnded(sheetKey, readKey(), () => crypto.randomUUID())
+      writeKey(sheetKey)
+      a = await send(sheetKey.key)
+    }
     answer.value = a
     // Booked: the code went with this booking, so the next one starts without it
     keep('')

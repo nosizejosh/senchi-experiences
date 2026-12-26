@@ -86,10 +86,23 @@ export function holdLeft(expiresAt: string | null | undefined, now: number): str
  * The phone's booking key (TRD Idempotency): one per submission, kept with
  * what was submitted, so a retry, a second tap or a reload after no signal
  * sends the same key and gets the same booking. A different trip or
- * contact gets a new key.
+ * contact gets a new key, and so does one whose booking has ended
+ * (`keyAfterEnded()`).
  */
 export function keyFor(saved: { sig: string, key: string } | null, sig: string, make: () => string): { sig: string, key: string } {
   return saved && saved.sig === sig && /^[0-9a-f-]{36}$/i.test(saved.key) ? saved : { sig, key: make() }
+}
+
+/** A booking that has ended for good: its places are gone, so it is no answer to someone booking now */
+export const BOOKING_ENDED: ReadonlySet<string> = new Set(['expired', 'cancelled', 'refunded'])
+
+/**
+ * The key to send instead, when the kept one's booking turns out to have
+ * ended (#958, D396). One another tab of this phone kept for the same trip
+ * meanwhile is used, so two tabs still make one booking; else a new one.
+ */
+export function keyAfterEnded(ended: { sig: string, key: string }, saved: { sig: string, key: string } | null, make: () => string): { sig: string, key: string } {
+  return keyFor(saved?.key === ended.key ? null : saved, ended.sig, make)
 }
 
 /** A stable text of what is being submitted, for keyFor(). Wishes aren't part of it (#865): a cot more or less is the same booking */

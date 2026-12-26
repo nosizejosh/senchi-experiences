@@ -11,16 +11,21 @@
  * - an expired hold stops counting at once, and the sweep expires the booking;
  * - the booking page needs its signed token; submit is refused signed out
  *   while booking is closed;
- * - a quote-only occasion makes a request with nothing held.
+ * - a quote-only occasion makes a request with nothing held;
+ * - in the Book sheet, the same trip sent twice from one phone is one booking
+ *   while its hold runs, and a new one once it has run out (#958, D396).
  *
  * Usage: node scripts/booking-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
  * NUXT_SUPER_ADMIN_INITIAL_PASSWORD (as in smoke.yml), and the catalogue
- * seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ * seeds. The Book sheet part opens the system Chrome (CHROME_PATH elsewhere).
+ * Removes what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { waitFor } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -74,6 +79,19 @@ const submit = (extra = {}) => ({ theme: 'lake-day-out', date: DATE, guests: 1, 
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+let chrome = null
+/** A phone in the browser, signed in as the sys-admin: Book shows before booking opens to guests */
+async function phone() {
+  const signIn = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
+  if (!signIn.ok) throw new Error(`the browser's sign-in returned ${signIn.status}`)
+  chrome = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
+  const c = await chrome.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  await c.addCookies(signIn.headers.getSetCookie().map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: H })))
+  await c.route(/images\.unsplash\.com/, r => r.abort())
+  // Paystack's page itself isn't part of this: back on our own site, so what the phone kept can be read
+  await c.route(/checkout\.paystack\./, r => r.fulfill({ status: 302, headers: { location: `${H}/privacy` } }))
+  return c.newPage()
+}
 let productId = null
 const codes = new Set()
 
@@ -172,6 +190,42 @@ try {
   const held = r.json?.code ? (await db.query(`SELECT count(*)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = $1`, [r.json.code])).rows[0].n : -1
   check(r.status === 201 && r.json?.status === 'requested' && r.json?.holdExpiresAt === null && held === 0, `requested, no deadline, no holds (got ${r.status} ${r.json?.status}, ${held} holds)`)
 
+  console.log('== the same trip again in the Book sheet, on one phone (#958, D396)')
+  {
+    const tue = new Date(`${inDays(43)}T00:00:00Z`)
+    tue.setUTCDate(tue.getUTCDate() + ((2 - tue.getUTCDay() + 7) % 7))
+    const page = await phone()
+    /** Opens the planner, fills the sheet in as before and books: the booking's page or Paystack opens. The code this phone kept */
+    const book = async () => {
+      await page.goto(`${H}/plan/lake-day-out?stay=test-weekend-cabin&date=${iso(tue)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
+      await page.evaluate(() => localStorage.removeItem('senchi:last-booking'))
+      await page.getByRole('button', { name: /^Book$/ }).click({ timeout: 15_000 })
+      await page.getByLabel('Your name').fill(contact.name)
+      await page.getByLabel('Phone (WhatsApp)').fill('024 000 0044')
+      await page.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
+      await page.getByRole('button', { name: /^Hold my places and pay/ }).click()
+      const last = await waitFor(() => page.evaluate(() => JSON.parse(localStorage.getItem('senchi:last-booking') ?? 'null')).catch(() => null), v => !!v)
+      if (last?.code) codes.add(last.code)
+      return last?.code ?? null
+    }
+    const statusOf = async code => (await db.query(`SELECT status FROM booking WHERE code = $1`, [code])).rows[0]?.status
+    const one = await book()
+    check(!!one && await statusOf(one) === 'awaiting_payment', `booked and held (got ${one}, ${await statusOf(one)})`)
+    const two = await book()
+    check(!!two && two === one, `while the hold runs, the same trip again is the same booking (got ${two}, not ${one})`)
+    // Its time runs out, and the server's own sweep lets it go (up to a minute)
+    await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [one])
+    await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [one])
+    const gone = await waitFor(() => statusOf(one), v => v === 'expired', { ceilingMs: 90_000 })
+    check(gone === 'expired', `its hold ran out (got ${gone})`)
+    const three = await book()
+    check(!!three && three !== one && await statusOf(three) === 'awaiting_payment' && await statusOf(one) === 'expired', `the same trip again is a new booking, held, not the one that ran out (got ${three}, ${await statusOf(three)}; the first was ${one})`)
+    const four = await book()
+    check(four === three, `and that one is the booking from then on (got ${four}, not ${three})`)
+    const rows = (await db.query(`SELECT count(*)::int AS n FROM booking WHERE contact_phone = '+233240000044'`)).rows[0].n
+    check(rows === 2, `two bookings in all for four taps (got ${rows})`)
+  }
+
   console.log('== bad input')
   r = await admin.call('POST', '/api/bookings', { ...submit(), acceptTerms: false }, '10.5.0.1')
   check(r.status === 400 && /terms/.test(r.text), `terms not accepted: 400 (got ${r.status})`)
@@ -198,6 +252,7 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  await chrome?.close()
   if (codes.size) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [[...codes].filter(Boolean)])
   await db.query(`DELETE FROM booking WHERE contact_name = 'Booking check guest'`)
   if (productId) {
