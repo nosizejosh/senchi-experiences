@@ -202,6 +202,11 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | Treasure trails | Walking faster than this closes the view | 2 km/h | 1 to 4 km/h |
 | Treasure trails | A shared clip's length | 20 seconds | 10 to 30 seconds |
 | Treasure trails | Treasures on one trail | 12 | 3 to 30 |
+| Go hunts | Between a team's finds | 10 minutes | 2 to 30 minutes |
+| Go hunts | People in a team, at most | 4 | 2 to 10 |
+| Go hunts | People one marshal looks after | 6 | 2 to 15 |
+| Go hunts | Ends before sunset by at least | 60 minutes | 30 to 180 minutes |
+| Go hunts | The longest a hunt runs | 3 hours | 1 to 6 hours |
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 
