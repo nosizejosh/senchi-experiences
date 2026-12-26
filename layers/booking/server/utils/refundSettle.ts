@@ -18,13 +18,15 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
  * refund of it is owed again, so one that starts makes it confirmed, and its
  * pay link, reminders and Today ask for the money; one that fails makes it
  * Paid again. The same sum as the pay link and the credit check. A second
- * payment sent back leaves it Paid. Under the booking's lock.
+ * payment sent back leaves it Paid. `reason`: a late payment whose refund
+ * failed is still to go back, so it never makes the booking Paid. Under the
+ * booking's lock.
  */
-export async function matchCreditPaid(tx: Tx, bookingId: string): Promise<{ code: string, from: BookingStatus, to: BookingStatus } | null> {
+export async function matchCreditPaid(tx: Tx, bookingId: string, reason: string): Promise<{ code: string, from: BookingStatus, to: BookingStatus } | null> {
   const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
   if (!b?.onCreditAt || b.totalPesewas == null || !['paid', 'confirmed', 'balance_due'].includes(b.status)) return null
   const left = owedInAll(b) - await receivedFor(tx, b.id)
-  const to = b.status === 'paid' ? (left > 0 ? 'confirmed' : null) : left <= 0 ? 'paid' : null
+  const to = b.status === 'paid' ? (left > 0 ? 'confirmed' : null) : left <= 0 && reason !== 'late_payment' ? 'paid' : null
   if (!to) return null
   await tx.update(booking).set({ status: to }).where(eq(booking.id, b.id))
   return { code: b.code, from: b.status, to }
@@ -61,7 +63,7 @@ export async function settleRefundRow(refundId: string, status: 'processed' | 'f
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
     const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds), !!b!.cancelChargePesewas || (!!b!.onCreditAt && await transfersPesewas(tx, b!.id) > 0))
     if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
-    const credit = await matchCreditPaid(tx, b!.id)
+    const credit = await matchCreditPaid(tx, b!.id, r.reason)
     return { code: b!.code, from: b!.status, to: credit?.to ?? next }
   })
   if (!out) return 'already settled'
