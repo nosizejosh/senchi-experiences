@@ -30,9 +30,6 @@
 **Reminders to pay a share, on WhatsApp**
 - With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
 
-**Companies on credit** <!-- for: tester, host -->
-- Money on its way back to a company on credit counts as owed again at once: its invoice, the pay link, the reminders, the booking page, the message staff send and the company's Trips now say what its credit already said (#844, D342). A booking already Paid goes back to confirmed until the company pays it again, and is Paid again if the refund fails (#899). Plan: companies and invoices, F14 and F15 (new, sys-admin).
-
 **Your group's plan after you book** <!-- for: everyone -->
 - Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
 
