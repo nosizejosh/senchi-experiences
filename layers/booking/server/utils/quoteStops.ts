@@ -23,7 +23,7 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
     guests: b.guests,
     nights: b.nights ?? undefined,
     stops: add.map(a => ({ product: a.product, day: a.day ?? 0 }))
-  })
+  }, {}, { exists: true })
   return plan.quote.lines.map((l) => {
     const p = plan.products.get(l.product)
     if (!p || p.organizationId !== b.organizationId) throw new BookingError(400, `${l.label} isn't in your published catalogue, so it can't be added.`)

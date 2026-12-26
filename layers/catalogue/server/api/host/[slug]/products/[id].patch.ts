@@ -93,7 +93,9 @@ const body = z.object({
     feel: z.array(z.string().max(20)).max(7).optional(),
     band: z.string().max(10).nullable().optional(),
     together: z.string().max(60).nullable().optional(),
-    comfortableFor: z.number().int().nullable().optional()
+    comfortableFor: z.number().int().nullable().optional(),
+    adultsOnly: z.boolean().optional(),
+    cots: z.number().int().nullable().optional()
   }).optional(),
   status: z.enum(['draft', 'published', 'unpublished']).optional(),
   /** When the product the page loaded was last saved: another save since (a partner's change taken on, #138) is never undone by an old page */

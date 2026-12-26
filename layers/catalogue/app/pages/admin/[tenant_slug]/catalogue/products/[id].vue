@@ -234,10 +234,10 @@ watch(data, () => {
 const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
 
 // Who a stay suits (#208, D263): what the planner's suggestions read (D46 to D48)
-const fit = reactive({ suits: [] as string[], feel: [] as string[], band: 'price' as string, together: '', comfortableFor: null as number | null })
+const fit = reactive({ suits: [] as string[], feel: [] as string[], band: 'price' as string, together: '', comfortableFor: null as number | null, who: 'anyone' as string, cots: 'unsaid' as string })
 watch(data, () => {
-  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number }
-  Object.assign(fit, { suits: [...(s.suits ?? [])], feel: [...(s.feel ?? [])], band: s.band ?? 'price', together: s.together ?? '', comfortableFor: s.comfortableFor ?? null })
+  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number, adultsOnly?: true, cots?: number }
+  Object.assign(fit, { suits: [...(s.suits ?? [])], feel: [...(s.feel ?? [])], band: s.band ?? 'price', together: s.together ?? '', comfortableFor: s.comfortableFor ?? null, who: s.adultsOnly ? 'adults' : 'anyone', cots: s.cots == null ? 'unsaid' : String(s.cots) })
 }, { immediate: true })
 const fitOccasions = computed(() => {
   const known = data.value?.occasions ?? []
@@ -248,6 +248,9 @@ const fitOccasions = computed(() => {
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
 // A select item can't have an empty value (Reka UI), so no band is 'price'
 const BAND_ITEMS = [{ label: 'Let the price decide', value: 'price' }, ...STAY_BANDS]
+// Who may stay (#866, D375): a select item can't be empty, so a cot count nobody has given is 'unsaid'
+const WHO_ITEMS = [{ label: 'Anyone', value: 'anyone' }, { label: 'Adults only', value: 'adults' }]
+const COT_ITEMS = [{ label: 'Not said', value: 'unsaid' }, { label: 'None', value: '0' }, ...Array.from({ length: COTS_MOST }, (_, i) => ({ label: String(i + 1), value: String(i + 1) }))]
 const fitNoSuits = computed(() => !fit.suits.length)
 const fitNow = () => ({
   suits: [...fit.suits].sort(),
@@ -255,11 +258,13 @@ const fitNow = () => ({
   band: fit.band === 'price' ? null : fit.band,
   together: fit.together.trim().toLowerCase() || null,
   // Locked with no Max guests: nothing to be fewer than
-  comfortableFor: f.maxGuests ? (fit.comfortableFor || null) : null
+  comfortableFor: f.maxGuests ? (fit.comfortableFor || null) : null,
+  adultsOnly: fit.who === 'adults',
+  cots: fit.who === 'adults' || fit.cots === 'unsaid' ? null : Number(fit.cots)
 })
 const fitSaved = computed(() => {
-  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number }
-  return { suits: [...(s.suits ?? [])].sort(), feel: [...(s.feel ?? [])].sort(), band: s.band ?? null, together: s.together ?? null, comfortableFor: s.comfortableFor ?? null }
+  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number, adultsOnly?: true, cots?: number }
+  return { suits: [...(s.suits ?? [])].sort(), feel: [...(s.feel ?? [])].sort(), band: s.band ?? null, together: s.together ?? null, comfortableFor: s.comfortableFor ?? null, adultsOnly: !!s.adultsOnly, cots: s.cots ?? null }
 })
 /** Sent only when changed, as photos are: a save that doesn't touch it leaves a never-set fit null for the seed (D263) */
 function fitBody() {
@@ -655,10 +660,18 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night'">
             <template #header>
               <h2 class="font-semibold">Who it suits</h2>
-              <p class="text-sm text-muted">The planner suggests the stay that fits the guest's occasion, group, spend and feel from these (D46). The guest can always pick another.</p>
+              <p class="text-sm text-muted">Who may stay is a rule: a group with children is never offered a stay for adults only. The rest is taste: the planner suggests the stay that fits the guest's occasion, group, spend and feel from these (D46). The guest can always pick another.</p>
             </template>
             <fieldset :disabled="!canEdit" class="relative space-y-4">
               <legend class="sr-only">Who it suits</legend>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="Who may stay" description="Its page says so, and children are never offered it">
+                  <USelect v-model="fit.who" :items="WHO_ITEMS" class="w-full" />
+                </UFormField>
+                <UFormField label="Cots" :description="fit.who === 'adults' ? 'None: it takes adults only' : 'With None, a guest who asks is told'">
+                  <USelect v-model="fit.cots" :items="COT_ITEMS" :disabled="fit.who === 'adults'" class="w-full" />
+                </UFormField>
+              </div>
               <div>
                 <p id="fit-suits" class="text-sm font-medium">Occasions</p>
                 <div class="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="fit-suits">

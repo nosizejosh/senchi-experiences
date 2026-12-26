@@ -17,7 +17,7 @@ import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutc
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { stayRatesOf } from '../../shared/utils/stayRates'
-import { aheadWords, BOOKING_RULES, earliestBookable, earliestWords, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
 import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival, type Ride } from '../../shared/utils/pickup'
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
@@ -156,14 +156,14 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
   return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
 }
 
-/** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number } = {}): Promise<PlannedDay> {
+/** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same */
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
   const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (input.date < earliestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Bookings start from ${earliestWords(bookingNow)}.` }) // #858, D350
+  if (!opts.exists && !ignore.bookingId && !ignore.groupPlanId && input.date < earliestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: tooSoonWords(bookingNow) }) // #858, D350; #863, D374
   if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices

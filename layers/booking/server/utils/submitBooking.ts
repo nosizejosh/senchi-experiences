@@ -20,6 +20,7 @@ import { termsVersionNow } from './bookingWords'
 import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../shared/utils/termsFeesRules'
 import { requestHash } from './bookingLink'
 import { wishesNote } from '../../shared/utils/notes'
+import { wishLine } from '../../../groups/shared/utils/groupPlan'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
@@ -164,8 +165,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${holdMinutes}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
         // A shared plan books once at a time (#101, D177): locked, so two organisers booking at once can't both
+        // What it asks its host for is read under the same lock (#868, D377): a wish saved while this is priced goes too
+        let asked = wishes
         if (who.group) {
-          await tx.execute(sql`select id from group_plan where id = ${who.group.planId}::uuid for update`)
+          const [g] = (await tx.execute(sql`select wishes from group_plan where id = ${who.group.planId}::uuid for update`)).rows as Array<{ wishes: Array<{ at: string, text: string }> | null }>
+          asked = (g?.wishes ?? []).map(wishLine)
           const [live] = (await tx.execute(sql`select code from booking where group_plan_id = ${who.group.planId}::uuid and status not in ('cancelled', 'refunded', 'expired', 'completed') limit 1`)).rows as Array<{ code: string }>
           if (live) throw new BookingError(409, `The group has booked this plan already (${live.code}). Open the group's page to pay.`, { code: live.code })
         }
@@ -244,7 +248,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
         // Staff read it in the booking's history; with no author it is the guest's own (D354)
-        const wished = wishesNote(wishes)
+        const wished = wishesNote(asked)
         if (wished) await tx.insert(bookingNote).values({ organizationId: hostId, bookingId: b.id, body: wished })
         // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
         await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true, groupMemberId: who.group?.memberId ?? null })

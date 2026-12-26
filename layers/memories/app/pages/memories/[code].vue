@@ -101,6 +101,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', onOnline)
 })
 
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '11rem', on: () => !!view.value && state.value === 'album' })
+
 /* Sheets, each loaded only when opened */
 const adding = ref(false)
 const open = ref<string | null>(null)
@@ -148,7 +152,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 </script>
 
 <template>
-  <div class="pb-44 font-sans">
+  <div class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2 text-sm">
         <!-- The guest of honour isn't in the group's plan (D258): the group's page has nothing for them -->
@@ -260,7 +264,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     </div>
 
     <!-- The dock -->
-    <div v-if="view && state === 'album'" class="dock">
+    <div v-if="view && state === 'album'" ref="dock" class="dock">
       <div class="mx-auto max-w-xl px-4">
         <div class="flex gap-2.5">
           <button type="button" class="btn flex-1" @click="adding = true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg> Add photos</button>
