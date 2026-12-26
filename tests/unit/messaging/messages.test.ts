@@ -71,9 +71,16 @@ describe('templates, as Meta approves them (D299)', () => {
     expect(JSON.stringify(templateForMeta('balance_due', 'https://site.test'))).toContain(`"body_text":[["${siteBrand().name}","SNCH-7KQ2MD"`)
     expect(templatePreview('booking_confirmed')).toMatch(new RegExp(`^You're booked with ${siteBrand().name}: Lake day-out on `))
   })
-  it('the doc lists every template and its words', () => {
+  it('the doc lists every template and its words, once (#893)', () => {
     const doc = readFileSync('docs/code/58-whatsapp.md', 'utf8')
-    for (const name of TEMPLATE_NAMES) expect(doc, name).toContain(`| \`${name}\` | ${WHATSAPP_TEMPLATES[name].to} | ${WHATSAPP_TEMPLATES[name].body} |`)
+    for (const name of TEMPLATE_NAMES) {
+      // One row a template, so old words never stay beside new ones
+      const rows = doc.split('\n').filter(l => l.startsWith(`| \`${name}\` |`))
+      expect(rows, name).toHaveLength(1)
+      expect(rows[0]).toContain(`| ${WHATSAPP_TEMPLATES[name].to} | ${WHATSAPP_TEMPLATES[name].body} |`)
+    }
+    const sections = doc.match(/^## .*$/gm)!
+    expect(sections).toEqual([...new Set(sections)])
   })
 })
 
@@ -101,7 +108,14 @@ describe('guests\' messages', () => {
     }
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-06' })).template)[2]).toBe('today')
     expect(own(guestNotice(n({ kind: 'balance_due', leftPesewas: 140000, balanceDueDate: '2027-02-09' })).template)[2]).toBe('by Tue 9 Feb 2027')
-    expect(guestNotice(n({ kind: 'review_request' })).sms).toBe('')
+  })
+  it('How was it? asks for stars on the booking\'s own page or a reply, by WhatsApp alone (#773, D372)', () => {
+    const m = guestNotice(n({ kind: 'review_request' }))
+    expect(m.sms).toBe('')
+    expect(m.template).toMatchObject({ name: 'review_request', link: 'SNCH-7KQ2MD?token=abc.def' })
+    expect(own(m.template)).toEqual(['Sat 13 Feb 2027'])
+    expect(templatePreview('review_request')).toContain('How was it? Rate each stop on your booking page, or reply here')
+    expect(templateForMeta('review_request', 'https://site.test')).toMatchObject({ category: 'UTILITY', components: [{ type: 'BODY' }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Rate my trip', url: 'https://site.test/booking/{{1}}' }] }] })
   })
   it('the morning names the driver and their number; earlier messages don\'t', () => {
     const meet = { time: '07:00', place: null, pickup: true, driver: 'Volta Cabs', phone: '+233200000000' }
