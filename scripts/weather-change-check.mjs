@@ -826,12 +826,14 @@ try {
     const FINAL = /^(held|sent|not_configured|no_address)$/
     const first = (await change(c.code)).told
     check(first['suppliers:applied']?.email === 'done' && FINAL.test(first['supplier:applied:swap']?.email) && FINAL.test(first['supplier:applied:dropped']?.email), `the swap's partner and the dropped one each have theirs (${JSON.stringify(Object.fromEntries(Object.entries(first).filter(([k]) => k.startsWith('supplier'))))})`)
+    const round = first['suppliers:applied']
+    check(Date.now() - Date.parse(round.since) < 30 * 60_000 && Date.parse(round.at) >= Date.parse(round.since), `and when they were first and last tried (${round.since}, ${round.at})`)
     /** Puts a change's round back to how a crash or a refusal leaves it: `at` its last try and `since` its first, in minutes ago */
     const leave = async (code, kind, { email, at, since, own = {}, old = false }) => {
       const was = await change(code)
       const kept = Object.fromEntries(Object.entries(was.told).filter(([k]) => !k.startsWith('supplier')))
       const ago = m => new Date(Date.now() - m * 60_000).toISOString()
-      await db.query(`UPDATE weather_change SET told = $2, updated_at = $3 WHERE id = $1`, [was.id, JSON.stringify({ ...kept, [`suppliers:${kind}`]: old ? { email } : { email, at: ago(at), since: ago(since) }, ...Object.fromEntries(Object.entries(own).map(([k, s]) => [`supplier:${kind}:${k}`, { email: s }])) }), old ? ago(at) : new Date().toISOString()])
+      await db.query(`UPDATE weather_change SET told = $2, updated_at = $3${old ? ', applied_at = $3' : ''} WHERE id = $1`, [was.id, JSON.stringify({ ...kept, [`suppliers:${kind}`]: old ? { email } : { email, at: ago(at), since: ago(since) }, ...Object.fromEntries(Object.entries(own).map(([k, s]) => [`supplier:${kind}:${k}`, { email: s }])) }), old ? ago(at) : new Date().toISOString()])
       return (await tellings(code)).length
     }
     const tellings = async code => (await db.query(`SELECT details, status FROM audit_log WHERE action = 'partner.change_told' AND target_id = $1 AND details LIKE '%"outcome"%' ORDER BY created_at`, [code])).rows
@@ -841,18 +843,33 @@ try {
       before: await leave(settled.b.code, 'applied', { email: 'sending', at: 11, old: true }),
       going: await leave(a.code, 'applied', { email: 'sending', at: 2, since: 2 }),
       often: await leave(bb.code, 'applied', { email: 'failed', at: 15, since: 120, own: { stop: 'failed', stay: 'held' } }),
-      over: await leave(d.code, 'ended', { email: 'failed', at: 400, since: 24 * 60, own: { stop: 'failed', stay: 'held' } })
+      over: await leave(d.code, 'ended', { email: 'failed', at: 400, since: 24 * 60, own: { stop: 'failed', stay: 'held' } }),
+      // Swapped, refused, then the booking was cancelled (F): the class isn't confirmed any more, and the cruise is still off
+      cancelled: await leave(f.code, 'applied', { email: 'failed', at: 11, since: 11, own: { swap: 'failed', dropped: 'failed' } }),
+      // Ended and refused, and a later change of the same stop applied meanwhile: "everything stays as it was" isn't so
+      later: await leave(e1.bk.code, 'applied', { email: 'done', at: 11, since: 11 })
     }
+    const e1c = await change(e1.bk.code)
+    const old = (await db.query(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, status, ended_reason, from_date, from_time, to_date, to_time, to_day, extra_night, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, priced, suppliers, events, told, asked_at, notified_at, ended_at)
+      SELECT gen_random_uuid(), organization_id, booking_id, line_id, kind, 'ended', 'unpaid', from_date, from_time, to_date, to_time, to_day, false, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, priced, suppliers, $2, $3, asked_at - interval '1 hour', now(), now() - interval '11 minutes' FROM weather_change WHERE id = $1 RETURNING id`,
+    [e1c.id, JSON.stringify([{ key: 'ended', kind: 'ended', at: new Date().toISOString() }]), JSON.stringify({ ended: { email: 'held' }, 'suppliers:ended': { email: 'failed', at: new Date(Date.now() - 11 * 60_000), since: new Date(Date.now() - 11 * 60_000) }, 'supplier:ended:stop': { email: 'failed' } })])).rows[0].id
     // It ended unpaid, then applied when its payment was verified (E): only what stands is told
     const e3c = await change(e3.bk.code)
     await db.query(`UPDATE weather_change SET told = told - 'suppliers:ended' - 'suppliers:applied' - 'supplier:applied:stop' - 'supplier:applied:stay' - 'supplier:ended:stop' - 'supplier:ended:stay' WHERE id = $1`, [e3c.id])
     const hadE3 = (await tellings(e3.bk.code)).length
     await minuteJob()
+    const words = async (code, n) => (await tellings(code)).slice(n).flatMap(x => JSON.parse(x.details).told).join(', ')
+    const cancelledNow = await words(f.code, had.cancelled)
+    check(/swap out_of_date/.test(cancelledNow) && /dropped (staff )?(held|sent|not_configured)/.test(cancelledNow), `cancelled since: the class isn't confirmed to anyone, and the cruise's partner still hears it's off (${cancelledNow})`)
+    const laterNow = await words(e1.bk.code, had.later)
+    check(/^stop out_of_date, stay out_of_date$/.test(laterNow) && (await db.query('SELECT told FROM weather_change WHERE id = $1', [old])).rows[0].told['suppliers:ended'].email === 'done', `a later change of the stop applied: the older "not going ahead" isn't told (${laterNow})`)
     const now = async (code, n) => (await tellings(code)).slice(n).map(x => JSON.parse(x.details).told.map(t => t.split(' ')[0]).join('+')).join(', ')
     check(await now(c.code, had.crash) === 'dropped' && (await change(c.code)).told['suppliers:applied'].email === 'done', `the server stopped after the first: only the other is told, once (${await now(c.code, had.crash)})`)
     check(await now(owing.b.code, had.refused) === 'swap', `one email was refused: that one again, not the other (${await now(owing.b.code, had.refused)})`)
     check(await now(settled.b.code, had.before) === 'swap+dropped', `left part way before outcomes were kept: both, and Resend drops a repeat (${await now(settled.b.code, had.before)})`)
     check(await now(a.code, had.going) === '' && await now(bb.code, had.often) === '' && await now(d.code, had.over) === '', `not one being told now, nor one refused for two hours and tried 15 minutes ago, nor after a day (${[await now(a.code, had.going), await now(bb.code, had.often), await now(d.code, had.over)].map(x => x || 'none')})`)
+    const again = (await change(owing.b.code)).told['suppliers:applied']
+    check(Date.now() - Date.parse(again.since) > 11 * 60_000 && Date.now() - Date.parse(again.at) < 60_000, `another try keeps when the first was, so it ends within Resend's day (${again.since}, ${again.at})`)
     const e3told = (await tellings(e3.bk.code)).slice(hadE3).map(x => JSON.parse(x.details).outcome)
     check(e3c.events.some(e => e.kind === 'ended') && e3told.join() === 'applied', `a change that ended and then applied after all: told as confirmed, never as ended after it (${e3told})`)
   }

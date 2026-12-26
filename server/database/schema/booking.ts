@@ -1290,7 +1290,7 @@ export const weatherChange = pgTable('weather_change', {
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
-  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349) */
+  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349). Its suppliers' too (#839, D361): `suppliers:<applied|ended>` the round (email: sending | done | failed, its last try `at`, its first `since`), `supplier:<applied|ended>:<role>` each one's outcome */
   events: jsonb('events').$type<WeatherChangeEvent[]>().notNull().default(sql`'[]'::jsonb`),
   told: jsonb('told').$type<Record<string, Record<string, string>>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

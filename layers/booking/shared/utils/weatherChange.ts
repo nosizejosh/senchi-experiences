@@ -413,14 +413,14 @@ export function whoPaysWords(o: { differencePesewas: number, yourPartPesewas?: n
 }
 
 /**
- * What Resend's answer means for one email: `held` by the outbox; `sent` too
- * when the same key already went with other words (the brand or an owner
- * changed between two tries, #839), since the first one got there; `failed`
- * is worth another try.
+ * What Resend's answer means for one email: `held` by the outbox; `repeat`
+ * when its key was already used with other words (the brand or an owner
+ * changed between two tries, #839), so this one didn't go; `failed` is worth
+ * another try.
  */
-export function emailOutcome(res: { data?: { id?: string } | null, error?: { name?: string } | null }): 'sent' | 'held' | 'not_configured' | 'failed' {
+export function emailOutcome(res: { data?: { id?: string } | null, error?: { name?: string } | null }): 'sent' | 'held' | 'not_configured' | 'repeat' | 'failed' {
   if (res.error?.name === 'missing_api_key') return 'not_configured'
-  if (res.error?.name === 'invalid_idempotent_request') return 'sent'
+  if (res.error?.name === 'invalid_idempotent_request') return 'repeat'
   if (res.error) return 'failed'
   return res.data?.id === 'outbox' ? 'held' : 'sent'
 }

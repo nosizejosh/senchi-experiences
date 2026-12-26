@@ -283,6 +283,6 @@ describe('what an email came to (#839, D361)', () => {
     expect(emailOutcome({ data: null, error: { name: 'thrown' } })).toBe('failed')
     // https://resend.com/docs/dashboard/emails/idempotency-keys: another try is running, or the key already went with another payload
     expect(emailOutcome({ data: null, error: { name: 'concurrent_idempotent_requests' } })).toBe('failed')
-    expect(emailOutcome({ data: null, error: { name: 'invalid_idempotent_request' } })).toBe('sent')
+    expect(emailOutcome({ data: null, error: { name: 'invalid_idempotent_request' } })).toBe('repeat')
   })
 })

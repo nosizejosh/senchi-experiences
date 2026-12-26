@@ -1036,9 +1036,24 @@ export async function notifyChangeAsks(): Promise<string[]> {
  * hours. Resend drops a repeat by its key for 24, so nobody is told twice.
  */
 const suppliersDue = (round: SQL) => {
-  const since = sql`coalesce((${round}->>'since')::timestamptz, c.updated_at)`
+  // A round from before the times were kept goes by when the change applied or ended, which nothing moves later
+  const outcome = sql`case c.status when 'applied' then c.applied_at else c.ended_at end`
+  const since = sql`coalesce((${round}->>'since')::timestamptz, ${outcome})`
   return sql`(${round} is null or (${round}->>'email' in ('sending', 'failed') and ${since} > now() - make_interval(hours => ${TRY_AGAIN_HOURS})
-    and coalesce((${round}->>'at')::timestamptz, c.updated_at) < now() - greatest(make_interval(mins => ${TRY_AGAIN_MINUTES}), (now() - ${since}) / 4)))`
+    and coalesce((${round}->>'at')::timestamptz, ${outcome}) < now() - greatest(make_interval(mins => ${TRY_AGAIN_MINUTES}), (now() - ${since}) / 4)))`
+}
+
+/**
+ * Whether a change's outcome is still so (#839, D361). Ended: no later change
+ * of the stop has applied. Applied: the booking is going ahead, and the stop
+ * (or the one swapped in) is still where the change put it.
+ */
+async function stillStands(c: ChangeRow, kind: 'applied' | 'ended'): Promise<boolean> {
+  const [r] = (await getAdminDB().execute(kind === 'ended'
+    ? sql`select not exists (select 1 from weather_change n where n.line_id = ${c.lineId}::uuid and n.status = 'applied' and n.asked_at > ${c.askedAt.toISOString()}::timestamptz) as ok`
+    : sql`select exists (select 1 from booking b join booking_line l on l.booking_id = b.id where b.id = ${c.bookingId}::uuid and b.status in ('confirmed', 'balance_due', 'paid')
+        and ${c.kind === 'swap' ? sql`l.product_id = ${c.swapProductId}::uuid` : sql`l.id = ${c.lineId}::uuid`} and l.status not in ('cancelled', 'declined') and l.on_date = ${c.toDate}::date and l.start_time = ${c.toTime}) as ok`)).rows as Array<{ ok: boolean }>
+  return !!r?.ok
 }
 
 /**
@@ -1046,15 +1061,17 @@ const suppliersDue = (round: SQL) => {
  * swap, the partner whose stop goes as well. One run at a time takes the round
  * (`suppliersDue()`), and each supplier's own outcome is kept as it is known
  * (`told['supplier:<applied|ended>:<role>']`), so a later run tells only those
- * a crash or a refusal left out (#839, D361). Null when there is nothing to do.
+ * a crash or a refusal left out (#839, D361). By then the news may be old:
+ * what no longer stands (`stillStands()`) isn't told, but a partner whose stop
+ * was swapped away always is. Null when there is nothing to do.
  */
 async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'applied' | 'ended', brand: ReturnType<typeof receiptSettings>['brand']): Promise<string | null> {
   const db = getAdminDB()
   const key = `suppliers:${kind}`
   const round = sql`c.told->${key}::text`
   const [mine] = (await db.execute(sql`
-    update weather_change c set told = c.told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending', 'at', now(), 'since', case when ${round} is null then now() else coalesce((${round}->>'since')::timestamptz, c.updated_at) end))
-    where c.id = ${c.id}::uuid and ${suppliersDue(round)} returning c.told`)).rows as Array<{ told: ChangeRow['told'] }>
+    update weather_change c set told = c.told || jsonb_build_object(${key}::text, jsonb_build_object('email', 'sending', 'at', now(), 'since', case when ${round} is null then now() else coalesce((${round}->>'since')::timestamptz, c.applied_at, c.ended_at) end))
+    where c.id = ${c.id}::uuid and c.status = ${kind} and ${suppliersDue(round)} returning c.told`)).rows as Array<{ told: ChangeRow['told'] }>
   if (!mine) return null
   const change = summaryOf(c, label)
   const word = kind === 'applied' ? `Confirmed: ${changeWords(change)}.` : `Not going ahead: ${changeWords(change)}. Everything stays as it was.`
@@ -1064,15 +1081,25 @@ async function tellOutcome(c: ChangeRow, code: string, label: string, kind: 'app
     to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${label || 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
   }
   const results: string[] = []
+  const stands = await stillStands(c, kind)
+  const keep = (own: string, outcome: string) => db.execute(sql`update weather_change set told = told || jsonb_build_object(${own}::text, jsonb_build_object('email', ${outcome}::text)) where id = ${c.id}::uuid`)
   for (const t of to) {
     const own = `supplier:${kind}:${t.key}`
     const had = mine.told[own]?.email
     if (had && had !== 'failed') continue
+    if (!stands && t.key !== 'dropped') {
+      await keep(own, 'out_of_date')
+      results.push(`${t.key} out_of_date`)
+      continue
+    }
     const result = await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${code})`, text: [t.text, '', `Booking ${code}.`, brandSignOff(brand)].join('\n') }, `change-${kind}-${c.id}-${t.key}`)
-    results.push(`${t.key} ${result}`)
-    const outcome = result.includes('failed') ? 'failed' : result.replace(/^staff /, '')
-    await db.execute(sql`update weather_change set told = told || jsonb_build_object(${own}::text, jsonb_build_object('email', ${outcome}::text)) where id = ${c.id}::uuid`)
+    // Its key went before with other words: after a crash that one got there; after a clear refusal nobody can say, so it stays refused
+    const got = result.replace('repeat', had === 'failed' ? 'failed' : 'sent')
+    results.push(`${t.key} ${got}`)
+    await keep(own, got.includes('failed') ? 'failed' : got.replace(/^staff /, ''))
   }
+  // Stopped after the last one and before the round was closed: the history gets what they were told then
+  if (!results.length) results.push(...to.map(t => `${t.key} ${mine.told[`supplier:${kind}:${t.key}`]?.email ?? ''}`))
   const refused = results.some(x => x.includes('failed'))
   await db.execute(sql`update weather_change set told = jsonb_set(told, array[${key}::text, 'email'], to_jsonb(${refused ? 'failed' : 'done'}::text)) where id = ${c.id}::uuid`)
   await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: code, status: refused ? 'failure' : 'success', details: JSON.stringify({ change: c.id, outcome: kind, told: results }) })
