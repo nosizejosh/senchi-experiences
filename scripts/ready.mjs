@@ -16,7 +16,7 @@
  * listed and doesn't fail: one of the two has to merge first.
  *
  * Usage, on the pull request's branch with everything pushed:
- *   node scripts/ready-check.mjs <pull request number>
+ *   node scripts/ready.mjs <pull request number>
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -133,7 +133,7 @@ async function main(number) {
   }
   note(true, `trial merge with the ${others.length} other open pull requests: ${found.length ? `clashes with ${found.join('; ')}` : 'no clashes'}`)
 
-  console.log(`\nFor Proof, under "Commands run, with their result lines":\n- Commands run, with their result lines: \`node scripts/ready-check.mjs ${number}\` on ${head.slice(0, 8)}\n${proof.join('\n')}`)
+  console.log(`\nFor Proof, under "Commands run, with their result lines":\n- Commands run, with their result lines: \`node scripts/ready.mjs ${number}\` on ${head.slice(0, 8)}\n${proof.join('\n')}`)
   if (failures.length) {
     console.log('\nNot ready.')
     process.exit(1)
@@ -143,7 +143,7 @@ async function main(number) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const number = process.argv[2]
   if (!/^\d+$/.test(number ?? '')) {
-    console.error('Usage: node scripts/ready-check.mjs <pull request number>')
+    console.error('Usage: node scripts/ready.mjs <pull request number>')
     process.exit(2)
   }
   await main(number).catch((e) => {

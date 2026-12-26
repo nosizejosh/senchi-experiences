@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clashes, plainEnv, testLines } from '../../../scripts/ready-check.mjs'
+import { clashes, plainEnv, testLines } from '../../../scripts/ready.mjs'
 
 describe('the check before a pull request is marked ready (#964)', () => {
   it('runs the unit tests without the app\'s settings or the smoke test\'s', () => {
