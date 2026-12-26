@@ -406,7 +406,7 @@ try {
   }
   const signedOut = await visible('activity_event', null)
   check(signedOut === 0 || String(signedOut).startsWith('error: permission denied'), `activity_event: signed out sees nothing (got ${signedOut})`)
-  for (const [what, sql] of [['who it was by id', 'SELECT actor_user_id FROM activity_event'], ['a payment reference', 'SELECT payment_reference FROM activity_event'], ['a change to one', `UPDATE activity_event SET action = 'x'`], ['a new one', `INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action) VALUES ('${id()}', 'tenant', 'booking', '${A}', 'guest', 'x')`], ['a delete', 'DELETE FROM activity_event']]) {
+  for (const [what, sql] of [['who it was by id', 'SELECT actor_user_id FROM activity_event'], ['a payment reference', 'SELECT payment_reference FROM activity_event'], ['what it was about, by id', 'SELECT subject_id FROM activity_event'], ['its facts', 'SELECT facts FROM activity_event'], ['a change\'s values', 'SELECT change FROM activity_event'], ['a change to one', `UPDATE activity_event SET action = 'x'`], ['a new one', `INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action) VALUES ('${id()}', 'tenant', 'booking', '${A}', 'guest', 'x')`], ['a delete', 'DELETE FROM activity_event']]) {
     await client.query('SAVEPOINT ev')
     await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uA])
     await client.query('SET LOCAL ROLE authenticated')

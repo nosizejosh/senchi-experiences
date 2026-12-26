@@ -82,10 +82,10 @@ Tests for what happened and who did it (#989, D402, D403). Expected results were
 
 ### B4. A price and a description · 4 min · sysadmin
 **Steps:**
-1. In **Catalogue** open a flat, change its weekend guest price and its description, give the reason `Test`, and save.
+1. In **Catalogue** open a flat, change its weekend rate and its description, give the reason `Test`, and save.
 2. Open **Settings → Activity** and tap **Products**. Put the price and description back afterwards.
 
-**Expected:** **Product changed** with the flat's name, `weekend guest price:` the old price → the new one, and `description changed`, without the words of either and without your reason.
+**Expected:** **Product changed** with the flat's name, `weekend rate:` the old one → the new one, `weekend guest price:` the old one → the new one, and `description changed`, without the words of either and without your reason. Fields you didn't touch aren't there.
 
 ### B5. The team · 5 min · backoffice
 **Steps:**
@@ -118,10 +118,10 @@ Tests for what happened and who did it (#989, D402, D403). Expected results were
 
 ### C2. A payout and closed days · 5 min · backoffice
 **Steps:**
-1. Close a date for one of your products under **Your experiences**.
+1. Close two days in a row for one of your products under **Your experiences**.
 2. Ask the host to mark a payout to you as paid. Open **Settings → Activity** and tap **Payouts**, then **Products**.
 
-**Expected:** **Payout sent to you** with its code and amount, by **the host**, never a person's name. Under **Products**, **Dates closed** with the product's name, by you.
+**Expected:** **Payout sent to you** with its code and amount, by **the host**, never a person's name (or by **82Brands** when their staff did it). Under **Products**, **Dates closed** with the first and last day and the product's name, by you.
 
 ### C3. Not the host's · 2 min · backoffice
 **Steps:**

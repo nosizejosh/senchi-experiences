@@ -352,6 +352,11 @@ export const createBetterAuth = () => betterAuth({
           })
         }
       } else {
+        // Leaving a team has no hook of its own in Better-Auth: it answers with the membership that ended
+        if (ctx.path === '/organization/leave' && returned) {
+          const m = returned as { userId: string, organizationId: string, role: string }
+          await trace({ action: 'team.left', subject: { type: 'organization', id: m.organizationId }, userId: m.userId, facts: { role: m.role, person: m.userId } })
+        }
         if (['/sign-in/email', '/sign-up/email', '/forget-password', '/reset-password', '/change-email'].includes(ctx.path)) {
           let userId: string | undefined
           if (['/sign-in/email', '/sign-up/email'].includes(ctx.path)) {
@@ -433,6 +438,13 @@ export const createBetterAuth = () => betterAuth({
         },
         afterAcceptInvitation: async ({ member: m, organization: org, user }) => {
           await trace({ action: 'team.joined', subject: { type: 'organization', id: org.id }, userId: user.id, facts: { role: m.role, person: user.id } })
+        },
+        // Better-Auth's own page for an invitation answers here; who said no is nobody's in the team, so no one is named
+        afterRejectInvitation: async ({ organization: org }) => {
+          await trace({ action: 'team.invitation_declined', subject: { type: 'organization', id: org.id }, actor: { kind: 'system' } })
+        },
+        afterCancelInvitation: async ({ organization: org, cancelledBy }) => {
+          await trace({ action: 'team.invitation_cancelled', subject: { type: 'organization', id: org.id }, userId: cancelledBy.id })
         },
         afterRemoveMember: async ({ member: m, organization: org }) => {
           await trace({ action: 'team.left', subject: { type: 'organization', id: org.id }, facts: { role: m.role, person: m.userId } })

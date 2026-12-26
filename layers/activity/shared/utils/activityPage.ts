@@ -9,6 +9,8 @@ export interface ActivityLine {
   kind: ActivityKind
   action: string
   outcome: ActivityOutcome
+  /** Whose words it is said in: a business that is both reads its own bookings as the host and its answers as the partner */
+  as: 'host' | 'partner'
   /** Null: the site itself */
   by: string | null
   details: Record<string, unknown> | null
@@ -39,10 +41,10 @@ const PARTNER_GROUPS: ActivityGroup[] = [
 ]
 export const activityGroups = (as: 'host' | 'partner') => as === 'host' ? HOST_GROUPS : PARTNER_GROUPS
 
-/** Who, besides a person by id: a partner, or the host for a partner's page; a guest or their assistant; the site itself */
-export const ACTIVITY_WHO = ['other', 'guest', 'site'] as const
-export const activityWhoOptions = (as: 'host' | 'partner') => [
-  { value: 'other', label: as === 'host' ? 'Partners' : 'The host' }, { value: 'guest', label: 'Guests' }, { value: 'site', label: 'The site' }
+/** Who, besides a person by id: a partner, or the host for a partner's page; 82Brands' staff; a guest or their assistant; the site itself */
+export const ACTIVITY_WHO = ['other', 'platform', 'guest', 'site'] as const
+export const activityWhoOptions = (as: 'host' | 'partner', both: boolean, platform: string | null) => [
+  { value: 'other', label: both ? 'Partners and hosts' : as === 'host' ? 'Partners' : 'The host' }, ...(platform ? [{ value: 'platform', label: platform }] : []), { value: 'guest', label: 'Guests' }, { value: 'site', label: 'The site' }
 ]
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -50,12 +52,12 @@ export const isActivityDay = (v: string) => DAY.test(v) && !Number.isNaN(Date.pa
 /** The first moment after a day, by Ghana's clock (GMT all year) */
 export const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString()
 
-export function activityLine(e: Pick<ActivityLine, 'action' | 'details' | 'change'>, words: { cedis: (pesewas: number) => string, status: Record<string, { label: string }> }, as: 'host' | 'partner' = 'host'): { what: string, more: string } {
+export function activityLine(e: Pick<ActivityLine, 'action' | 'details' | 'change'> & { as?: ActivityLine['as'] }, words: { cedis: (pesewas: number) => string, status: Record<string, { label: string }> }): { what: string, more: string } {
   // The amount too: a table has no column of its own for it. Ids, and what About already says, are left out
-  const { amountPesewas, product: _p, booking: _b, reference, error: _e, role, roleBefore, items, ...rest } = e.details ?? {}
+  const { amountPesewas, product: _p, booking: _b, swap: _s, reference, error: _e, role, roleBefore, items, ...rest } = e.details ?? {}
   const details = timelineDetails({ ...rest, ...(typeof reference === 'string' ? { reference } : {}) }, words)
   return {
-    what: activityWords(e.action, words.status, as),
+    what: activityWords(e.action, words.status, e.as),
     more: [
       typeof amountPesewas === 'number' ? words.cedis(amountPesewas) : '',
       role && roleBefore ? `${roleBefore} → ${role}` : role ? `as ${role}` : '',

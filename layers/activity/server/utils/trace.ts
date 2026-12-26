@@ -67,7 +67,7 @@ async function whose(db: DB, type: string | null, id: string | null, facts: Reco
   if (id && uuid && type === 'partnership') return one(sql`select host_organization_id as "organizationId", partner_organization_id as "partnerId" from partnership where id = ${id}::uuid`)
   if (id && uuid && type === 'partner_listing') return one(sql`select organization_id as "organizationId", partner_organization_id as "partnerId" from partner_listing where id = ${id}::uuid`)
   if (id && uuid && type === 'corporate_account') return one(sql`select organization_id as "organizationId" from corporate_account where id = ${id}::uuid`)
-  if (id && uuid && type === 'affiliate') return one(sql`select organization_id as "organizationId" from affiliate where id = ${id}::uuid`)
+  if (id && uuid && type === 'whatsapp_chat') return one(sql`select organization_id as "organizationId" from whatsapp_chat where id = ${id}::uuid`)
   // A partner a host added: the host's event, about the partner
   if (id && uuid && type === 'organization' && typeof addedBy === 'string') return one(sql`select id as "organizationId" from organization where slug = ${addedBy} limit 1`)
   if (id && type === 'organization') return one(sql`select id as "organizationId" from organization where ${uuid ? sql`id = ${id}::uuid` : sql`slug = ${id}`} limit 1`)

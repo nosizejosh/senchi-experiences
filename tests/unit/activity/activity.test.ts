@@ -264,7 +264,7 @@ describe('one way in', () => {
 
 describe('Settings → Activity (#991, D403)', () => {
   const words = { cedis: (p: number) => `GH₵${p / 100}`, status: {} }
-  const lineOf = (action: string, details: Record<string, unknown> | null = null, change: TimelineEntry['change'] = null, as: 'host' | 'partner' = 'host') => activityLine({ action, details, change }, words, as)
+  const lineOf = (action: string, details: Record<string, unknown> | null = null, change: TimelineEntry['change'] = null, as: 'host' | 'partner' = 'host') => activityLine({ action, details, change, as }, words)
 
   it('a partner alone sees the partner\'s page; a business that is both, the host\'s', () => {
     expect([viewOf({ id: 'x', isHost: false, isPartner: true }), viewOf({ id: 'x', isHost: true, isPartner: true }), viewOf({ id: 'x', isHost: false, isPartner: false })]).toEqual(['partner', 'host', 'host'])
@@ -306,6 +306,19 @@ describe('Settings → Activity (#991, D403)', () => {
     expect(lineOf('activity.exported', { items: 1 }).more).toBe('1 line')
   })
 
+  it('a saved set of dates is the same whatever order its keys come back in', () => {
+    const before = { peakDates: [{ to: '2027-01-02', from: '2026-12-24', name: 'Christmas' }] }
+    expect(fieldsChanged(before, { peakDates: [{ from: '2026-12-24', to: '2027-01-02', name: 'Christmas' }] }, ['peakDates'])).toEqual([])
+    expect(fieldsChanged(before, { peakDates: [{ from: '2026-12-24', to: '2027-01-03', name: 'Christmas' }] }, ['peakDates'])).toHaveLength(1)
+  })
+
+  it('no id is ever read out, whichever fact holds it, nor what a stop was swapped for', () => {
+    const id = '018f0000-0000-7000-8000-000000000001'
+    for (const k of ['partner', 'host', 'listing', 'check', 'line', 'item', 'order', 'change', 'group', 'person']) expect(lineOf('schedule.partner_closed', { [k]: id }).more, k).toBe('')
+    expect(lineOf('schedule.partner_closed', { partner: id, from: '2027-01-20', to: '2027-01-22' }).more).toBe('from: 2027-01-20 · to: 2027-01-22')
+    expect(factsForPartner('booking.weather_change_asked', { swap: 'another-partners-lunch', product: 'cruise' })).toEqual({ product: 'cruise' })
+  })
+
   it('a partner is told it as its own', () => {
     expect([lineOf('booking.line_accepted').what, lineOf('booking.line_accepted', null, null, 'partner').what]).toEqual(['Partner said yes', 'Said yes'])
   })
@@ -326,6 +339,6 @@ describe('Settings → Activity (#991, D403)', () => {
       expect(readFileSync(join(root, `server/api/org/${f}.ts`), 'utf8'), f).toMatch(/await trace\(\{ action: 'team\./)
     }
     const auth = readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')
-    for (const h of ['afterCreateInvitation', 'afterAcceptInvitation', 'afterRemoveMember', 'afterUpdateMemberRole']) expect(auth, h).toMatch(new RegExp(`${h}: async[^\n]+\n\\s+await trace\\(`))
+    for (const h of ['afterCreateInvitation', 'afterAcceptInvitation', 'afterRejectInvitation', 'afterCancelInvitation', 'afterRemoveMember', 'afterUpdateMemberRole']) expect(auth, h).toMatch(new RegExp(`${h}: async[^\n]+\n\\s+await trace\\(`))
   })
 })

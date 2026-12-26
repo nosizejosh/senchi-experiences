@@ -3,13 +3,13 @@
  * Settings → Activity (#991, D403; the "Activity" row of the canvas): what
  * happened in this organisation, newest first by day. A host's own, or a
  * partner's own and what a host asked of it. The filters are in the address,
- * so Back and a reload keep them. docs/manual/41-activity.md
+ * so a reload, and coming back from a booking, keep them. docs/manual/42-activity.md
  */
 import { ACTIVITY_KIND_WORDS, activityByDay } from '../../../../../shared/utils/activityWords'
 import { activityGroups, activityLine, activityWhoOptions, OUTCOME_WORDS, type ActivityLine } from '../../../../../shared/utils/activityPage'
 import { fetchProblem, STATUS_LABEL, staffCedis } from '../../../../../../booking/shared/utils/staff'
 
-interface Feed { as: 'host' | 'partner', mayDownload: boolean, people: Array<{ id: string, name: string }>, lines: ActivityLine[], next: string | null }
+interface Feed { as: 'host' | 'partner', both: boolean, platform: string | null, mayDownload: boolean, people: Array<{ id: string, name: string }>, lines: ActivityLine[], next: string | null }
 
 const route = useRoute()
 const router = useRouter()
@@ -47,10 +47,10 @@ async function more() {
 }
 const days = computed(() => activityByDay([...(data.value?.lines ?? []), ...older.value].reverse()))
 const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: day.slice(0, 4) === new Date().toISOString().slice(0, 4) ? undefined : 'numeric', timeZone: 'Africa/Accra' })
-const words = (e: ActivityLine) => activityLine(e, { cedis: staffCedis, status: STATUS_LABEL }, as.value)
+const words = (e: ActivityLine) => activityLine(e, { cedis: staffCedis, status: STATUS_LABEL })
 
 const ANYONE = 'anyone'
-const people = computed(() => [{ value: ANYONE, label: 'Anyone' }, ...(data.value?.people ?? []).map(p => ({ value: p.id, label: p.name })), ...activityWhoOptions(as.value)])
+const people = computed(() => [{ value: ANYONE, label: 'Anyone' }, ...(data.value?.people ?? []).map(p => ({ value: p.id, label: p.name })), ...activityWhoOptions(as.value, data.value?.both ?? false, data.value?.platform ?? null)])
 const search = ref(asked.value.q ?? '')
 watch(() => asked.value.q, (q) => { search.value = q ?? '' })
 

@@ -62,7 +62,7 @@ To pull a story in Supabase: `select at, action, actor_kind, facts from activity
 `GET /api/org/activity` (`layers/activity/server/api/org/activity.get.ts`) and its reader, `activityFeed.ts`; the page is `layers/activity/app/pages/admin/[tenant_slug]/settings/activity.vue`, and what both say is in `activityPage.ts`.
 
 - **What may be read** is `mayRead()`, and the policies of migration 0127 say the same. Change one, change the other: `rls-cross-tenant.mjs` tries the policies, `activity-check.mjs` and `api-cross-tenant.mjs` the route.
-- **Whose people are named** is `byItsOwn()`: the person acted for this organisation, or it is the organisation's own event. It decides the name shown and what the Who filter finds.
+- **Whose people are named** is `byItsOwn()`: the person acted for this organisation, or for none on its own event. `byPlatform` is 82Brands' staff outside the team they acted for. They decide the name shown and what the Who filter finds.
 - **Names come from their own tables** when it is read, each asked for with this organisation's id, so a wrong id finds nothing.
 - **Pages** go by the last row itself (`after=<id>`), not its time, which JavaScript cuts to the millisecond.
 - **A new kind of event** needs words in `activityWords.ts` (and in `TO_PARTNER` when a partner reads it), and a new kind of subject a name in `namesFor()`.

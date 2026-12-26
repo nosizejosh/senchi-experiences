@@ -242,7 +242,7 @@ export default defineEventHandler(async (event) => {
 
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
-    userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success', change: fieldsChanged(p, next, [...Object.keys(parsed.data), 'guestPricePesewas']),
+    userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success', change: fieldsChanged(p, next, [...Object.keys(parsed.data), 'guestPricePesewas', 'weekendGuestPricePesewas', 'peakGuestPricePesewas']),
     details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(prices.length ? { reason, prices: prices.map(c => `${c.label}: ${c.before} → ${c.after}`) } : {}), ...(stayFit ? { stayFit: next.stayFit } : {}), ...ratesChanged(p, next), ...(p.partOfProductId !== next.partOfProductId ? { partOf: { before: p.partOfProductId, after: next.partOfProductId } } : {}) })
   })
   // Guests see the change on their next page load (#177)

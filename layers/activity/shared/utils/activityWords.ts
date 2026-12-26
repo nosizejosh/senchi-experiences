@@ -1,4 +1,4 @@
-import type { ActivityActorKind, ActivityKind, ActivityOutcome } from './activity'
+import { isActivityId, type ActivityActorKind, type ActivityKind, type ActivityOutcome } from './activity'
 
 /** The event log in staff's words (#990, D402): what the booking's history and the Activity pages say */
 
@@ -49,17 +49,18 @@ const ACTION: Record<string, string> = {
   'booking_received': 'Guest told we have the booking', 'booking_confirmed': 'Guest told it is confirmed', 'booking_cancelled': 'Guest told it is cancelled', 'balance_due': 'Reminder of the balance', 'trip_reminder': 'Reminder of the trip', 'trip_today': 'Message on the morning', 'review_request': 'Asked how it was',
   'partner_ask': 'Partner asked by message', 'partner_booking': 'Partner told of the booking', 'partner_reconfirm': 'Partner reminded', 'partner_cancelled': 'Partner told it is cancelled', 'partner_move': 'Partner asked about a weather move', 'partner_change': 'Partner asked about a weather change', 'push_trip': 'Reminder of the trip, on their phone', 'push_balance': 'Reminder of the balance, on their phone',
   // Team, products and what a host sets (Settings → Activity, #991)
-  'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'Invitation declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
+  'team.invited': 'Invited someone', 'team.invitation_cancelled': 'Invitation cancelled', 'team.invitation_declined': 'An invitation was declined', 'team.joined': 'Joined the team', 'team.left': 'Left the team', 'team.role_changed': 'Role changed',
   'product.create': 'Product added', 'product.update': 'Product changed', 'product.publish': 'Put on sale', 'product.unpublish': 'Taken off sale', 'product.draft': 'Back to a draft',
   'schedule.rule.add': 'Start times added', 'schedule.rule.remove': 'Start times taken off', 'schedule.exception.set': 'A day changed', 'schedule.exception.remove': 'A day put back', 'schedule.partner_days': 'Days and times changed', 'schedule.partner_closed': 'Dates closed', 'schedule.partner_opened': 'A date opened again',
-  'listing.submitted': 'Experience sent to the host', 'listing.approved': 'Experience approved', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
+  'listing.submitted': 'Experience sent to the host', 'listing.accepted': 'Experience accepted', 'listing.changes': 'Changes asked for', 'listing.declined': 'Experience declined', 'listing.photo_added': 'Photo added',
   'trail.save': 'Trail saved', 'trail.publish': 'Trail published', 'trail.unpublish': 'Trail taken down',
   'partner.create': 'Partner added', 'partner.update': 'Partner changed', 'partner_check.add': 'Partner check recorded', 'partner_check.archive': 'Partner check taken off', 'partner.answer_hours_changed': 'Answering hours changed',
   'payout.marked_paid': 'Payout marked paid', 'payout.recipient_registered': 'Mobile money for payouts set', 'payout.account_told': 'Told that the payout account changed', 'payout.statement_sent': 'Statement sent',
   'company.added': 'Company added', 'company.saved': 'Company changed', 'company.credit_set': 'Credit terms set', 'company.credit_removed': 'Credit terms taken off', 'company.card_added': 'Company rates added', 'company.card_changed': 'Company rates changed', 'company.link_made': 'Company link made', 'company.link_ended': 'Company link ended',
   'affiliate.added': 'Affiliate added', 'affiliate.changed': 'Affiliate changed', 'affiliate.paid': 'Affiliate paid',
   'rules.settings_changed': 'Rules changed', 'brand.saved': 'Brand saved', 'brand.switched_on': 'Brand switched on', 'brand.switched_off': 'Brand switched off', 'brand.invoice_issued': 'Brand add-on invoiced', 'brand.invoice_paid': 'Brand add-on paid', 'brand.invoice_voided': 'Brand add-on invoice voided', 'org.logo_set': 'Logo changed', 'kind_changed': 'What the business may do changed', 'host_requested': 'Asked to be a host', 'created_by_platform': 'Business added',
-  'payout.list_built': 'Payout list made', 'payout.sent': 'Payout sent', 'payout.paid_at_checkout': 'Paid out at checkout', 'schedule.host_told': 'Host told of changed days', 'listing.host_told': 'Host told of an experience', 'listing.partner_told': 'Partner told about their experience',
+  'payout.list_built': 'Payout list made', 'payout.sent': 'Payout sent', 'payout.paid': 'Payout arrived', 'payout.failed': 'Payout failed', 'payout.awaiting_otp': 'Payout waiting for its code', 'payout.otp_finalize': 'Payout\'s code given', 'payout.otp_resent': 'New code asked for a payout',
+  'whatsapp.chat_read': 'WhatsApp chat read', 'whatsapp.chat_reply': 'WhatsApp chat answered', 'whatsapp.chat_done': 'WhatsApp chat closed', 'whatsapp.chat_to_person': 'WhatsApp chat passed to a person', 'payout.paid_at_checkout': 'Paid out at checkout', 'schedule.host_told': 'Host told of changed days', 'listing.host_told': 'Host told of an experience', 'listing.partner_told': 'Partner told about their experience',
   'channel.added': 'Outside calendar added', 'channel.changed': 'Outside calendar changed', 'channel.removed': 'Outside calendar taken off', 'clash.handled': 'Double booking dealt with', 'rules.host_settings_cleared': 'Rules put back to the platform\'s',
   'in_stay.menu_set': 'In-stay menu changed', 'in_stay.unit_set': 'Card for a flat changed', 'in_stay.code_changed': 'Card for a flat made again',
   'application.submitted': 'Application sent', 'application.approved': 'Application approved', 'application.changes': 'Changes asked for on the application', 'application.declined': 'Application declined',
@@ -70,7 +71,7 @@ const ACTION: Record<string, string> = {
 /** The same, said to the partner it is about */
 const TO_PARTNER: Record<string, string> = {
   'partner.ask_told': 'The host asked for a stop', 'booking.line_accepted': 'Said yes', 'booking.line_declined': 'Said no', 'booking.line_timed_out': 'Not answered in time',
-  'partner.move_told': 'Told a guest asked to move (weather)', 'payout.marked_paid': 'Payout sent to you'
+  'partner.move_told': 'Told a guest asked to move (weather)', 'payout.marked_paid': 'Payout sent to you', 'listing.partner_told': 'Told the answer about your experience'
 }
 
 /**
@@ -100,8 +101,8 @@ export function timelineDetails(d: Record<string, unknown> | null, words: { cedi
       ? (WHY[v] ?? v.replace(/_/g, ' '))
       : ['status', 'from', 'to'].includes(k) && typeof v === 'string' && v in words.status ? words.status[v]!.label : /^[a-z_]+$/.test(String(v)) ? String(v).replace(/_/g, ' ') : String(v)
   return Object.entries(d)
-    // A person is said by name where they may be, never by id
-    .filter(([k]) => k !== 'person')
+    // Ids mean nothing to a reader: what they name is said by name, where it may be
+    .filter(([k, v]) => k !== 'person' && !isActivityId(v))
     .filter(([k, v]) => v != null && typeof v !== 'object' && typeof v !== 'boolean' && DETAIL_KEY[k] !== null)
     .map(([k, v]) => `${DETAIL_KEY[k] ?? k.replace(/Pesewas$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()}: ${value(k, v)}`)
     .join(' · ')

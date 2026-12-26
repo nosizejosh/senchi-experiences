@@ -232,6 +232,22 @@ try {
   const sneaky = await feed(partnerOwner.who, PSLUG, `&who=${adminId}`)
   check(sneaky?.lines?.length === 0, `asking by a host person's id finds nothing (${sneaky?.lines?.length})`)
 
+  console.log('== whose name: a WhatsApp answer, the host\'s staff on the partner\'s own event, 82Brands')
+  // As trace() writes them: an answer by WhatsApp has no person; an email to the partner while the host answers its listing is the partner's event, by the host's person
+  const outside = (await one(`SELECT id FROM organization WHERE is_platform`)).id
+  for (const [org, supplier, kind, person, acting, action] of [[host.id, partnerId, 'partner', null, partnerId, 'booking.move_accepted'], [partnerId, null, 'user', hostAdmin.id, host.id, 'listing.partner_told'], [partnerId, null, 'user', adminId, null, 'payout.recipient_registered']]) {
+    await db.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, actor_user_id, actor_organization_id, action) VALUES (gen_random_uuid(), 'tenant', 'partner', $1, $2, $3, $4, $5, $6)`, [org, supplier, kind, person, acting, action])
+  }
+  const named = await feed(partnerOwner.who, PSLUG)
+  check(got(named, 'booking.move_accepted')?.by === `Activity partner ${suffix}`, `an answer by WhatsApp is the business's (${got(named, 'booking.move_accepted')?.by})`)
+  check(got(named, 'listing.partner_told')?.by === 'the host' && !JSON.stringify(named).includes('Activity Esi'), `the host's person on the partner's own event is the host (${got(named, 'listing.partner_told')?.by})`)
+  const brand = (await one('SELECT name FROM organization WHERE id = $1', [outside])).name
+  check(got(named, 'payout.recipient_registered')?.by === brand && named.platform === brand, `82Brands' staff are 82Brands (${got(named, 'payout.recipient_registered')?.by})`)
+  const staffed = await feed(partnerOwner.who, PSLUG, '&who=platform')
+  check(staffed.lines.length > 0 && staffed.lines.every(l => l.by === brand), `and are found by it (${staffed.lines.length})`)
+  const hosts = await feed(partnerOwner.who, PSLUG, '&who=other')
+  check(hosts.lines.length > 0 && hosts.lines.every(l => l.by === 'the host'), `the host's lines by The host (${hosts.lines.length})`)
+
   console.log('== filters, pages, and the file')
   const money = await feed(hostAdmin.who, 'senchi', `&kind=money&q=${b.code}`)
   check(money.lines.length > 0 && money.lines.every(l => l.kind === 'money'), `one kind (${money.lines.length})`)
@@ -286,8 +302,28 @@ try {
   })
   const price = got(await feed(hostAdmin.who, 'senchi', '&kind=product'), 'product.update', 'Activity check lunch')
   const field = f => price?.change?.find(x => x.field === f)
-  check(r.status === 200 && field('netRatePesewas')?.before === 20000 && field('netRatePesewas').after === 21000 && field('description')?.kept === false, `a product's price before and after, and that its words changed, never the words (${r.status} ${JSON.stringify(r.json?.data ?? r.json?.statusMessage)}, ${JSON.stringify(price?.change)})`)
+  check(r.status === 200 && field('netRatePesewas')?.before === 20000 && field('netRatePesewas').after === 21000 && !!field('guestPricePesewas') && field('description')?.kept === false, `a product's price before and after, and that its words changed, never the words (${r.status} ${JSON.stringify(r.json?.data ?? r.json?.statusMessage)}, ${JSON.stringify(price?.change)})`)
   check(!got(await feed(partnerOwner.who, PSLUG), 'product.update'), 'the partner isn\'t shown what the host sells it at')
+
+  console.log('== an invitation declined and a team left, by Better-Auth\'s own routes; dates closed; a business that is both')
+  const guestOf = await signedIn('Yao', partnerId, 'member')
+  const invited = randomUUID()
+  await db.query(`INSERT INTO invitation (id, organization_id, email, role, status, inviter_id, expires_at) VALUES ($1, $2, $3, 'member', 'pending', $4, now() + interval '1 day')`, [invited, host.id, `activity-member-yao-${suffix}@example.com`, hostAdmin.id])
+  r = await guestOf.who('POST', '/api/auth/organization/reject-invitation', { invitationId: invited })
+  team = await feed(hostAdmin.who, 'senchi', '&kind=team')
+  check(r.status === 200 && got(team, 'team.invitation_declined')?.by === null && !JSON.stringify(team).includes('Activity Yao'), `declined, without naming who (${r.status} ${r.text.slice(0, 80)}, ${JSON.stringify(got(team, 'team.invitation_declined')?.by)})`)
+  r = await guestOf.who('POST', '/api/auth/organization/leave', { organizationId: partnerId })
+  team = await feed(partnerOwner.who, PSLUG, '&kind=team')
+  check(r.status === 200 && got(team, 'team.left')?.by === 'Activity Yao', `someone who left by themselves (${r.status} ${r.text.slice(0, 80)}, ${got(team, 'team.left')?.by})`)
+  r = await partnerOwner.who('POST', `/api/partner/${PSLUG}/products/${productId}/closed`, { from: inDays(50), to: inDays(52) })
+  const shut = got(await feed(partnerOwner.who, PSLUG, '&kind=product'), 'schedule.partner_closed')
+  check(r.status === 200 && shut?.details.from === inDays(50) && shut.details.to === inDays(52), `which days were closed (${r.status}, ${JSON.stringify(shut?.details)})`)
+  r = await partnerOwner.who('GET', `/api/org/activity?slug=${PSLUG}&format=csv`)
+  check(!/[0-9a-f]{8}-[0-9a-f]{4}-7?[0-9a-f]{3}/.test(r.text), 'no raw id in the file')
+  await db.query('UPDATE organization SET is_host = true WHERE id = $1', [partnerId])
+  const bothSides = await feed(partnerOwner.who, PSLUG)
+  check(bothSides.as === 'host' && bothSides.both && got(bothSides, 'booking.line_accepted')?.as === 'partner' && got(bothSides, 'team.left')?.as === 'host', `a business that is both: its answers as a partner's, its own as a host's (${got(bothSides, 'booking.line_accepted')?.as})`)
+  await db.query('UPDATE organization SET is_host = false WHERE id = $1', [partnerId])
 
   console.log('== the guest is forgotten: the log stays whole')
   const b2 = await book()
@@ -338,6 +374,7 @@ finally {
       await db.query('DELETE FROM schedule_rule WHERE product_id = $1', [productId])
       await db.query('DELETE FROM product WHERE id = $1', [productId])
     }
+    await db.query('DELETE FROM invitation WHERE inviter_id = ANY($1)', [userIds])
     await db.query('DELETE FROM activity_event WHERE actor_user_id = ANY($1) OR subject_id = $2', [userIds, String(productId)])
     await db.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
     if (partnerId) {

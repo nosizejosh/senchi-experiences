@@ -121,9 +121,12 @@ export function activityChange(given: Array<{ field: string, before?: unknown, a
   return out.length ? out : null
 }
 
+/** A value as text, whatever order its keys come in: Postgres gives jsonb's back in its own */
+const inOrder = (v: unknown): string => JSON.stringify(v ?? null, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x)
+
 /** What a save changed, field by field, for `trace()`'s `change`: only the fields asked for, and only those that differ */
 export const fieldsChanged = (before: Record<string, unknown>, after: Record<string, unknown>, fields: string[]) =>
-  [...new Set(fields)].filter(f => f in before && JSON.stringify(before[f] ?? null) !== JSON.stringify(after[f] ?? null)).map(field => ({ field, before: before[field], after: after[field] }))
+  [...new Set(fields)].filter(f => f in before && inOrder(before[f]) !== inOrder(after[f])).map(field => ({ field, before: before[field], after: after[field] }))
 
 /** Subjects whose id is made from a contact, however it is hashed: the event keeps the type alone */
 const NO_ID = new Set(['email', 'contact', 'guest', 'cache_key', 'message'])
@@ -173,6 +176,7 @@ export const changeForPartner = <T extends { field: string }>(action: string, ch
 }
 export function factsForPartner(action: string, facts: Record<string, string | number | boolean> | null) {
   if (!facts || action.startsWith('payout.')) return facts
-  const kept = Object.fromEntries(Object.entries(facts).filter(([k]) => !AMOUNT.test(k)))
+  // `swap` names what a stop was changed for, which can be another partner's
+  const kept = Object.fromEntries(Object.entries(facts).filter(([k]) => !AMOUNT.test(k) && k !== 'swap'))
   return Object.keys(kept).length ? kept : null
 }
