@@ -95,7 +95,7 @@ A day's price on the site and in the API says its own host's group size; the API
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |
 
-**Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
+**Companies and credit** (#663, D273): the bounds of what each company and team trip can be given.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -106,6 +106,14 @@ A day's price on the site and in the API says its own host's group size; the API
 | When a booking on credit is cancelled (#632, D287) | Finance invoices the charge and pays transfers back by hand | by hand, or the app invoices the charge and lists what to pay back by bank |
 
 A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Raise a bound only when a company asks for more: credit is 82Brands' own money until the company pays, and raising the bound grants nothing by itself; you still set each company's terms. On long credit, the invoice's pay link works until 60 days after the due day (System → Guests and data sets the 60). The company page's hints and refusals say the numbers in force. The last setting applies to bookings cancelled from then on ([31 Credit](31-companies-and-invoices.md#credit)): agree the invoice's words and taxes with Finance and the accountant before the app sends one.
+
+**Small refunds** (#981, D390), last on the page. Paystack sends no refund under GH₵1.
+
+| Setting | Default | Choices |
+| --- | --- | --- |
+| A refund under GH₵1 | Rounded up to GH₵1, and it goes by itself | rounded up, or listed in System → Payments, card 8, for a person to pay by mobile money |
+
+Refunds that start after the change follow it.
 
 ## Launch terms, Paystack's fee and transfers
 

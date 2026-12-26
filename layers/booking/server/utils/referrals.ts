@@ -22,7 +22,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 
 /** Bookings whose trip happened: paid, and every day of it is behind us (Ghana's date) */
 const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
-/** Successful payments of a booking, not one held for a refund (D268), less refunds paid out or on their way, as `paymentNet()`'s `refundable` counts it (#791, D342) */
+/** Successful payments of a booking, not one held for a refund (D268), less refunds paid out or on their way, both by what was owed, so what was added to a small refund (#981, D390) is never taken off (#791, D342) */
 const netOf = (which: SQL) => sql`((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})
   - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status in ('processed', 'pending') and p.refund_held_at is null and ${which}))`
 /** The same before any refund */

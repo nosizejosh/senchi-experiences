@@ -107,7 +107,7 @@ async function paid(reference, amount, paidAt) {
 }
 /** The stand-in's refunds of this payment, told back to the server as processed */
 async function refundsDone(code) {
-  const rows = (await db.query(`SELECT r.paystack_refund_id AS id, r.amount_pesewas AS amount, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending' AND r.paystack_refund_id IS NOT NULL`, [code])).rows
+  const rows = (await db.query(`SELECT r.paystack_refund_id AS id, r.amount_pesewas + r.rounded_up_pesewas AS amount, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending' AND r.paystack_refund_id IS NOT NULL`, [code])).rows
   for (const r of rows) {
     eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: r.reference, amount: r.amount })).key)
   }
@@ -262,6 +262,22 @@ try {
   s = await view(b.code)
   check(early.json.amountPesewas === TOTAL && backs.join() === String(TOTAL - HALF) && s.status === 'cancelled' && s.credit.leftPesewas === 0, `GH₵15,840 came in for a charge of GH₵7,920: the other GH₵7,920 went back (${backs}, ${s.status})`)
 
+  // The same, when only 30 pesewas of it are over and small ones are left for a person (#981, D390): raised once, and the notice isn't tried again
+  const t = await onCredit()
+  const tIn = await transfer(t.code, HALF - 30, 'GCB IN 982')
+  const tPay = await admin('POST', `/api/bookings/${t.code}/pay`, { token: t.token }, `10.95.2.${++ip}`)
+  await admin('POST', `${B}/transfers/${(await view(t.code)).credit.transfers[0].id}/reverse`, { reason: 'Recorded on the wrong booking' })
+  await cancel(t.code, { expectChargePesewas: HALF })
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.refunds', '{"small": "by_hand"}', now()) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+  try { await paid(tPay.json.reference, HALF + 30) }
+  finally { await db.query(`DELETE FROM platform_setting WHERE key = 'rules.refunds'`) }
+  // Read again as a person opening the page would: nothing starts another
+  await admin('GET', `/api/bookings/${t.code}?token=${encodeURIComponent(t.token)}&check=1`, undefined, `10.95.3.${++ip}`)
+  const tRows = (await db.query(`SELECT r.amount_pesewas AS owed, r.status FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [t.code])).rows
+  const tItems = (await db.query(`SELECT kind, detail FROM money_attention WHERE booking_code = $1 AND status = 'open'`, [t.code])).rows
+  const tNote = await one(`SELECT state, note FROM payment_event WHERE event_key = $1`, [eventKeys.at(-1)])
+  check(tIn.status === 200 && tPay.json?.amountPesewas === HALF + 30 && tRows.length === 1 && tRows[0].owed === 30 && tRows[0].status === 'failed' && tNote.state === 'processed' && /see card 8/.test(tNote.note) && tItems.length === 1 && /by mobile money/.test(tItems[0].detail), `0.30 over: one failed refund, one item, and the notice is done (${JSON.stringify(tRows)}, ${tNote.state} "${tNote.note}", ${tItems.map(x => x.kind)})`)
+
   console.log('== money in already: Paystack goes back first, then transfers')
   const c = await onCredit()
   const month0 = await totals()
@@ -350,6 +366,20 @@ try {
   const header = r.text.split('\r\n')[0].split(','), bankCol = header.indexOf('by_bank_transfer_ghs')
   const teamRow = r.text.split('\r\n').find(l => l.includes(',team-day-out,'))?.split(',') ?? []
   check(bankCol > header.indexOf('affiliates_paid_ghs') && teamRow[bankCol] === '10000.00', 'the CSV has it in its by_bank_transfer_ghs column, after the affiliates\' two')
+
+  // 30 pesewas above the charge came by card: GH₵1 goes back, as Paystack sends nothing smaller, and the company is never asked for the other 70 (#981, D390)
+  const over = await onCredit()
+  const overPay = await admin('POST', `/api/bookings/${over.code}/pay`, { token: over.token }, `10.95.2.${++ip}`)
+  await paid(overPay.json.reference, TOTAL)
+  await admin('POST', '/api/payments/refunds', { reference: overPay.json.reference, amountPesewas: TOTAL - HALF - 30 })
+  await refundsDone(over.code)
+  p = await preview(over.code)
+  r = await cancel(over.code, { expectRefundPesewas: p.refundPesewas, expectChargePesewas: HALF })
+  const went = await refundsDone(over.code)
+  s = await view(over.code)
+  const overPage = (await admin('GET', `/api/bookings/${over.code}?token=${encodeURIComponent(over.token)}`)).json
+  check(p.refundPesewas === 30 && p.sendsPesewas === 100 && r.status === 200 && went.join() === '100', `30 pesewas above the charge by card: GH₵1 goes back (${p.refundPesewas}, ${p.sendsPesewas}, ${r.status}, ${went})`)
+  check(s.status === 'cancelled' && s.credit.leftPesewas === 0 && overPage.cancelCharge?.leftPesewas === 0, `and the company has nothing left to pay (${s.credit?.leftPesewas}, ${overPage.cancelCharge?.leftPesewas})`)
 
   console.log('== a full refund')
   const d = await onCredit()

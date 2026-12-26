@@ -77,6 +77,8 @@ export async function fakePaystack(sk) {
         if (state.refundRefused) return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
         if (b.reference !== undefined && !/^[\w-]{8,64}$/.test(b.reference)) return send(400, { status: false, message: 'Invalid refund reference' })
         if (b.reference && state.refunds.some(x => x.reference?.toLowerCase() === b.reference.toLowerCase())) return send(409, { status: false, message: 'Duplicate refund reference' })
+        // Its own words, 26 Dec 2026 (#981)
+        if (b.amount !== undefined && b.amount < 100) return send(400, { status: false, message: 'Cannot refund less than GHS1', type: 'validation_error', code: 'declined' })
         const id = state.nextId++
         state.refunds.push({ id, transaction: b.transaction, amount: b.amount, reference: b.reference ?? null })
         // Taken, but the answer never arrives (#66)

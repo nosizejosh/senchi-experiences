@@ -14,7 +14,10 @@
  *   booking that keeps something stays cancelled after refund.processed;
  * - a full refund (a partner or the weather) returns everything and ends
  *   refunded; an unpaid booking is cancelled with nothing to refund; an
- *   ended booking can't be cancelled again.
+ *   ended booking can't be cancelled again;
+ * - a refund under GH₵1, which Paystack refuses (#981, D390): rounded up and
+ *   sent, left for a person when the rule says so or the payment hasn't GH₵1
+ *   left, and refused when staff type one.
  *
  * Usage: node scripts/cancel-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -80,7 +83,7 @@ const preview = (b, why = 'guest') => admin('GET', `/api/host/senchi/bookings/${
 const cancel = (b, why, expectRefundPesewas, reason = why === 'full_refund' ? 'The boat operator stopped the day' : undefined) => admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why, expectRefundPesewas, reason })
 const slotUse = async (productId, date) => (await db.query(`SELECT booked, held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, date])).rows[0]
 async function processRefunds(code) {
-  const rows = (await db.query(`SELECT r.paystack_refund_id, r.amount_pesewas, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending'`, [code])).rows
+  const rows = (await db.query(`SELECT r.paystack_refund_id, r.amount_pesewas + r.rounded_up_pesewas AS amount_pesewas, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending'`, [code])).rows
   for (const x of rows) {
     eventKeys.push((await refundNotice(H, sk, db, 'refund.processed', { reference: x.reference, amount: x.amount_pesewas })).key)
   }
@@ -211,6 +214,77 @@ try {
   r = await cancel(b3, 'guest', 0)
   const heldAfter = await slotUse(productIds[1], inDays(12))
   check(r.status === 200 && (await view(b3)).status === 'cancelled' && heldAfter.held === heldBefore.held - 2, `cancelled and its hold let go (held ${heldBefore.held} → ${heldAfter.held})`)
+
+  console.log('== a refund under GH₵1: Paystack sends nothing smaller (#981, D390)')
+  const byHand = (reference, amountPesewas) => admin('POST', '/api/payments/refunds', { reference, ...(amountPesewas ? { amountPesewas } : {}) })
+  const refundsOf = async b => (await db.query(`SELECT r.amount_pesewas AS owed, r.rounded_up_pesewas AS added, r.status, r.paystack_refund_id AS paystack FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.reason = 'cancelled'`, [b.code])).rows
+  const refundedThisMonth = async () => (await admin('GET', `/api/host/senchi/reports/monthly?from=${inDays(0).slice(0, 7)}&to=${inDays(0).slice(0, 7)}`)).json.rows.find(x => x.theme === 'all').refundsPesewas
+  /** Paid in full, GH₵500.00, with all but 30 pesewas above what its terms keep given back already */
+  const nearly = async () => {
+    const b = await book([PLAIN], { date: inDays(10) })
+    await payNow(b)
+    const balance = await payNow(b)
+    r = await byHand(balance.reference, 24_970)
+    if (r.status !== 200) throw new Error(`the goodwill refund returned ${r.status}: ${r.text.slice(0, 200)}`)
+    await processRefunds(b.code)
+    return { ...b, reference: balance.reference }
+  }
+  const small = await nearly()
+  r = await byHand(small.reference, 50)
+  check(r.status === 400 && /nothing under 1\.00/.test(r.text), `staff type 0.50: refused, with why (got ${r.status} ${r.json?.message})`)
+  r = await preview(small)
+  check(r.json?.refundPesewas === 30 && r.json?.sendsPesewas === 100 && r.json?.perPayment?.[0]?.roundedUpPesewas === 70, `the window: 0.30 is owed and 1.00 goes (${JSON.stringify(r.json?.perPayment)})`)
+  const month0 = await refundedThisMonth()
+  const sent0 = paystack.state.refunds.length
+  r = await cancel(small, 'guest', 30)
+  let rows = await refundsOf(small)
+  check(r.status === 200 && r.json?.refundsStarted?.length === 1 && paystack.state.refunds.length === sent0 + 1 && paystack.state.refunds.at(-1).amount === 100, `Paystack is asked for 1.00 (${r.status}, ${paystack.state.refunds.at(-1)?.amount})`)
+  check(rows.length === 1 && rows[0].owed === 30 && rows[0].added === 70 && rows[0].status === 'pending', `what was owed and what was added are kept apart (${JSON.stringify(rows)})`)
+  await processRefunds(small.code)
+  rows = await refundsOf(small)
+  v = await view(small)
+  check(rows[0]?.status === 'processed' && v.status === 'cancelled' && v.netPesewas === 25_000 && v.refundedPesewas === 25_070, `Paystack's news of 1.00 settles it: 250.00 kept by the terms, 250.70 went back (${rows[0]?.status}, ${v.netPesewas}, ${v.refundedPesewas})`)
+  const paidOut = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'payment.refund_processed' ORDER BY created_at DESC LIMIT 1`, [small.code])).rows[0]
+  check(JSON.parse(paidOut?.details ?? '{}').amountPesewas === 100, `the booking's history says 1.00 was paid out (${paidOut?.details})`)
+  check(await refundedThisMonth() - month0 === 100, `the month's refunds count what went (${await refundedThisMonth() - month0})`)
+
+  // Paystack refuses it after it was rounded up (its balance is low): sent again from card 3, typed as it was owed
+  const again = await nearly()
+  paystack.state.refundRefused = true
+  try { await cancel(again, 'guest', 30) }
+  finally { paystack.state.refundRefused = false }
+  const typed = await byHand(again.reference, 30)
+  const both = (await db.query(`SELECT r.amount_pesewas AS owed, r.rounded_up_pesewas AS added, r.status FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.rounded_up_pesewas > 0 ORDER BY r.created_at`, [again.code])).rows
+  check(typed.status === 200 && typed.json?.amount === 100 && both.length === 2 && both[0].status === 'failed' && both[1].status === 'pending' && both[1].owed === 30 && both[1].added === 70 && paystack.state.refunds.at(-1).amount === 100, `refused, then sent again by typing 0.30: 1.00 goes, still 0.30 owed (${typed.status} ${typed.json?.message ?? typed.json?.amount}, ${JSON.stringify(both)})`)
+
+  const last = await book([PLAIN], { date: inDays(30), guests: 1 })
+  const deposit = await payNow(last)
+  await byHand(deposit.reference, deposit.amountPesewas - 30)
+  await processRefunds(last.code)
+  r = await byHand(deposit.reference)
+  check(r.status === 400 && /Only 0\.30 cedis is left/.test(r.text), `the last 0.30 of a payment, by hand: refused, with why (got ${r.status} ${r.json?.message})`)
+  r = await preview(last, 'full_refund')
+  check(r.json?.sendsPesewas === 0 && r.json?.perPayment?.[0]?.tooSmall === true, `the window says it can't go (${JSON.stringify(r.json?.perPayment)})`)
+  const sent1 = paystack.state.refunds.length
+  r = await cancel(last, 'full_refund', 30)
+  const toPay = async b => (await db.query(`SELECT detail FROM money_attention WHERE booking_code = $1 AND status = 'open' AND kind = 'refund_not_started'`, [b.code])).rows.map(x => x.detail)
+  rows = await refundsOf(last)
+  let told = await toPay(last)
+  check(r.status === 200 && rows[0]?.status === 'failed' && paystack.state.refunds.length === sent1 && told.length === 1 && /by mobile money, then mark this resolved\.$/.test(told[0]), `less than 1.00 is left: Paystack isn't asked, and card 8 says to pay it by mobile money (${rows[0]?.status}; ${told[0]})`)
+
+  const setting = await admin('GET', '/api/admin/rules/refunds')
+  const save = (small, basedOn) => admin('PUT', '/api/admin/rules/refunds', { settings: { small }, reason: 'Cancel check', basedOn })
+  const person1 = await nearly()
+  r = await save('by_hand', setting.json.updatedAt)
+  check(setting.json.settings.small === 'round_up' && r.status === 200, `rounding up is the default, and a sys-admin can leave it for a person (${setting.json.settings.small}, ${r.status})`)
+  const sent2 = paystack.state.refunds.length
+  try {
+    r = await cancel(person1, 'guest', 30)
+    rows = await refundsOf(person1)
+    told = await toPay(person1)
+    check(r.status === 200 && rows[0]?.status === 'failed' && rows[0].added === 0 && paystack.state.refunds.length === sent2 && told.length === 1, `then nothing is added or sent, and it is listed (${JSON.stringify(rows)}, ${told.length})`)
+  }
+  finally { await save('round_up', (await admin('GET', '/api/admin/rules/refunds')).json.updatedAt) }
 }
 catch (err) {
   console.error(err)

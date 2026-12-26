@@ -22,7 +22,7 @@ describe('money per payment (#104)', () => {
 
   it('nets each payment by its processed refunds and counts pending ones as spoken for', () => {
     const refunds = [{ paymentId: 'a', amountPesewas: 1000, status: 'processed' }, { paymentId: 'a', amountPesewas: 500, status: 'pending' }, { paymentId: 'a', amountPesewas: 200, status: 'failed' }]
-    expect(paymentNet(pay('a', 5000), refunds)).toEqual({ paid: 5000, refunded: 1000, pending: 500, net: 4000, refundable: 3500 })
+    expect(paymentNet(pay('a', 5000), refunds)).toEqual({ paid: 5000, refunded: 1000, pending: 500, net: 4000, refundable: 3500, onItsWay: 500, sentBack: 1000 })
   })
 
   it('a payment that never succeeded has nothing to refund', () => {
@@ -98,7 +98,7 @@ describe('a payment held for a person to refund (#651, D268)', () => {
   const held = { id: 'h', payerId: 'p1', amountPesewas: 60000, status: 'success', refundHeldAt: '2026-12-19T20:00:00Z' }
   const kept = { id: 'k', payerId: 'p1', amountPesewas: 100000, status: 'success' }
   it('counts as nothing on the booking and is no source for another refund', () => {
-    expect(paymentNet(held, [])).toEqual({ paid: 0, refunded: 0, pending: 0, net: 0, refundable: 0 })
+    expect(paymentNet(held, [])).toEqual({ paid: 0, refunded: 0, pending: 0, net: 0, refundable: 0, onItsWay: 0, sentBack: 0 })
     expect(bookingMoney([kept, held], []).netPesewas).toBe(100000)
   })
   it('lowers nothing the guest is asked for', () => {

@@ -371,6 +371,15 @@ try {
   part = await rows(mc.reference)
   one = (await items(mc.reference)).filter(x => x.key === `refund_unsent:${slow}`)
   check(part.find(x => x.id === slow).paystack !== null && one[0]?.status === 'resolved', `raised, then found: its id kept and the item closed (${one[0]?.status})`)
+  // A small one that was rounded up (#981, D390): what goes, and what is looked for, is both parts
+  const rounded = await owe(40)
+  await db.query('UPDATE payment_refund SET rounded_up_pesewas = 60 WHERE id = $1', [rounded])
+  await sweep()
+  const roundedSent = paystack.state.refunds.find(x => x.reference === rounded)
+  await db.query('UPDATE payment_refund SET paystack_refund_id = NULL WHERE id = $1', [rounded])
+  await sweep()
+  part = await rows(mc.reference)
+  check(roundedSent?.amount === 100 && Number(part.find(x => x.id === rounded).paystack) === roundedSent?.id && paystack.state.refunds.filter(x => x.reference === rounded).length === 1, `0.40 rounded up: 1.00 is sent, and found again by its reference (${roundedSent?.amount})`)
 
   console.log('== what a stop kept from Josh (#847)')
   await db.query(`UPDATE money_attention SET status = 'resolved', resolved_at = now() WHERE reference = $1`, [mc.reference])

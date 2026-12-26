@@ -12,7 +12,7 @@ import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal
 import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, nightRates?: NightRateGroup[] | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number, out?: true, nextDay?: true } | null }
-interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
+interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, /** Of it, added because Paystack sends nothing under GH₵1 (#981) */ roundedUpPesewas?: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
   /** Weather changes (#590, D261) */
@@ -49,6 +49,8 @@ interface Staff {
   paidPesewas: number
   refundedPesewas: number
   refundPendingPesewas: number
+  /** The same as it goes: a refund under GH₵1 is rounded up (#981, D390) */
+  onItsWayPesewas: number
   netPesewas: number
   history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
   canEdit: boolean
@@ -383,7 +385,7 @@ async function copyLink() {
                 <dt class="text-muted">By bank transfer</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.transferredPesewas) }}</dd>
               </template>
               <dt v-if="b.refundedPesewas" class="text-muted">Refunded</dt><dd v-if="b.refundedPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundedPesewas) }}</dd>
-              <dt v-if="b.refundPendingPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.refundPendingPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundPendingPesewas) }}</dd>
+              <dt v-if="b.onItsWayPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.onItsWayPesewas" class="text-right tabular-nums">{{ staffCedis(b.onItsWayPesewas) }}</dd>
               <template v-if="b.credit?.chargePesewas">
                 <dt class="text-muted">Cancellation charge</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.chargePesewas) }}</dd>
               </template>
@@ -396,7 +398,7 @@ async function copyLink() {
                   <span class="tabular-nums">{{ staffCedis(p.amountPesewas) }}</span>
                 </div>
                 <p class="text-xs text-muted">{{ PAYMENT_STATUS[p.status] ?? p.status }}{{ p.channel ? ` · ${p.channel.replace('_', ' ')}` : '' }}{{ p.paidAt ? ` · ${when(p.paidAt)}` : '' }}</p>
-                <p v-for="(r, i) in p.refunds" :key="i" class="text-xs text-muted">Refund {{ staffCedis(r.amountPesewas) }}, {{ REFUND_WHY[r.reason] ?? r.reason }}: {{ REFUND_STATUS[r.status] ?? r.status }}</p>
+                <p v-for="(r, i) in p.refunds" :key="i" class="text-xs text-muted">Refund {{ staffCedis(r.amountPesewas) }}{{ r.roundedUpPesewas ? ` (${staffCedis(r.amountPesewas - r.roundedUpPesewas)} rounded up)` : '' }}, {{ REFUND_WHY[r.reason] ?? r.reason }}: {{ REFUND_STATUS[r.status] ?? r.status }}</p>
               </li>
             </ul>
             <p v-if="b.policy" class="mt-3 border-t border-default pt-3 text-xs text-muted">{{ b.policy.name }}{{ b.policy.summary ? `: ${b.policy.summary}` : '' }}</p>
