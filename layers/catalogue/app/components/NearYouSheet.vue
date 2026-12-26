@@ -22,6 +22,26 @@ const emit = defineEmits<{ chose: [NearFrom | null], close: [] }>()
 const sheet = ref<{ close: () => void } | null>(null)
 const problem = ref<string | null>(null)
 const finding = ref(false)
+/** What the browser says before any tap: 'denied' shows the blocked line at once, 'granted' changes the hint (#987) */
+const allowed = ref<'granted' | 'denied' | 'prompt' | null>(null)
+onMounted(async () => {
+  try {
+    const status = await navigator.permissions?.query({ name: 'geolocation' })
+    if (!status) return
+    allowed.value = status.state
+    status.onchange = () => { allowed.value = status.state }
+  }
+  catch { /* a browser without the query asks on the tap, as before */ }
+})
+const hint = computed(() => allowed.value === 'denied'
+  ? 'Location is blocked for this site: allow it in your browser\'s site settings, or pick a place.'
+  : allowed.value === 'granted' ? 'Your phone has already allowed it. I keep only the area, on this phone.' : 'Your phone asks first. I keep only the area, on this phone.')
+/** Each way a phone fails has its own line, so the guest knows which setting to look at (#987) */
+const BLOCKED = 'Location is blocked for this site. Allow it in your browser\'s site settings (in the installed app: its permissions), then tap Near me again. Or pick a place.'
+const whyNot = (code?: number): string =>
+  code === 1 ? BLOCKED
+    : code === 3 ? 'That took too long. Try again, or pick a place.'
+      : 'Your phone couldn\'t find where you are. Check that location is on, or pick a place.'
 const currency = useState<Foreign | null>('fx-currency', () => null)
 
 /** Chosen in words or by a tap on a name: the guest has told me, so the sheet goes */
@@ -61,14 +81,18 @@ function nearMe() {
     problem.value = 'This browser can\'t say where you are. Pick a place instead.'
     return
   }
+  if (allowed.value === 'denied') {
+    problem.value = BLOCKED
+    return
+  }
   finding.value = true
-  const none = () => {
+  const none = (err?: { code?: number }) => {
     finding.value = false
-    problem.value = 'No place came back (perhaps it was turned off). Pick a place instead.'
+    problem.value = whyNot(err?.code)
   }
   navigator.geolocation.getCurrentPosition((pos) => {
     const spot = roundSpot(pos.coords.latitude, pos.coords.longitude)
-    if (!spot) return none()
+    if (!spot) return none({ code: 2 })
     finding.value = false
     if (!roadReaches(spot)) {
       problem.value = 'You look too far away to come by road. Under Planning from abroad, choose your money and I\'ll start you at Kotoka airport.'
@@ -162,7 +186,7 @@ function cedisOnly() {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
         {{ finding ? 'Asking your phone…' : 'Near me' }}
       </button>
-      <p v-if="!from" class="mt-1 text-center text-[0.8125rem] text-ds-ink-muted">Your phone asks first. I keep only the area, on this phone.</p>
+      <p v-if="!from" class="n-hint mt-1 text-center text-[0.8125rem] text-ds-ink-muted">{{ hint }}</p>
       <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
 
       <h3 id="n-near" class="mt-4 font-bold">{{ from ? 'Not where you are? Tap your town' : 'Or a place' }}</h3>

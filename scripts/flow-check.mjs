@@ -192,9 +192,11 @@ try {
       const np = await no.newPage()
       await np.goto(`${base}/`, { waitUntil: 'networkidle' })
       await np.locator('.near-chip').click()
+      const hintBefore = (await np.locator('dialog.near-sheet .n-hint').innerText().catch(() => '')).trim()
       await np.locator('dialog.near-sheet').getByRole('button', { name: 'Near me' }).click()
       const alert = await np.locator('dialog.near-sheet [role=alert]').innerText({ timeout: 12_000 }).catch(() => '')
-      expect(/^No place came back/.test(alert) && (await np.locator('.near-chip').innerText()).trim() === 'Where are you starting from?', `Near you: a phone that says no leaves everything as it was (${alert})`)
+      // #987: a blocked phone is told so before the tap, and the tap says which setting to look at
+      expect(/^Location is blocked/.test(hintBefore) && /^Location is blocked for this site\. Allow it/.test(alert) && (await np.locator('.near-chip').innerText()).trim() === 'Where are you starting from?', `Near you: a blocked phone is told why, before and after the tap, and nothing changes (${alert})`)
       await no.close()
     }
     await near.close()

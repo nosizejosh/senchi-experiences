@@ -22,7 +22,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 **Steps:**
 1. Tap the chip, then **Near me**, and allow your phone to share its place.
 
-**Expected:** the chip names the nearest town ("Near …") and the times change to yours. The sheet stays open on "Your road from …" (G1). If you refuse, the sheet says "No place came back (perhaps it was turned off). Pick a place instead." and nothing changes.
+**Expected:** the chip names the nearest town ("Near …") and the times change to yours. The sheet stays open on "Your road from …" (G1). If you refuse, the sheet says "Location is blocked for this site. Allow it in your browser's site settings (in the installed app: its permissions), then tap Near me again. Or pick a place." and nothing changes (G11).
 
 ### A3. Kept on this phone · 2 min · guest
 **Steps:**
@@ -321,3 +321,11 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 1. In a new private window pretend to be at `51.5, -0.12` (London), tap the chip, then **Near me**.
 
 **Expected:** "You look too far away to come by road. Under Planning from abroad, choose your money and I'll start you at Kotoka airport.", and **Planning from abroad?** opens. The chip still says "Where are you starting from?".
+
+### G11. Blocked, off, or too slow · 3 min · guest
+**Steps:**
+1. On a phone, block location for the site (Chrome: ⋮ → Settings → Site settings → Location → the site → Block), open the home page and tap the chip.
+2. Tap **Near me**.
+3. Allow the site again, switch the phone's location off, and tap **Near me**.
+
+**Expected:** (1) under **Near me** the hint already reads "Location is blocked for this site: allow it in your browser's site settings, or pick a place." (2) The phone does not ask; the red line reads "Location is blocked for this site. Allow it in your browser's site settings (in the installed app: its permissions), then tap Near me again. Or pick a place." and the chip still says "Where are you starting from?". (3) The hint reads "Your phone has already allowed it. I keep only the area, on this phone." and the red line reads "Your phone couldn't find where you are. Check that location is on, or pick a place." (or, after ten seconds, "That took too long. Try again, or pick a place.").
