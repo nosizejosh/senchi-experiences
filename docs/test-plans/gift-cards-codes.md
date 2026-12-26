@@ -212,7 +212,7 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 **Expected:** The review lists **affiliate.partRefund: in_proportion → whole**. The new booking earns **GH₵4.12**, as if nothing went back; one made before the change still falls.
 
 ### H6. A friend's reward set to stay whole · 6 min · sysadmin
-**Steps:** In **Settings**, under **Referral codes**, choose the reward that stays whole for "When part of the trip is refunded", **Review and save** with a reason. Do G7 again with a new phone, then set it back.
+**Steps:** In **Settings**, under **Referral codes**, choose **The gift card stays whole** for "When part of the trip is refunded", **Review and save** with a reason. Do G7 again with a new phone, then set it back.
 
 **Expected:** Phone A gets the whole **GH₵100.00**, as the booking keeps the rule it was made under, even if you set it back before the trip.
 
